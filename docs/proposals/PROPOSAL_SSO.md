@@ -127,7 +127,7 @@ One new owner-only page: **Admin app → SSO**. The Admin sidebar is flat, so SS
 
 ### 4.1 Adding a provider
 
-The page calls Eigen's own owner-only route. That route reads the provider's settings page (its OIDC discovery document) itself and saves the addresses it lists with the provider. The plugin does not fetch it. If it did, the provider's addresses must be in `trustedOrigins`, the list better-auth also uses for redirects and request origins. So `trustedOrigins` stays as it is.
+The page calls Eigen's own owner-only route. That route reads the provider's settings page (its OIDC discovery document) itself and saves the addresses it lists with the provider. The plugin does not fetch it. If it did, the discovery address must be in `trustedOrigins`, the list better-auth also uses for redirects and request origins.
 
 This is the first place where the server fetches an address a person typed, so the check is complete:
 
@@ -136,7 +136,12 @@ This is the first place where the server fetches an address a person typed, so t
 - No redirect is followed.
 - There is a timeout and a size limit.
 
-A setting in the server's environment allows a provider on a private network. It is off by default. Development and the tests need it, and so does a self-hoster with a login system on a home network.
+A provider on a private network needs `EIGEN_SSO_PRIVATE_ORIGINS`, a list of origins in the server's environment. It is empty by default. The tests need it, and so does a self-hoster with a login system on a home network. The plugin is the reason. It checks every provider address at registration (`assertOIDCEndpointAllowed`). At sign-in it checks the token, userinfo and key addresses again before each call. It refuses an address that is not public unless its origin is in better-auth's `trustedOrigins`. It has no option for this. So:
+
+- The list is read once at start, and each entry is parsed with `new URL(x).origin`. better-auth matches exact origins, scheme and port included, and treats `*` and `?` as wildcards. A bad entry never matches and gives no error. So an entry with a path, a trailing slash or a wildcard stops the start.
+- `auth.ts` adds the list to better-auth's `trustedOrigins` only. `getTrustedOrigins()` stays as it is, because it also feeds CORS in `app.ts`, with credentials. Suppose a login server is on the same site as Eigen, such as a sibling subdomain. With its origin in the CORS list, a page on it can make signed-in requests to the whole API and read the answers.
+- The cost is what better-auth's list governs: the plugin's address check, redirects after sign-in, and the origin check on its own routes. Only a self-hoster who sets the variable pays it.
+- The owner route lets a private address pass only when its origin is listed, never for "any private address". Every private address in the discovery document (token, userinfo, keys) must be on a listed origin, or sign-in fails later. When the route reads the document, it says so.
 
 The screen also states the rule of [3.1](#31-the-login-is-the-provider-and-its-sub): the provider must give each person a `sub` that is never reused.
 
@@ -155,7 +160,7 @@ After a remove and a re-add every `sub` is unknown, so each person's next sign-i
 - **Eigen clears the marks itself, before the delete.** The plugin's `guardProviderMutation` runs on delete only with an adapter that has native transactions. Eigen's has none, and turning them on does not help: Drizzle's transactions on `bun:sqlite` are synchronous, and better-auth's callbacks are async. If the delete then fails, only the marks are gone, and the result is again "cannot sign in".
 - **A second provider for the same domain is refused**, and so is a domain change through `/sso/update-provider`. The plugin refuses only a second provider with the same `providerId`. A domain change would keep the logins and the marks, so one provider would hold the accounts of two domains.
 
-All three provider rules live in one `hooks.before` in `auth.ts`, on the plugin's `/sso/register`, `/sso/update-provider` and `/sso/delete-provider`. It refuses a domain that already has a provider, refuses a domain change, and clears the marks on delete. The hook runs before the plugin checks who calls, so it checks for the owner itself. So every way to change a provider passes the same rules, Eigen's own owner routes included, if they reach the plugin through `auth.api` (to check).
+All three provider rules live in one `hooks.before` in `auth.ts`, on the plugin's `/sso/register`, `/sso/update-provider` and `/sso/delete-provider`. It refuses a domain that already has a provider, refuses a domain change, and clears the marks on delete. The hook runs before the plugin checks who calls, so it checks for the owner itself. So every way to change a provider passes the same rules, Eigen's own owner routes included, because they reach the plugin through `auth.api`. A call through `auth.api` runs the same `hooks.before` as an HTTP call, with the same `ctx.path` (`dispatchAuthEndpoint`, Tobias's reading on 1 December, pinned by a test in phase 1). Only an endpoint called as a plain function skips the hooks.
 
 Tobias expects a remove and a re-add to be rare: when the login system moves to a new address, or the organization switches, say from Keycloak to authentik. Two providers for one domain happen mostly during such a switch. That is his estimate, not a measurement.
 
@@ -188,7 +193,7 @@ Once the table ships, server backups keep it, and its layout is Eigen's to keep 
 | Member domains | `apps/api/src/lib/config/server-config.ts` | `memberDomains` in `ServerConfig`, a list that only grows. The DNS check adds a domain. `isMemberDomainAddress` also answers for it, from memory. |
 | Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/setup/setup.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in all three. |
 | Owner routes | beside `apps/api/src/routes/settings.ts`, gated by `requireOwner`, server-wide with no `:ownerId` | List, add and remove a provider. Add reads the settings page with the full address check. The secret is never returned. |
-| Server setting | the server environment | Allow a provider on a private network. Off by default. |
+| Server setting | the server environment, `auth.ts` | `EIGEN_SSO_PRIVATE_ORIGINS`, the origins of a provider on a private network. Empty by default. Added to better-auth's `trustedOrigins`, not to CORS ([4.1](#41-adding-a-provider)). |
 | Admin app | `apps/admin` | The SSO page, one sidebar item after Guest access: the list, the add form, the DNS step, the guests to confirm. In the members list, "may use SSO" per account and one button for all current members. The password prompt when an SSO member is made an admin. |
 | Login | `apps/space/src/routes/login.tsx` | The SSO sign-in beside the password form. |
 | Account settings | the app-passwords section | App passwords easy to find for a member without a password. |
@@ -206,7 +211,7 @@ Each phase is a small pull request, rebased on `develop`.
 
 ## 9. Tests
 
-The tests run an OIDC stub in the test process (`Bun.serve` with a discovery document, the keys and the token and userinfo endpoints). The stub is on a private address, so the tests turn on the private-network setting. They use `getTestContext()` and `authedRequest()` from `apps/api/src/test/setup.ts`.
+The tests run an OIDC stub in the test process (`Bun.serve` with a discovery document, the keys and the token and userinfo endpoints). The stub is on a private address, so `test-env.ts` sets `EIGEN_SSO_PRIVATE_ORIGINS` to its origin, with a fixed port. A test file is too late: `preload.ts` loads `auth.ts` through `../lib/home` before any test runs. The stub stays off `localhost:3000` to `3014`, because outside production `DEV_ORIGINS` trusts those already. A stub there passes without the setting and proves nothing. The tests use `getTestContext()` and `authedRequest()` from `apps/api/src/test/setup.ts`.
 
 - A sign-in through the stub creates a member in the default team, and their first request gets a working Home.
 - A second sign-in as the same person reuses the account: no second user, no second team membership.
@@ -215,14 +220,14 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 - A password sign-in, `/admin/create-user` and a guest sign-in pass the hook unchanged.
 - Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and deleted at the check when the owner says yes.
 - A second provider for a domain that has one is refused, and so is a domain change through `/sso/update-provider`. A provider for `acme.com` refuses an address on `sub.acme.com`.
-- The settings-page read refuses a private address with the setting off, and a name that resolves to one. It also refuses a redirect, a slow answer and a too-large answer.
+- The settings-page read refuses a private address whose origin is not listed, and a name that resolves to one. A bad entry in `EIGEN_SSO_PRIVATE_ORIGINS` stops the start. It also refuses a redirect, a slow answer and a too-large answer.
 - `verifyProtocolAuth` lets an SSO member in with an app password and refuses cleanly without one.
 - A member and an admin get 403 from the owner routes and from better-auth's own `/auth/sso/register`.
 - Removing a provider clears the mark of every account on its domain, also of an account that never signed in with SSO. After a re-add, an unmarked account is refused, and a marked one links.
 
 ## 10. Open questions
 
-1. **Plugin facts to check when it is installed.** Every SSO login passes `user.validateUserInfo` with the method and the provider id. Removing a provider removes its logins. An unverified provider signs nobody in. The `domainVerification` column has the name `domain_verified`. Only the owner can call the plugin's update and delete routes. A call through `auth.api` from Eigen's own routes passes `hooks.before`.
+1. **Plugin facts to check when it is installed.** Every SSO login passes `user.validateUserInfo` with the method and the provider id. Removing a provider removes its logins. An unverified provider signs nobody in. The `domainVerification` column has the name `domain_verified`. Only the owner can call the plugin's update and delete routes.
 
 ## 11. The owner's rulings
 
@@ -239,7 +244,7 @@ From the identity work, 27 and 28 November 2026:
 - [x] Adding a provider for a domain with guests: the owner sees them, says yes, and they are deleted.
 - [x] Old password accounts: an admin marks them "may use SSO". The domain is proven with a DNS record. ("An account that SSO creates is marked at that moment" was dropped on 1 December.)
 - [x] A member who signs in with SSO and is later made an admin is refused at the next SSO sign-in. The Admin app asks for a password at the promotion.
-- [x] Eigen's owner route reads the provider's settings page, public addresses only. A setting in the server's environment allows a private network, from the first version.
+- [x] Eigen's owner route reads the provider's settings page, public addresses only. A setting in the server's environment allows a private network, from the first version. (The on/off setting became a list of origins on 1 December.)
 - [x] An address change is refused, and the admin role has no `set-email` right, until an address-change feature exists.
 - [x] The provider must give each person a `sub` that is never reused. The screen and the docs say so.
 - [x] 2FA required for the owner and admins: yes, as its own row in the Security pack, not part of SSO.
@@ -255,6 +260,7 @@ From 1 December 2026, on Tobias's answers in issue #16:
 - [x] The provider rules live in one `hooks.before` on the plugin's register, update and delete routes, which checks for the owner itself.
 - [x] Member domains are a stored list that only grows, `memberDomains` in `config.json` next to `mailDomain`. The DNS check adds a domain, not the add of the provider. The guests to confirm move to that step.
 - [x] The SSO page is one item in the Admin sidebar, right after Guest access.
+- [x] A provider on a private network: `EIGEN_SSO_PRIVATE_ORIGINS` lists its origins, and `auth.ts` adds them to better-auth's `trustedOrigins`, not to CORS. The plugin's own address check leaves no other way. Entries are exact origins, checked at start. The owner route uses the same list.
 
 ## 12. Later
 
