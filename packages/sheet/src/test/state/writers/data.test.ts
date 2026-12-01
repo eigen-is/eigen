@@ -248,6 +248,19 @@ describe('a filter', () => {
         expect(sheet().row(3).hidden).toBe(1);
     });
 
+    test('set on one column by two tabs at once is one record, the last write', () => {
+        const { ctx, apply, sheet } = grid(TABLE);
+        select(ctx, [2, 2], [1, 1]);
+        createFilter(ctx, apply);
+        const held: Op[][] = [];
+        filterColumn(ctx, (ops) => held.push(ops) > 0, 1, [2]);
+        filterColumn(ctx, (ops) => held.push(ops) > 0, 1, [3]);
+        for (const ops of held) apply(ops);
+        expect([...sheet().records('filterColumn').values()].map(({ column, rows }) => [column, rows])).toEqual([
+            [1, [[3, 3]]],
+        ]);
+    });
+
     test('of a column with no filter on the sheet writes nothing', () => {
         const { ctx, apply, batches } = grid(TABLE);
         filterColumn(ctx, apply, 1, [2]);

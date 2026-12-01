@@ -61,7 +61,7 @@ const filtered = (rows: Span[]): Op[][] => [
             kind: 'record',
             sheet: 's1',
             type: 'filterColumn',
-            id: expect.any(String),
+            id: 'f:0',
             set: { filter: 'f', column: 0, rows },
             whole: 1,
         },

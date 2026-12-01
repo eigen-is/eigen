@@ -98,7 +98,8 @@ export function filterColumn(
         else rows.push([row, row]);
     }
     const set: FilterColumnRecord = { filter, column, rows, ...(condition && { condition }) };
-    const id = held ?? crypto.randomUUID();
+    // Named by the filter and the column, so two tabs that filter one column at once write one record.
+    const id = held ?? `${filter}:${column}`;
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);
 }
 
