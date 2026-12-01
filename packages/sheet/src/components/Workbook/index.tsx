@@ -55,6 +55,7 @@ import {
     sheetChartClipboardItem,
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
+import type { Recipe } from '../../state/session';
 import { mayEdit, Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
