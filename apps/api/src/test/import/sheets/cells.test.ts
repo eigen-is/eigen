@@ -350,14 +350,6 @@ describe('the grid', () => {
         expect(formula('D2')).toBe('=A2*Data!$B$1');
     });
 
-    test("Excel's future functions lose their prefixes, in a shared formula's copies too", () => {
-        const { formula } = read(
-            '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>',
-        );
-        expect(formula('A1')).toBe('=IFNA(B1,0)');
-        expect(formula('B2')).toBe('=SORT(C2:C3)');
-    });
-
     // Excel writes neither; read as written, a value that is no finite number is text.
     test('a number that is no number is its text', () => {
         const { cell } = read(

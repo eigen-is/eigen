@@ -5,7 +5,7 @@
 
 import { parseA1, printStored, sheetNameKey, Token, tokens } from '@workspace/formula/text';
 import type { LossCounter } from '../../document/transform/protocol';
-import { MAX_FORMULA_LENGTH, withoutFuturePrefixes } from '../../ooxml/spreadsheetml';
+import { MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { DefinedName } from './package';
 
 // How many names deep a name may name another. A deeper one stays as written, and so does one that names itself,
@@ -17,7 +17,7 @@ type NameInliner = (formula: string, sheet: string) => string;
 
 // The walk over a formula's text is charged with `charge`, which throws past the import's budget.
 export function nameInliner(
-    names: DefinedName[],
+    names: readonly DefinedName[],
     lost: LossCounter['lost'],
     charge: (chars: number) => void,
 ): NameInliner {
@@ -50,7 +50,7 @@ export function nameInliner(
         const known = inlined.get(key);
         if (known !== undefined) return known;
         if (depth > MAX_NAME_DEPTH) return null;
-        const source = withoutFuturePrefixes(name.text.trim().replace(/^=/, ''));
+        const source = name.text.trim().replace(/^=/, '');
         charge(source.length);
         let failed = !inlinable(source);
         const text = failed
@@ -83,14 +83,12 @@ export function nameInliner(
     };
 }
 
-// The lexer ends a name at a space, a parenthesis, a quote, a comma, an operator, a sheet's `!` and a range's `:`. A
-// token ends at each of them too, so every name the walk would inline is a token. A word in a string or a sheet's
-// name is a token as well, which costs only a walk that inlines nothing.
+// A token ends wherever the lexer ends a name, so every name the walk would inline is one. A word in a string is one
+// too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
 
-// Each name in a formula's text, as the engine's lexer reads it, replaced with the text `resolve` gives for it: the
-// name as written and the sheet that qualifies it, unquoted, and nothing for a name that stays. A name before a `!`
-// or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
+// Each name the engine's lexer reads replaced with what `resolve` gives for it and its sheet, unquoted. A name before a
+// `!` or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
 function inlineNames(text: string, resolve: (name: string, sheet: string | undefined) => string | undefined): string {
     const list = tokens(text);
     let result = '';

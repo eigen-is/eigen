@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
-import { MAX_RULE_RANGES, MAX_VALIDATIONS } from '@workspace/lib/sheets';
+import { MAX_CONDITIONAL_FORMATS, MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
 import { cellKey } from '../../../lib/import/sheets/cells';
@@ -100,6 +100,59 @@ describe('a dxf', () => {
 });
 
 describe('a conditional format', () => {
+    // A priority Excel requires and a file left out sorted as no number, which leaves the order to the sort.
+    // A corner past the grid is read, so a range that reaches past it is cut to it, where parseA1Range refuses it.
+    test("a sqref's ranges come corners in order and cut to the grid, and a piece that is no range or starts past it goes", () => {
+        const sqref = "A1:B3 C5 'Q1'!$A$1:B2 C5:A2 B2:A99999999 XFE1 notarange A:A A0 A1:";
+        const { conditionalFormat } = read(
+            cf(sqref, '<cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>1</formula></cfRule>'),
+        );
+        expect(ruleList(conditionalFormat)[0].ranges).toEqual([
+            [0, 0, 2, 1],
+            [4, 2, 4, 2],
+            [0, 0, 1, 1],
+            [1, 0, 4, 2],
+            [1, 0, REFERENCE_ROW_COUNT - 1, 1],
+        ]);
+    });
+
+    test('a sheet holds as many formats as it may, and past them the ones Excel ranks lowest are counted and left out', () => {
+        const rule = (priority: number) =>
+            `<cfRule type="cellIs" dxfId="0" priority="${priority}" operator="equal"><formula>${priority}</formula></cfRule>`;
+        const formats = (count: number) => {
+            const lost: CountedWarningCode[] = [];
+            const rules = Array.from({ length: count }, (_, i) => rule(i + 1));
+            const { conditionalFormat } = read(cf('A1', ...rules), { lost: (code) => lost.push(code) });
+            return {
+                lost,
+                kept: ruleList(conditionalFormat).map((kept) => 'conditionValue' in kept && kept.conditionValue),
+            };
+        };
+        const full = formats(MAX_CONDITIONAL_FORMATS);
+        expect(full.lost).toEqual([]);
+        expect(full.kept).toHaveLength(MAX_CONDITIONAL_FORMATS);
+        const past = formats(MAX_CONDITIONAL_FORMATS + 1);
+        expect(past.lost).toEqual(['conditional-formats-dropped']);
+        expect(past.kept).toHaveLength(MAX_CONDITIONAL_FORMATS);
+        expect(past.kept[0]).toEqual([String(MAX_CONDITIONAL_FORMATS)]);
+    });
+
+    test('a rule without a priority ranks as priority 0, before every rule that has one', () => {
+        const { conditionalFormat } = read(
+            cf(
+                'A1',
+                '<cfRule type="cellIs" dxfId="0" operator="equal"><formula>1</formula></cfRule>',
+                '<cfRule type="cellIs" dxfId="0" priority="2" operator="equal"><formula>2</formula></cfRule>',
+                '<cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>3</formula></cfRule>',
+            ),
+        );
+        expect(ruleList(conditionalFormat).map((rule) => 'conditionValue' in rule && rule.conditionValue)).toEqual([
+            ['2'],
+            ['3'],
+            ['1'],
+        ]);
+    });
+
     test('a literal comparison keeps its operands, a quoted percent as its number, with its dxf', () => {
         const { conditionalFormat } = read(
             cf(

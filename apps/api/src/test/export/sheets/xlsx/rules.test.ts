@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { storedText } from '@workspace/formula/text';
+import { parseXlsx, storedKey, storedText } from '@workspace/formula/text';
 import type {
     ConditionalFormatRule,
     DataValidationRule,
@@ -88,7 +88,11 @@ async function roundTrip(
         chargeElements: () => {},
         lost: () => {},
         formula: (text) => text,
-        key: (text, row, column) => keyAt(`=${text}`, row, column),
+        key: (text, row, column) => {
+            const tree = parseXlsx(`=${text}`, row, column, () => undefined);
+            const key = 'reason' in tree ? tree : storedKey(tree);
+            return typeof key === 'string' ? key : undefined;
+        },
         dates: new Set(),
     });
     const formats = entriesOf(read.conditionalFormat, formatRule);

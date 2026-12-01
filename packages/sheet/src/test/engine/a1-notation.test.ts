@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseOffGridRange, rangeToA1, rowIndexToLabel, sheetRefName, toA1 } from '../../engine/a1-notation';
+import { rangeToA1, rowIndexToLabel, sheetRefName, toA1 } from '../../engine/a1-notation';
 
 // Excel's own files quote every sheet named like a cell or starting with a digit: 93 and 961 refs in the xlsx corpus,
 // none bare. The R1C1 forms and the booleans follow the same reading, and quotes are always legal.
@@ -38,22 +38,6 @@ describe('engine/a1-notation — rowIndexToLabel', () => {
     test('9 → "10"', () => expect(rowIndexToLabel(9)).toBe('10'));
     test('99 → "100"', () => expect(rowIndexToLabel(99)).toBe('100'));
     test('negative → ""', () => expect(rowIndexToLabel(-1)).toBe(''));
-});
-
-// The xlsx rules import cuts a range that reaches past the grid to it, so a corner past the grid is read here.
-describe('engine/a1-notation — parseOffGridRange', () => {
-    test.each([
-        ['A1:B3', { start: { col: 0, row: 0 }, end: { col: 1, row: 2 } }],
-        ['C5', { start: { col: 2, row: 4 }, end: { col: 2, row: 4 } }],
-        ["'My Sheet'!$A$1:B2", { start: { col: 0, row: 0 }, end: { col: 1, row: 1 } }],
-        ['C5:A2', { start: { col: 2, row: 4 }, end: { col: 0, row: 1 } }],
-        ['B2:A99999999', { start: { col: 1, row: 1 }, end: { col: 0, row: 99999998 } }],
-        ['XFE1', { start: { col: 16384, row: 0 }, end: { col: 16384, row: 0 } }],
-    ])('%s', (text, expected) => expect(parseOffGridRange(text)).toEqual(expected));
-
-    test.each(['notarange', '', 'A:A', 'A0', 'A1:'])('%p is no range', (text) =>
-        expect(parseOffGridRange(text)).toBeNull(),
-    );
 });
 
 describe('engine/a1-notation — toA1', () => {

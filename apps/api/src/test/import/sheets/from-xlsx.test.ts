@@ -3,11 +3,13 @@ import { NAME, REF } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
+import { MAX_FORMULA_LENGTH } from '../../../lib/ooxml/spreadsheetml';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
@@ -292,6 +294,17 @@ describe('the reader', () => {
         );
         expect(sheet.fields).toMatchObject({ defaultColWidth: 70, defaultRowHeight: 17 });
         expect(sheet.rows).toEqual([[[1, 1], { size: 20 }]]);
+    });
+
+    // Excel fits a row to its wrapped text only where the file leaves its height to Excel.
+    test('a custom height is kept over wrapped text that would fit the row taller', () => {
+        const text = `<is><t>${'A long wrapped sentence. '.repeat(20)}</t></is>`;
+        const data = [
+            `<row r="1" ht="15" customHeight="1"><c r="A1" s="11" t="inlineStr">${text}</c></row>`,
+            `<row r="2" ht="15"><c r="A2" s="11" t="inlineStr">${text}</c></row>`,
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
+        expect(sheet.rows.map(([span]) => span)).toEqual([[1, 1]]);
     });
 
     test('a row whose estimated height rounds to the default stores none', () => {
@@ -973,6 +986,8 @@ describe("the reader's tables", () => {
         expect(value(0, 2, 3)).toBe(40);
         expect(formulaAt(sheets[1], 'A1', sheets)).toBe('=ROWS(Data!$A$1:$C$5)');
         expect(formulaAt(sheets[0], 'D3', sheets)).toBe('=$C3*2');
+        // A table's part is read as the range it is, so one cell takes no @.
+        expect(formulaAt(sheets[1], 'A3', sheets)).toBe('=Data!$C$1');
     });
 
     test('a table, a column or a row the file does not have stays as written', () => {
@@ -1035,7 +1050,8 @@ describe("the reader's tables", () => {
     test('an external relationship is no table, and a column past the rectangle is no column', () => {
         const sheets = forged();
         expect(formulaAt(sheets[0], 'A3', sheets)).toBe('=SUM(Ext[c0])');
-        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=Facts!$XFD$2:$XFD$5+Edge[c6]');
+        // A plain formula reads one cell of each, as an Excel without dynamic arrays did.
+        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=@Facts!$XFD$2:$XFD$5+@Edge[c6]');
     });
 });
 
@@ -1123,6 +1139,103 @@ describe("the reader's errors", () => {
     });
 });
 
+describe("the reader's formulas", () => {
+    test("Excel's future functions lose their prefixes, in a shared formula's copies and a rule's formula too", () => {
+        const data =
+            '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>';
+        const after =
+            '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)+C1:C2&gt;0</formula></cfRule></conditionalFormatting>';
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, after }] }));
+        expect(formulaAt(sheet, 'A1')).toBe('=IFNA(B1,0)');
+        // A plain formula is no spilled array: Excel shows the @ before a function that may answer many cells.
+        expect(formulaAt(sheet, 'B2')).toBe('=@SORT(C2:C3)');
+        const [rule] = ruleList(sheet.records.conditionalFormat);
+        expect(rule).toMatchObject({ conditionName: 'formula' });
+        expect(JSON.stringify(rule)).toContain('XLOOKUP(');
+        expect(JSON.stringify(rule)).not.toContain('_xlfn');
+        // A rule's formula is no cell's: it keeps a range where one value is wanted as written.
+        expect(JSON.stringify(rule)).not.toContain('@');
+    });
+
+    test("a formula reads as Excel's dialect: its explicit @, its lambda's names, and the cell a legacy one read", () => {
+        const data = [
+            '<row r="1"><c r="A1"><v>1</v></c></row>',
+            '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>A1:A3</f><v>2</v></c><c r="C2"><f>_xlfn.SINGLE(A1:A3)*10</f><v>20</v></c>',
+            '<c r="D2"><f>_xlfn.LET(_xlpm.x,A1:A3,SUM(_xlpm.x))</f><v>6</v></c><c r="E2"><f>SUM(A1:A3)</f><v>6</v></c>',
+            '<c r="F2"><f t="array" ref="F2:F4">A1:A3</f><v>1</v></c></row>',
+            '<row r="3"><c r="A3"><v>3</v></c></row>',
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
+        expect(['B2', 'C2', 'D2', 'E2', 'F2'].map((ref) => formulaAt(sheet, ref))).toEqual([
+            '=@A1:A3',
+            '=@A1:A3*10',
+            '=LET(x,A1:A3,SUM(x))',
+            '=SUM(A1:A3)',
+            '=A1:A3',
+        ]);
+        const book = computed([sheet]);
+        expect([1, 2, 4].map((column) => book.engine.valueOf('sheet-0', 1, column))).toEqual([2, 20, 6]);
+    });
+
+    // Excel nests 64 deep; the legacy @ would be a 65th, so the formula keeps its range unintersected instead.
+    test("a formula at Excel's deepest nesting reads in Excel's dialect, without the legacy @", () => {
+        const formula = `${'ABS('.repeat(63)}_xlfn.IFNA(A1:A3,0)${')'.repeat(63)}`;
+        const [sheet] = importedSheets(
+            xlsxFixture({ sheets: [{ data: `<row r="1"><c r="B1"><f>${formula}</f></c></row>` }] }),
+        );
+        expect(formulaAt(sheet, 'B1')).toBe(`=${formula.replace('_xlfn.', '')}`);
+    });
+
+    // A stored formula counts its = too, so the longest <f> Excel writes is one character short of its limit. Before
+    // a formula is read the bound is on its text as written, which inlined names can make shorter.
+    test("a formula of Excel's longest length is kept, and a longer one is dropped with its value kept", () => {
+        const formula = (length: number) => `LEN("${'a'.repeat(length - 7)}")`;
+        const name = `Long${'g'.repeat(96)}`;
+        const named = (length: number) => `${`${name}+`.repeat(80)}${formula(length - 80 * (name.length + 1))}`;
+        const data = `<row r="1">${[
+            formula(MAX_FORMULA_LENGTH - 1),
+            formula(MAX_FORMULA_LENGTH),
+            named(MAX_FORMULA_LENGTH),
+            named(MAX_FORMULA_LENGTH + 1),
+        ]
+            .map((text, column) => `<c r="${'ABCD'[column]}1"><f>${text}</f><v>${column}</v></c>`)
+            .join('')}</row>`;
+        const definedNames = `<definedName name="${name}">1</definedName>`;
+        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ data }], definedNames }), {
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        expect(formulaAt(sheets[0], 'A1')).toBe(`=${formula(MAX_FORMULA_LENGTH - 1)}`);
+        expect(formulaAt(sheets[0], 'C1')).toStartWith('=1+1+');
+        expect([cellsOf(sheets[0])['0_1'], cellsOf(sheets[0])['0_3']]).toEqual([{ v: 1 }, { v: 3 }]);
+        expect(warnings).toEqual([{ code: 'formulas-dropped', count: 2 }]);
+    });
+
+    // A validation's formula is bounded as written; a format's formula, as a cell's, by its stored key with its =.
+    test("a rule's formula of Excel's longest length is kept, and a longer one drops its rule", () => {
+        const list = (length: number, row: number) =>
+            `<dataValidation type="list" sqref="A${row}"><formula1>"${'a'.repeat(length - 2)}"</formula1></dataValidation>`;
+        const format = (length: number, row: number) =>
+            `<conditionalFormatting sqref="A${row}"><cfRule type="expression" priority="${row}"><formula>LEN("${'a'.repeat(length - 7)}")</formula></cfRule></conditionalFormatting>`;
+        const after = `${format(MAX_FORMULA_LENGTH - 1, 1)}${format(MAX_FORMULA_LENGTH, 2)}<dataValidations>${list(MAX_FORMULA_LENGTH, 1)}${list(MAX_FORMULA_LENGTH + 1, 2)}</dataValidations>`;
+        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ after }] }), {
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const { conditionalFormat, validation } = sheets[0].records;
+        expect(ruleList(conditionalFormat).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);
+        expect(ruleList(validation).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);
+        expect(warnings).toEqual(
+            expect.arrayContaining([
+                { code: 'conditional-formats-dropped', count: 1 },
+                { code: 'validations-dropped', count: 1 },
+            ]),
+        );
+    });
+});
+
 describe("the reader's output budget", () => {
     const refused = (bytes: Uint8Array) => {
         try {
@@ -1151,7 +1264,12 @@ describe("the reader's output budget", () => {
     test('a sheet costs its cells, not the grid they span', () => {
         const corners = `<row r="1"><c r="A1"><v>1</v></c></row><row r="2000"><c r="ALL2000"><v>1</v></c></row>`;
         expect(importedSheets(xlsxFixture({ sheets: [1, 2, 3].map(() => ({ data: corners })) }))).toHaveLength(3);
-        expect(importedSheets(xlsxFixture({ sheets: Array.from({ length: 1_600 }, () => ({})) }))).toHaveLength(1_600);
+        const sheets = (count: number) => xlsxFixture({ sheets: Array.from({ length: count }, () => ({})) });
+        expect(importedSheets(sheets(MAX_SHEETS))).toHaveLength(MAX_SHEETS);
+        expect(refused(sheets(MAX_SHEETS + 1))).toEqual({
+            status: 413,
+            message: 'This spreadsheet is too large to import',
+        });
     });
 
     // A copy was translated per cell, at about 3M characters a second: a 0.14 MB zip translated for 100 s.

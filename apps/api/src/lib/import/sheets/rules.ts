@@ -6,6 +6,7 @@ import { toA1 } from '@workspace/formula/text';
 import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
+    columnLabelToIndex,
     MAX_CONDITIONAL_FORMATS,
     MAX_RULE_RANGES,
     MAX_VALIDATIONS,
@@ -14,7 +15,6 @@ import {
     REFERENCE_ROW_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { parseOffGridRange } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -30,7 +30,6 @@ import {
     EXCEL_EPOCH_MS,
     NUMERIC,
     TOP10_CONDITION,
-    withoutFuturePrefixes,
 } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
 import { isReference } from './names';
@@ -40,7 +39,7 @@ import { dxfLook, resolveColor } from './styles';
 type RulesContext = {
     // The sheet's id, which scopes its rules' ids in the book.
     id: string;
-    dxfs: DxfLook[];
+    dxfs: readonly DxfLook[];
     palette: ThemePalette;
     date1904: boolean;
     // A 1904 workbook's date cells, by cellKey.
@@ -53,8 +52,8 @@ type RulesContext = {
     // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
     lost: Lost;
     // Writes the workbook's defined names into a list's or a bound's formula, so a list from a name reads the name's
-    // range, and the sheets' names the reader repaired into a formula or a range.
-    formula(text: string): string;
+    // range, and the sheets' names the reader repaired into a formula or a range; none for one past Excel's length.
+    formula(text: string): string | undefined;
     // The stored key of a conditional format's formula as the file writes it, read at a cell with the workbook's
     // names written in, or undefined when it can't be stored.
     key(text: string, row: number, column: number): string | undefined;
@@ -113,7 +112,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 continue;
             }
             for (const rule of rules) {
-                const formulas = formulasOf(rule).map((formula) => withoutFuturePrefixes(xmlText(formula)));
+                const formulas = formulasOf(rule).map(xmlText);
                 context.charge(
                     0,
                     formulas.reduce((text, formula) => text + formula.length, 0),
@@ -123,7 +122,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context, days);
                 if (format)
                     formats.push({
-                        priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10),
+                        priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10) || 0,
                         ranges: ranges.map(rectOf),
                         format,
                     });
@@ -163,6 +162,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
         },
     ];
     const validation: NonNullable<Rules['validation']> = {};
+    let count = 0;
     for (const { validations, sqrefOf, formulaOf } of validationLists) {
         for (const element of validations) {
             const rule = mapDataValidation(
@@ -187,13 +187,13 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             // A sqref may repeat or stack its ranges, so the rule keeps the fewest that cover the same cells. More
             // than a rule may hold leaves the rule out, as a peer's would be.
             const covered = coalescedRanges(ranges);
-            const count = Object.keys(validation).length;
             if (covered.length > MAX_RULE_RANGES || count >= MAX_VALIDATIONS) {
                 context.lost('validations-dropped');
                 continue;
             }
             // Numbered and ordered as the file has them: a fresh sheet holds no other rule.
-            validation[`${context.id}/validation-${count + 1}`] = {
+            count += 1;
+            validation[`${context.id}/validation-${count}`] = {
                 ranges: covered.map(rectOf),
                 order: nextRuleOrder(validation),
                 rule,
@@ -202,7 +202,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
     }
     return {
         ...(Object.keys(conditionalFormat).length > 0 && { conditionalFormat }),
-        ...(Object.keys(validation).length > 0 && { validation }),
+        ...(count > 0 && { validation }),
     };
 }
 
@@ -210,20 +210,26 @@ function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
 }
 
+// A cell or a rectangle, a sheet before it or none, its corners in any order and either past the grid.
+const SQREF_RANGE =
+    /^(?:(?:[A-Za-z0-9_\u00C0-\u02AF]+|'(?:(?!').|'')*')!)?\$?([A-Za-z]+)\$?([0-9]+)(?::\$?([A-Za-z]+)\$?([0-9]+))?$/;
+
 // A sqref's ranges, corners in order and cut to the grid; a piece that is no reference, or starts past the grid, is
-// skipped. The editor's parser reads a corner past the grid, which the engine's refuses.
+// skipped. A corner past the grid is read here, which parseA1Range refuses.
 function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange> {
     for (const [reference] of sqref.matchAll(/\S+/g)) {
         context.chargeElements(1);
-        const parsed = parseOffGridRange(reference);
-        if (!parsed) continue;
-        const { start, end } = parsed;
-        const top = Math.min(start.row, end.row);
-        const left = Math.min(start.col, end.col);
-        if (top >= REFERENCE_ROW_COUNT || left >= REFERENCE_COLUMN_COUNT) continue;
+        const match = SQREF_RANGE.exec(reference);
+        if (!match) continue;
+        const [, startColumn, startRow, endColumn = startColumn, endRow = startRow] = match;
+        const columns = [columnLabelToIndex(startColumn), columnLabelToIndex(endColumn)];
+        const rows = [Number(startRow) - 1, Number(endRow) - 1];
+        const top = Math.min(...rows);
+        const left = Math.min(...columns);
+        if (top < 0 || left < 0 || top >= REFERENCE_ROW_COUNT || left >= REFERENCE_COLUMN_COUNT) continue;
         yield {
-            row: [top, Math.min(Math.max(start.row, end.row), REFERENCE_ROW_COUNT - 1)],
-            column: [left, Math.min(Math.max(start.col, end.col), REFERENCE_COLUMN_COUNT - 1)],
+            row: [top, Math.min(Math.max(...rows), REFERENCE_ROW_COUNT - 1)],
+            column: [left, Math.min(Math.max(...columns), REFERENCE_COLUMN_COUNT - 1)],
         };
     }
 }

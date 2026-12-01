@@ -1,6 +1,6 @@
-// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read into
-// a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the drawings are
-// placed once every sheet has its id.
+// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read
+// into a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the
+// drawings are placed once every sheet has its id.
 
 import { exceedsChartSpecBytes, newChartSpecParts } from '@workspace/lib/charts';
 import {
@@ -72,12 +72,12 @@ export function readSheetDrawing(
     };
 }
 
-export type DrawingContext = {
+type DrawingContext = {
     pkg: OoxmlPackage;
     theme: DrawingTheme;
     // A sheet's id by the name the workbook writes.
     sheetId(name: string): string | undefined;
-    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them: one it can't is left out.
+    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
     charge(cells: number, text: number): void;
@@ -88,7 +88,7 @@ export type DrawingContext = {
 
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
 // and counted, and a chart part is read once however many anchors name it.
-export function placeDrawings(drawings: Drawing[], context: DrawingContext): void {
+export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
     const costs = new Map<XmlElement, number>();
     const specs = new Map<XmlElement, ChartSpec | undefined>();
     let placed = 0;

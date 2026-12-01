@@ -11,18 +11,18 @@ import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import { isOn, SML_NS } from '../../ooxml/ooxml';
-import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS, withoutFuturePrefixes } from '../../ooxml/spreadsheetml';
+import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../messages';
 import type { SharedString } from './strings';
 import { readString, sharedStringText } from './strings';
 import type { Look, ThemePalette } from './styles';
 import { DATE_LOOK, NO_LOOK } from './styles';
 
-export type GridContext = {
-    looks: Look[];
+type GridContext = {
+    looks: readonly Look[];
     // The columns' own looks, ascending, which a cell without a look of its own wears below its row's.
     columns: readonly [Span, Look][];
-    strings: SharedString[];
+    strings: readonly SharedString[];
     date1904: boolean;
     palette: ThemePalette;
     // Called for each place the grid emits, with the characters it writes, for a rich string's runs, and for each
@@ -31,7 +31,8 @@ export type GridContext = {
     // Called with the characters of each cell's value text, a rich string's runs too, which the workbook bounds.
     chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.
-    stored(formula: string, row: number, column: number): string | undefined;
+    // A plain formula is no array formula, so Excel read it as one without dynamic arrays did.
+    stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
     // The links, by cellKey: the grid's cell at one takes it, and the rest are cells of their own. Emptied by the read.
     links: Map<number, CellLink>;
 };
@@ -43,7 +44,7 @@ export type Grid = {
     cells: GridCell[];
     // In points, as written.
     heights: Map<number, number>;
-    // The rows of a height the file marks customHeight, which Excel draws at that height and never fits to their content.
+    // The rows the file marks customHeight, which Excel draws at their height and never fits to their content.
     custom: Set<number>;
     hidden: Set<number>;
     // The rows the file marks customFormat, each with its look, which every cell of the row without its own wears.
@@ -57,6 +58,18 @@ export function cellKey(r: number, c: number): number {
     return r * REFERENCE_COLUMN_COUNT + c;
 }
 
+// What the span holding `index` carries, among ascending spans that never overlap; undefined between them.
+export function spanAt<T>(spans: readonly [Span, T][], index: number): T | undefined {
+    let low = 0;
+    let high = spans.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (spans[middle][0][1] < index) low = middle + 1;
+        else high = middle;
+    }
+    return low < spans.length && spans[low][0][0] <= index ? spans[low][1] : undefined;
+}
+
 // `rows` are the <row> elements of <sheetData>, in the file's order.
 export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid {
     const grid: Grid = {
@@ -67,19 +80,9 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         looks: new Map(),
         dates: new Set(),
     };
-    const { columns } = context;
-    const columnLook = (column: number) => {
-        let low = 0;
-        let high = columns.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (columns[middle][0][1] < column) low = middle + 1;
-            else high = middle;
-        }
-        return low < columns.length && columns[low][0][0] <= column ? columns[low][1] : NO_LOOK;
-    };
-    // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so from
-    // then on the places emitted are kept by key.
+    const columnLook = (column: number) => spanAt(context.columns, column) ?? NO_LOOK;
+    // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so
+    // from then on the places emitted are kept by key.
     let last = -1;
     let emitted: Set<number> | undefined;
     // A shared formula's copies name it by its si, after the anchor that holds its key. The key holds its references as
@@ -246,8 +249,8 @@ function formulaOf(
     if (type === 'dataTable') return undefined;
     const si = xmlAttr(f, '', 'si') ?? '';
     if (type === 'shared' && !xmlAttr(f, '', 'ref')) return shared.get(si);
-    const text = withoutFuturePrefixes(xmlText(f));
-    const key = text ? context.stored(text, r, c) : undefined;
+    const text = xmlText(f);
+    const key = text ? context.stored(text, r, c, type !== 'array') : undefined;
     if (type === 'shared') shared.set(si, key);
     return key;
 }

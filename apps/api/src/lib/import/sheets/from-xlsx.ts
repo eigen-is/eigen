@@ -2,9 +2,12 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
+import { FUNCTIONS } from '@workspace/formula';
 import {
+    intersect,
     MOST_TEXT,
     parseA1,
+    parseXlsx,
     printA1,
     resolveTables,
     sheetNameKey,
@@ -13,6 +16,7 @@ import {
 } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { ApiError } from '../../core/errors';
@@ -21,12 +25,12 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { DEFAULT_FONT_SIZE_PT, legalSheetNames } from '../../ooxml/spreadsheetml';
+import { DEFAULT_FONT_SIZE_PT, legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import type { Grid, GridCell } from './cells';
-import { cellKey, readGrid } from './cells';
+import { cellKey, readGrid, spanAt } from './cells';
 import type { Drawing } from './drawing';
 import { placeDrawings, readSheetDrawing } from './drawing';
 import { MAX_CELLS, MAX_INLINED_TEXT, MAX_TEXT } from './limits';
@@ -76,14 +80,15 @@ export function readXlsx(
         const losses = lossCounter();
         const inline = nameInliner(book.definedNames, losses.lost, emitted.inlined.charge);
         const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
+        // No workbook holds more, and their names are repaired against each other before a sheet is weighed.
+        if (read.length > MAX_SHEETS) throw new ApiError(413, tooLarge);
         const ids = read.map((_, index) => options.sheetId(index));
         const names = legalSheetNames(
             read.map(({ name }) => name),
             options.reserved,
         );
-        // The file's formulas and a chart's refs name sheets as the file writes them, so a repaired name is read under
-        // the name it had, and two of one name mean the first. A stored key, a cell's or a conditional format's, names a
-        // sheet by its id; a list and a link by its name.
+        // The file's formulas and charts name a sheet as the file writes it, the first of two alike, so a repaired
+        // sheet is found by its old name. A stored key names a sheet by its id, and a list or a link by its name.
         const byKey = new Map<string, { id: string }>();
         for (const [index, { name }] of read.entries())
             if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
@@ -108,13 +113,20 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
-            const keyOf = (formula: string, row: number, column: number) => {
+            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A
+            // plain cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range, once its
+            // tables are the ranges they are; at Excel's deepest nesting the @ is one level too deep, and it goes.
+            const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
+                if (formula.length > MAX_FORMULA_LENGTH) return undefined;
                 const typed = `=${inline(formula, written)}`;
-                const tree = parseA1(typed, row, column, findWritten);
-                const key =
-                    'reason' in tree
-                        ? storedText(typed, row, column, findWritten)
-                        : storedKey(resolveTables(tree, id, row, findTable));
+                const parsed = parseXlsx(typed, row, column, findWritten);
+                if ('reason' in parsed) {
+                    const text = storedText(typed, row, column, findWritten);
+                    return typeof text === 'string' ? text : undefined;
+                }
+                const resolved = resolveTables(parsed, id, row, findTable);
+                const intersected = plain ? intersect(resolved, FUNCTIONS) : resolved;
+                const key = storedKey('reason' in intersected ? resolved : intersected);
                 return typeof key === 'string' ? key : undefined;
             };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
@@ -136,8 +148,8 @@ export function readXlsx(
                 charge,
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
-                stored: (formula, row, column) => {
-                    const key = keyOf(formula, row, column);
+                stored: (formula, row, column, plain) => {
+                    const key = keyOf(formula, row, column, plain);
                     if (key === undefined) losses.lost('formulas-dropped');
                     return key;
                 },
@@ -162,8 +174,11 @@ export function readXlsx(
                         charge,
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
-                        formula: (formula) => rename(`=${inline(formula, written)}`).slice(1),
-                        key: keyOf,
+                        formula: (formula) =>
+                            formula.length > MAX_FORMULA_LENGTH
+                                ? undefined
+                                : rename(`=${inline(formula, written)}`).slice(1),
+                        key: (formula, row, column) => keyOf(formula, row, column, false),
                     }),
                 },
             };
@@ -191,9 +206,8 @@ export function readXlsx(
     }
 }
 
-// The grid's places in column order, each wearing its look over the looks of its column and of the custom-format rows,
-// which cross every column. A look is listed once per sheet. The columns are cut where a column's look changes and
-// around each column the grid holds, so the work grows with the cuts times the rows' runs, which are charged as cells.
+// The grid's places in column order, each look listed once per sheet, over the column looks and the custom-format rows
+// that cross them. The work is the column cuts times the rows' runs, which are charged as cells.
 function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],
@@ -281,10 +295,7 @@ function cellsAndBands(
 // tall as the tallest text Excel would fit it to, when that is taller than the sheet's default.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
-    const widthOf = (column: number) => {
-        const span = columns.find(([[first, last]]) => column >= first && column <= last);
-        return span?.[1].size ?? defaultColWidth;
-    };
+    const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
     const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {

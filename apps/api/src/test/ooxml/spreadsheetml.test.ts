@@ -1,13 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '@workspace/formula';
+import { parseXlsx, printA1 } from '@workspace/formula/text';
 import { isSheetName, SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
-import {
-    columnWidthToPx,
-    legalSheetNames,
-    maxDigitWidth,
-    pxToColumnWidth,
-    withoutFuturePrefixes,
-} from '../../lib/ooxml/spreadsheetml';
+import { columnWidthToPx, legalSheetNames, maxDigitWidth, pxToColumnWidth } from '../../lib/ooxml/spreadsheetml';
 import { openZip } from '../../lib/ooxml/zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
@@ -18,7 +13,7 @@ function formulasOut(formulas: string[], others: SheetSpec[] = []): string[] {
     const cells = Object.fromEntries(formulas.map((formula, row) => [`Z${row + 1}`, `=${formula}`]));
     const bytes = exportXlsx(bookOf({ cells }, ...others));
     const xml = new TextDecoder().decode(openZip(bytes).read('xl/worksheets/sheet1.xml'));
-    return [...xml.matchAll(/<f>([^<]*)<\/f>/g)].map(([, text]) =>
+    return [...xml.matchAll(/<f(?: [^>]*)?>([^<]*)<\/f>/g)].map(([, text]) =>
         text
             .replaceAll('&quot;', '"')
             .replaceAll('&apos;', "'")
@@ -28,10 +23,16 @@ function formulasOut(formulas: string[], others: SheetSpec[] = []): string[] {
     );
 }
 
+// A file's formula as the formula bar shows it at A1.
+function typedIn(written: string): string {
+    const tree = parseXlsx(`=${written}`, 0, 0, () => undefined);
+    return 'reason' in tree ? tree.reason : printA1(tree, 0, 0, () => undefined);
+}
+
 describe("Excel's future functions", () => {
     test('lose their prefixes on the way in, a worksheet function both, in any case', () => {
-        expect(withoutFuturePrefixes('_xlfn.IFNA(A1,0)+_xlfn._xlws.FILTER(A:A,B:B)+_XLFN.concat(1,2)')).toBe(
-            'IFNA(A1,0)+FILTER(A:A,B:B)+concat(1,2)',
+        expect(typedIn('_xlfn.IFNA(A1,0)+_xlfn._xlws.FILTER(A:A,B:B)+_XLFN.concat(1,2)')).toBe(
+            '=IFNA(A1,0)+FILTER(A:A,B:B)+CONCAT(1,2)',
         );
     });
 
@@ -68,9 +69,7 @@ describe("Excel's future functions", () => {
 
     test('a string or a quoted sheet name is no call', () => {
         const formula = `"IFNA(1)"&'IFNA(1)'!A1&IFNA(1,2)`;
-        expect(withoutFuturePrefixes(`"_xlfn.IFNA(""x"")"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA&_xlfn.IFNA`)).toBe(
-            `"_xlfn.IFNA(""x"")"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA&_xlfn.IFNA`,
-        );
+        expect(typedIn(`"_xlfn.IFNA(""x"")"&IFNA`)).toBe(`="_xlfn.IFNA(""x"")"&IFNA`);
         expect(formulasOut([formula], [{ name: 'IFNA(1)' }])).toEqual([`"IFNA(1)"&'IFNA(1)'!A1&_xlfn.IFNA(1,2)`]);
     });
 
@@ -78,7 +77,7 @@ describe("Excel's future functions", () => {
         const formula = 'IFS(Y1>1,CONCAT("a","b"),TRUE,1)';
         const [written] = formulasOut([formula]);
         expect(written).toBe('_xlfn.IFS(Y1>1,_xlfn.CONCAT("a","b"),TRUE,1)');
-        expect(withoutFuturePrefixes(written)).toBe(formula);
+        expect(typedIn(written)).toBe(`=${formula}`);
     });
 });
 

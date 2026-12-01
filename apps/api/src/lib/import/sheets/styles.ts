@@ -22,7 +22,7 @@ import {
 } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES } from '../messages';
 
-export type ThemePalette = string[];
+export type ThemePalette = readonly string[];
 
 export type Look = {
     // What every cell of the format wears, its number format in `fa` with month and minute in the Google convention.
@@ -58,9 +58,8 @@ const BORDER_STYLE_MAP = new Map<string, number>(
 
 export const NO_LOOK: Look = { attrs: {}, font: {}, isDate: false };
 
-// Excel allows a workbook 250 formats of its own. A format's date test and canonical form cost per character, and so
-// does every display through it: one past Excel's length reads as General, and cell formats that name more formats
-// than four times Excel's allowance are refused. The corpus's longest is 76 characters, its most formats 126.
+// Four times the 250 formats of its own Excel allows a workbook: a format's date test and canonical form cost per
+// character, so cell formats that name more are refused. The corpus's most is 126.
 const MAX_NUMBER_FORMATS = 1000;
 
 export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): Look[] {
@@ -246,11 +245,8 @@ export function themePalette(theme: XmlElement | undefined): ThemePalette {
     return THEME_INDEX_ORDER.map((index) => scheme.get(SCHEME_SLOTS[index])?.toUpperCase() ?? '#000000');
 }
 
-// Excel writes month and minute both as `m`, told apart by what sits beside it, and numfmt reads it so. The format
-// dialog follows Google, `M` for a month and `m` for a minute, so a stored month `mm` would edit as minutes. So each
-// run is recased by numfmt's own rule (dateChunks): only the case changes, and the display never does. Only hours and
-// seconds, which make a run a minute, and minutes, which a later seconds resolves, take part. Every other date token
-// breaks the run.
+// Each `m` recased by numfmt's own rule (dateChunks), `M` a month and `m` a minute as the format dialog reads them.
+// Hours and seconds make a run a minute, a later seconds turns a waiting `m` into one, any other date letter breaks it.
 const DATE_HOUR = 1;
 const DATE_MIN = 2;
 const DATE_SEC = 4;

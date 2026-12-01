@@ -1,7 +1,7 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
 // types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
-// the _xHHHH_ escapes, the names of conditional formats and data validations, and the prefixes the reader takes off
-// the functions Excel added after 2007. The OOXML every format shares sits in its own module.
+// the _xHHHH_ escapes, and the names of conditional formats and data validations. The OOXML every format shares sits
+// in its own module, and a formula's own dialect in the formula package.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
@@ -38,10 +38,8 @@ export const DEFAULT_ROW_HEIGHT_PT = 15;
 // Excel's default font size, Calibri 11's. Excel and LibreOffice grow a row that isn't custom for a font above it.
 export const DEFAULT_FONT_SIZE_PT = 11;
 
-// The default font's widest digit in pixels, as Excel for Windows draws it at 96 dpi. Each entry holds from its point
-// size up. These are GDI's hinted advances, not the outline's, so they are measured: EPPlus' FontSize table, which the
-// corpus's Excel-written widths agree with. Aptos Narrow draws Calibri's grid, and a metric-compatible face counts as
-// the face it stands in for.
+// The default font's widest digit in px, each from its point size up, as Excel for Windows draws it at 96 dpi: GDI's
+// hinted advances, measured in EPPlus' FontSize table, which the corpus's Excel-written widths agree with.
 const CALIBRI_DIGIT: [number, number][] = [
     [7.5, 6],
     [9.5, 7],
@@ -311,62 +309,3 @@ export const DV_XLSX_OPERATOR = new Map<string, DvOperator>(DV_OPERATORS.map(([o
 export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
 );
-
-// A file stores each function Excel added after 2007 as `_xlfn.NAME`, and a worksheet function such as FILTER as
-// `_xlfn._xlws.FILTER`. The engine knows a function by its name alone, so a stored formula loses its prefixes and
-// recomputes.
-const PREFIXES = ['_xlfn.', '_xlws.'];
-
-export function withoutFuturePrefixes(formula: string): string {
-    return renameFunctions(formula, (name) => {
-        let bare = name;
-        for (const prefix of PREFIXES) if (bare.toLowerCase().startsWith(prefix)) bare = bare.slice(prefix.length);
-        return bare;
-    });
-}
-
-// Renames each name that a `(` follows. Strings, quoted sheet names and a structured reference's brackets are skipped.
-function renameFunctions(formula: string, rename: (name: string) => string): string {
-    let out = '';
-    let at = 0;
-    while (at < formula.length) {
-        const char = formula[at];
-        if (char === '"' || char === "'") {
-            // A doubled quote is one inside the text.
-            let end = at + 1;
-            while (end < formula.length && (formula[end] !== char || formula[end + 1] === char))
-                end += formula[end] === char ? 2 : 1;
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (char === '[') {
-            // Inside the brackets a `'` escapes the character after it, a bracket too.
-            let depth = 0;
-            let end = at;
-            for (; end < formula.length; end++) {
-                if (formula[end] === "'") end++;
-                else if (formula[end] === '[') depth++;
-                else if (formula[end] === ']' && --depth === 0) break;
-            }
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (isNameStart(char) && (at === 0 || !isNamePart(formula[at - 1]))) {
-            let end = at + 1;
-            while (end < formula.length && isNamePart(formula[end])) end++;
-            const name = formula.slice(at, end);
-            out += formula[end] === '(' ? rename(name) : name;
-            at = end;
-        } else {
-            out += char;
-            at++;
-        }
-    }
-    return out;
-}
-
-function isNameStart(char: string): boolean {
-    return (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char === '_';
-}
-
-function isNamePart(char: string): boolean {
-    return isNameStart(char) || (char >= '0' && char <= '9') || char === '.';
-}

@@ -87,9 +87,10 @@ describe('a defined name', () => {
         expect(warnings()).toEqual([]);
     });
 
-    test("keeps Excel's prefixes off the functions in its own text, as off a cell's", () => {
+    // The formula's reader reads them, in a name's text as in the cell's own.
+    test("keeps Excel's prefixes on the functions in its own text", () => {
         const { inline } = inliner([{ name: 'Distinct', text: '_xlfn.UNIQUE(Data!$A$1:$A$9)' }]);
-        expect(inline('=SUM(Distinct)', 'Data')).toBe('=SUM((UNIQUE(Data!$A$1:$A$9)))');
+        expect(inline('=SUM(Distinct)', 'Data')).toBe('=SUM((_xlfn.UNIQUE(Data!$A$1:$A$9)))');
     });
 });
 
