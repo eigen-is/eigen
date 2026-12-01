@@ -1,11 +1,8 @@
-// The grid's clicks on cells. A mousedown selects a cell or a range, extends it with Shift, adds one with ⌘ or Ctrl,
+// The grid's presses on cells. A mousedown selects a cell or a range, extends it with Shift, adds one with ⌘ or Ctrl,
 // picks a reference while a formula is being typed, types any other open edit into its cell, or does a painted
 // glyph's job, such as ticking a tick box. A double click opens the cell editor, and a right click or a long press
-// selects the cell and opens the context menu. A press that only closes an app-bar menu is swallowed while a formula
-// is composed. The sheet overlay calls these from its DOM handlers; the drag that follows a press lives in its own
-// file.
+// selects the cell for the context menu. The sheet overlay calls these from its DOM handlers.
 
-import { isNil } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation, holdsTickBox } from '../modules';
 import { mergeBorder, mergeMoveMain } from '../modules/cell';
@@ -38,8 +35,8 @@ export function swallowMenuPress(ctx: Context, globalCache: GlobalCache, e: Mous
     return true;
 }
 
-// Returns true when the filter button consumed the click (the caller must then
-// skip the cell-input focus, whose auto-scroll would close the just-opened menu).
+// True when a filter button took the press: the caller then skips focusing the cell input, whose scroll would close the
+// menu it just opened.
 export function handleCellAreaMouseDown(
     ctx: Context,
     apply: Apply,
@@ -56,15 +53,13 @@ export function handleCellAreaMouseDown(
     const { x, y, inside, pane } = sheetPoint(ctx, e, cellArea);
     if (!inside) return;
 
-    // Canvas-drawn autofilter button: a plain left click opens the filter menu
-    // anchored under the button; right/middle clicks fall through to selection.
+    // A left press on a painted filter button opens its menu under the button; any other press selects.
     if (e.button === 0 && ctx.filterOptions != null) {
         const filterButton = getFilterButtonAtPosition(ctx, x, y);
         if (filterButton != null) {
             const { startRow, endRow, startCol, endCol } = ctx.filterOptions;
             ctx.filterContextMenu = {
-                // Viewport-space anchor from the click's offset inside the button —
-                // freeze-correct by construction (click and button share a region).
+                // The anchor comes from the press's offset inside the button, so a frozen pane needs no correction.
                 x: e.clientX - (x - filterButton.left),
                 y: e.clientY - (y - filterButton.top) + filterButton.height,
                 col: filterButton.col,
@@ -73,8 +68,7 @@ export function handleCellAreaMouseDown(
                 startCol,
                 endCol,
             };
-            // Keep the browser from focusing the overlay on this mousedown — that
-            // focus shift would dismiss the just-opened menu via onFocusOutside.
+            // Focusing the overlay on this press would close the menu through its onFocusOutside.
             e.preventDefault();
             return true;
         }
@@ -106,15 +100,9 @@ export function handleCellAreaMouseDown(
     // A cell scrolled partly out of view scrolls back in, with one request for both axes.
     if (pane === 'main') {
         const request: { left?: number; top?: number } = {};
-        if (left < ctx.scrollLeft) {
-            request.left = left;
-        }
-        if (top < ctx.scrollTop) {
-            request.top = top;
-        }
-        if (request.left != null || request.top != null) {
-            ctx.scrollRequest = request;
-        }
+        if (left < ctx.scrollLeft) request.left = left;
+        if (top < ctx.scrollTop) request.top = top;
+        if (request.left != null || request.top != null) ctx.scrollRequest = request;
     }
 
     // A right-click inside the selection keeps it for the menu.
@@ -184,7 +172,6 @@ export function handleCellAreaMouseDown(
                 column <= selection.column[1],
         );
         if (selections && overlapIndex != null && overlapIndex > -1) {
-            // Keep at least one active selection; clicking inside the only one is a no-op
             if (selections.length > 1) ctx.selections = selections.filter((_, at) => at !== overlapIndex);
         } else if (selections) ctx.selections = [...selections, pressed];
     } else {
@@ -206,30 +193,27 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
 
-    // Double-clicking a filter button must not start editing the cell under it
     if (getFilterButtonAtPosition(ctx, x, y) != null) return;
 
-    let row_index = rowLocation(y, ctx.visibledatarow)[2];
-    let col_index = colLocation(x, ctx.visibledatacolumn)[2];
+    let row = rowLocation(y, ctx.visibledatarow)[2];
+    let column = colLocation(x, ctx.visibledatacolumn)[2];
 
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
-    if (getCellDataValidation(ctx, row_index, col_index)?.type === 'checkbox') return;
+    if (getCellDataValidation(ctx, row, column)?.type === 'checkbox') return;
 
-    const merge = mergeBorder(ctx, row_index, col_index);
+    const merge = mergeBorder(ctx, row, column);
     if (merge) {
-        [, , row_index] = merge.row;
-        [, , col_index] = merge.column;
+        [, , row] = merge.row;
+        [, , column] = merge.column;
     }
 
     const focus = ctx.selections?.[0];
-    const column_focus = focus?.column_focus;
-    const row_focus = focus?.row_focus;
-    if (!isNil(column_focus) && !isNil(row_focus) && (column_focus !== col_index || row_focus !== row_index)) {
-        row_index = row_focus;
-        col_index = column_focus;
+    if (focus?.row_focus != null && focus.column_focus != null) {
+        row = focus.row_focus;
+        column = focus.column_focus;
     }
 
-    openCellEditor(ctx, row_index, col_index, { caret: 'end' });
+    openCellEditor(ctx, row, column, { caret: 'end' });
 }
 
 // True when a selection holds the cell at (row, column). A null row asks about a whole column, and a null column about
@@ -286,8 +270,8 @@ export function handleContextMenu(
                 column_focus: columns[0],
             };
         }
-        if ((point.metaKey || point.ctrlKey) && ctx.selections) ctx.selections = [...ctx.selections, range];
-        else if (!(point.metaKey || point.ctrlKey)) ctx.selections = [range];
+        if (!(point.metaKey || point.ctrlKey)) ctx.selections = [range];
+        else if (ctx.selections) ctx.selections = [...ctx.selections, range];
     } else if (area === 'rowHeader') {
         const [start, end, row] = rowLocation(y, ctx.visibledatarow);
         if (inSelection(ctx, row, null)) return;
