@@ -39,7 +39,6 @@ export const FILTER_CONDITION_ITEMS: {
     { name: 'notBetween', label: 'Is not between', arity: 2 },
 ];
 
-// Unknown names (a snapshot written by a newer client) report arity 0.
 export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
 }
@@ -69,7 +68,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
     const datesUncheck = new Set<string>();
     const dateRowMap: Record<string, number[]> = {};
 
-    const valuesMap: Map<string, FilterValue[]> = new Map();
+    const valuesMap = new Map<string, FilterValue[]>();
     const valuesUncheck = new Set<string>();
     const valueRowMap: Record<string, number[]> = {};
 
@@ -208,8 +207,8 @@ export const SLOW_RULE_FILTER = 'The colors of this column are still being worke
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
 // and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
 export function getFilterColumnColors(ctx: Context, col: number, startRow: number, endRow: number) {
-    const bgMap: Map<string, FilterColor> = new Map();
-    const fcMap: Map<string, FilterColor> = new Map();
+    const bgMap = new Map<string, FilterColor>();
+    const fcMap = new Map<string, FilterColor>();
 
     const read: RuleRead = { late: false };
     const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]], read);
