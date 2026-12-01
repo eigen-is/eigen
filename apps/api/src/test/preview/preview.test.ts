@@ -262,7 +262,8 @@ describe('Preview', () => {
                 const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${doc.id}/text-preview`);
                 expect(res.status).toBe(404);
             }
-            expect(run).toHaveBeenCalledTimes(1);
+            // The new doc's search extract, or another test's background job, shares the runner, so only previews count.
+            expect(run.mock.calls.filter(([request]) => request.kind === 'preview')).toHaveLength(1);
         } finally {
             run.mockRestore();
         }
