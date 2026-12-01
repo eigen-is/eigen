@@ -1,6 +1,6 @@
 # Proposal: sign in with your organization's account (SSO)
 
-**Status:** designed, not built. `@better-auth/sso` is not installed. Discussed with Tobias in [issue #16](https://github.com/eigen-is/eigen/issues/16), and [section 11](#11-the-owners-rulings) lists what the owner ruled. It builds on the identity change ([PROPOSAL_ACCOUNT_IDENTITY.md](PROPOSAL_ACCOUNT_IDENTITY.md)), and where the two differ, that proposal wins. The identity change is on `develop` since 30 November 2026, so the work can start. SSO ships in 0.5.0 if it is ready and reviewed before 0.5.0 is cut, and otherwise in a 0.5.x. 0.5.0 never waits for it. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
+**Status:** designed, not built. `@better-auth/sso` is not installed. Discussed with Tobias in [issue #16](https://github.com/eigen-is/eigen/issues/16), and [section 11](#11-the-owners-rulings) lists what the owner ruled. It builds on the identity model ([IDENTITY.md](../IDENTITY.md)), and where the two differ, IDENTITY.md wins. The identity change is on `develop` since 30 November 2026, so the work can start. SSO ships in 0.5.0 if it is ready and reviewed before 0.5.0 is cut, and otherwise in a 0.5.x. 0.5.0 never waits for it. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
 
 ## In short
 
@@ -65,7 +65,7 @@ better-auth stores the `sub` as `accountId` on the `account` row, and looks a lo
 
 **The provider must give each person a `sub` that is never reused.** Keycloak gives the person's internal id. authentik gives a hash of the user id by default, but it can also be set to the username, the address or the UPN. With such a setting a new Anna can get old Anna's `sub`. If old Anna's account still exists, the new Anna then signs in to it. Eigen cannot see this from outside, and no guard catches it. So the provider screen says it, and so does the self-hosting doc.
 
-`overrideUserInfo` stays off, so a sign-in never copies the provider's address over `user.email`. If the provider later sends a new address for the same `sub`, the member keeps the old one in Eigen. Several addresses per person is [Part B of the identity proposal](PROPOSAL_ACCOUNT_IDENTITY.md#b1-several-addresses-per-person).
+`overrideUserInfo` stays off, so a sign-in never copies the provider's address over `user.email`. If the provider later sends a new address for the same `sub`, the member keeps the old one in Eigen. Several addresses per person is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md#several-addresses-per-person).
 
 ### 3.2 A provider's domain is a member domain
 
@@ -202,7 +202,7 @@ Each phase is a small pull request, rebased on `develop`.
 
 1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its three places, `memberDomains`, the guards in `user.validateUserInfo` and the provider rules in `hooks.before`. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
 2. **The owner's screen.** The owner routes, the settings-page read, the DNS step, the guests to confirm, the "may use SSO" marks and the promotion prompt.
-3. **Login and apps.** The login page, the app passwords, the docs and the help article.
+3. **Login and apps.** The login page, the app passwords, the docs and the help article. The SSO rules move into [IDENTITY.md](../IDENTITY.md) and the self-hosting doc, and `PROPOSAL_ACCOUNT_IDENTITY.md` is deleted. Issue #16 links to it until then.
 
 ## 9. Tests
 

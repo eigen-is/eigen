@@ -27,7 +27,7 @@ The avatar slot is always there, so rows align whether or not an actor resolves.
 
 ## An actor is shown by reference
 
-A row's `actor` is a reference, a member's id or a guest's address ([PROPOSAL_ACCOUNT_IDENTITY.md § 2.2](proposals/PROPOSAL_ACCOUNT_IDENTITY.md#22-the-reference)), and `ActivityRow` and the panels' actor name show it through `usePerson`: a member by today's name and photo, a former member as "Anna Jansen (deleted)", an id nobody knows as "Deleted account", a guest by address. The lookup never answers who holds an address now, so a deleted member's old rows never take the name or photo of a later holder of the address. A row with no actor, such as a mail or a team's share, keeps an empty avatar slot.
+A row's `actor` is a reference, a member's id or a guest's address ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)), and `ActivityRow` and the panels' actor name show it through `usePerson`: a member by today's name and photo, a former member as "Anna Jansen (deleted)", an id nobody knows as "Deleted account", a guest by address. The lookup never answers who holds an address now, so a deleted member's old rows never take the name or photo of a later holder of the address. A row with no actor, such as a mail or a team's share, keeps an empty avatar slot.
 
 ## One phrasing layer serves the server and the panels
 
