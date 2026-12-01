@@ -166,6 +166,14 @@ describe('separatedNumber', () => {
     ])('%p with %p and %p is %p', (text, decimal, group, expected) => {
         expect(separatedNumber(text, decimal, group)).toBe(expected);
     });
+
+    // A typed cell can hold far more than the longest text a formula makes: its digits are tried once each.
+    test('a long run of digits that is no number is refused in time', () => {
+        const started = performance.now();
+        expect(separatedNumber(`${'1'.repeat(2 ** 17)}x`, '.', ',')).toBeUndefined();
+        expect(separatedNumber(`(${'1'.repeat(2 ** 17)}%x`, '.', ',')).toBeUndefined();
+        expect(performance.now() - started).toBeLessThan(1000);
+    });
 });
 
 describe('partBeside', () => {

@@ -8,7 +8,7 @@ import { countCharacters, cutCharacters } from './characters';
 
 // An opening bracket, a sign, a dollar sign, digits with a point somewhere and an exponent, a closing bracket,
 // percent signs.
-const SHAPE = /^(\(?)([+-]?)\$?((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(\)?)(%*)$/i;
+const SHAPE = /^(\(?)([+-]?)\$?((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(\)?)(%*)$/i;
 
 // Nothing but percent signs is 0, as an empty text is.
 const NOTHING = /^%*$/;
