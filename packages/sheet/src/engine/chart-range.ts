@@ -2,7 +2,7 @@
 // The sheet's chart writers, such as Insert → Chart and the panel's Setup rows, set a chart up through it.
 
 import { findSheetByName, parseA1Range } from '@workspace/formula/text';
-import { MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
+import { defaultChartSpec, MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
     ChartSpec,
@@ -12,7 +12,8 @@ import type {
 } from '@workspace/lib/types/chart';
 import { rangeToA1, sheetRefName } from './a1-notation';
 import type { Book, Sheet } from './book/handle';
-import { cellLabel, resolveRangeChartData } from './chart-data';
+import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
+import { regionAround } from './region';
 
 // Google's Setup of a range chart: one block, its series down the columns or along the rows, and whether its first row
 // and column hold names. The flags name the block's own row and column, so switching rows and columns keeps them.
@@ -174,4 +175,33 @@ export function parseChartRangeText(
     const { sheet, start, end } = range;
     const sheetId = sheet === undefined ? ownSheetId : findSheetByName(sheets, sheet)?.id;
     return sheetId ? { sheetId, row: [start.row, end.row], column: [start.column, end.column] } : null;
+}
+
+// Insert → Chart from a selection: a column chart titled after its series the way Google titles one
+// ("North, South and East"), its horizontal axis after the corner cell when that heads the categories.
+export function suggestChartSpec(ref: CellRangeRef, book: Book): ChartSpec | ChartRangeRefusal {
+    const setup = setUpChartRange(ref, book);
+    if (typeof setup === 'string') return setup;
+    const { range, data } = setup;
+    const names = data.series.map(({ name }) => seriesName(name, book)).filter((name) => name !== '');
+    const title = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+    const corner = range.headerRow && range.headerColumn && !range.seriesInRows;
+    const axisTitle = corner ? cellLabel(book.sheet(ref.sheetId), ref.row[0], ref.column[0]) : '';
+    const defaults = defaultChartSpec('column', data);
+    const { x } = defaults.axes;
+    return { ...defaults, title: { text: title }, axes: { ...defaults.axes, x: { ...x, title: { text: axisTitle } } } };
+}
+
+// Insert → Chart's block from the cursor, as Google charts the cursor's table: a single cell that shows something grows
+// to its current region, and growing stops past what a chart draws, so a whole column costs nothing.
+export function currentRegion(ref: CellRangeRef, book: Book): CellRangeRef {
+    const { sheetId, row, column } = ref;
+    const sheet = book.sheet(sheetId);
+    if (!sheet || row[0] !== row[1] || column[0] !== column[1] || sheet.display(row[0], column[0]) === '') return ref;
+    const [top, left, bottom, right] = regionAround(
+        sheet,
+        [row[0], column[0], row[0], column[0]],
+        ([t, l, b, r]) => fewestPoints({ row: [t, b], column: [l, r] }) <= MAX_CHART_POINTS,
+    );
+    return { sheetId, row: [top, bottom], column: [left, right] };
 }

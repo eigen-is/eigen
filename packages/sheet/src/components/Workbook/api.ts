@@ -1,6 +1,7 @@
 // The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, the presences
-// and search highlights it shows, undo and redo, and the edits of images, charts, comments and replace, each of which
-// says it is not available yet until its writer is built. A change of the view applies at its call.
+// and search highlights it shows, undo and redo, and the edits of images, charts and comments, each one step through
+// its writer. Replace says it is not available yet until its writer is built. A change of the view or an edit applies
+// at its call.
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -11,19 +12,28 @@ import { setUpChartRange } from '../../engine/chart-range';
 import type { Context, FloatingRef, Presence, SearchHighlight, SearchResult } from '../../state';
 import { collectMatches, notYet, revealSearchMatch, setSearchHighlights } from '../../state';
 import type { Recipe } from '../../state/session';
+import type { ImageInsert } from '../../state/writers/objects';
+import {
+    anchorComment,
+    insertImages,
+    reorderFloatingObject,
+    setChartDataRange,
+    setChartLook,
+    setChartSpec,
+    unanchorComment,
+    updateFloatingBox,
+} from '../../state/writers/objects';
 
-// The edits a host asks of the grid, as the host calls them. No writer of them is built yet.
+// The edits a host asks of the grid, as the host calls them.
 type HostEdits = {
-    insertImage: (mediaName: string, width: number, height: number, angle?: number) => void;
-    // Swaps a pending image for the stored one once its upload or paste settles.
-    replaceImageMediaName: (oldName: string, newName: string) => void;
-    removeImageByMediaName: (name: string) => void;
-    // A move, a resize or rotate from the grips, or a number typed in the properties panel.
+    // Images whose uploads have settled, at the selected cell, as one step, answering whether they landed.
+    insertImages: (images: readonly ImageInsert[]) => boolean;
+    // A number typed in the properties panel.
     updateFloatingBox: (ref: FloatingRef, fields: Partial<Box>) => void;
     reorderFloatingObject: (ref: FloatingRef, op: ZOp) => void;
     setChartSpec: (id: string, change: ChartSpecChange) => void;
     setChartLook: (id: string, look: Partial<ChartLook>) => void;
-    // A comment card put on a cell of the current sheet, or taken off every cell it is on.
+    // A comment card put on a cell of the current sheet, or taken off the cell it is on.
     anchorComment: (r: number, c: number, cardId: string) => void;
     unanchorComment: (cardId: string) => void;
     // Replace rewrites every occurrence in one cell, and replaceAll every match. Both return the matches the edit
@@ -51,15 +61,19 @@ export function generateAPIs(
 ) {
     const unbuilt = (action: string) => setContext((ctx) => notYet(ctx, action));
     const edits: HostEdits = {
-        insertImage: () => unbuilt('Inserting an image'),
-        replaceImageMediaName: () => unbuilt('Inserting an image'),
-        removeImageByMediaName: () => unbuilt('Removing an image'),
-        updateFloatingBox: () => unbuilt('Moving an object'),
-        reorderFloatingObject: () => unbuilt('Arranging an object'),
-        setChartSpec: () => unbuilt('Changing a chart'),
-        setChartLook: () => unbuilt('Changing a chart'),
-        anchorComment: () => unbuilt('Adding a comment'),
-        unanchorComment: () => unbuilt('Deleting a comment'),
+        insertImages: (images) => {
+            let landed = false;
+            setContext((ctx, apply) => {
+                landed = insertImages(ctx, apply, images);
+            });
+            return landed;
+        },
+        updateFloatingBox: (ref, fields) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, fields)),
+        reorderFloatingObject: (ref, op) => setContext((ctx, apply) => reorderFloatingObject(ctx, apply, ref, op)),
+        setChartSpec: (id, change) => setContext((ctx, apply) => setChartSpec(ctx, apply, id, change)),
+        setChartLook: (id, look) => setContext((ctx, apply) => setChartLook(ctx, apply, id, look)),
+        anchorComment: (r, c, cardId) => setContext((ctx, apply) => anchorComment(ctx, apply, r, c, cardId)),
+        unanchorComment: (cardId) => setContext((ctx, apply) => unanchorComment(ctx, apply, cardId)),
         replace: (_cell, query, _replacement, opts) => {
             unbuilt('Replacing');
             return collectMatches(getContext(), query, opts);
@@ -82,11 +96,11 @@ export function generateAPIs(
             });
         },
 
-        // Says why the range holds no chart, or that no writer sets it up yet.
-        setChartDataRange: (_id: string, ref: CellRangeRef): ChartRangeRefusal | undefined => {
+        // Sets the range up, or says why it holds no chart and writes nothing.
+        setChartDataRange: (id: string, ref: CellRangeRef): ChartRangeRefusal | undefined => {
             const setup = setUpChartRange(ref, getContext().book);
             if (typeof setup === 'string') return setup;
-            unbuilt('Changing a chart');
+            setContext((ctx, apply) => setChartDataRange(ctx, apply, id, ref));
         },
 
         undo: handleUndo,

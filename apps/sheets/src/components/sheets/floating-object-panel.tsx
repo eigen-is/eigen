@@ -5,10 +5,9 @@
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { ZOp } from '@workspace/lib/vector';
-import type { BeginGesture, PropertyHistory, TransformFields } from '@workspace/ui/components/properties-panel';
+import type { PropertyHistory, TransformFields } from '@workspace/ui/components/properties-panel';
 import {
     PropertiesPanel,
-    PropertyGestureContext,
     PropertyHistoryContext,
     PropertySection,
     TransformSection,
@@ -23,8 +22,6 @@ type FloatingObjectPanelProps = {
     onAspectLockChange: (locked: boolean) => void;
     onChange: (fields: TransformFields) => void;
     onArrange: (op: ZOp) => void;
-    // The workbook's undo gesture, so a typed field is one undo step.
-    beginGesture: BeginGesture;
     // The workbook's undo and redo: a typed field keeps the caret outside the workbook's keydown, so it hands ⌘Z over.
     history: PropertyHistory;
     // A chart's own sections, between its Transform and Arrange.
@@ -38,35 +35,32 @@ export function FloatingObjectPanel({
     onAspectLockChange,
     onChange,
     onArrange,
-    beginGesture,
     history,
     children,
 }: FloatingObjectPanelProps) {
     return (
-        <PropertyGestureContext.Provider value={beginGesture}>
-            <PropertyHistoryContext.Provider value={history}>
-                <PropertiesPanel title={kind === 'image' ? 'Image' : 'Chart'}>
-                    <TransformSection
-                        x={Math.round(object.x)}
-                        y={Math.round(object.y)}
-                        width={Math.round(object.width)}
-                        height={Math.round(object.height)}
-                        angle={object.angle ?? 0}
-                        onChange={onChange}
-                        disabled={!canWrite}
-                        aspectLocked={aspectLocked}
-                        onAspectLockChange={canWrite ? onAspectLockChange : undefined}
-                    />
-                    {canWrite && (
-                        <>
-                            {children}
-                            <PropertySection title="Arrange">
-                                <ZOrderButtons onApply={onArrange} />
-                            </PropertySection>
-                        </>
-                    )}
-                </PropertiesPanel>
-            </PropertyHistoryContext.Provider>
-        </PropertyGestureContext.Provider>
+        <PropertyHistoryContext.Provider value={history}>
+            <PropertiesPanel title={kind === 'image' ? 'Image' : 'Chart'}>
+                <TransformSection
+                    x={Math.round(object.x)}
+                    y={Math.round(object.y)}
+                    width={Math.round(object.width)}
+                    height={Math.round(object.height)}
+                    angle={object.angle ?? 0}
+                    onChange={onChange}
+                    disabled={!canWrite}
+                    aspectLocked={aspectLocked}
+                    onAspectLockChange={canWrite ? onAspectLockChange : undefined}
+                />
+                {canWrite && (
+                    <>
+                        {children}
+                        <PropertySection title="Arrange">
+                            <ZOrderButtons onApply={onArrange} />
+                        </PropertySection>
+                    </>
+                )}
+            </PropertiesPanel>
+        </PropertyHistoryContext.Provider>
     );
 }

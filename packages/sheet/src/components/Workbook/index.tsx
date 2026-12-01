@@ -22,6 +22,7 @@ import { cellFontSize } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type {
+    EigenClipboardChartItem,
     EigenClipboardData,
     EigenClipboardImageItem,
     EigenClipboardTextItem,
@@ -56,6 +57,7 @@ import {
 import { consumePendingCopy } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
 import { mayEdit, Session } from '../../state/session';
+import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
@@ -117,6 +119,11 @@ function activeFloating(ctx: Context): { image?: Readonly<ImageRecord>; chart?: 
         chart: activeObject?.kind === 'chart' ? sheet?.records('chart').get(activeObject.id) : undefined,
     };
 }
+
+// A cut of the selected image or chart, once the copy listener has written it to the clipboard.
+const cutActiveObject: Recipe = (ctx, apply) => {
+    if (ctx.activeObject) deleteFloatingObject(ctx, apply, ctx.activeObject);
+};
 
 export const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
     (
@@ -276,18 +283,22 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (paste.eigen) {
                     // Image and chart items become floating objects and text items land in cells, in one paste.
                     // The app inserts the images itself, so they paste only when its hook is set.
-                    const { onPasteEigenImage } = hooks;
-                    const imageItems = onPasteEigenImage
+                    const { onPasteEigenImages } = hooks;
+                    const imageItems = onPasteEigenImages
                         ? paste.eigen.items.filter((item): item is EigenClipboardImageItem => item.type === 'image')
                         : [];
                     // Empty carriers must not paste as blank cells over existing content.
                     const texts = paste.eigen.items.some(
                         (item) => item.type === 'text' && clipboardTextItemHasContent(item),
                     );
-                    const charts = paste.eigen.items.some((item) => item.type === 'chart');
-                    if (imageItems.length > 0 || charts || texts) {
-                        for (const item of imageItems) onPasteEigenImage?.(item);
-                        if (charts) setContext((ctx) => notYet(ctx, 'Pasting a chart'));
+                    const charts = paste.eigen.items.filter(
+                        (item): item is EigenClipboardChartItem => item.type === 'chart',
+                    );
+                    if (imageItems.length > 0 || charts.length > 0 || texts) {
+                        if (imageItems.length > 0) onPasteEigenImages?.(imageItems);
+                        // This workbook's own copy keeps the ranges it was copied with.
+                        const copied = globalCache.current.copiedChart;
+                        if (charts.length > 0) setContext((ctx, apply) => pasteCharts(ctx, apply, charts, copied));
                         if (texts) pasteCells();
                         return;
                     }
@@ -373,7 +384,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     if (!item) return;
                     e.preventDefault();
                     writeEigenClipboard(e, { version: 1, items: [item] });
-                    if (e.type === 'cut') setContext((draft) => notYet(draft, 'Cutting an object'));
+                    globalCache.current.copiedChart = { inline: item.parts, chart };
+                    if (e.type === 'cut') setContext(cutActiveObject);
                     return;
                 }
                 // A selected image wins over the pending cell copy. It goes out as the Eigen clipboard item alone, as
@@ -391,7 +403,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                             box: { width: image.width, height: image.height, angle: image.angle },
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
-                        if (e.type === 'cut') setContext((draft) => notYet(draft, 'Cutting an object'));
+                        if (e.type === 'cut') setContext(cutActiveObject);
                         return;
                     }
                 }

@@ -1,0 +1,237 @@
+// The writers of a sheet's floating images and charts and of its comment anchors, each one batch of `record` ops, such
+// as an insert, a move from the grips, a restack, a chart's spec or a card put on a cell. A new object takes a new id
+// and an index above every image and chart, and lands at the selected cell. The door writes records ahead, so the
+// edit shows, and a new object can be selected, before the worker answers.
+
+import {
+    CHART_DEFAULT_SIZE,
+    CHART_MAX_SIDE,
+    chartSpecTexts,
+    chartSpecWrites,
+    holdsUnknownChartData,
+    newChartSpecParts,
+    readChartSpec,
+} from '@workspace/lib/charts';
+import { floatingOf, sheetFloatingBox } from '@workspace/lib/sheets';
+import type { ChartRecord, RecordOp } from '@workspace/lib/sheets/ops';
+import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
+import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
+import type { Box, ZOp } from '@workspace/lib/vector';
+import { DUPLICATE_OFFSET, generateNKeysBetween, randomSeed, zOrderKeys } from '@workspace/lib/vector';
+import { isEqual, pickBy } from 'es-toolkit';
+import type { Sheet } from '../../engine/book/handle';
+import {
+    CHART_RANGE_REFUSALS,
+    chartRangeChange,
+    currentRegion,
+    setUpChartRange,
+    suggestChartSpec,
+} from '../../engine/chart-range';
+import type { Context } from '../context';
+import type { FloatingRef } from '../modules/floating';
+import type { Apply } from '../session';
+import type { GlobalCache } from '../types';
+import { clipToUsedExtent } from '../utils';
+
+const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
+
+// An image whose upload has settled, at the size it goes in at.
+export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
+
+// Images land on the selected cell, each scaled down whole to the largest side an object may have, so a large image
+// keeps its aspect. A paste of several is one batch, so one undo step, its size bounded as every batch is. It answers
+// whether they landed, so the host can say an uploaded image did not.
+export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): boolean {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || images.length === 0) return false;
+    const origin = cellOrigin(ctx, sheet);
+    const keys = keysAbove(sheet, images.length);
+    return apply(
+        images.map(({ mediaName, width, height, angle = 0 }, at) => {
+            const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
+            const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });
+            const set = { index: keys[at], mediaName, ...box };
+            return { kind: 'record', sheet: sheet.id, type: 'image', id: crypto.randomUUID(), set, whole: 1 } as const;
+        }),
+    );
+}
+
+// Writes only the fields given that change the box as every painter draws it, each clamped as the whole box is.
+export function updateFloatingBox(ctx: Context, apply: Apply, ref: FloatingRef, fields: Partial<Box>): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    const object = sheet && floatingRecord(sheet, ref);
+    if (!sheet || !object) return;
+    const before = sheetFloatingBox(object);
+    const after = sheetFloatingBox({ ...object, ...fields });
+    const set: Partial<Box> = {};
+    for (const field of BOX_FIELDS) {
+        if (field in fields && after[field] !== before[field]) set[field] = after[field];
+    }
+    if (Object.keys(set).length > 0) apply([floatingOp(sheet.id, ref, set)]);
+}
+
+// One z-order move over images and charts together, writing the moved object's index and any tied key it repairs.
+export function reorderFloatingObject(ctx: Context, apply: Apply, ref: FloatingRef, op: ZOp): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || !floatingRecord(sheet, ref)) return;
+    const items = floatingOf(sheet.records('image'), sheet.records('chart'));
+    const writes = zOrderKeys(
+        items.map(({ id, object }) => ({ id, index: object.index })),
+        [ref.id],
+        op,
+    );
+    const ops = writes.flatMap(({ id, index }) => {
+        const item = items.find((other) => other.id === id);
+        return item ? [floatingOp(sheet.id, item, { index })] : [];
+    });
+    if (ops.length > 0) apply(ops);
+}
+
+// A copy one step down and right of the original, above every object, selected, as Vector's Duplicate.
+export function duplicateFloatingObject(ctx: Context, apply: Apply, ref: FloatingRef): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    const object = sheet && floatingRecord(sheet, ref);
+    if (!sheet || !object) return;
+    const id = crypto.randomUUID();
+    const [index] = keysAbove(sheet, 1);
+    const box = sheetFloatingBox({ ...object, x: object.x + DUPLICATE_OFFSET, y: object.y + DUPLICATE_OFFSET });
+    const image = ref.kind === 'image' && sheet.records('image').get(ref.id);
+    const chart = ref.kind === 'chart' && sheet.records('chart').get(ref.id);
+    const op: RecordOp | undefined = image
+        ? { kind: 'record', sheet: sheet.id, type: 'image', id, set: { ...image, index, ...box }, whole: 1 }
+        : chart
+          ? { kind: 'record', sheet: sheet.id, type: 'chart', id, set: { ...chart, index, ...box }, whole: 1 }
+          : undefined;
+    if (op && apply([op])) ctx.activeObject = { kind: ref.kind, id };
+}
+
+export function deleteFloatingObject(ctx: Context, apply: Apply, ref: FloatingRef): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || !floatingRecord(sheet, ref)) return;
+    if (apply([floatingOp(sheet.id, ref)]) && ctx.activeObject?.kind === ref.kind && ctx.activeObject.id === ref.id) {
+        ctx.activeObject = undefined;
+    }
+}
+
+// Insert → Chart: a column chart of the selection, or of the table around a single selected cell, placed below it at
+// Google's size and selected, so its panel shows. Flat, as Google's is, with a seed of its own, so a sketch picked
+// later jitters the same everywhere. A selection that holds no chart inserts nothing and says why.
+export function insertChart(ctx: Context, apply: Apply): void {
+    const selection = ctx.selections?.at(-1);
+    if (!selection) return;
+    const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
+    const ref = currentRegion(
+        { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },
+        ctx.book,
+    );
+    const spec = suggestChartSpec(ref, ctx.book);
+    if (typeof spec === 'string') {
+        ctx.warning = CHART_RANGE_REFUSALS[spec];
+        return;
+    }
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return;
+    const id = crypto.randomUUID();
+    const [index] = keysAbove(sheet, 1);
+    const x = ref.column[0] === 0 ? 0 : ctx.visibledatacolumn[ref.column[0] - 1];
+    const box = sheetFloatingBox({ x, y: ctx.visibledatarow[ref.row[1]], ...CHART_DEFAULT_SIZE });
+    const set: ChartRecord = { index, ...box, ...newChartSpecParts(spec), seed: randomSeed() };
+    if (apply([{ kind: 'record', sheet: sheet.id, type: 'chart', id, set, whole: 1 }])) {
+        ctx.activeObject = { kind: 'chart', id };
+    }
+}
+
+// Pasted charts land on the selected cell at their copied size, their parts and look stored as they came, the last
+// selected. A paste of this workbook's own copy keeps the ranges the chart was copied with.
+export function pasteCharts(
+    ctx: Context,
+    apply: Apply,
+    items: readonly EigenClipboardChartItem[],
+    copied?: GlobalCache['copiedChart'],
+): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || items.length === 0) return;
+    const origin = cellOrigin(ctx, sheet);
+    const keys = keysAbove(sheet, items.length);
+    const ops = items.map(({ parts, width, height, look }, at) => {
+        const own = copied && isEqual(copied.inline, parts);
+        const texts = (own && chartSpecTexts(copied.chart)) || parts;
+        const set: ChartRecord = {
+            index: keys[at],
+            ...sheetFloatingBox({ ...origin, width, height }),
+            ...newChartSpecParts(texts),
+            ...look,
+        };
+        return { kind: 'record', sheet: sheet.id, type: 'chart', id: crypto.randomUUID(), set, whole: 1 } as const;
+    });
+    const last = ops.at(-1);
+    if (last && apply(ops)) ctx.activeObject = { kind: 'chart', id: last.id };
+}
+
+// Applied onto the chart as stored, so a key this build doesn't know survives, and so does a peer's edit of a part the
+// change doesn't touch. Each part it changes is one field.
+export function setChartSpec(ctx: Context, apply: Apply, id: string, change: ChartSpecChange): void {
+    const chart = ctx.book.sheet(ctx.currentSheetId)?.records('chart').get(id);
+    if (!chart) return;
+    const set = chartSpecWrites(readChartSpec(chart).stored, change);
+    if (Object.keys(set).length > 0) apply([{ kind: 'record', sheet: ctx.currentSheetId, type: 'chart', id, set }]);
+}
+
+// Only the fields given that change, so a peer's edit of another field merges.
+export function setChartLook(ctx: Context, apply: Apply, id: string, look: Partial<ChartLook>): void {
+    const chart = ctx.book.sheet(ctx.currentSheetId)?.records('chart').get(id);
+    if (!chart) return;
+    const set = pickBy(look, (value, key) => value !== chart[key]);
+    if (Object.keys(set).length > 0) apply([{ kind: 'record', sheet: ctx.currentSheetId, type: 'chart', id, set }]);
+}
+
+// A typed data range is set up the way Insert sets up a selection, each series keeping its id and style. Data holding
+// a key this build doesn't know is left as it is, as Setup and Edit data leave it.
+export function setChartDataRange(ctx: Context, apply: Apply, id: string, ref: CellRangeRef): void {
+    const chart = ctx.book.sheet(ctx.currentSheetId)?.records('chart').get(id);
+    if (!chart) return;
+    const { stored, spec } = readChartSpec(chart);
+    if (!spec || holdsUnknownChartData(stored, spec)) return;
+    const setup = setUpChartRange(ref, ctx.book, spec.data);
+    if (typeof setup !== 'string') setChartSpec(ctx, apply, id, chartRangeChange(setup.data));
+}
+
+// A comment card on a cell of the current sheet, its record under the card's id.
+export function anchorComment(ctx: Context, apply: Apply, row: number, column: number, cardId: string): void {
+    apply([{ kind: 'record', sheet: ctx.currentSheetId, type: 'comment', id: cardId, set: { row, column }, whole: 1 }]);
+}
+
+// A card is on one cell of one sheet, whichever tab is open.
+export function unanchorComment(ctx: Context, apply: Apply, cardId: string): void {
+    const sheet = ctx.book.sheets().find((each) => each.records('comment').has(cardId));
+    if (sheet) apply([{ kind: 'record', sheet: sheet.id, type: 'comment', id: cardId }]);
+}
+
+function floatingRecord(sheet: Sheet, { kind, id }: FloatingRef) {
+    return kind === 'image' ? sheet.records('image').get(id) : sheet.records('chart').get(id);
+}
+
+// A change of an image's or chart's fields, or its delete with none.
+function floatingOp(sheet: string, { kind, id }: FloatingRef, set?: Partial<Box> & { index?: string }): RecordOp {
+    return kind === 'image'
+        ? { kind: 'record', sheet, type: 'image', id, ...(set && { set }) }
+        : { kind: 'record', sheet, type: 'chart', id, ...(set && { set }) };
+}
+
+// Keys above every image and chart, in order. Two that share the top key take keys above both.
+function keysAbove(sheet: Sheet, count: number): string[] {
+    const top = floatingOf(sheet.records('image'), sheet.records('chart')).at(-1)?.object.index ?? null;
+    return generateNKeysBetween(top, null, count);
+}
+
+// Where an inserted or pasted object lands: the top-left of the selected cell, or of its merge.
+function cellOrigin(ctx: Context, sheet: Sheet): { x: number; y: number } {
+    const last = ctx.selections?.at(-1);
+    const row = last?.row_focus ?? last?.row[0] ?? 0;
+    const column = last?.column_focus ?? last?.column[0] ?? 0;
+    const [top, left] = sheet.merge(row, column) ?? [row, column];
+    return {
+        x: left === 0 ? 0 : ctx.visibledatacolumn[left - 1],
+        y: top === 0 ? 0 : ctx.visibledatarow[top - 1],
+    };
+}

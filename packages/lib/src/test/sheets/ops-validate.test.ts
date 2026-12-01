@@ -1040,7 +1040,17 @@ describe('8. record', () => {
 
     test('an image names a media file and never a path', () => {
         expect(accepts(record('image', { set: { mediaName: 'a.png' } }))).toBe(true);
-        for (const mediaName of ['', '.', '..', '../a.png', 'a/b.png', 'a\\b', 'a\nb']) {
+        expect(accepts(record('image', { set: { mediaName: 'x'.repeat(MAX_SHORT_TEXT) } }))).toBe(true);
+        for (const mediaName of [
+            '',
+            '.',
+            '..',
+            '../a.png',
+            'a/b.png',
+            'a\\b',
+            'a\nb',
+            'x'.repeat(MAX_SHORT_TEXT + 1),
+        ]) {
             expect(accepts(record('image', { set: { mediaName } }))).toBe(false);
         }
     });
