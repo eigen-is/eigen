@@ -202,9 +202,10 @@ describe('the open', () => {
     test('of sheets added together keeps such a call that reads a later one of them, as a load keeps it', () => {
         const engine = opened([[0, 0, 1]], true);
         const lacking = source('t', [[0, 0, 5, '=NOSUCH([u]!R1C1)']]);
-        engine.addSheets([lacking, source('u', [[0, 0, 2]])], 1, []);
+        // The sheets take the places from the one given on, in list order.
+        engine.addSheets([lacking, source('u', [[0, 0, 2, '=SHEET()']])], 1, []);
         engine.recalc();
-        expect(engine.valueOf('t', 0, 0)).toBe(5);
+        expect([engine.valueOf('t', 0, 0), engine.valueOf('u', 0, 0)]).toEqual([5, 3]);
     });
 
     test('of one that is not computed computes such a call once what it reads changes, or it is typed', () => {

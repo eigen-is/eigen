@@ -270,6 +270,20 @@ describe('engine/book/apply-sheet — an add', () => {
         expect(book.engine.valueOf('t', 0, 0)).toBe(5);
     });
 
+    test('the sheets of one add are weighed together before the engine takes any', () => {
+        // Five values on row 900,001 take 4.5 million slots: each sheet alone stays within twice the limit, both do not.
+        const cells: SheetContent['cells'] = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }]);
+        const book = new Workbook(bookOf(sheetOf('a')));
+        const before = bytes(book);
+        const taken = spyOn(book.engine, 'addSheets');
+        const heavy = (id: string, order: string) => sheetOf(id, { order }, { cells });
+        expect(refusalOf(() => applyOps(book, [sheetAdd([heavy('b', 'a1'), heavy('c', 'a2')])]))).toBe(
+            'too-many-cells',
+        );
+        expect(taken).not.toHaveBeenCalled();
+        expect(bytes(book)).toBe(before);
+    });
+
     test('a later sheet of one add the engine refuses takes back the ones before it, and the text they bound', () => {
         const typed = "='Later'!R1C1+1";
         const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;

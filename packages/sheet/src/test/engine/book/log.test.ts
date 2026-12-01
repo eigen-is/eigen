@@ -674,6 +674,11 @@ describe('the weights', () => {
         const [undo, redo] = tab.log.steps();
         expect([undo > 0, undo < 10, redo]).toEqual([true, true, 0]);
         tab.same();
+        // The undo steps leave before any redo step, as they do when an edit pushes past the bound.
+        const pressed = formatted(10);
+        pressed.press();
+        pressed.end(false, cuts(true, 500_000));
+        expect(pressed.log.steps()).toEqual([undo - 1, 1]);
     }, 120_000);
 
     test("rounds of a peer's insert and delete of the same rows cut the steps finer, and the bound still holds", () => {
