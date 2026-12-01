@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'b
 import { COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON } from '@workspace/lib/constants/collab';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
@@ -85,7 +85,7 @@ async function tick(): Promise<void> {
     await Promise.all(intervals.mock.calls.filter(([, ms]) => ms === 15_000).map(([keepalive]) => keepalive()));
 }
 
-async function putACL(pathId: string, body: { visibility?: DriveVisibility; add?: DriveACL[]; remove?: string[] }) {
+async function putACL(pathId: string, body: { visibility?: DriveVisibility } & DriveACLDelta) {
     const res = await authedRequest(alice.sessionToken, `/drive/${aliceId}/${mountId}/path/${pathId}/acl`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -98,7 +98,7 @@ function setVisibility(pathId: string, visibility: DriveVisibility): Promise<voi
     return putACL(pathId, { visibility });
 }
 
-const viewer = (user: TestUser): DriveACL => ({ id: user.email, read: true, write: false });
+const viewer = (user: TestUser) => ({ id: user.email, read: true, write: false });
 
 async function newDocWith(body: Parameters<typeof putACL>[1]): Promise<DrivePath> {
     const doc = await newDoc();
@@ -107,7 +107,7 @@ async function newDocWith(body: Parameters<typeof putACL>[1]): Promise<DrivePath
 }
 
 // A team with bob in it, for a document shared with a team.
-async function newTeamWithBob(): Promise<DriveACL> {
+async function newTeamWithBob(): Promise<NonNullable<DriveACLDelta['add']>[number]> {
     const config = getServerConfig();
     if (!config) throw new Error('the server has no org');
     await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
@@ -428,7 +428,7 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
         await roundTrip(reader);
         expect(reader.ws.readyState).toBe(WebSocket.OPEN);
 
-        await putACL(doc.id, { remove: [charlie.email] });
+        await putACL(doc.id, { remove: [charlie.id] });
         await tick();
         expect(await reader.closed).toEqual(ACCESS_LOST);
 

@@ -1,7 +1,13 @@
 // A chart on the canvas: newChartElement's size and look for a drawing and a slide, the chart rows of the panel, the
 // Edit data dialog, one undo step for a font or a typed title, and two peers' edits on one chart kept on both.
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test';
-import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
+import {
+    DEFAULT_CHART_SERIES_STYLE,
+    FLAT_CHART_LOOK,
+    newChartSpecParts,
+    readChartSpec,
+    sampleChartSpec,
+} from '@workspace/lib/charts';
 import type { ChartType } from '@workspace/lib/types/chart';
 import type { StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
 import {
@@ -71,6 +77,7 @@ const { CanvasPropertiesPanel, useCanvasDoc } = await import('../../../../compon
 function chart(id: string, type: ChartType = 'column'): VectorChartElement {
     return {
         ...DEFAULT_ELEMENT_PROPS,
+        ...FLAT_CHART_LOOK,
         id,
         type: 'chart',
         x: 0,
@@ -171,9 +178,18 @@ describe('ChartPanelSection', () => {
         return { container, writes, replaced };
     };
 
-    test('one selected chart shows its editor with Edit data', async () => {
+    const headings = (container: HTMLElement) => [...container.querySelectorAll('h4')].map((h) => h.textContent);
+
+    test('one selected chart shows its editor with Edit data, then its look rows', async () => {
         const { container } = await section([chart('c1')]);
-        expect([...container.querySelectorAll('h4')].map((h) => h.textContent)).toContain('Chart');
+        expect(headings(container)).toEqual([
+            'Chart',
+            'Horizontal axis',
+            'Vertical axis',
+            'Series',
+            'Axes and gridlines',
+            'Labels',
+        ]);
         expect(buttonIn(container, 'Edit data')).toBeDefined();
     });
 
@@ -185,9 +201,21 @@ describe('ChartPanelSection', () => {
         expect(writes).toEqual([]);
     });
 
-    test('two charts, or one whose spec does not parse, show no chart rows', async () => {
-        expect((await section([chart('c1'), chart('c2')])).container.textContent).toBe('');
-        expect((await section([{ ...chart('c1'), specData: '{' }])).container.textContent).toBe('');
+    test('two charts, or one whose spec does not parse, show only the look rows', async () => {
+        const two = await section([chart('c1'), chart('c2')]);
+        expect(headings(two.container)).toEqual(['Axes and gridlines', 'Series', 'Labels']);
+        const broken = await section([{ ...chart('c1'), specData: '{' }]);
+        expect(headings(broken.container)).toEqual(['Axes and gridlines', 'Labels']);
+    });
+
+    // A pie has no axes, so its axes rows show only beside a chart that has them.
+    test('a pie shows no axes and gridlines rows', async () => {
+        const pie = await section([chart('c1', 'pie')]);
+        expect(headings(pie.container)).toEqual(['Chart', 'Slices', 'Labels']);
+        const pies = await section([chart('c1', 'pie'), chart('c2', 'pie')]);
+        expect(headings(pies.container)).toEqual(['Series', 'Labels']);
+        const mixed = await section([chart('c1', 'pie'), chart('c2')]);
+        expect(headings(mixed.container)).toEqual(['Axes and gridlines', 'Series', 'Labels']);
     });
 
     test('an edit writes the one part it changed', async () => {

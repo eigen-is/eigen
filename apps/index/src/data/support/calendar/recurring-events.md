@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, repeat]
 related: [calendar/create-event]
 order: 80
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 A recurring event is one that repeats on a schedule. You set it up once and Calendar generates all the occurrences automatically. You can later edit or delete a single occurrence, all future ones from a given date, or the whole series.
@@ -52,6 +52,15 @@ That occurrence is now separate from the rest of the series. All other occurrenc
 When you edit an occurrence you have already changed, Calendar offers only **This event** and **All events in series**.
 
 If you remove every guest from that one occurrence, it has no guests, and the guests you removed get a cancellation for that date. A guest you later add to or remove from the whole series joins or leaves that occurrence too.
+
+## Move a repeating event to another day
+
+1. Click an occurrence on the day you want to move from.
+2. Click **Edit event** (the pencil icon) and change the date, for example from a Monday to a Wednesday.
+3. Click **Save**, then choose **This and following events** or **All events in series**.
+4. Click **OK**.
+
+The series then repeats on the new day: a weekly event on the new weekday, a monthly one on that weekday in the new date's week of the month, and a yearly one on the new date. An event that repeats every weekday stays on Monday to Friday. If you also pick a new option in the recurrence dropdown, Calendar uses the one you picked.
 
 ## Remove an occurrence or cancel the whole series
 

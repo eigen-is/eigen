@@ -156,7 +156,7 @@ describe('SSE', () => {
                 .path({ pathId: folder!.id })
                 .acl.put({
                     add: [
-                        { id: ctx.bob.user.email, read: true, write: true },
+                        { id: ctx.bob.user.id, read: true, write: true },
                         { id: ctx.charlie.user.email, read: true, write: false },
                     ],
                 });

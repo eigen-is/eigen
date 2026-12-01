@@ -608,3 +608,50 @@ describe('CHOOSECOLS and CHOOSEROWS', () => {
         expect([valueAt(engine, 'N1'), valueAt(engine, 'N2')]).toEqual([123, 100]);
     });
 });
+
+// A1:B6 is 1, 3, 5, 5, 9, 11 beside a to f. The include picks the rows of a column, or the columns of a row, that
+// are TRUE: a number is TRUE unless it is 0, a blank is FALSE.
+describe('FILTER', () => {
+    test.each([
+        ['=INDEX(FILTER(A1:B6,A1:A6>4),1,2)', 'c'],
+        ['=INDEX(FILTER(A1:B6,A1:A6>4),4,1)', 11],
+        ['=ROWS(FILTER(A1:B6,A1:A6>4))', 4],
+        ['=COLUMNS(FILTER(A1:B6,A1:A6>4))', 2],
+        ['=SUM(FILTER(A1:A6,A1:A6>4))', 30],
+        ['=SUM(FILTER(A:A,A:A>4))', 30],
+        ['=SUM(FILTER(D1:D5,{1;0;2;0;0}))', 4],
+        ['=SUM(FILTER(A1:A3,G1:G3))', 6],
+        ['=FILTER(A1:B6,B1:B6="c")', 5],
+        ['=COLUMNS(FILTER({1,2,3;4,5,6},{TRUE,FALSE,TRUE}))', 2],
+        ['=INDEX(FILTER({1,2,3;4,5,6},{TRUE,FALSE,TRUE}),2,2)', 6],
+        ['=INDEX(FILTER({1;#DIV/0!;3},{FALSE;FALSE;TRUE}),1,1)', 3],
+        ['=ISREF(FILTER(A1:A6,A1:A6>4))', false],
+        ['=FILTER(A3,TRUE)', 5],
+        ['=FILTER(A3,FALSE)', CALC],
+        ['=FILTER(A1:A6,A1:A6>100)', CALC],
+        ['=FILTER(A1:A6,A1:A6>100,"none")', 'none'],
+        ['=FILTER(A1:A6,A1:A6>100,B2)', 'b'],
+        ['=ISREF(FILTER(A1:A6,A1:A6>100,B2))', false],
+        ['=ROWS(FILTER(A1:A6,A1:A6>100,B1:B3))', 3],
+        ['=FILTER(A1:A6,A1:A6>1,1/0)', 3],
+        ['=FILTER(A1:A6,A1:A6>100,1/0)', DIV0],
+        ['=FILTER(A1:A6,B1:B3="a")', VALUE],
+        ['=FILTER(A1:B6,A1:B6>4)', VALUE],
+        ['=FILTER(A1:A6,F1:F6)', VALUE],
+        ['=FILTER(A1:A3,{TRUE;#N/A;TRUE})', NA],
+        ['=FILTER(1/0,TRUE)', DIV0],
+        ['=FILTER(A1:A3,1/0)', DIV0],
+        ['=FILTER((A1:A2,B1:B2),{TRUE;TRUE})', VALUE],
+        ['=FILTER(A1:A3)', VALUE],
+    ])('%s is %p', (formula, expected) => {
+        expect(evaluate(formula, { ...TABLES, G1: true, G3: 1 })).toBe(expected);
+    });
+
+    test('a write to the array or the include computes it again', () => {
+        const engine = engineOf({ s1: { ...TABLES, N1: '=SUM(FILTER(A1:A6,A1:A6>4))' } });
+        engine.recalc();
+        engine.setValue('s1', 0, 0, 50);
+        engine.recalc();
+        expect(valueAt(engine, 'N1')).toBe(80);
+    });
+});

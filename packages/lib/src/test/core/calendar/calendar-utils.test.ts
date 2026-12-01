@@ -1,17 +1,26 @@
 import { describe, expect, test } from 'bun:test';
 import {
     formatEventWhen,
-    isInvitationFromOthers,
+    getInviteStatus,
     isSeriesOccurrence,
     normalizeTimezone,
     occurrenceDateToString,
     occurrenceScopes,
     rruleToText,
     seriesEditFromOccurrence,
+    shiftRRuleDays,
     viewerTimeZone,
 } from '../../../core/calendar/calendar-utils';
 import { WINDOWS_ZONES } from '../../../core/calendar/windows-zones';
-import type { Organizer } from '../../../types/calendar';
+import type { Attendee, CalendarEventOccurrence } from '../../../types/calendar';
+import type { Reference } from '../../../types/owner';
+import { parseReference } from '../../../types/owner';
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is not a reference`);
+    return parsed.ref;
+}
 
 describe('isSeriesOccurrence', () => {
     const row = (rrule: string | null, parentEventId: string | null) => ({ rrule, parentEventId });
@@ -45,27 +54,60 @@ describe('occurrenceScopes', () => {
     });
 });
 
-describe('isInvitationFromOthers', () => {
-    const withOrganizer = (organizer: Organizer) => ({ data: { organizer } });
-
-    test('an organizer with the owner address is the owner, whatever its case', () => {
-        const event = withOrganizer({ email: 'Alice@Example.com', name: 'Alice' });
-        expect(isInvitationFromOthers(event, 'alice@example.com')).toBe(false);
+describe('getInviteStatus', () => {
+    const ME = ref('me'.padEnd(32, '0'));
+    const OLD_ME = ref('oldme'.padEnd(32, '0'));
+    const me = { ref: ME, email: 'me@acme.com' };
+    const on = (invitation: boolean, attendees: Attendee[]): CalendarEventOccurrence => ({
+        id: 'e1',
+        calendarId: 'work',
+        uid: 'e1@eigen',
+        uri: 'e1.ics',
+        title: 'Review',
+        description: null,
+        location: null,
+        startTime: new Date('2026-10-09T14:00:00Z'),
+        endTime: new Date('2026-10-09T15:00:00Z'),
+        allDay: false,
+        rrule: null,
+        timezone: null,
+        parentEventId: null,
+        recurrenceDate: null,
+        status: 'confirmed',
+        sequence: 0,
+        etag: '1',
+        data: { attendees },
+        createByUserId: null,
+        invitation,
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        updatedAt: new Date('2026-10-01T00:00:00Z'),
+        occurrenceDate: '2026-10-09',
+    });
+    const line = (email: string, status: Attendee['status'], ref?: Reference): Attendee => ({
+        email,
+        status,
+        role: 'required',
+        ref,
     });
 
-    test("an owner without an address goes by Eigen's organizer stamp", () => {
-        // A team Home's synthetic user has no address: a member-organized event on its calendar is the
-        // team's own, and only a copy the relay filed carries the organizer's event id.
-        const organizer = { email: 'member@example.com' };
-        expect(isInvitationFromOthers({ data: { organizer } }, '')).toBe(false);
-        expect(isInvitationFromOthers({ data: { organizer } })).toBe(false);
-        expect(isInvitationFromOthers({ data: { organizer, organizerEventId: 'evt-1' } }, '')).toBe(true);
+    test('my line is the one my stamp names, even under another address', () => {
+        expect(getInviteStatus(on(true, [line('old@acme.com', 'pending', ME)]), me)).toBe('pending');
     });
 
-    test('another address is an invitation, and an event without an organizer never is', () => {
-        const event = withOrganizer({ userId: 'bob-id', email: 'bob@example.com' });
-        expect(isInvitationFromOthers(event, 'alice@example.com')).toBe(true);
-        expect(isInvitationFromOthers({ data: null }, 'alice@example.com')).toBe(false);
+    test('a line stamped with someone else is not mine, though it holds my address', () => {
+        expect(getInviteStatus(on(true, [line('me@acme.com', 'pending', OLD_ME)]), me)).toBeNull();
+    });
+
+    test('a line with no stamp is mine by its address, in any case', () => {
+        expect(getInviteStatus(on(true, [line('Me@Acme.com', 'declined')]), me)).toBe('declined');
+    });
+
+    test('a stamped line is not a viewer with no stamp, though the address is the same', () => {
+        expect(getInviteStatus(on(true, [line('me@acme.com', 'pending', ME)]), { email: 'me@acme.com' })).toBeNull();
+    });
+
+    test('an event that is not an invitation has no answer of mine to show', () => {
+        expect(getInviteStatus(on(false, [line('me@acme.com', 'pending', ME)]), me)).toBeNull();
     });
 });
 
@@ -249,6 +291,85 @@ describe('seriesEditFromOccurrence', () => {
         expect(patch.allDay).toBe(true);
         expect(patch.startTime?.toISOString()).toBe('2026-11-02T00:00:00.000Z');
         expect(patch.endTime?.toISOString()).toBe('2026-11-03T00:00:00.000Z');
+    });
+});
+
+// A series' rule names its days in the wall clock its start reads in, so a start moved to another day takes the rule
+// along: RRule expands only the days the rule names, and a start the rule misses drops out of its own series.
+describe('shiftRRuleDays', () => {
+    const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = false) => ({
+        startTime: new Date(iso),
+        allDay,
+        timezone,
+    });
+    const monday = at('2026-12-14T08:00:00Z');
+
+    test('a weekly day moves with the start, from Monday to Wednesday', () => {
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-16T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=WE');
+    });
+
+    test('a move across the week boundary wraps the weekday, either way', () => {
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=FR', at('2026-12-18T08:00:00Z'), monday)).toBe('FREQ=WEEKLY;BYDAY=MO');
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-13T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=SU');
+    });
+
+    test('a monthly nth weekday keeps its prefix and counts it again at the new date', () => {
+        // 16 December 2026 is the third Wednesday, and 30 December the last one.
+        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+2MO', monday, at('2026-12-16T08:00:00Z'))).toBe(
+            'FREQ=MONTHLY;BYDAY=+3WE',
+        );
+        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=-1MO', at('2026-12-28T08:00:00Z'), at('2026-12-30T08:00:00Z'))).toBe(
+            'FREQ=MONTHLY;BYDAY=-1WE',
+        );
+        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+1MO', at('2026-12-07T08:00:00Z'), at('2026-12-01T08:00:00Z'))).toBe(
+            'FREQ=MONTHLY;BYDAY=+1TU',
+        );
+    });
+
+    test('a yearly date moves to the new day and month', () => {
+        expect(
+            shiftRRuleDays(
+                'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31',
+                at('2026-12-31T08:00:00Z'),
+                at('2027-01-02T08:00:00Z'),
+            ),
+        ).toBe('FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=2');
+    });
+
+    test('the day counts in the series zone, where the UTC day can differ', () => {
+        // 08:00 and 14:00 on Monday in Auckland fall on Sunday and Monday in UTC.
+        const auckland = (iso: string) => at(iso, 'Pacific/Auckland');
+        const rule = 'FREQ=WEEKLY;BYDAY=MO';
+        expect(shiftRRuleDays(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-14T01:00:00Z'))).toBe(rule);
+        expect(shiftRRuleDays(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-15T19:00:00Z'))).toBe(
+            'FREQ=WEEKLY;BYDAY=WE',
+        );
+    });
+
+    test('a series without a zone counts in UTC, and an all-day one always does', () => {
+        // 23:30 UTC on Monday is already Tuesday in Amsterdam, where the saved series will read its rule.
+        const instant = '2026-12-14T23:30:00Z';
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', at(instant, null), at(instant))).toBe('FREQ=WEEKLY;BYDAY=TU');
+        expect(
+            shiftRRuleDays(
+                'FREQ=WEEKLY;BYDAY=MO',
+                at('2026-12-14T00:00:00Z', 'America/Los_Angeles', true),
+                at('2026-12-16T00:00:00Z', 'America/Los_Angeles', true),
+            ),
+        ).toBe('FREQ=WEEKLY;BYDAY=WE');
+    });
+
+    test('a rule with no day of the start in it, or a set of weekdays, stays as it is', () => {
+        const wednesday = at('2026-12-16T08:00:00Z');
+        expect(shiftRRuleDays('FREQ=DAILY', monday, wednesday)).toBe('FREQ=DAILY');
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', monday, wednesday)).toBe(
+            'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+        );
+    });
+
+    test('a new time on the same day leaves the rule untouched', () => {
+        const rule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=5';
+        expect(shiftRRuleDays(rule, monday, at('2026-12-14T15:00:00Z'))).toBe(rule);
     });
 });
 

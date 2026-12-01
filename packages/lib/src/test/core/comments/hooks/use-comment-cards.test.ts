@@ -6,6 +6,7 @@ import { countTaskItems } from '../../../../core/html';
 import { sanitizeCommentCardHtml } from '../../../../core/html-dom';
 import type { CommentCard, CommentMapName } from '../../../../types/comments';
 import type { AttachmentReference } from '../../../../types/drive-reference';
+import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -57,9 +58,26 @@ describe('useCommentCards', () => {
             description: 'desc',
             color: '#ff0000',
             chatName: 'c1.eigenchat',
-            creator: 'alice@example.com',
+            creator: parseReference('alice@example.com')?.ref,
             createdAt: 1700000000000,
         });
+    });
+
+    // A peer can write anything there, and the card shows its creator as a person.
+    test('a creator that is no reference reads as none', async () => {
+        const doc = new Y.Doc();
+        const tasks = doc.getMap<unknown>('tasks');
+        doc.transact(() => {
+            const c = new Y.Map<unknown>();
+            c.set('id', 'odd-1');
+            c.set('title', 'Odd');
+            c.set('description', '');
+            c.set('chatName', 'odd.eigenchat');
+            c.set('creator', 'not a person');
+            tasks.set('odd-1', c);
+        });
+
+        expect((await readCards(doc, 'tasks'))['odd-1'].creator).toBeUndefined();
     });
 
     test('a card may lack its creator and createdAt', async () => {

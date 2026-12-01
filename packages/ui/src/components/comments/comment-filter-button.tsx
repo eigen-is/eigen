@@ -16,16 +16,15 @@ import { MemberCommandList, PinnedAssigneeFilterRows } from './member-command-li
 type CommentFilterButtonProps = {
     filter: ReturnType<typeof useCommentFilter>;
     members: readonly EffectiveMember[];
-    currentUserEmail: string;
 };
 
 function GroupLabel({ children }: { children: string }) {
     return <div className="eigen-section-label px-1 pb-1">{children}</div>;
 }
 
-export function CommentFilterButton({ filter, members, currentUserEmail }: CommentFilterButtonProps) {
+export function CommentFilterButton({ filter, members }: CommentFilterButtonProps) {
     const { assignee, colors, status } = filter.filter;
-    const memberSelected = typeof assignee === 'object' ? assignee.email : null;
+    const memberSelected = typeof assignee === 'object' ? assignee.ref : null;
 
     return (
         <Popover>
@@ -50,16 +49,9 @@ export function CommentFilterButton({ filter, members, currentUserEmail }: Comme
                     <GroupLabel>Assigned to</GroupLabel>
                     <MemberCommandList
                         members={members}
-                        selectedEmail={memberSelected}
-                        onSelect={(email) => filter.setAssignee({ email })}
-                        currentUserEmail={currentUserEmail}
-                        header={
-                            <PinnedAssigneeFilterRows
-                                assignee={assignee}
-                                onSelect={filter.setAssignee}
-                                currentUserEmail={currentUserEmail}
-                            />
-                        }
+                        selected={memberSelected}
+                        onSelect={(ref) => filter.setAssignee({ ref })}
+                        header={<PinnedAssigneeFilterRows assignee={assignee} onSelect={filter.setAssignee} />}
                     />
                 </div>
 

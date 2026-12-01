@@ -10,7 +10,7 @@ installHappyDom();
 
 // A signed-in editor: a visitor without a login is offered no Drive rows.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-const user = { id: 'owner-1', email: 'me@test.eigen.is', name: 'Me' };
+const user = { id: 'owner100000000000000000000000000', email: 'me@test.eigen.is', name: 'Me' };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => ({ user, isAuthenticated: true, isLoading: false }),

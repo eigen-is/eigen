@@ -494,12 +494,18 @@ describe('chart items', () => {
 
     const look = {
         fill: serializeFill({ type: 'solid', color: '#ffeeaa', style: 'zigzag' }),
-        color: '#ffffff',
         strokeColor: '#336699',
         strokeWidth: 4,
         strokeStyle: 'dotted',
+        corners: 'curved',
         roughness: 2,
         seed: 77,
+        color: '#ffffff',
+        axisColor: '#112233',
+        axisWidth: 3,
+        axisStyle: 'dashed',
+        seriesFillStyle: 'hachure',
+        seriesStrokeWidth: 1,
     } as const;
     const box = { width: 600, height: 371 };
     const good: EigenClipboardItem = { type: 'chart', parts: inline, ...box, look };

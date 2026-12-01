@@ -2,17 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { isSketchCapped, layoutChartMessage, MAX_SKETCH_POINTS, sampleChartSpec } from '../../charts';
 import type { ChartData, ChartLayout, ChartType } from '../../types/chart';
 import { CHART_STACKINGS, CHART_TYPES, LEGEND_POSITIONS } from '../../types/chart';
-import { parseFill, serializeFill, solidFill, TRANSPARENT_FILL } from '../../vector/fill';
+import { isTransparentFill, parseFill, serializeFill, solidFill, TRANSPARENT_FILL } from '../../vector/fill';
 import { readElementFromFields } from '../../vector/read-vector';
 import { measureLabel } from '../../vector/text-width';
 import type { SpecPatch } from './layout-fixtures';
 import {
+    LOOK,
     labelBounds,
     layout,
     marked,
     numbersIn,
     ofPart,
-    PAINT,
     plots,
     rects,
     SIZES,
@@ -59,9 +59,9 @@ describe('layoutChart invariants', () => {
         },
     );
 
-    test('seeds follow the paint seed; ids do not', () => {
+    test('seeds follow the look seed; ids do not', () => {
         const a = layout('column');
-        const b = layout('column', {}, { paint: { seed: 8 } });
+        const b = layout('column', {}, { look: { seed: 8 } });
         expect(b.shapes.map((shape) => shape.id)).toEqual(a.shapes.map((shape) => shape.id));
         expect(b.shapes.map((shape) => shape.seed)).not.toEqual(a.shapes.map((shape) => shape.seed));
         expect(new Set(a.shapes.map((shape) => shape.seed)).size).toBe(a.shapes.length);
@@ -78,25 +78,71 @@ describe('layoutChart invariants', () => {
         }
     });
 
-    test('a transparent background draws no shape; others draw one first, unstroked', () => {
+    test('a chart with neither background nor border draws no background shape', () => {
+        const bare = { fill: serializeFill(TRANSPARENT_FILL), strokeColor: '#336699', strokeWidth: 0 };
+        expect(ofPart(layout('column', {}, { look: bare }), 'background')).toEqual([]);
         expect(
-            ofPart(layout('column', {}, { paint: { background: serializeFill(TRANSPARENT_FILL) } }), 'background'),
+            ofPart(
+                layout('column', {}, { look: { ...bare, strokeWidth: 4, strokeColor: 'transparent' } }),
+                'background',
+            ),
         ).toEqual([]);
+    });
+
+    test('a background alone draws one rectangle first, the whole box, unbordered', () => {
         const out = layout('column');
         expect(out.shapes[0].id).toBe('c1:background');
         expect(out.shapes[0].strokeColor).toBe('transparent');
         expect(shapeBounds(out.shapes[0])).toEqual({ left: 0, top: 0, right: 640, bottom: 400 });
     });
 
-    test("the background paints solid; the fill's hatch style is the marks' alone", () => {
-        const out = layout(
-            'column',
-            {},
-            { paint: { background: solidFill('#ffffff', 'cross-hatch'), fillStyle: 'cross-hatch' } },
-        );
+    test('a border alone draws the rectangle in its color, width and style, inset by half its width', () => {
+        const border = { strokeColor: '#336699', strokeWidth: 4, strokeStyle: 'dashed' } as const;
+        const out = layout('column', {}, { look: { fill: serializeFill(TRANSPARENT_FILL), ...border } });
         const [background] = rects(out, 'background');
-        expect(parseFill(background.fill)).toEqual({ type: 'solid', color: '#ffffff', style: 'solid' });
-        for (const bar of rects(out, 'bar')) expect(parseFill(bar.fill).style).toBe('cross-hatch');
+        expect(background).toMatchObject({ ...border, fill: serializeFill(TRANSPARENT_FILL) });
+        expect(shapeBounds(background)).toEqual({ left: 2, top: 2, right: 638, bottom: 398 });
+    });
+
+    test('a border wider than half the short side is held to it, so its rectangle stays inside the box', () => {
+        const look = { fill: serializeFill(TRANSPARENT_FILL), strokeColor: '#336699', strokeWidth: 40 };
+        const [background] = rects(layout('column', {}, { look, width: 300, height: 60 }), 'background');
+        expect(background.strokeWidth).toBe(30);
+        const half = background.strokeWidth / 2;
+        const outer = shapeBounds(background);
+        expect(
+            within(
+                {
+                    left: outer.left - half,
+                    top: outer.top - half,
+                    right: outer.right + half,
+                    bottom: outer.bottom + half,
+                },
+                300,
+                60,
+            ),
+        ).toBe(true);
+        expect(Math.min(background.width, background.height)).toBeGreaterThanOrEqual(background.strokeWidth);
+    });
+
+    test('a transparent fill with a hatch and no border draws no background shape', () => {
+        const look = { fill: solidFill('transparent', 'cross-hatch'), strokeColor: 'transparent' };
+        expect(ofPart(layout('column', {}, { look }), 'background')).toEqual([]);
+    });
+
+    test("the background is the chart's own fill, hatch included, with its corners and sketch", () => {
+        const fill = solidFill('#ffeeaa', 'cross-hatch');
+        const look = { fill, corners: 'curved', roughness: 2, seriesFillStyle: 'solid' } as const;
+        const [background] = rects(layout('column', {}, { look }), 'background');
+        expect(background).toMatchObject({ fill, corners: 'curved', roughness: 2 });
+        for (const bar of rects(layout('column', {}, { look }), 'bar')) expect(parseFill(bar.fill).style).toBe('solid');
+    });
+
+    test('a border moves the title and the plot in by its width; a hidden one does not', () => {
+        const title = (out: ChartLayout) => out.labels.find((label) => label.text === "Where a star's light goes");
+        const plain = title(layout('column'))?.y ?? Number.NaN;
+        expect(title(layout('column', {}, { look: { strokeColor: '#336699', strokeWidth: 6 } }))?.y).toBe(plain + 6);
+        expect(title(layout('column', {}, { look: { strokeColor: 'transparent', strokeWidth: 6 } }))?.y).toBe(plain);
     });
 
     test('gridlines are faint, every other shape opaque', () => {
@@ -109,8 +155,8 @@ describe('layoutChart invariants', () => {
         expect(ofPart(layout('column', { axes: { y: { gridlines: { visible: false } } } }), 'gridline')).toEqual([]);
     });
 
-    test('the paint dashes the gridlines and the baseline, never the marks', () => {
-        const out = layout('column', {}, { paint: { strokeStyle: 'dashed' } });
+    test('the axis style dashes the gridlines and the baseline, never the marks', () => {
+        const out = layout('column', {}, { look: { axisStyle: 'dashed' } });
         for (const shape of out.shapes) {
             const part = shape.id.split(':')[1];
             const rule = part === 'gridline' || part === 'baseline';
@@ -165,7 +211,7 @@ describe('unusable data', () => {
     });
 
     test('a message alone is the background and one centered line that fits the box', () => {
-        const box = { id: 'c1', width: 640, height: 400, paint: PAINT };
+        const box = { id: 'c1', width: 640, height: 400, look: LOOK };
         const out = layoutChartMessage(box, 'Nothing here', 'Inter');
         expect(out.shapes.map((shape) => shape.id)).toEqual(['c1:background']);
         expect(out.labels).toEqual(
@@ -218,7 +264,7 @@ describe('unusable data', () => {
 });
 
 describe('sketch cap', () => {
-    const SKETCH = { roughness: 2, fillStyle: 'cross-hatch', background: solidFill('#ffffff') } as const;
+    const SKETCH = { roughness: 2, seriesFillStyle: 'cross-hatch', fill: solidFill('#ffffff') } as const;
     // `count` points over one series for a pie, four otherwise.
     function wide(type: ChartType, count: number): ChartData {
         const perSeries = type === 'pie' ? count : count / 4;
@@ -246,7 +292,7 @@ describe('sketch cap', () => {
 
     test.each([...CHART_TYPES])('%s: at the cap every shape keeps the sketch', (type) => {
         const data = wide(type, MAX_SKETCH_POINTS);
-        const out = layout(type, { legend: { position: 'top' }, series: marked(data) }, { data, paint: SKETCH });
+        const out = layout(type, { legend: { position: 'top' }, series: marked(data) }, { data, look: SKETCH });
         for (const shape of out.shapes) {
             const part = shape.id.split(':')[1];
             if (part === 'background') continue;
@@ -261,7 +307,7 @@ describe('sketch cap', () => {
         const out = layout(
             type,
             { legend: { position: 'top' }, series: marked(data) },
-            { data, paint: SKETCH, width: 2000, height: 1200 },
+            { data, look: SKETCH, width: 2000, height: 1200 },
         );
         const parts = new Set(out.shapes.map((shape) => shape.id.split(':')[1]));
         expect(parts.has('legend')).toBe(true);
@@ -272,6 +318,22 @@ describe('sketch cap', () => {
             expect([part, shape.roughness]).toEqual([part, data ? 0 : 2]);
             if (shape.type === 'rectangle' || shape.type === 'pie')
                 expect([part, parseFill(shape.fill).style]).toEqual([part, data ? 'solid' : 'cross-hatch']);
+        }
+    });
+
+    test('past the cap an unfilled series stays unfilled, outlined in its color', () => {
+        const data = wide('column', MAX_SKETCH_POINTS + 4);
+        const out = layout(
+            'column',
+            {},
+            { data, look: { ...SKETCH, seriesFillStyle: 'none' }, width: 2000, height: 1200 },
+        );
+        const bars = rects(out, 'bar');
+        expect(bars.length).toBeGreaterThan(MAX_SKETCH_POINTS);
+        for (const bar of bars) {
+            expect(isTransparentFill(parseFill(bar.fill))).toBe(true);
+            expect(bar.strokeColor).not.toBe('transparent');
+            expect(bar.roughness).toBe(0);
         }
     });
 });

@@ -32,6 +32,8 @@ const ROWS = [...FUNCTIONS.values(), ...OWN];
 const BASES: Readonly<Record<string, readonly string[]>> = {
     CHOOSECOLS: ['A1:B5', '1'],
     CHOOSEROWS: ['A1:A5', '1'],
+    FILTER: ['A1:A5', 'C1:C5'],
+    TREND: ['A1:A3', 'C1:C3', '7', 'TRUE'],
     XMATCH: ['20', 'A1:A5', '0', '1'],
     LOOKUP: ['20', 'A1:A5', 'A1:A5'],
     AVERAGEIFS: ['A1:A5', 'A1:A5', '">5"'],

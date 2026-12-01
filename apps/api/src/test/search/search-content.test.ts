@@ -11,6 +11,7 @@ import {
     assertJson,
     authedRequest,
     chatPost,
+    createTestGuest,
     createTestUser,
     driveDelete,
     driveGet,
@@ -192,10 +193,14 @@ describe('Drive content-index', () => {
             `folder/${rootId}/create/chat`,
             { fileName: 'emote-chat' },
         );
+        const guest = await createTestGuest('Emote Reader');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${chat.id}/acl`, {
+            add: [{ id: guest.email, read: true, write: true }],
+        });
         const post = (content: string) =>
             chatPost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, { content });
-        await post(`/mindblown ${ctx.bob.user.email}`);
-        await post(`/whisper ${ctx.bob.user.email} hushedquokka`);
+        await post(`/mindblown <@${guest.email}>`);
+        await post(`/whisper <@${guest.email}> hushedquokka`);
         await home.drive.flushContainerDb(mountId, chat.id);
         await flushContentReindex(home.drive);
 
@@ -204,7 +209,7 @@ describe('Drive content-index', () => {
         expect((await searchFile('hushedquokka')).file.some((h) => h.id === chat.id)).toBe(false);
     });
 
-    test("a CHAT message is searchable by its author's name and by their email", async () => {
+    test("a CHAT message is searchable by its author's name, and never by a member's address", async () => {
         const ottoline = await createTestUser('ottoline@test.eigen.is', 'testpassword123', 'Ottoline Brackwater');
         const chat = await drivePost(
             ctx.alice.user.sessionToken,
@@ -223,7 +228,7 @@ describe('Drive content-index', () => {
         await flushContentReindex(home.drive);
 
         expect((await searchFile('brackwater')).file.some((h) => h.id === chat.id)).toBe(true);
-        expect((await searchFile(encodeURIComponent(ottoline.email))).file.some((h) => h.id === chat.id)).toBe(true);
+        expect((await searchFile(encodeURIComponent(ottoline.email))).file.some((h) => h.id === chat.id)).toBe(false);
     });
 
     // Plaintext files get contentDirty = 1 at upload time (write-path mark), so no

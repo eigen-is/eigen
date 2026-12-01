@@ -22,15 +22,19 @@ const user = (p: Partial<AdminUserRow> & { id: string; name: string; email: stri
     teams: [],
     ...p,
 });
-const ada = user({ id: 'u1', name: 'Ada Lovelace', email: 'lovelace@test.eigen.is', role: 'owner' });
-const grace = user({ id: 'u2', name: 'Grace Hopper', email: 'hopper@test.eigen.is' });
-const linus = user({ id: 'u3', name: 'Linus', email: 'torvalds@test.eigen.is', memberId: null, role: null });
+// User ids as the server makes them, since each row asks who its user is by reference.
+const U1 = 'u1'.padEnd(32, '0');
+const U2 = 'u2'.padEnd(32, '0');
+const U3 = 'u3'.padEnd(32, '0');
+const ada = user({ id: U1, name: 'Ada Lovelace', email: 'lovelace@test.eigen.is', role: 'owner' });
+const grace = user({ id: U2, name: 'Grace Hopper', email: 'hopper@test.eigen.is' });
+const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', memberId: null, role: null });
 const used = (bytes: number): HomeSizeResponse => ({
     homeData: { used: 0, max: 0 },
     drive: { default: { used: bytes, max: 0 } },
     total: { used: bytes, max: 0 },
 });
-const usage = { u1: used(10), u2: used(3000), u3: used(500) };
+const usage = { [U1]: used(10), [U2]: used(3000), [U3]: used(500) };
 
 let unmount = async () => {};
 afterEach(() => unmount());

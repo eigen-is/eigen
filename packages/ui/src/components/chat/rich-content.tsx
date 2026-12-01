@@ -1,62 +1,60 @@
-import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
-import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
-import type { ReactNode } from 'react';
+// A chat message's text as it is shown, such as in a chat or a comment thread: each mention token as "@" and the name
+// of the person it names, with a card of who they are, and each web address as a link. An emote's sentence, such as
+// "Anna thanks Ada.", names its people without the "@". An address in the text is
+// plain text, so an old message never shows today's holder of an address it names. Tokens are read first, so the `<`
+// and `>` around one are never part of a link.
 
-function InlineEmail({ email }: { email: string }) {
-    return <UserNameCard email={email} mailLink className="cursor-default font-medium" />;
-}
+import { findMentions } from '@workspace/lib/validation';
+import type { ReactNode } from 'react';
+import { UserNameCard } from '../user/user-name-card';
 
 // Matches http(s) URLs, trimming trailing punctuation.
 const URL_REGEX = /https?:\/\/[^\s<>'")\]]+[^\s<>'")\].,;:!?]/g;
 
-type RichToken = { index: number; end: number; type: 'email' | 'url'; value: string };
-
-function tokenize(text: string): RichToken[] {
-    const tokens: RichToken[] = [];
-    const emailRegex = new RegExp(EMAIL_FIND_REGEX);
-    const urlRegex = new RegExp(URL_REGEX);
-
-    let match: RegExpExecArray | null;
-    while ((match = emailRegex.exec(text)) !== null) {
-        tokens.push({ index: match.index, end: match.index + match[0].length, type: 'email', value: match[0] });
+export function RichContent({
+    text,
+    className,
+    plainNames = false,
+}: {
+    text: string;
+    className?: string;
+    plainNames?: boolean;
+}) {
+    const parts: ReactNode[] = [];
+    let at = 0;
+    for (const mention of findMentions(text)) {
+        parts.push(...linked(text.slice(at, mention.start), at));
+        parts.push(
+            <span key={mention.start} className="cursor-default font-medium">
+                {!plainNames && '@'}
+                <UserNameCard reference={mention.ref} />
+            </span>,
+        );
+        at = mention.end;
     }
-    while ((match = urlRegex.exec(text)) !== null) {
-        tokens.push({ index: match.index, end: match.index + match[0].length, type: 'url', value: match[0] });
-    }
-
-    tokens.sort((a, b) => a.index - b.index);
-    return tokens;
+    parts.push(...linked(text.slice(at), at));
+    return <p className={className}>{parts}</p>;
 }
 
-export function RichContent({ text, className }: { text: string; className?: string }) {
+// The text between two tokens, its web addresses made links. The offset keys each part within the whole message.
+function linked(text: string, offset: number): ReactNode[] {
     const parts: ReactNode[] = [];
-    const tokens = tokenize(text);
-
-    let lastIdx = 0;
-    for (const token of tokens) {
-        if (token.index < lastIdx) continue;
-        if (token.index > lastIdx) {
-            parts.push(text.slice(lastIdx, token.index));
-        }
-        if (token.type === 'email') {
-            parts.push(<InlineEmail key={token.index} email={token.value} />);
-        } else {
-            parts.push(
-                <a
-                    key={token.index}
-                    href={token.value}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-link hover:underline break-all"
-                >
-                    {token.value}
-                </a>,
-            );
-        }
-        lastIdx = token.end;
+    let at = 0;
+    for (const match of text.matchAll(URL_REGEX)) {
+        if (match.index > at) parts.push(text.slice(at, match.index));
+        parts.push(
+            <a
+                key={offset + match.index}
+                href={match[0]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-link hover:underline break-all"
+            >
+                {match[0]}
+            </a>,
+        );
+        at = match.index + match[0].length;
     }
-    if (lastIdx < text.length) {
-        parts.push(text.slice(lastIdx));
-    }
-    return <p className={className}>{parts}</p>;
+    if (at < text.length) parts.push(text.slice(at));
+    return parts;
 }

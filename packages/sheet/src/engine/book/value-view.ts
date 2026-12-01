@@ -172,6 +172,11 @@ export class ValueView {
         return -1;
     }
 
+    // The rows a column holds, as the engine counts its slots, with what the tab wrote ahead.
+    public columnLength(sheet: string, column: number): number {
+        return this.sheets.get(sheet)?.[column]?.length ?? 0;
+    }
+
     public lastRow(sheet: string): number {
         let rows = 0;
         for (const column of this.sheets.get(sheet) ?? []) rows = Math.max(rows, column?.length ?? 0);

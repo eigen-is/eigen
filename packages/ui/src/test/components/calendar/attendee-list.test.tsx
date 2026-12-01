@@ -1,18 +1,52 @@
 // The guest list's header: the organizer counts in the breakdown like any guest, so the parts add up to the whole, and
 // the header shows only the breakdown, as its host names the list. The organizer's reply is their own attendee row's,
-// or accepted when the file lists them only as organizer.
-import { expect, mock, test } from 'bun:test';
+// by stamp, or accepted when the file lists them only as organizer. A stamped guest is the person the stamp names, a
+// former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name.
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const session = { user: { id: 'owner-1' } };
+const session = { user: { id: 'owner-1' }, isLoading: false };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
-const { createElement } = await import('react');
+const OLGA = testRef('olga'.padEnd(32, '0'));
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const LOOKUP: Record<string, Person> = {
+    [OLGA]: { kind: 'member', name: 'Olga Smit', email: 'olga@example.com', avatar: `p/avatar/${OLGA}` },
+    [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+    'ada@else.test': { kind: 'email', email: 'ada@else.test', memberDomain: false },
+    'bo@else.test': { kind: 'email', email: 'bo@else.test', memberDomain: false },
+};
+const CARDS = [{ id: 'c1', etag: 'e1', firstName: 'Ada', lastName: 'Byron', email: ['ada@else.test'], phone: [] }];
+const asked: string[] = [];
+// The lookup answers once this settles, so a test can hold it back.
+let lookupAnswers = Promise.resolve();
+beforeEach(() => {
+    asked.length = 0;
+    lookupAnswers = Promise.resolve();
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                asked.push(...ids);
+                await lookupAnswers;
+                if (String(input).endsWith('/users/lookup'))
+                    return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+                return Response.json(String(input).endsWith('/contacts') ? CARDS : {});
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+});
+afterEach(() => mock.restore());
+
+const { act, createElement } = await import('react');
 const { AttendeeList } = await import('../../../components/calendar/attendee-list');
 
 const organizer = { email: 'olga@example.com', name: 'Olga' };
@@ -20,6 +54,20 @@ const organizer = { email: 'olga@example.com', name: 'Olga' };
 function guest(email: string, status: Attendee['status']): Attendee {
     return { email, status, role: 'required' };
 }
+
+async function copyEmails(attendees: Attendee[], beforeClick: () => Promise<void>): Promise<string[]> {
+    const copied: string[] = [];
+    spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
+        copied.push(text);
+    });
+    const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees }));
+    await beforeClick();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
+    await unmount();
+    return copied;
+}
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
 async function render(attendees: Attendee[]): Promise<string> {
     const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees, organizer }));
@@ -51,4 +99,89 @@ test('an organizer the file lists as declined counts as declined', async () => {
 
     expect(text).toContain('1 accepted, 1 declined');
     expect(text).not.toContain('guests');
+});
+
+test('the organizer is matched by their stamp, so their own line under another address counts once', async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, {
+            attendees: [
+                { ...guest('olga.old@example.com', 'declined'), ref: OLGA },
+                { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
+                { ...guest('ada@else.test', 'pending'), name: 'Ada Lovelace' },
+            ],
+            organizer: { email: 'olga@example.com', ref: OLGA },
+        }),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('1 accepted, 1 pending, 1 declined');
+    expect(text).toContain('Olga Smit');
+    expect(text).toContain('Anna Jansen (deleted)');
+    expect(text).toContain('Ada Byron');
+});
+
+test("a line with no stamp is named by the viewer's card for its address, else by its own name", async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, {
+            attendees: [
+                { ...guest('ada@else.test', 'pending'), name: 'Ada L.' },
+                { ...guest('bo@else.test', 'pending'), name: 'Bo Smit' },
+            ],
+        }),
+    );
+    await settle();
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('Ada Byron');
+    expect(text).not.toContain('Ada L.');
+    expect(text).toContain('Bo Smit');
+});
+
+test('a line whose value is no address and has no name shows its value', async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, { attendees: [guest('urn:uuid:room-12', 'pending')] }),
+    );
+    await settle();
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('urn:uuid:room-12');
+});
+
+test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {
+    const copied = await copyEmails(
+        [
+            { ...guest('olga@example.com', 'accepted'), ref: OLGA },
+            { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
+            guest('ada@else.test', 'pending'),
+        ],
+        settle,
+    );
+
+    expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});
+
+test('Copy emails copies a stamped guest under her address today, not the one on her line', async () => {
+    const copied = await copyEmails(
+        [{ ...guest('olga.old@example.com', 'accepted'), ref: OLGA }, guest('ada@else.test', 'pending')],
+        settle,
+    );
+
+    expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});
+
+test('Copy emails copies nothing while a stamped guest is still being looked up', async () => {
+    const held = Promise.withResolvers<void>();
+    lookupAnswers = held.promise;
+    const copied = await copyEmails(
+        [{ ...guest('olga@example.com', 'accepted'), ref: OLGA }, guest('ada@else.test', 'pending')],
+        settle,
+    );
+    held.resolve();
+
+    expect(asked).toContain(OLGA);
+    expect(copied).toEqual([]);
 });

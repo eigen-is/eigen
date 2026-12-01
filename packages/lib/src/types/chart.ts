@@ -2,8 +2,6 @@
 // editor hands its host. The API and the apps share these types, so a chart reads the same wherever it is drawn.
 
 import type {
-    FillStyle,
-    StrokeStyle,
     TextLine,
     VectorChartElement,
     VectorEllipseElement,
@@ -149,29 +147,21 @@ export type ChartDataError = 'ref' | 'too-many-points';
 // same names beside the spec. Opacity is a canvas layer's, not the chart's.
 export const CHART_LOOK_FIELDS = [
     'fill',
-    'color',
     'strokeColor',
     'strokeWidth',
-    'seriesStrokeWidth',
     'strokeStyle',
+    'corners',
     'roughness',
     'seed',
+    'color',
+    'axisColor',
+    'axisWidth',
+    'axisStyle',
+    'seriesFillStyle',
+    'seriesStrokeWidth',
 ] as const satisfies readonly (keyof VectorChartElement)[];
 
 export type ChartLook = Pick<VectorChartElement, (typeof CHART_LOOK_FIELDS)[number]>;
-
-// What a chart paints with besides its spec's font, from its look (chartPaintOf).
-export type ChartPaint = {
-    color: string;
-    background: string;
-    strokeColor: string;
-    strokeWidth: number;
-    seriesStrokeWidth: number;
-    strokeStyle: StrokeStyle;
-    roughness: number;
-    seed: number;
-    fillStyle: FillStyle;
-};
 
 // One line of chart text, turned 0, -45 or -90 degrees; Convert to shapes takes its y as a rich-text box's top.
 export type ChartLabel = TextLine;
@@ -184,12 +174,12 @@ export type ChartLayoutInput = {
     data: ChartData;
     width: number;
     height: number;
-    paint: ChartPaint;
+    look: ChartLook;
     sourceFormat?: string;
 };
 
-// The box and paint every layout starts from, a message's included.
-export type ChartBox = Pick<ChartLayoutInput, 'id' | 'width' | 'height' | 'paint'>;
+// The box and look every layout starts from, a message's included.
+export type ChartBox = Pick<ChartLayoutInput, 'id' | 'width' | 'height' | 'look'>;
 
 // A chart outside a canvas, in a document or on a sheet: spec null for one that doesn't parse, and data the
 // sheet's resolved ranges or why it has none; inline data draws without it. No look draws flat.

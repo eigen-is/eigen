@@ -4,6 +4,7 @@ import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { readChatContent } from '../../lib/document/chat';
 import { getHome } from '../../lib/home';
+import { testRef } from '../reference-test-helpers';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -35,7 +36,7 @@ test('the search text of a chat keeps every message of a second that spans a pag
     const createdAt = new Date('2026-10-05T12:00:00Z');
     const rows = Array.from({ length: 600 }, (_, i) => ({
         id: crypto.randomUUID(),
-        authorEmail: ctx.alice.user.email,
+        author: testRef(ctx.alice.user.id),
         type: 'message' as const,
         content: `message ${i}`,
         createdAt,

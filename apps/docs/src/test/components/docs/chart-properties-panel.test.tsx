@@ -14,7 +14,6 @@ const { AttrStep } = await import('@tiptap/pm/transform');
 const { default: Collaboration } = await import('@tiptap/extension-collaboration');
 const { chartSeriesStyle, readChartSpec, sampleChartSpec } = await import('@workspace/lib/charts');
 const { CHART_SPEC_PART_KEY, CHART_SPEC_PARTS } = await import('@workspace/lib/types/chart');
-const { parseFill } = await import('@workspace/lib/vector');
 const { getFontFamily } = await import('@workspace/lib/constants/fonts');
 const { getDocExtensions, mmToPx } = await import('@workspace/lib/docs/eigendoc');
 const { Chart } = await import('../../../components/docs/extensions/chart');
@@ -511,7 +510,15 @@ test("the look rows write the chart's own attributes, each one undo step, and th
     const { editor, undoManager, spec } = await mount();
     const attrs = () => editor.state.doc.nodeAt(1)?.attrs ?? {};
     const sections = [...document.querySelectorAll('h4')].map((h) => h.textContent);
-    expect(sections).toEqual(expect.arrayContaining(['Labels', 'Fill', 'Stroke', 'Sketch']));
+    expect(sections.slice(sections.indexOf('Series'))).toEqual([
+        'Series',
+        'Axes and gridlines',
+        'Labels',
+        'Background',
+        'Border',
+        'Shape',
+        'Sketch',
+    ]);
     // Opacity is a canvas layer's.
     expect(sections).not.toContain('Appearance');
     const before = spec();
@@ -521,15 +528,15 @@ test("the look rows write the chart's own attributes, each one undo step, and th
     await chooseIn('Sketch', 'Style', 'Cartoonist');
     expect(attrs().roughness).toBe(2);
     expect(drawn()).not.toBe(flat);
-    await chooseIn('Fill', 'Style', 'Cross-hatch');
-    expect(parseFill(attrs().fill).style).toBe('cross-hatch');
-    await chooseIn('Stroke', 'Style', 'Dashed');
+    await chooseIn('Series', 'Fill', 'Cross-hatch');
+    expect(attrs().seriesFillStyle).toBe('cross-hatch');
+    await chooseIn('Border', 'Style', 'Dashed');
     expect(attrs().strokeStyle).toBe('dashed');
     expect(spec()).toEqual(before);
 
     undoManager.undo();
     expect(attrs().strokeStyle).not.toBe('dashed');
-    expect(parseFill(attrs().fill).style).toBe('cross-hatch');
+    expect(attrs().seriesFillStyle).toBe('cross-hatch');
     await act(async () => {
         undoManager.undo();
         undoManager.undo();

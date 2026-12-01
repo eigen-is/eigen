@@ -1,5 +1,5 @@
 // Drive's folder browser offers Move to, Share and Email collaborators on an item only to someone who holds write on
-// that item by name: its owner, or an entry on it or a folder above it, by email or team. Someone who edits only
+// that item by name: its owner, or an entry on it or a folder above it, by their id or a team. Someone who edits only
 // through "Anyone signed in can edit" still edits, renames and uploads there, but is offered none of them.
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
@@ -8,10 +8,11 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 
 installHappyDom();
 
-const ME = { id: 'bob-1', email: 'bob@example.com' };
+const ME = { id: 'Bob0123456789abcdefABCDEFghijklm', email: 'bob@example.com' };
 const TEAM_ID = 'abcdef0123456789abcdef0123456789';
 
 // The open folder's chain, itself last, which a test sets. Until `chainLoads` resolves the request hangs.
@@ -54,7 +55,7 @@ beforeEach(() => {
     chainLoads = Promise.resolve();
 });
 
-const editor = { id: ME.email, read: true, write: true };
+const editor = { id: testRef(ME.id), read: true, write: true };
 // A document in the open folder that others can open, so it has collaborators to mail.
 const doc = (p: Partial<DrivePath> = {}): DrivePath =>
     drivePath({
@@ -111,7 +112,7 @@ test('in a folder edited through the link, only the item that names the user off
 
 test('a folder held by name, through an entry, a team or a folder above, offers the rows on every item', async () => {
     const items = [doc({ id: 'a' }), doc({ id: 'b' })].map((item) => [item]);
-    const byTeam = { id: teamOwnerId(TEAM_ID), read: true, write: true };
+    const byTeam = { id: testRef(teamOwnerId(TEAM_ID)), read: true, write: true };
     for (const chain of [
         [folder({ visibility: 'public-write', acl: [editor] })],
         [folder({ visibility: 'public-write', acl: [byTeam] })],
@@ -121,6 +122,13 @@ test('a folder held by name, through an entry, a team or a folder above, offers 
         const open = chain[chain.length - 1];
         expect((await rowsIn(open, items)).loaded).toEqual([BY_NAME, BY_NAME]);
     }
+});
+
+test("an entry with a member's own address gives them nothing by name", async () => {
+    const open = folder({ visibility: 'public-write' });
+    breadcrumb = [open];
+    const byAddress = doc({ id: 'by-address', acl: [{ id: testRef(ME.email), read: true, write: true }] });
+    expect((await rowsIn(open, [[byAddress]])).loaded).toEqual([[]]);
 });
 
 test('a selection with an item not held by name is not offered Move', async () => {
@@ -148,7 +156,7 @@ test('the owner is offered the rows before the folder chain loads', async () => 
 });
 
 test('a reader by name of a folder anyone signed in can edit is not offered the rows', async () => {
-    const open = folder({ visibility: 'public-write', acl: [{ id: ME.email, read: true, write: false }] });
+    const open = folder({ visibility: 'public-write', acl: [{ id: testRef(ME.id), read: true, write: false }] });
     breadcrumb = [open];
     expect((await rowsIn(open, [[doc()]])).loaded).toEqual([[]]);
 });

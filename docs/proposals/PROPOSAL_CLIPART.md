@@ -114,18 +114,15 @@ export type VectorClipartElement = VectorElementBase &
         clipartId: string; // key in CLIPART_CATALOG
         // Optional JSON map of slot color overrides: `{"primary":"#e03131","secondary":"#fab005"}` or ''
         colors: string;
-        // 'original' uses the asset's nostalgic multi-color palette (+ any `colors` overrides) with `fill.style`
-        // for hatches; 'monotone' paints the primary/secondary slots with the element's `fill` paint (solid or gradient!).
-        colorMode: 'palette' | 'fill';
     };
 ```
 
-**How standard canvas controls map onto a `clipart` element (`layoutClipart`):**
+**How standard canvas controls map onto a `clipart` element (`layoutClipart`).** It follows the canvas standard for a composite element ([CANVAS.md](../CANVAS.md#a-composite-element-styles-its-body-with-the-generic-fields)): the generic fields style the element's own body. A clip-art has no frame, so its body is its parts. Fill style, Stroke and Sketch apply to every part, and each part keeps its own slot color. `fill` carries only the hatch style, its paint unused, so the panel shows no Fill color row; colors are per slot in the Clipart section.
 
 | Canvas Control / Field | Effect on `VectorClipartElement` |
 |---|---|
 | **Fill → Style** (`solid`, `hachure`, `cross-hatch`, `zigzag`) | Applies the hatch style to every `hatchable` filled part of the clipart. In Vector, new clipart starts hatched; in Slides, solid. |
-| **Fill → Color / Gradient** | In `'palette'` mode (default), setting a Fill color/gradient sets the `primary` slot (and switches to `'fill'` mode if a gradient is chosen); in the Clipart panel section, each used color slot (`primary`, `secondary`, `accent`, `surface`) has its own color swatch plus a **Reset to original colors** button. |
+| **Fill → Color / Gradient** | Not shown. A clip-art has no body of its own to fill, so its colors live in the Clipart panel section: each used color slot (`primary`, `secondary`, `accent`, `surface`) has its own color swatch, plus a **Reset to original colors** button. |
 | **Stroke → Color / Width / Style** | Controls the ink outline (`ink` slot) across all parts: `strokeColor` colors the outlines, `strokeWidth` scales every part's stroke (`part.strokeWeight * el.strokeWidth`), and `strokeStyle` (`solid`, `dashed`, `dotted`) dashes the outlines. Setting Stroke to `None` (`strokeOptional: true`) hides the ink outlines for a flat lineless look. |
 | **Sketch → Style** (`Architect` 0, `Artist` 1, `Cartoonist` 2) | Sets `el.roughness` on every constituent shape. At `0`, the clipart looks like classic crisp Office 2000 WMF art; at `1` or `2`, roughjs jitter and double-strokes give it an unmistakable hand-drawn Excalidraw feel. |
 | **Appearance → Opacity** | Applied once on the element's layer, just like charts and shapes. |
@@ -201,7 +198,7 @@ People make posters, invitations and title slides from building blocks: a ribbon
 ## Decisions to approve
 
 1. **Add `clipart` (`VectorClipartElement`) as a composite canvas kind** following the `chart` architecture: pure `layoutClipart` → `VectorElement[]` in local space, painted through the shape kinds' own renderers, and unpacked via `KindSpec.toShapes` ("Convert to shapes" + `⌘⇧G`).
-2. **Color model for `clipart`**: keep the asset's multi-slot 2000s palette (`primary`, `secondary`, `accent`, `surface`, `ink`) with per-slot overrides in the panel, while wiring the standard **Fill** block (hatch style + primary/monotone fill), **Stroke** block (ink color, width, dash, optional off) and **Sketch** block (`roughness`) directly to the element's base fields.
+2. **Color model for `clipart`**: keep the asset's multi-slot 2000s palette (`primary`, `secondary`, `accent`, `surface`, `ink`) with per-slot overrides in the Clipart section, and wire the standard **Fill** style row (hatch), **Stroke** block (ink color, width, dash, optional off) and **Sketch** block (`roughness`) to the element's base fields, each reaching every part. This follows the canvas standard for composite elements ([CANVAS.md](../CANVAS.md#a-composite-element-styles-its-body-with-the-generic-fields)), so a clip-art shows no Fill color row. The `colorMode` field (palette or fill), where a Fill color set the `primary` slot, is dropped: the standard gives Fill color no body to paint on a clip-art, so the mode had nothing left to switch.
 3. **Ship an initial ~75-asset curated library** in `@workspace/lib/clipart`, compiled and budget-checked at build time with zero external network dependencies.
 4. **Poster pieces** (§ 6): single-outline presets inserted as plain `path` elements, and in the clipart format the per-part resize rules and the text slot.
 

@@ -4,11 +4,13 @@
 // the worker as a peer's entries do, and shows at once, written into the copy until the worker has taken it. When the
 // worker fails or falls behind the log, the Session hands the grid a new one that loads the document again.
 
-import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
+import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
+import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
+import { heaviest } from '../engine/book/commutes';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
 import type { Notice } from '../engine/book/log';
@@ -120,6 +122,8 @@ export class Session {
     // The tab's own batches the worker has not answered, each under what `sent` was with its message: they are
     // written into the copy again after every post.
     private pending: { n: number; ops: Op[] }[] = [];
+    // What the book weighs by the limits as the last post said, with the most the batches it has yet to take can add.
+    private weight: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
     // What `sent` was with the press that still waits for its post, 0 with none, and the tab's own entries held out
     // of the log until then: an edit made after a press lands after it. They show as the pending ones do.
     private pressed = 0;
@@ -173,7 +177,13 @@ export class Session {
             () => this.again(false),
         );
         this.send({ t: 'load', ...opened });
+        // Closing the tab while a press waits for its post would lose the press and the edits held behind it.
+        const guard = (event: Event) => {
+            if (this.pressed !== 0) event.preventDefault();
+        };
+        addEventListener('beforeunload', guard);
         return () => {
+            removeEventListener('beforeunload', guard);
             cancelAnimationFrame(this.frame);
             this.frame = 0;
             this.replace = undefined;
@@ -213,10 +223,17 @@ export class Session {
     };
 
     // The step's edit, as one batch at the end of the log, shown in the step's Context at once. A read-only grid
-    // applies nothing. A text past the batch bound would read as no batch on every reader, so it is refused here.
+    // applies nothing. A batch the worker would refuse midway is refused here, before the copy holds what may be
+    // gigabytes, and a text past the batch bound would read as no batch on every reader.
     private apply(ctx: Context, ops: Op[]): void {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined || ops.length === 0) return;
+        const weight = heaviest(this.dress, this.weight, ops, this.view);
+        const over = fits(weight, MIDWAY);
+        if (over) {
+            ctx.warning = REFUSED[over];
+            return;
+        }
         const batch: Batch = { g, ...stamp(), ops };
         const text = JSON.stringify(batch);
         if (text.length > MAX_BATCH_JSON) {
@@ -225,6 +242,7 @@ export class Session {
         }
         if (this.pressed !== 0) this.held.push({ text, ops });
         else this.append(text, ops);
+        this.weight = weight;
         const { cells, laysOut } = writeAhead(this.dress, this.view, ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
         const { changed, laysOut: laidOut } = this.cut();
@@ -309,6 +327,7 @@ export class Session {
         }
         this.taken = message.taken;
         this.steps = message.steps;
+        this.weight = message.weight;
         if (message.settled) this.retried = false;
         if (message.notice) this.notice = NOTICES[message.notice];
         // After a load `refusal` is why the document shows blank, and the load's post has taken nothing, as nothing is
@@ -334,6 +353,7 @@ export class Session {
         this.pending = this.pending.filter(({ n }) => n > this.taken);
         let laysOut = moved || dress !== undefined;
         for (const { ops } of [...this.pending, ...this.held]) {
+            this.weight = heaviest(this.dress, this.weight, ops, this.view);
             const ahead: Ahead = writeAhead(this.dress, this.view, ops);
             cells.push(...ahead.cells);
             laysOut ||= ahead.laysOut;

@@ -180,6 +180,56 @@ describe('typeCell', () => {
         expect(sheet().content(0, 0)).toBeNull();
     });
 
+    // Excel's Stop alert: input that breaks a rule set to refuse it is not written, and the notice says why.
+    test("a rule that prohibits invalid input refuses it, with the rule's notice", () => {
+        const rule = (type: string, type2: string, value1: string, value2 = '') => ({
+            ranges: [[0, 0, 9, 0] as const],
+            order: 'a0',
+            rule: { type, type2, value1, value2, prohibitInput: true },
+        });
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A3: 7 },
+            records: { validation: { n: rule('number', 'between', '1', '10') } },
+        });
+        expect(typeCell(ctx, apply, 0, 0, '50')).toBe(false);
+        expect(ctx.warning).toBe('Input must be a number between 1 and 10.');
+        expect(typeCell(ctx, apply, 1, 0, 'ten')).toBe(false);
+        expect(batches).toEqual([]);
+        ctx.warning = undefined;
+        expect(typeCell(ctx, apply, 0, 0, '5')).toBe(true);
+        expect(typeCell(ctx, apply, 2, 0, '')).toBe(true);
+        expect(ctx.warning).toBeUndefined();
+        expect([sheet().value(0, 0), sheet().value(2, 0)]).toEqual([5, null]);
+        // A formula's value is known only once it computes; a rich text is checked as its text.
+        expect(typeCell(ctx, apply, 3, 0, '=50')).toBe(true);
+        expect(typeCell(ctx, apply, 4, 0, [{ v: '5', bl: 1 }])).toBe(true);
+        expect(typeCell(ctx, apply, 5, 0, [{ v: '50', bl: 1 }])).toBe(false);
+
+        const list = grid({ id: 'S', records: { validation: { l: rule('dropdown', '', 'Red,Green') } } });
+        expect(typeCell(list.ctx, list.apply, 0, 0, 'Purple')).toBe(false);
+        expect(list.ctx.warning).toBe('Input must be an item on the specified list.');
+        expect(typeCell(list.ctx, list.apply, 0, 0, 'Green')).toBe(true);
+        expect(typeCell(list.ctx, list.apply, 1, 0, "'Red")).toBe(true);
+    });
+
+    test('a rule that only warns lets invalid input in', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    n: {
+                        ranges: [[0, 0, 0, 0]],
+                        order: 'a0',
+                        rule: { type: 'number', type2: 'between', value1: '1', value2: '10' },
+                    },
+                },
+            },
+        });
+        expect(typeCell(ctx, apply, 0, 0, '50')).toBe(true);
+        expect(sheet().value(0, 0)).toBe(50);
+    });
+
     test('a read-only grid types nothing', () => {
         const { ctx, apply, batches } = grid({ id: 'S' });
         ctx.allowEdit = false;
@@ -454,8 +504,8 @@ describe('fill', () => {
         expect(ctx.selections).toEqual([{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }]);
     });
 
-    // As in Excel: a hidden row or column, and a row the filter leaves out, keep what they hold.
-    test('lands on the lines on screen only: a hidden or filtered-out row and a hidden column keep their cells', () => {
+    // As in Excel and Google Sheets: a row the filter leaves out keeps what it holds, and a line hidden by hand does not.
+    test('lands on every line but the rows the filter leaves out: a row and a column hidden by hand take theirs', () => {
         const spec = (cells: SheetSpec['cells']): SheetSpec => ({
             id: 'S',
             cells,
@@ -469,20 +519,22 @@ describe('fill', () => {
         const column = (sheet: ReturnType<typeof grid>['sheet'], at: number) =>
             [0, 1, 2, 3, 4, 5].map((row) => sheet().value(row, at));
 
-        const down = grid(spec({ A1: 'a', B1: 'b', C1: 'c', A3: 'kept', A5: 'out' }));
+        const down = grid(spec({ A1: 'a', B1: 'b', C1: 'c', A3: 'hid', A5: 'out' }));
         fill(down.ctx, down.apply, [0, 0, 0, 2], [0, 0, 5, 2]);
-        expect(column(down.sheet, 0)).toEqual(['a', 'a', 'kept', 'a', 'out', 'a']);
-        expect(column(down.sheet, 1)).toEqual(['b', null, null, null, null, null]);
-        expect(column(down.sheet, 2)).toEqual(['c', 'c', null, 'c', null, 'c']);
+        expect(column(down.sheet, 0)).toEqual(['a', 'a', 'a', 'a', 'out', 'a']);
+        expect(column(down.sheet, 1)).toEqual(['b', 'b', 'b', 'b', null, 'b']);
+        expect(column(down.sheet, 2)).toEqual(['c', 'c', 'c', 'c', null, 'c']);
 
-        const right = grid(spec({ A2: 'r', B2: 'hid' }));
-        fill(right.ctx, right.apply, [1, 0, 1, 0], [1, 0, 1, 3]);
-        expect([0, 1, 2, 3].map((at) => right.sheet().value(1, at))).toEqual(['r', 'hid', 'r', 'r']);
+        const right = grid(spec({ A2: 'r', B2: 'hid', A3: 'h', A5: 'f', C5: 'out' }));
+        fill(right.ctx, right.apply, [1, 0, 4, 0], [1, 0, 4, 3]);
+        expect([0, 1, 2, 3].map((at) => right.sheet().value(1, at))).toEqual(['r', 'r', 'r', 'r']);
+        expect([0, 1, 2, 3].map((at) => right.sheet().value(2, at))).toEqual(['h', 'h', 'h', 'h']);
+        expect([0, 1, 2, 3].map((at) => right.sheet().value(4, at))).toEqual(['f', null, 'out', null]);
 
         const tiles = grid(spec({ A1: 1, A2: 2, B1: 'x' }));
         fill(tiles.ctx, tiles.apply, [0, 0, 1, 1], [0, 0, 5, 1]);
-        expect(column(tiles.sheet, 0)).toEqual([1, 2, null, 2, null, 2]);
-        expect(column(tiles.sheet, 1)).toEqual(['x', null, null, null, null, null]);
+        expect(column(tiles.sheet, 0)).toEqual([1, 2, 1, 2, null, 2]);
+        expect(column(tiles.sheet, 1)).toEqual(['x', null, 'x', null, null, null]);
     });
 
     // As in Excel, a merge's corner takes its landing and the cells it covers take none.

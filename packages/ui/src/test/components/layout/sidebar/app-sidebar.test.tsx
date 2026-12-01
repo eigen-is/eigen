@@ -8,6 +8,7 @@ import { renderInDocument } from '../../../render-in-document';
 installHappyDom();
 
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const TEAM_ID = 't1'.padEnd(32, '0');
 // What the trash of the viewer's drives holds together, their own and their teams', and whose trash the sidebar asked for.
 let trashedItems: { id: string }[] = [];
 let trashViewer = '';
@@ -28,7 +29,7 @@ mock.module('@workspace/lib/drive', () => ({
 mock.module('@workspace/lib/home', () => ({
     ...realHome,
     useMyTeams: () => ({
-        data: [{ id: 't1', name: 'Team', mounts: [{ id: 'm1', name: 'Team drive', rootPathId: 'r1' }] }],
+        data: [{ id: TEAM_ID, name: 'Team', mounts: [{ id: 'm1', name: 'Team drive', rootPathId: 'r1' }] }],
     }),
     useHomeSize: () => ({ data: undefined, isLoading: false }),
 }));
@@ -94,7 +95,7 @@ const CASES: ReadonlyArray<{ app: string; path: string; row: string }> = [
     { app: '', path: '/mime/image', row: 'All images' },
     { app: '', path: '/mime/application-eigenchat', row: 'All chats' },
     { app: '', path: '/fs/u1/default/root-1', row: 'Drive' },
-    { app: '', path: '/fs/team_t1/m1/r1', row: 'Team drive' },
+    { app: '', path: `/fs/team_${TEAM_ID}/m1/r1`, row: 'Team drive' },
     { app: '', path: '/shared/with-me', row: 'Shared with me' },
     { app: '', path: '/recent', row: 'Recent files' },
     { app: '', path: '/watched', row: 'Watched' },

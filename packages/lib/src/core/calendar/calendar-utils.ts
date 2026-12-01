@@ -1,19 +1,18 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
 // time in one, how an event's time and recurrence read, and invitations. It also turns an edit of one occurrence into
-// the change saved on the whole series, and cuts a series at a date.
+// the change saved on the whole series, moves a series' rule with its start, and cuts a series at a date.
 
-import { RRule } from 'rrule';
+import { RRule, Weekday } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
-import type { AuthUser } from '../../types/auth';
 import type {
+    Attendee,
     CalendarEventOccurrence,
     CalendarItem,
-    EventData,
+    CalendarPerson,
     RecurrenceScope,
     SharedCalendar,
 } from '../../types/calendar';
 import { RECURRENCE_SCOPES } from '../../types/calendar';
-import { parseOwnerId } from '../../types/owner';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
@@ -42,8 +41,8 @@ export function viewerTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-// Intl knows no Windows zone name, and dropping one would expand an Outlook series in UTC, off by an hour after the next
-// DST change. One spelling per zone leaves here, so a server's formatter cache stops at the zone count.
+// Intl knows no Windows zone name, and dropping one would expand an Outlook series in UTC, off by an hour after the
+// next DST change. One spelling per zone leaves here, so a server's formatter cache stops at the zone count.
 export function normalizeTimezone(timezone: string | null | undefined): string | null {
     if (!timezone) return null;
     try {
@@ -176,46 +175,21 @@ export function occurrenceScopes(event: {
     return event.parentEventId ? ['this', 'all'] : RECURRENCE_SCOPES;
 }
 
-// CalDAV clients stamp ORGANIZER with their own address, so only a foreign one marks an invitation. A team Home has no
-// address, so there only Eigen's organizer stamp does: a member's own event carries the member's address.
-export function isInvitationFromOthers(event: { data?: EventData | null }, ownerEmail?: string): boolean {
-    const organizer = event.data?.organizer;
-    if (!organizer) return false;
-    if (!ownerEmail) return !!event.data?.organizerEventId;
-    return organizer.email.toLowerCase() !== ownerEmail.toLowerCase();
-}
-
-// The owner whose address judges the events on their calendar: not the viewer, who knows their own, nor a team, which
-// has none.
-export function ownerAddressToLookUp(ownerId: string, viewerId: string | undefined): string | undefined {
-    return ownerId === viewerId || parseOwnerId(ownerId).type === 'team' ? undefined : ownerId;
-}
-
-// A team's events are judged by Eigen's organizer stamp, and a user's by their address. Until a looked-up address
-// arrives every event counts as an invitation, so none is briefly editable.
-export function isInvitationOnCalendar(
-    event: { data?: EventData | null },
-    ownerId: string,
-    viewer: AuthUser | null | undefined,
-    ownerEmail: string | undefined,
-): boolean {
-    if (parseOwnerId(ownerId).type === 'team') return isInvitationFromOthers(event);
-    const email = ownerId === viewer?.id ? viewer.email : ownerEmail;
-    return !email || isInvitationFromOthers(event, email);
-}
-
 // The shared calendars the viewer may write to, which a picker offers and a drag may change.
 export function writableShares(sharedCalendars: readonly SharedCalendar[]): SharedCalendar[] {
     return sharedCalendars.filter((sc) => sc.permission === 'write');
 }
 
-export function getInviteStatus(event: CalendarEventOccurrence, userEmail?: string): 'pending' | 'declined' | null {
-    if (!userEmail || !isInvitationFromOthers(event, userEmail)) return null;
-    const attendee = event.data?.attendees?.find((a) => a.email.toLowerCase() === userEmail.toLowerCase());
-    if (!attendee) return null;
-    if (attendee.status === 'declined') return 'declined';
-    if (attendee.status === 'pending') return 'pending';
-    return null;
+// A stamped line is its stamp's person alone, never whoever holds its address now. A line with no stamp is a mailbox.
+export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
+    if (attendee.ref) return attendee.ref === who.ref;
+    return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
+}
+
+export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {
+    if (!event.invitation) return null;
+    const status = event.data?.attendees?.find((attendee) => isAttendee(attendee, me))?.status;
+    return status === 'pending' || status === 'declined' ? status : null;
 }
 
 export function occurrenceDateToString(value: Date): string {
@@ -234,8 +208,8 @@ function ordinalSuffix(n: number): string {
     return 'th';
 }
 
-// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed. rrule prints
-// UNTIL as its UTC date, but a timed one is an instant whose last day is the wall date in the event's zone.
+// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed. rrule
+// prints UNTIL as its UTC date, but a timed one is an instant whose last day is the wall date in the event's zone.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {
@@ -302,4 +276,48 @@ export function truncateRRule(
     delete options.count;
     const text = new RRule(options).toString().replace(/^RRULE:/, '');
     return series.allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
+}
+
+type SeriesStart = { startTime: Date; allDay: boolean; timezone: string | null };
+
+// A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
+// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own.
+export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
+    const fromDay = seriesDay(from);
+    const toDay = seriesDay(to);
+    const offset = Math.round((toDay.getTime() - fromDay.getTime()) / 86400_000);
+    if (offset === 0) return rrule;
+
+    const options = RRule.parseString(rrule);
+    const weekdays = [options.byweekday ?? []].flat();
+    if (weekdays.length === 1) {
+        const day = weekdays[0];
+        const { weekday, n } =
+            day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
+        // A prefix counted from the end of the month still counts from there.
+        const daysLeft =
+            new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
+        const nth = !n ? undefined : n < 0 ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
+        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
+    }
+    const monthDays = [options.bymonthday ?? []].flat();
+    if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
+        options.bymonthday = toDay.getUTCDate();
+        const months = [options.bymonth ?? []].flat();
+        if (months.length === 1 && months[0] === fromDay.getUTCMonth() + 1) options.bymonth = toDay.getUTCMonth() + 1;
+    }
+    return new RRule(options).toString().replace(/^RRULE:/, '');
+}
+
+// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
+function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
+    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+// Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
+// not every month has one.
+export function nthWeekdayOfMonth(dayOfMonth: number): number {
+    const week = Math.ceil(dayOfMonth / 7);
+    return week === 5 ? -1 : week;
 }

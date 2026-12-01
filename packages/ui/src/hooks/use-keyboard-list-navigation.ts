@@ -102,17 +102,33 @@ export function useKeyboardListNavigation<T>({
             if (!containerRef.current?.contains(document.activeElement) && !isTypingTarget()) focusList();
         }, 100);
 
+        // A press on the detail's text drops the focus to <body>, and Chrome ends a drag that selects text when the
+        // focus moves during it. So while a pointer is down the list waits, and takes the focus back on release.
+        let pressed = false;
         const reclaim = () => {
-            if (document.activeElement === document.body) focusList();
+            if (!pressed && document.activeElement === document.body) focusList();
+        };
+        const onPointerDown = () => {
+            pressed = true;
+        };
+        const onPointerUp = () => {
+            pressed = false;
+            reclaim();
         };
         // focusout fires before the next element takes focus, so re-check on the next tick.
         const onFocusOut = () => setTimeout(reclaim, 0);
         document.addEventListener('focusout', onFocusOut);
+        window.addEventListener('pointerdown', onPointerDown, true);
+        window.addEventListener('pointerup', onPointerUp, true);
+        window.addEventListener('pointercancel', onPointerUp, true);
         window.addEventListener('pageshow', reclaim);
 
         return () => {
             clearTimeout(timer);
             document.removeEventListener('focusout', onFocusOut);
+            window.removeEventListener('pointerdown', onPointerDown, true);
+            window.removeEventListener('pointerup', onPointerUp, true);
+            window.removeEventListener('pointercancel', onPointerUp, true);
             window.removeEventListener('pageshow', reclaim);
         };
     }, [containerRef, reclaimFocus]);

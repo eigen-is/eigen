@@ -264,6 +264,7 @@ describe('ELEMENT_KINDS', () => {
 
     test('capabilities answer the questions the panel used to ask by type', () => {
         expect(ELEMENT_KINDS.ellipse.capabilities.corners).toBe(false);
+        expect(ELEMENT_KINDS.chart.capabilities.corners).toBe(true);
         expect(ELEMENT_KINDS.rectangle.capabilities.bindable).toBe(true);
         expect(ELEMENT_KINDS.arrow.capabilities.bindable).toBe(false);
         expect(ELEMENT_KINDS.image.capabilities.fill).toBe(false);
@@ -445,26 +446,17 @@ describe('capabilitiesOf', () => {
 });
 
 describe('baseDefaults', () => {
-    test('a new text box or image paints no border until a stroke colour is picked', () => {
+    test('a new text box, image or chart paints no border until a stroke colour is picked', () => {
         const newTextBox = textBox({ id: 'rt', ...textBoxDefaults(VECTOR_STYLE_DEFAULTS) });
         expect(newTextBox.strokeColor).toBe('transparent');
         expect(baseDefaultsFor('image', VECTOR_STYLE_DEFAULTS).strokeColor).toBe('transparent');
+        expect(baseDefaultsFor('chart', VECTOR_STYLE_DEFAULTS).strokeColor).toBe('transparent');
         const out = ELEMENT_KINDS.rectangle.render(newTextBox, {});
         expect('html' in out && out.style).not.toContain('border:');
     });
 
     test('a kind that draws its stroke keeps the shared base defaults', () => {
-        for (const type of [
-            'rectangle',
-            'diamond',
-            'ellipse',
-            'pie',
-            'path',
-            'chart',
-            'freedraw',
-            'line',
-            'arrow',
-        ] as const) {
+        for (const type of ['rectangle', 'diamond', 'ellipse', 'pie', 'path', 'freedraw', 'line', 'arrow'] as const) {
             expect([type, ELEMENT_KINDS[type].baseDefaults]).toEqual([type, {}]);
             expect([type, baseDefaultsFor(type, VECTOR_STYLE_DEFAULTS).strokeColor]).toEqual([
                 type,

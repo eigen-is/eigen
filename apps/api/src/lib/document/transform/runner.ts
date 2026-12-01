@@ -1,7 +1,8 @@
 // The API's one runner of document-transform child processes: it admits jobs into a bounded queue with two priorities
 // and runs one child at a time, so one Yjs heap exists at once. Each child serves one job and is killed after it. An
 // overloaded or failing runner refuses with a 503 and never falls back to the main thread, whose event-loop freeze it
-// exists to remove. The previews, exports, imports and the search reindex, for example, run their documents through it.
+// exists to remove. The previews, exports, imports and the search reindex, for example, run their documents through it,
+// and a heavy process of the API's own, such as the PDF render, holds the same one slot.
 
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -86,18 +87,26 @@ export type RunOptions = {
     signal?: AbortSignal;
 };
 
-type Job = {
+type QueuedJob = {
     id: number;
-    request: DocumentTransformRequest;
     priority: TransformPriority;
-    deadlineMs: number;
     admissionCostMs: number;
-    captureMs?: number;
-    prepMs?: number;
-    prepareMedia?: RunOptions['prepareMedia'];
     enqueuedAt: number;
     resolve: (response: DocumentTransformResponse) => void;
 };
+
+type ChildJob = QueuedJob & {
+    request: DocumentTransformRequest;
+    deadlineMs: number;
+    captureMs?: number;
+    prepMs?: number;
+    prepareMedia?: RunOptions['prepareMedia'];
+};
+
+// Work that runs in the parent while it holds the slot, so the process it starts never runs beside a child.
+type HeldJob = QueuedJob & { work: (signal: AbortSignal) => Promise<void> };
+
+type Job = ChildJob | HeldJob;
 
 // Why the runner killed a child itself.
 type RunnerKill = 'timeout' | 'canceled' | 'shutdown';
@@ -215,22 +224,46 @@ export class DocumentTransformRunner {
                 resolve(failed('timeout'));
                 return;
             }
-            const job: Job = {
-                id: this.nextJobId++,
-                request,
-                priority: opts.priority,
-                deadlineMs: opts.deadlineMs,
-                admissionCostMs: opts.admissionCostMs,
-                captureMs: opts.captureMs,
-                prepMs: opts.prepMs,
-                prepareMedia: opts.prepareMedia,
-                enqueuedAt: Date.now(),
-                resolve,
-            };
-            const queue = opts.priority === 'foreground' ? this.foreground : this.background;
-            queue.push(job);
-            opts.signal?.addEventListener('abort', () => this.cancel(job), { once: true });
-            this.startNext();
+            this.enqueue(
+                {
+                    id: this.nextJobId++,
+                    request,
+                    priority: opts.priority,
+                    deadlineMs: opts.deadlineMs,
+                    admissionCostMs: opts.admissionCostMs,
+                    captureMs: opts.captureMs,
+                    prepMs: opts.prepMs,
+                    prepareMedia: opts.prepareMedia,
+                    enqueuedAt: Date.now(),
+                    resolve,
+                },
+                opts.signal,
+            );
+        });
+    }
+
+    // Runs `work` holding the slot a child would, admitted, queued and canceled as a child's job is. Its signal aborts
+    // on the caller's abort or the shutdown. Work that never got the slot rejects with the busy 503. Work that calls
+    // the runner itself waits on its own slot forever.
+    public hold<T>(
+        work: (signal: AbortSignal) => Promise<T>,
+        opts: Pick<RunOptions, 'priority' | 'admissionCostMs' | 'signal'>,
+    ): Promise<T> {
+        this.assertAdmissible(opts.priority);
+
+        return new Promise((resolve, reject) => {
+            opts.signal?.throwIfAborted();
+            this.enqueue(
+                {
+                    id: this.nextJobId++,
+                    priority: opts.priority,
+                    admissionCostMs: opts.admissionCostMs,
+                    enqueuedAt: Date.now(),
+                    resolve: () => reject(new ApiError(503, BUSY_MESSAGE)),
+                    work: (signal) => Promise.try(work, signal).then(resolve, reject),
+                },
+                opts.signal,
+            );
         });
     }
 
@@ -248,6 +281,13 @@ export class DocumentTransformRunner {
         for (const active of [...this.active.values()]) active.settle(failed('shutdown'));
     }
 
+    private enqueue(job: Job, signal?: AbortSignal): void {
+        const queue = job.priority === 'foreground' ? this.foreground : this.background;
+        queue.push(job);
+        signal?.addEventListener('abort', () => this.cancel(job), { once: true });
+        this.startNext();
+    }
+
     private cancel(job: Job): void {
         const queue = job.priority === 'foreground' ? this.foreground : this.background;
         const index = queue.indexOf(job);
@@ -263,11 +303,33 @@ export class DocumentTransformRunner {
         while (this.active.size < MAX_ACTIVE_CHILDREN && !this.closing) {
             const job = this.foreground.shift() ?? this.background.shift();
             if (!job) return;
-            this.runJob(job);
+            if ('work' in job) this.runHeld(job);
+            else this.runJob(job);
         }
     }
 
-    private runJob(job: Job): void {
+    private runHeld(job: HeldJob): void {
+        const queueWaitMs = Date.now() - job.enqueuedAt;
+        const queueDepth = this.foreground.length + this.background.length;
+        const startedAt = Date.now();
+        const held = new AbortController();
+        const release = () => {
+            if (!this.active.delete(job.id)) return;
+            console.log(
+                `[transform] job=${job.id} kind=held priority=${job.priority} queueDepth=${queueDepth} ` +
+                    `queueWaitMs=${queueWaitMs} totalMs=${Date.now() - startedAt}`,
+            );
+            this.startNext();
+        };
+        const settle = (response: DocumentTransformResponse) => {
+            job.resolve(response);
+            release();
+        };
+        this.active.set(job.id, { kill: () => held.abort(), settle, admissionCostMs: job.admissionCostMs });
+        void job.work(held.signal).finally(release);
+    }
+
+    private runJob(job: ChildJob): void {
         const queueWaitMs = Date.now() - job.enqueuedAt;
         const queueDepth = this.foreground.length + this.background.length;
         let inputBytes = inputBytesOf(job.request);

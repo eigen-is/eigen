@@ -9,10 +9,9 @@ import type { DraftUpdateOptions, EmailDraft } from '@workspace/lib/types/mail';
 import type { ServerStorageType } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
-import { eq } from 'drizzle-orm';
-import { member as memberSchema, teamMember as teamMemberSchema, user as userSchema } from '../../auth-schema';
 import { app } from '../app';
-import { auth, getAuthDrizzleDb } from '../lib/auth/auth';
+import { auth } from '../lib/auth/auth';
+import { createGuestUser, signInWithScopedPassword } from '../lib/auth/guest-auth';
 import { getServerSettings, updateServerSettings } from '../lib/config/server-settings';
 import { getHome } from '../lib/home';
 import { drainHomeDeliveries } from '../lib/home/home-relay';
@@ -164,19 +163,13 @@ export async function createTestUserOnStorage(storageType: ServerStorageType, na
     }
 }
 
-// A signed-in guest on an external address. The admin API only creates users and admins, so the
-// role is set straight in the auth database. The admin API also joins every new user to the org and its
-// default team, which a guest never joins, so those rows go.
+// A signed-in guest on an external address, made and signed in as a right emailed code does it. Its name is the
+// local part of the address, as for every guest.
 export async function createTestGuest(name: string): Promise<TestUser> {
     const email = `${name.toLowerCase().replaceAll(' ', '-')}-${crypto.randomUUID()}@external.com`;
-    const password = crypto.randomUUID();
-    const created = await auth.api.createUser({ body: { email, password, name, role: 'user' } });
-    const db = getAuthDrizzleDb();
-    db.update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-    db.delete(teamMemberSchema).where(eq(teamMemberSchema.userId, created.user.id)).run();
-    db.delete(memberSchema).where(eq(memberSchema.userId, created.user.id)).run();
-    const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-    return { id: created.user.id, email, name, sessionToken: extractSessionToken(signIn.headers) };
+    const guest = await createGuestUser(email);
+    const signIn = await signInWithScopedPassword('guest', guest.id, email);
+    return { id: guest.id, email, name: guest.name, sessionToken: extractSessionToken(signIn.headers) };
 }
 
 export async function signsIn(email: string, password: string): Promise<boolean> {

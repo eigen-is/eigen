@@ -8,7 +8,7 @@ import { requireHomeSlotFree } from '../backup/jobs';
 import { getGuestHomePath, getUserHomePath } from '../config/paths';
 import { ApiError } from '../core';
 import { deleteHomeData } from '../home/delete-home';
-import { removeEntriesForTarget, removeEntriesFromSource } from '../share/registry';
+import { removeEntriesFromSource } from '../share/registry';
 import { isGuest } from './guest';
 import { writeAvatar } from './profile';
 import type { User } from './user';
@@ -22,12 +22,9 @@ export async function teardownUserData(user: User): Promise<void> {
     await deleteHomeData(user.id, homePath);
     await writeAvatar(user.id, null);
 
-    // 2. The share registry. Entries from this user always go. Entries addressed to a guest stay, so a guest who
-    //    signs in again with a new code gets the same shares back.
+    // 2. The share registry. Entries from this user go. Entries addressed to a guest stay, so a guest who signs in
+    //    again with a new code gets the same shares back; a member is never an entry's target.
     await removeEntriesFromSource(user.id);
-    if (!isGuest(user)) {
-        await removeEntriesForTarget(user.email);
-    }
 
     // 3. The auth rows that point at the user, such as memberships, 2FA and app passwords. They go before the user
     //    row, because a crash that left a member row without its user would break better-auth's listMembers.

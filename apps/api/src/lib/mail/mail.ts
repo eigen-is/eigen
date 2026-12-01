@@ -13,7 +13,8 @@ import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
 import { getHome } from '../home';
 import type { User } from '../user';
-import { getOrgAdmins, getUserByEmail } from '../user';
+import { getOrgAdmins, getUserByEmail, isGuest } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { Mail } from './mail-domain';
 
 export async function getMailClient(user: User): Promise<Mail> {
@@ -42,7 +43,12 @@ export async function messageGet(user: User, messageId: string): Promise<Email> 
     if (!message) {
         throw new ApiError(404, `Message '${messageId}' not found`);
     }
-    return message;
+    // The sender is a member only for mail that arrived once their account existed, so old mail from a deleted member
+    // never names the next holder of the address.
+    const address = message.from?.value[0]?.address;
+    const member = address ? await getUserByEmail(address) : null;
+    const isMember = member && !isGuest(member) && message.receivedAt >= member.createdAt;
+    return { ...message, senderRef: isMember ? referenceOfUser(member) : undefined };
 }
 
 export async function messageMoveToTrash(user: User, messageId: string): Promise<void> {
@@ -93,7 +99,6 @@ export async function saveAttachmentsToDrive(
     const maxSize = await getUploadMaxSize(targetOwnerId, targetMountId);
 
     // Indexes refer to positions in the raw parsed EML attachment list (including calendar parts).
-    // Parse the EML once and index into the result — avoids re-parsing on every iteration.
     const attachments = await mail.messageGetAttachments(messageId);
     for (const index of indexes) {
         if (index >= attachments.length) throw new ApiError(404, `Attachment ${index} not found`);

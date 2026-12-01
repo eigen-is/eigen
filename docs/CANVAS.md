@@ -12,7 +12,7 @@ Drawing is the same on screen and on the server. Each element becomes one layer:
 
 Two more terms come back often. A host is the app that mounts `CanvasEditor` and decides how new elements look: the Vector app or the Slides app. Frame mode is how Slides mounts the canvas: it shows the active frame only, fitted to the screen.
 
-The sections cover the stored fields, the reader, the writer, kinds, layers, arrows that stay attached to shapes (bindings), elbow arrows, the viewport, frame mode, undo, text editing, Escape and touch. Three things in them surprise people:
+The sections cover the stored fields, the reader, the writer, kinds, what the generic style fields mean on a composite element, layers, arrows that stay attached to shapes (bindings), elbow arrows, the viewport, frame mode, undo, text editing, Escape and touch. Three things in them surprise people:
 
 - The reader's repairs live only in the scene it returns. A repaired field is stored only when a later write sets that same field ([§ The reader is the trust boundary](#the-reader-is-the-trust-boundary)).
 - One discrete op, such as a delete or a panel change, is one undo step ([§ One discrete op is one undo step](#one-discrete-op-is-one-undo-step)).
@@ -52,7 +52,7 @@ Adding a kind: add it to `VectorElementType`, write its file, add one line to `E
 
 The `pie` kind is a sector of the ellipse its box inscribes, like OOXML's `pie`. It stores `startAngle` and `sweepAngle` in degrees, clockwise from 3 o'clock, measured in the box-normalized circle, so a resize scales a slice like any other shape. It stores a sweep, not an end angle, because a 360° slice has no distinct end. Its outline is a polygon and its anchors sit on the slice, so an arrow docks on the slice rather than on its box. No tool draws one: slices arrive from charts and Convert to shapes.
 
-The `chart` kind holds one chart's stored spec, a string per part, each kept as stored, and draws it as the canvas's own shapes plus SVG text, each shape through its own kind ([CHARTS.md](CHARTS.md)). Its fill is its background and its stroke its axes; these fields are the chart's look, which a doc's chart stores under the same names ([CHARTS.md](CHARTS.md#one-look-a-canvas-charts-own-fields-paints-a-chart-in-every-app)). No tool draws one either: Insert → Chart places the sample chart at the viewport center (`CanvasHandle.insertChart`), 640 × 400 on a drawing and 1200 × 675 on a slide.
+The `chart` kind holds one chart's stored spec, a string per part, each kept as stored, and draws it as the canvas's own shapes plus SVG text, each shape through its own kind ([CHARTS.md](CHARTS.md)). Its fill, stroke and corners paint its chart area as they paint a rectangle, and fields of its own paint its axes, series and labels ([§ A composite element styles its body](#a-composite-element-styles-its-body-with-the-generic-fields)). These fields are the chart's look, which a doc's chart stores under the same names ([CHARTS.md](CHARTS.md#one-look-a-canvas-charts-own-fields-paints-a-chart-in-every-app)). No tool draws one either: Insert → Chart places the sample chart at the viewport center (`CanvasHandle.insertChart`), 640 × 400 on a drawing and 1200 × 675 on a slide.
 
 ## Text is one block that the closed shapes share
 
@@ -97,6 +97,10 @@ The outline is the outer contour, the subpath with the largest area, with every 
 `isTextual(el)` is the `text` capability as a type guard, for the element kinds that hold a `Textual` block. An open path is not one.
 
 `paintsNothing(el)` is the kind's answer to "is this invisible": an empty text box or shape with no fill and no border, an image with no picture. The editor rings those with a dashed outline in its chrome layer while editing, so they stay findable. Thumbnails, present mode and exports show the page as it is.
+
+## A composite element styles its body with the generic fields
+
+A composite element is one element drawn as many colored parts, such as a chart, and a clip-art as [PROPOSAL_CLIPART.md](proposals/PROPOSAL_CLIPART.md) plans it. Its generic fields style its own body and mean what they mean on a rectangle: `fill` with its hatch, the stroke fields, `corners`. A chart's body is its chart area, so Fill is its background and Stroke its border. A part that is not the body gets a field with its own name, such as a chart's `axisColor` or `seriesFillStyle`, and rows of its own in the kind's panel section. The sketch (`roughness`, `seed`) is the one generic setting that reaches every part. So a row means one thing on every element, and a mixed selection of shapes and charts styles each body alike. An element with no body, such as a clip-art, which has no frame, takes its parts as its body: Fill style, Stroke and Sketch reach every part, and each part keeps its own color. The chart's fields: [CHARTS.md](CHARTS.md#one-look-a-canvas-charts-own-fields-paints-a-chart-in-every-app).
 
 ## One layer per element, on the canvas and on the server
 

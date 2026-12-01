@@ -18,11 +18,18 @@ import {
     restampResource,
     serializeEventForImip,
     serializeResource,
+    storedOrganizer,
     storedRecurrenceIds,
 } from '../../lib/ical';
 import type { WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
+
+// Stamps as Eigen writes them: a member's id, and one a client forged.
+const ALICE = testRef('alice0123456789abcdefghijklmnopq');
+const MALLORY = testRef('mallory0123456789abcdefghijklmno');
+const CAROL = testRef('carol0123456789abcdefghijklmnopq');
 
 // Each turn works on fresh parses, since the work changes its resource; several copies lift a small one over the
 // floor a ratio needs.
@@ -177,13 +184,14 @@ const MASTER: CalendarEvent = {
     etag: 'e',
     data: {
         attendees: [{ email: 'bob@x.com', name: 'Bob', status: 'pending', role: 'required' }],
-        organizer: { userId: 'alice-id', email: 'alice@eigen.example', name: 'Alice' },
+        organizer: { userId: ALICE, email: 'alice@eigen.example', name: 'Alice' },
         organizerEventId: 'org-evt-1',
         color: '#ff8800',
         reminders: [{ type: 'notification', minutes: 15 }],
         url: 'https://example.com/meeting',
     },
-    createByUserId: 'alice-id',
+    createByUserId: ALICE,
+    invitation: false,
     createdAt: new Date('2026-01-02T03:04:05Z'),
     updatedAt: new Date('2026-02-03T04:05:06Z'),
 };
@@ -512,9 +520,9 @@ describe('stamp trust', () => {
         'EXDATE:20260429T100000Z',
         'ORGANIZER;CN=Alice:mailto:alice@eigen.example',
         'X-EIGEN-EVENT-ID:forged-id',
-        'X-EIGEN-CREATED-BY:mallory',
+        `X-EIGEN-CREATED-BY:${MALLORY}`,
         'X-EIGEN-ORGANIZER-EVENT:forged-org-event',
-        'X-EIGEN-ORGANIZER-USER:mallory',
+        `X-EIGEN-ORGANIZER-USER:${MALLORY}`,
         'X-EIGEN-COLOR:#000000',
         'X-EIGEN-IMPORTED-ORGANIZER:mallory@evil.example',
         'X-EIGEN-EXDATE;X-EIGEN-EVENT-ID=forged-exc;X-EIGEN-SEQ=99:2026-04-29',
@@ -530,7 +538,6 @@ describe('stamp trust', () => {
         expect(master.data?.color).toBeUndefined();
         expect(Object.keys(master)).not.toContain('eventId');
         expect(Object.keys(master)).not.toContain('createByUserId');
-        expect(Object.keys(master)).not.toContain('importedOrganizer');
         // The forged exclusion stamp named id `forged-exc` and SEQUENCE 99; an untrusted EXDATE inherits
         // the master's.
         expect(exclusion.recurrenceDate).toBe('2026-04-29');
@@ -558,24 +565,24 @@ describe('stamp trust', () => {
         const [master, exclusion] = events;
 
         expect(master.eventId).toBe('forged-id');
-        expect(master.createByUserId).toBe('mallory');
-        expect(master.data?.organizer?.userId).toBe('mallory');
+        expect(master.createByUserId).toBe(MALLORY);
+        expect(master.data?.organizer?.userId).toBe(MALLORY);
         expect(master.data?.organizerEventId).toBe('forged-org-event');
         expect(master.data?.color).toBe('#000000');
-        expect(master.importedOrganizer).toBe('mallory@evil.example');
+        expect(storedOrganizer(parseResource(vcal(VTZ_AMS, forged)))?.address).toBe('mallory@evil.example');
         expect(exclusion.eventId).toBe('forged-exc');
         expect(exclusion.sequence).toBe(99);
     });
 
     test('every forged stamp is discarded and the stored one comes back', () => {
         const incoming = parseResource(vcal(VTZ_AMS, forged));
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
 
         const master = masterOf(incoming);
         expect(master.getFirstPropertyValue('x-eigen-event-id')).toBe('evt-master');
-        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe('alice-id');
+        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe(ALICE);
         expect(master.getFirstPropertyValue('x-eigen-organizer-event')).toBe('org-evt-1');
-        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe('alice-id');
+        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe(ALICE);
         expect(master.getFirstPropertyValue('x-eigen-color')).toBe('#ff8800');
         const stamp = master.getAllProperties('x-eigen-exdate')[0];
         expect(stamp.getFirstValue()).toBe('2026-04-29');
@@ -585,7 +592,7 @@ describe('stamp trust', () => {
 
     test('a forged X-EIGEN parameter on a standard property is discarded', () => {
         const incoming = parseResource(vcal(VTZ_AMS, forged));
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
         expect(serializeResource(incoming)).not.toContain('forged-param');
     });
 
@@ -598,28 +605,28 @@ describe('stamp trust', () => {
                 clientSeries('A.X-EIGEN-EVENT-ID:pwned', 'DTEND;B.X-EIGEN-ORGANIZER-USER=pwned:20260415T130000Z'),
             ),
         );
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
         expect(serializeResource(incoming)).not.toContain('pwned');
 
         const fresh = parseResource(vcal(VTZ_AMS, clientSeries('A.X-EIGEN-EVENT-ID:pwned')));
-        restampResource(fresh, null);
+        restampResource(fresh, null, {}, new Map());
         expect(serializeResource(fresh)).not.toContain('pwned');
     });
 
     test('the imported organizer rides across a PUT like every other server-owned line', () => {
         const storedImport = parseResource(vcal(VTZ_AMS, clientSeries('X-EIGEN-IMPORTED-ORGANIZER:ada@external.com')));
         const incoming = parseResource(vcal(VTZ_AMS, clientSeries()));
-        restampResource(incoming, storedImport);
+        restampResource(incoming, storedImport, {}, new Map());
 
         expect(masterOf(incoming).getFirstPropertyValue('x-eigen-imported-organizer')).toBe('ada@external.com');
-        expect(projectResource(incoming).events[0].importedOrganizer).toBe('ada@external.com');
+        expect(storedOrganizer(incoming)?.address).toBe('ada@external.com');
     });
 
     test('two VEVENTs that key alike never share one stored id', () => {
         const twins = parseResource(
             vcal(VTZ_AMS, clientSeries('EXDATE:20260429T100000Z'), clientSeries('EXDATE:20260429T100000Z')),
         );
-        restampResource(twins, stored());
+        restampResource(twins, stored(), {}, new Map());
 
         const ids = twins.getAllSubcomponents('vevent').map((v) => v.getFirstPropertyValue('x-eigen-event-id'));
         expect(new Set(ids).size).toBe(ids.length);
@@ -649,7 +656,7 @@ describe('stamp trust', () => {
                 override('VALUE=DATE-TIME:20260422T100000Z'),
             ),
         );
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
 
         const ids = overridesOf(incoming).map((v) => v.getFirstPropertyValue('x-eigen-event-id'));
         expect(ids).toHaveLength(2);
@@ -671,7 +678,7 @@ describe('stamp trust', () => {
             return vcal(VTZ_AMS, clientSeries(...lines));
         };
         const held = stored();
-        const restamp = (incoming: ICAL.Component) => restampResource(incoming, held);
+        const restamp = (incoming: ICAL.Component) => restampResource(incoming, held, {}, new Map());
         const incoming = parseResource(body(1));
         restamp(incoming);
         expect(masterOf(incoming).getAllProperties('x-eigen-exdate')).toHaveLength(20_000);
@@ -702,7 +709,7 @@ describe('stamp trust', () => {
         const reads = await countCalls(
             1,
             (count) => count(spyOn(icalParse, 'sequenceOf')),
-            () => restampResource(incoming, null),
+            () => restampResource(incoming, null, {}, new Map()),
         );
 
         const master = masterOf(incoming);
@@ -726,9 +733,9 @@ describe('stamp trust', () => {
         const twins = 1000;
         const stamps = [
             'X-EIGEN-EVENT-ID:stored-id',
-            'X-EIGEN-CREATED-BY:maker',
+            `X-EIGEN-CREATED-BY:${'maker'.padEnd(32, '0')}`,
             'X-EIGEN-ORGANIZER-EVENT:org-event',
-            'X-EIGEN-ORGANIZER-USER:org-user',
+            `X-EIGEN-ORGANIZER-USER:${'orguser'.padEnd(32, '0')}`,
             'X-EIGEN-COLOR:#ff0000',
             'X-EIGEN-IMPORTED-ORGANIZER:boss@example.com',
         ];
@@ -738,11 +745,12 @@ describe('stamp trust', () => {
         const twin = ['BEGIN:VEVENT', 'UID:twin@eigen', 'DTSTAMP:20260101T000000Z', 'END:VEVENT'];
         const incoming = parseResource(vcal(Array.from({ length: twins }, () => twin).flat()));
 
-        // Each read scans the stored VEVENT's properties; one per stamp it can hold is the walk that keys it.
+        // Each read scans the stored VEVENT's properties; one per value stamp it can hold is the walk that keys it, and
+        // the imported organizer is read as the line it is.
         const reads = await countCalls(
-            7,
+            6,
             (count) => count(spyOn(icalParse, 'readStamp')),
-            () => restampResource(incoming, stored),
+            () => restampResource(incoming, stored, {}, new Map()),
         );
 
         const lines = (vevent: ICAL.Component) => vevent.getAllProperties().map((prop) => prop.toICALString());
@@ -753,7 +761,7 @@ describe('stamp trust', () => {
         }
         const ids = vevents.map((vevent) => vevent.getFirstPropertyValue('x-eigen-event-id'));
         expect(new Set(ids).size).toBe(twins);
-        expect(reads).toBe(7);
+        expect(reads).toBe(6);
     });
 
     test('a body that stripped every X- line gets its ids and links back', () => {
@@ -763,7 +771,7 @@ describe('stamp trust', () => {
         const bare = parseResource(lines.filter((line) => !line.startsWith('X-EIGEN')).join('\r\n'));
         expect(serializeResource(bare)).not.toContain('X-EIGEN');
 
-        restampResource(bare, stored());
+        restampResource(bare, stored(), {}, new Map());
         expect(masterOf(bare).getFirstPropertyValue('x-eigen-event-id')).toBe('evt-master');
         expect(overridesOf(bare)[0].getFirstPropertyValue('x-eigen-event-id')).toBe('evt-override');
         expect(masterOf(bare).getAllProperties('x-eigen-exdate')[0].getFirstParameter('x-eigen-event-id')).toBe(
@@ -778,7 +786,7 @@ describe('stamp trust', () => {
             { ...EXCLUSION, id: 'evt-exclusion-2', recurrenceDate: '2026-05-06', sequence: 7 },
         ]);
         const incoming = parseResource(vcal(VTZ_AMS, clientSeries('EXDATE:20260429T100000Z,20260506T100000Z')));
-        restampResource(incoming, parseResource(serializeResource(twoExclusions)));
+        restampResource(incoming, parseResource(serializeResource(twoExclusions)), {}, new Map());
 
         const stamps = masterOf(incoming).getAllProperties('x-eigen-exdate');
         expect(stamps.map((s) => [s.getFirstValue(), s.getFirstParameter('x-eigen-event-id')])).toEqual([
@@ -797,7 +805,7 @@ describe('stamp trust', () => {
                 ),
             ),
         );
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
 
         const byKey = new Map(
             masterOf(incoming)
@@ -812,7 +820,7 @@ describe('stamp trust', () => {
 
     test('an EXDATE the client removed loses its stamp', () => {
         const incoming = parseResource(vcal(VTZ_AMS, clientSeries()));
-        restampResource(incoming, stored());
+        restampResource(incoming, stored(), {}, new Map());
         expect(masterOf(incoming).getAllProperties('x-eigen-exdate')).toHaveLength(0);
     });
 
@@ -846,7 +854,7 @@ describe('stamp trust', () => {
             'END:VEVENT',
         ];
         const incoming = parseResource(vcal(client));
-        restampResource(incoming, storedAllDay);
+        restampResource(incoming, storedAllDay, {}, new Map());
         expect(masterOf(incoming).getAllProperties('x-eigen-exdate')[0].getFirstParameter('x-eigen-event-id')).toBe(
             'evt-exclusion',
         );
@@ -867,7 +875,7 @@ describe('stamp trust', () => {
         ];
         const storedJunk = parseResource(vcal(VTZ_AMS, junk));
         const incoming = parseResource(vcal(VTZ_AMS, junk));
-        restampResource(incoming, storedJunk);
+        restampResource(incoming, storedJunk, {}, new Map());
 
         const stamp = masterOf(incoming).getAllProperties('x-eigen-exdate')[0];
         expect(stamp.getFirstValue()).toBe('2026-04-29');
@@ -879,23 +887,28 @@ describe('stamp trust', () => {
 
     test('with no stored resource everything is minted and only trusted organizer stamps are set', () => {
         const incoming = parseResource(vcal(VTZ_AMS, forged));
-        restampResource(incoming, null, {
-            createByUserId: 'carol-id',
-            organizerEventId: 'evt-x',
-            organizerUserId: 'carol-id',
-        });
+        restampResource(
+            incoming,
+            null,
+            {
+                createByUserId: CAROL,
+                organizerEventId: 'evt-x',
+                organizerUserId: CAROL,
+            },
+            new Map(),
+        );
 
         const master = masterOf(incoming);
         expect(master.getFirstPropertyValue('x-eigen-event-id')).toMatch(/^[0-9a-f-]{36}$/);
-        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe('carol-id');
+        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe(CAROL);
         expect(master.getFirstPropertyValue('x-eigen-organizer-event')).toBe('evt-x');
-        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe('carol-id');
+        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe(CAROL);
         expect(master.getFirstPropertyValue('x-eigen-color')).toBeNull();
     });
 
     test('with no stored resource and no trusted fields no organizer stamp is written', () => {
         const incoming = parseResource(vcal(VTZ_AMS, forged));
-        restampResource(incoming, null);
+        restampResource(incoming, null, {}, new Map());
         expect(serializeResource(incoming)).not.toContain('X-EIGEN-ORGANIZER');
         expect(serializeResource(incoming)).not.toContain('X-EIGEN-CREATED-BY');
     });
@@ -926,8 +939,8 @@ describe('round trip build → serialize → project', () => {
 
             const back = events.find((e) => !e.recurrenceDate)!;
             expect(back.eventId).toBe('evt-master');
-            expect(back.createByUserId).toBe('alice-id');
-            expect(back.data?.organizer?.userId).toBe('alice-id');
+            expect(back.createByUserId).toBe(ALICE);
+            expect(back.data?.organizer?.userId).toBe(ALICE);
             expect(back.data?.organizerEventId).toBe('org-evt-1');
             expect(back.data?.color).toBe('#ff8800');
             expect(back.createdAt?.toISOString()).toBe('2026-01-02T03:04:05.000Z');
@@ -949,7 +962,7 @@ describe('round trip build → serialize → project', () => {
             const exclusion = { ...EXCLUSION, allDay: master.allDay, timezone: master.timezone };
             const once = serializeResource(buildResource([master, override, exclusion]));
             const twice = parseResource(once);
-            restampResource(twice, parseResource(once));
+            restampResource(twice, parseResource(once), {}, new Map());
             expect(serializeResource(twice)).toBe(once);
         });
     }
@@ -1017,7 +1030,7 @@ describe('round trip build → serialize → project', () => {
             'END:VEVENT',
         ];
         const incoming = parseResource(vcal(floating));
-        restampResource(incoming, null);
+        restampResource(incoming, null, {}, new Map());
         expect(masterOf(incoming).getFirstProperty('dtstart')!.toJSON()).toEqual([
             'dtstart',
             {},
@@ -1466,7 +1479,7 @@ describe('stripping', () => {
             );
         };
         const incoming = parseResource(body('EIGEN'));
-        restampResource(incoming, null);
+        restampResource(incoming, null, {}, new Map());
 
         const expected = [
             'uid',
@@ -1489,7 +1502,7 @@ describe('stripping', () => {
         expect(names(parseResource(serializeResource(incoming)))).toEqual(expected);
         expect(masterOf(incoming).getFirstProperty('attendee')?.toJSON()[1]).toEqual({ cn: 'Bob' });
 
-        const restamp = (resource: ICAL.Component) => restampResource(resource, null);
+        const restamp = (resource: ICAL.Component) => restampResource(resource, null, {}, new Map());
         const ratio = await costRatio(onFresh(body('EIGEN'), restamp, 3), onFresh(body('KEEP'), restamp, 3));
         expect(ratio).toBeLessThan(8);
     });
@@ -1497,7 +1510,7 @@ describe('stripping', () => {
     test('a restamp drops every Eigen line a body carries and changes nothing else', () => {
         const withStamps = buildResource([MASTER, OVERRIDE, EXCLUSION]);
         const restamped = parseResource(serializeResource(withStamps));
-        restampResource(restamped, null);
+        restampResource(restamped, null, {}, new Map());
         expect(serializeResource(restamped)).not.toContain('#ff8800');
         expect(serializeResource(restamped)).not.toContain('evt-master');
 

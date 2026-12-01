@@ -2,9 +2,11 @@
 // share, with Me, Unassigned and, for a filter, Anyone pinned above. Pickers such as AssigneePicker and the comment
 // filter render it, in a popover or inside a menu's submenu.
 
+import { useMyReference } from '@workspace/lib/auth';
 import type { CommentAssigneeFilter } from '@workspace/lib/comments';
-import { usePublicUsers } from '@workspace/lib/public';
+import { usePeople } from '@workspace/lib/public';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@workspace/ui/components/command';
 import { Check, CircleSlash, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -15,25 +17,26 @@ import { MemberAvatar } from './member-avatar';
 const memberRowClassName =
     'relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none hover:bg-accent hover:text-accent-foreground';
 
-// The Me and Unassigned rows an assignee picker pins above the list.
+// The Me and Unassigned rows an assignee picker pins above the list. Me shows only for someone signed in.
 export function PinnedAssigneeRows({
-    currentUserEmail,
     selected,
     onSelect,
     meLabel,
 }: {
-    currentUserEmail: string;
-    selected: string | null;
-    onSelect: (email: string | null) => void;
+    selected: Reference | null;
+    onSelect: (ref: Reference | null) => void;
     meLabel: string;
 }) {
+    const me = useMyReference();
     return (
         <div className="p-1">
-            <button type="button" className={memberRowClassName} onClick={() => onSelect(currentUserEmail)}>
-                <MemberAvatar email={currentUserEmail} />
-                <span className="flex-1 truncate text-left">{meLabel}</span>
-                {selected === currentUserEmail && <Check className="h-4 w-4 shrink-0" />}
-            </button>
+            {me && (
+                <button type="button" className={memberRowClassName} onClick={() => onSelect(me)}>
+                    <MemberAvatar reference={me} />
+                    <span className="flex-1 truncate text-left">{meLabel}</span>
+                    {selected === me && <Check className="h-4 w-4 shrink-0" />}
+                </button>
+            )}
             <button type="button" className={memberRowClassName} onClick={() => onSelect(null)}>
                 <CircleSlash className="h-4 w-4 text-muted-foreground" />
                 <span className="flex-1 truncate text-left">Unassigned</span>
@@ -47,12 +50,11 @@ export function PinnedAssigneeRows({
 export function PinnedAssigneeFilterRows({
     assignee,
     onSelect,
-    currentUserEmail,
 }: {
     assignee: CommentAssigneeFilter;
     onSelect: (a: CommentAssigneeFilter) => void;
-    currentUserEmail: string;
 }) {
+    const me = useMyReference();
     return (
         <div className="p-1">
             <button type="button" className={memberRowClassName} onClick={() => onSelect('all')}>
@@ -60,11 +62,13 @@ export function PinnedAssigneeFilterRows({
                 <span className="flex-1 truncate text-left">Anyone</span>
                 {assignee === 'all' && <Check className="h-4 w-4 shrink-0" />}
             </button>
-            <button type="button" className={memberRowClassName} onClick={() => onSelect('me')}>
-                <MemberAvatar email={currentUserEmail} />
-                <span className="flex-1 truncate text-left">Me</span>
-                {assignee === 'me' && <Check className="h-4 w-4 shrink-0" />}
-            </button>
+            {me && (
+                <button type="button" className={memberRowClassName} onClick={() => onSelect('me')}>
+                    <MemberAvatar reference={me} />
+                    <span className="flex-1 truncate text-left">Me</span>
+                    {assignee === 'me' && <Check className="h-4 w-4 shrink-0" />}
+                </button>
+            )}
             <button type="button" className={memberRowClassName} onClick={() => onSelect('unassigned')}>
                 <CircleSlash className="h-4 w-4 text-muted-foreground" />
                 <span className="flex-1 truncate text-left">Unassigned</span>
@@ -74,30 +78,22 @@ export function PinnedAssigneeFilterRows({
     );
 }
 
-// The keys that move the caret in the person search. Let ArrowLeft and ArrowRight through and a menu around the list
-// would close its submenu or move to the next bar menu; let Home and End through and cmdk would select the first or
-// last person instead.
+// These keys only move the caret in the person search. Through, the arrows would close a submenu around the list or
+// move to the next bar menu, and Home and End would make cmdk select the first or last person.
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 type MemberCommandListProps = {
     members: readonly EffectiveMember[];
-    selectedEmail: string | null;
-    onSelect: (email: string) => void;
-    header?: ReactNode;
-    // The current user is pinned as a "Me" row in the header, so hide their named row here.
-    currentUserEmail?: string;
+    selected: Reference | null;
+    onSelect: (ref: Reference) => void;
+    header: ReactNode;
 };
 
-export function MemberCommandList({
-    members,
-    selectedEmail,
-    onSelect,
-    header,
-    currentUserEmail,
-}: MemberCommandListProps) {
-    const me = currentUserEmail?.toLowerCase();
-    const listed = me ? members.filter((m) => m.email !== me) : members;
-    const users = usePublicUsers(listed.map((m) => m.email));
+// The header pins the current user as a "Me" row, so their named row is left out here.
+export function MemberCommandList({ members, selected, onSelect, header }: MemberCommandListProps) {
+    const me = useMyReference();
+    const listed = members.filter((m) => m.ref !== me);
+    const people = usePeople(listed.map((m) => m.ref));
     const showSearch = listed.length > 8;
     return (
         <Command>
@@ -114,16 +110,16 @@ export function MemberCommandList({
                 {/* The pinned rows sit in the header, so an empty list is normal: only a search miss gets the message. */}
                 {listed.length > 0 && <CommandEmpty>No people found.</CommandEmpty>}
                 {listed.map((m) => {
-                    const displayName = users[m.email]?.name || m.email.split('@')[0];
+                    const { displayName = '', resolvedEmail = '' } = people[m.ref] ?? {};
                     return (
                         <CommandItem
-                            key={m.email}
-                            value={`${displayName} ${m.email}`}
-                            onSelect={() => onSelect(m.email)}
+                            key={m.ref}
+                            value={`${displayName} ${resolvedEmail}`}
+                            onSelect={() => onSelect(m.ref)}
                         >
-                            <MemberAvatar email={m.email} />
+                            <MemberAvatar reference={m.ref} />
                             <span className="flex-1 truncate">{displayName}</span>
-                            {selectedEmail === m.email && <Check className="h-4 w-4 shrink-0" />}
+                            {selected === m.ref && <Check className="h-4 w-4 shrink-0" />}
                         </CommandItem>
                     );
                 })}

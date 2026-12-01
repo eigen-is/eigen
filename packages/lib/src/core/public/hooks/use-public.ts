@@ -1,17 +1,12 @@
-// Hooks over the public API, which answers before anyone signs in: the server's config and what
-// it implies, such as whether Mail is offered, the landing page's waitlist signup, and the name
-// and avatar of a user or team by email or id, batched so lookups made together share a request.
+// Hooks over the public API, which answers before anyone signs in: the server's config and what it implies, such as
+// whether Mail is offered, and the landing page's waitlist signup.
 
-import { skipToken, useMutation, useQueries, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
 import { apps, isMailApp } from '@workspace/lib/apps';
-import { parseOwnerId } from '@workspace/lib/types';
-import { validateEmailAddress } from '@workspace/lib/validation';
 import { toast } from 'sonner';
-import type { PublicUser } from '../../../types/public';
 import { AppError, onMutationError } from '../../api-error';
-import { fetchPublicUser } from '../user-batcher';
-import { publicKeys, publicUserKeys } from './keys';
+import { publicKeys } from './keys';
 
 export function usePublicConfig() {
     return useQuery({
@@ -57,36 +52,5 @@ export function useJoinWaitlist() {
             toast.success('Joined the waitlist', { description: 'Thanks for signing up' });
         },
         onError: onMutationError,
-    });
-}
-
-export function usePublicUser(emailOrId: string | undefined) {
-    return useQuery({
-        queryKey: publicUserKeys.detail(emailOrId || ''),
-        queryFn:
-            emailOrId && (validateEmailAddress(emailOrId) || parseOwnerId(emailOrId).id)
-                ? () => fetchPublicUser(emailOrId)
-                : skipToken,
-        staleTime: Infinity,
-    });
-}
-
-export function usePublicUsers(emailsOrIds: string[]): Record<string, PublicUser> {
-    return useQueries({
-        queries: emailsOrIds.map((id) => ({
-            queryKey: publicUserKeys.detail(id),
-            queryFn: () => fetchPublicUser(id),
-            enabled: !!id,
-            staleTime: Infinity,
-        })),
-        // combine memoizes with structural sharing, so the map stays stable across renders and callers' useMemos hold.
-        combine: (results) => {
-            const map: Record<string, PublicUser> = {};
-            for (const [i, id] of emailsOrIds.entries()) {
-                const user = results[i]?.data;
-                if (user) map[id] = user;
-            }
-            return map;
-        },
     });
 }

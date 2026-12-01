@@ -1,3 +1,7 @@
+// The contract test for the demo-world seeder. The seeder holds module-level singletons, such as the Elysia app and
+// the auth DB, so it cannot run inside the test process. The test spawns it against a throwaway data root and reads
+// the files it leaves behind with bun:sqlite.
+
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -12,7 +16,6 @@ import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import type { EventData } from '@workspace/lib/types/calendar';
-import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import {
@@ -60,10 +63,6 @@ import {
     VCARD_FILES,
 } from '../../scripts/demo/content';
 
-// Contract test for the demo-world seeder. The seeder relies on module-level singletons
-// (the Elysia app, the auth DB, the Home map), so it cannot run in-process alongside the
-// test harness — spawn it as a subprocess against a throwaway data root and inspect the
-// produced files directly with a readonly bun:sqlite handle.
 // Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
 const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 const MAIL_DOMAIN = 'tuimel.test';
@@ -328,18 +327,33 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             expect(ruudAvatar).toStartWith(avatarPrefix);
             expect(readdirSync(join(saarContacts, 'avatars'))).toContain(ruudAvatar.slice(avatarPrefix.length));
 
-            // Each persona's inbox holds one unread message, the newest; the seed marked the rest read.
+            // Each persona's inbox holds one unread message, the newest; the seed marked the rest read. Mail from a
+            // member arrived once the sender's account existed, so the reader shows the sender's photo (senderRef).
+            const memberCreatedAt = new Map(
+                query<{ email: string; createdAt: number }>(
+                    usersDb,
+                    'SELECT u.email AS email, u.created_at AS createdAt FROM member m JOIN user u ON u.id = m.user_id',
+                ).map((row) => [row.email, row.createdAt]),
+            );
+            let memberMail = 0;
             for (const persona of PERSONAS) {
                 const user = query<{ id: string }>(
                     usersDb,
                     `SELECT id FROM user WHERE email = '${persona.key}@${MAIL_DOMAIN}'`,
                 );
-                const inbox = query<{ id: string; isRead: number }>(
+                const inbox = query<{ id: string; isRead: number; fromAddress: string; receivedAt: number }>(
                     join(root, 'home', user[0].id, 'eigen.mail', 'mail.db'),
-                    "SELECT id, isRead FROM emails WHERE mailbox = 'INBOX' ORDER BY date DESC, id DESC",
+                    "SELECT id, isRead, fromAddress, receivedAt FROM emails WHERE mailbox = 'INBOX' ORDER BY date DESC, id DESC",
                 );
                 expect(inbox.filter((email) => !email.isRead).map((email) => email.id)).toEqual([inbox[0].id]);
+                for (const email of inbox) {
+                    const senderCreatedAt = memberCreatedAt.get(email.fromAddress);
+                    if (senderCreatedAt === undefined) continue;
+                    memberMail++;
+                    expect(email.receivedAt).toBeGreaterThanOrEqual(senderCreatedAt);
+                }
             }
+            expect(memberMail).toBeGreaterThan(0);
 
             // A reply quotes the message it answers below its own text, in the HTML and the text part alike, as
             // Eigen's composer quotes on reply.
@@ -467,7 +481,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             const tryingCharts = tryingNodes.filter((node) => node.type === 'chart');
             expect(tryingCharts.length).toBe(1);
             expect(tryingCharts[0].attrs?.['roughness']).toBe(1);
-            expect(tryingCharts[0].attrs?.['fill']).toContain('cross-hatch');
+            expect(tryingCharts[0].attrs?.['seriesFillStyle']).toBe('cross-hatch');
             expect(tryingCharts[0].attrs?.['specChart']).toContain('Excalifont');
             const tryingFigures = tryingNodes.filter((node) => node.type === 'figure');
             expect(tryingFigures.length).toBe(1);
@@ -752,10 +766,14 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             }));
             expect(cards.length).toBeGreaterThanOrEqual(3);
             const defaultCardColor = EIGEN_STICKIES_COLORS[0][1].value;
+            // A card names its creator by reference, and every persona is a member, so by id.
+            const memberIds = new Set(query<{ id: string }>(usersDb, 'SELECT id FROM user').map((row) => row.id));
+            const idOf = (key: string) =>
+                query<{ id: string }>(usersDb, `SELECT id FROM user WHERE email = '${key}@${MAIL_DOMAIN}'`)[0]?.id;
             for (const card of cards) {
                 expect(card.color).toBe(defaultCardColor);
                 expect(card.chatName).toEndWith('.eigenchat');
-                expect(card.creator).toContain('@');
+                expect(memberIds.has(card.creator)).toBe(true);
             }
             const anchored = new Set<string>();
             collectCommentMarkIds(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('default')), anchored);
@@ -776,7 +794,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             for (const task of tasks) {
                 expect(task.color).toBe(defaultCardColor);
                 expect(task.chatName).toEndWith('.eigenchat');
-                expect(task.creator).toContain('@');
+                expect(memberIds.has(task.creator)).toBe(true);
             }
 
             // Threads are dated after they are posted: every message keeps its insertion order and sits at its
@@ -827,11 +845,12 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             }
             expect(messagesOf('wind-cover').at(-1)?.createdAt).toBe(daysBefore(3, 15, 30));
 
-            // A whisper is stored with its type and its reader's email, and /me as an emote without the command.
+            // A whisper is stored with its type and its reader's id, and /me as an emote without the command.
             const volunteerRows = messagesOf('volunteers');
             const whisper = volunteerRows.find((row) => row.type === 'whisper');
             expect(whisper?.content).toBe('What are your friends called? The roster just says Maud plus two.');
-            expect(whisper?.whisperTo).toBe(`maud@${MAIL_DOMAIN}`);
+            const maud = query<{ id: string }>(usersDb, `SELECT id FROM user WHERE email = 'maud@${MAIL_DOMAIN}'`);
+            expect(whisper?.whisperTo).toBe(maud[0].id);
             expect(volunteerRows.filter((row) => row.type === 'emote').map((row) => row.content)).toContain(
                 'puts both hands up',
             );
@@ -848,14 +867,12 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             );
             expect(
                 boardIndex.filter((row) => row.assignee).map(({ title, assignee }) => ({ title, assignee })),
-            ).toEqual([
-                { title: 'Recruit 10 more volunteers', assignee: `${personaByRole('volunteers').key}@${MAIL_DOMAIN}` },
-            ]);
+            ).toEqual([{ title: 'Recruit 10 more volunteers', assignee: idOf(personaByRole('volunteers').key) }]);
             expect(
                 boardIndex
                     .filter((row) => row.status === 'resolved')
                     .map(({ title, resolvedBy }) => ({ title, resolvedBy })),
-            ).toEqual([{ title: 'Book shuttle buses', resolvedBy: `saar@${MAIL_DOMAIN}` }]);
+            ).toEqual([{ title: 'Book shuttle buses', resolvedBy: idOf('saar') }]);
 
             // A cover is an image in the board's media/, named first among its card's attachments.
             expect(mediaNames(metadataDb, `${KANBAN.name}.eigenstickies`)).toEqual(['storm-over-the-field.webp']);
@@ -1042,7 +1059,9 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 metadataDb,
                 `SELECT acl FROM paths WHERE id = '${sitePlanId}'`,
             );
-            const sitePlanEntries: DriveACL[] = JSON.parse(sitePlanAcl[0].acl ?? '[]');
+            const sitePlanEntries: { id: string; read: boolean; write: boolean }[] = JSON.parse(
+                sitePlanAcl[0].acl ?? '[]',
+            );
             expect(sitePlanEntries).toContainEqual({ id: HEIN_KLARENBEEK.email, read: true, write: false });
 
             // Hein is the one guest: an account with the guest role, in no org, whose home lists the site plan.

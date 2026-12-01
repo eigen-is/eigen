@@ -3,9 +3,9 @@ import { chartColor } from '../../charts';
 import { chartContext } from '../../charts/context';
 import { placeLegend } from '../../charts/legend';
 import type { ChartData } from '../../types/chart';
-import { solidFill } from '../../vector/fill';
+import { serializeFill, solidFill, TRANSPARENT_FILL } from '../../vector/fill';
 import { measureLabel } from '../../vector/text-width';
-import { labelBounds, layout, lines, PAINT, rects, series, style } from './layout-fixtures';
+import { LOOK, labelBounds, layout, lines, rects, series, style } from './layout-fixtures';
 
 describe('legend', () => {
     test('top and bottom are a centered row of swatches, left and right a column', () => {
@@ -40,12 +40,21 @@ describe('legend', () => {
         const out = layout(
             'column',
             { series: { S2: style({ color: '#123456' }) } },
-            { data, paint: { fillStyle: 'hachure' } },
+            { data, look: { seriesFillStyle: 'hachure' } },
         );
         const colors = [chartColor(0), '#123456', chartColor(2)];
         expect(rects(out, 'legend').map((swatch) => swatch.strokeColor)).toEqual(colors);
         expect(rects(out, 'bar').map((bar) => bar.strokeColor)).toEqual(colors);
         expect(rects(out, 'bar').map((bar) => bar.fill)).toEqual(colors.map((color) => solidFill(color, 'hachure')));
+    });
+
+    test("a line chart's swatches take the series fill style too, unfilled ones outlined at the series width", () => {
+        const look = { seriesFillStyle: 'none', seriesStrokeWidth: 3 } as const;
+        const swatches = rects(layout('line', { legend: { position: 'top' } }, { look }), 'legend');
+        expect(swatches.length).toBeGreaterThan(1);
+        expect(swatches.map((swatch) => [swatch.fill, swatch.strokeColor, swatch.strokeWidth])).toEqual(
+            swatches.map((_, i) => [serializeFill(TRANSPARENT_FILL), chartColor(i), 3]),
+        );
     });
 
     test('a wide legend wraps into rows that stay inside the box', () => {
@@ -85,7 +94,7 @@ describe('legend', () => {
 
     // The layout never reaches this, since a frame this short draws "Chart too small" instead of a plot.
     test('a side legend in a frame shorter than one line keeps no entry', () => {
-        const ctx = chartContext({ id: 'c', width: 400, height: 300, paint: PAINT }, 'Inter');
+        const ctx = chartContext({ id: 'c', width: 400, height: 300, look: LOOK }, 'Inter');
         const items = [0, 1, 2].map((i) => ({ name: `S${i}`, color: chartColor(i) }));
         const frame = { left: 0, top: 0, right: 400, bottom: ctx.lineHeight / 2 };
         for (const position of ['left', 'right'] as const) {

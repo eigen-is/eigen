@@ -2,10 +2,12 @@
 // named Enter demo on a demo server. It waits for
 // the session check, so a signed-in visitor never sees it flash, and an empty app name gives the bare "eigen" wordmark.
 // A signed-out visitor of a public document reads its name in the bar's middle, where a user has the palette.
-// A signed-in user's avatar opens the account menu, which a guest gets without the rows only a user has.
+// A signed-in user's avatar opens the account menu, which a guest gets without the rows only a user has, and which
+// names a guest by the session's own name, never by their bare address.
 
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { getDemoEnterUrl, getSpaceAppUrl } from '@workspace/lib/api';
+import { referenceOf } from '@workspace/lib/types/owner';
 import type { ReactNode } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { rowLabel } from '../../../menu-rows';
@@ -13,13 +15,22 @@ import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
 
-type Session = { isAuthenticated: boolean; isLoading: boolean; user: { name: string; email: string } | null };
+type Session = {
+    isAuthenticated: boolean;
+    isLoading: boolean;
+    user: { id: string; name: string; email: string } | null;
+};
 let session: Session = { isAuthenticated: false, isLoading: false, user: null };
 let guest = false;
 let demoMode = false;
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => guest }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => session,
+    useIsGuest: () => guest,
+    useMyReference: () => (session.user ? referenceOf({ ...session.user, isGuest: guest }) : undefined),
+}));
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -144,7 +155,11 @@ async function accountMenuRows(bar: HTMLElement): Promise<string[]> {
 
 describe('the account menu', () => {
     beforeEach(() => {
-        session = { isAuthenticated: true, isLoading: false, user: { name: 'Ada', email: 'ada@example.com' } };
+        session = {
+            isAuthenticated: true,
+            isLoading: false,
+            user: { id: 'ada'.padEnd(32, '0'), name: 'Ada', email: 'ada@example.com' },
+        };
     });
 
     test('gives a user the Space pages, the theme, Support, About Eigen and Log out', async () => {
@@ -173,4 +188,32 @@ describe('the account menu', () => {
             'lucide-log-out Log out',
         ]);
     });
+});
+
+test("a guest's account menu shows the session's name over their address", async () => {
+    session = {
+        isAuthenticated: true,
+        isLoading: false,
+        user: { id: 'guest'.padEnd(32, '0'), name: 'Gina Guest', email: 'gina@outside.org' },
+    };
+    guest = true;
+    // The lookup knows a guest's address as an address only, and the guest has no cards.
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                if (!String(input).endsWith('/users/lookup')) return Response.json([]);
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                return Response.json(
+                    Object.fromEntries(ids.map((id) => [id, { kind: 'email', email: id, memberDomain: false }])),
+                );
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+    await accountMenuRows(await renderBar());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const label = document.querySelector('[data-slot="dropdown-menu-label"]');
+    expect(label?.querySelector('p')?.textContent).toBe('Gina Guest');
+    expect(label?.textContent).toContain('gina@outside.org');
+    fetchSpy.mockRestore();
 });

@@ -1339,13 +1339,16 @@ describe('pptx losses', () => {
         for (const fields of [
             { roughness: 1 },
             { fill: hatched },
-            { strokeStyle: 'dashed' },
+            { strokeStyle: 'dashed', strokeColor: '#000000' },
+            { axisStyle: 'dashed' },
+            { seriesFillStyle: 'hachure' },
             { angle: 30 },
             { opacity: 50 },
-            { roughness: 2, strokeStyle: 'dotted', angle: 10, opacity: 40 },
+            { roughness: 2, axisStyle: 'dotted', angle: 10, opacity: 40 },
         ]) {
             expect(await lossesOf(chart(fields))).toEqual([{ code: 'charts-simplified', count: 1 }]);
         }
+        expect(await lossesOf(chart({ seriesFillStyle: 'none', strokeStyle: 'dashed' }))).toEqual([]);
     });
 
     test('a picture or background whose media the prep has none is a picture left out; an empty image is not', async () => {

@@ -54,5 +54,7 @@ describe('FUNCTION_LIST', () => {
         expect(marks('CONCAT')).toEqual(['value1', 'value2?...']);
         expect(marks('AVERAGEIFS')).toEqual(['average_range', 'criteria_range1', 'criterion1', 'criteria_range2?...']);
         expect(marks('INDEX')).toEqual(['reference', 'row', 'column?']);
+        expect(marks('FILTER')).toEqual(['array', 'include', 'if_empty?']);
+        expect(marks('TREND')).toEqual(['known_y', 'known_x?', 'new_x?', 'b?']);
     });
 });

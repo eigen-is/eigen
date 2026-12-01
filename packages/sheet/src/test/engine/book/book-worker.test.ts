@@ -402,6 +402,15 @@ describe('the log', () => {
         expect(press()).toMatchObject({ taken: 4, steps: [0, 1] });
     });
 
+    test('every post says what the book weighs by the limits, the text and the slots the engine counts included', () => {
+        const { batch, body, books } = bodyOf({ id: 's', cells: { A1: 'ab', A3: 1, B2: '=A1&"cd"' } });
+        expect(books()[0].weight).toEqual(workbookOf({ id: 's', cells: { A1: 'ab', A3: 1, B2: '=A1&"cd"' } }).weight());
+        expect(books()[0].weight).toMatchObject({ slots: 5, text: 2 });
+        expect(batch(typed(9, 0, 'hello'))).toMatchObject({ weight: { slots: 12, text: 7 } });
+        body.recalc();
+        expect(books().at(-1)?.weight).toMatchObject({ slots: 12, text: 7 });
+    });
+
     test('a late entry that commutes posts its own cells, and one that does not the whole book in log order', () => {
         const { log, own } = bodyOf(spec);
         own(typed(0, 0, 3));

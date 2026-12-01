@@ -14,7 +14,7 @@ import {
     getSpaceProfileUrl,
     getSupportUrl,
 } from '@workspace/lib/api';
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import { useUnreadNotificationCount } from '@workspace/lib/notification';
 import { useEnabledApps, usePublicConfig } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
@@ -126,6 +126,7 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
     const router = useRouter();
     const navigate = rootRoute.useNavigate();
     const auth = useAuth();
+    const myReference = useMyReference();
     const { theme, setTheme } = useTheme();
     const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -156,17 +157,12 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="ghost" className="relative h-8 w-8 rounded-full overflow-hidden p-0">
-                        <UserAvatar
-                            name={auth.user?.name}
-                            email={auth.user?.email}
-                            userId={auth.user?.email}
-                            size="sm"
-                        />
+                        <UserAvatar reference={myReference} size="sm" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end" forceMount>
                     <DropdownMenuLabel className="font-normal">
-                        <UserItem name={auth.user?.name} email={auth.user?.email} className="p-0" />
+                        <UserItem reference={myReference} name={auth.user?.name} className="p-0" />
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {!isGuest && (
@@ -247,7 +243,7 @@ function LoginButton() {
 }
 
 export function Topbar({ rootRoute }: TopbarProps) {
-    const { appName, documentTitle, isMobile, sidebarMode } = useLayout();
+    const { appName, documentTitle, isMobile } = useLayout();
     const auth = useAuth();
     const isGuest = useIsGuest();
     const { data: unreadCount = 0 } = useUnreadNotificationCount(auth.user?.id ?? '');
@@ -263,13 +259,9 @@ export function Topbar({ rootRoute }: TopbarProps) {
             {/* 1fr·auto·1fr grid keeps the title / command palette at the bar's true
                 center, independent of the left (logo) and right (actions) block widths */}
             <div className="grid h-12 items-center" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
-                {/* Each block takes the inset of the column below it: the left one shares the sidebar's edge */}
-                <div
-                    className={cn(
-                        'flex items-center app-gutter-x',
-                        !isMobile && sidebarMode !== 'none' && 'app-gutter-sidebar',
-                    )}
-                >
+                {/* The left block keeps the sidebar's edge even where no sidebar shows, such as in an editor, so the
+                    logo stands in one place across every page */}
+                <div className={cn('flex items-center app-gutter-x', !isMobile && 'app-gutter-sidebar')}>
                     {auth.isAuthenticated ? (
                         <AppSwitcher isGuest={isGuest} />
                     ) : (

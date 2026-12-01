@@ -1,9 +1,13 @@
-// Lifts the VTIMEZONE and VEVENT blocks of a stored file as text, for an export to join them into one VCALENDAR.
-// Spliced, not re-emitted, because ical.js rewrites parameter quoting and order, and an indexed-only file is not Eigen's
-// to rewrite. Only a file whose zone means something else than the export's first definition of that name is rewritten.
+// Lifts the VTIMEZONE and VEVENT blocks of a stored file as text, for an export to join them into one VCALENDAR, with
+// Eigen's own lines and parameters dropped. Spliced, not re-emitted, because ical.js rewrites parameter quoting and
+// order, and an indexed-only file is not Eigen's to rewrite. Only a line that carries an Eigen parameter, such as a
+// person stamp, and a file whose zone means something else than the export's first definition of that name are
+// rewritten.
 
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
-import { unfoldContentLines } from '@workspace/lib/content-line';
+import { foldLine, unfoldContentLines } from '@workspace/lib/content-line';
+import ICAL from 'ical.js';
+import { dropEigenParameters } from './ical-component';
 import { isEigenName, parseResource } from './ical-parse';
 
 export function spliceBlocks(ics: string, zones: Map<string, string[]>, events: string[][]): void {
@@ -36,13 +40,22 @@ function liftBlocks(ics: string): string[][] {
         if (text.startsWith('BEGIN:')) depth++;
         else if (text.startsWith('END:')) depth--;
         const end = line.logical.search(/[;:]/);
-        if (!isEigenName((end === -1 ? line.logical : line.logical.slice(0, end)).toLowerCase())) block.push(text);
+        if (!isEigenName((end === -1 ? line.logical : line.logical.slice(0, end)).toLowerCase())) {
+            block.push(withoutEigenParameters(line.logical, text));
+        }
         if (depth > 0) continue;
 
         blocks.push(block);
         block = null;
     }
     return blocks;
+}
+
+// A text value escapes its `;`, so the test only finds a line worth parsing.
+function withoutEigenParameters(logical: string, text: string): string {
+    if (!/;x-eigen-/i.test(logical)) return text;
+    const prop = ICAL.Property.fromString(logical);
+    return dropEigenParameters(prop) ? foldLine(prop.toICALString()) : text;
 }
 
 function zoneName(block: readonly string[]): string {

@@ -13,7 +13,7 @@ import type {
     ChartShape,
     ChartSpec,
 } from '../types/chart';
-import { isTransparentFill, parseFill, serializeFill, TRANSPARENT_COLOR } from '../vector/fill';
+import { isBordered, isUnpainted } from '../vector/fill';
 import { getLineHeightPx } from '../vector/font-metrics';
 import type { PaintedSeries } from './cartesian';
 import { layoutCartesian } from './cartesian';
@@ -88,8 +88,10 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
     const legend = placeLegend(ctx, spec.legend.position, items, placeTitle(ctx, spec.title.text));
     const frame = legend.frame;
 
-    // Past MAX_SKETCH_POINTS the data marks draw unsketched and solid, their labels still the chart's.
-    const marks: Context = capped ? { ...ctx, paint: { ...ctx.paint, roughness: 0, fillStyle: 'solid' } } : ctx;
+    // Past MAX_SKETCH_POINTS the data marks draw unsketched and solid, their labels still the chart's. An unfilled
+    // mark is only its outline, which costs what a solid one does.
+    const seriesFillStyle = ctx.look.seriesFillStyle === 'none' ? 'none' : 'solid';
+    const marks: Context = capped ? { ...ctx, look: { ...ctx.look, roughness: 0, seriesFillStyle } } : ctx;
     const cartesian = (painted: PaintedSeries[]) =>
         layoutCartesian(ctx, marks, spec, categories, painted, values, frame, sourceFormat);
     // Data labels are the first thing to give: a plot too small with them is laid out again without.
@@ -118,13 +120,14 @@ export function layoutChartMessage(box: ChartBox, text: string, fontFamily: stri
     return { shapes: backgroundShapes(ctx), labels: messageLabel(ctx, text) };
 }
 
-// Solid whatever the fill's hatch style: that style is the marks', and a hatched backdrop behind hatched
-// bars reads as noise.
+// The chart area as one rectangle in the chart's own fill, border and corners. The border is inset by half its width,
+// so all of it stays inside the box.
 function backgroundShapes(ctx: Context): ChartShape[] {
-    const fill = parseFill(ctx.paint.background);
-    if (isTransparentFill(fill)) return [];
-    const box = { x: 0, y: 0, width: ctx.width, height: ctx.height };
-    return [rectangle(ctx, 'background', box, TRANSPARENT_COLOR, serializeFill({ ...fill, style: 'solid' }))];
+    if (isUnpainted(ctx.look)) return [];
+    const { fill, strokeColor, strokeWidth, strokeStyle, corners } = ctx.look;
+    const inset = isBordered(ctx.look) ? strokeWidth / 2 : 0;
+    const box = { x: inset, y: inset, width: ctx.width - 2 * inset, height: ctx.height - 2 * inset };
+    return [rectangle(ctx, 'background', box, { fill, strokeColor, strokeWidth, strokeStyle }, corners)];
 }
 
 function messageLabel(ctx: Context, text: string): ChartLabel[] {

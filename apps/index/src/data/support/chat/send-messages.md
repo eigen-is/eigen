@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, messages, editing]
 related: [chat/get-started]
 order: 30
-updated: 2026-11-11
+updated: 2026-11-29
 ---
 
 You can send a message in any chat room you have access to, and edit or delete your own messages afterwards.
@@ -19,15 +19,15 @@ You can send a message in any chat room you have access to, and edit or delete y
 
 To add a new line without sending, press **Shift+Enter**.
 
-URLs and email addresses you type are turned into links automatically.
+Web addresses you type are turned into links automatically.
 
 ## Edit a message
 
-You can only edit messages you sent yourself.
+You can only edit messages you sent yourself. A whisper or an emote can't be edited, only deleted. On a server that updated to Eigen 0.5.0, a message you sent with your account before the update can't be edited or deleted.
 
 1. Hover over the message. A small action bar appears in the top-right corner of it. The bar needs a mouse. You can also right-click the message, or press and hold it on a phone, to open a menu with the same actions: **Edit**, **Delete**, and **Save attachments** when the message has a file attached.
 2. Click the pencil icon (**Edit**).
-3. The message text becomes editable. Change the text as needed.
+3. The message opens for editing in its place, in the same kind of box you typed it in. Change the text as needed. You can mention someone here too, by typing `@`.
 4. Press **Enter** to save, or click **Save**. Press **Escape** or click **Cancel** to discard your changes.
 
 Once a message has been edited, it shows "(edited)" next to the timestamp.

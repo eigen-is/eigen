@@ -15,7 +15,7 @@ window.happyDOM.setViewport({ width: 1440, height: 900 });
 // window is this file's own, so the stub goes with it.
 Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900 });
 
-const OWNER = 'folder-owner';
+const OWNER = 'folderowner'.padEnd(32, '0');
 const FOLDER = `/fs/${OWNER}/default/folder`;
 
 const folder = drivePath({

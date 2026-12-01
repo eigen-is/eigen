@@ -2,6 +2,7 @@
 import { expect, mock, spyOn, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
+import type { ChartLook } from '@workspace/lib/types/chart';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import { readLatex, writeMathml } from '@workspace/math';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -353,15 +354,21 @@ test('a text item pastes its text literally', async () => {
     expect(blocks(target)).toEqual([['if a<b and c>d then'], ['AT&amp;T']]);
 });
 
-const LOOK = {
+const LOOK: ChartLook = {
     fill: JSON.stringify({ type: 'solid', color: '#ffeeaa', style: 'zigzag' }),
-    color: '#ffffff',
     strokeColor: '#336699',
     strokeWidth: 4,
     strokeStyle: 'dotted',
+    corners: 'round',
     roughness: 2,
     seed: 77,
-} as const;
+    color: '#ffffff',
+    axisColor: '#445566',
+    axisWidth: 3,
+    axisStyle: 'dashed',
+    seriesFillStyle: 'hachure',
+    seriesStrokeWidth: 5,
+};
 
 // A chart writes its item for the other apps, and within Docs pastes back whole through the docs HTML, alone or
 // beside a figure.
@@ -379,7 +386,6 @@ test('a chart copies and pastes back whole within Docs, alone or beside a figure
             offsetX: 40,
             offsetY: -12,
             commentCardId: null,
-            seriesStrokeWidth: null,
             ...LOOK,
         },
     };

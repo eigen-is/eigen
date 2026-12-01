@@ -10,6 +10,7 @@ import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 import * as Y from 'yjs';
@@ -58,7 +59,7 @@ const Children = ({ children }: { children?: ReactNode }) => children;
 const Nothing = () => null;
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'u1', email: 'ann@example.com' } }),
+    useAuth: () => ({ user: { id: 'u1'.padEnd(32, '0'), email: 'ann@example.com' } }),
 }));
 mock.module('@workspace/ui/components/cards', () => ({ ...realCards, CardFormDialog: Nothing }));
 mock.module('@workspace/ui/components/layout/app', () => ({
@@ -179,8 +180,7 @@ const cardAdded: FileEvent = {
     pathId: 'b1',
     pathName: 'Board',
     pathType: 'file',
-    actorUserId: 'u2',
-    actorEmail: 'bob@example.com',
+    actor: testRef('bob@example.com'),
     createdAt: new Date('2026-11-01T10:00:00Z'),
     eventType: 'card-added',
     details: { card: 'Ship it', toColumn: 'To do', cardId: 'card-1' },

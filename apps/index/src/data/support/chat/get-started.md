@@ -7,7 +7,7 @@ tags: [chat, getting-started, messages, rooms, teams]
 related: [chat/personal-and-team-chats, chat/send-messages]
 crossSections: [getting-started]
 order: 10
-updated: 2026-11-17
+updated: 2026-11-29
 ---
 
 Chat is for messages in Eigen. You talk in named rooms, with the people you add or with your whole team, and share files there without leaving the browser.
@@ -36,11 +36,11 @@ If you have no rooms yet, Chat shows a **Create your first chat** button in the 
 
 Type in the box at the bottom of the room and press Enter to send. Shift+Enter adds a new line without sending.
 
-URLs and email addresses in messages are turned into links automatically.
+Web addresses in messages are turned into links automatically.
 
 ## Mention someone
 
-Type `@` followed by a name or email address. A list of room members appears. Select the person you want from the list to complete the mention.
+Type `@` followed by a name or email address, anywhere in your message. A list of room members appears. Select the person you want from the list, and their name goes into your message.
 
 ## Attach a file
 

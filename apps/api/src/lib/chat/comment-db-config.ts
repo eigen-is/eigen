@@ -1,9 +1,12 @@
+// How a document's comments.db is opened and migrated, from the first table to today's columns. Each document holds
+// one, so a migration runs when its comment index is next opened, such as for a post in one of its threads.
+
 import type { DatabaseConfig } from '../core/managed-database';
 import * as commentSchema from './comment-schema';
 
 export const COMMENT_INDEX_DB_CONFIG: DatabaseConfig<typeof commentSchema> = {
     name: 'comment-index',
-    currentVersion: 5,
+    currentVersion: 6,
     schema: commentSchema,
     migrations: [
         {
@@ -37,14 +40,8 @@ export const COMMENT_INDEX_DB_CONFIG: DatabaseConfig<typeof commentSchema> = {
             up: (db) => db.exec(`ALTER TABLE comments ADD COLUMN createdBy TEXT;`),
         },
         {
-            // Comment-thread body search (in-document search phase 2). Additive + regenerable:
-            // recentText holds the newest 8192 characters of each thread (recomputed from the thread's own
-            // messages on every comment write — ChatRoom.updateCommentIndex), and comments_fts
-            // external-content FTS5 indexes it. The AFTER UPDATE trigger is gated on recentText so
-            // the frequent status/activity/count writes don't churn the FTS shadow. Backfill seeds
-            // recentText from lastMessageSnippet — the only thread text held in comments.db (full
-            // history lives in each thread's own data.db, out of a migration's reach); the recompute
-            // heals each legacy thread to its full tail on first activity. Touches ONLY recentText.
+            // Comment search. recentText is rebuilt from a thread's own messages at its next write, so the backfill
+            // from lastMessageSnippet only holds until then.
             version: 3,
             up: (db) =>
                 db.exec(`
@@ -82,18 +79,23 @@ export const COMMENT_INDEX_DB_CONFIG: DatabaseConfig<typeof commentSchema> = {
             `),
         },
         {
-            // Comment assignment (server-authoritative, like resolve). Lowercased member
-            // email, NULL = unassigned. Doesn't churn comments_fts — the AFTER UPDATE
-            // trigger above is gated on recentText.
             version: 4,
             up: (db) => db.exec(`ALTER TABLE comments ADD COLUMN assignee TEXT;`),
         },
         {
-            // Separate from v4: running dev servers stamped v4 as assignee-only mid-build,
-            // and a stamped migration can never be amended in place. title = best-effort
-            // client-posted card-title cache (refreshed on assign/status) for activity labels.
             version: 5,
             up: (db) => db.exec(`ALTER TABLE comments ADD COLUMN title TEXT;`),
+        },
+        {
+            // The people are references. An address an older build stored is one of the kind email, so it stays.
+            // Nothing read createdBy or the mentions.
+            version: 6,
+            up: (db) =>
+                db.exec(`
+                ALTER TABLE comments RENAME COLUMN lastAuthorEmail TO lastAuthor;
+                ALTER TABLE comments DROP COLUMN createdBy;
+                DROP TABLE comment_mentions;
+            `),
         },
     ],
 };

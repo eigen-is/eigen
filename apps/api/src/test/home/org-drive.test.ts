@@ -581,7 +581,7 @@ describe('Redundant ACL filtering', () => {
         );
         expect(childData.acl).not.toBeNull();
         expect(childData.acl!.length).toBe(1);
-        expect(childData.acl![0].id).toBe('charlie@test.eigen.is');
+        expect<string>(childData.acl![0].id).toBe(ctx.charlie.user.id);
     });
 });
 

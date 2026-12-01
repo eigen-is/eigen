@@ -1,6 +1,7 @@
 // The deployment's identity, kept in the server data folder: the org and its default team, the auth secret,
-// the mail domain and whether setup has run. The auth layer, setup and the mail code read it, and its
-// public slice, the org and default team ids included, goes to every app through the public config route.
+// the mail domain and whether setup has run. The auth layer, setup and the mail code read it, and ask it what
+// an address is, such as a member's or a role mailbox. Its public slice, the org and default team ids included,
+// goes to every app through the public config route.
 
 import { randomBytes } from 'node:crypto';
 import type { DeepPartial } from '@workspace/lib/types/util';
@@ -8,7 +9,7 @@ import { ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
-import { getBuildCommit, isProduction } from './env';
+import { getBuildCommit, isMailAppEnabled, isProduction } from './env';
 import { getServerDataPath, SERVER_FILES } from './paths';
 
 const VERSION: string = pkg.version;
@@ -36,17 +37,6 @@ const store = new JsonStore<ServerConfig>(serverFs, SERVER_FILES.config, {
     setupCompleted: false,
     mailDomain: '',
 });
-
-let loaded = false;
-
-async function ensureLoaded() {
-    if (!loaded) {
-        await store.load();
-        // Made at first boot and never changed, so a session signed in right after setup outlives the next restart.
-        if (!store.get().secret) await store.set({ secret: randomBytes(32).toString('base64') });
-        loaded = true;
-    }
-}
 
 export function getServerConfig(): ServerConfig | null {
     const data = store.get();
@@ -81,16 +71,22 @@ export function getPublicOrigin(): string | undefined {
     return getDomain() === 'localhost' ? undefined : getServedOrigin();
 }
 
-// Mail address suffix — defaults to the web domain. Set MAIL_DOMAIN to decouple, e.g. web at
-// eigen.example.com but mail at @example.com.
+// The domain of every mail address, the web domain unless MAIL_DOMAIN names another, such as @example.com for a
+// server at eigen.example.com.
 export function getMailDomain(): string {
     return process.env['MAIL_DOMAIN'] || getDomain();
 }
 
+// The mail domain the accounts were made on, when MAIL_DOMAIN now names another one.
+export function changedMailDomain(): string | null {
+    const recorded = store.get().mailDomain;
+    return recorded && recorded.toLowerCase() !== getMailDomain().toLowerCase() ? recorded : null;
+}
+
 // Every account's address was made on the recorded mail domain and never changes; on another one nobody can sign in.
 export function assertMailDomainUnchanged(): void {
-    const recorded = store.get().mailDomain;
-    if (!recorded || recorded.toLowerCase() === getMailDomain().toLowerCase()) return;
+    const recorded = changedMailDomain();
+    if (!recorded) return;
     const mismatch = `MAIL_DOMAIN is ${getMailDomain()}, but the accounts on this server use ${recorded}.`;
     if (isProduction()) {
         console.error(mismatch);
@@ -100,10 +96,22 @@ export function assertMailDomainUnchanged(): void {
     console.warn(mismatch);
 }
 
-// True when the address belongs to this server's mail domain — i.e. an Eigen user here, not an
-// external recipient. Case-insensitive suffix match on the `@domain` boundary.
+// Whether the address is on this server's mail domain, on the `@domain` boundary and in any case. A server that sends
+// through a relay may hold no mailbox for it.
 export function isInternalAddress(address: string): boolean {
     return address.toLowerCase().endsWith(`@${getMailDomain().toLowerCase()}`);
+}
+
+// Whether this server keeps the address's mailbox itself. With hosted mail on, Postfix keeps the mail domain local even
+// when it sends through a relay.
+export function isHostedAddress(address: string): boolean {
+    return isMailAppEnabled() && isInternalAddress(address);
+}
+
+// Whether the address can only be a member's, never a guest's. Every question of who someone is asks this one, and
+// mail delivery asks isInternalAddress, because SSO will add domains this server holds no mailboxes for.
+export function isMemberDomainAddress(address: string): boolean {
+    return isInternalAddress(address);
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.
@@ -111,8 +119,7 @@ export function isRoleAddress(address: string): boolean {
     return isInternalAddress(address) && ROLE_MAILBOX_LOCAL_PARTS.has(address.split('@')[0].toLowerCase());
 }
 
-// Display name for the deployment. Used in email shells and similar branding spots — falls
-// back to "Eigen" before setup completes (when orgName is empty) or if config isn't loaded.
+// The name the deployment shows, "Eigen" until setup gives the org one.
 export function getOrgName(): string {
     return store.get().orgName || 'Eigen';
 }
@@ -131,4 +138,6 @@ export function getPublicConfig() {
     };
 }
 
-await ensureLoaded();
+await store.load();
+// Made at first boot and never changed, so a session signed in right after setup outlives the next restart.
+if (!store.get().secret) await store.set({ secret: randomBytes(32).toString('base64') });

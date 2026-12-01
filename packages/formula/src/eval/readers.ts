@@ -6,6 +6,7 @@
 
 import { CellKind, KIND_MASK } from '../store/column';
 import { ColumnIndex, numbersBefore } from '../store/column-index';
+import { toBoolean } from '../values/coerce';
 import type { FormulaError } from '../values/errors';
 import { NA, NUM, VALUE } from '../values/errors';
 import { snapSum } from '../values/precision';
@@ -460,6 +461,38 @@ export class Table {
         return value;
     }
 
+    // Every value as a number, row by row: a list of the body's own. A value that is no number, a blank too, is
+    // #VALUE!, and the first error or such value is the answer.
+    public numbers(): Float64Array | FormulaError {
+        const { rows, columns } = this;
+        this.ctx.recalc.room(rows * columns);
+        const numbers = new Float64Array(rows * columns);
+        for (let row = 0; row < rows; row += 1) {
+            for (let column = 0; column < columns; column += 1) {
+                const value = this.at(row, column);
+                if (typeof value !== 'number') return isError(value) ? value : VALUE;
+                numbers[row * columns + column] = value;
+            }
+        }
+        return numbers;
+    }
+
+    // Every value as a truth, row by row, 1 for TRUE, as a BOOLEAN parameter reads one: a number is TRUE unless it
+    // is 0, a blank is FALSE and a text must spell TRUE or FALSE. The first error is the answer.
+    public truths(): Uint8Array | FormulaError {
+        const { rows, columns } = this;
+        this.ctx.recalc.room(rows * columns);
+        const truths = new Uint8Array(rows * columns);
+        for (let row = 0; row < rows; row += 1) {
+            for (let column = 0; column < columns; column += 1) {
+                const truth = toBoolean(this.at(row, column));
+                if (typeof truth !== 'boolean') return truth;
+                truths[row * columns + column] = truth ? 1 : 0;
+            }
+        }
+        return truths;
+    }
+
     // A rectangle of the table, for a row that may answer with one: a table of #N/A when it does not lie inside the
     // table. It is good until `part` is asked again.
     public part(top: number, left: number, rows: number, columns: number): Table {
@@ -520,6 +553,12 @@ export class Room {
         this.ctx.recalc.room(count);
         const numbers = new Float64Array(count);
         for (let i = 0; i < count; i += 1) numbers[i] = first + i;
+        return arrayOf(rows, columns, numbers);
+    }
+
+    // The numbers, row by row, `columns` to a row, as a value or an array.
+    public block(rows: number, columns: number, numbers: Float64Array): Scalar | ArrayValue {
+        this.ctx.recalc.room(rows * columns);
         return arrayOf(rows, columns, numbers);
     }
 

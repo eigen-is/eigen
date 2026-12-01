@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, drawing, shapes, text, images, charts]
 related: [vector/get-started, vector/connect-with-arrows, vector/style-objects]
 order: 20
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 You build a drawing in Vector by placing objects on the canvas. Pick a tool, then click or drag to add a shape, a freehand line, a text box, or an image. Charts come from the **Insert** menu. This page covers each tool and what happens after you place something.
@@ -72,7 +72,9 @@ You can also drag one or more image files from your desktop and drop them onto t
 
 With the chart selected, the properties panel shows its options. The **Chart** section sets the **Type**, the **Stacking** of a bar or column chart (**None**, **Standard** or **100%**), the **Title**, where the **Legend** goes, and the **Font** of all the chart's text. The **Horizontal axis** and **Vertical axis** sections hold each axis's **Title** and a **Show axis** box, which hides the axis's labels and line when you clear it. The axis with the categories also has **Reverse axis order**, which runs it the other way. The axis with the numbers also has **Min**, **Max**, and **Gridlines**. **Min** and **Max** pick their own values while they're empty, and are percents on a **100%** stack. Switching **Stacking** to or from **100%** empties **Min** and **Max**. **Series** sets the color of each series, and its **Data labels** box writes each value on the chart: past the end of a bar, in the middle of a stacked bar, and above each point of a line. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts. Click it to show them on every series. A pie chart has **Slices** instead, with a color for each slice. A color reads **Automatic** until you pick one. **Automatic** in a picked color's list puts it back.
 
-Below them, **Labels** sets the **Color** of all the chart's text. **Fill** sets the chart's background, and its **Style** how the bars and slices are drawn: **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid bars and slices have no outline. Hatched ones get an outline in their own color. **Stroke** sets the color, width, and style of the axes and gridlines, and the width of a line chart's lines, except in a chart imported from Office, which keeps its own. **Sketch** sets how rough the chart looks. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth and solid whatever the sketch, so it stays quick to show. The **Sketch** section says so.
+At the top of the **Series** section, or **Slices** for a pie chart, **Fill** sets how the bars, slices, and legend swatches are drawn: **None**, **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid ones have no outline. Hatched ones get an outline in their own color, and **None** draws only the outline. **Width** sets the width of a line chart's lines and of those outlines. With more than one chart selected, **Fill** and **Width** sit in a **Series** section of their own.
+
+Below them, **Axes and gridlines** sets their **Color**, **Width**, and **Style** (a pie chart has no axes, so it has no such section), and **Labels** sets the **Color** of all the chart's text. **Background** sets the color behind the chart, and its **Style** whether that color is solid or hatched. **Border** sets the **Color**, **Width**, and **Style** of a line around the chart, which a new chart doesn't have. **Shape** sets the **Corners**: **Straight**, **Curved**, or **Round**. **Sketch** sets how rough the chart looks. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth whatever the sketch, and solid unless their **Fill** is **None**, so it stays quick to show. The **Sketch** section says so.
 
 ### Edit the numbers
 

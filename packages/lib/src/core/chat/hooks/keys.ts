@@ -10,9 +10,9 @@ export const chatKeys = {
     messages: (ownerId: string, mountId: string, chatId: string) =>
         [...chatKeys.owner(ownerId), 'messages', mountId, chatId] as const,
     byMembersAll: (ownerId: string) => [...chatKeys.owner(ownerId), 'by-members'] as const,
-    // Lowercased and sorted, so member order and case don't split the cache entry.
-    byMembers: (ownerId: string, emails: readonly string[]) =>
-        [...chatKeys.byMembersAll(ownerId), emails.map((e) => e.toLowerCase()).sort()] as const,
+    // Sorted, so member order doesn't split the cache entry. A person's id keeps its case.
+    byMembers: (ownerId: string, members: readonly string[]) =>
+        [...chatKeys.byMembersAll(ownerId), members.toSorted()] as const,
 };
 
 export const commentKeys = {

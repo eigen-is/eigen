@@ -38,7 +38,6 @@ export function useDocCommentSearchResults(
             kind: 'doc-comment-hit' as const,
             id: `doc-comment.${match.id}`,
             title: match.label,
-            subtitle: match.context,
             icon: MessageSquareText,
             group: 'doc-comments',
             rank: -i,

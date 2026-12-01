@@ -1,14 +1,18 @@
-// The rules a new event or occurrence must meet before the store writes it, and the row its file is built from. The
-// event writes check and shape a create or an override here, and the invitation receiver shapes a filed copy the same
-// way, so each new VEVENT starts from one row shape.
+// The rules a new event or occurrence must meet before the store writes it, the row its file is built from, and the
+// person behind each address a save names. The event writes check and shape a create, a patch or an override here, and
+// the invitation receiver shapes a filed copy the same way, so each new VEVENT starts from one row shape.
 
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
+import type { Attendee, EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
 import { isOutOfRangeRecurrenceStart, isSubDailyRrule } from '../ical/recurrence-limits';
-import type { CreateEventArgs } from './types';
+import { acceptStamp, stampForGuest } from '../user/references';
+import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
@@ -64,4 +68,25 @@ export function eventForResource(args: {
         // A receiver states the organizer's stamp, so the stored DTSTAMP is the revision the next message beats.
         updatedAt: clampStamp(input.dtstamp, now) ?? now,
     };
+}
+
+// Each guest of a save with the person behind its address: a newly picked stamp must be one the line may carry, a new
+// address takes a lookup's stamp or is refused, and a listed one keeps the stamp read before the lock.
+export async function stampPeople(
+    data: EventDataInput | null | undefined,
+    held: ReadonlyMap<string, Reference | undefined>,
+): Promise<EventData | null | undefined> {
+    if (!data) return data;
+    const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
+        const address = row.email.trim().toLowerCase();
+        const stored = held.get(address);
+        if (ref) {
+            const accepted = ref === stored ? stored : await acceptStamp(ref, address);
+            if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
+            return { ...row, ref: accepted };
+        }
+        if (held.has(address)) return { ...row, ref: stored };
+        return { ...row, ref: await stampForGuest(address) };
+    };
+    return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
 }

@@ -3,12 +3,13 @@
 // sync, seeds a new board and gives each card stored without a thread its own. The board component calls it; the
 // cards themselves go through the shared comment-card code.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
 import { getIdArray, getIdArrayRoot, getItemMapRoot, useCollabDoc } from '@workspace/lib/collab';
 import { isCommentCard, writeCardToDoc } from '@workspace/lib/comments';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
+import type { Reference } from '@workspace/lib/types/owner';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef, useState } from 'react';
 import * as Y from 'yjs';
@@ -87,10 +88,10 @@ export const useBoard = (
     // The sync-time repairs and the seed run once per doc, not on every reconnect's 'sync'.
     const initializedRef = useRef(false);
 
-    const { user } = useAuth();
     // A ref, because an auth change must not tear down the live board: the doc is keyed on its path alone.
-    const userEmailRef = useRef(user?.email);
-    userEmailRef.current = user?.email;
+    const me = useMyReference();
+    const meRef = useRef(me);
+    meRef.current = me;
     const createChat = useCreateDriveItem('chat');
     const createChatRef = useRef(createChat);
     createChatRef.current = createChat;
@@ -114,7 +115,7 @@ export const useBoard = (
     }, [ownerId, mountId]);
 
     const initializeDefaultBoard = useCallback(
-        async (doc: Y.Doc, userEmail: string) => {
+        async (doc: Y.Doc, creator: Reference | undefined) => {
             const columnsMap = getItemMapRoot(doc, 'columns');
             const chatName = await createCardChat();
             // Every card has its thread, so a board whose first thread failed stays empty until it opens again.
@@ -130,7 +131,7 @@ export const useBoard = (
                     description: WELCOME_CARD.description,
                     color: EIGEN_STICKIES_COLORS[0][1].value,
                     chatName,
-                    creator: userEmail,
+                    creator,
                     createdAt: Date.now(),
                 });
 
@@ -144,7 +145,7 @@ export const useBoard = (
                     const taskIds = new Y.Array();
                     if (index === 0) taskIds.push([taskId]);
                     columnYMap.set('taskIds', taskIds);
-                    columnYMap.set('creator', userEmail);
+                    if (creator) columnYMap.set('creator', creator);
                     columnsMap.set(columnId, columnYMap);
                 }
 
@@ -228,7 +229,7 @@ export const useBoard = (
             normalizeBoard(doc);
             repairCardThreads(doc).catch(console.error);
             if (doc.getMap('columns').size === 0) {
-                initializeDefaultBoard(doc, userEmailRef.current || 'user@localhost').catch(console.error);
+                initializeDefaultBoard(doc, meRef.current).catch(console.error);
             }
         },
     });
@@ -250,7 +251,7 @@ export const useBoard = (
             newColumnMap.set('id', columnId);
             newColumnMap.set('title', title);
             newColumnMap.set('taskIds', new Y.Array());
-            newColumnMap.set('creator', user?.email || '');
+            if (me) newColumnMap.set('creator', me);
             columnsMap.set(columnId, newColumnMap);
             columnOrderArray.push([columnId]);
         });

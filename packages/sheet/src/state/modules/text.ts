@@ -3,6 +3,7 @@
 // may be rotated. The painter calls it once for every cell with text it draws, on its grid's canvas, and the overflow
 // scan calls it for a text's width alone.
 
+import { isError, numberDisplay } from '@workspace/formula/format';
 import { cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from '../../engine/book/handle';
@@ -64,7 +65,7 @@ export type CellTextInfo = {
 
 // What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
 // The layout reads lib's style keys, which a book's look and an old cell both hold; the painter reads the whole look.
-type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt'>>;
+type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt' | 'fa'>>;
 export type CellTextParts<Look extends TextLook = TextLook> = {
     value: Literal | null;
     display: string;
@@ -155,7 +156,7 @@ export function getCellTextInfo(
     if (look.rt === 'vertical') return stackedText(layout, inlineRuns, display);
     renderCtx.textBaseline = 'alphabetic';
     if (wrap || inlineRuns) return wrappedText(layout, inlineRuns, display, rotation, option.cellHeight ?? Infinity);
-    return plainText(layout, display, rotation, typeof value === 'number');
+    return plainText(layout, display, rotation, value, look.fa ?? 'General');
 }
 
 // Stacked text: one character under the next, in columns that fill from the left. A wrapped cell starts a new column
@@ -750,15 +751,53 @@ function wrappedText(
     return info;
 }
 
-// One line of plain text, level or rotated around its start. A level number that would pass its cell's far edge fills
-// the cell with # inside the padding, as in Excel, since a number cut on one side reads as another.
-function plainText(layout: TextLayout, display: string, rotation: number, isNumber: boolean): CellTextInfo {
+// One line of plain text, level or rotated around its start. A level number or error that would pass its cell's far
+// edge is never cut, as a number cut on one side reads as another. As in Excel, a General number drops decimals, then
+// shows in E notation, and anything that still does not fit fills the cell with # inside the padding.
+function plainText(
+    layout: TextLayout,
+    display: string,
+    rotation: number,
+    value: Literal | null,
+    fa: string,
+): CellTextInfo {
     const { cellWidth, cellHeight, horizontal, vertical, fontset, renderCtx } = layout;
     let text = display;
     let measured = getMeasureText(text, renderCtx, fontset);
-    if (isNumber && rotation === 0 && !layout.totalsOnly && measured.width + PADDING > cellWidth) {
-        const hashes = Math.floor((cellWidth - PADDING * 2) / getMeasureText('#', renderCtx, fontset).width);
-        text = '#'.repeat(Math.max(0, hashes));
+    if (
+        rotation === 0 &&
+        !layout.totalsOnly &&
+        measured.width + PADDING > cellWidth &&
+        (typeof value === 'number' || isError(value))
+    ) {
+        const fits = (candidate: string) => getMeasureText(candidate, renderCtx, fontset).width + PADDING <= cellWidth;
+        text = '';
+        if (typeof value === 'number' && fa === 'General') {
+            // A candidate is as wide as or wider than the one with a decimal fewer, so the first that fails ends a
+            // run. A rounding to zero is skipped: it reads as another number.
+            const point = display.indexOf('.');
+            const exponent = display.indexOf('E');
+            const decimals = exponent < 0 && point >= 0 ? display.length - point - 1 : 0;
+            for (let d = 0; d < decimals; d += 1) {
+                const rounded = numberDisplay(value, d === 0 ? '0' : `0.${'0'.repeat(d)}`);
+                const candidate = d === 0 ? rounded : rounded.replace(/\.?0+$/, '');
+                if (candidate === '0') continue;
+                if (!fits(candidate)) break;
+                text = candidate;
+            }
+            // E notation only where no decimal fits. Excel's General shows at most five decimals in it, 1.23457E+11.
+            const scientific = text === '';
+            for (let d = 0; scientific && d < 6; d += 1) {
+                const format = d === 0 ? '0E+00' : `0.${'0'.repeat(d)}E+00`;
+                const candidate = numberDisplay(value, format).replace(/\.?0+E/, 'E');
+                if (!fits(candidate)) break;
+                text = candidate;
+            }
+        }
+        if (text === '') {
+            const hashes = Math.floor((cellWidth - PADDING * 2) / getMeasureText('#', renderCtx, fontset).width);
+            text = '#'.repeat(Math.max(0, hashes));
+        }
         measured = getMeasureText(text, renderCtx, fontset);
     }
     const textWidth = measured.width;

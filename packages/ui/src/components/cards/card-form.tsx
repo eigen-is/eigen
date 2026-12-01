@@ -4,10 +4,12 @@
 // field. It tells its host whether anything changed, so the host's Esc can ask before it drops the edit. Editing can
 // offer Delete, which the host confirms.
 
+import { useMyReference } from '@workspace/lib/auth';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { DialogDescription, DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
 import { LightEditor } from '@workspace/ui/components/editor/light-editor';
@@ -36,16 +38,15 @@ type CardFormProps = {
     initialColor?: string;
     allowAttachments?: boolean;
     initialAttachments?: ChatAttachment[];
-    // The assignee row shows only with both members and currentUserEmail.
-    members?: EffectiveMember[];
-    currentUserEmail?: string;
-    initialAssignee?: string | null;
+    // The assignee row shows only with members, and to someone signed in.
+    members?: readonly EffectiveMember[];
+    initialAssignee?: Reference | null;
     // The host runs it through its pending lifecycle, which says `pending` while it runs.
     onSave: (
         patch: CardFormPatch,
         attachments?: CardAttachmentDraft[],
         // Undefined when untouched, so the host skips the assignment.
-        assignee?: string | null,
+        assignee?: Reference | null,
     ) => ReturnType<DialogAction>;
     pending: boolean;
     onCancel: () => void;
@@ -67,7 +68,6 @@ export function CardForm({
     allowAttachments = false,
     initialAttachments = [],
     members,
-    currentUserEmail,
     initialAssignee = null,
     onSave,
     pending,
@@ -79,6 +79,7 @@ export function CardForm({
     placeholderDescription = 'Enter description',
     submitLabel = 'Save',
 }: CardFormProps) {
+    const me = useMyReference();
     // What the form opened with. A value the host learns later, such as the card's assignee, leaves an open edit alone,
     // or a fresh edit would read as changed and its Save would undo what the host learned.
     const [initial] = useState(() => ({
@@ -121,7 +122,7 @@ export function CardForm({
         if (!title.trim()) return false;
         const patch: CardFormPatch = {};
         let attachments: CardAttachmentDraft[] | undefined;
-        let assigneeArg: string | null | undefined;
+        let assigneeArg: Reference | null | undefined;
         if (mode === 'create') {
             patch.title = title.trim();
             patch.description = description;
@@ -198,21 +199,16 @@ export function CardForm({
                                 showReset={false}
                             />
                         </div>
-                        {members && currentUserEmail && (
+                        {members && me && (
                             <div className="flex min-w-0 items-center gap-2">
                                 <Label>Assignee</Label>
-                                <AssigneePicker
-                                    value={assignee}
-                                    onChange={setAssignee}
-                                    members={members}
-                                    currentUserEmail={currentUserEmail}
-                                >
+                                <AssigneePicker value={assignee} onChange={setAssignee} members={members}>
                                     <button
                                         type="button"
                                         className="flex w-fit min-w-0 max-w-48 items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm hover:bg-muted"
                                     >
                                         {assignee ? (
-                                            <AssigneeChip email={assignee} />
+                                            <AssigneeChip reference={assignee} />
                                         ) : (
                                             <span className="text-muted-foreground">Unassigned</span>
                                         )}

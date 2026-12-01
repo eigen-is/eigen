@@ -131,7 +131,7 @@ async function serveExport(
     return {
         // WeasyPrint runs in a subprocess of its own, so it never blocks the event loop, over the
         // document the transform process rendered.
-        data: envelope.transformFormat === 'pdf-html' ? await htmlToPdf(bytes, zoom, signal) : bytes,
+        data: envelope.transformFormat === 'pdf-html' ? await htmlToPdf(bytes, zoom, signal, priority) : bytes,
         contentType: envelope.contentType,
         fileName: `${stripEigenExtension(path.name)}.${envelope.extension}`,
         summary: lossSummary(warnings, 'export'),

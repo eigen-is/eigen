@@ -88,7 +88,7 @@ function CommentThreadInner({
                 }
                 messages={chat.messages}
                 isLoading={chat.isLoading}
-                currentUserEmail={chat.currentUserEmail}
+                viewer={chat.viewer}
                 ownerId={ownerId}
                 mountId={mountId}
                 mediaFolderId={chat.mediaFolderId}
@@ -99,6 +99,7 @@ function CommentThreadInner({
                 editingMessageId={editing.editingMessageId}
                 onSaveEdit={editing.handleSaveEdit}
                 onCancelEdit={editing.endEditing}
+                roomMembers={chat.roomMembers}
             />
             <ChatMessageInput
                 ref={inputRef}
@@ -107,7 +108,7 @@ function CommentThreadInner({
                 readOnly={chat.readOnly}
                 placeholder="Reply..."
                 roomMembers={chat.roomMembers}
-                currentUserEmail={chat.currentUserEmail}
+                viewer={chat.viewer}
                 focusTrigger={editing.focusTrigger}
                 onKeyDown={editing.onKeyDown}
                 onAttachClick={() => setFilePickerOpen(true)}

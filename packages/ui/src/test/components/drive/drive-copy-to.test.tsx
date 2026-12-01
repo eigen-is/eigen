@@ -11,7 +11,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const session = { user: { id: 'user-1', email: 'editor@example.com' } };
+const session = { user: { id: 'user1000000000000000000000000000', email: 'editor@example.com' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 // A copy, because mock.module rewrites the loaded module in place, and afterAll puts the original back for the
@@ -67,14 +67,20 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const items = ['good', 'bad', 'other'].map((id) =>
-    drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: 'user-1', parentId: 'root' }),
+    drivePath({
+        id,
+        name: `${id}.txt`,
+        mimeType: 'text/plain',
+        ownerId: 'user1000000000000000000000000000',
+        parentId: 'root',
+    }),
 );
 
 let run: (id: 'copy-to' | 'move-to', items: DrivePath[]) => void = () => {};
 
 function Probe() {
     const runner = useDriveActionRunner({
-        ownerId: 'user-1',
+        ownerId: 'user1000000000000000000000000000',
         mountId: 'default',
         currentPath: null,
         capabilities: DRIVE_CAPABILITIES.browse,
@@ -132,7 +138,7 @@ const teamItem = drivePath({
 
 test.each([
     ['move-to', 'team-1'],
-    ['copy-to', 'user-1'],
+    ['copy-to', 'user1000000000000000000000000000'],
 ] as const)('%s: the picker for an item of another drive starts in the drive of %s', async (id, ownerId) => {
     await openPicker(id, [teamItem]);
     expect(field.ownerId).toBe(ownerId);
@@ -140,7 +146,9 @@ test.each([
 
 test('move-to: a folder of another drive is refused under the location, and the picker stays open', async () => {
     await openPicker('move-to', [teamItem]);
-    await act(async () => field.pick({ ownerId: 'user-1', mountId: 'default', folderId: 'root' }));
+    await act(async () =>
+        field.pick({ ownerId: 'user1000000000000000000000000000', mountId: 'default', folderId: 'root' }),
+    );
     await confirm('Move here');
     expect(posted).toEqual([]);
     expect(field.error).toBe('Moving across drives isn’t supported yet. Use Copy to… instead.');

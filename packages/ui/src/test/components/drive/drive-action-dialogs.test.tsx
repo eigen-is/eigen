@@ -7,11 +7,13 @@ import type { DriveActionId } from '@workspace/lib/types/drive-actions';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const session = { user: { id: 'user-1', email: 'editor@example.com' } };
+const ME = 'user1'.padEnd(32, '0');
+const session = { user: { id: ME, email: 'editor@example.com' } };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realMedia = { ...(await import('@workspace/lib/media')) };
@@ -52,22 +54,22 @@ afterEach(async () => {
 });
 
 const files = ['a', 'b', 'c'].map((id) =>
-    drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: 'user-1', parentId: 'root' }),
+    drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: ME, parentId: 'root' }),
 );
 const sharedDoc = drivePath({
     name: 'Plan.eigendoc',
     mimeType: 'application/eigendoc',
     type: 'doc',
-    ownerId: 'user-1',
+    ownerId: ME,
     parentId: 'root',
-    acl: [{ id: 'friend@example.com', read: true, write: true }],
+    acl: [{ id: testRef('friend@example.com'), read: true, write: true }],
 });
 
 let run: (id: DriveActionId, items: DrivePath[]) => void = () => {};
 
 function Probe() {
     const runner = useDriveActionRunner({
-        ownerId: 'user-1',
+        ownerId: ME,
         mountId: 'default',
         currentPath: null,
         capabilities: DRIVE_CAPABILITIES.browse,
@@ -112,7 +114,7 @@ test('the delete dialog keeps its count and its text while it closes', async () 
 
 test('after a partial failure the delete dialog asks about the failed item, again and while it closes', async () => {
     const items = ['good', 'bad', 'other'].map((id) =>
-        drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: 'user-1', parentId: 'root' }),
+        drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: ME, parentId: 'root' }),
     );
     await openDialogOf('trash', items);
     deleted.length = 0;

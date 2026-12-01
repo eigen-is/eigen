@@ -6,10 +6,10 @@ import { useAuth } from '@workspace/lib/auth';
 import { useStartChatWith } from '@workspace/lib/chat';
 import { useExportContacts } from '@workspace/lib/contacts';
 import { useOpenWriteEmailTo } from '@workspace/lib/mail';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useMailEnabled, usePublicConfig } from '@workspace/lib/public';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { ChatCreateWizard } from '@workspace/ui/components/chat';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
@@ -37,8 +37,8 @@ export type ContactMenuActions = {
     // Print clones the on-screen [data-document] detail pane, so it belongs only where one contact's detail shows: the
     // detail kebab, never the list.
     showPrint?: boolean;
-    // Export asks the server for these cards by id, so it belongs only where the cards are stored ones, never on the
-    // made-up team member card, whose id is a stand-in.
+    // Export asks the server for these cards by id, so it belongs only where the cards are stored ones, never on a team
+    // member's card, whose id is the member's reference.
     showExport?: boolean;
 };
 
@@ -49,13 +49,14 @@ export function useContactMenu(): {
 } {
     const openWriteEmailTo = useOpenWriteEmailTo();
     const mailEnabled = useMailEnabled();
+    const mailDomain = usePublicConfig().data?.mailDomain;
     const startChatWith = useStartChatWith();
     const { exportContacts, isExporting } = useExportContacts();
     const { user } = useAuth();
     const chatWizard = useDialogValue<{ email: string; name: string }[]>();
 
-    const startChat = async (emails: string[], name: string) => {
-        const result = await startChatWith(emails);
+    const startChat = async (email: string, name: string) => {
+        const result = await startChatWith(email);
         if (result !== 'opened') chatWizard.openDialog([{ email: result.email, name }]);
     };
 
@@ -65,15 +66,12 @@ export function useContactMenu(): {
         const hasSelf = contacts.some((contact) => isSelfContact(contact, user));
 
         // Send email and Start chat act on everyone selected who has an address, except the user, who is left out
-        // without a word. Each contact gives its first email, as a single selection does.
-        const eligible = contacts.filter(
-            (contact) => !isSelfContact(contact, user) && contact.email.some((email) => email.trim().length > 0),
-        );
-        const eligiblePeople = eligible.map((contact) => ({
-            email: contact.email.find((email) => email.trim().length > 0)?.trim() ?? '',
-            name: contactFullName(contact),
-        }));
-        const canReach = eligible.length > 0;
+        // without a word.
+        const reachable = contacts
+            .filter((contact) => !isSelfContact(contact, user))
+            .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
+            .filter((person) => person.email.length > 0);
+        const canReach = reachable.length > 0;
         const canMail = canReach && mailEnabled;
         const canExport = !!showExport && contacts.length > 0;
 
@@ -91,30 +89,28 @@ export function useContactMenu(): {
                             {canMail && (
                                 <DropdownMenuItem
                                     onClick={() => {
-                                        openWriteEmailTo(eligiblePeople.map((person) => person.email));
+                                        openWriteEmailTo(reachable.map((person) => person.email));
                                         close();
                                     }}
                                 >
                                     <Mail className="h-4 w-4" />
-                                    {eligible.length === 1 ? 'Send email' : `Send email to ${eligible.length} contacts`}
+                                    {reachable.length === 1
+                                        ? 'Send email'
+                                        : `Send email to ${reachable.length} contacts`}
                                 </DropdownMenuItem>
                             )}
                             <DropdownMenuItem
                                 onClick={() => {
-                                    // The whole address list lets startChatWith prefer the registered account.
-                                    if (eligible.length === 1) {
-                                        void startChat(
-                                            eligible[0].email.filter((email) => email.trim().length > 0),
-                                            eligiblePeople[0].name,
-                                        );
+                                    if (reachable.length === 1) {
+                                        void startChat(reachable[0].email, reachable[0].name);
                                     } else {
-                                        chatWizard.openDialog(eligiblePeople);
+                                        chatWizard.openDialog(reachable);
                                     }
                                     close();
                                 }}
                             >
                                 <MessageSquare className="h-4 w-4" />
-                                {eligible.length === 1 ? 'Start chat' : `Start chat with ${eligible.length} contacts`}
+                                {reachable.length === 1 ? 'Start chat' : `Start chat with ${reachable.length} contacts`}
                             </DropdownMenuItem>
                         </>
                     )

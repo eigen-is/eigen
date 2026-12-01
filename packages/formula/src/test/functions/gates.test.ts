@@ -136,7 +136,7 @@ describe('a body reaches no cell, column or stored array', () => {
     test('of each reader it gets what the reader hands out, and nothing that aims it', () => {
         const table: Record<keyof Table, true> = {
             ...{ type: true, rows: true, columns: true, areas: true, reference: true },
-            ...{ area: true, column: true, row: true, at: true, part: true },
+            ...{ area: true, column: true, row: true, at: true, part: true, numbers: true, truths: true },
         };
         const numbers: Record<keyof Numbers, true> = {
             ...{ sum: true, count: true, min: true, max: true, list: true, holds: true, sorted: true, rank: true },
@@ -144,13 +144,13 @@ describe('a body reaches no cell, column or stored array', () => {
         const pairs: Record<keyof Pairs, true> = { xs: true, ys: true };
         const matches: Record<keyof Matches, true> = { count: true };
         const texts: Record<keyof Texts, true> = { texts: true, counts: true };
-        const room: Record<keyof Room, true> = { series: true, pick: true, spend: true };
+        const room: Record<keyof Room, true> = { series: true, pick: true, block: true, spend: true };
         const book: Record<keyof Book, true> = {
             ...{ formula: true, value: true, elsewhere: true, sheets: true, refer: true },
         };
         expect(
             [table, numbers, pairs, matches, texts, room, book].map((members) => Object.keys(members).length),
-        ).toEqual([10, 8, 2, 1, 2, 3, 5]);
+        ).toEqual([12, 8, 2, 1, 2, 4, 5]);
     });
 
     // Checked when the tests are compiled: a book is asked about the cell its row names, and about no other.

@@ -2738,15 +2738,18 @@ describe('docx writer — figures', () => {
         for (const look of [
             { roughness: 1 },
             { fill: hatched },
-            { strokeStyle: 'dashed' },
-            { strokeStyle: 'dotted' },
+            { strokeStyle: 'dashed', strokeColor: '#000000' },
+            { axisStyle: 'dotted' },
+            { seriesFillStyle: 'cross-hatch' },
         ]) {
             expect(
                 lossesOf(doc(p(flat), p(chartNode({ ...PARTS_OF_COLUMN, ...look, roughness: look.roughness ?? 0 })))),
             ).toEqual([{ code: 'charts-simplified', count: 1 }]);
         }
-        const both = chartNode({ ...PARTS_OF_COLUMN, roughness: 2, strokeStyle: 'dashed', fill: hatched });
+        const both = chartNode({ ...PARTS_OF_COLUMN, roughness: 2, axisStyle: 'dashed', fill: hatched });
         expect(lossesOf(doc(p(both)))).toEqual([{ code: 'charts-simplified', count: 1 }]);
+        const plain = chartNode({ ...PARTS_OF_COLUMN, roughness: 0, seriesFillStyle: 'none', strokeStyle: 'dashed' });
+        expect(lossesOf(doc(p(plain)))).toEqual([]);
     });
 
     test('a chart embeds its numbers in a workbook of its own, as Word does, whose cells every ref names', async () => {

@@ -4,7 +4,7 @@ import type {
     ChartData,
     ChartLabel,
     ChartLayout,
-    ChartPaint,
+    ChartLook,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
@@ -16,16 +16,20 @@ import { getLineHeightPx } from '../../vector/font-metrics';
 import { measureLabel } from '../../vector/text-width';
 import type { VectorElement, VectorLinearElement, VectorPieElement, VectorRectangleElement } from '../../vector/types';
 
-export const PAINT: ChartPaint = {
-    color: '#1e1e1e',
-    background: solidFill('#ffffff'),
-    strokeColor: '#1e1e1e',
+export const LOOK: ChartLook = {
+    fill: solidFill('#ffffff'),
+    strokeColor: 'transparent',
     strokeWidth: 1,
-    seriesStrokeWidth: 1,
     strokeStyle: 'solid',
+    corners: 'straight',
     roughness: 0,
     seed: 7,
-    fillStyle: 'solid',
+    color: '#1e1e1e',
+    axisColor: '#1e1e1e',
+    axisWidth: 1,
+    axisStyle: 'solid',
+    seriesFillStyle: 'solid',
+    seriesStrokeWidth: 1,
 };
 
 export function series(name: string, values: (number | null)[]): InlineChartSeries {
@@ -79,7 +83,7 @@ type Options = {
     data?: ChartData;
     width?: number;
     height?: number;
-    paint?: Partial<ChartPaint>;
+    look?: Partial<ChartLook>;
     sourceFormat?: string;
 };
 
@@ -101,7 +105,7 @@ export function layout(type: ChartType, patch: SpecPatch = {}, options: Options 
         data: options.data ?? sampleData(type),
         width: options.width ?? 640,
         height: options.height ?? 400,
-        paint: { ...PAINT, ...options.paint },
+        look: { ...LOOK, ...options.look },
         sourceFormat: options.sourceFormat,
     });
 }

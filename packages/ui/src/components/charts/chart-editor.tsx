@@ -61,6 +61,8 @@ type ChartEditorProps = {
     seriesNames?: string[];
     // A host whose double-click opens the same Edit data (Docs) opens it itself.
     onEditData?: () => void;
+    // The host's series look rows, at the top of the Series or the Slices section.
+    seriesLook: ReactNode;
     // The host's actions on the chart (the canvas's Convert to shapes), at the end of the Chart section.
     children?: ReactNode;
 };
@@ -72,6 +74,7 @@ export function ChartEditor({
     categories,
     seriesNames,
     onEditData,
+    seriesLook,
     children,
 }: ChartEditorProps) {
     const [dataOpen, setDataOpen] = useState(false);
@@ -278,6 +281,7 @@ export function ChartEditor({
 
             {pie ? (
                 <PropertySection title="Slices">
+                    {seriesLook}
                     {pieId &&
                         sliceLabels.map((label, i) => {
                             const color = chartPointColor(spec, pieId, i);
@@ -294,6 +298,7 @@ export function ChartEditor({
                 </PropertySection>
             ) : (
                 <PropertySection title="Series">
+                    {seriesLook}
                     {drawn.length > 0 && (
                         <PropertyCheckbox
                             label="Data labels"

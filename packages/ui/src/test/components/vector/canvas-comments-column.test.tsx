@@ -67,7 +67,10 @@ mock.module('@workspace/lib/collab', () => ({
         };
     },
 }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'me@example.com' } }) }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: 'me'.padEnd(32, '0'), email: 'me@example.com' } }),
+}));
 // The thread's chat room fetches; only what the column hands it is under test here.
 mock.module('../../../components/comments/comment-thread', () => ({
     CommentThread: (props: { chatName: string; autoFocus?: boolean }) => {
@@ -466,7 +469,7 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
         status: 'open',
         resolvedBy: null,
         resolvedAt: null,
-        lastAuthorEmail: null,
+        lastAuthor: null,
         lastActivityAt: null,
         messageCount: 0,
         createdAt: new Date('2026-11-01T09:00:00Z'),

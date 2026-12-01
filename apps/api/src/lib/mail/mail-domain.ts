@@ -82,7 +82,6 @@ export class Mail {
                 if (isNewMessage && email.fromShort) {
                     this.home.notifications.persist({
                         type: 'mail',
-                        actorEmail: email.from?.value?.[0]?.address ?? null,
                         title: `New mail from ${email.fromShort}`,
                         body: email.subject || '(no subject)',
                         tag: NEW_MAIL_TAG,

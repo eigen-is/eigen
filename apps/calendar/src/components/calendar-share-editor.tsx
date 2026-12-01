@@ -1,13 +1,19 @@
-// The Sharing part of Edit calendar: add a person by email, set each one's access or remove them, and the footer's
-// Share with team. Each change only edits the dialog's list of shares, which Save sends with the name and color. The
-// dialog owns the field's text through useShareInput, so its Save counts typed text as a change and adds it first.
+// The Sharing part of Edit calendar: add a person by email or pick a member, set each one's access or remove them, and
+// the footer's Share with team. Each change only edits the dialog's list of shares, which Save sends with the name and
+// color, a stored share as it came, so a former member's goes back unchanged. A picked member goes by reference and a
+// typed address as typed, for the server to resolve. The dialog owns the field's text through useShareInput, so its
+// Save counts typed text as a change and adds it first.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { useMyTeams } from '@workspace/lib/home';
-import { teamOwnerId } from '@workspace/lib/types';
+import { usePeople } from '@workspace/lib/public';
 import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import {
     DropdownMenu,
@@ -26,6 +32,7 @@ import {
 } from '@workspace/ui/components/select';
 import { UserItem } from '@workspace/ui/components/user';
 import { Users } from 'lucide-react';
+import { useMemo } from 'react';
 
 type CalendarShareEditorProps = {
     shares: CalendarShare[] | null;
@@ -41,12 +48,21 @@ type ShareInput = ReturnType<typeof useContactInput> & {
 export function useShareInput({ shares, onChange }: CalendarShareEditorProps): ShareInput {
     const { user } = useAuth();
     const currentShares = shares ?? [];
-    const withShare = (email: string): CalendarShare[] => [...currentShares, { targetId: email, permission: 'read' }];
+    const targetOf = (person: AddedPerson) => person.ref ?? parseReference(person.email)?.ref;
+    const withShare = (targetId: Reference): CalendarShare[] => [...currentShares, { targetId, permission: 'read' }];
+    const listedRefs = useMemo(() => (shares ?? []).map((s) => s.targetId), [shares]);
+    const people = usePeople(listedRefs);
     const input = useContactInput({
-        listed: currentShares.map((s) => s.targetId),
-        onAdd: ({ email }) => {
-            if (email === user?.email?.toLowerCase()) return 'You cannot share a calendar with yourself';
-            onChange(withShare(email));
+        // A listed member's address today names them too, since the server would turn it into their reference.
+        listed: [
+            ...listedRefs,
+            ...listedRefs.flatMap((ref) => (people[ref]?.kind === 'member' ? [people[ref].resolvedEmail] : [])),
+        ],
+        onAdd: (person) => {
+            if (person.email === user?.email.toLowerCase()) return 'You cannot share a calendar with yourself';
+            const targetId = targetOf(person);
+            if (!targetId) return FIELD_MESSAGES.invalidEmail;
+            onChange(withShare(targetId));
         },
     });
     return {
@@ -54,17 +70,17 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
         commitShares: () => {
             const typed = input.commitTyped();
             if ('refused' in typed) return false;
-            return typed.added && withShare(typed.added.email);
+            const targetId = typed.added && targetOf(typed.added);
+            return targetId && withShare(targetId);
         },
     };
 }
 
 export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEditorProps & { input: ShareInput }) {
     const currentShares = shares ?? [];
-    const { user } = useAuth();
-
-    const excludeEmails = currentShares.map((s) => s.targetId);
-    if (user?.email) excludeEmails.push(user.email);
+    const myRef = useMyReference();
+    const excludeIds = currentShares.map((s) => s.targetId);
+    if (myRef) excludeIds.push(myRef);
 
     const handlePermissionChange = (targetId: string, permission: string) => {
         const next = CALENDAR_SHARE_PERMISSIONS.find((p) => p === permission);
@@ -84,8 +100,9 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                 value={input.value}
                 onChange={input.handleChange}
                 onSubmit={input.submit}
+                onPick={input.pick}
                 error={input.error}
-                excludeEmails={excludeEmails}
+                excludeIds={excludeIds}
             />
 
             {currentShares.length > 0 && (
@@ -93,7 +110,7 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                     <h4 className="text-sm font-medium text-muted-foreground">People with access</h4>
                     {currentShares.map((share) => (
                         <div key={share.targetId} className="flex items-center justify-between">
-                            <UserItem email={share.targetId} />
+                            <UserItem reference={share.targetId} />
                             <Select
                                 defaultValue={share.permission}
                                 onValueChange={(value) => handlePermissionChange(share.targetId, value)}

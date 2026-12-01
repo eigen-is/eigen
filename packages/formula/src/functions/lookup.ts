@@ -1,10 +1,11 @@
 // The functions that work on where cells are. ROW and COLUMN look at a reference without reading it, and INDEX
 // gives back a part of what it was given, so A1:INDEX(B:B,5) is a range. The lookups each search one row or one
-// column of a table and pick their result at the position that search found.
+// column of a table and pick their result at the position that search found. CHOOSECOLS and FILTER build an
+// array of the rows or columns they keep.
 
 import { columnLabel, GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import { quoteSheetName } from '../text/sheet-name';
-import { NA, REF, VALUE } from '../values/errors';
+import { CALC, NA, REF, VALUE } from '../values/errors';
 import { rectangle } from '../values/rectangle';
 import type { Plain, Reference } from '../values/value';
 import type { Room, Table } from './registry';
@@ -20,6 +21,7 @@ import {
     HERE,
     INTEGER,
     LAZY,
+    LAZY_VALUE,
     NEARLY,
     NUMBER,
     optional,
@@ -70,6 +72,17 @@ export const LOOKUP = [
     fn('CHOOSECOLS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, false)),
     fn('CHOOSEROWS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, true)),
     fn('COLUMNS', [refusing(TABLE, REF)], (table) => table.columns),
+    // The include is a column as high as the array, whose rows it keeps, or a row as wide, whose columns it keeps.
+    // What is kept is values, never a reference; with nothing kept the call answers the last argument, read.
+    fn('FILTER', [TABLE, TABLE, optional(LAZY_VALUE, CALC), ROOM], (array, include, empty, room) => {
+        const rows = include.columns === 1 && include.rows === array.rows;
+        if (!rows && (include.rows !== 1 || include.columns !== array.columns)) return VALUE;
+        const kept = include.truths();
+        if (!(kept instanceof Uint8Array)) return kept;
+        const picks: number[] = [];
+        for (let at = 0; at < kept.length; at += 1) if (kept[at] === 1) picks.push(at);
+        return picks.length === 0 ? empty : room.pick(array, picks, rows);
+    }),
     fn('AREAS', [areas(REFERENCE)], (reference) => {
         let count = 0;
         for (let area: Reference | null = reference; area !== null; area = area.next) count += 1;

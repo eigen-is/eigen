@@ -373,7 +373,7 @@ describe('files and folders without a login', () => {
         test('the owner reads the ACL, the parent id and the whole breadcrumb', async () => {
             const token = ctx.alice.user.sessionToken;
             const path = await driveGet(token, aliceId, mountId, `path/${folder.id}`);
-            expect(path.acl).toEqual([{ id: ctx.charlie.user.email, read: true, write: false }]);
+            expect<unknown>(path.acl).toEqual([{ id: ctx.charlie.user.id, read: true, write: false }]);
             expect(path.parentId).toBe(privateParent.id);
             const crumbs = await driveGetList(token, aliceId, mountId, `path/${deep.id}/breadcrumb`);
             expect(crumbs.map((crumb) => crumb.name).slice(-4)).toEqual([

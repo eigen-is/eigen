@@ -77,8 +77,7 @@ export function ProfileEditor() {
                 <div className="flex justify-center mb-8">
                     <AvatarEditor
                         name={contact ? contactFullName(contact) : ''}
-                        email={contact?.email[0]}
-                        imageUrl={avatar || ''}
+                        avatar={avatar || ''}
                         onRemove={avatar ? () => setAvatar(null) : undefined}
                         onUpload={uploadAvatar}
                     />
@@ -120,7 +119,7 @@ export function ProfileEditor() {
                             <h3 className="font-medium">Important</h3>
                             <p className="text-sm">
                                 Your profile picture and name are public information visible to other users. These
-                                details may appear in shared workspaces, messages, and documents throughout eigen.
+                                details may appear in shared workspaces, messages, and documents throughout Eigen.
                             </p>
                         </div>
                     </div>

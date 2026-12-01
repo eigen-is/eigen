@@ -1,10 +1,15 @@
-import type { CalendarEvent, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
+// The shapes the calendar routes answer with, made from stored rows: an event, with whether it is an invitation for the
+// Home it is stored in, a calendar and a calendar someone shared. Every read of the store passes its rows through here.
+
+import type { CalendarEvent, CalendarItem, EventData, SharedCalendar } from '@workspace/lib/types/calendar';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import type * as schema from './schema';
 
 // The name and the hash live on the resource, so a projected row reads them there instead of keeping a copy that can drift.
 function dbEventToCalendarEvent(
     row: typeof schema.events.$inferSelect,
     resource: { uri: string; etag: string },
+    invitation: boolean,
 ): CalendarEvent {
     return {
         id: row.id,
@@ -26,19 +31,27 @@ function dbEventToCalendarEvent(
         etag: resource.etag,
         data: row.data ?? null,
         createByUserId: row.createByUserId ?? null,
+        invitation,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     };
 }
 
-// An event row and the resource it was projected from — what every read of a stored event answers with.
-type JoinedEvent = {
+// An event row, the resource it was projected from and, for an override, its series' data: what every read of a
+// stored event answers with.
+export type JoinedEvent = {
     events: typeof schema.events.$inferSelect;
     resources: { uri: string; etag: string };
+    series: { id: string; data: EventData | null } | null;
 };
 
-export function toEvent(row: JoinedEvent): CalendarEvent {
-    return dbEventToCalendarEvent(row.events, row.resources);
+// An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. A
+// team names no person, so there the invitation link decides: an event a member organized carries the member's stamp.
+export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
+    const data = row.series ? row.series.data : row.events.data;
+    const team = parseOwnerId(ownerId).type === 'team';
+    const invitation = !!data?.organizer && (team ? !!data.organizerEventId : data.organizer.ref !== ownerId);
+    return dbEventToCalendarEvent(row.events, row.resources, invitation);
 }
 
 export function dbCalendarToCalendarItem(row: typeof schema.calendars.$inferSelect): CalendarItem {

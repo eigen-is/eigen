@@ -1,6 +1,8 @@
 // The calendar types the API and the Calendar app share: calendars, events and their occurrences, guests,
 // reminders, sharing, the views a user picks from and the inputs that create or change them.
 
+import type { Reference } from './owner';
+
 export const IMIP_METHODS = ['REQUEST', 'REPLY', 'CANCEL'] as const;
 export type ImipMethod = (typeof IMIP_METHODS)[number];
 
@@ -13,18 +15,24 @@ export type Reminder = {
     minutes: number;
 };
 
+// `ref` is the person behind the address, which only the server stamps on the line.
 export type Attendee = {
     email: string;
     name?: string;
     status: 'pending' | 'accepted' | 'declined' | 'tentative';
     role: 'required' | 'optional';
+    ref?: Reference;
 };
+
+// Who someone is to an event line: the person a stamped line must name, and the address a line with no stamp holds.
+export type CalendarPerson = { ref?: Reference; email?: string };
 
 // A guest's reply to an invitation: every status but the pending one before it.
 export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
-// `userId` is the organizer's Home, known only from the invitation link a guest's copy carries.
-export type Organizer = { userId?: string; email: string; name?: string };
+// `userId` is the organizer's Home, known only from the invitation link a guest's copy carries, and `ref` the person,
+// as on an attendee.
+export type Organizer = { userId?: Reference; email: string; name?: string; ref?: Reference };
 
 export type EventData = {
     reminders?: Reminder[];
@@ -38,12 +46,21 @@ export type EventData = {
 export const CALENDAR_SHARE_PERMISSIONS = ['free-busy', 'read', 'write'] as const;
 type CalendarSharePermission = (typeof CALENDAR_SHARE_PERMISSIONS)[number];
 
+// `targetId` names a member or a team; a calendar is never shared outside the server.
 export type CalendarShare = {
+    targetId: Reference;
+    permission: CalendarSharePermission;
+};
+
+// A share as a save sends it: one read from the stored list goes back as it is, and an added one names a person the
+// server checks, picked or typed.
+export type CalendarShareInput = {
     targetId: string;
     permission: CalendarSharePermission;
 };
 
-// A calendar another owner shares with a user, with the strongest permission the user holds on it.
+// One of an owner's calendars as the caller sees it in that owner's list of calendars shared with them, with the
+// strongest permission the caller holds on it.
 export type SharedWithMeCalendar = {
     calendarId: string;
     name: string;
@@ -91,7 +108,10 @@ export type CalendarEvent = {
     sequence: number;
     etag: string;
     data: EventData | null;
-    createByUserId: string | null;
+    createByUserId: Reference | null;
+    // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
+    // the series for an override.
+    invitation: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -163,7 +183,7 @@ export type UpdateCalendarInput = {
     name?: string;
     color?: string;
     visible?: boolean;
-    shares?: CalendarShare[] | null;
+    shares?: CalendarShareInput[] | null;
 };
 
 export type UpdateSharedCalendarInput = {
