@@ -320,16 +320,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!(e.target instanceof Node && e.currentTarget.contains(e.target))) return;
                 if (slot.current?.contains(e.target)) return;
                 const { nativeEvent } = e;
-                // The undo and redo keys never reach the grid's handler. An open cell editor leaves them to the
-                // browser, which undoes the typing.
+                // Undo and redo are the Session's, not a recipe's, so they run ahead of the grid's handler. An open
+                // cell editor leaves them to the browser, which undoes the typing.
                 const { undo, redo, redoAlt } = SHEET_HOTKEYS;
-                if (
-                    getContext().editingCellPosition.length === 0 &&
-                    [undo, redo, redoAlt].some((keys) => matchesKeyboardEvent(nativeEvent, keys))
-                ) {
-                    e.stopPropagation();
-                    if (matchesKeyboardEvent(nativeEvent, redoAlt)) e.preventDefault();
-                    return;
+                if (getContext().editingCellPosition.length === 0) {
+                    const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(nativeEvent, keys));
+                    if (again || matchesKeyboardEvent(nativeEvent, undo)) {
+                        if (again) handleRedo();
+                        else handleUndo();
+                        e.stopPropagation();
+                        if (matchesKeyboardEvent(nativeEvent, redoAlt)) e.preventDefault();
+                        return;
+                    }
                 }
                 // The bar sits inside this div, and its other keys are its own: the Enter or Space that opens one of
                 // its menus would open the cell editor too.
@@ -340,7 +342,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     handleGlobalKeyDown(draftCtx, apply, input, nativeEvent);
                 });
             },
-            [getContext, setContext],
+            [getContext, setContext, handleUndo, handleRedo],
         );
 
         const onCopy = useCallback(

@@ -8,10 +8,11 @@ import { stored } from '../../document';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DocSearchProvider } = await import('@workspace/ui/components/search/doc-search-provider');
 const { Workbook } = await import('../../../components/Workbook');
+type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -20,6 +21,7 @@ afterEach(async () => {
 });
 
 async function mount() {
+    const workbook = createRef<WorkbookInstance>();
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -29,7 +31,8 @@ async function mount() {
             createElement(DocSearchProvider, {
                 controller,
                 children: createElement(Workbook, {
-                    ...stored({ id: 's1', name: 'One' }),
+                    ref: workbook,
+                    ...stored({ id: 's1', name: 'One', cells: { A1: 'x' } }),
                     hooks: {},
                 }),
             }),
@@ -42,7 +45,8 @@ async function mount() {
     const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
     if (!input) throw new Error('no cell editor');
     input.focus();
-    return { container, input };
+    const a1 = () => workbook.current?.book().sheet('s1')?.value(0, 0) ?? null;
+    return { container, input, a1 };
 }
 
 async function openMenu(container: HTMLElement, label: string) {
@@ -114,4 +118,28 @@ test('Enter or Space on a focused bar menu leaves the cell editor closed', async
         });
         expect(editorLayer()).toBe('-1');
     }
+});
+
+// The grid's undo and redo keys step the book back and forth, as the Edit menu's rows do. happy-dom's platform is not a
+// Mac, so Mod is Ctrl.
+test('Mod+Z undoes an edit on the grid, and Mod+Shift+Z and Ctrl+Y redo it', async () => {
+    const { input, a1 } = await mount();
+    // The load opens the grid for edits in a frame after the mount.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+        act(async () => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+        });
+    await press('y');
+    input.textContent = 'y';
+    await press('Enter');
+    expect(a1()).toBe('y');
+    await press('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await press('z', { code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(a1()).toBe('y');
+    await press('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await press('y', { code: 'KeyY', ctrlKey: true });
+    expect(a1()).toBe('y');
 });
