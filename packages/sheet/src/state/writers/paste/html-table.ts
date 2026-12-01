@@ -26,9 +26,8 @@ const SIDES = [
 // The elements whose text a page never shows.
 const RAW_TEXT = new Set(['SCRIPT', 'STYLE']);
 
-// The table's cells as the page lays them out: a cell goes to the first column no span from a row above holds, and a
-// span stops at the table's foot, at a span it would run into, and at the last column of a sheet. The table is as
-// wide as its widest row reaches.
+// The table's cells as a page lays them out, each in the first column no span from above holds, a span stopped at the
+// table's foot, at a span it would run into and at the sheet's last column. The widest row gives the width.
 export function readHtmlTable(html: string): PastedTable | undefined {
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const table = parsed.querySelector('table');
@@ -147,10 +146,9 @@ function borderSide(width: string, kind: string, color: string): BorderSide | un
     return style === undefined ? undefined : { style, color: cssColor(color) ?? '#000000' };
 }
 
-// A pasted <style> block as each rule's declarations, keyed by selector, `td.xl65` as `.xl65`. Office writes
-// properties a browser's parser drops, such as mso-rotate, so the text is read here. A value past the bound of a
-// short text is one no look takes.
-export function readStyleRules(css: string): Map<string, Record<string, string>> {
+// A <style> block's declarations by selector, `td.xl65` as `.xl65`, read here as a browser's parser drops what Office
+// writes, such as mso-rotate. A value past the bound of a short text is one no look takes.
+function readStyleRules(css: string): Map<string, Record<string, string>> {
     const rules = new Map<string, Record<string, string>>();
     const text = withoutComments(css);
     let at = 0;

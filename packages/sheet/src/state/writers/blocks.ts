@@ -10,9 +10,8 @@ import { blockInput, blockLooks, filteredRows, runsOutside, tileLane } from '../
 import type { Context } from '../context';
 import type { Apply } from '../session';
 
-// Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner. `target` holds the
-// source and shares its rows or its columns. A row the filter leaves out and a cell a merge covers past its corner take
-// their place in the tiling and no landing, as in Excel; a line hidden by hand lands. The selection is the caller's.
+// Repeats `source` over the rest of `target`, which shares its rows or its columns, tile by tile from its corner. A row
+// the filter leaves out and a cell a merge covers past its corner keep their place in the tiling and take nothing.
 export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;

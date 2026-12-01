@@ -460,7 +460,7 @@ describe('a paste of plain text', () => {
         const { ctx, paste, batches } = pasting({});
         // 1,600 rows of 1,000 empty cells: under the bound as text, past it as cells, each at least `[0,0,null],`.
         const text = `${'\t'.repeat(999)}\n`.repeat(1_600);
-        const typing = spyOn(typingModule, 'typedContent');
+        const typing = spyOn(typingModule, 'typedCells');
         paste('A1', { text });
         expect([batches, ctx.warning, typing.mock.calls.length]).toEqual([[], 'This edit is too large.', 0]);
         typing.mockRestore();

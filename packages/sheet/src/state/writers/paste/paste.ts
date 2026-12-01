@@ -29,8 +29,8 @@ import { carriedLines } from '../../modules/carry';
 import { normalizeSelection } from '../../modules/selection';
 import type { Apply } from '../../session';
 import type { Selection } from '../../types';
-import { indexed, moveCells, refused, typedCells } from '../cells';
-import { valueContent } from '../typing';
+import { moveCells, refused } from '../cells';
+import { indexed, typedCells, valueContent } from '../typing';
 import { readHtmlTable } from './html-table';
 
 // What a paste reads of the clipboard: a paste event's, or one a menu row filled.

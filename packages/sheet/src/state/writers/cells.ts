@@ -1,17 +1,16 @@
 // The writers of what cells hold, each one batch: Delete and Clear empty the selection, a tick box toggles, a block
 // of cells moves, as a drag or a cut does, Autosum sums the numbers beside a selection, Split text writes a column's
 // pieces across its rows, and Replace rewrites the matching cells of every sheet. A text they write is read as typed,
-// a formula included. Over a range they skip the rows the filter leaves out and write the rows hidden by hand.
+// a formula included. Over a range they skip the rows the filter leaves out and write the rows hidden by hand, and a
+// block that would pass the grid's end or cut a merge in two is refused before it is written.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
-import type { CellContent, FormatOp, InputContent, InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
-import { textIndex } from '@workspace/lib/sheets/ops';
-import { within } from '@workspace/lib/sheets/rect';
+import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
-import { filteredRows, runsOutside } from '../../engine/book/block-ops';
-import type { Book, Sheet } from '../../engine/book/handle';
+import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { getRangetxt, scalarText } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
@@ -22,16 +21,11 @@ import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
 import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
-import { typeCell, typedContent } from './typing';
+import { typeCell, typedCells } from './typing';
 
 const PART_MERGE = 'This edit would cut merged cells in two.';
 const PAST_GRID = 'This edit would push cells past the last row or column.';
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
-
-// Whether the rectangle holds part of a merge, which an edit over it would cut in two.
-export function cutsMerge(sheet: Sheet, rect: Rect): boolean {
-    return sheet.mergesIn(rect).some((merge) => !within(merge, rect));
-}
 
 // A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
 export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
@@ -78,9 +72,8 @@ export function toggleTickBox(ctx: Context, apply: Apply, row: number, column: n
     return true;
 }
 
-// Moves the block `from` of the sheet `id` to the current sheet at `toRow` and `toColumn`, as one move that takes the
-// cells with all they hold and wear, and the formulas that read them along. A block a merge or the filter cuts, on
-// either side, is refused before it is written. True when the Session took the move.
+// Moves the block `from` of the sheet `id` to the current sheet's `toRow` and `toColumn` as one move, the formulas that
+// read it following. Refused before it is written past the grid, or where a merge or the filter cuts it on either side.
 export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, toRow: number, toColumn: number) {
     const source = ctx.book.sheet(id);
     const landing = ctx.book.sheet(ctx.currentSheetId);
@@ -97,39 +90,8 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
     return apply([{ kind: 'move', sheet: id, from, toSheet: landing.id, toRow, toColumn }]);
 }
 
-// The cells a writer types, each text read as a person typing it into its cell would have it read: one input, and a
-// format for each number format a typed number brings. A text past its bound refuses them all, with the reason.
-export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<string>[]): Op[] | string {
-    const texts = new Map<string, number>();
-    const cells: Placed<InputContent | null>[] = [];
-    const brought = new Map<string, Rect[]>();
-    for (const [row, column, text] of typed) {
-        const read = typedContent(book, sheet, row, column, text);
-        if (typeof read === 'string') return read;
-        const { content, fa } = read;
-        if (fa) {
-            const ranges = brought.get(fa) ?? [];
-            brought.set(fa, ranges);
-            ranges.push([row, column, row, column]);
-        }
-        cells.push([row, column, content && indexed(texts, content)]);
-    }
-    const input: InputOp = { kind: 'input', sheet: sheet.id, cells: cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
-    if (texts.size > 0) input.texts = [...texts.keys()];
-    const formats = [...brought].map(
-        ([fa, ranges]): FormatOp => ({ kind: 'format', sheet: sheet.id, ranges, set: { fa } }),
-    );
-    return [...formats, input];
-}
-
-// A content as an input op lists it: its formula by the index of its text.
-export function indexed(texts: Map<string, number>, { f, ...rest }: CellContent): InputContent {
-    return f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
-}
-
-// Split text: the first selected column's texts cut at the pattern, each row's pieces written across from its own
-// cell, as many columns as the widest cell has pieces, the rest of a shorter row emptied. A row whose cell is empty is
-// left as it is, as Excel leaves it.
+// Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
+// short row's rest emptied. A row whose cell is empty is left as it is, as Excel leaves it.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
@@ -198,9 +160,8 @@ const MOST_BLANKS = 40;
 
 const CLOSE_HTML = '<span dir="auto" class="sheet-formula-text-color">)</span>';
 
-// Autosum, from the Insert menu: on one cell it opens the editor on a sum of the numbers it finds above or to the left,
-// to confirm with Enter or to change, and on a range it writes each sum straight past the range, in one batch. With
-// nothing to sum it opens an empty call.
+// Autosum: on one cell it opens the editor on a sum of the numbers above or to the left, an empty call with none; on a
+// range it writes each sum straight past the range, in one batch.
 export function autosum(ctx: Context, apply: Apply, name: string): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
