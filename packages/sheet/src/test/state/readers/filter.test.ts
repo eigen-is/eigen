@@ -2,6 +2,8 @@
 // hide.
 
 import { describe, expect, test } from 'bun:test';
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { shownFilterRect } from '../../../state/modules/filter';
 import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter-menu';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -102,5 +104,15 @@ describe('the filter menu reads the book', () => {
             ['#000000', false],
             ['#00ff00', false],
         ]);
+    });
+
+    test('a range past the shown grid is read to its last row and column, never one past them', () => {
+        const ctx = bookContext(
+            workbookOf({ records: { filter: { f: { rect: [2, 1, GRID_ROWS - 1, GRID_COLUMNS - 1] } } } }),
+        );
+        const rows = ctx.visibledatarow.length;
+        const columns = ctx.visibledatacolumn.length;
+        expect(rows).toBeLessThan(GRID_ROWS);
+        expect(shownFilterRect(ctx)).toEqual([2, 1, rows - 1, columns - 1]);
     });
 });

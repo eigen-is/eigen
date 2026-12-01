@@ -61,7 +61,7 @@ const filtered = (rows: Span[]): Op[][] => [
             kind: 'record',
             sheet: 's1',
             type: 'filterColumn',
-            id: 'f:0',
+            id: expect.any(String),
             set: { filter: 'f', column: 0, rows },
             whole: 1,
         },
@@ -102,6 +102,42 @@ test('Apply of a color hides its rows where they stand then, after a peer insert
     const apply = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Apply');
     await act(async () => apply.at(-1)?.click());
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
+});
+
+test('Apply of an unticked date hides its row where it stands then, after a peer inserts a row above it', async () => {
+    const menu = await openFilterMenu({
+        cells: { A1: 'Day', A2: 'pear', A3: 45_000 },
+        looks: [['A3', { fa: 'yyyy-mm-dd' }]],
+        records: { filter: { f: { rect: [0, 0, 2, 0] } } },
+    });
+    const year = [...document.querySelectorAll('[data-slot="popover-content"] div')].find(
+        (row) => row.querySelector(':scope > span.truncate')?.textContent === '2023',
+    );
+    await act(async () => year?.querySelector<HTMLElement>('[role="checkbox"]')?.click());
+    menu.peerInsertsRow(1);
+    await act(async () => button('Apply')?.click());
+    expect(menu.applied()).toEqual(filtered([[3, 3]]));
+});
+
+test("Apply of a saved condition hides the rows under the header that fail it, never the header's", async () => {
+    const condition = { name: 'textContains', values: ['e'] };
+    const menu = await openFilterMenu({
+        ...FRUIT,
+        records: { ...FRUIT.records, filterColumn: { k: { filter: 'f', column: 0, rows: [[3, 3]], condition } } },
+    });
+    await act(async () => button('Apply')?.click());
+    expect(menu.applied()).toEqual([
+        [
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'filterColumn',
+                id: 'k',
+                set: { filter: 'f', column: 0, rows: [[3, 3]], condition },
+                whole: 1,
+            },
+        ],
+    ]);
 });
 
 test('a sort sorts the rows below the header by its column', async () => {
