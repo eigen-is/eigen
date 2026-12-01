@@ -67,11 +67,12 @@ const workbook = {
         return landing;
     },
 };
-// The upload a test settles, with the file the drive stored or null for a failed one.
+// The upload a test settles, with the file the drive stored or null for a failed one, and the signal it was sent with.
 let settleUpload: (stored: { name: string } | null) => void = () => {};
-// Whether the grid takes an insert, and what each upload's chip in the corner was told, in order.
+let uploadSignal: AbortSignal | undefined;
+// Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
 let landing = true;
-const chips: { name: string; told: unknown[] }[] = [];
+const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
 const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
 let doc = new Y.Doc();
 const sheet = {
@@ -113,9 +114,11 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
     useUploadFile: () => ({
-        mutateAsync: ({ onProgress }: { onProgress?: (percent: number) => void }) =>
+        mutateAsync: ({ onProgress, signal }: { onProgress?: (percent: number) => void; signal?: AbortSignal }) =>
             new Promise((resolve, reject) => {
                 onProgress?.(50);
+                uploadSignal = signal;
+                signal?.addEventListener('abort', () => reject(signal.reason));
                 settleUpload = (stored) => (stored ? resolve(stored) : reject(new Error('Upload failed')));
             }),
     }),
@@ -123,8 +126,8 @@ mock.module('@workspace/lib/drive', () => ({
 mock.module('@workspace/ui/components/upload-provider', () => ({
     ...realUploads,
     useUpload: () => ({
-        createUpload: (name: string) => {
-            const chip = { name, told: [] as unknown[] };
+        createUpload: (name: string, cancel?: () => void) => {
+            const chip = { name, told: [] as unknown[], cancel };
             chips.push(chip);
             return {
                 updateProgress: (percent: number) => chip.told.push(percent),
@@ -270,6 +273,7 @@ afterEach(() => unmount());
 beforeEach(() => {
     calls.length = 0;
     chips.length = 0;
+    uploadSignal = undefined;
     landing = true;
     mounts = 0;
     hover.report.mockClear();
@@ -602,7 +606,7 @@ test('a pasted image shows its upload in a chip and goes in once it settles, und
         const pasted = grid.hooks.onPasteImageFile?.(file);
         await settle();
         expect(inserted()).toEqual([]);
-        expect(chips).toEqual([{ name: 'cat.png', told: [50] }]);
+        expect(chips).toMatchObject([{ name: 'cat.png', told: [50] }]);
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
         expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
@@ -632,6 +636,25 @@ test('an uploaded image the grid refuses says in its chip that it was not added'
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
         expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+test("the chip's cancel aborts the upload, and nothing goes in", async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
+        await settle();
+        await act(async () => chips[0]?.cancel?.());
+        expect(uploadSignal?.aborted).toBe(true);
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(calls).toEqual([]);
     } finally {
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
     }
@@ -670,4 +693,7 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
         ]),
     );
     expect(calls).toEqual([['insert images', ['a.png', 'b.png']]]);
+    calls.length = 0;
+    await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
+    expect(calls).toEqual([['insert images', ['c.png']]]);
 });
