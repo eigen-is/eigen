@@ -66,6 +66,32 @@ export function runsOutside(first: number, last: number, out: readonly Span[]): 
     return runs;
 }
 
+// One lane of a tiling, a column or a row: each line of `runs` takes the source cell its place in a tiling of
+// `repeats.length` lines from `origin` names, and a line whose source cell repeats the one before it joins the landing
+// before it. Each landing is its first and last line and its source cell's index.
+export function tileLane(
+    origin: number,
+    repeats: readonly boolean[],
+    runs: readonly Span[],
+): [first: number, last: number, index: number][] {
+    const thick = repeats.length;
+    // How many lines on from each source cell the next one is that does not repeat, Infinity when all do.
+    const gap = new Array<number>(thick).fill(Number.POSITIVE_INFINITY);
+    for (let index = 2 * thick - 1, next = Number.POSITIVE_INFINITY; index >= 0; index -= 1) {
+        next = repeats[index % thick] ? next + 1 : 0;
+        gap[index % thick] = next;
+    }
+    const tile = (at: number) => (((at - origin) % thick) + thick) % thick;
+    const landings: [number, number, number][] = [];
+    for (const [start, end] of runs) {
+        for (let from = start, to = start; from <= end; from = to + 1) {
+            to = Math.min(end, from + gap[tile(from + 1)]);
+            landings.push([from, to, tile(from)]);
+        }
+    }
+    return landings;
+}
+
 // A merge `id` made over `rect`: the merges wholly inside it go first, and every cell it covers but its corner is
 // emptied, as Excel keeps only the top-left value. A merge that reaches outside is left for the store to refuse.
 export function mergeOps(sheet: Sheet, id: string, rect: Rect): Op[] {

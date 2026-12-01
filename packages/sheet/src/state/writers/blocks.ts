@@ -6,7 +6,7 @@
 import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../engine/book/block-ops';
-import { blockInput, blockLooks, filteredRows, runsOutside } from '../../engine/book/block-ops';
+import { blockInput, blockLooks, filteredRows, runsOutside, tileLane } from '../../engine/book/block-ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 
@@ -48,21 +48,12 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
                     isEqual(sheet.content(...here), sheet.content(...before))
                 );
             });
-            // How many lines on from each source cell the next one is that does not repeat, Infinity when all do.
-            const gap = new Array<number>(thick).fill(Number.POSITIVE_INFINITY);
-            for (let index = 2 * thick - 1, next = Number.POSITIVE_INFINITY; index >= 0; index -= 1) {
-                next = repeats[index % thick] ? next + 1 : 0;
-                gap[index % thick] = next;
-            }
-            const tile = (at: number) => (((at - start) % thick) + thick) % thick;
-            for (const [runStart, runEnd] of runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])])) {
-                for (let from = runStart, to = runStart; from <= runEnd; from = to + 1) {
-                    to = Math.min(runEnd, from + gap[tile(from + 1)]);
-                    landings.push({
-                        rect: down ? [from, lane, to, lane] : [lane, from, lane, to],
-                        from: cell(start + tile(from)),
-                    });
-                }
+            const runs = runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])]);
+            for (const [from, to, index] of tileLane(start, repeats, runs)) {
+                landings.push({
+                    rect: down ? [from, lane, to, lane] : [lane, from, lane, to],
+                    from: cell(start + index),
+                });
             }
         }
     }

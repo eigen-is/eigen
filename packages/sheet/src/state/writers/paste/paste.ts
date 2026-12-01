@@ -22,7 +22,7 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { within } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../../engine/book/block-ops';
-import { blockLooks, filteredRows, runsOutside } from '../../../engine/book/block-ops';
+import { blockLooks, filteredRows, runsOutside, tileLane } from '../../../engine/book/block-ops';
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
@@ -99,40 +99,21 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
         const value = copied.value(row, column);
         return value === null ? null : isError(value) ? { ...rest, v: value.text, e: 1 } : { ...rest, v: value };
     };
-    const filtered = (row: number) => sheet.row(row).filtered === 1;
+    const filtered = filteredRows(sheet);
+    const lanes = runsOutside(top, target[2], filtered);
     const landings: Landing[] = [];
     const contents: (CellContent | null)[] = [];
-    const tiles: [number, number][] = [];
-    for (let row = top; row <= target[2]; row += rows.length) {
-        for (let column = left; column <= target[3]; column += columns.length) tiles.push([row, column]);
-    }
-    for (const [tileTop, tileLeft] of tiles) {
-        for (const [j, from] of columns.entries()) {
-            const column = tileLeft + j;
-            // The cells down a column that hold and wear what the one above holds and wears land as one run.
-            let run: { first: number; last: number; at: number; content: CellContent | null } | undefined;
-            for (const [i, at] of rows.entries()) {
-                const row = tileTop + i;
-                const content = filtered(row) ? undefined : read(at, from);
-                if (
-                    run &&
-                    content !== undefined &&
-                    run.last === row - 1 &&
-                    copied.look(at, from) === copied.look(run.at, from) &&
-                    isEqual(content, run.content)
-                ) {
-                    run.last = row;
-                    continue;
-                }
-                if (run) {
-                    landings.push({ rect: [run.first, column, run.last, column], from: [run.at, from] });
-                    contents.push(run.content);
-                }
-                run = content === undefined ? undefined : { first: row, last: row, at, content };
-            }
-            if (run) {
-                landings.push({ rect: [run.first, column, run.last, column], from: [run.at, from] });
-                contents.push(run.content);
+    // Each copied column tiles down every column it lands on, as a fill does.
+    for (const [j, from] of columns.entries()) {
+        const held = rows.map((row) => read(row, from));
+        const repeats = rows.map((row, i) => {
+            const before = (i + rows.length - 1) % rows.length;
+            return copied.look(row, from) === copied.look(rows[before], from) && isEqual(held[i], held[before]);
+        });
+        for (let column = left + j; column <= target[3]; column += columns.length) {
+            for (const [first, last, index] of tileLane(top, repeats, lanes)) {
+                landings.push({ rect: [first, column, last, column], from: [rows[index], from] });
+                contents.push(held[index]);
             }
         }
     }
@@ -153,10 +134,11 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
                 columnAt.get(mergeRight),
             ];
             if (i0 === undefined || i1 === undefined || j0 === undefined || j1 === undefined) continue;
-            for (const [tileTop, tileLeft] of tiles) {
-                const rect: Rect = [tileTop + i0, tileLeft + j0, tileTop + i1, tileLeft + j1];
-                if (!filteredRows(sheet).some(([first, last]) => first <= rect[2] && last >= rect[0]))
-                    merges.push(rect);
+            for (let tileTop = top; tileTop <= target[2]; tileTop += rows.length) {
+                if (filtered.some(([first, last]) => first <= tileTop + i1 && last >= tileTop + i0)) continue;
+                for (let tileLeft = left; tileLeft <= target[3]; tileLeft += columns.length) {
+                    merges.push([tileTop + i0, tileLeft + j0, tileTop + i1, tileLeft + j1]);
+                }
             }
         }
     }

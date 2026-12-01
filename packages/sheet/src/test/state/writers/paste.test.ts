@@ -128,6 +128,27 @@ describe("a paste of this tab's copy", () => {
         expect(input).toEqual({ kind: 'input', sheet: 's1', texts: ['=RC[1]*2'], runs: [[[0, 2, 49, 2], { f: 0 }]] });
     });
 
+    test('tiles as fill does: one copied cell over a column lands as one run, two that alternate as one run each', () => {
+        const one = pasting({ cells: { A1: 7 }, looks: [['A1', { bl: 1 }]] });
+        one.paste('B1:B10000', { html: one.copy(false, 'A1') });
+        const [looks, input] = one.batches[0];
+        expect(input).toEqual({ kind: 'input', sheet: 's1', runs: [[[0, 1, 9999, 1], { v: 7 }]] });
+        expect(looks).toMatchObject({ kind: 'format', ranges: [[0, 1, 9999, 1]], set: { bl: 1 } });
+        const two = pasting({ cells: { A1: 1, A2: 1, B1: 2 } });
+        two.paste('C1:D4', { html: two.copy(false, 'A1:B2') });
+        expect(two.batches[0].find((op) => op.kind === 'input')).toEqual({
+            kind: 'input',
+            sheet: 's1',
+            runs: [[[0, 2, 3, 2], { v: 1 }]],
+            cells: [
+                [0, 3, { v: 2 }],
+                [1, 3, null],
+                [2, 3, { v: 2 }],
+                [3, 3, null],
+            ],
+        });
+    });
+
     test('a copy of several ranges lands the values of its formulas', () => {
         const { sheet, paste, copy } = pasting({ cells: { A1: 2, B1: '=A1*3', A2: 5, B2: '=A2*3' } });
         paste('D1', { html: copy(false, 'A1:B1', 'A2:B2') });
