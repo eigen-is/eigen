@@ -1,6 +1,7 @@
 // A read-only grid takes the keys that move and copy, and nothing that would write or open an editor: Enter and
 // Shift+Enter move on as Tab does, every opener of the in-cell editor is refused, a typed key lands nowhere, and a cut
-// is a copy, and while the document loads a writer is told so. The same keys on a grid that edits open the editor.
+// is a copy, and while the document loads a writer is told so. On a grid that edits the same keys open the editor, and a
+// cut, which has no writer yet, says so.
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -75,7 +76,8 @@ describe('a read-only grid', () => {
     test('a cut puts the cells on the clipboard as a copy, so no box promises a move', () => {
         const { ctx } = grid(false);
         handleCut(ctx);
-        expect(ctx.copyState?.cut).toBe(false);
+        expect(ctx.copyState?.copyRange).toEqual([{ row: [1, 1], column: [1, 1] }]);
+        expect(ctx.warning).toBeUndefined();
         expect(consumePendingCopy()?.plainText).toBe('keep');
     });
 });
@@ -123,10 +125,13 @@ describe('a grid that edits', () => {
         expect(typed.ctx.editingCellPosition).toEqual([1, 1]);
     });
 
-    test('a cut marks a move', () => {
+    // Cut has no writer yet, and a cut that copied would leave a marquee whose paste says no.
+    test('a cut says cutting is not available yet and copies nothing', () => {
         const { ctx } = grid(true);
         handleCut(ctx);
-        expect(ctx.copyState?.cut).toBe(true);
-        consumePendingCopy();
+        expect(ctx.warning).toBe('Cutting is not available yet.');
+        expect(ctx.copyState).toBeUndefined();
+        expect(ctx.formulaRangeSelections).toEqual([]);
+        expect(consumePendingCopy()).toBeNull();
     });
 });
