@@ -149,6 +149,30 @@ describe("a paste of this tab's copy", () => {
         });
     });
 
+    test('cells that hold one value but wear two looks land as two runs, each in its own look', () => {
+        const { sheet, paste, copy } = pasting({ cells: { A1: 1, A2: 1 }, looks: [['A1', { bl: 1 }]] });
+        paste('C1', { html: copy(false, 'A1:A2') });
+        expect([sheet().look(0, 2).bl, sheet().look(1, 2).bl]).toEqual([1, undefined]);
+    });
+
+    test('a merge in the copy that would land across a row the filter leaves out is not made', () => {
+        const grid = pasting(
+            {
+                records: {
+                    filter: { f: { rect: [0, 3, 9, 3] } },
+                    filterColumn: { c: { filter: 'f', column: 3, rows: [[1, 1]] } },
+                },
+            },
+            { cells: { A1: 'm' }, merges: ['A1:A2'] },
+        );
+        grid.ctx.currentSheetId = 's2';
+        const html = grid.copy(false, 'A1:A2');
+        grid.ctx.currentSheetId = 's1';
+        grid.paste('D1', { html });
+        grid.paste('D3', { html });
+        expect([grid.sheet().merge(0, 3), grid.sheet().merge(2, 3)]).toEqual([undefined, [2, 3, 3, 3]]);
+    });
+
     test('a copy of several ranges lands the values of its formulas', () => {
         const { sheet, paste, copy } = pasting({ cells: { A1: 2, B1: '=A1*3', A2: 5, B2: '=A2*3' } });
         paste('D1', { html: copy(false, 'A1:B1', 'A2:B2') });
@@ -406,6 +430,60 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
         const { sheet, paste } = pasting({});
         paste('A1', { html: table('<tr><td><style>.x{color:red}</style><script>evil()</script>b</td></tr>') });
         expect(sheet().value(0, 0)).toBe('b');
+    });
+
+    test("a cell's text collapses white space as a page does, and a <br> is a line break", () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table('<tr><td>  a \n\t  b  </td><td>one<br>two</td></tr>') });
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['a b', 'one\ntwo']);
+    });
+
+    test('a weight from 600 is bold, and an alignment the sheet has no name for lands at the bottom', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', {
+            html: table('<tr><td style="font-weight:600">a</td><td style="vertical-align:baseline">b</td></tr>'),
+        });
+        expect([sheet().look(0, 0).bl, sheet().look(0, 1).vt]).toEqual([1, 2]);
+    });
+
+    test('an at-rule that ends at its semicolon leaves the rule after it to be read', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table('<tr><td class=c>a</td></tr>', '@import url(x.css); .c {color:#ff0000}') });
+        expect(sheet().look(0, 0).fc).toBe('#ff0000');
+    });
+
+    test('a cell takes away the look keys its own look leaves out, and a span empties the cells it covers', () => {
+        const { sheet, paste } = pasting({ cells: { B1: 'old', A2: 'old' }, looks: [['A1', { bl: 1, it: 1 }]] });
+        paste('A1', { html: table('<tr><td colspan=2 rowspan=2 style="font-style:italic">m</td></tr><tr></tr>') });
+        expect([sheet().look(0, 0).bl, sheet().look(0, 0).it, sheet().value(0, 1), sheet().value(1, 0)]).toEqual([
+            undefined,
+            1,
+            null,
+            null,
+        ]);
+    });
+
+    test('a span across a row the filter leaves out is no merge, and its cells past that row are emptied', () => {
+        const { sheet, paste } = pasting({
+            cells: { A2: 'kept', A3: 'old' },
+            records: {
+                filter: { f: { rect: [0, 0, 9, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
+            },
+        });
+        paste('A1', { html: table('<tr><td rowspan=3>m</td></tr><tr></tr><tr></tr>') });
+        expect([sheet().merge(0, 0), sheet().value(0, 0), sheet().value(1, 0), sheet().value(2, 0)]).toEqual([
+            undefined,
+            'm',
+            'kept',
+            null,
+        ]);
+    });
+
+    test('a table past the last row is refused', () => {
+        const { ctx, paste, batches } = pasting({});
+        paste('A1048576', { html: table('<tr><td>a</td></tr><tr><td>b</td></tr>') });
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
     });
 
     test('a table past the last column is refused', () => {

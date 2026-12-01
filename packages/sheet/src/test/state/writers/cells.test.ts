@@ -257,6 +257,15 @@ describe('autosum', () => {
         expect(batches).toEqual([]);
     });
 
+    test('the walk back for numbers passes up to 40 blanks, and a date is no number to sum', () => {
+        expect(sumOver({ B1: 5 }, 'B42').input.textContent).toBe('=SUM(B1:B41)');
+        expect(sumOver({ B1: 5 }, 'B43').input.textContent).toBe('=SUM()');
+        const dated = writerGrid({ cells: { B1: 45_000, B2: 3 }, looks: [['B1', { fa: 'yyyy-mm-dd' }]] });
+        select(dated.ctx, 'B3:C3');
+        autosum(dated.ctx, dated.apply, 'sum');
+        expect(dated.sheet().formula(2, 1)).toBe('=SUM(B2)');
+    });
+
     test('one cell beside numbers sums them, and one with none opens an empty call', () => {
         expect(sumOver({ A2: 1, B2: 2 }, 'C2').input.textContent).toBe('=SUM(A2:B2)');
         expect(sumOver({ A1: 1, B2: 2 }, 'B3').input.textContent).toBe('=SUM(B2)');
@@ -331,6 +340,12 @@ describe('replaceCells', () => {
         expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(2);
         expect([sheet().value(0, 0), sheet('s2').value(0, 1), sheet().value(1, 0)]).toEqual(['cow cow', 'cow', 'dog']);
         expect(batches).toHaveLength(1);
+    });
+
+    test('answers every cell it rewrote on one sheet', () => {
+        const { ctx, apply } = writerGrid({ cells: { A1: 'cat', A2: 'cat', A3: 'cat' } });
+        const cells = [0, 1, 2].map((r) => ({ sheetId: 's1', r, c: 0 }));
+        expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(3);
     });
 
     test('keeps the case of each match where asked, and a $1 as it is', () => {
