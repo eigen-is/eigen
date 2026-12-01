@@ -1,4 +1,4 @@
-// Excel and Google wrap text only: a number too wide for its column stays on one line, as a row of #.
+// Excel and Google wrap text only: a number too wide for its column stays on one line, rounded or as a row of #.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -10,6 +10,8 @@ import { getCellTextInfo } from '../../../state/modules/text';
 import { reader, workbookOf } from '../../book';
 
 installHappyDom();
+
+const DATE = 'yyyy-MM-dd';
 
 type Measure = (text: string, font: string) => { width: number; ascent: number; descent: number };
 
@@ -39,7 +41,7 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
 
     test('a wrapped number too wide for its column stays on one line', () => {
         const info = layout({ value: 28254.75, display: '28254.75', look: { tb: '2' } });
-        expect(info?.values.map((word) => word.content)).toEqual(['#####']);
+        expect(info?.values.map((word) => word.content)).toEqual(['28255']);
     });
 
     test('wrapped text in the same column still breaks across lines', () => {
@@ -48,7 +50,7 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
     });
 
     test('a wrapped date stays on one line', () => {
-        const info = layout({ value: 45000, display: '2023-03-15', look: { tb: '2' } });
+        const info = layout({ value: 45000, display: '2023-03-15', look: { tb: '2', fa: DATE } });
         expect(info?.values.map((word) => word.content)).toEqual(['#####']);
     });
 
@@ -60,7 +62,8 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
     });
 });
 
-// Excel paints a number or a date too wide for its cell as a row of #, never cut on one side; text still spills.
+// Excel never paints a number, a date or an error cut on one side: a General number rounds to fit, anything else is a
+// row of #. Text still spills.
 describe('state/modules/text — getCellTextInfo number too wide', () => {
     beforeEach(() => {
         clearMeasureTextCache();
@@ -69,15 +72,15 @@ describe('state/modules/text — getCellTextInfo number too wide', () => {
     const drawn = (parts: CellTextParts) => layout(parts)?.values.map((word) => word.content);
 
     test('a date wider than its cell fills the cell with #, inside its padding', () => {
-        expect(drawn({ value: 46357, display: '2026-12-01', look: {} })).toEqual(['#####']);
-        expect(layout({ value: 46357, display: '2026-12-01', look: {} })?.textLeftAll).toBe(40 - 35 - 2);
+        expect(drawn({ value: 46357, display: '2026-12-01', look: { fa: DATE } })).toEqual(['#####']);
+        expect(layout({ value: 46357, display: '2026-12-01', look: { fa: DATE } })?.textLeftAll).toBe(40 - 35 - 2);
     });
 
     // 35 px of text and its 2 px of padding pass a 36 px cell, whose 32 px inside the padding hold four 7 px #; a
     // 38 px cell draws it whole, as it is cut nowhere.
     test('a number is hashed only where it would be cut, with as many # as fit inside the padding', () => {
         const drawnIn = (cellWidth: number) =>
-            getCellTextInfo({ value: 12345, display: '12345', look: {} }, measuringCanvas(), {
+            getCellTextInfo({ value: 12345, display: '12345', look: { fa: '0' } }, measuringCanvas(), {
                 cellWidth,
                 cellHeight: 60,
             })?.values.map((word) => word.content);
@@ -88,12 +91,67 @@ describe('state/modules/text — getCellTextInfo number too wide', () => {
     test('a number that fits, text that does not and a turned number are drawn as they are', () => {
         expect(drawn({ value: 12345, display: '12345', look: {} })).toEqual(['12345']);
         expect(drawn({ value: 'long text', display: 'long text', look: {} })).toEqual(['long text']);
-        expect(drawn({ value: 46357, display: '2026-12-01', look: { rt: 45 } })).toEqual(['2026-12-01']);
+        expect(drawn({ value: 46357, display: '2026-12-01', look: { rt: 45, fa: DATE } })).toEqual(['2026-12-01']);
     });
 
     test('the overflow scan still reads the width of the number itself', () => {
-        const info = getCellTextInfo({ value: 46357, display: '2026-12-01', look: {} }, measuringCanvas(), {});
+        const info = getCellTextInfo(
+            { value: 46357, display: '2026-12-01', look: { fa: DATE } },
+            measuringCanvas(),
+            {},
+        );
         expect(info?.textWidthAll).toBe(70);
+    });
+
+    // A 40 px cell holds five 7 px characters: 35 px of text and its 2 px of padding.
+    test('a General number drops its decimals to fit, as Excel does', () => {
+        expect(drawn({ value: 28254.75, display: '28254.75', look: {} })).toEqual(['28255']);
+        expect(drawn({ value: 12.5, display: '12.5', look: {} })).toEqual(['12.5']);
+        const narrow = getCellTextInfo({ value: 12.5, display: '12.5', look: {} }, measuringCanvas(), {
+            cellWidth: 25,
+            cellHeight: 60,
+        });
+        expect(narrow?.values.map((word) => word.content)).toEqual(['13']);
+        // 1.235 is 35 px, which with its 2 px of padding passes a 36 px cell.
+        const padded = getCellTextInfo({ value: 1.23456, display: '1.23456', look: {} }, measuringCanvas(), {
+            cellWidth: 36,
+            cellHeight: 60,
+        });
+        expect(padded?.values.map((word) => word.content)).toEqual(['1.23']);
+        expect(drawn({ value: 1.23456, display: '1.23456', look: { fa: 'General' } })).toEqual(['1.235']);
+        expect(drawn({ value: -1.25, display: '-1.25', look: {} })).toEqual(['-1.25']);
+        expect(drawn({ value: -12.25, display: '-12.25', look: {} })).toEqual(['-12.3']);
+        expect(drawn({ value: 1.0001, display: '1.0001', look: {} })).toEqual(['1']);
+        expect(drawn({ value: 28254.75, display: '28254.75', look: { fa: '0.00' } })).toEqual(['#####']);
+    });
+
+    test('a General number whose integer part does not fit shows in E notation, then as #', () => {
+        expect(drawn({ value: 123456789, display: '123456789', look: {} })).toEqual(['1E+08']);
+        expect(drawn({ value: 123456.5, display: '123456.5', look: {} })).toEqual(['1E+05']);
+        expect(drawn({ value: 1.23457e11, display: '1.23457E+11', look: {} })).toEqual(['1E+11']);
+        expect(drawn({ value: -123456789, display: '-123456789', look: {} })).toEqual(['#####']);
+        expect(drawn({ value: 0.000123, display: '0.000123', look: {} })).toEqual(['1E-04']);
+        const wider = (parts: CellTextParts) =>
+            getCellTextInfo(parts, measuringCanvas(), { cellWidth: 60, cellHeight: 60 })?.values.map(
+                (word) => word.content,
+            );
+        expect(wider({ value: 123456789, display: '123456789', look: {} })).toEqual(['1.23E+08']);
+        expect(wider({ value: 120000000.5, display: '120000000.5', look: {} })).toEqual(['1.2E+08']);
+        expect(wider({ value: 0.123456789, display: '0.123456789', look: {} })).toEqual(['0.123457']);
+    });
+
+    test('a General number rounds never to a zero that reads as another', () => {
+        expect(drawn({ value: 0.00001234, display: '1.234E-05', look: {} })).toEqual(['1E-05']);
+        expect(drawn({ value: 0.0004, display: '0.0004', look: {} })).toEqual(['4E-04']);
+    });
+
+    test('an error too wide for its cell fills it with #, one that fits draws whole', () => {
+        const errorIn = (text: string) =>
+            reader(workbookOf({ cells: { A1: { v: text, e: 1 } } }))
+                .sheet('s1')
+                ?.value(0, 0) ?? null;
+        expect(drawn({ value: errorIn('#DIV/0!'), display: '#DIV/0!', look: {} })).toEqual(['#####']);
+        expect(drawn({ value: errorIn('#N/A'), display: '#N/A', look: {} })).toEqual(['#N/A']);
     });
 });
 
@@ -115,12 +173,12 @@ describe('state/modules/text — getCellTextInfo General alignment', () => {
             layout({ value: 'x', display: 'TRUE', look: { ht: 0 } })?.textLeftAll,
         );
         const error =
-            reader(workbookOf({ cells: { A1: { v: '#DIV/0!', e: 1 } } }))
+            reader(workbookOf({ cells: { A1: { v: '#N/A', e: 1 } } }))
                 .sheet('s1')
                 ?.value(0, 0) ?? null;
         expect(typeof error).toBe('object');
-        expect(leftOf({ value: error, display: '#DIV/0!', look: {} })).toBe(
-            layout({ value: 'x', display: '#DIV/0!', look: { ht: 0 } })?.textLeftAll,
+        expect(leftOf({ value: error, display: '#N/A', look: {} })).toBe(
+            layout({ value: 'x', display: '#N/A', look: { ht: 0 } })?.textLeftAll,
         );
         expect(leftOf({ value: true, display: 'TRUE', look: {} })).not.toBe(2);
     });
