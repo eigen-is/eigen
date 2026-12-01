@@ -64,7 +64,8 @@ function grid(spec: SheetSpec, ...others: SheetSpec[]) {
     return { ctx, apply, batches, select, sheet: () => reader(book).sheets()[0] };
 }
 
-// A canvas whose every character is 11 px tall and 0.7 px wide per point of its font's size, in place of the grid's own.
+// A canvas whose every character is 0.7 px wide and 0.8 px tall above the baseline per point of its font's size, and 3
+// px below, in place of the grid's own.
 function measuring(ctx: Context) {
     const context = {
         font: '',
@@ -74,7 +75,7 @@ function measuring(ctx: Context) {
         restore: () => {},
         measureText: (text: string) => ({
             width: text.length * 0.7 * Number(/([\d.]+)pt/.exec(context.font)?.[1] ?? 10),
-            actualBoundingBoxAscent: 8,
+            actualBoundingBoxAscent: 0.8 * Number(/([\d.]+)pt/.exec(context.font)?.[1] ?? 10),
             actualBoundingBoxDescent: 3,
         }),
     };
@@ -247,6 +248,51 @@ describe('formatCells', () => {
             expect(batches.map((ops) => ops.length)).toEqual([1, 1, 2]);
             expect(sheet().row(0).size).toBeUndefined();
             expect(sheet().row(1).size ?? 0).toBeGreaterThan(40);
+        });
+
+        // As Excel, Google Sheets and the old grid grow a row for a larger font, and Excel fits it back down.
+        test('a font size grows the rows of text that does not wrap, as one format of each height, and back down', () => {
+            const { ctx, apply, batches, select, sheet } = grid({
+                id: 'S',
+                cells: { A1: 'a', A2: 'b', A4: 'c', B5: 'd' },
+                rows: [[[3, 3], { size: 20, custom: 1 }]],
+            });
+            measuring(ctx);
+            select([0, 0, 4, 1]);
+            formatCells(ctx, apply, { fs: 36 });
+            expect(batches[0].slice(1)).toEqual([
+                {
+                    kind: 'format',
+                    sheet: 'S',
+                    lines: 'rows',
+                    spans: [
+                        [0, 1],
+                        [4, 4],
+                    ],
+                    set: { size: 47 },
+                },
+            ]);
+            expect([0, 1, 2, 3, 4].map((row) => sheet().row(row).size)).toEqual([47, 47, undefined, 20, 47]);
+            select([0, 0, 0, 0]);
+            formatCells(ctx, apply, { fs: 18 });
+            select([1, 0, 1, 0]);
+            clearFormat(ctx, apply);
+            expect([sheet().row(0).size, sheet().row(1).size]).toEqual([26, undefined]);
+        });
+
+        test('Wrap turned off takes a row it grew back down', () => {
+            const long = 'one two three four five six seven eight nine ten';
+            const { ctx, apply, select, sheet } = grid({
+                id: 'S',
+                cells: { A1: long },
+                columns: [[[0, 0], { size: 73 }]],
+            });
+            measuring(ctx);
+            select([0, 0, 0, 0]);
+            formatCells(ctx, apply, { tb: '2' });
+            expect(sheet().row(0).size ?? 0).toBeGreaterThan(40);
+            formatCells(ctx, apply, { tb: '1' });
+            expect(sheet().row(0).size).toBeUndefined();
         });
 
         test('a rich cell is measured in the runs the format leaves it', () => {
@@ -546,24 +592,35 @@ describe('mergeCells', () => {
         expect(sheet().look(0, 1)).toEqual({ bg: '#ff0000', bdr: RED });
     });
 
-    test('a range that holds a merge unmerges it, whatever was asked, and overlapping ranges do nothing', () => {
-        const overlapping = grid({ id: 'S' });
-        overlapping.select([0, 0, 1, 1], [1, 1, 2, 2]);
-        mergeCells(overlapping.ctx, overlapping.apply, 'merge-all');
-        expect(overlapping.batches).toEqual([]);
+    test('a range that holds a merge unmerges it, whatever was asked', () => {
         const { ctx, apply, select, sheet } = grid({ id: 'S', merges: ['B2:C3'] });
         select([0, 0, 3, 3]);
         mergeCells(ctx, apply, 'merge-all');
         expect(sheet().records('merge').size).toBe(0);
     });
 
-    test('a range that cuts a merge in two does nothing, and a single cell is no merge', () => {
+    test('ranges that overlap, or a range that cuts a merge in two, merge nothing and say why', () => {
+        const overlapping = grid({ id: 'S' });
+        overlapping.select([0, 0, 1, 1], [1, 1, 2, 2]);
+        mergeCells(overlapping.ctx, overlapping.apply, 'merge-all');
+        expect(overlapping.batches).toEqual([]);
+        expect(overlapping.ctx.warning).toBe('Cannot merge ranges that overlap.');
         const { ctx, apply, batches, select } = grid({ id: 'S', merges: ['B2:C3'] });
         select([0, 0, 1, 1]);
-        mergeCells(ctx, apply, 'merge-all');
+        mergeCells(ctx, apply, 'merge-horizontal');
+        expect(batches).toEqual([]);
+        expect(ctx.warning).toBe('Cannot merge part of a merged cell. Select all of it, or unmerge it first.');
+    });
+
+    test('Unmerge takes off every merge the ranges meet, one they cut in two too, and a single cell is no merge', () => {
+        const { ctx, apply, batches, select, sheet } = grid({ id: 'S', merges: ['B2:C3'] });
         select([5, 5, 5, 5]);
         mergeCells(ctx, apply, 'merge-all');
         expect(batches).toEqual([]);
+        select([0, 0, 1, 1], [1, 1, 1, 1]);
+        mergeCells(ctx, apply, 'merge-cancel');
+        expect(sheet().records('merge').size).toBe(0);
+        expect(ctx.warning).toBeUndefined();
     });
 });
 

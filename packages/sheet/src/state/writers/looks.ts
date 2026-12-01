@@ -1,12 +1,12 @@
 // The writers of how cells look, each one batch: keys of the look set over the selection, such as bold, a font, a
 // fill or a number format, borders drawn in a layout, clear formatting and the format painter; a merge and an unmerge;
 // and a cell's link saved or removed. A format skips the rows the filter leaves out and writes a row hidden by hand,
-// and a larger font or wrapped text grows its row in the same batch. While the cell editor is open on text, a key that
+// and a font size or a wrap fits its rows in the same batch. While the cell editor is open on text, a key that
 // styles text goes to the editor's selected characters instead, which the commit then reads.
 
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
-import type { CellAttrs, FormatOp, InputContent, Op, Rect, RunStyle, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, FormatOp, InputContent, Op, Rect, RunStyle } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { disjoint, meets, outsideOf, WHOLE_GRID, within } from '@workspace/lib/sheets/rect';
 import type { BorderSide, BorderType, CellLinkType } from '@workspace/lib/sheets/types';
@@ -18,7 +18,9 @@ import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
 import { scalarText } from '../modules/cell';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
+import type { CellTextParts } from '../modules/text';
 import { hasPartMC } from '../modules/validation';
+import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
 import { rowFit } from './typing';
 
@@ -28,6 +30,8 @@ type BorderKey = (typeof BORDER_LOOK_KEYS)[number][1];
 
 const BORDER_KEYS = BORDER_LOOK_KEYS.map(([, key]) => key);
 const LINK_COLOR = '#0000ff';
+const OVERLAP_REFUSAL = 'Cannot merge ranges that overlap.';
+const CUT_REFUSAL = 'Cannot merge part of a merged cell. Select all of it, or unmerge it first.';
 // The side a cell across each edge holds of the same line.
 const FACING = { bdl: 'bdr', bdr: 'bdl', bdt: 'bdb', bdb: 'bdt' } as const;
 
@@ -48,7 +52,7 @@ export function formatCells(ctx: Context, apply: Apply, look: CellAttrs): void {
     const set = omitBy(look, (value) => value === undefined);
     const clear = keys.filter((key) => look[key] === undefined);
     const format: FormatOp = { kind: 'format', sheet: sheet.id, ranges, set, clear };
-    const fits = look.fs !== undefined || look.tb === '2' ? rowFits(ctx, sheet, ranges, set, runKeys) : [];
+    const fits = keys.includes('fs') || keys.includes('tb') ? rowFits(ctx, sheet, ranges, look, runKeys) : [];
     apply([format, ...fits]);
 }
 
@@ -161,12 +165,21 @@ export function paintFormat(ctx: Context, apply: Apply): void {
 
 // A merge over each selected range, or one per row or column of it, keeping the first value in reading order in its
 // corner and the corner's look over the cells it covers, borders aside; a range that holds a merge is unmerged
-// instead, as is every merge the ranges meet on Unmerge. Ranges that overlap or cut a merge in two do nothing.
+// instead, as is every merge the ranges meet on Unmerge. Ranges that overlap or cut a merge in two merge nothing and
+// say why.
 export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
     const ranges = (ctx.selections ?? []).map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
-    if (!disjoint(ranges) || ranges.some((range) => sheet.mergesIn(range).some((merge) => !within(merge, range)))) {
+    if (type !== 'merge-cancel' && !disjoint(ranges)) {
+        ctx.warning = OVERLAP_REFUSAL;
+        return;
+    }
+    if (
+        type !== 'merge-cancel' &&
+        ranges.some((range) => sheet.mergesIn(range).some((merge) => !within(merge, range)))
+    ) {
+        ctx.warning = CUT_REFUSAL;
         return;
     }
     const held = [...sheet.records('merge')].filter(([, { rect }]) => ranges.some((range) => meets(range, rect)));
@@ -323,38 +336,37 @@ function borderLayout(type: BorderType, [top, left, bottom, right]: Rect): [Bord
     return sides[type].filter(([, rect]) => rect[0] <= rect[2] && rect[1] <= rect[3]);
 }
 
-// The rows a larger font or wrapped text needs taller, as formats of rows grouped by height, measured in the look the
-// format leaves each cell in.
+// The fits of the rows whose cells a font size or a wrap changes, each cell measured in the look and the runs the
+// format leaves it in, as formats of rows grouped by the height they take.
 function rowFits(
     ctx: Context,
     sheet: Sheet,
     ranges: readonly Rect[],
-    set: CellAttrs,
+    look: CellAttrs,
     runKeys: readonly (keyof RunStyle)[],
 ): FormatOp[] {
-    const heights = new Map<number, number>();
+    const written = new Map<number, [number, CellTextParts][]>();
     for (const rect of ranges) {
         for (const { r, c } of sheet.values(rect)) {
-            const held = sheet.content(r, c);
-            const content = held?.s ? { ...held, s: restyled(held.s, runKeys, set) } : held;
-            const size = rowFit(ctx, sheet, r, c, content, { ...sheet.look(r, c), ...set })?.set?.size;
-            if (size !== undefined) heights.set(r, Math.max(heights.get(r) ?? 0, size));
+            const worn = omitBy({ ...sheet.look(r, c), ...look }, (value) => value === undefined);
+            const parts = textPartsAt(sheet, r, c, worn);
+            const runs = sheet.content(r, c)?.s;
+            if (runs) parts.runs = restyled(runs, runKeys, look);
+            listed(written, r).push([c, parts]);
         }
     }
-    const byHeight = new Map<number, Span[]>();
-    for (const [row, height] of [...heights].sort((a, b) => a[0] - b[0])) {
-        const spans = listed(byHeight, height);
-        const end = spans.at(-1);
-        if (end && end[1] + 1 === row) spans[spans.length - 1] = [end[0], row];
-        else spans.push([row, row]);
+    // By the size each sets, 0 for the default.
+    const fits = new Map<number, NonNullable<ReturnType<typeof rowFit>>>();
+    for (const row of [...written.keys()].sort((a, b) => a - b)) {
+        const fit = rowFit(ctx, sheet, row, listed(written, row));
+        if (!fit) continue;
+        const same = fits.get(fit.set?.size ?? 0);
+        const end = same?.spans.at(-1);
+        if (!same) fits.set(fit.set?.size ?? 0, fit);
+        else if (end && end[1] + 1 === row) same.spans[same.spans.length - 1] = [end[0], row];
+        else same.spans.push([row, row]);
     }
-    return [...byHeight].map(([size, spans]) => ({
-        kind: 'format',
-        sheet: sheet.id,
-        lines: 'rows',
-        spans,
-        set: { size },
-    }));
+    return [...fits.values()];
 }
 
 // The list a map holds under a key, made empty the first time.
