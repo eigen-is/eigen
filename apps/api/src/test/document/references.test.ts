@@ -3,6 +3,7 @@ import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { ImageRecord, Op } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { VectorScene } from '@workspace/lib/vector';
@@ -160,7 +161,7 @@ function buildSheets(): Y.Doc {
         entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { mediaName: 'renamed.png' } }]),
         entry([commentMade('s1', 'c-op')]),
         entry([{ kind: 'record', sheet: 's2', type: 'image', id: 'i2' }]),
-        entry([{ kind: 'sheet', add: [added] }]),
+        entry([sheetAdd([added])]),
     ];
     const doc = new Y.Doc();
     writeBookSnapshot(doc, encodeBook({ ...book.content(), g: 1 }), undefined, null);

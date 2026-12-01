@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Op, Records, RecordType, SheetContent } from '../../sheets/ops';
-import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS } from '../../sheets/ops';
+import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS, sheetAdd } from '../../sheets/ops';
 import { Refusal } from '../../sheets/refusal';
 
 const NONE = { media: [], comments: [] };
@@ -78,14 +78,14 @@ describe('opReferences', () => {
     });
 
     test('a sheet add names every image of its content and every comment, and nothing else', () => {
-        expect(opReferences({ kind: 'sheet', add: [ADDED] })).toEqual({
+        expect(opReferences(sheetAdd([ADDED]))).toEqual({
             media: ['photo.png', 'chart.png'],
             comments: ['card-a', 'card-b'],
         });
-        expect(opReferences({ kind: 'sheet', add: [{ ...ADDED, records: {} }] })).toEqual(NONE);
+        expect(opReferences(sheetAdd([{ ...ADDED, records: {} }]))).toEqual(NONE);
         // Every sheet of the list is named, in list order.
         const second = { ...ADDED, id: 's9', records: { comment: { 'card-c': { row: 0, column: 0 } } } };
-        expect(opReferences({ kind: 'sheet', add: [ADDED, second] })).toEqual({
+        expect(opReferences(sheetAdd([ADDED, second]))).toEqual({
             media: ['photo.png', 'chart.png'],
             comments: ['card-a', 'card-b', 'card-c'],
         });
@@ -131,7 +131,7 @@ describe('isStructural', () => {
             ['sheet', true],
             ['record', false],
         ]);
-        expect(isStructural({ kind: 'sheet', add: [ADDED] })).toBe(true);
+        expect(isStructural(sheetAdd([ADDED]))).toBe(true);
     });
 });
 

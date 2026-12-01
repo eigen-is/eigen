@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:t
 import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { loadBook } from '@workspace/sheet/engine';
 import type { ServerWebSocket } from 'elysia/ws/bun';
@@ -145,7 +146,7 @@ function structuralLog(count: number): string[] {
             );
         } else if (i % 5 === 4) {
             const add = workbookOf({ id: `sheet-x${i}`, name: `Added${i}` }).content().sheets[0];
-            log.push(entry({ kind: 'sheet', add: [add] }));
+            log.push(entry(sheetAdd([add])));
         } else {
             log.push(entry({ kind: 'lines', sheet: 'sheet-1', rows: true, insert: i % 2 === 0, spans: [[1, 1]] }));
         }

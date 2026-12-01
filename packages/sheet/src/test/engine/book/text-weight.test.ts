@@ -3,6 +3,7 @@ import { CALC } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, CellContent, CellRecord, InputOp, Placed } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { Workbook } from '../../../engine/book/workbook';
@@ -119,7 +120,7 @@ describe('a batch whose value text would take the workbook past the bound is ref
         applyOps(book, [down(TYPED_FIT, typed)]);
         const cells: Placed<CellRecord>[] = [[0, 0, { v: 'y'.repeat(ROOM + 1) }]];
         const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells });
-        expect(refusalOf(() => applyOps(book, [{ kind: 'sheet', add: [sheet] }]))).toBe('too-much-text');
+        expect(refusalOf(() => applyOps(book, [sheetAdd([sheet])]))).toBe('too-much-text');
         expect([...book.sheets.keys()]).toEqual(['S']);
     });
 

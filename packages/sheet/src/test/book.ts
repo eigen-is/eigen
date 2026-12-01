@@ -14,6 +14,7 @@ import type {
     Scalar,
     SheetContent,
     SheetFields,
+    SheetOp,
 } from '@workspace/lib/sheets/ops';
 import { textIndex } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -58,6 +59,21 @@ export function inputOp(sheet: string, { runs = [], cells = [] }: InputParts): I
         ...(written.length > 0 && { runs: written }),
         ...(listed.length > 0 && { cells: listed }),
     };
+}
+
+// The sheets a `sheet` op adds, each formula said by its text again.
+export function addedSheets(op: Extract<SheetOp, { add: unknown }>): SheetContent[] {
+    const { texts = [] } = op;
+    return op.add.map((sheet) => ({
+        ...sheet,
+        cells: sheet.cells.map(
+            ([row, column, { f, ...rest }]): Placed<CellRecord> => [
+                row,
+                column,
+                f === undefined ? rest : { ...rest, f: texts[f] },
+            ],
+        ),
+    }));
 }
 
 // A workbook as a reader holds it, its values read from its engine.

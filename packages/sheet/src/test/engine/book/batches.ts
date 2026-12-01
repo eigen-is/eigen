@@ -27,7 +27,7 @@ import type {
     SheetOp,
     Span,
 } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { inputOp } from '../../book';
@@ -750,7 +750,7 @@ export function randomSheetOp(random: Random, model: Model): SheetOp {
         const next = addedSheet(random, model);
         if (add.every(({ id }) => id !== next.id)) add.push(next);
     }
-    return { kind: 'sheet', add };
+    return sheetAdd(add);
 }
 
 function addedSheet(random: Random, model: Model): SheetContent {

@@ -12,7 +12,7 @@ import type {
     Rect,
     SheetContent,
 } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -216,7 +216,7 @@ describe('engine/book/apply-move — what a move writes', () => {
         });
         const twin = sheetOf('n', { records: { merge: { in: { rect: [0, 0, 1, 1] } } } });
         expect(refusalOf(book, [make('a')])).toBe('id-in-use');
-        expect(refusalOf(book, [{ kind: 'sheet', add: [twin] }])).toBe('id-in-use');
+        expect(refusalOf(book, [sheetAdd([twin])])).toBe('id-in-use');
         expect(bytes(book)).toBe(after);
         // On the sheet that holds it now, the make replaces the comment, and its undo puts it back.
         applyOps(book, applyOps(book, [make('b')]));

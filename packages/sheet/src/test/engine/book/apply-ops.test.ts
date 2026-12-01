@@ -15,6 +15,7 @@ import type {
     SheetContent,
     SheetOp,
 } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -140,10 +141,8 @@ const PAST_FORMATS = Array.from({ length: 4 }, (_, band) => [
 const PAST_RECORDS = Object.fromEntries(
     Array.from({ length: MAX_RECORDS_PER_TYPE + 1 }, (_, at) => [`c${at}`, { row: at, column: 0 }]),
 );
-const addOf = (id: string, part: Partial<SheetContent> = {}, name = id): SheetOp => ({
-    kind: 'sheet',
-    add: [sheetOf(id, { fields: { name, order: 'a2' }, ...part })],
-});
+const addOf = (id: string, part: Partial<SheetContent> = {}, name = id): SheetOp =>
+    sheetAdd([sheetOf(id, { fields: { name, order: 'a2' }, ...part })]);
 // `twoSheets` with a cell of sheet a, a record of sheet a or a record of the second sheet more.
 function twoSheetsWith(
     cell?: Placed<CellContent>,

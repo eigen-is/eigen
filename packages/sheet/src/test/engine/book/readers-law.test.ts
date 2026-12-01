@@ -159,7 +159,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
 function withoutValues(inverse: readonly Op[]): Op[] {
     return inverse.map((op): Op => {
         if (op.kind !== 'sheet' || !('add' in op)) return op;
-        const bare = ([row, column, cell]: Placed<CellRecord>): Placed<CellRecord> => {
+        const bare = ([row, column, cell]: Placed<CellRecord<number>>): Placed<CellRecord<number>> => {
             if (cell.f === undefined) return [row, column, cell];
             const { v: _, e: __, ...rest } = cell;
             return [row, column, rest];

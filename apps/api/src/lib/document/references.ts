@@ -10,7 +10,7 @@ import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
 import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
-import { opReferences } from '@workspace/lib/sheets/ops';
+import { opReferences, sheetAdd } from '@workspace/lib/sheets/ops';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import { commentMapName } from '@workspace/lib/types/comments';
@@ -63,7 +63,7 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
                 for (const card of names.comments) inUse.add(card);
             };
             // The stored sheets name what the add of them would.
-            name({ kind: 'sheet', add: book.sheets });
+            name(sheetAdd(book.sheets));
             // One entry's batch is held at a time.
             for (const entry of batchLog(doc).toArray()) {
                 for (const op of readEntry(entry)?.ops ?? []) name(op);

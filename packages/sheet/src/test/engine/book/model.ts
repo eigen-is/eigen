@@ -53,6 +53,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
+import { addedSheets } from '../../book';
 import type { Book } from './book-fixtures';
 import { LooksGrid } from './looks-grid';
 
@@ -877,7 +878,7 @@ function applySheet(model: Model, op: SheetOp): RefusalKey | null {
         }
         return null;
     }
-    for (const add of op.add) {
+    for (const add of addedSheets(op)) {
         const refusal = addSheet(model, add);
         if (refusal) return refusal;
     }

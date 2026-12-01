@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
@@ -158,11 +159,12 @@ describe('an inserting import', () => {
         if (!batch) throw new Error('no batch');
         return batch;
     };
-    const added = (batch: ReturnType<typeof insert>) => {
+    const addOf = (batch: ReturnType<typeof insert>) => {
         const [op] = batch.ops;
         if (batch.ops.length !== 1 || op.kind !== 'sheet' || !('add' in op)) throw new Error('no add');
-        return op.add;
+        return op;
     };
+    const added = (batch: ReturnType<typeof insert>) => addOf(batch).add;
 
     test("is one batch of one sheet op in the workbook's generation and clock, the tabs after its last", () => {
         const workbook = open({ id: 's1', name: 'Data' }, { id: 's2', name: 'Notes' });
@@ -190,10 +192,13 @@ describe('an inserting import', () => {
                 ],
             }),
         );
-        const [data, uses] = added(insert(xlsx, open({ id: 's1', name: 'DATA' })));
+        const op = addOf(insert(xlsx, open({ id: 's1', name: 'DATA' })));
+        const [data, uses] = op.add;
         expect(data.fields.name).toBe('Data (2)');
+        // The formula's text stands once in the op, and its cell names it by index.
+        expect(op.texts).toEqual([`=[${data.id}]!RC*2`]);
         expect(uses.cells).toEqual([
-            [0, 0, { f: `=[${data.id}]!RC*2` }],
+            [0, 0, { f: 0 }],
             [0, 1, { link: { type: 'cellrange', address: "'Data (2)'!A1" } }],
             [0, 2, { link: { type: 'sheet', address: 'Data (2)' } }],
         ]);
@@ -210,7 +215,7 @@ describe('an inserting import', () => {
     test('a tab the log added keeps its name from the tabs', () => {
         const workbook = open({ id: 's1', name: 'Data' });
         const notes = workbookOf({ id: 's2', name: 'Notes' }).content().sheets;
-        const entries = [JSON.stringify({ g: 3, now: 0, seed: 0, ops: [{ kind: 'sheet', add: notes }] })];
+        const entries = [JSON.stringify({ g: 3, now: 0, seed: 0, ops: [sheetAdd(notes)] })];
         const [sheet] = added(insert(file(rowsXml([['A1', 1]]), 'Notes'), { ...workbook, entries }));
         expect(sheet.fields.name).toBe('Notes (2)');
     });

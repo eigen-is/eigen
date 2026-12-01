@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { formatsOf, MAX_STYLE_RUNS, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { CellContent, CellRecord, InputOp, Op, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -147,7 +147,7 @@ describe('engine/book/room — the six old attacks: a small batch that would fil
     test('a sheet added with a cell on the last row of every column', () => {
         const cells = EVERY_COLUMN.map((column): Placed<CellRecord> => [LAST_ROW, column, { v: 1 }]);
         const add = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells });
-        expectRefusedUnwritten(bookOf(sheetOf('S')), [{ kind: 'sheet', add: [add] }], 'too-many-cells');
+        expectRefusedUnwritten(bookOf(sheetOf('S')), [sheetAdd([add])], 'too-many-cells');
     });
 
     test('a link formatted over the whole grid', () => {
