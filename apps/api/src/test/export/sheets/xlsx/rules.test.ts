@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { storedText } from '@workspace/formula/text';
+import { parseXlsx, storedKey, storedText } from '@workspace/formula/text';
 import type {
     ConditionalFormatRule,
     DataValidationRule,
@@ -17,7 +17,6 @@ import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
 import { readRules } from '../../../../lib/import/sheets/rules';
 import { readDxfs } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { withoutFuturePrefixes } from '../../../../lib/ooxml/spreadsheetml';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { formatList, formatsOf, ruleAt, rulesByCell, validationsByCell } from '../../../fixtures/validations';
 import { gridContext, sheetXml } from '../../../fixtures/xlsx';
@@ -89,7 +88,11 @@ async function roundTrip(
         chargeElements: () => {},
         lost: () => {},
         formula: (text) => text,
-        key: (text, row, column) => keyAt(`=${withoutFuturePrefixes(text)}`, row, column),
+        key: (text, row, column) => {
+            const tree = parseXlsx(`=${text}`, row, column, () => undefined);
+            const key = 'reason' in tree ? tree : storedKey(tree);
+            return typeof key === 'string' ? key : undefined;
+        },
         dates: new Set(),
     });
     const formats = entriesOf(read.conditionalFormat, formatRule);

@@ -158,13 +158,17 @@ function cfSheet(rules: FormatList, cells: SheetSpec['cells']): SheetSpec {
 }
 
 describe("Excel's future functions", () => {
+    // A dynamic formula still leaves as a plain one, which the reader gives an @ as Excel does, so this one is legacy.
     test('are written with their prefixes, so Excel reads them as functions, and read back without', async () => {
-        const buffer = exportXlsx(bookOf({ cells: { A1: '=IFNA(B1,0)', B1: '=SORT(C1:C2)+SUM(C1:C2)' } }));
+        const buffer = exportXlsx(bookOf({ cells: { A1: '=IFNA(B1,0)', B1: '=SUM(SORT(C1:C2))+SUM(C1:C2)' } }));
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('<f>_xlfn.IFNA(B1,0)</f>');
-        expect(xml).toContain('<f>_xlfn._xlws.SORT(C1:C2)+SUM(C1:C2)</f>');
+        expect(xml).toContain('<f>SUM(_xlfn._xlws.SORT(C1:C2))+SUM(C1:C2)</f>');
         const [sheet] = importedSheets(buffer);
-        expect([formulaAt(sheet, 'A1'), formulaAt(sheet, 'B1')]).toEqual(['=IFNA(B1,0)', '=SORT(C1:C2)+SUM(C1:C2)']);
+        expect([formulaAt(sheet, 'A1'), formulaAt(sheet, 'B1')]).toEqual([
+            '=IFNA(B1,0)',
+            '=SUM(SORT(C1:C2))+SUM(C1:C2)',
+        ]);
     });
 });
 

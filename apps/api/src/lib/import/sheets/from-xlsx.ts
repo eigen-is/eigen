@@ -2,9 +2,12 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
+import { FUNCTIONS } from '@workspace/formula';
 import {
+    intersect,
     MOST_TEXT,
     parseA1,
+    parseXlsx,
     printA1,
     resolveTables,
     sheetNameKey,
@@ -21,12 +24,7 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import {
-    DEFAULT_FONT_SIZE_PT,
-    legalSheetNames,
-    MAX_FORMULA_LENGTH,
-    withoutFuturePrefixes,
-} from '../../ooxml/spreadsheetml';
+import { DEFAULT_FONT_SIZE_PT, legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -112,11 +110,13 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
-            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed.
-            const keyOf = (formula: string, row: number, column: number) => {
+            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A
+            // plain cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range.
+            const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
-                const typed = `=${inline(withoutFuturePrefixes(formula), written)}`;
-                const tree = parseA1(typed, row, column, findWritten);
+                const typed = `=${inline(formula, written)}`;
+                const read = parseXlsx(typed, row, column, findWritten);
+                const tree = plain && !('reason' in read) ? intersect(read, FUNCTIONS) : read;
                 const key =
                     'reason' in tree
                         ? storedText(typed, row, column, findWritten)
@@ -142,8 +142,8 @@ export function readXlsx(
                 charge,
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
-                stored: (formula, row, column) => {
-                    const key = keyOf(formula, row, column);
+                stored: (formula, row, column, plain) => {
+                    const key = keyOf(formula, row, column, plain);
                     if (key === undefined) losses.lost('formulas-dropped');
                     return key;
                 },
@@ -172,7 +172,7 @@ export function readXlsx(
                             formula.length > MAX_FORMULA_LENGTH
                                 ? formula
                                 : rename(`=${inline(formula, written)}`).slice(1),
-                        key: keyOf,
+                        key: (formula, row, column) => keyOf(formula, row, column, false),
                     }),
                 },
             };

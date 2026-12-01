@@ -5,7 +5,7 @@
 
 import { parseA1, printStored, sheetNameKey, Token, tokens } from '@workspace/formula/text';
 import type { LossCounter } from '../../document/transform/protocol';
-import { MAX_FORMULA_LENGTH, withoutFuturePrefixes } from '../../ooxml/spreadsheetml';
+import { MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { DefinedName } from './package';
 
 // How many names deep a name may name another. A deeper one stays as written, and so does one that names itself,
@@ -50,7 +50,7 @@ export function nameInliner(
         const known = inlined.get(key);
         if (known !== undefined) return known;
         if (depth > MAX_NAME_DEPTH) return null;
-        const source = withoutFuturePrefixes(name.text.trim().replace(/^=/, ''));
+        const source = name.text.trim().replace(/^=/, '');
         charge(source.length);
         let failed = !inlinable(source);
         const text = failed

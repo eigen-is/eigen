@@ -1,7 +1,7 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
 // types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
-// the _xHHHH_ escapes, the names of conditional formats and data validations, and the prefixes the reader takes off
-// the functions Excel added after 2007. The OOXML every format shares sits in its own module.
+// the _xHHHH_ escapes, and the names of conditional formats and data validations. The OOXML every format shares sits
+// in its own module, and a formula's own dialect in the formula package.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
@@ -309,55 +309,3 @@ export const DV_XLSX_OPERATOR = new Map<string, DvOperator>(DV_OPERATORS.map(([o
 export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
 );
-
-// A file stores each function Excel added after 2007 as `_xlfn.NAME`, a worksheet one as `_xlfn._xlws.FILTER`, and the
-// engine knows a function by its name alone. Strings, quoted sheet names and structured references are skipped.
-const PREFIXES = ['_xlfn.', '_xlws.'];
-
-export function withoutFuturePrefixes(formula: string): string {
-    let out = '';
-    let at = 0;
-    while (at < formula.length) {
-        const char = formula[at];
-        if (char === '"' || char === "'") {
-            // A doubled quote is one inside the text.
-            let end = at + 1;
-            while (end < formula.length && (formula[end] !== char || formula[end + 1] === char))
-                end += formula[end] === char ? 2 : 1;
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (char === '[') {
-            // Inside the brackets a `'` escapes the character after it, a bracket too.
-            let depth = 0;
-            let end = at;
-            for (; end < formula.length; end++) {
-                if (formula[end] === "'") end++;
-                else if (formula[end] === '[') depth++;
-                else if (formula[end] === ']' && --depth === 0) break;
-            }
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (isNameStart(char) && (at === 0 || !isNamePart(formula[at - 1]))) {
-            let end = at + 1;
-            while (end < formula.length && isNamePart(formula[end])) end++;
-            let name = formula.slice(at, end);
-            if (formula[end] === '(')
-                for (const prefix of PREFIXES)
-                    if (name.toLowerCase().startsWith(prefix)) name = name.slice(prefix.length);
-            out += name;
-            at = end;
-        } else {
-            out += char;
-            at++;
-        }
-    }
-    return out;
-}
-
-function isNameStart(char: string): boolean {
-    return (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char === '_';
-}
-
-function isNamePart(char: string): boolean {
-    return isNameStart(char) || (char >= '0' && char <= '9') || char === '.';
-}

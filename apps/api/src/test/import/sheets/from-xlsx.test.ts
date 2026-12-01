@@ -1036,7 +1036,8 @@ describe("the reader's tables", () => {
     test('an external relationship is no table, and a column past the rectangle is no column', () => {
         const sheets = forged();
         expect(formulaAt(sheets[0], 'A3', sheets)).toBe('=SUM(Ext[c0])');
-        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=Facts!$XFD$2:$XFD$5+Edge[c6]');
+        // A plain formula reads one cell of each, as an Excel without dynamic arrays did.
+        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=@Facts!$XFD$2:$XFD$5+@Edge[c6]');
     });
 });
 
@@ -1115,6 +1116,16 @@ describe("the reader's errors", () => {
         expect(cells['0_3']).toBeUndefined();
     });
 
+    test('a formula reading an error computes as Excel would after an edit', () => {
+        // An edit to A2, and the formulas the engine computes again rather than the values Excel saved.
+        const book = computed(sheets());
+        book.engine.setValue('sheet-0', 1, 0, 1);
+        book.engine.recalc();
+        expect([1, 2, 3].map((column) => shown(book, 'sheet-0', 1, column))).toEqual(['#DIV/0!', 'none', true]);
+    });
+});
+
+describe("the reader's formulas", () => {
     test("Excel's future functions lose their prefixes, in a shared formula's copies and a rule's formula too", () => {
         const data =
             '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>';
@@ -1122,11 +1133,32 @@ describe("the reader's errors", () => {
             '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)&gt;0</formula></cfRule></conditionalFormatting>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, after }] }));
         expect(formulaAt(sheet, 'A1')).toBe('=IFNA(B1,0)');
-        expect(formulaAt(sheet, 'B2')).toBe('=SORT(C2:C3)');
+        // A plain formula is no spilled array: Excel shows the @ before a function that may answer many cells.
+        expect(formulaAt(sheet, 'B2')).toBe('=@SORT(C2:C3)');
         const [rule] = ruleList(sheet.records.conditionalFormat);
         expect(rule).toMatchObject({ conditionName: 'formula' });
         expect(JSON.stringify(rule)).toContain('XLOOKUP(');
         expect(JSON.stringify(rule)).not.toContain('_xlfn');
+    });
+
+    test("a formula reads as Excel's dialect: its explicit @, its lambda's names, and the cell a legacy one read", () => {
+        const data = [
+            '<row r="1"><c r="A1"><v>1</v></c></row>',
+            '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>A1:A3</f><v>2</v></c><c r="C2"><f>_xlfn.SINGLE(A1:A3)*10</f><v>20</v></c>',
+            '<c r="D2"><f>_xlfn.LET(_xlpm.x,A1:A3,SUM(_xlpm.x))</f><v>6</v></c><c r="E2"><f>SUM(A1:A3)</f><v>6</v></c>',
+            '<c r="F2"><f t="array" ref="F2:F4">A1:A3</f><v>1</v></c></row>',
+            '<row r="3"><c r="A3"><v>3</v></c></row>',
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
+        expect(['B2', 'C2', 'D2', 'E2', 'F2'].map((ref) => formulaAt(sheet, ref))).toEqual([
+            '=@A1:A3',
+            '=@A1:A3*10',
+            '=LET(x,A1:A3,SUM(x))',
+            '=SUM(A1:A3)',
+            '=A1:A3',
+        ]);
+        const book = computed([sheet]);
+        expect([1, 2, 4].map((column) => book.engine.valueOf('sheet-0', 1, column))).toEqual([2, 20, 6]);
     });
 
     // A stored formula counts its = too, so the longest <f> Excel writes is one character short of its limit.
@@ -1141,14 +1173,6 @@ describe("the reader's errors", () => {
         expect(formulaAt(sheets[0], 'A1')).toBe(`=${formula(MAX_FORMULA_LENGTH - 1)}`);
         expect(cellsOf(sheets[0])['0_1']).toEqual({ v: 2 });
         expect(warnings).toEqual([{ code: 'formulas-dropped', count: 1 }]);
-    });
-
-    test('a formula reading an error computes as Excel would after an edit', () => {
-        // An edit to A2, and the formulas the engine computes again rather than the values Excel saved.
-        const book = computed(sheets());
-        book.engine.setValue('sheet-0', 1, 0, 1);
-        book.engine.recalc();
-        expect([1, 2, 3].map((column) => shown(book, 'sheet-0', 1, column))).toEqual(['#DIV/0!', 'none', true]);
     });
 });
 

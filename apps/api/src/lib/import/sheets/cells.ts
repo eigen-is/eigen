@@ -31,7 +31,8 @@ type GridContext = {
     // Called with the characters of each cell's value text, a rich string's runs too, which the workbook bounds.
     chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.
-    stored(formula: string, row: number, column: number): string | undefined;
+    // A plain formula is no array formula, so Excel read it as one without dynamic arrays did.
+    stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
     // The links, by cellKey: the grid's cell at one takes it, and the rest are cells of their own. Emptied by the read.
     links: Map<number, CellLink>;
 };
@@ -249,7 +250,7 @@ function formulaOf(
     const si = xmlAttr(f, '', 'si') ?? '';
     if (type === 'shared' && !xmlAttr(f, '', 'ref')) return shared.get(si);
     const text = xmlText(f);
-    const key = text ? context.stored(text, r, c) : undefined;
+    const key = text ? context.stored(text, r, c, type !== 'array') : undefined;
     if (type === 'shared') shared.set(si, key);
     return key;
 }
