@@ -68,7 +68,7 @@ function keyDown(
         },
         stopPropagation() {},
     } as unknown as KeyboardEvent;
-    handleGlobalKeyDown(ctx, apply, input, e);
+    handleGlobalKeyDown(ctx, apply, input, e, ctx.allowEdit);
     return prevented;
 }
 
@@ -347,7 +347,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             },
             stopPropagation() {},
         } as unknown as KeyboardEvent;
-        handleGlobalKeyDown(ctx, () => {}, cellInput, e);
+        handleGlobalKeyDown(ctx, () => {}, cellInput, e, ctx.allowEdit);
         return prevented;
     }
 
@@ -520,10 +520,11 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         expect(ctx.copyState?.copyRange).toEqual([{ row: [0, 0], column: [0, 0] }]);
     });
 
-    test('⌘X on Dvorak cuts and does not bold', () => {
+    test('⌘X on Dvorak says cutting is not available yet, copies nothing and does not bold', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'x', { mod: true, code: 'KeyB' });
-        expect(ctx.copyState?.cut).toBe(true);
+        expect(ctx.warning).toBe('Cutting is not available yet.');
+        expect(ctx.copyState).toBeUndefined();
         expect(ctx.sheets[0].data?.[0][0]?.bl).toBeUndefined();
     });
 });

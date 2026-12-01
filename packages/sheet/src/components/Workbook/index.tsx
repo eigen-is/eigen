@@ -342,10 +342,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 setContext((draftCtx, apply) => {
                     const input = cellInput.current;
                     if (!input) return;
-                    handleGlobalKeyDown(draftCtx, apply, input, nativeEvent);
+                    handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [getContext, setContext, handleUndo, handleRedo],
+            [getContext, setContext, handleUndo, handleRedo, allowEdit],
         );
 
         const onCopy = useCallback(

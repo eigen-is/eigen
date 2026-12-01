@@ -1,7 +1,8 @@
 // A read-only grid offers nothing that a reload would take back: its hidden cell input takes no text, a double click on
 // a tab opens no rename, its headers have no resize handle and a freeze bar that takes no press, and its selection has
-// no fill handle and no band that moves the cells. A grid that edits has each of them, once its document has loaded.
-import { afterEach, expect, test } from 'bun:test';
+// no fill handle and no band that moves the cells. A grid that edits has each of them, once its document has loaded,
+// and until then its Enter says the sheet is still loading.
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { documentOf } from '../../document';
 import { workers } from '../../workers';
@@ -11,6 +12,10 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
+const { toast } = await import('sonner');
+
+const toastError = spyOn(toast, 'error');
+afterAll(() => toastError.mockRestore());
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -81,6 +86,27 @@ test('a grid that edits takes no text until its document has loaded', async () =
         expect(editable()).toBe('false');
         await act(async () => workers.deliver());
         expect(editable()).toBe('true');
+    } finally {
+        workers.keep(false);
+    }
+});
+
+test("a writer's Enter before the document has loaded says the sheet is still loading, and a viewer's says nothing", async () => {
+    workers.keep(true);
+    try {
+        for (const allowEdit of [false, true]) {
+            toastError.mockClear();
+            const container = await mount(allowEdit);
+            const input = container.querySelector('#sheet-rich-text-editor');
+            await act(async () => {
+                input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+            });
+            expect(toastError.mock.calls.map(([message]) => message)).toEqual(
+                allowEdit ? ['The sheet is still loading.'] : [],
+            );
+            await cleanup?.();
+            cleanup = undefined;
+        }
     } finally {
         workers.keep(false);
     }

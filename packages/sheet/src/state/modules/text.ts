@@ -156,7 +156,7 @@ export function getCellTextInfo(
     if (look.rt === 'vertical') return stackedText(layout, inlineRuns, display);
     renderCtx.textBaseline = 'alphabetic';
     if (wrap || inlineRuns) return wrappedText(layout, inlineRuns, display, rotation, option.cellHeight ?? Infinity);
-    return plainText(layout, display, rotation);
+    return plainText(layout, display, rotation, typeof value === 'number');
 }
 
 // Stacked text: one character under the next, in columns that fill from the left. A wrapped cell starts a new column
@@ -753,10 +753,17 @@ function wrappedText(
     return info;
 }
 
-// One line of plain text, level or rotated around its start.
-function plainText(layout: TextLayout, display: string, rotation: number): CellTextInfo {
-    const { cellWidth, cellHeight, horizontal, vertical, fontset } = layout;
-    const measured = getMeasureText(display, layout.renderCtx, fontset);
+// One line of plain text, level or rotated around its start. A level number that would pass its cell's far edge fills
+// the cell with # inside the padding, as in Excel, since a number cut on one side reads as another.
+function plainText(layout: TextLayout, display: string, rotation: number, isNumber: boolean): CellTextInfo {
+    const { cellWidth, cellHeight, horizontal, vertical, fontset, renderCtx } = layout;
+    let text = display;
+    let measured = getMeasureText(text, renderCtx, fontset);
+    if (isNumber && rotation === 0 && !layout.totalsOnly && measured.width + PADDING > cellWidth) {
+        const hashes = Math.floor((cellWidth - PADDING * 2) / getMeasureText('#', renderCtx, fontset).width);
+        text = '#'.repeat(Math.max(0, hashes));
+        measured = getMeasureText(text, renderCtx, fontset);
+    }
     const textWidth = measured.width;
     const textHeight = measured.actualBoundingBoxDescent + measured.actualBoundingBoxAscent;
 
@@ -793,7 +800,7 @@ function plainText(layout: TextLayout, display: string, rotation: number): CellT
         top = PADDING + ascent + turnTop;
     }
 
-    const piece: CellTextWordGroup = { content: display, style: fontset, width, height, left, top };
+    const piece: CellTextWordGroup = { content: text, style: fontset, width, height, left, top };
     decorate(piece, layout, {
         left,
         top,

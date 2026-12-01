@@ -292,7 +292,7 @@ function cellsAndBands(
 }
 
 // The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
-// tall as the tallest text Excel would fit it to, when that is taller than the sheet's default.
+// tall as the tallest text or font, an empty cell's too, Excel would fit it to, when that is taller than the default.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
@@ -300,7 +300,7 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, Li
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
         // Excel fits a row to its content only when the row's height is not custom.
-        if (grid.custom.has(row) || !cell) continue;
+        if (grid.custom.has(row)) continue;
         const height = Math.round(estimateCellHeight(look, cell, mergeAt.get(cellKey(row, column)), column, widthOf));
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
     }
@@ -331,20 +331,20 @@ const GLYPH_WIDTH = 0.6;
 
 function estimateCellHeight(
     look: Look,
-    cell: CellRecord,
+    cell: CellRecord | undefined,
     merge: Rect | undefined,
     column: number,
     widthOf: (column: number) => number,
 ): number {
     // Excel's default font size for a cell whose look names none. A line is as tall as its largest rich run, as the
     // writer's refitsOnOpen counts it.
-    const fontSize = (cell.s ?? []).reduce(
+    const fontSize = (cell?.s ?? []).reduce(
         (largest, run) => Math.max(largest, run.fs ?? 0),
         look.attrs.fs ?? DEFAULT_FONT_SIZE_PT,
     );
     const lineHeightPx = ptToPx(fontSize) * LINE_HEIGHT_FACTOR;
     // A number or a date never wraps, as Excel draws it on one line; an empty wrapped cell draws one line too.
-    const wrapped = look.attrs.tb === '2' ? (cell.s?.map((run) => run.v).join('') ?? cell.v) : undefined;
+    const wrapped = look.attrs.tb === '2' ? (cell?.s?.map((run) => run.v).join('') ?? cell?.v) : undefined;
     const text =
         typeof wrapped === 'boolean' ? (wrapped ? 'TRUE' : 'FALSE') : typeof wrapped === 'string' ? wrapped : '';
     if (!text) return fontSize > DEFAULT_FONT_SIZE_PT ? lineHeightPx + CELL_PADDING : 0;
