@@ -456,6 +456,27 @@ describe('fill', () => {
         ],
     };
 
+    test('carries the rules of its source: a landing joins them, and leaves the rules its source is not under', () => {
+        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    v: { ranges: [[0, 0, 0, 0]], order: 'a0', rule },
+                    w: { ranges: [[2, 0, 2, 0]], order: 'a1', rule },
+                },
+            },
+        });
+        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        // A1 and A2 hold nothing, so only their rules tell them apart: the tiling keeps them apart too.
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([
+            [0, 0, 0, 0],
+            [2, 0, 2, 0],
+            [4, 0, 4, 0],
+        ]);
+        expect(sheet().records('validation').has('w')).toBe(false);
+    });
+
     test('down: each cell of the row lands on the rows under it, formulas reading the cells beside them', () => {
         const { ctx, apply, sheet } = grid(source);
         fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);

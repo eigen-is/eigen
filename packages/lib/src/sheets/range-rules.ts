@@ -4,6 +4,8 @@
 // importer and the xlsx export.
 
 import { generateKeyBetween } from '../vector/fractional-index';
+import type { Rect } from './ops';
+import { outsideOf } from './rect';
 import type { SingleRange } from './types';
 
 // The most ranges one rule holds, which bounds what one write of a rule costs every tab. Excel's selection holds at
@@ -39,6 +41,17 @@ export function nextRuleOrder(rules: Readonly<Record<string, { order: string }>>
 // then across the columns, so a duplicate goes and one cell pasted down a column becomes one range.
 export function coalescedRanges(ranges: readonly SingleRange[]): SingleRange[] {
     return mergedAlong(mergedAlong(ranges, 'row'), 'column');
+}
+
+// A rule's ranges with the cells of `cleared` taken out and `landed` added, joined into as few as they make, as a cut
+// or a landing leaves them.
+export function rangesAfter(ranges: readonly Rect[], cleared: readonly Rect[], landed: readonly Rect[]): Rect[] {
+    let kept = [...ranges];
+    for (const area of cleared) kept = kept.flatMap((range) => outsideOf(range, area));
+    const joined = coalescedRanges(
+        [...kept, ...landed].map(([top, left, bottom, right]) => ({ row: [top, bottom], column: [left, right] })),
+    );
+    return joined.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
 }
 
 export function rangesOverlap(a: SingleRange, b: SingleRange): boolean {

@@ -1,7 +1,42 @@
 import { describe, expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
+import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
+import type { Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
-import { blockInput, blockLooks, filteredRows, mergeOps, runsOutside } from '../../../engine/book/block-ops';
+import type { Landing, RuleKind } from '../../../engine/book/block-ops';
+import {
+    blockInput,
+    blockLooks,
+    blockRules,
+    filteredRows,
+    mergeOps,
+    ruleKindsNear,
+    runsOutside,
+    sameRules,
+} from '../../../engine/book/block-ops';
+import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+
+const KINDS: RuleKind[] = ['conditionalFormat', 'validation'];
+const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: RULE });
+const colored = (ranges: Rect[], order = 'a0'): NonNullable<SheetContent['records']['conditionalFormat']>[string] => ({
+    type: 'default',
+    conditionName: 'equal',
+    ranges,
+    order,
+    conditionValue: [1],
+    format: { cellColor: '#ff0000' },
+});
+
+function sheetsOf(...specs: SheetSpec[]) {
+    const book = reader(workbookOf(...specs));
+    return book.sheets();
+}
+
+// The landings of one source cell over each of the rectangles.
+const from = (row: number, column: number, ...rects: Rect[]): Landing[] =>
+    rects.map((rect) => ({ rect, from: [row, column] }));
 
 describe('engine/book/block-ops', () => {
     test('a landing writes what its source cell holds and wears, as a format per look and one input', () => {
@@ -60,5 +95,128 @@ describe('engine/book/block-ops', () => {
         expect(mergeOps(sheet, 'one', [5, 5, 5, 5])).toEqual([
             { kind: 'record', sheet: 's1', type: 'merge', id: 'one', set: { rect: [5, 5, 5, 5] }, whole: 1 },
         ]);
+    });
+
+    test('two cells lie under the same rules when the same rules, of either kind, cover both', () => {
+        const [sheet] = sheetsOf({
+            records: {
+                validation: { v: validation([[0, 0, 1, 0]]) },
+                conditionalFormat: { c: colored([[1, 0, 2, 0]]) },
+            },
+        });
+        expect(sameRules(sheet, KINDS, [0, 0], [1, 0])).toBe(false);
+        expect(sameRules(sheet, KINDS, [1, 0], [1, 0])).toBe(true);
+        expect(sameRules(sheet, KINDS, [2, 0], [0, 0])).toBe(false);
+        expect(sameRules(sheet, KINDS, [5, 5], [6, 6])).toBe(true);
+        // As many rules over each, but not the same ones.
+        const [two] = sheetsOf({
+            records: { validation: { a: validation([[0, 0, 0, 0]]), b: validation([[1, 0, 1, 0]]) } },
+        });
+        expect(sameRules(two, KINDS, [0, 0], [1, 0])).toBe(false);
+        expect(sameRules(two, ['conditionalFormat'], [0, 0], [1, 0])).toBe(true);
+    });
+
+    test('the kinds of rule near a block are those over its source on one sheet or its target on the other', () => {
+        const [source, landing] = sheetsOf(
+            { records: { validation: { v: validation([[0, 0, 0, 0]]) } } },
+            { records: { conditionalFormat: { c: colored([[9, 9, 9, 9]]) } } },
+        );
+        expect(ruleKindsNear(source, [0, 0, 1, 1], landing, [0, 0, 1, 1])).toEqual(['validation']);
+        expect(ruleKindsNear(source, [1, 1, 2, 2], landing, [8, 8, 9, 9])).toEqual(['conditionalFormat']);
+        expect(ruleKindsNear(source, [1, 1, 2, 2], landing, [0, 0, 1, 1])).toEqual([]);
+    });
+
+    test('on one sheet the cells a rule lands on join it, and they leave every rule their source is not under', () => {
+        const [sheet] = sheetsOf({
+            records: {
+                validation: {
+                    v: validation([[0, 0, 0, 0]]),
+                    under: validation([
+                        [2, 2, 3, 2],
+                        [9, 9, 9, 9],
+                    ]),
+                },
+                conditionalFormat: { c: colored([[0, 0, 0, 0]]), gone: colored([[2, 2, 2, 2]]) },
+            },
+        });
+        expect(blockRules(sheet, sheet, [...from(0, 0, [2, 2, 2, 2]), ...from(1, 0, [3, 2, 3, 2])], KINDS)).toEqual([
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'conditionalFormat',
+                id: 'c',
+                set: colored([
+                    [0, 0, 0, 0],
+                    [2, 2, 2, 2],
+                ]),
+                whole: 1,
+            },
+            { kind: 'record', sheet: 's1', type: 'conditionalFormat', id: 'gone' },
+            { kind: 'record', sheet: 's1', type: 'validation', id: 'under', set: validation([[9, 9, 9, 9]]), whole: 1 },
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'validation',
+                id: 'v',
+                set: validation([
+                    [0, 0, 0, 0],
+                    [2, 2, 2, 2],
+                ]),
+                whole: 1,
+            },
+        ]);
+    });
+
+    test('a landing inside its own rule writes no rule', () => {
+        const [sheet] = sheetsOf({ records: { validation: { v: validation([[0, 0, 9, 0]]) } } });
+        expect(blockRules(sheet, sheet, from(0, 0, [5, 0, 9, 0]), KINDS)).toEqual([]);
+    });
+
+    test('on another sheet the cells a rule lands on are a new rule, last in order, in the order of the rules', () => {
+        const [source, landing] = sheetsOf(
+            {
+                records: {
+                    validation: { late: validation([[0, 0, 0, 1]], 'a2'), early: validation([[0, 1, 0, 1]], 'a1') },
+                },
+            },
+            { records: { validation: { there: validation([[0, 0, 5, 5]], 'a5') } } },
+        );
+        const ops = blockRules(source, landing, [...from(0, 0, [1, 1, 2, 1]), ...from(0, 1, [1, 2, 2, 2])], KINDS);
+        if (typeof ops === 'string') throw new Error(ops);
+        expect(ops[0]).toEqual({
+            kind: 'record',
+            sheet: 's2',
+            type: 'validation',
+            id: 'there',
+            set: validation(
+                [
+                    [0, 0, 0, 5],
+                    [1, 0, 2, 0],
+                    [1, 3, 2, 5],
+                    [3, 0, 5, 5],
+                ],
+                'a5',
+            ),
+            whole: 1,
+        });
+        const made = ops.slice(1).map((op) => (op.type === 'validation' && op.whole ? op.set : undefined));
+        expect(made.map((set) => set?.ranges)).toEqual([[[1, 2, 2, 2]], [[1, 1, 2, 2]]]);
+        const [first, second] = made.map((set) => set?.order ?? '');
+        expect(first > 'a5' && second > first).toBe(true);
+        expect(new Set(ops.slice(1).map(({ id }) => id)).size).toBe(2);
+    });
+
+    test(`a landing that would leave a rule more than ${MAX_RULE_RANGES} ranges is refused`, () => {
+        const spread = (count: number): Rect[] => Array.from({ length: count }, (_, i): Rect => [2 * i, 5, 2 * i, 5]);
+        const [sheet] = sheetsOf({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
+        // Every other row of a column: the rule lands on each, and none join.
+        expect(blockRules(sheet, sheet, from(0, 0, ...spread(MAX_RULE_RANGES)), KINDS)).toEqual(expect.any(String));
+        expect(blockRules(sheet, sheet, from(0, 0, ...spread(MAX_RULE_RANGES - 1)), KINDS)).toEqual(expect.any(Array));
+        // The new rule a landing on another sheet makes holds to the same cap.
+        const [source, landing] = sheetsOf({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } }, {});
+        expect(blockRules(source, landing, from(0, 0, ...spread(MAX_RULE_RANGES + 1)), KINDS)).toEqual(
+            expect.any(String),
+        );
+        expect(blockRules(source, landing, from(0, 0, ...spread(MAX_RULE_RANGES)), KINDS)).toEqual(expect.any(Array));
     });
 });

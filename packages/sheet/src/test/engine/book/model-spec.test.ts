@@ -440,19 +440,23 @@ const CASES: Case[] = [
         read: validationRanges,
         expected: [[10, 5, 11, 5]],
     },
+    // The owner, 1 Dec: a cut carries everything on the cells, rule ranges included.
     {
-        name: 'a rule range wholly in the block stays when the block goes to another sheet',
+        name: 'a rule wholly in the block goes with it to another sheet, under its id',
         sheets: { S: { records: { validation: { v: { ranges: [[2, 2, 3, 2]], order: 'a0', rule: RULE } } } } },
         ops: [moveOp([2, 2, 3, 2], 10, 5, 'T')],
-        read: validationRanges,
-        expected: [[2, 2, 3, 2]],
+        read: (sheets) => [validationRanges(sheets), sheets.get('T')?.records.validation?.v?.ranges],
+        expected: [undefined, [[10, 5, 11, 5]]],
     },
     {
-        name: 'a rule range partly in the block stays',
+        name: 'a rule range partly in the block is split: its cells in the block go along, the rest stay',
         sheets: { S: { records: { validation: { v: { ranges: [[2, 2, 5, 2]], order: 'a0', rule: RULE } } } } },
         ops: [moveOp([2, 2, 3, 2], 10, 5)],
         read: validationRanges,
-        expected: [[2, 2, 5, 2]],
+        expected: [
+            [4, 2, 5, 2],
+            [10, 5, 11, 5],
+        ],
     },
     // Chart refs under a move.
     // Amendment 1 § 5: a move follows chart refs; the brief: a ref wholly in the block follows it, to the sheet it

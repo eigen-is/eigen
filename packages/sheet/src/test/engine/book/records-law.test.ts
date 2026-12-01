@@ -110,7 +110,8 @@ function recordsOn(random: Random, id: string): { records: SheetContent['records
     for (let i = below(random, 3); i > 0; i -= 1) {
         const ranges = Array.from({ length: 1 + below(random, 2) }, () => rectOn(random));
         const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-        records.validation = { ...records.validation, [`${id}v${i}`]: { ranges, order: `a${i}`, rule } };
+        // A validation rule shares the id of a conditional format, as an id names one record of its type.
+        records.validation = { ...records.validation, [`${id}r${i}`]: { ranges, order: `a${i}`, rule } };
     }
     if (random() < 0.5) {
         const on = () => (random() < 0.5 ? 'S' : 'T');
