@@ -4,8 +4,9 @@
 // comment keeps the uncolored frame and only its title. The caller handles a click, usually by opening the card
 // dialog.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useMyReference } from '@workspace/lib/auth';
 import { countTaskItems } from '@workspace/lib/html';
+import type { Reference } from '@workspace/lib/types/owner';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';
 import { Check, Paperclip } from 'lucide-react';
@@ -24,7 +25,7 @@ type CardTileProps = Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'color'> & {
     unread?: boolean;
     coverThumbnailUrl?: string;
     attachmentCount?: number;
-    assigneeEmail?: string | null;
+    assignee?: Reference | null;
     deleted?: boolean;
     ref?: React.Ref<HTMLDivElement>;
 };
@@ -38,7 +39,7 @@ export function CardTile({
     unread,
     coverThumbnailUrl,
     attachmentCount,
-    assigneeEmail,
+    assignee,
     deleted,
     onClick,
     onContextMenu,
@@ -47,12 +48,11 @@ export function CardTile({
     ref,
     ...rest
 }: CardTileProps) {
-    const { user } = useAuth();
+    const me = useMyReference();
     const { checked, total } = countTaskItems(description ?? '');
     const surface = color && !deleted ? colorSurface(color, 'tile') : undefined;
-    // Open only, as the toolbar badge counts: a resolved card asks nothing more of you. The server stores the assignee
-    // in lowercase.
-    const onMyPlate = !resolved && assigneeEmail === user?.email.toLowerCase();
+    // Open only, as the toolbar badge counts: a resolved card asks nothing more of you.
+    const onMyPlate = !resolved && !!me && assignee === me;
 
     return (
         <div
@@ -99,7 +99,7 @@ export function CardTile({
                             </span>
                         </div>
                     )}
-                    {(unread || !!replyCount || !!attachmentCount || resolved || assigneeEmail) && (
+                    {(unread || !!replyCount || !!attachmentCount || resolved || assignee) && (
                         <p className="text-xs mt-2 flex items-center gap-2">
                             {unread && <UnreadDot className="static shrink-0" />}
                             {!!replyCount && (
@@ -113,9 +113,9 @@ export function CardTile({
                                 </span>
                             )}
                             {resolved && <Check className="h-3 w-3 ml-auto opacity-50" />}
-                            {assigneeEmail && (
+                            {assignee && (
                                 <MemberAvatar
-                                    email={assigneeEmail}
+                                    reference={assignee}
                                     className={cn(
                                         !resolved && 'ml-auto',
                                         onMyPlate ? 'ring-1 ring-(--app-current-color)' : 'opacity-50',

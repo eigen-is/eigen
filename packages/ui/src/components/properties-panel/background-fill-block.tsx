@@ -60,7 +60,7 @@ type BackgroundFillBlockProps = {
     // Extra rows under the paint body while a paint is set, such as the vector Fill's hatch style, which is half
     // of the same stored fill.
     children?: ReactNode;
-    // Render the rows with no paint too: a chart's hatch is its bars', which draw whatever the background.
+    // Show the rows with no paint as well, such as Slides' Apply to following slides, which also spreads none.
     keepChildren?: boolean;
 };
 

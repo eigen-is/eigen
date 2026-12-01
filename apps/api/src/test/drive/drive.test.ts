@@ -409,7 +409,7 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
             const shared = findOrFail(data, (item) => item.id === sharedFolderId);
-            expect(shared.acl).toEqual([{ id: BOB_EMAIL, read: true, write: false }]);
+            expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('Alice sees folder in shared-by-me', async () => {
@@ -479,7 +479,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}`,
             );
-            expect(folder.acl).toEqual([{ id: BOB_EMAIL, read: true, write: false }]);
+            expect<unknown>(folder.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('Alice upgrades Bob to write access', async () => {
@@ -489,7 +489,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -536,7 +536,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                 },
             );
             expect(result.success).toBe(true);
@@ -556,7 +556,7 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
             const shared = findOrFail(data, (item) => item.id === sharedFolderId);
-            expect(shared.acl).toEqual([{ id: BOB_EMAIL, read: true, write: false }]);
+            expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('Alice restores Bob write access', async () => {
@@ -566,7 +566,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -599,7 +599,7 @@ describe('Drive', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
-                { remove: [BOB_EMAIL] },
+                { remove: [ctx.bob.user.id] },
             );
             expect(result.success).toBe(true);
         });
@@ -721,7 +721,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${inheritedParentId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -744,7 +744,7 @@ describe('Drive', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `path/${inheritedParentId}/acl`,
-                { remove: [BOB_EMAIL] },
+                { remove: [ctx.bob.user.id] },
             );
             expect(result.success).toBe(true);
 
@@ -809,7 +809,7 @@ describe('Drive', () => {
         test('Child ACL can escalate permissions on top of parent', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${childFolderId}/acl`, {
                 add: [
-                    { id: CHARLIE_EMAIL, read: true, write: true },
+                    { id: ctx.charlie.user.id, read: true, write: true },
                     { id: BOB_EMAIL, read: true, write: true },
                 ],
             });
@@ -825,7 +825,7 @@ describe('Drive', () => {
 
         test('Removing Bob from child ACL still inherits parent read', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${childFolderId}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const read = await driveGetPermission(
@@ -1013,7 +1013,7 @@ describe('Drive', () => {
 
         test('Removing Bob from A: Bob still has write on B and children via direct ACL', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const readA = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderA);
@@ -1066,7 +1066,7 @@ describe('Drive', () => {
 
         test('Removing Bob from B revokes write on C and file (read still from A)', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderB}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const readC = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderC);
@@ -1097,10 +1097,10 @@ describe('Drive', () => {
 
         test('Removing all ACLs revokes everything', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderC}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const readA = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderA);
@@ -1385,7 +1385,7 @@ describe('Drive', () => {
             );
             expect(path.acl).toBeDefined();
             expect(path.acl).toHaveLength(1);
-            expect(path.acl![0].id).toBe(BOB_EMAIL.toLowerCase());
+            expect<string | undefined>(path.acl?.[0]?.id).toBe(ctx.bob.user.id);
         });
     });
 
@@ -1504,10 +1504,10 @@ describe('Drive', () => {
         test('permission escalation and de-escalation chain', async () => {
             // Clear previous ACLs
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderC}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             // Set: A(read-only) -> B(no ACL) -> C(write) -> D(no ACL)
@@ -1536,7 +1536,7 @@ describe('Drive', () => {
 
             // Remove write at C, should still have read from A
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderC}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const readD = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderD);
@@ -1555,7 +1555,7 @@ describe('Drive', () => {
 
             // Bob: read at A
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                add: [{ id: BOB_EMAIL, read: true, write: false }],
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
             });
 
             // Charlie: write at B
@@ -1601,10 +1601,10 @@ describe('Drive', () => {
 
             // Clear previous ACLs
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderB}/acl`, {
-                remove: [CHARLIE_EMAIL],
+                remove: [ctx.charlie.user.id],
             });
 
             // Bob: write at A, read-only at B (additive model - should have write from A)
@@ -1633,7 +1633,7 @@ describe('Drive', () => {
             // Charlie: read-only at A, write at B (additive model - should have write)
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
                 add: [
-                    { id: BOB_EMAIL, read: true, write: true },
+                    { id: ctx.bob.user.id, read: true, write: true },
                     { id: CHARLIE_EMAIL, read: true, write: false },
                 ],
             });
@@ -1756,7 +1756,7 @@ describe('Drive', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: BOB_EMAIL, read: true, write: false }],
+                        add: [{ id: ctx.bob.user.id, read: true, write: false }],
                     }),
                 },
             );
@@ -1766,7 +1766,7 @@ describe('Drive', () => {
         test('user loses ACL modification rights when write access revoked', async () => {
             // Clear all access completely (additive model means read-only doesn't remove write)
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${boundaryFolder}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             // Verify Charlie doesn't have write access after clear
@@ -1794,7 +1794,7 @@ describe('Drive', () => {
 
         test('empty ACL array revokes all access except owner', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${boundaryFolder}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const bobRead = await driveGetPermission(
@@ -1881,7 +1881,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${visibilityFolder}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: false, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: false, write: false }],
                     visibility: 'public-write',
                 },
             );
@@ -1961,7 +1961,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${visibilityFolder}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                     visibility: 'public-read',
                 },
             );
@@ -2068,7 +2068,7 @@ describe('Drive', () => {
 
             // Remove only Bob
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${aclFolder}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             const bobRead = await driveGetPermission(
@@ -2105,7 +2105,7 @@ describe('Drive', () => {
 
             // Revoke Bob's write access completely (additive model means read-only doesn't remove write)
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${aclFolder}/acl`, {
-                remove: [BOB_EMAIL], // Clear all access for Bob
+                remove: [ctx.bob.user.id], // Clear all access for Bob
             });
 
             // Bob cannot create another folder
@@ -2138,7 +2138,7 @@ describe('Drive', () => {
 
             // Remove parent ACL
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${aclFolder}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             // Bob immediately loses access to subfolder
@@ -2364,10 +2364,10 @@ describe('Drive', () => {
         test('additive model: write at parent + read at child = write at child', async () => {
             // Clear previous ACLs
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderB}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
 
             // Charlie: write at A, read at B
@@ -2405,7 +2405,7 @@ describe('Drive', () => {
         test('additive model: user with no ACL gets no access', async () => {
             // Clear ACLs
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                remove: [CHARLIE_EMAIL],
+                remove: [ctx.charlie.user.id],
             });
 
             // Bob should have no access anywhere
@@ -3031,7 +3031,7 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
             const shared = findOrFail(data, (item) => item.id === stickiesId);
-            expect(shared.acl).toEqual([{ id: BOB_EMAIL, read: true, write: true }]);
+            expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
         });
 
         test('Bob downgrades own ACL to read-only', async () => {
@@ -3041,7 +3041,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${stickiesId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                 },
             );
             expect(result.success).toBe(true);
@@ -3054,7 +3054,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${stickiesId}`,
             );
-            expect(path.acl).toEqual([{ id: BOB_EMAIL, read: true, write: false }]);
+            expect<unknown>(path.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('Bob still has read access', async () => {
@@ -3081,7 +3081,7 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
             const shared = findOrFail(data, (item) => item.id === stickiesId);
-            expect(shared.acl).toEqual([{ id: BOB_EMAIL, read: true, write: false }]);
+            expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('propagated shared path has up-to-date metadata', async () => {
@@ -3935,7 +3935,7 @@ describe('Drive', () => {
                 ctx.alice.api
                     .drive({ ownerId: ctx.alice.user.id })({ mountId: aliceMountId })
                     .path({ pathId: folder.id })
-                    .acl.put({ remove: [BOB_EMAIL] }),
+                    .acl.put({ remove: [ctx.bob.user.id] }),
             );
             await revoke;
 

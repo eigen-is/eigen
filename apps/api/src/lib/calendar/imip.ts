@@ -3,23 +3,19 @@
 // delivery hands it each calendar part that arrives, acted on only when our MTA verified the sender, and only for a
 // message's first events.
 
-import {
-    formatEventWhen,
-    isInvitationFromOthers,
-    normalizeTimezone,
-    rruleToText,
-} from '@workspace/lib/calendar/calendar-utils';
+import { formatEventWhen, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Attendee, CalendarEvent, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
+import type { Attendee, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
 import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
-import { externalOwnerId } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import type { Home } from '../home';
 import { parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import { EMAIL_MUTED, EMAIL_TEXT, renderEigenEmail } from '../mailer/mail-template';
 import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
+import { referenceForAddress } from '../user/references';
 
 // Above this a body is a mailed calendar export, not a scheduling message.
 const IMIP_MAX_EVENTS = 50;
@@ -41,10 +37,10 @@ const STATUS_LABELS: Record<Attendee['status'], string> = {
 // The calendar file of one save's invitation mails. Nothing in it differs per guest, and its size is guests ×
 // exceptions, so a save builds it once.
 export function composeInviteRequest(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
-    series?: CalendarEvent,
-    exceptions: readonly CalendarEvent[] = [],
+    series?: EventToBuild,
+    exceptions: readonly EventToBuild[] = [],
 ): OutboundICalEvent {
     return icalEvent(
         withOrganizer(event, organizer),
@@ -55,7 +51,7 @@ export function composeInviteRequest(
 }
 
 export function composeInviteEmail(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
     attendees: readonly Attendee[],
     request?: OutboundICalEvent,
@@ -73,10 +69,10 @@ export function composeInviteEmail(
 }
 
 export function composeCancelEmail(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
     attendees: Attendee[],
-    series?: CalendarEvent,
+    series?: EventToBuild,
 ): OutboundMail {
     const footer = `Invitation from ${organizer.name || organizer.email}`;
     return {
@@ -196,20 +192,26 @@ export async function processInboundImip(
         if (parsed.endTime < parsed.startTime) parsed.endTime = parsed.startTime;
     }
 
+    // A copy links to the sender's mailbox, so its answer goes back by mail, an own-domain sender's included: the
+    // server cannot prove which member sent a mail.
+    const mailbox = parseReference(sender);
+    if (mailbox?.kind !== 'email') return;
+
     if (method === 'REQUEST') {
         // A mail may carry several series, and each is one REQUEST: its master and occurrences take one decision.
-        const organizerUserId = externalOwnerId(sender);
         for (const [uid, requested] of Map.groupBy(acted, (parsed) => parsed.uid)) {
             await calendar.receiveRequest(requested, {
                 organizerEmail: sender,
                 organizerEventId: uid,
-                organizerUserId,
-                createByUserId: organizerUserId,
+                organizerUserId: mailbox.ref,
+                createByUserId: mailbox.ref,
             });
         }
         return;
     }
 
+    // A stamped line answers only to its own member, so a sender is whoever their address names today.
+    const answerer = { ref: (await referenceForAddress(sender)) ?? undefined, email: sender };
     // A series' answer is its sender's answer on every date, so the master goes first and a date's own answer after it.
     const ordered =
         method === 'REPLY' ? acted.toSorted((a, b) => Number(!!a.recurrenceDate) - Number(!!b.recurrenceDate)) : acted;
@@ -217,13 +219,11 @@ export async function processInboundImip(
     for (const parsed of ordered) {
         const { recurrenceDate } = parsed;
         if (method === 'CANCEL') {
-            const organizerEmail = parsed.data?.organizer?.email;
-            if (!sentBy(organizerEmail)) continue;
-            const organizerUserId = externalOwnerId(organizerEmail);
+            if (!sentBy(parsed.data?.organizer?.email)) continue;
             if (recurrenceDate) {
-                await calendar.cancelInvitationOccurrence(parsed.uid, organizerUserId, { ...parsed, recurrenceDate });
+                await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
-                await calendar.removeInvitation(parsed.uid, organizerUserId);
+                await calendar.removeInvitation(parsed.uid, mailbox.ref);
             }
         } else if (method === 'REPLY') {
             if (recurrenceDate && ++replyDates > IMIP_MAX_REPLY_DATES) continue;
@@ -232,22 +232,22 @@ export async function processInboundImip(
             if (!attendee) continue;
             // Exceptions share the UID, so a REPLY binds to the organizer's own master and never to an exception row.
             const ownerEvent = (await calendar.getEventsByUid(parsed.uid)).find(
-                (e) => !isInvitationFromOthers(e, home.user.email) && !e.parentEventId,
+                (e) => !e.invitation && !e.parentEventId,
             );
             if (!ownerEvent) continue;
             if (recurrenceDate) {
-                await calendar.receiveRsvpForOccurrence(ownerEvent.id, attendee.email, attendee.status, {
+                await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, attendee.status, {
                     ...parsed,
                     recurrenceDate,
                 });
             } else if (ownerEvent.data?.attendees?.some((a) => a.email.toLowerCase() === sender)) {
-                await calendar.receiveAttendeeStatus(ownerEvent.id, attendee.email, attendee.status);
+                await calendar.receiveAttendeeStatus(ownerEvent.id, answerer, attendee.status);
             }
         }
     }
 }
 
-function withOrganizer(event: CalendarEvent, organizer: Organizer): CalendarEvent {
+function withOrganizer(event: EventToBuild, organizer: Organizer): EventToBuild {
     return { ...event, data: { ...event.data, organizer } };
 }
 
@@ -256,13 +256,13 @@ function withOrganizer(event: CalendarEvent, organizer: Organizer): CalendarEven
 function icalEvent(
     event: EventToBuild,
     method: 'REQUEST' | 'REPLY' | 'CANCEL',
-    series?: CalendarEvent,
-    exceptions?: readonly CalendarEvent[],
+    series?: EventToBuild,
+    exceptions?: readonly EventToBuild[],
 ): OutboundICalEvent {
     return { method, content: serializeEventForImip(event, method, series, exceptions) };
 }
 
-function buildEventSummary(event: CalendarEvent): string {
+function buildEventSummary(event: EventToBuild): string {
     const repeats = rruleToText(event.rrule, event.timezone);
     const lines = [`What: ${event.title}`, `When: ${buildEventWhen(event)}`];
     if (repeats) lines.push(`Repeats: ${repeats}`);
@@ -273,13 +273,13 @@ function buildEventSummary(event: CalendarEvent): string {
 
 // Invitation mail has no viewer, so a timed event names the zone it renders in, UTC when it stores none rather than the
 // server's.
-function buildEventWhen(event: CalendarEvent): string {
+function buildEventWhen(event: EventToBuild): string {
     const timezone = normalizeTimezone(event.timezone) ?? 'UTC';
     const when = formatEventWhen(event.startTime, event.endTime, event.allDay, timezone, 'UTC');
     return event.allDay ? when : `${when} (${timezone})`;
 }
 
-function buildEventHtml(event: CalendarEvent, footerLine: string, banner?: string): string {
+function buildEventHtml(event: EventToBuild, footerLine: string, banner?: string): string {
     const repeats = rruleToText(event.rrule, event.timezone);
     const sections = [buildSection('When', escapeHtml(buildEventWhen(event)))];
     if (repeats) sections.push(buildSection('Repeats', escapeHtml(repeats)));

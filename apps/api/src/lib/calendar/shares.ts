@@ -5,12 +5,21 @@
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import { calendarShareTag } from '@workspace/lib/notification/tags';
-import type { CalendarShare, SharedCalendar, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import type {
+    CalendarShare,
+    CalendarShareInput,
+    SharedCalendar,
+    SharedWithMeCalendar,
+} from '@workspace/lib/types/calendar';
+import type { Caller } from '@workspace/lib/types/drive-access';
+import { isReference } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { and, eq, sql } from 'drizzle-orm';
+import { isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
-import { actorDisplayName } from '../user';
+import { acceptReference } from '../user/references';
 import type { Calendar } from './calendar';
 import { dbRowToSharedCalendar } from './mappers';
 import * as schema from './schema';
@@ -19,6 +28,29 @@ import { buildCalendarEvent } from './sse-events';
 // These functions only write share rows, so no sharing write takes the calendar's write lock.
 
 const PERMISSION_RANK = { 'free-busy': 0, read: 1, write: 2 };
+
+// A save sends the whole list back: a stored share stays, a former member's included, and an added one must name a
+// member or a team that exists now, once. A guest has no calendar, so an outside address is never shared with.
+export async function acceptShares(
+    sent: readonly CalendarShareInput[],
+    stored: readonly CalendarShare[],
+): Promise<CalendarShare[]> {
+    const shares = await Promise.all(
+        sent.map(async ({ targetId, permission }) => {
+            const kept = stored.find((share) => share.targetId === targetId);
+            if (kept) return { targetId: kept.targetId, permission };
+            if (targetId.includes('@') && !isMemberDomainAddress(targetId)) {
+                throw new ApiError(400, PERSON_REFUSALS.calendarOutside);
+            }
+            return { targetId: await acceptReference(targetId, ['person', 'team']), permission };
+        }),
+    );
+    // A member typed by address becomes their id, which the list may hold already.
+    if (new Set(shares.map((share) => share.targetId)).size < shares.length) {
+        throw new ApiError(400, PERSON_REFUSALS.alreadyHasAccess);
+    }
+    return shares;
+}
 
 export function getSharedCalendars(calendar: Calendar): SharedCalendar[] {
     return calendar.db.select().from(schema.sharedCalendars).all().map(dbRowToSharedCalendar);
@@ -50,18 +82,17 @@ export function receiveShare(
     calendarId: string,
     calendarName: string,
     permission: CalendarShare['permission'],
-    actorEmail?: string,
+    actor?: Reference,
     actorName?: string,
 ): void {
     const before = ensureSharedEntry(calendar, ownerUserId, calendarId, calendarName, permission);
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_SHARED, ownerUserId));
     // A share PUT resends every grant, so only a new or raised one tells the reader.
     if (before && PERMISSION_RANK[permission] <= PERMISSION_RANK[before]) return;
-    const actor = actorDisplayName(actorName, actorEmail);
     calendar.home.notify({
         type: 'calendar-share',
-        actorEmail,
-        title: actor ? `${actor} shared a calendar` : 'Calendar shared with you',
+        actor,
+        title: actorName ? `${actorName} shared a calendar` : 'Calendar shared with you',
         body: calendarName,
         tag: calendarShareTag(calendarId, ownerUserId),
     });
@@ -71,7 +102,7 @@ export function removeShare(
     calendar: Calendar,
     ownerUserId: string,
     calendarId: string,
-    actorEmail?: string,
+    actor?: Reference,
     actorName?: string,
 ): void {
     const existing = sharedEntry(calendar, ownerUserId, calendarId);
@@ -79,11 +110,10 @@ export function removeShare(
 
     calendar.db.delete(schema.sharedCalendars).where(eq(schema.sharedCalendars.id, existing.id)).run();
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_UNSHARED, ownerUserId));
-    const actor = actorDisplayName(actorName, actorEmail);
     calendar.home.notify({
         type: 'calendar-unshare',
-        actorEmail,
-        title: actor ? `${actor} removed your access` : 'Access removed',
+        actor,
+        title: actorName ? `${actorName} removed your access` : 'Access removed',
         body: existing.calendarName,
     });
 }
@@ -135,35 +165,26 @@ export function removeSharedEntriesForOwner(calendar: Calendar, ownerUserId: str
 export function checkPermission(
     calendar: Calendar,
     calendarId: string,
-    userEmail: string,
-    teamIds: readonly string[],
+    caller: Caller,
 ): CalendarShare['permission'] | null {
     const shares = calendar.calendarRow(calendarId)?.shares;
     if (!shares) return null;
 
     let best: CalendarShare['permission'] | null = null;
     for (const share of shares) {
-        let matches = share.targetId.toLowerCase() === userEmail.toLowerCase();
-        if (!matches) {
-            const target = parseOwnerId(share.targetId);
-            matches = target.type === 'team' && teamIds.includes(target.id);
-        }
-        if (matches && (!best || PERMISSION_RANK[share.permission] > PERMISSION_RANK[best])) best = share.permission;
+        if (!isReference(share.targetId, caller)) continue;
+        if (!best || PERMISSION_RANK[share.permission] > PERMISSION_RANK[best]) best = share.permission;
     }
     return best;
 }
 
-export function getSharedWith(
-    calendar: Calendar,
-    userEmail: string,
-    teamIds: readonly string[],
-): SharedWithMeCalendar[] {
+export function getSharedWith(calendar: Calendar, caller: Caller): SharedWithMeCalendar[] {
     return calendar.db
         .select()
         .from(schema.calendars)
         .all()
         .flatMap((row) => {
-            const permission = row.shares && checkPermission(calendar, row.id, userEmail, teamIds);
+            const permission = row.shares && checkPermission(calendar, row.id, caller);
             return permission ? [{ calendarId: row.id, name: row.name, color: row.color, permission }] : [];
         });
 }

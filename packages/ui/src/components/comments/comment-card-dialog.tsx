@@ -4,7 +4,6 @@
 // other frame of the card takes too, such as the comments column.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { CardDetailProps } from '../cards/card-detail';
 import { CardDialog } from '../cards/card-dialog';
@@ -18,13 +17,12 @@ type CommentCardDialogProps = {
 
 export function CommentCardDialog({ lifecycle, path, canWrite }: CommentCardDialogProps) {
     const { openCard, openEntry, setOpenCardId } = lifecycle;
-    const { user } = useAuth();
 
     return (
         <CardDialog
             open={!!openCard || !!openEntry}
             onOpenChange={(open) => !open && setOpenCardId(null)}
-            {...lifecycleCardDetailProps(lifecycle, path, canWrite, user?.email)}
+            {...lifecycleCardDetailProps(lifecycle, path, canWrite)}
         />
     );
 }
@@ -35,7 +33,6 @@ export function lifecycleCardDetailProps(
     lifecycle: CommentLifecycleBundle,
     path: DrivePath,
     canWrite: boolean,
-    currentUserEmail: string | undefined,
 ): Omit<CardDetailProps, 'children'> {
     const { updateCard, members, openCard, resolveComment, assignComment } = lifecycle;
     return {
@@ -50,7 +47,6 @@ export function lifecycleCardDetailProps(
         onEditingChange: lifecycle.setOpenCardEditing,
         copyLinkUrl: openCard ? getDriveShareUrl(path, { chat: openCard.chatName }) : undefined,
         members,
-        currentUserEmail,
         onUpdate: (patch) => {
             if (openCard) updateCard(openCard.id, patch);
         },

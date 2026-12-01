@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, driveDelete, driveGet, drivePost, drivePut, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -92,7 +93,7 @@ describe('ACL share email', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+        await setAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
         await new Promise((r) => setTimeout(r, 10));
 
         const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
@@ -110,7 +111,7 @@ describe('ACL share email', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
-        await setAcl(doc.id, { remove: [ctx.bob.user.email] });
+        await setAcl(doc.id, { remove: [ctx.bob.user.id] });
         await new Promise((r) => setTimeout(r, 10));
 
         const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
@@ -131,7 +132,7 @@ describe('ACL share email', () => {
         expect(shared?.body).toBe('share-notify');
         expect(shared?.details).toEqual({ pathType: 'doc' });
 
-        await setAcl(doc.id, { remove: [ctx.bob.user.email] });
+        await setAcl(doc.id, { remove: [ctx.bob.user.id] });
         const unshareList = await assertJson<Notification[]>(
             await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
         );
@@ -150,7 +151,7 @@ describe('ACL share email', () => {
             type: 'drive:acl-change',
             path,
             acl: null,
-            actorEmail: ctx.alice.user.email,
+            actor: testRef(ctx.alice.user.id),
             actorName: ctx.alice.user.name,
         });
         const list = await assertJson<Notification[]>(

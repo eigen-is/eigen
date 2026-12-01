@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { auth } from '../../lib/auth/auth';
+import { getUserById } from '../../lib/user';
 import { authedRequest, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -65,14 +66,6 @@ describe('Reserved mail addresses', () => {
         expect(res.status).toBe(400);
     });
 
-    test('an external reserved address is not blocked by this rule', async () => {
-        const email = `postmaster+${crypto.randomUUID()}@example.com`;
-        const created = await auth.api.signUpEmail({
-            body: { email, password: 'testpassword123', name: 'External Postmaster' },
-        });
-        expect(created.user.email).toBe(email);
-    });
-
     test('admin update to a reserved address on the mail domain is rejected', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/update-user', {
             method: 'POST',
@@ -82,8 +75,7 @@ describe('Reserved mail addresses', () => {
                 data: { email: 'postmaster@test.eigen.is' },
             }),
         });
-        expect(res.status).toBeGreaterThanOrEqual(400);
-        expect(res.status).toBeLessThan(500);
-        expect(await res.text()).toMatch(/reserved/i);
+        expect(res.status).toBe(403);
+        expect((await getUserById(ctx.bob.user.id))?.email).toBe(ctx.bob.user.email);
     });
 });

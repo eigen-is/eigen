@@ -5,6 +5,7 @@ import { afterAll, expect, mock, test } from 'bun:test';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import { unmountAllRoots } from '@workspace/ui/test/render-in-document';
 import {
+    BOB,
     editorVisitorTests,
     labelled,
     OWNER,
@@ -52,7 +53,7 @@ test('the editor itself is read-only to a visitor and a guest, and editable to a
     const users = [
         null,
         { id: 'guest', email: 'guest@test.eigen.is', name: 'Guest', role: 'guest' },
-        { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' },
+        { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' },
     ];
     const states: (string | null | undefined)[] = [];
     for (const user of users) {

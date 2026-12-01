@@ -6,6 +6,11 @@ import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const ACME = 'team0'.padEnd(32, '0');
+const DESIGN = 'team1'.padEnd(32, '0');
+const SALES = 'team2'.padEnd(32, '0');
+
 installHappyDom();
 
 // The dialog's two hooks, stubbed: their own test covers the calls to better-auth and the toast of a
@@ -19,8 +24,8 @@ const added: Add[] = [];
 let running: Add | undefined;
 const teams = {
     data: [
-        { id: 'team-0', name: 'Acme', createdAt: new Date('2026-09-01') },
-        { id: 'team-1', name: 'Design', createdAt: new Date('2026-10-01') },
+        { id: ACME, name: 'Acme', createdAt: new Date('2026-09-01') },
+        { id: DESIGN, name: 'Design', createdAt: new Date('2026-10-01') },
     ],
 };
 const mutate = (variables: Add, options: { onSettled: () => void }) => {
@@ -39,7 +44,7 @@ mock.module('@workspace/lib/admin', () => ({
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: 'team-0' } }),
+    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: ACME } }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -77,7 +82,7 @@ async function renderDialog(open: boolean, onOpenChange: (open: boolean) => void
             createElement(AddToTeamDialog, {
                 open,
                 onOpenChange,
-                users: [user('u1'), user('u2', [{ id: 'team-1', name: 'Design' }]), user('u3')],
+                users: [user('u1'), user('u2', [{ id: DESIGN, name: 'Design' }]), user('u3')],
             }),
         ),
     ));
@@ -97,7 +102,7 @@ test('a team click adds the selected users not yet in it in one go, then closes 
     if (!team) throw new Error('the Design team is not listed');
     await act(async () => team.click());
 
-    expect(added).toEqual([{ teamId: 'team-1', userIds: ['u1', 'u3'] }]);
+    expect(added).toEqual([{ teamId: DESIGN, userIds: ['u1', 'u3'] }]);
     expect(closes).toEqual([false]);
 });
 
@@ -109,8 +114,8 @@ test('the default team every user joins is not offered', async () => {
 });
 
 test('while an add runs its team row is busy, a click adds nothing more, and the other rows wait', async () => {
-    teams.data.push({ id: 'team-2', name: 'Sales', createdAt: new Date('2026-10-02') });
-    running = { teamId: 'team-1', userIds: ['u1', 'u3'] };
+    teams.data.push({ id: SALES, name: 'Sales', createdAt: new Date('2026-10-02') });
+    running = { teamId: DESIGN, userIds: ['u1', 'u3'] };
     await renderDialog(true);
     teams.data.pop();
     const row = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name));

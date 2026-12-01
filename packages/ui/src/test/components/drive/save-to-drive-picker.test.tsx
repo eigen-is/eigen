@@ -8,6 +8,9 @@ import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const TEAM_ID = 't1'.padEnd(32, '0');
+
 installHappyDom();
 
 const session = { user: { id: 'owner-1' } };
@@ -27,14 +30,14 @@ const g = globalThis as any;
 const posted: string[] = [];
 const targets: string[] = [];
 const root = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
-const readable = ['/owner-1/', '/team_t1/'];
+const readable = ['/owner-1/', `/team_${TEAM_ID}/`];
 beforeEach(() => {
     posted.length = 0;
     targets.length = 0;
     g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
         const sourceId = /\/path\/([^/]+)\/copy$/.exec(url)?.[1];
-        if (url.endsWith('/my-teams')) return Response.json([{ id: 't1', name: 'Team', mounts: [] }]);
+        if (url.endsWith('/my-teams')) return Response.json([{ id: TEAM_ID, name: 'Team', mounts: [] }]);
         if (url.endsWith('/root')) return Response.json(readable.some((owner) => url.includes(owner)) ? root : null);
         // The runner's other hooks read too.
         if (!sourceId) return Response.json([]);
@@ -114,7 +117,7 @@ test("a file on another owner's drive saves to the viewer's own drive", async ()
 });
 
 test("a file on one of the viewer's teams saves to that team's drive", async () => {
-    await openSaveToDrive(subjectsOf('team_t1'));
+    await openSaveToDrive(subjectsOf(`team_${TEAM_ID}`));
     await save();
-    expect(targets).toEqual(['team_t1', 'team_t1']);
+    expect(targets).toEqual([`team_${TEAM_ID}`, `team_${TEAM_ID}`]);
 });

@@ -2,10 +2,12 @@
 // when nothing has a comment yet. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in
 // its groups.
 
+import { useMyReference } from '@workspace/lib/auth';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Check, MessageSquare, MessageSquarePlus, Palette, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { MenuSections } from '../context-menu/menu-sections';
 import { ChoiceMenuSub, DropdownMenuItem } from '../dropdown-menu';
@@ -24,9 +26,8 @@ type CommentMenuItemsProps = {
     onResolve?: (chatName: string, title?: string) => void;
     onReopen?: (chatName: string, title?: string) => void;
     onDelete?: (cardId: string) => void;
-    members?: EffectiveMember[];
-    currentUserEmail?: string;
-    onAssign?: (chatName: string, email: string | null, title?: string) => void;
+    members?: readonly EffectiveMember[];
+    onAssign?: (chatName: string, assignee: Reference | null, title?: string) => void;
     // Alone, as a card's own menu, the rows take MenuSections' groups. In a host's menu about something else (a
     // cell, an image) the host draws 'rows' in its collaborate group and 'delete' in its destructive group.
     part?: 'rows' | 'delete';
@@ -43,10 +44,10 @@ export function CommentMenuItems({
     onReopen,
     onDelete,
     members,
-    currentUserEmail,
     onAssign,
     part,
 }: CommentMenuItemsProps) {
+    const me = useMyReference();
     const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
     if (!item) {
         if (!onAddComment || part === 'delete') return null;
@@ -96,12 +97,12 @@ export function CommentMenuItems({
                     onChange={(color) => onChangeColor(card.id, color)}
                 />
             )}
-            {onAssign && members && currentUserEmail && (
+            {onAssign && members && me && (
                 <AssigneeMenuItems
                     members={members}
-                    currentUserEmail={currentUserEmail}
+                    me={me}
                     assignee={entry?.assignee ?? null}
-                    onAssign={(email) => onAssign(chatName, email, card.title)}
+                    onAssign={(assignee) => onAssign(chatName, assignee, card.title)}
                 />
             )}
             {status === 'open' && onResolve && (

@@ -11,10 +11,10 @@ import { ContactSuggestList } from '../contacts/contact-suggest-list';
 type ChatPlayerSuggestProps = {
     query: string;
     roomMembers: readonly RoomMember[];
-    onSelect: (email: string) => void;
+    onSelect: (suggestion: ContactSuggestion) => void;
     visible: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, emails: string[]) => void;
+    onItemsChange: (items: readonly ContactSuggestion[]) => void;
     includeContacts: boolean;
 };
 
@@ -27,7 +27,9 @@ export function ChatPlayerSuggest({
     onItemsChange,
     includeContacts,
 }: ChatPlayerSuggestProps) {
-    const { suggestions: contactSuggestions } = useContactSuggestions(query, true);
+    // Who is in the room already is offered once, as a member, and never again from the user's contacts or teams.
+    const memberRefs = useMemo(() => roomMembers.map((m) => m.ref), [roomMembers]);
+    const { suggestions: contactSuggestions } = useContactSuggestions(query, true, memberRefs);
 
     const items = useMemo(() => {
         if (!visible) return [];
@@ -41,36 +43,26 @@ export function ChatPlayerSuggest({
             .map((m) => ({
                 // A room member is no team member, so it opens as a personal contact, not on a team's page.
                 kind: 'personal',
-                id: m.email,
+                id: m.ref,
                 displayName: m.displayName,
                 email: m.email,
+                ref: m.ref,
             }));
-
-        const seen = new Set<string>();
-        const merged: ContactSuggestion[] = [];
-        for (const s of includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions) {
-            const key = s.email.toLowerCase();
-            if (!seen.has(key)) {
-                seen.add(key);
-                merged.push(s);
-            }
-        }
-        // A query that is already a whole address needs no list.
+        const merged = includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions;
+        // A query that is already a whole typed address needs no list.
         if (q && merged.some((s) => s.email.toLowerCase() === q)) return [];
         return merged;
     }, [visible, query, roomMembers, contactSuggestions, includeContacts]);
 
-    const emails = useMemo(() => items.map((i) => i.email), [items]);
-
     useEffect(() => {
-        onItemsChange(items.length, emails);
-    }, [items.length, emails, onItemsChange]);
+        onItemsChange(items);
+    }, [items, onItemsChange]);
 
     return (
         <ContactSuggestList
             items={items}
             selectedIndex={selectedIndex}
-            onSelect={(suggestion) => onSelect(suggestion.email)}
+            onSelect={onSelect}
             className="bottom-full left-0 right-0 mb-1"
         />
     );

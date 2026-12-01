@@ -6,5 +6,4 @@ export * from './person-list';
 export * from './user-avatar';
 export * from './user-detail-hero';
 export * from './user-item';
-export * from './user-name';
 export * from './user-name-card';

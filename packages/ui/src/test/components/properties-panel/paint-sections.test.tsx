@@ -1,5 +1,6 @@
-// The paint sections of a chart or shape: label color, fill and its hatch, stroke and sketch. Each row writes its own
-// field, a host can leave rows out, the stroke width shows to the hundredth, and a sketch says when the data draws flat.
+// The paint sections of any drawn object: fill and its hatch, stroke and sketch, titled by the host. Each row writes its
+// own field, a host can leave rows out, the stroke width shows to the hundredth, and a sketch says when the data draws
+// flat.
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { MAX_SKETCH_POINTS } from '@workspace/lib/charts';
 import type { Fill } from '@workspace/lib/types/background';
@@ -18,22 +19,20 @@ type Props = Parameters<typeof PaintSections>[0];
 let unmount = async () => {};
 afterEach(() => unmount());
 
-const CHART: Omit<Props, 'onFill' | 'onChange'> = {
-    fill: serializeFill(TRANSPARENT_FILL),
+const SHAPE: Omit<Props, 'onFill' | 'onChange'> = {
+    fill: serializeFill({ type: 'solid', color: '#ffeeaa', style: 'solid' }),
     fillStyle: 'solid',
-    marksHatch: true,
     strokeColor: '#757575',
     strokeWidth: 2,
     strokeStyle: 'solid',
     strokeOptional: true,
     roughness: 0,
-    color: '#202124',
 };
 
 async function mount(props: Partial<Props> = {}) {
     const onFill = mock((_next: (fill: Fill) => Fill) => {});
     const onChange = mock((_patch: Record<string, unknown>) => {});
-    const rendered = await renderInDocument(createElement(PaintSections, { ...CHART, onFill, onChange, ...props }));
+    const rendered = await renderInDocument(createElement(PaintSections, { ...SHAPE, onFill, onChange, ...props }));
     unmount = rendered.unmount;
     const sections = [...rendered.container.querySelectorAll('h4')].map((h) => h.textContent);
     return { container: rendered.container, sections, onFill, onChange };
@@ -74,11 +73,10 @@ async function choose(container: HTMLElement, section: string, label: string, op
 }
 
 describe('PaintSections', () => {
-    test("a chart's look: label color, fill and its hatch, stroke and sketch", async () => {
+    test('fill and its hatch, stroke and sketch', async () => {
         const { container, sections } = await mount();
-        expect(sections).toEqual(['Labels', 'Fill', 'Stroke', 'Sketch']);
+        expect(sections).toEqual(['Fill', 'Stroke', 'Sketch']);
         for (const [section, label] of [
-            ['Labels', 'Color'],
             ['Fill', 'Style'],
             ['Stroke', 'Color'],
             ['Stroke', 'Width'],
@@ -88,15 +86,21 @@ describe('PaintSections', () => {
             expect(row(container, section, label)).toBeInstanceOf(HTMLElement);
     });
 
-    // A shape's hatch fills its body, so with no paint there is nothing to hatch; a chart's hatch is its bars'.
-    test('the hatch row shows without a paint only where the marks hatch', async () => {
-        const shape = await mount({ marksHatch: false, color: undefined });
-        expect(shape.sections).toEqual(['Fill', 'Stroke', 'Sketch']);
-        expect(() => row(shape.container, 'Fill', 'Style')).toThrow();
+    // A chart's fill and stroke paint its chart area, so its host names them so.
+    test('the host titles the fill and the stroke', async () => {
+        const { container, sections } = await mount({ fillTitle: 'Background', strokeTitle: 'Border' });
+        expect(sections).toEqual(['Background', 'Border', 'Sketch']);
+        expect(row(container, 'Border', 'Width')).toBeInstanceOf(HTMLElement);
+    });
+
+    // With no paint there is nothing to hatch.
+    test('the hatch row shows only under a paint', async () => {
+        const { container } = await mount({ fill: serializeFill(TRANSPARENT_FILL) });
+        expect(() => row(container, 'Fill', 'Style')).toThrow();
     });
 
     test('rows a host leaves out are absent', async () => {
-        const { container, sections } = await mount({ fill: undefined, strokeStyle: undefined, color: undefined });
+        const { container, sections } = await mount({ fill: undefined, strokeStyle: undefined });
         expect(sections).toEqual(['Stroke', 'Sketch']);
         expect(() => row(container, 'Stroke', 'Style')).toThrow();
     });
@@ -113,7 +117,7 @@ describe('PaintSections', () => {
         ]);
         await choose(container, 'Fill', 'Style', 'Cross-hatch');
         const [[next]] = onFill.mock.calls;
-        expect(next(parseFill(CHART.fill as string))).toEqual({ ...TRANSPARENT_FILL, style: 'cross-hatch' });
+        expect(next(parseFill(serializeFill(TRANSPARENT_FILL)))).toEqual({ ...TRANSPARENT_FILL, style: 'cross-hatch' });
     });
 
     // A pptx's 1 pt line on a 10 in deck.

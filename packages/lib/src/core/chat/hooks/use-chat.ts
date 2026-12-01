@@ -10,14 +10,13 @@ import { useMyTeams } from '@workspace/lib/home';
 import type { ChatAttachment, ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
+import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateItemCreated } from '../../drive/hooks/keys';
 import { mountMimeContentQueryConfig, useAggregateMimeContent } from '../../drive/hooks/reads';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../../drive/reconcile-create';
-import { publicUserKeys } from '../../public/hooks/keys';
-import { fetchPublicUser } from '../../public/user-batcher';
 import { chatKeys, invalidateChatMatches, invalidateMessages } from './keys';
 
 const MESSAGE_PAGE_SIZE = 50;
@@ -81,8 +80,8 @@ export function useMessages(ownerId: string, mountId: string, chatId: string | u
                       return response.data;
                   }
                 : skipToken,
-        initialPageParam: undefined as string | undefined,
-        getNextPageParam: (lastPage: ChatMessage[]) => {
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage: ChatMessage[]): string | undefined => {
             if (lastPage.length < MESSAGE_PAGE_SIZE) return undefined;
             return lastPage[0]?.id;
         },
@@ -96,7 +95,7 @@ export function usePostMessage(ownerId: string, mountId: string, chatId: string)
         mutationFn: async (body: {
             content: string;
             type?: 'message' | 'emote' | 'whisper';
-            whisperTo?: string;
+            whisperTo?: Reference;
             replyTo?: string;
             attachments?: ChatAttachment[];
         }) => {
@@ -111,26 +110,27 @@ export function usePostMessage(ownerId: string, mountId: string, chatId: string)
     });
 }
 
-// One config, so the live query and useStartChatWith's one-shot fetch share a cache entry.
-function byMembersQueryConfig(ownerId: string, emails: readonly string[]) {
+// One config, so the live query and useStartChatWith's one-shot fetch share a cache entry. A member is a person's
+// reference or a typed address.
+function byMembersQueryConfig(ownerId: string, members: readonly string[]) {
     return {
-        queryKey: chatKeys.byMembers(ownerId, emails),
+        queryKey: chatKeys.byMembers(ownerId, members),
         queryFn: async (): Promise<ChatMatch[]> => {
             const response = await chatApi({ ownerId }).rooms['by-members'].get({
-                query: { emails: emails.join(',') },
+                query: { members: members.join(',') },
             });
             if (response.error) throw new AppError(response);
             return response.data.matches;
         },
-        enabled: emails.length > 0 && !!ownerId,
+        enabled: members.length > 0 && !!ownerId,
         staleTime: STALE_TIME.THIRTY_SECONDS,
     };
 }
 
 // The chats with exactly these members, writable ones first and then the newest, so the wizard can open one
 // instead of making a duplicate.
-export function useFindChatByMembers(ownerId: string, emails: readonly string[]) {
-    return useQuery<ChatMatch[]>(byMembersQueryConfig(ownerId, emails));
+export function useFindChatByMembers(ownerId: string, members: readonly string[]) {
+    return useQuery<ChatMatch[]>(byMembersQueryConfig(ownerId, members));
 }
 
 // The server creates the chat already shared with the members. A create that times out looks for its chat by name
@@ -167,7 +167,8 @@ export function useCreateChatRoom(ownerId: string, mountId: string) {
                     );
                     return parentId ? chats.filter((chat) => chat.parentId === parentId) : chats;
                 },
-                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to find.
+                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to
+                // find.
                 expectedName: dedupeName ? undefined : withEigenExtension(fileName, 'chat'),
             }),
         onSuccess: (data) => {
@@ -182,33 +183,19 @@ export function useCreateChatRoom(ownerId: string, mountId: string) {
     });
 }
 
-// It prefers the address of a registered account, as the first one may be an alias and rooms match on the account's.
-// One writable match opens; otherwise the caller opens the wizard with that address.
-export function useStartChatWith(): (emails: readonly string[]) => Promise<'opened' | { email: string }> {
+// One writable chat with exactly this person opens; otherwise the caller opens the wizard with the address. The
+// by-members route turns a member's address into their id, so nothing here asks who holds it.
+export function useStartChatWith(): (email: string) => Promise<'opened' | { email: string }> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
     const myEmail = (user?.email ?? '').toLowerCase();
 
-    return async (emails) => {
-        const list = emails.map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
-        // The lookups batch into one request, and an address with no account stays cached as null.
-        const resolved = await Promise.all(
-            list.map((e) =>
-                queryClient
-                    .fetchQuery({
-                        queryKey: publicUserKeys.detail(e),
-                        queryFn: () => fetchPublicUser(e),
-                        staleTime: Infinity,
-                    })
-                    .catch(() => null),
-            ),
-        );
-        const account = resolved.find((u) => u);
-        const email = account ? account.email.toLowerCase() : (list[0] ?? '');
+    return async (address) => {
+        const email = address.toLowerCase();
         // The user is never their own counterpart, and a target of only themselves would match every unshared chat.
         if (!ownerId || !email || email === myEmail) return { email };
-        // A failed lookup degrades to "no matches" so the caller falls through to opening the wizard.
+        // A failed lookup, such as an own-domain address no member holds, falls through to opening the wizard.
         const matches = await queryClient
             .fetchQuery(byMembersQueryConfig(ownerId, [email]))
             .catch((): ChatMatch[] => []);
@@ -224,8 +211,8 @@ export function useStartChatWith(): (emails: readonly string[]) => Promise<'open
 export function useInviteToChat(ownerId: string, mountId: string, chatId: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ email }: { email: string }) => {
-            const response = await chatApi({ ownerId })({ mountId })({ chatId }).invite.post({ email });
+        mutationFn: async ({ member }: { member: string }) => {
+            const response = await chatApi({ ownerId })({ mountId })({ chatId }).invite.post({ member });
             if (response.error) throw new AppError(response);
             return response.data;
         },

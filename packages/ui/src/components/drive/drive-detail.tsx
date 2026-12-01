@@ -8,11 +8,12 @@ import { useAuth } from '@workspace/lib/auth';
 import { formatDateTime } from '@workspace/lib/date';
 import { useBreadcrumb } from '@workspace/lib/drive';
 import { formatFileSize } from '@workspace/lib/format';
-import { useResolvedUser } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isDocumentType, sharedChainHead, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveActionId } from '@workspace/lib/types/drive-actions';
 import type { FileActionId } from '@workspace/lib/types/file-subject';
+import { parseReference } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
@@ -129,7 +130,7 @@ function DetailsSection({ path, actions }: { path: DrivePath; actions: DriveActi
     const { data: itemChain = [], isPending, isError } = useBreadcrumb(path.ownerId, path.mountId, path.id);
     const chain = itemChain.slice(0, -1);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
-    const { displayName: ownerName } = useResolvedUser({ userId: path.ownerId });
+    const { displayName: ownerName } = usePerson(parseReference(path.ownerId)?.ref);
     const fromRoot = chain.length > 0 && !sharedChainHead(chain);
     const location = [
         fromRoot ? mountLabel : ownerName,

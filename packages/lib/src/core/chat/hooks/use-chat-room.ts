@@ -1,7 +1,8 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, and the send handler, which also runs slash commands such as /help or /invite. Such a command leaves the
-// attachments waiting. A chat file and a comment thread on a document both render through it. Its state belongs to one
-// room, so the component that calls it is keyed by the chat's id.
+// attachments waiting. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server
+// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so
+// the component that calls it is keyed by the chat's id.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -11,8 +12,8 @@ import { isAttachmentReference } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
 import { isContainerType, stripEigenExtension } from '../../../types/drive';
 import { toAttachmentReference } from '../../../types/drive-reference';
-import { validateEmailTarget } from '../../../validation';
-import { useAuth } from '../../auth';
+import type { Reference } from '../../../types/owner';
+import { useAuth, useMyReference } from '../../auth';
 import {
     useCheckPermissions,
     useCopyToMediaFolder,
@@ -21,12 +22,10 @@ import {
     usePathInfo,
     useUploadFile,
 } from '../../drive';
-import { usePublicUsers } from '../../public';
+import { usePeople } from '../../public';
 import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
-
-let localIdCounter = 0;
 
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
@@ -36,7 +35,7 @@ export type ChatRoomState = {
     roomMembers: readonly RoomMember[];
     readOnly: boolean;
     disabled: boolean;
-    currentUserEmail: string;
+    viewer: Reference | undefined;
     mediaFolderId: string | null;
     handleSendMessage: (rawContent: string, files?: readonly File[]) => Promise<boolean>;
     handleEditMessage: (messageId: string, content: string) => Promise<ChatMessage>;
@@ -53,6 +52,7 @@ export type ChatRoomState = {
 // thread's notifications are tagged with it. A standalone chat is tagged with itself.
 export function useChatRoom(ownerId: string, mountId: string, chatId: string, containerPathId?: string): ChatRoomState {
     const { user } = useAuth();
+    const viewer = useMyReference();
 
     const messagesQuery = useMessages(ownerId, mountId, chatId);
     // The pages come newest first, so they are reversed before flattening to read oldest first.
@@ -73,50 +73,57 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
 
     const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
     const [pendingDriveAttachments, setPendingDriveAttachments] = useState<ChatAttachment[]>([]);
-    const lastWhisperFromRef = useRef<string | null>(null);
+    const lastWhisperFromRef = useRef<Reference | null>(null);
 
     const chatName = chatPath ? stripEigenExtension(chatPath.name) : 'Chat';
 
     // The tag carries the chat's file name, not the stripped label the header shows.
     useAutoMarkChatRead(user?.id ?? '', containerPathId ?? chatId, containerPathId ? chatPath?.name : undefined);
 
+    // A member shows once the lookup has answered for them, with the address it gives. Only a reader is in the chat.
     const { data: effectiveMembers } = useEffectiveMembers(ownerId, mountId, chatId);
-    const memberEmails = useMemo(() => (effectiveMembers ?? []).map((m) => m.email), [effectiveMembers]);
-    const publicMembers = usePublicUsers(memberEmails);
-    const roomMembers: RoomMember[] = useMemo(() => {
-        if (!effectiveMembers) return [];
-        return effectiveMembers.map((m) => ({
-            email: m.email,
-            displayName: publicMembers[m.email]?.name || m.email.split('@')[0],
-        }));
-    }, [effectiveMembers, publicMembers]);
+    const memberRefs = useMemo(
+        () => (effectiveMembers ?? []).filter((m) => m.read).map((m) => m.ref),
+        [effectiveMembers],
+    );
+    const people = usePeople(memberRefs);
+    const roomMembers: RoomMember[] = useMemo(
+        () =>
+            memberRefs.flatMap((ref) => {
+                const person = people[ref];
+                return person ? [{ ref, email: person.resolvedEmail, displayName: person.displayName }] : [];
+            }),
+        [memberRefs, people],
+    );
 
-    const addLocalMessage = useCallback((content: string) => {
-        const msg: ChatMessage = {
-            id: `local-${++localIdCounter}`,
-            authorEmail: 'system',
-            type: 'system',
-            content,
-            attachments: null,
-            whisperTo: null,
-            replyTo: null,
-            editedAt: null,
-            deletedAt: null,
-            createdAt: new Date(),
-        };
-        setLocalMessages((prev) => [...prev, msg]);
-    }, []);
+    // An answer of the browser's own, such as the list /help shows, is written as the user's.
+    const addLocalMessage = useCallback(
+        (content: string) => {
+            if (!viewer) return;
+            const msg: ChatMessage = {
+                id: `local-${crypto.randomUUID()}`,
+                author: viewer,
+                type: 'system',
+                content,
+                attachments: null,
+                whisperTo: null,
+                replyTo: null,
+                editedAt: null,
+                deletedAt: null,
+                createdAt: new Date(),
+            };
+            setLocalMessages((prev) => [...prev, msg]);
+        },
+        [viewer],
+    );
 
-    const findLastWhisperFrom = useCallback(() => {
-        if (lastWhisperFromRef.current) return lastWhisperFromRef.current;
-        for (let i = messages.length - 1; i >= 0; i--) {
-            const msg = messages[i];
-            if (msg.type === 'whisper' && msg.whisperTo === user?.email && msg.authorEmail) {
-                return msg.authorEmail;
-            }
-        }
-        return null;
-    }, [messages, user?.email]);
+    const findLastWhisperFrom = useCallback(
+        () =>
+            lastWhisperFromRef.current ??
+            messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer)?.author ??
+            null,
+        [messages, viewer],
+    );
 
     const mediaFolder = useMemo(
         () => chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER) ?? null,
@@ -154,7 +161,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         );
     }, []);
 
-    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps them.
+    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps
+    // them.
     const handleSendMessage = useCallback(
         async (rawContent: string, files?: readonly File[]): Promise<boolean> => {
             if (!rawContent.trim() && (!files || files.length === 0) && pendingDriveAttachments.length === 0) {
@@ -166,7 +174,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                 return false;
             }
 
-            let message: { content: string; type?: 'whisper'; whisperTo?: string } = { content: rawContent };
+            let message: { content: string; type?: 'whisper'; whisperTo?: Reference } = { content: rawContent };
             const local = getLocalCommand(rawContent);
             switch (local?.kind) {
                 case 'error': {
@@ -183,16 +191,11 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     return false;
                 }
                 case 'whoami': {
-                    if (user?.email) addLocalMessage(`inspect:${user.email}`);
+                    if (viewer) addLocalMessage(`inspect:${viewer}`);
                     return false;
                 }
                 case 'invite': {
-                    const inviteError = validateEmailTarget(local.target, 'Invite');
-                    if (inviteError) {
-                        addLocalMessage(inviteError);
-                        return false;
-                    }
-                    const result = await inviteToChat.mutateAsync({ email: local.target });
+                    const result = await inviteToChat.mutateAsync({ member: local.target });
                     addLocalMessage(
                         result.alreadyHasAccess
                             ? `${local.target} already has access.`
@@ -241,7 +244,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             inviteToChat.mutateAsync,
             addLocalMessage,
             findLastWhisperFrom,
-            user?.email,
+            viewer,
         ],
     );
 
@@ -269,7 +272,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         readOnly,
         // Until the media folder is known, a staged file has nowhere to go.
         disabled: postMessage.isPending || uploadFile.isPending || !mediaFolder,
-        currentUserEmail: user?.email ?? '',
+        viewer,
         mediaFolderId: mediaFolder?.id ?? null,
         handleSendMessage,
         handleEditMessage,

@@ -5,7 +5,7 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-10-06
+updated: 2026-11-30
 ---
 
 Chat has a set of slash commands you type directly in the message box. Start typing `/` and a suggestion list appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command.
@@ -16,11 +16,13 @@ Send `/help` at any time to print the full command list in the room. The output 
 
 | Command | What it does |
 |---|---|
-| `/whisper [email] [message]` | Sends a private message to one person. Other people in the room see a placeholder and cannot read the content. You can also use `/tell` instead of `/whisper`. |
-| `/reply [message]` | Replies to the last whisper you received, without typing the email address again. |
+| `/whisper [person] [message]` | Sends a private message to one person in the room. Pick them from the list, or type their full email address. Other people in the room see a placeholder and cannot read the content. You can also use `/tell` instead of `/whisper`. |
+| `/reply [message]` | Replies to the last whisper you received, without naming the person again. |
 | `/invite [email]` | Invites someone to the room by email address. They gain access to the room straight away. |
 
 Whisper messages appear with a tinted background and an italic **whisper** label so you can tell them apart from regular messages.
+
+The person you whisper to, or aim an emote at, must be in the room. After `/whisper ` a list of the people in the room appears. Pick one, and their name goes into the box. You can also type a full email address: once you type a space after it, it turns into the person's name. If nobody in the room has that address, Chat doesn't send the message and tells you why. What you typed stays in the box.
 
 ## Inspect a person
 
@@ -39,9 +41,11 @@ The card shows the person's name and, if they are in your Contacts, their compan
 
 ## Built-in emotes
 
-Chat includes more than 80 named emotes. Type `/` followed by the name to use one. Many of them accept an optional email address as a target, which changes the message everyone sees. For example, `/wave` posts a wave to the room, and `/wave alice@example.com` directs it at a specific person.
+Chat includes more than 80 named emotes. Type `/` followed by the name to use one. Many of them accept an optional person as a target, which changes the message everyone sees. For example, `/wave` posts a wave to the room, and `/wave` followed by a person in the room directs it at them.
 
-A few emotes require a target. `/trout` is one: you must supply an email address.
+A few emotes require a target. `/trout` is one: you must name a person in the room.
+
+The target of an emote works like the person in a whisper: pick them from the list, or type the full address of someone in the room.
 
 The table below lists every emote. Aliases shown alongside the primary name also work.
 

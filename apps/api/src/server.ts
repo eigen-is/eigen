@@ -1,17 +1,18 @@
 // The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
-// restart needs, starts the HTTP server, the control socket and the scheduled jobs. On SIGTERM or SIGINT it shuts
-// them down in order, the homes last, and only then gives up the data folder's lock.
+// restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server, the control socket and the scheduled
+// jobs. On SIGTERM or SIGINT it stops them in order, the homes last, and only then gives up the data folder's lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
 import { releaseInstanceLock } from './instance-lock';
 import { drainBackupJobs } from './lib/backup/jobs';
-import { recoverBackupsAfterRestart } from './lib/backup/recovery';
+import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
 import { isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, isSetupRequired } from './lib/config/server-config';
 import { documentTransformRunner } from './lib/document/transform/runner';
 import { shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
+import { runUpdatePass } from './lib/home/update-pass';
 import { setShutdownDrainDeadline } from './lib/mount/upload-limits';
 import { registerScheduledJobs } from './lib/scheduler/jobs';
 import { stopAllSchedules } from './lib/scheduler/scheduler';
@@ -27,9 +28,20 @@ const SHUTDOWN_DRAIN_BUDGET_MS = 20_000;
 // that hangs, such as on a stalled bucket, is given up after it, so the upload time above stays whole.
 const SHUTDOWN_DELIVERY_BOUND_MS = 10_000;
 
-await recoverBackupsAfterRestart();
+recoverRestoresAfterRestart();
 
 assertMailDomainUnchanged();
+
+// After the restores are put right, so it converts the home folders that stay, and before anything opens a home. It
+// exits on a refusal, because an error thrown out of this module leaves the process up while a timer runs.
+try {
+    await runUpdatePass();
+} catch (error) {
+    console.error('[update] Eigen does not start:', error);
+    process.exit(1);
+}
+
+await recoverServerBackupsAfterRestart();
 
 const server = app.listen({
     // 8000 in every deployment, because Caddy, Dovecot and the container healthcheck all name it. The override runs a

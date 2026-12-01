@@ -1,32 +1,62 @@
 // A message's own actions, such as Edit and Delete, sit in a bar at its top right. A mouse user sees the bar on hover
 // only, and until then a click there lands on the message below it. Tab reaches the bar's buttons and shows them.
-import { afterAll, expect, mock, test } from 'bun:test';
+// Edit opens the message in place, in the same box it was typed in (the numbers are the rows of the box's parity
+// list): it opens on the stored text byte for byte, a mention token as a pill and an address as text, Enter saves a
+// change, and Esc, or leaving it unchanged, cancels.
+// Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
+// Delete: an old message under the viewer's address is not theirs to change.
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
+import type { Person } from '@workspace/lib/types/public';
+import { formatMention } from '@workspace/lib/validation';
+import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
-const realPublic = { ...(await import('@workspace/lib/public')) };
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
-}));
-// The list's file actions read the session.
-const session = { user: { id: 'me', email: 'me@example.com' } };
+const ME = testRef('me000000000000000000000000000000');
+const ANNA = testRef('anna0000000000000000000000000000');
+const LEAVER = testRef('leaver00000000000000000000000000');
+const OLD_ME = testRef('me@acme.com');
+const ADA = testRef('ada'.padEnd(32, '0'));
+const GRACE = testRef('grace'.padEnd(32, '0'));
+
+// The list's file actions and the lookup read the session.
+const session = { user: { id: ME, email: 'me@acme.com', role: 'user' }, isLoading: false };
+// A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 afterAll(() => {
-    mock.module('@workspace/lib/public', () => realPublic);
     mock.module('@workspace/lib/auth', () => realAuth);
 });
+
+// Who the signed-in lookup says each author is.
+const LOOKUP: Record<string, Person> = {
+    [ME]: { kind: 'member', name: 'Me Myself', email: 'me@acme.com', avatar: `p/avatar/${ME}` },
+    [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
+    [LEAVER]: { kind: 'former', name: 'Piet Bakker' },
+    [OLD_ME]: { kind: 'email', email: OLD_ME, memberDomain: true },
+    [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@example.com', avatar: `p/avatar/${ADA}` },
+    [GRACE]: { kind: 'member', name: 'Grace Hopper', email: 'grace@example.com', avatar: `p/avatar/${GRACE}` },
+};
+beforeEach(() => {
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const url = String(input instanceof Request ? input.url : input);
+                if (!url.endsWith('/users/lookup')) return Response.json([]);
+                const { ids } = JSON.parse(String(init?.body)) as { ids: string[] };
+                return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+});
+afterEach(() => mock.restore());
 
 const { act, createElement, useState } = await import('react');
 const { ChatMessageList } = await import('../../../components/chat/chat-message-list');
@@ -37,7 +67,7 @@ const NO_PREVIEW = { openPreview: () => {}, updatePreview: () => {}, closePrevie
 
 const MINE: ChatMessage = {
     id: 'm1',
-    authorEmail: 'me@example.com',
+    author: ME,
     type: 'message',
     content: 'Hello',
     attachments: null,
@@ -56,7 +86,8 @@ test("a message's Edit and Delete show on hover only for a mouse, and Tab reache
             createElement(ChatMessageList, {
                 messages: [MINE],
                 isLoading: false,
-                currentUserEmail: 'me@example.com',
+                viewer: ME,
+                roomMembers: [],
                 onEditMessage: () => {},
                 onDeleteMessage: () => {},
             }),
@@ -81,7 +112,8 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
                 createElement(ChatMessageList, {
                     messages: [MINE],
                     isLoading: false,
-                    currentUserEmail: 'me@example.com',
+                    viewer: ME,
+                    roomMembers: [],
                     editingMessageId: editing,
                     onEditMessage: (message: ChatMessage) => setEditing(message.id),
                     onSaveEdit: () => setEditing(null),
@@ -108,8 +140,237 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
     await act(async () => edit?.click());
     await settle();
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    const box = document.querySelector('textarea:not([data-composer])');
-    expect(box).not.toBeNull();
-    expect(document.activeElement).toBe(box);
+    const box = await messageBox();
+    expect(document.activeElement).toBe(box.view.dom);
     await unmount();
+});
+
+// A member is their reference, with the address the lookup gives for them, which a pill matches.
+const roomMembers = [
+    { ref: ADA, email: 'ada@example.com', displayName: 'Ada Lovelace' },
+    { ref: GRACE, email: 'grace@example.com', displayName: 'Grace Hopper' },
+];
+const frame = () => act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+
+// The list with one message open for editing, as a room holds it: a save or a cancel ends the edit.
+async function mountEditing(message: ChatMessage, wrap = (list: ReturnType<typeof createElement>) => list) {
+    const saved: string[] = [];
+    const ended = { count: 0 };
+    function Chat() {
+        const [editing, setEditing] = useState<string | null>(message.id);
+        return createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            wrap(
+                createElement(ChatMessageList, {
+                    messages: [message],
+                    isLoading: false,
+                    viewer: ME,
+                    roomMembers,
+                    editingMessageId: editing,
+                    onEditMessage: (m: ChatMessage) => setEditing(m.id),
+                    onSaveEdit: (_id: string, content: string) => {
+                        saved.push(content);
+                        setEditing(null);
+                    },
+                    onCancelEdit: () => {
+                        ended.count += 1;
+                        setEditing(null);
+                    },
+                }),
+            ),
+        );
+    }
+    const { unmount } = await renderInDocument(createElement(Chat));
+    await frame();
+    const box = await messageBox();
+    const editOpen = () => document.querySelector('.ProseMirror') !== null;
+    return { box, saved, ended, editOpen, cleanup: unmount };
+}
+
+const STORED = `anna@acme.com, can you check <b>this</b> &amp;\n\nthat? Thanks ${formatMention(ADA)}`;
+
+test('an edit opens on the stored text, a token as a pill and an address as text, the caret at the end (45a)', async () => {
+    const { box, cleanup } = await mountEditing({ ...MINE, content: STORED });
+    expect(document.activeElement).toBe(box.view.dom);
+    expect(box.state.selection.from).toBe(box.state.doc.content.size - 1);
+    const shown = 'anna@acme.com, can you check <b>this</b> &amp;that? Thanks @Ada Lovelace';
+    await waitUntil(() => shownText(box) === shown, 'the pill named');
+    expect(box.view.dom.querySelector('b')).toBeNull();
+    await cleanup();
+});
+
+test('an edit keeps the stored text byte for byte: its addresses, blank lines, <b> and &amp;', async () => {
+    const { box, saved, cleanup } = await mountEditing({ ...MINE, content: STORED });
+    await typeInBox(box, '!');
+    await pressInBox(box, 'Enter');
+    expect(saved).toEqual([`${STORED}!`]);
+    await cleanup();
+});
+
+test('Enter saves the trimmed text, and Shift+Enter breaks the line (45b)', async () => {
+    const { box, saved, cleanup } = await mountEditing(MINE);
+    await pressInBox(box, 'Enter', { shiftKey: true });
+    await typeInBox(box, 'again  ');
+    await pressInBox(box, 'Enter');
+    expect(saved).toEqual(['Hello\nagain']);
+    await cleanup();
+});
+
+test('Enter on an edit that changed nothing, or emptied the text, cancels it (45b)', async () => {
+    const unchanged = await mountEditing(MINE);
+    await typeInBox(unchanged.box, ' ');
+    await pressInBox(unchanged.box, 'Enter');
+    expect([unchanged.saved, unchanged.ended.count, unchanged.editOpen()]).toEqual([[], 1, false]);
+    await unchanged.cleanup();
+
+    const emptied = await mountEditing(MINE);
+    await act(async () => {
+        emptied.box.commands.clearContent(true);
+    });
+    await pressInBox(emptied.box, 'Enter');
+    expect([emptied.saved, emptied.ended.count]).toEqual([[], 1]);
+    await emptied.cleanup();
+});
+
+test('Save and Cancel keep the focus in the box as they are pressed, and do their job (45b)', async () => {
+    const { box, saved, ended, cleanup } = await mountEditing(MINE);
+    for (const name of ['Save', 'Cancel']) {
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        document.querySelector(`button[aria-label="${name}"]`)?.dispatchEvent(press);
+        expect(press.defaultPrevented).toBe(true);
+    }
+    await typeInBox(box, ' there');
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Save"]')?.click());
+    expect([saved, ended.count]).toEqual([['Hello there'], 0]);
+    await cleanup();
+});
+
+test('Esc in a reply being edited inside a card cancels the edit and keeps the card open (45c)', async () => {
+    const { CardDialogFrame } = await import('../../../components/cards/card-dialog-frame');
+    const onOpenChange = mock((_open: boolean) => {});
+    const { box, ended, cleanup } = await mountEditing(MINE, (list) =>
+        createElement(CardDialogFrame, { open: true, onOpenChange, title: 'Card', children: list }),
+    );
+    await pressInBox(box, 'Escape');
+    expect([ended.count, onOpenChange.mock.calls.length]).toEqual([1, 0]);
+    await cleanup();
+});
+
+test('leaving an edit unchanged cancels it, and leaving it changed keeps it open (45d)', async () => {
+    const unchanged = await mountEditing(MINE);
+    await act(async () => unchanged.box.view.dom.blur());
+    expect([unchanged.ended.count, unchanged.editOpen()]).toEqual([1, false]);
+    await unchanged.cleanup();
+
+    const changed = await mountEditing(MINE);
+    await typeInBox(changed.box, '!');
+    await act(async () => changed.box.view.dom.blur());
+    expect([changed.ended.count, changed.editOpen()]).toEqual([0, true]);
+    await changed.cleanup();
+});
+
+test("an edit has the composer's @ list, and a picked person is saved as their token (45f)", async () => {
+    const { box, saved, cleanup } = await mountEditing(MINE);
+    await typeInBox(box, ' @gr');
+    expect(document.querySelectorAll('li')).toHaveLength(1);
+    await pressInBox(box, 'Tab');
+    await pressInBox(box, 'Enter');
+    expect(saved).toEqual([`Hello ${formatMention(GRACE)}`]);
+    await cleanup();
+});
+
+test('an own emote or whisper offers no Edit, which would open nothing, but still offers Delete (45h)', async () => {
+    const messages: ChatMessage[] = [
+        { ...MINE, id: 'e1', type: 'emote', content: 'You wave.' },
+        { ...MINE, id: 'w1', type: 'whisper', content: 'psst', whisperTo: roomMembers[0].ref },
+    ];
+    await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages,
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+                onEditMessage: () => {},
+                onDeleteMessage: () => {},
+            }),
+        ),
+    );
+    expect(document.querySelectorAll('button[aria-label="Edit"]')).toHaveLength(0);
+    expect(document.querySelectorAll('button[aria-label="Delete"]')).toHaveLength(2);
+});
+
+// The bar sits at the row's top right, over the edit's own Save and Cancel.
+test('a message being edited shows no Edit and Delete bar, and the others still do', async () => {
+    const other: ChatMessage = { ...MINE, id: 'm2', content: 'Later', createdAt: new Date('2026-11-02T10:00:00Z') };
+    await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [MINE, other],
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+                editingMessageId: MINE.id,
+                onEditMessage: () => {},
+                onDeleteMessage: () => {},
+                onSaveEdit: () => {},
+                onCancelEdit: () => {},
+            }),
+        ),
+    );
+    await frame();
+    expect(document.querySelectorAll('button[aria-label="Edit"]')).toHaveLength(1);
+    expect(document.querySelectorAll('button[aria-label="Delete"]')).toHaveLength(1);
+    expect(document.querySelector('.ProseMirror')?.closest('.group')?.querySelector('[aria-label="Edit"]')).toBeNull();
+});
+
+test("each author shows by reference, and only the viewer's own message offers Edit and Delete", async () => {
+    const written = (id: string, author: ChatMessage['author'], minutes: number): ChatMessage => ({
+        ...MINE,
+        id,
+        author,
+        content: `from ${id}`,
+        createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
+    });
+    const { container } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [
+                    written('mine', ME, 0),
+                    written('anna', ANNA, 10),
+                    written('leaver', LEAVER, 20),
+                    written('old-mine', OLD_ME, 30),
+                ],
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+                onEditMessage: () => {},
+                onDeleteMessage: () => {},
+            }),
+        ),
+    );
+    const settled = async () => {
+        for (let i = 0; i < 50 && !container.textContent?.includes('Anna Jansen'); i++) {
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+        }
+    };
+    await settled();
+    const rowOf = (id: string) =>
+        [...container.querySelectorAll<HTMLElement>('.group')].find((row) => row.textContent?.includes(`from ${id}`));
+    const shown = (id: string) => ({
+        text: rowOf(id)?.querySelector('span.font-medium')?.textContent,
+        edit: rowOf(id)?.querySelector('button[aria-label="Edit"]') !== null,
+        remove: rowOf(id)?.querySelector('button[aria-label="Delete"]') !== null,
+    });
+    expect(shown('mine')).toEqual({ text: 'Me Myself', edit: true, remove: true });
+    expect(shown('anna')).toEqual({ text: 'Anna Jansen', edit: false, remove: false });
+    expect(shown('leaver')).toEqual({ text: 'Piet Bakker (deleted)', edit: false, remove: false });
+    expect(shown('old-mine')).toEqual({ text: 'me@acme.com', edit: false, remove: false });
 });

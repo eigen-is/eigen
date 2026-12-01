@@ -1,12 +1,13 @@
 // Reading iCalendar into event rows, each occurrence keyed by its wall-clock date. Every `.ics` enters through
 // parseCalendarStream, which refuses what no calendar file is. parseIcs reads bytes a stranger wrote, such as an iMIP
-// mail or a previewed file, and its result type cannot name an `X-EIGEN-*` fact, so a forged organizer link, color or
-// row id has nowhere to land. Only projectResource, which the calendar store runs on a resource it wrote, reads
-// Eigen's own lines.
+// mail or a previewed file, and keeps no `X-EIGEN-*` fact, so a forged organizer link, person stamp or row id goes
+// nowhere. Only projectResource, which the calendar store runs on a resource it wrote, reads Eigen's own lines.
 
 import { localToUtc, normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData, ImipMethod, Organizer, Reminder } from '@workspace/lib/types/calendar';
 import { IMIP_METHODS } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
 import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
@@ -24,6 +25,8 @@ export const EIGEN = {
     dtstamp: 'x-eigen-dtstamp',
     importedOrganizer: 'x-eigen-imported-organizer',
     guestCut: 'x-eigen-guest-cut',
+    // A parameter on an ATTENDEE or ORGANIZER line: the person behind its address.
+    user: 'x-eigen-user',
 } as const;
 
 type EigenName = (typeof EIGEN)[keyof typeof EIGEN];
@@ -126,9 +129,8 @@ export function calAddress(raw: unknown): string {
     return (typeof raw === 'string' ? raw : String(raw ?? '')).trim().replace(/^mailto:\s*/i, '');
 }
 
-// A valid IANA TZID resolves through Intl, the path the builder takes, so identical bytes name one instant and a
-// repeated hour takes its first pass. A zone only the file defines is read by Eigen, never by ical.js, and a floating
-// time maps via Date.UTC, never the server's zone.
+// An IANA TZID resolves through Intl as the builder's does, so identical bytes name one instant, a repeated hour its
+// first pass. A zone only the file defines is Eigen's to read, not ical.js's; a floating time maps via Date.UTC.
 export function icalTimeToInstant(t: ICAL.Time, tzid: string | null, fallbackTz: string | null): Date {
     if (t.zone === ICAL.Timezone.utcTimezone) return t.toJSDate();
     const zone = tzid ?? (t.zone === ICAL.Timezone.localTimezone ? fallbackTz : null);
@@ -230,9 +232,20 @@ export function projectReminders(vevent: ICAL.Component): Reminder[] {
     });
 }
 
+export function readUserStamp(prop: ICAL.Property): Reference | undefined {
+    const value = prop.getFirstParameter(EIGEN.user);
+    const parsed = typeof value === 'string' ? parseReference(value) : null;
+    return parsed?.kind === 'person' ? parsed.ref : undefined;
+}
+
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
     const value = vevent.getFirstPropertyValue(name);
     return typeof value === 'string' && value ? value : null;
+}
+
+// A stamp that names a person, a team or a mailbox, such as who created the event. One that names none reads as absent.
+export function readReferenceStamp(vevent: ICAL.Component, name: EigenName): Reference | null {
+    return parseReference(readStamp(vevent, name) ?? '')?.ref ?? null;
 }
 
 export function readTimestamp(vevent: ICAL.Component, name: string): Date | null {
@@ -292,8 +305,7 @@ export type ParsedEvent = {
 };
 
 // A row of a STORED resource: what any reader gets, plus the facts only a file Eigen wrote can state.
-type StoredEvent = ParsedEvent &
-    Pick<EventStamps, 'eventId' | 'createByUserId' | 'importedOrganizer' | 'createdAt' | 'updatedAt'>;
+type StoredEvent = ParsedEvent & Pick<EventStamps, 'eventId' | 'createByUserId' | 'createdAt' | 'updatedAt'>;
 
 export type IcsParseResult = {
     method?: ImipMethod;
@@ -313,27 +325,30 @@ type ProjectedResource = {
 // Read on every pass and kept only by the trusted projection, so the parser stays one body.
 type EventStamps = {
     eventId: string | null;
-    createByUserId: string | null;
-    importedOrganizer: string | null;
+    createByUserId: Reference | null;
     createdAt: Date | null;
     updatedAt: Date | null;
-    organizerUserId: string | null;
+    organizerUserId: Reference | null;
     organizerEventId: string | null;
     color: string | null;
     // An exclusion's own SEQUENCE, which its stamp carries; null on every other row.
     sequence: number | null;
+    // The person stamp of each ATTENDEE line, in the order of the row's attendees.
+    attendeeRefs: ReadonlyArray<Reference | undefined>;
+    organizerRef: Reference | undefined;
 };
 
 const NO_STAMPS: EventStamps = {
     eventId: null,
     createByUserId: null,
-    importedOrganizer: null,
     createdAt: null,
     updatedAt: null,
     organizerUserId: null,
     organizerEventId: null,
     color: null,
     sequence: null,
+    attendeeRefs: [],
+    organizerRef: undefined,
 };
 
 type ReadEvent = { event: ParsedEvent; stamps: EventStamps };
@@ -357,7 +372,13 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
         event.data || stamps.organizerEventId || stamps.color
             ? {
                   ...event.data,
-                  organizer: organizer ? { ...organizer, userId: stamps.organizerUserId ?? undefined } : undefined,
+                  attendees: event.data?.attendees?.map((attendee, i) => ({
+                      ...attendee,
+                      ref: stamps.attendeeRefs[i],
+                  })),
+                  organizer: organizer
+                      ? { ...organizer, userId: stamps.organizerUserId ?? undefined, ref: stamps.organizerRef }
+                      : undefined,
                   organizerEventId: stamps.organizerEventId ?? undefined,
                   color: stamps.color ?? undefined,
               }
@@ -368,7 +389,6 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
         data,
         eventId: stamps.eventId,
         createByUserId: stamps.createByUserId,
-        importedOrganizer: stamps.importedOrganizer,
         createdAt: stamps.createdAt,
         updatedAt: stamps.updatedAt,
     };
@@ -450,7 +470,8 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
 
             const recurrenceDate = recurrenceKeyOf(vevent, starts);
 
-            const attendees = vevent.getAllProperties('attendee').map(projectAttendee);
+            const attendeeProps = vevent.getAllProperties('attendee');
+            const attendees = attendeeProps.map(projectAttendee);
             const reminders = projectReminders(vevent);
 
             const organizerProp = vevent.getFirstProperty('organizer');
@@ -492,13 +513,14 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                 stamps: {
                     ...NO_STAMPS,
                     eventId: readStamp(vevent, EIGEN.eventId),
-                    createByUserId: readStamp(vevent, EIGEN.createdBy),
-                    importedOrganizer: readStamp(vevent, EIGEN.importedOrganizer),
+                    createByUserId: readReferenceStamp(vevent, EIGEN.createdBy),
                     createdAt: readTimestamp(vevent, 'created'),
                     updatedAt: readTimestamp(vevent, 'last-modified'),
-                    organizerUserId: readStamp(vevent, EIGEN.organizerUser),
+                    organizerUserId: readReferenceStamp(vevent, EIGEN.organizerUser),
                     organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
                     color: readStamp(vevent, EIGEN.color),
+                    attendeeRefs: attendeeProps.map(readUserStamp),
+                    organizerRef: organizerProp ? readUserStamp(organizerProp) : undefined,
                 },
             });
 

@@ -30,7 +30,12 @@ import { IDENTITY_COLOR_MAP } from '../../lib/ooxml/drawingml';
 import { A_NS, C_NS, EMU_PER_PX, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
 import type { ChartHost } from '../../lib/ooxml/ooxml-chart';
 import { readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
-import { chartGraphicXml, embeddedChartBook, writeChart } from '../../lib/ooxml/ooxml-chart-writer';
+import {
+    chartGraphicXml,
+    chartLookSimplified,
+    embeddedChartBook,
+    writeChart,
+} from '../../lib/ooxml/ooxml-chart-writer';
 import { seriesIdsByPlace } from '../../scripts/office-audit';
 import { axesOf } from '../fixtures/chart-parts';
 import { refsAgainst } from '../fixtures/chart-workbook';
@@ -574,67 +579,195 @@ describe('writeChart with an embedded workbook', () => {
     });
 });
 
-describe('readChartPartLook', () => {
+describe('the look', () => {
     const LOOK: ChartLook = {
         ...FLAT_CHART_LOOK,
         fill: solidFill('#fafaf0'),
+        strokeColor: '#99887780',
+        strokeWidth: 4,
+        corners: 'curved',
         color: '#112233',
-        strokeColor: '#44556680',
-        strokeWidth: 3,
+        axisColor: '#44556680',
+        axisWidth: 3,
+        seriesStrokeWidth: 2.5,
     };
-    const lookOf = (spec: ChartSpec, look: ChartLook, emuPerPx: number) =>
-        readChartPartLook(root(writeChart(spec, { look, frame: { ...FRAME, emuPerPx } })), {
-            theme,
-            emuPerPx,
-            host: 'xlsx',
-        });
+    const { seed: _, ...READ } = LOOK;
+    const write = (spec: ChartSpec, look: ChartLook, emuPerPx = EMU_PER_PX) =>
+        root(writeChart(spec, { look, frame: { ...FRAME, emuPerPx } }));
+    const lookOf = (spec: ChartSpec, look: ChartLook, emuPerPx = EMU_PER_PX) =>
+        readChartPartLook(write(spec, look, emuPerPx), { theme, emuPerPx, host: 'xlsx' });
+    // The c:spPr that is the chart space's own child, the chart area's.
+    const chartArea = (chart: XmlElement) => xmlElements(chart).find((element) => hasXmlName(element, C_NS, 'spPr'));
+    const widthOf = (line: XmlElement | undefined) => line && xmlAttr(line, '', 'w');
+    const emu = (px: number) => String(Math.round(px * EMU_PER_PX));
 
     test.each(['column', 'bar', 'line'] as const)(
-        "a %s chart's background, label colour and stroke read back at any scale",
+        'a %s chart reads back its whole look but its seed, at any scale',
         (type) => {
-            for (const emuPerPx of [EMU_PER_PX, 6350]) {
-                expect(lookOf(sampleChartSpec(type), LOOK, emuPerPx)).toEqual({
-                    fill: LOOK.fill,
-                    color: LOOK.color,
-                    strokeColor: LOOK.strokeColor,
-                    strokeWidth: LOOK.strokeWidth,
-                });
-            }
+            for (const emuPerPx of [EMU_PER_PX, 6350])
+                expect(lookOf(sampleChartSpec(type), LOOK, emuPerPx)).toEqual(READ);
         },
     );
 
-    test("a line series written at the stroke's width reads back unset, so the Stroke row still drives it", () => {
-        const look = lookOf(sampleChartSpec('line'), LOOK, EMU_PER_PX);
-        expect(look.strokeWidth).toBe(LOOK.strokeWidth);
-        expect(look).not.toHaveProperty('seriesStrokeWidth');
+    test("the border is the chart area's line, none when it is transparent, and keeps its width either way", () => {
+        const [line] = find(chartArea(write(sampleChartSpec('column'), LOOK)) ?? root('<x/>'), 'ln', A_NS);
+        expect(widthOf(line)).toBe(emu(4));
+        expect(find(line ?? root('<x/>'), 'srgbClr', A_NS).map((color) => xmlAttr(color, '', 'val'))).toEqual([
+            '998877',
+        ]);
+        const off = { ...LOOK, strokeColor: TRANSPARENT_COLOR };
+        const [none] = find(chartArea(write(sampleChartSpec('column'), off)) ?? root('<x/>'), 'ln', A_NS);
+        expect(none && find(none, 'noFill', A_NS)).toHaveLength(1);
+        expect(lookOf(sampleChartSpec('column'), off)).toMatchObject({
+            strokeColor: TRANSPARENT_COLOR,
+            strokeWidth: 4,
+        });
     });
 
-    test("a line series' own width reads back at any scale, the axes keeping theirs", () => {
-        for (const emuPerPx of [EMU_PER_PX, 6350]) {
-            const look = lookOf(sampleChartSpec('line'), { ...LOOK, strokeWidth: 1, seriesStrokeWidth: 2.5 }, emuPerPx);
-            expect(look).toMatchObject({ strokeWidth: 1, seriesStrokeWidth: 2.5 });
+    test('a border with a colour but no width draws no line, and reads back its width', () => {
+        const thin = { ...LOOK, strokeWidth: 0 };
+        const [line] = find(chartArea(write(sampleChartSpec('column'), thin)) ?? root('<x/>'), 'ln', A_NS);
+        expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
+        expect(lookOf(sampleChartSpec('column'), thin)).toMatchObject({
+            strokeColor: TRANSPARENT_COLOR,
+            strokeWidth: 0,
+        });
+    });
+
+    test('c:roundedCorners is always written, 1 for any corners but straight', () => {
+        const corners = (look: ChartLook) => val(write(sampleChartSpec('column'), look), 'roundedCorners');
+        expect(corners({ ...LOOK, corners: 'straight' })).toBe('0');
+        expect(corners({ ...LOOK, corners: 'curved' })).toBe('1');
+        expect(corners({ ...LOOK, corners: 'round' })).toBe('1');
+        for (const corners of ['straight', 'curved'] as const)
+            expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners }).corners).toBe(corners);
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners: 'round' }).corners).toBe('curved');
+    });
+
+    test('the axes and gridlines draw in the axis colour and width, a line series and its markers at the series width', () => {
+        const sample = sampleChartSpec('line');
+        const marked = styled(null, { marker: { visible: true } });
+        const spec = { ...sample, series: Object.fromEntries(sample.data.series.map(({ id }) => [id, marked])) };
+        const chart = write(spec, LOOK);
+        expect(find(chart, 'marker').flatMap((marker) => find(marker, 'ln', A_NS))).not.toHaveLength(0);
+        const lines = (local: string) =>
+            find(chart, local).flatMap((owner) => find(owner, 'ln', A_NS).map((line) => widthOf(line)));
+        expect(lines('catAx')).toEqual([emu(3)]);
+        expect(lines('majorGridlines')).toEqual([emu(3)]);
+        expect(new Set(lines('ser'))).toEqual(new Set([emu(2.5)]));
+        for (const ser of find(chart, 'ser')) {
+            const rounded = find(ser, 'ln', A_NS).filter((line) => xmlAttr(line, '', 'cap') === 'rnd');
+            expect(rounded.map((line) => find(line, 'round', A_NS).length)).toEqual([1]);
         }
-        expect(lookOf(sampleChartSpec('column'), { ...LOOK, seriesStrokeWidth: 2.5 }, EMU_PER_PX)).not.toHaveProperty(
-            'seriesStrokeWidth',
-        );
+        expect(
+            find(chart, 'catAx')
+                .flatMap((axis) => find(axis, 'srgbClr', A_NS))
+                .map((c) => xmlAttr(c, '', 'val')),
+        ).toEqual(['445566']);
     });
 
-    test('no background and no label colour read back as themselves; a pie has no stroke to read, so it reads flat', () => {
+    test('axes and gridlines of no width draw no line, and read back their width', () => {
+        const chart = write(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 });
+        for (const owner of [...find(chart, 'catAx'), ...find(chart, 'majorGridlines')]) {
+            const [line] = find(owner, 'ln', A_NS);
+            expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
+        }
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 }).axisWidth).toBe(0);
+    });
+
+    test('series lines, markers and outlines of no width draw no line, and keep their width', () => {
+        const line = sampleChartSpec('line');
+        const marked = styled(null, { marker: { visible: true } });
+        const markers = { ...line, series: Object.fromEntries(line.data.series.map(({ id }) => [id, marked])) };
+        const thin = { ...LOOK, seriesStrokeWidth: 0 };
+        for (const [spec, look] of [
+            [markers, thin],
+            [sampleChartSpec('column'), { ...thin, seriesFillStyle: 'hachure' }],
+            [sampleChartSpec('pie'), { ...thin, seriesFillStyle: 'none' }],
+        ] as const) {
+            const lines = find(write(spec, look), 'ser').flatMap((ser) => find(ser, 'ln', A_NS));
+            expect(lines.length).toBeGreaterThan(0);
+            for (const drawn of lines)
+                expect([widthOf(drawn), find(drawn, 'solidFill', A_NS).length]).toEqual(['0', 0]);
+        }
+    });
+
+    test('a bar or slice is filled with no outline; a hatched one keeps an outline in its colour; both keep the series width', () => {
+        const shapes = (type: 'column' | 'pie', look: ChartLook) =>
+            find(write(sampleChartSpec(type), look), 'ser').flatMap((ser) => find(ser, 'spPr'));
+        for (const type of ['column', 'pie'] as const) {
+            for (const shape of shapes(type, LOOK)) {
+                const [line] = find(shape, 'ln', A_NS);
+                expect(widthOf(line)).toBe(emu(2.5));
+                expect(line && find(line, 'noFill', A_NS)).toHaveLength(1);
+            }
+            for (const shape of shapes(type, { ...LOOK, seriesFillStyle: 'hachure' })) {
+                expect(find(shape, 'solidFill', A_NS)).toHaveLength(2);
+            }
+        }
+    });
+
+    test('an unfilled series is its outline in its colour at the series width, its slices too, and reads back as itself', () => {
+        const look = { ...LOOK, seriesFillStyle: 'none' as const };
+        for (const type of ['column', 'bar', 'pie'] as const) {
+            const spec = sampleChartSpec(type);
+            const chart = write(spec, look);
+            const shapes = find(chart, 'ser').flatMap((ser) => find(ser, 'spPr'));
+            expect(shapes.length).toBeGreaterThan(0);
+            for (const shape of shapes) {
+                const [fill, line] = xmlElements(shape);
+                expect(fill && hasXmlName(fill, A_NS, 'noFill')).toBe(true);
+                expect(line && [widthOf(line), find(line, 'solidFill', A_NS).length]).toEqual([emu(2.5), 1]);
+            }
+            expect(lookOf(spec, look)).toMatchObject({ seriesFillStyle: 'none', seriesStrokeWidth: 2.5 });
+            const colored = { ...spec, series: { [spec.data.series[0].id]: styled('#123456') } };
+            expect(read(writeChart(colored, { look, frame: FRAME }), 'cache')).toEqual(axesOf(parsed(colored)));
+        }
+    });
+
+    test('a pie has no axes, so its axis colour and width read flat', () => {
+        const { axisColor, axisWidth } = FLAT_CHART_LOOK;
+        expect(lookOf(sampleChartSpec('pie'), LOOK)).toEqual({ ...READ, axisColor, axisWidth });
+    });
+
+    test('no background and no label colour read back as themselves', () => {
         const look = { ...LOOK, fill: FLAT_CHART_LOOK.fill, color: 'transparent' };
-        expect(lookOf(sampleChartSpec('pie'), look, EMU_PER_PX)).toEqual({
+        expect(lookOf(sampleChartSpec('column'), look)).toMatchObject({
             fill: FLAT_CHART_LOOK.fill,
             color: 'transparent',
-            strokeColor: FLAT_CHART_LOOK.strokeColor,
-            strokeWidth: FLAT_CHART_LOOK.strokeWidth,
         });
     });
 
     test('a gradient background is written as its middle colour', () => {
         const fill = serializeFill({ type: 'gradient', from: '#000000', to: '#ffffff', angle: 0, style: 'solid' });
         const [, middle] = gradientStops('#000000', '#ffffff', 3);
-        expect(lookOf(sampleChartSpec('column'), { ...LOOK, fill }, EMU_PER_PX).fill).toBe(solidFill(middle.color));
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, fill }).fill).toBe(solidFill(middle.color));
     });
 
+    test('a sketch, a hatched series, a dashed axis or border, a hatched or gradient background count as simplified', () => {
+        const hatched = serializeFill({ type: 'solid', color: '#fafaf0', style: 'hachure' });
+        const gradient = serializeFill({ type: 'gradient', from: '#000000', to: '#ffffff', angle: 0, style: 'solid' });
+        const simplified: Partial<ChartLook>[] = [
+            { roughness: 1 },
+            { seriesFillStyle: 'cross-hatch' },
+            { axisStyle: 'dashed' },
+            { strokeStyle: 'dotted' },
+            { fill: hatched },
+            { fill: gradient },
+        ];
+        for (const over of simplified) expect([over, chartLookSimplified({ ...LOOK, ...over })]).toEqual([over, true]);
+        const plain: Partial<ChartLook>[] = [
+            {},
+            { seriesFillStyle: 'none' },
+            { strokeStyle: 'dashed', strokeColor: TRANSPARENT_COLOR },
+            { fill: serializeFill({ type: 'solid', color: TRANSPARENT_COLOR, style: 'cross-hatch' }) },
+        ];
+        for (const over of plain) expect([over, chartLookSimplified({ ...LOOK, ...over })]).toEqual([over, false]);
+        expect(chartLookSimplified(LOOK, { angle: 30, opacity: 100 })).toBe(true);
+    });
+});
+
+describe('readChartPartLook', () => {
     // Office's default theme: black text on white.
     const office: DrawingTheme = {
         scheme: new Map([
@@ -653,15 +786,17 @@ describe('readChartPartLook', () => {
     const look = (chart: XmlElement, host: ChartHost = 'xlsx', emuPerPx = EMU_PER_PX) =>
         readChartPartLook(chart, { theme: office, emuPerPx, host });
 
-    test("a label without a colour of its own takes the theme's tx1, as Office draws it, and a pie's stroke reads flat", () => {
+    test("a part that states nothing reads as Office draws it: labels in the theme's tx1, curved corners, a pie's axes flat", () => {
         const dark: DrawingTheme = { scheme: new Map([['lt1', '#fefefe']]), map: new Map([['tx1', 'lt1']]) };
         const chart = root(`<c:chartSpace xmlns:c="${C_NS}" xmlns:a="${A_NS}"><c:chart/></c:chartSpace>`);
-        const { fill, strokeColor, strokeWidth } = FLAT_CHART_LOOK;
+        const { seed: _, ...flat } = FLAT_CHART_LOOK;
         expect(readChartPartLook(chart, { theme: dark, emuPerPx: EMU_PER_PX, host: 'pptx' })).toEqual({
-            fill,
+            ...flat,
             color: '#fefefe',
-            strokeColor,
-            strokeWidth,
+            strokeColor: TRANSPARENT_COLOR,
+            strokeWidth: 1,
+            corners: 'curved',
+            seriesStrokeWidth: flat.axisWidth,
         });
     });
 
@@ -676,43 +811,43 @@ describe('readChartPartLook', () => {
     test("an axis without a line of its own draws Office's automatic one, 0.75 pt of tx1 at a 75% tint", () => {
         for (const axis of ['<c:catAx/>', '<c:catAx><c:spPr><a:noFill/></c:spPr></c:catAx>']) {
             const chart = part(`<c:barChart/>${axis}<c:valAx/>`);
-            expect(look(chart)).toMatchObject({ strokeColor: AUTOMATIC_LINE, strokeWidth: 1 });
-            expect(look(chart, 'pptx', 6350).strokeWidth).toBe(1.5);
+            expect(look(chart)).toMatchObject({ axisColor: AUTOMATIC_LINE, axisWidth: 1 });
+            expect(look(chart, 'pptx', 6350).axisWidth).toBe(1.5);
         }
         const widthOnly = part('<c:barChart/><c:catAx><c:spPr><a:ln w="19050"/></c:spPr></c:catAx><c:valAx/>');
-        expect(look(widthOnly)).toMatchObject({ strokeColor: AUTOMATIC_LINE, strokeWidth: 2 });
+        expect(look(widthOnly)).toMatchObject({ axisColor: AUTOMATIC_LINE, axisWidth: 2 });
     });
 
     test("an Office line chart whose series state no line draws them 2.25 pt, Office's own, its axes 0.75 pt", () => {
         const chart = part('<c:lineChart><c:ser><c:idx val="0"/></c:ser></c:lineChart><c:catAx/><c:valAx/>');
-        expect(look(chart)).toMatchObject({ strokeWidth: 1, seriesStrokeWidth: 3 });
-        expect(look(chart, 'pptx', 6350)).toMatchObject({ strokeWidth: 1.5, seriesStrokeWidth: 4.5 });
+        expect(look(chart)).toMatchObject({ axisWidth: 1, seriesStrokeWidth: 3 });
+        expect(look(chart, 'pptx', 6350)).toMatchObject({ axisWidth: 1.5, seriesStrokeWidth: 4.5 });
         const stated = part(
             '<c:lineChart><c:ser><c:spPr><a:ln w="12700" cap="rnd"/></c:spPr></c:ser></c:lineChart><c:catAx/><c:valAx/>',
         );
-        expect(look(stated)).toMatchObject({ strokeWidth: 1, seriesStrokeWidth: 1.33 });
+        expect(look(stated)).toMatchObject({ axisWidth: 1, seriesStrokeWidth: 1.33 });
     });
 
     test('a line width outside the schema range of 0 to 1584 pt, or no number at all, draws the automatic width', () => {
         const axisWidth = (w: string) =>
-            look(part(`<c:barChart/><c:catAx><c:spPr><a:ln w="${w}"/></c:spPr></c:catAx><c:valAx/>`)).strokeWidth;
+            look(part(`<c:barChart/><c:catAx><c:spPr><a:ln w="${w}"/></c:spPr></c:catAx><c:valAx/>`)).axisWidth;
         for (const w of ['', ' ', 'wide', '-9525', '20116801', '1e300']) expect([w, axisWidth(w)]).toEqual([w, 1]);
         expect(axisWidth('0')).toBe(0);
         expect(axisWidth('20116800')).toBe(2112);
         const series = part(
             '<c:lineChart><c:ser><c:spPr><a:ln w="1e300"/></c:spPr></c:ser></c:lineChart><c:catAx/><c:valAx/>',
         );
-        expect(look(series)).toMatchObject({ strokeWidth: 1, seriesStrokeWidth: 3 });
+        expect(look(series)).toMatchObject({ axisWidth: 1, seriesStrokeWidth: 3 });
     });
 
-    test('an axis drawn without a line keeps its gridlines, which the stroke draws then', () => {
+    test('an axis drawn without a line keeps its gridlines, which the axis look is then', () => {
         const hidden = '<c:catAx><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:catAx>';
         const gridlines = (shape: string) =>
             part(`<c:barChart/>${hidden}<c:valAx><c:majorGridlines>${shape}</c:majorGridlines></c:valAx>`);
         const own = '<c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr>';
-        expect(look(gridlines(own))).toMatchObject({ strokeColor: '#d9d9d9', strokeWidth: 1.33 });
-        expect(look(gridlines(''))).toMatchObject({ strokeColor: AUTOMATIC_LINE, strokeWidth: 1 });
-        expect(look(part(`<c:barChart/>${hidden}<c:valAx/>`)).strokeColor).toBe(TRANSPARENT_COLOR);
+        expect(look(gridlines(own))).toMatchObject({ axisColor: '#d9d9d9', axisWidth: 1.33 });
+        expect(look(gridlines(''))).toMatchObject({ axisColor: AUTOMATIC_LINE, axisWidth: 1 });
+        expect(look(part(`<c:barChart/>${hidden}<c:valAx/>`)).axisColor).toBe(TRANSPARENT_COLOR);
     });
 
     test('a gradient background reads as its middle colour, its stops by position, and a pattern as its foreground', () => {

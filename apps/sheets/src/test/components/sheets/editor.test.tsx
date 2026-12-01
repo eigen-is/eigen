@@ -74,7 +74,7 @@ const sheet = {
     docRef: { current: doc },
     provider: null,
 };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // Copies, because mock.module rewrites a loaded module's exports in place.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -439,7 +439,7 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
         status: 'open',
         resolvedBy: null,
         resolvedAt: null,
-        lastAuthorEmail: null,
+        lastAuthor: null,
         lastActivityAt: null,
         messageCount: 0,
         createdAt: new Date('2026-11-01T09:00:00Z'),

@@ -6,12 +6,12 @@ category: Editing
 tags: [slides, styling, fill, stroke, colors, text]
 related: [slides/insert-content, slides/draw-shapes-and-arrows, slides/arrange-and-align]
 order: 50
-updated: 2026-11-17
+updated: 2026-11-30
 ---
 
 Select an object on a slide and the panel on the right fills with its style controls. This page lists every section, top to bottom, and what each control does.
 
-Which sections you see depends on the object. **Stroke**, **Sketch**, and **Appearance** show for everything. **Fill** shows for shapes, text boxes, and charts, not for images or arrows. **Labels** shows for charts. The **Text**, **Image**, and arrow sections each show only for their own kind of object. **Text** shows for text boxes and for shapes. With more than one object selected, you see the controls they share.
+Which sections you see depends on the object. **Stroke**, **Sketch**, and **Appearance** show for everything. **Fill** shows for shapes, text boxes, and charts, not for images or arrows. With only charts selected, **Fill** and **Stroke** are titled **Background** and **Border**, and the chart's own sections, **Axes and gridlines** and **Labels** among them, come before **Background** ([Add a chart](/support/slides/insert-content)). The **Text**, **Image**, and arrow sections each show only for their own kind of object. **Text** shows for text boxes and for shapes. With more than one object selected, you see the controls they share.
 
 With nothing selected, the panel shows the slide background instead. See [Slide backgrounds](/support/slides/slide-backgrounds).
 
@@ -101,7 +101,7 @@ The outline of the object.
 
 ## Shape
 
-Shows for shapes and images that carry a corner or edge treatment.
+Shows for shapes, images, and charts that carry a corner or edge treatment.
 
 | Control | What it does |
 |---|---|

@@ -1,159 +1,41 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { MountInfo } from '@workspace/lib/types/mount';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
+import type { Admin, ApiProcess } from '../api-process-helpers';
+import {
+    apiFetch,
+    completeSetup,
+    json,
+    killSpawnedApis,
+    LISTEN_TIMEOUT_MS,
+    POLL_MS,
+    signIn,
+    startApi,
+    stopApi,
+} from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 // The backup promises only a real process can keep. Every test here spawns `bun src/index.ts` as a
 // child on its own data root, backups folder and port, and drives it over HTTP: what is asserted is
-// the shipped boot sequence (recoverBackupsAfterRestart, then listen) and the
+// the shipped boot sequence (recoverRestoresAfterRestart, then listen) and the
 // shipped SIGTERM handler (drainBackupJobs before the homes close), not a re-implementation of them.
 // The rest of the suite covers the same code in-process; this file covers the process itself.
 
-const API_DIR = join(import.meta.dir, '../../..');
 const RUN_DIR = join(TEST_DATA_DIR, 'process-lifecycle');
-const ADMIN_EMAIL = 'alice@test.eigen.is';
-const PASSWORD = 'testpassword123';
 // The restore has to still be running when the SIGTERM lands. 48 MB of incompressible bytes puts
 // seconds of extract, hash and copy between the job's start and its end, so the poll below sees it
 // working with room to spare — the test asserts the drain happened, never how long it took.
 const SEED_FILES = 12;
 const SEED_FILE_BYTES = 4 * 1024 * 1024;
-// Every wait is bounded and says what it was waiting for: a broken promise has to fail with a
-// message, not hang until the harness kills the run. The job budget is generous because it covers a
-// whole backup of the seeded home on a loaded machine.
-const LISTEN_TIMEOUT_MS = 60_000;
+// The job budget is generous because it covers a whole backup of the seeded home on a loaded machine.
 const JOB_TIMEOUT_MS = 180_000;
-const EXIT_TIMEOUT_MS = 120_000;
-// Slow enough that a minute of polling stays far under the API's 1000-requests-per-minute rate
-// limit, fast enough to catch a restore the moment it starts working.
-const POLL_MS = 150;
-
-type ApiProcess = { proc: Bun.Subprocess; base: string; log: () => string };
-type Admin = { id: string; token: string };
 
 mkdirSync(RUN_DIR, { recursive: true });
-
-const spawned: ApiProcess[] = [];
-
-// Bun hands out a free port and gives it straight back; the child binds it a moment later.
-function freePort(): number {
-    const probe = Bun.serve({ port: 0, fetch: () => new Response('') });
-    const { port } = probe;
-    probe.stop(true);
-    if (!port) throw new Error('Bun.serve handed out no port');
-    return port;
-}
-
-async function startApi(dataRoot: string, backupsDir: string, label: string): Promise<ApiProcess> {
-    mkdirSync(join(dataRoot, 'server'), { recursive: true });
-    mkdirSync(join(dataRoot, 'home'), { recursive: true });
-    const logPath = join(RUN_DIR, `${label}.log`);
-    const logFd = openSync(logPath, 'w');
-    const port = freePort();
-    const proc = Bun.spawn(['bun', 'src/index.ts'], {
-        cwd: API_DIR,
-        // Everything the child could share with this worker is overridden: its own data root, its
-        // own backups folder, its own port. `bun src/index.ts` loads no .env of its own — the dev
-        // script is the only thing that passes one.
-        env: {
-            ...process.env,
-            EIGEN_DATA_ROOT: dataRoot,
-            EIGEN_BACKUPS_DIR: backupsDir,
-            EIGEN_API_PORT: String(port),
-            API_URL: `http://localhost:${port}`,
-            DOMAIN: 'test.eigen.is',
-        },
-        stdin: 'ignore',
-        stdout: logFd,
-        stderr: logFd,
-    });
-    closeSync(logFd);
-    const api: ApiProcess = {
-        proc,
-        base: `http://localhost:${port}`,
-        log: () => readFileSync(logPath, 'utf8'),
-    };
-    spawned.push(api);
-    await waitForListen(api);
-    return api;
-}
-
-async function waitForListen(api: ApiProcess): Promise<void> {
-    const deadline = Date.now() + LISTEN_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-        if (api.proc.exitCode !== null) {
-            throw new Error(`the API exited (${api.proc.exitCode}) before it listened:\n${api.log()}`);
-        }
-        try {
-            const res = await fetch(`${api.base}/health`);
-            if ((await res.text()) === 'OK') return;
-        } catch {
-            // Not listening yet: the port refuses the connection until Bun.serve is up.
-        }
-        await Bun.sleep(POLL_MS);
-    }
-    throw new Error(`the API did not listen within ${LISTEN_TIMEOUT_MS}ms:\n${api.log()}`);
-}
-
-async function stopApi(api: ApiProcess, signal: NodeJS.Signals): Promise<void> {
-    api.proc.kill(signal);
-    const outcome = await Promise.race([api.proc.exited, Bun.sleep(EXIT_TIMEOUT_MS).then(() => 'timeout' as const)]);
-    if (outcome === 'timeout') {
-        throw new Error(`the API did not exit within ${EXIT_TIMEOUT_MS}ms of ${signal}:\n${api.log()}`);
-    }
-}
-
-function apiFetch(api: ApiProcess, path: string, token: string, init?: RequestInit): Promise<Response> {
-    return fetch(`${api.base}${path}`, {
-        ...init,
-        headers: { ...init?.headers, cookie: `better-auth.session_token=${token}` },
-    });
-}
-
-// No Eden reviver on a plain fetch, so every Date in these types arrives as its ISO string and
-// nothing below reads one.
-async function json<T>(res: Response): Promise<T> {
-    if (!res.ok) throw new Error(`${res.url} answered ${res.status}: ${await res.text()}`);
-    return (await res.json()) as T;
-}
-
-// A development boot logs the one-time setup link, as `bun run dev` does.
-async function completeSetup(api: ApiProcess): Promise<void> {
-    const setupToken = api.log().match(/#setup=([\w-]+)/)?.[1];
-    if (!setupToken) throw new Error(`the API logged no setup link:\n${api.log()}`);
-    const res = await fetch(`${api.base}/setup/complete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            setupToken,
-            orgName: 'Test Organization',
-            storageType: 'local-id',
-            adminUsername: 'alice',
-            adminPassword: PASSWORD,
-            adminName: 'Alice Test',
-        }),
-    });
-    if (!res.ok) throw new Error(`setup failed (${res.status}): ${await res.text()}`);
-}
-
-// The sessions are rows in users3.db, which a restore never touches — but every process gets its own
-// sign-in here anyway, so no test depends on a token outliving the process that issued it.
-async function signIn(api: ApiProcess): Promise<Admin> {
-    const res = await fetch(`${api.base}/auth/sign-in/email`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: ADMIN_EMAIL, password: PASSWORD }),
-    });
-    const match = (res.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/);
-    if (!match) throw new Error(`no session cookie (${res.status}): ${await res.text()}`);
-    const body = await json<{ user: { id: string } }>(res);
-    return { id: body.user.id, token: match[1] };
-}
 
 // Incompressible bytes, so the archive is as big as the home and the restore has real work to do.
 // crypto.getRandomValues fills at most 64 KiB per call.
@@ -219,12 +101,7 @@ async function waitForJob(
 const working = (job: BackupJob) => job.progress.step !== 'starting';
 const settled = (job: BackupJob) => job.state !== 'running';
 
-afterAll(async () => {
-    for (const api of spawned) {
-        api.proc.kill('SIGKILL');
-        await api.proc.exited;
-    }
-});
+afterAll(killSpawnedApis);
 
 describe('Backup across signals', () => {
     const dataRoot = join(RUN_DIR, 'signals-data');
@@ -326,7 +203,7 @@ describe('Backup across signals', () => {
 });
 
 // Both shapes a dead restore leaves behind, judged by the boot of a real process rather than by
-// calling recoverBackupsAfterRestart: the API is answering requests only after the recovery and the
+// calling recoverRestoresAfterRestart: the API is answering requests only after the recovery and the
 // staging wipe have run, so what the tests below read is what a user's first request would meet.
 describe('Boot recovery in a real boot', () => {
     const dataRoot = join(RUN_DIR, 'recovery-data');

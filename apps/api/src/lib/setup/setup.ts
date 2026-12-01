@@ -296,6 +296,7 @@ function resetAuthDatabase(): void {
         'two_factor',
         'apikey',
         'verification',
+        'former_member',
         'user',
         'organization',
     ]) {

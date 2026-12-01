@@ -10,6 +10,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { pushToHomes } from '../../lib/home/home-relay';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, createTestUser, findOrFail, getTestContext } from '../setup';
 
@@ -324,7 +325,7 @@ describe('A calendar message to a home without a calendar', () => {
     async function errorsLoggedFor(targetId: string): Promise<string[]> {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await pushToHomes([targetId], { ...rsvp, attendeeEmail: ctx.bob.user.email });
+            await pushToHomes([targetId], { ...rsvp, attendee: testRef(ctx.bob.user.id) });
             return errors.mock.calls.map((call) => String(call[0]));
         } finally {
             errors.mockRestore();

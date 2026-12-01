@@ -2,13 +2,15 @@
 // also raises the toast. Every toast has a row in the bell.
 
 import type { QueryClient } from '@tanstack/react-query';
-import { publicUserKeys } from '@workspace/lib/public';
-import type { PublicUser } from '@workspace/lib/types/public';
+import { publicUserKeys, shownPerson } from '@workspace/lib/public';
+import type { Contact } from '@workspace/lib/types/contact';
+import type { Person } from '@workspace/lib/types/public';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ExternalToast } from 'sonner';
 import { toast } from 'sonner';
 import { formatChatPreview } from '../chat/format-preview';
+import { contactKeys } from '../contacts/hooks/keys';
 import { CHAT_TEXT_NOTIFICATION_TYPES } from './describe';
 import { invalidateNotifications } from './hooks/keys';
 import { isClickableNotification, resolveNotificationLink } from './resolve-link';
@@ -18,14 +20,16 @@ export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClie
         case SSEventType.NOTIFICATION_CREATED: {
             invalidateNotifications(queryClient, userId);
             const { notificationType, tag } = event;
-            // A chat toast carries the raw message text, with emote syntax and bare emails. It shows the
-            // emote as a sentence and an email as the name the public-user cache already holds. This
-            // scope doesn't know who the viewer is, so an emote aimed at them names them instead of "you".
+            // A chat toast carries the raw message text. It names each person as the caches already know them, and
+            // this scope doesn't know who the viewer is, so an emote aimed at them names them, not "you".
             let description = event.body;
             if (description && CHAT_TEXT_NOTIFICATION_TYPES.has(notificationType)) {
+                const contacts = queryClient.getQueryData<Contact[]>(contactKeys.lists(userId)) ?? [];
                 description = formatChatPreview(description, {
-                    resolveName: (email) =>
-                        queryClient.getQueryData<PublicUser | null>(publicUserKeys.detail(email))?.name,
+                    nameOf: (ref) => {
+                        const person = queryClient.getQueryData<Person>(publicUserKeys.person(ref, true));
+                        return person && shownPerson(ref, person, contacts).displayName;
+                    },
                 });
             }
             const options: ExternalToast = description ? { description } : {};

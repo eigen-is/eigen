@@ -1,6 +1,8 @@
 // Closing a text file returns to its folder, or to Shared with me when the file was shared on its own and
 // the viewer can't read that folder (the file then heads its own breadcrumb chain).
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -8,17 +10,27 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
 // The route's data, stubbed: one object per hook, so the component's effects see stable data across renders.
-const session = { user: { id: 'owner-1', email: 'me@test.eigen.is', name: 'Me' } };
+const OWNER = 'editcloseowner'.padEnd(32, '0');
+const session = { user: { id: OWNER, email: 'me@test.eigen.is', name: 'Me' } };
 const root = { data: drivePath({ id: 'root', name: 'My Drive', type: 'folder', mimeType: 'inode/directory' }) };
 const file = drivePath({
     id: 'file-1',
+    ownerId: OWNER,
     parentId: 'folder-1',
     mountId: 'mount-1',
     name: 'notes.md',
     mimeType: 'text/markdown',
 });
 const pathInfo = { data: file };
-const breadcrumb: { data: { id: string }[] } = { data: [] };
+const folder = drivePath({
+    id: 'folder-1',
+    ownerId: OWNER,
+    mountId: 'mount-1',
+    type: 'folder',
+    name: 'Notes',
+    mimeType: DRIVE_MIME_FOLDER,
+});
+const breadcrumb: { data: DrivePath[] } = { data: [] };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
@@ -67,7 +79,7 @@ afterEach(() => unmount());
 async function closeFile(): Promise<string> {
     const router = createRouter({
         routeTree,
-        history: createMemoryHistory({ initialEntries: ['/edit/owner-1/mount-1/file-1'] }),
+        history: createMemoryHistory({ initialEntries: [`/edit/${OWNER}/mount-1/file-1`] }),
         context: { auth },
     });
     await router.load();
@@ -89,11 +101,11 @@ async function closeFile(): Promise<string> {
 }
 
 test('closing a file in a readable folder goes to that folder', async () => {
-    breadcrumb.data = [{ id: 'folder-1' }, { id: 'file-1' }];
-    expect(await closeFile()).toBe('/fs/owner-1/mount-1/folder-1');
+    breadcrumb.data = [folder, file];
+    expect(await closeFile()).toBe(`/fs/${OWNER}/mount-1/folder-1`);
 });
 
 test('closing a file shared on its own goes to Shared with me', async () => {
-    breadcrumb.data = [{ id: 'file-1' }];
+    breadcrumb.data = [file];
     expect(await closeFile()).toBe('/shared/with-me');
 });

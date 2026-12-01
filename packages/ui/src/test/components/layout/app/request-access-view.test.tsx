@@ -19,10 +19,11 @@ const realPublic = { ...(await import('@workspace/lib/public')) };
 const signedIn = { user: { email: 'visitor@example.com' } };
 let auth: { user: { email: string } | null } = signedIn;
 const request = { mutateAsync: requestAccess, isSuccess: false };
-const owner = { data: { name: 'Olivia' } };
+const OLIVIA = { kind: 'member', displayName: 'Olivia', resolvedEmail: '', avatarSrc: '', isLoading: false };
+let owner: Omit<typeof OLIVIA, 'kind'> & { kind?: string } = OLIVIA;
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => auth, useIsGuest: () => isGuest }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useRequestAccess: () => request }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, usePublicUser: () => owner }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, usePerson: () => owner }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
@@ -106,4 +107,20 @@ test('a visitor without a login goes to the login page with the way back, as the
     expect(container.textContent).not.toContain('Request access');
     auth = signedIn;
     await unmount();
+});
+
+test("the owner's line names a member or a team, and is left out for an owner the lookup can't name", async () => {
+    isGuest = false;
+    for (const [kind, named] of [
+        ['member', true],
+        ['team', true],
+        ['nobody', false],
+        [undefined, false],
+    ] as const) {
+        owner = { ...OLIVIA, kind };
+        const { container, unmount } = await renderAt('/doc/a');
+        expect(container.textContent?.includes('Olivia')).toBe(named);
+        await unmount();
+    }
+    owner = OLIVIA;
 });

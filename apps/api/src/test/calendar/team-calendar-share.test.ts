@@ -673,7 +673,12 @@ describe('Team calendar administration', () => {
         const notifs = await assertJson<Notification[]>(
             await authedRequest(ctx.charlie.user.sessionToken, `/notifications/${ctx.charlie.user.id}`),
         );
-        expect(notifs.some((n) => n.type === 'calendar-unshare' && n.body === 'Team Calendar For Charlie')).toBe(true);
+        // A team is no actor: the notices name it in their title only.
+        const notices = notifs.filter((n) => n.body === 'Team Calendar For Charlie');
+        expect(notices.map((n) => [n.type, n.actor, n.title]).sort()).toEqual([
+            ['calendar-share', null, 'Calendar Administration Team shared a calendar'],
+            ['calendar-unshare', null, 'Calendar Administration Team removed your access'],
+        ]);
         const shared = await assertJson<SharedCalendar[]>(
             await authedRequest(ctx.charlie.user.sessionToken, `/calendar/${ctx.charlie.user.id}/shared`),
         );

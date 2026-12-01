@@ -8,7 +8,10 @@ import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
 import { readCalendarTotalSize } from '../../lib/calendar/resource-store';
 import * as schema from '../../lib/calendar/schema';
 import { PATHS } from '../../lib/config/paths';
-import { LocalFilesystem, ManagedDatabase } from '../../lib/core';
+import { LocalFilesystem, ManagedDatabase, openLocalDatabase } from '../../lib/core';
+import { handleSyncCollection } from '../../lib/dav/sync-collection';
+import { formatSyncToken } from '../../lib/dav/sync-token';
+import { configAt, readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-calendar-mig-${Date.now()}`);
 let counter = 0;
@@ -77,7 +80,7 @@ describe('calendar database migrations', () => {
         seedV1Database(dbPath);
         const seconds = Math.floor(Date.now() / 1000);
 
-        const mdb = new ManagedDatabase(CALENDAR_DB_CONFIG, dbPath, {}, true);
+        const mdb = new ManagedDatabase(configAt(CALENDAR_DB_CONFIG, 2), dbPath, {}, true);
         await mdb.open(0);
 
         expect(versionOf(mdb)).toBe(2);
@@ -126,7 +129,7 @@ describe('calendar database migrations', () => {
         const mdb = new ManagedDatabase(CALENDAR_DB_CONFIG, nextDbPath());
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(2);
+        expect(versionOf(mdb)).toBe(3);
         const tables = tablesOf(mdb);
         expect(tables).toContain('calendars');
         expect(tables).toContain('shared_calendars');
@@ -184,6 +187,77 @@ describe('calendar database migrations', () => {
 
         expect(created).toEqual(declared);
         await mdb.close();
+    });
+});
+
+// Eigen 0.5.0 empties every calendar: no stored event is rewritten, and people share a calendar again when they need to.
+describe('calendar.db v3, emptied at the update to 0.5.0', () => {
+    const seedV2 = (dbPath: string): void =>
+        writeDatabaseAt(CALENDAR_DB_CONFIG, 2, dbPath, (db) => {
+            db.exec(`
+                INSERT INTO calendars (id, name, color, isDefault, visible, ctag, syncGen, shares)
+                    VALUES ('work', 'Work', '#2563eb', 1, 0, 7, 5,
+                            '[{"targetId":"bob@test.local","permission":"read"}]'),
+                           ('home', 'Home', '#16a34a', 0, 1, 0, 9, NULL);
+                INSERT INTO resources (id, calendarId, uri, uid, ics, etag, resourceCtag)
+                    VALUES ('r1', 'work', 'one.ics', 'one@eigen', x'00', 'e', 7);
+                INSERT INTO events (id, resourceId, calendarId, uid, title, startTime, endTime)
+                    VALUES ('e1', 'r1', 'work', 'one@eigen', 'Standup', 0, 0);
+                INSERT INTO resource_tombstones (calendarId, uri, deletedAtCtag) VALUES ('work', 'gone.ics', 6);
+                INSERT INTO shared_calendars (id, ownerUserId, calendarId, calendarName, calendarColor, permission)
+                    VALUES ('s1', 'u-other', 'their-cal', 'Theirs', '#16a34a', 'read');
+            `);
+        });
+
+    test('a v2 file loses its events, tombstones and shares, and keeps each calendar with its name and color', async () => {
+        const dbPath = nextDbPath();
+        seedV2(dbPath);
+
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+
+        expect(schemaVersionAt(dbPath)).toBe(3);
+        for (const table of ['resources', 'events', 'resource_tombstones', 'shared_calendars']) {
+            expect(readRows(dbPath, `SELECT * FROM ${table}`)).toEqual([]);
+        }
+        expect(
+            readRows(dbPath, 'SELECT id, name, color, isDefault, visible, shares FROM calendars ORDER BY id'),
+        ).toEqual([
+            { id: 'home', name: 'Home', color: '#16a34a', isDefault: 0, visible: 1, shares: null },
+            { id: 'work', name: 'Work', color: '#2563eb', isDefault: 1, visible: 0, shares: null },
+        ]);
+    });
+
+    test('a sync token from before the update is refused, so a phone starts over and finds nothing', async () => {
+        const dbPath = nextDbPath();
+        seedV2(dbPath);
+        const before = formatSyncToken({ syncGen: 5, ctag: 7 });
+
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+
+        const [state] = readRows<{ syncGen: number; ctag: number }>(
+            dbPath,
+            `SELECT syncGen, ctag FROM calendars WHERE id = 'work'`,
+        );
+        expect(state.ctag).not.toBe(7);
+        const answer = await handleSyncCollection<never>(before, {
+            state,
+            list: async () => [],
+            changedSince: async () => [],
+            deletedSince: async () => [],
+            href: (uri) => uri,
+            row: async () => '',
+        });
+        expect(answer.status).toBe(403);
+        expect(await answer.text()).toContain('valid-sync-token');
+    });
+
+    test('a new file runs it on empty tables', async () => {
+        const dbPath = nextDbPath();
+
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+
+        expect(schemaVersionAt(dbPath)).toBe(3);
+        expect(readRows(dbPath, 'SELECT * FROM calendars')).toEqual([]);
     });
 });
 

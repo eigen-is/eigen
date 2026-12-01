@@ -9,7 +9,6 @@ import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { useAuth } from '@workspace/lib/auth';
 import { useCollabDoc, useYjsUndoState } from '@workspace/lib/collab';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocsTextWidth } from '@workspace/lib/docs';
@@ -33,6 +32,7 @@ import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
+import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
@@ -217,7 +217,6 @@ const TiptapEditor = ({
     onAccessDialogOpen: () => void;
     initialSearchTerm?: string;
 }) => {
-    const auth = useAuth();
     const media = useDocMedia(path);
     const [addOpen, setAddOpen] = useState(false);
     const [pendingMarkRange, setPendingMarkRange] = useState<{ from: number; to: number; text: string } | null>(null);
@@ -397,16 +396,16 @@ const TiptapEditor = ({
         if (bandsAllowed) openStory(pos, at);
         else editor.commands.setNodeSelection(pos);
     };
-    // Google's Insert › Footnote: the reference after the selection, and its note open with the caret in it. Where no
-    // note opens, a viewer's and a phone's, none goes in: ⌘⌥F from a phone's keyboard would leave one nobody can edit.
+    // Google's Insert › Footnote: the reference after the selection, its note open with the caret in it. Where no
+    // note opens, a viewer's and a phone's, none goes in, or ⌘⌥F on a phone would leave a note nobody can edit.
     const insertFootnote = () => {
         const pos = bandsAllowed ? insertNote(editor) : null;
         if (pos !== null) openNoteRef.current(pos);
         return pos !== null;
     };
     insertFootnoteRef.current = insertFootnote;
-    // Word's Insert › Text box: a box in the flow after the selection, open with the caret in it. Where no story opens,
-    // a viewer's and a phone's, none goes in.
+    // Word's Insert › Text box: a box in the flow after the selection, open with the caret in it. Where no story
+    // opens, a viewer's and a phone's, none goes in.
     const insertBox = () => {
         const { tr } = editor.state;
         const pos = bandsAllowed ? insertTextBox(tr) : null;
@@ -500,7 +499,7 @@ const TiptapEditor = ({
             }
         },
     });
-    const { allComments, cards, createCard, assignComment, members, assignedCount } = lifecycle;
+    const { allComments, cards, createCard, members, assignedCount } = lifecycle;
     // A comment's own anchor, such as its highlighted text, opens its thread without a reveal, so the caret stays where
     // the click put it.
     openCommentRef.current = lifecycle.setOpenCardId;
@@ -588,18 +587,15 @@ const TiptapEditor = ({
     };
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: string | null) => {
+        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!pendingMarkRange) return;
-            const card = await createCard({ title: pendingMarkRange.text, ...patch, attachments }, (created) =>
+            await createCard({ title: pendingMarkRange.text, ...patch, attachments, assignee }, (created) =>
                 addCommentAnchor(editor, pendingMarkRange, created.id),
             );
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             setPendingMarkRange(null);
             setAddOpen(false);
         },
-        [editor, pendingMarkRange, createCard, assignComment],
+        [editor, pendingMarkRange, createCard],
     );
 
     // A comment highlights its text in its card's color until it is resolved, and the open one in the find bar's mark,
@@ -688,7 +684,6 @@ const TiptapEditor = ({
             lifecycle={lifecycle}
             path={path}
             canWrite={canWrite}
-            currentUserEmail={auth.user?.email ?? ''}
             filter={commentFilter}
             activeComments={activeComments}
             commentContextMenu={commentContextMenu}
@@ -1057,7 +1052,6 @@ const TiptapEditor = ({
                 onSave={handleSaveNew}
                 allowAttachments={!!mediaFolderId}
                 members={members}
-                currentUserEmail={auth.user?.email}
                 dialogTitle="New comment"
                 submitLabel="Add comment"
             />

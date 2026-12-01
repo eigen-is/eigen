@@ -3,12 +3,11 @@
 // decides when its list is visible from what it holds; a list closed with Escape keeps the text and stays closed
 // until the box stops asking for it.
 
-import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type UseSuggestionsOptions = {
+type UseSuggestionsOptions<T> = {
     visible: boolean;
-    onSelect: (item: string) => void;
+    onSelect: (item: T) => void;
     onEscape?: () => void;
     // An empty list leaves every key to the box, so Enter sends what is typed.
     passthroughWhenEmpty?: boolean;
@@ -16,36 +15,38 @@ type UseSuggestionsOptions = {
     acceptShiftEnter?: boolean;
 };
 
-type UseSuggestionsResult = {
+export type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
+
+type UseSuggestionsResult<T> = {
     // Whether the list shows: visible, and not closed with Escape since it last opened.
     open: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, items: string[]) => void;
+    onItemsChange: (items: readonly T[]) => void;
     // True when the list took the key, so the box ignores it.
-    handleKeyDown: (e: React.KeyboardEvent) => boolean;
+    handleKeyDown: (e: SuggestionKey) => boolean;
     // Whether handleKeyDown takes keys right now: the input's aria-expanded.
     isActive: boolean;
 };
 
-export function useSuggestions({
+export function useSuggestions<T>({
     visible,
     onSelect,
     onEscape,
     passthroughWhenEmpty = false,
     acceptShiftEnter = false,
-}: UseSuggestionsOptions): UseSuggestionsResult {
+}: UseSuggestionsOptions<T>): UseSuggestionsResult<T> {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const selectedIndexRef = useRef(0);
     const [count, setCount] = useState(0);
     const [dismissed, setDismissed] = useState(false);
-    const itemsRef = useRef<string[]>([]);
+    const itemsRef = useRef<readonly T[]>([]);
 
     selectedIndexRef.current = selectedIndex;
 
-    const onItemsChange = useCallback((count: number, items: string[]) => {
-        setCount(count);
+    const onItemsChange = useCallback((items: readonly T[]) => {
+        setCount(items.length);
         itemsRef.current = items;
-        if (count > 0) setSelectedIndex((prev) => Math.min(prev, count - 1));
+        if (items.length > 0) setSelectedIndex((prev) => Math.min(prev, items.length - 1));
     }, []);
 
     useEffect(() => {
@@ -58,7 +59,7 @@ export function useSuggestions({
     const isActive = open && !(passthroughWhenEmpty && count === 0);
 
     const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent): boolean => {
+        (e: SuggestionKey): boolean => {
             if (!isActive) return false;
 
             if (e.key === 'ArrowDown') {

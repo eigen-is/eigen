@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, styling, fill, stroke, colors, text]
 related: [vector/draw-shapes-and-text, vector/connect-with-arrows, vector/arrange-and-align]
 order: 50
-updated: 2026-11-11
+updated: 2026-11-30
 ---
 
 Select an object in a drawing and the panel on the right fills with its style controls. The sections change to match what you picked: a shape has a fill, an arrow does not, text has its own typography rows. This page lists every section, in the order it appears, and what each control does.
@@ -57,7 +57,7 @@ Shown only for image objects.
 
 ## Fill
 
-The color inside a shape. Shown for shapes and text, and for a line or drawing whose path is closed. Arrows, images, and open lines have no fill.
+The color inside a shape. Shown for shapes, text, and charts, and for a line or drawing whose path is closed. Arrows, images, and open lines have no fill.
 
 | Control | What it does |
 |---|---|
@@ -70,7 +70,7 @@ The object's outline. Shown for any selection, because every object is drawn wit
 
 | Control | What it does |
 |---|---|
-| **Color** | Outline color. On shapes, text, and images you can set it to **None**. A line or arrow is its stroke, so it always keeps a color. |
+| **Color** | Outline color. On shapes, text, images, and charts you can set it to **None**. A line or arrow is its stroke, so it always keeps a color. |
 | **Width** | Line thickness in pixels. Type any number, such as 1.5 |
 | **Style** | **Solid**, **Dashed**, or **Dotted**. Not shown for freehand drawings. |
 
@@ -109,11 +109,14 @@ Sections show only where they mean something for the object you picked.
 |---|---|
 | **Transform**, **Stroke**, **Sketch**, **Appearance** | Every object |
 | **Fill** | Shapes, text, and charts, plus a closed line or drawing |
+| **Axes and gridlines** | Charts other than pie charts, which have no axes |
 | **Labels** | Charts |
 | **Text**, **Spacing** | Text boxes, rectangles, diamonds, ellipses, pie slices, and closed freeform shapes from an imported file |
 | **Image** | Images |
-| **Shape** (**Corners**) | Rectangles, diamonds, text, and images |
+| **Shape** (**Corners**) | Rectangles, diamonds, text, images, and charts |
 | **Shape** (**Edges**) | Lines |
+
+With only charts selected, **Fill** and **Stroke** are titled **Background** and **Border**. See [Draw shapes and text](/support/vector/draw-shapes-and-text) for a chart's own sections.
 
 ## Nothing selected
 

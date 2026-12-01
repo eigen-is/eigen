@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { notificationKeys } from '../../../../core/notification/hooks/keys';
 import { chatActivityTag, chatMentionTag, commentAssignedTag } from '../../../../core/notification/tags';
 import type { Notification } from '../../../../types/notification';
+import { referenceOf } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -17,12 +18,13 @@ afterEach(() => {
 
 const USER = 'user-1';
 const BOARD = { ownerId: USER, mountId: 'm1', pathId: 'board-1' };
+const ME = referenceOf({ id: 'Me00123456789abcdefABCDEFghijklm', email: 'me@example.com', isGuest: false });
 
 function row(type: string, tag: string, read = false): Notification {
     return {
         id: tag,
         type,
-        actorEmail: 'bob@example.com',
+        actor: null,
         title: 't',
         body: null,
         tag,
@@ -44,7 +46,7 @@ describe('useUnreadCommentChatNames', () => {
     test('names each card of the container that holds an unread reply, mention or assignment', async () => {
         const names = await unreadNamesFor([
             row('comment-reply', chatActivityTag({ ...BOARD, chatName: 'a.eigenchat' })),
-            row('mention-comment', chatMentionTag({ ...BOARD, chatName: 'b.eigenchat' }, 'me@example.com')),
+            row('mention-comment', chatMentionTag({ ...BOARD, chatName: 'b.eigenchat' }, ME)),
             row('assigned', commentAssignedTag({ ...BOARD, chatName: 'c.eigenchat' })),
         ]);
         expect(names).toEqual(['a.eigenchat', 'b.eigenchat', 'c.eigenchat']);
@@ -68,7 +70,7 @@ describe('useUnreadCommentChatNames', () => {
         const queryClient = new QueryClient();
         queryClient.setQueryData(notificationKeys.list(USER), [
             row('comment-reply', chatActivityTag({ ...BOARD, chatName: 'open.eigenchat' })),
-            row('mention-comment', chatMentionTag({ ...BOARD, chatName: 'open.eigenchat' }, 'me@example.com')),
+            row('mention-comment', chatMentionTag({ ...BOARD, chatName: 'open.eigenchat' }, ME)),
             row('comment-reply', chatActivityTag({ ...BOARD, chatName: 'other.eigenchat' })),
         ]);
         const { unmount } = await renderHook(

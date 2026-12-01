@@ -1,16 +1,18 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { CreateEventInput } from '@workspace/lib/types/calendar';
+import type { Attendee, CreateEventInput, EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
-// What the transport vouches for about an inbound REQUEST: the relay envelope, or a verified mail sender. None of it
-// comes from the message body.
+// What the relay envelope or a verified mail sender vouches for about an inbound REQUEST, never its body. The answer
+// goes to `organizerUserId`, a Home or the sender's mailbox, and `createByUserId` is who wrote the event.
 export type InvitationLink = {
     organizerEmail: string;
     organizerEventId: string;
-    organizerUserId: string;
-    createByUserId: string;
+    organizerUserId: Reference;
+    createByUserId: Reference;
 };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.
@@ -27,6 +29,14 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
     dtstamp?: Date | null;
     recurrenceId?: RecurrenceId | null;
-    createByUserId?: string | null;
+    createByUserId?: Reference | null;
     uid?: string | null;
 };
+
+// A guest as a request sends them: a picked member's `ref` is only a claim until the write checks it.
+export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
+export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
+
+// A create and a patch as they reach the store, before their people are stamped.
+export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };
+export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null };

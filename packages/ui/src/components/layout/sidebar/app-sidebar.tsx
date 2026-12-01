@@ -176,7 +176,7 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
                                 return (
                                     <SidebarItem
                                         key={`${team.id}-${mount.id}`}
-                                        icon={<UserAvatar email={owner} className="h-4 w-4" />}
+                                        icon={<UserAvatar reference={owner} className="h-4 w-4" />}
                                         {...mountProps}
                                         label={mount.name}
                                         condensed={condensed}

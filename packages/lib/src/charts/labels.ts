@@ -26,7 +26,7 @@ export function label(
         fontFamily: ctx.fontFamily,
         fontSize: options.fontSize ?? ctx.fontSize,
         bold: options.bold ?? false,
-        color: ctx.paint.color,
+        color: ctx.look.color,
         rotate: options.rotate ?? 0,
     };
 }

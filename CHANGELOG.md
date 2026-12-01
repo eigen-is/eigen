@@ -6,10 +6,32 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
+- **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
+- **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty
+- **Shares (breaking)** — a file or folder loses its share with an address on your own mail domain that has no account, and with an address that isn't a valid email address. Every other share stays
+- **Sharing in Drive** — a share with a colleague goes to their account, so a new account with a deleted colleague's address gets none of their files. An address on your own mail domain without an account is refused: ask an admin to create it, or share with a team
+- **Old chat messages (breaking)** — a member can't edit or delete a message they sent before the update, nobody reads a whisper from then to or from a member, and an old emote no longer says "you" to them. An old mention shows as the plain address. Guests keep theirs
+- **Old assignments and cards (breaking)** — a comment or card assigned to a member before the update leaves their "Assigned to me" and shows their address instead of their name, until it is assigned again. A card made before the update names its maker by address too
+- **Backups of one account (breaking)** — a backup of one account or team made before 0.5.0 can't be restored
+- **Rollback (breaking)** — going back after this update isn't supported. With a drive in a bucket, `./eigen rollback` doesn't bring back the spreadsheets the update deleted, and a document opened since doesn't open on the earlier version
+- **People in Activity** — in Drive's Recent activity and an editor's Activity, a deleted person never shows as whoever has their address now. They show as their name with "(deleted)", or as "Deleted account" if deleted before this update
+- **Message box in Chat** — in Chat and in comment threads, a person picked after `@` shows as @ and their name, and Backspace removes it whole. The `@` list opens anywhere in the message, not only at its end
+- **Editing a message in Chat** — a message is edited in the same box, with the `@` and command lists. A whisper or emote no longer offers Edit, which opened nothing
+- **Mentions in Chat and comments** — only a person picked after `@` is mentioned and notified. A typed email address stays plain text and notifies nobody. A mention reads @ and the name, in the message box and once sent, and a copy of it pastes so. An emote names its people without the @, such as "Anna thanks Ada."
+- **Whispers and emotes in Chat** — the person is always picked from the room: a typed address of someone in the room becomes their name, and one that matches nobody is refused, with the text kept in the message box
+- **Guests in Calendar** — an invitation follows the person it was sent to. Once their account is deleted, nobody gets that event's copies or mail, not even a new account with their address. The guest list shows them as their name with "(deleted)", with a button to remove them, and **Copy emails** leaves them out
+- **Calendar invitations before an account exists** — when Eigen hosts your mail, an address on your own domain without an account can't be added as a guest, and Save says to ask an admin to create the account. When your mail lives elsewhere, the address gets the invitation by mail only. Creating the account later brings no earlier invitation into its calendar
+- **Your own events in Calendar** — stay yours after your address changes, and an invitation from someone else stays read-only
+- **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing. It shows as their name with "(deleted)" until you remove it, and the calendar can still be renamed meanwhile
+- **People's photos and names** — a photo or name is never looked up by email address any more. Old mail from a deleted colleague shows no photo rather than the photo of whoever has their address now, and mail from outside shows the plain picture. A contact's photo shows only on its own card, and an extra address on your own card, such as your boss's, no longer shows your name for them. A public link shows its owner's name and photo, never their address
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
+- **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
+- **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
 
 ### Fixed
 
+- **Moving a repeating event in Calendar** — moving a date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar, instead of leaving out the moved date and staying on the old day. Dragging a date to another day now offers those choices too, not only **This event**
 - **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
 - **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
 

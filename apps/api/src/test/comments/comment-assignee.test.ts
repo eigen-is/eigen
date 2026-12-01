@@ -12,6 +12,7 @@ import * as homeRelay from '../../lib/home/home-relay';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { foldName } from '../../lib/mount/names';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
@@ -141,7 +142,7 @@ describe('Comment assignee', () => {
         expect(res.status).toBe(400);
     });
 
-    test('assign stores lowercased and shows up in the list', async () => {
+    test('assign by address stores the member by id and shows up in the list', async () => {
         const res = await patchAssignee(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -154,7 +155,7 @@ describe('Comment assignee', () => {
         expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ctx.bob.user.email);
+        expect(row.assignee).toBe(testRef(ctx.bob.user.id));
         // Client-posted title is cached on the comment row.
         expect(row.title).toBe('Fix header');
     });
@@ -164,9 +165,9 @@ describe('Comment assignee', () => {
             const d = e.details;
             return !!d && 'assignee' in d && d.chatName === chatName;
         });
-        expect(row.actorEmail).toBe(ctx.alice.user.email);
+        expect(row.actor).toBe(testRef(ctx.alice.user.id));
         const details = row.details && 'assignee' in row.details ? row.details : null;
-        expect(details?.assignee).toBe(ctx.bob.user.email);
+        expect(details?.assignee).toBe(testRef(ctx.bob.user.id));
         expect(details?.card).toBe('Fix header');
     });
 
@@ -175,7 +176,7 @@ describe('Comment assignee', () => {
         const notification = findOrFail(await notificationsFor(ctx.bob.user.id), (n: Notification) => n.tag === tag);
         expect(notification.type).toBe('assigned');
         expect(notification.title).toContain('assign-doc');
-        expect(notification.actorEmail).toBe(ctx.alice.user.email);
+        expect(notification.actor).toBe(testRef(ctx.alice.user.id));
     });
 
     test('re-assigning the already-selected member is a no-op: no new event, no new notification', async () => {
@@ -199,7 +200,7 @@ describe('Comment assignee', () => {
         expect((await assignedEvents()).length).toBe(1);
         expect((await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length).toBe(notifsBefore);
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ctx.bob.user.email);
+        expect(row.assignee).toBe(testRef(ctx.bob.user.id));
     });
 
     test('self-assign does not notify', async () => {
@@ -234,7 +235,7 @@ describe('Comment assignee', () => {
     });
 
     test('assigning an unregistered invitee succeeds and silently skips the notification', async () => {
-        const ghost = 'ghost-invitee@test.eigen.is';
+        const ghost = 'ghost-invitee@other.example';
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ghost, read: true, write: false }],
         });
@@ -250,7 +251,45 @@ describe('Comment assignee', () => {
         expect(res.status).toBe(200);
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ghost);
+        expect(row.assignee).toBe(testRef(ghost));
+        const assigned = (await assignedEvents()).at(0);
+        expect(assigned?.details && 'assignee' in assigned.details && assigned.details.assignee).toBe(testRef(ghost));
+    });
+
+    // The assignee hears of it once, as the assignment, so the watchers' copy skips them by who they are.
+    test('an assignee who watches the document gets the assignment and no watcher notification', async () => {
+        const token = ctx.alice.user.sessionToken;
+        const root = await driveGet<DrivePath>(token, ctx.alice.user.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(token, ctx.alice.user.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: 'assign-watcher',
+        });
+        await drivePut(token, ctx.alice.user.id, mountId, `path/${doc.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: true }],
+        });
+        const folder = findOrFail(
+            await driveGet<DrivePath[]>(token, ctx.alice.user.id, mountId, `folder/${doc.id}`),
+            (c: DrivePath) => c.name === 'chat',
+        );
+        const thread = await drivePost<DrivePath>(
+            token,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${folder.id}/create/chat`,
+            {
+                fileName: 'watched',
+            },
+        );
+        await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/watch`, {
+            method: 'POST',
+        });
+
+        const res = await patchAssignee(token, ctx.alice.user.id, mountId, doc.id, thread.name, ctx.bob.user.email);
+        expect(res.status).toBe(200);
+        await homeRelay.drainHomeDeliveries();
+
+        const rows = await notificationsFor(ctx.bob.user.id);
+        expect(rows.some((n) => n.type === 'assigned' && (n.tag ?? '').includes(doc.id))).toBe(true);
+        expect(rows.some((n) => n.tag === `file-event:${ctx.alice.user.id}:${mountId}:${doc.id}`)).toBe(false);
     });
 
     test('a thread with no index row answers 404 to a status or assignee write, with no event and no notification', async () => {
@@ -339,6 +378,63 @@ describe('Comment assignee', () => {
         expect(ghostEvent).toBe(false);
         const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${ghostName}`;
         expect((await notificationsFor(ctx.bob.user.id)).some((n) => n.tag === tag)).toBe(false);
+    });
+});
+
+// An assignee is someone who can read the document, matched by reference or by the address they hold today. Anything
+// else gets one sentence, so a writer who is a guest learns nothing of who has an account.
+describe('Comment assignee, who may be picked', () => {
+    let ctx: TestCtx;
+    let mountId: string;
+    let docId: string;
+    const chatName = 'who-may.eigenchat';
+    const NOT_A_MEMBER = 'Assignee is not a member of this document';
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        const alice = ctx.alice.user;
+        mountId = await firstMountId(alice.sessionToken, alice.id);
+        const root = await driveGet<DrivePath>(alice.sessionToken, alice.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(alice.sessionToken, alice.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `who-may-${crypto.randomUUID()}`,
+        });
+        docId = doc.id;
+        const children = await driveGet<DrivePath[]>(alice.sessionToken, alice.id, mountId, `folder/${docId}`);
+        const chatFolder = findOrFail(children, (c: DrivePath) => c.name === 'chat');
+        await drivePost<DrivePath>(alice.sessionToken, alice.id, mountId, `folder/${chatFolder.id}/create/chat`, {
+            fileName: 'who-may',
+        });
+    });
+
+    test('a guest who may write gets one sentence for a member and for an address nobody holds', async () => {
+        const guest = await createTestGuest('Assign Probe');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: guest.email, read: true, write: true }],
+        });
+        const ask = async (assignee: string) => {
+            const res = await patchAssignee(guest.sessionToken, ctx.alice.user.id, mountId, docId, chatName, assignee);
+            return { status: res.status, text: await res.text() };
+        };
+        const refused = { status: 400, text: expect.stringContaining(NOT_A_MEMBER) };
+        expect(await ask(ctx.charlie.user.email)).toEqual(refused);
+        expect(await ask(`nobody-${crypto.randomUUID()}@test.eigen.is`)).toEqual(refused);
+    });
+
+    test('a member who may write but not read is refused', async () => {
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: ctx.charlie.user.id, read: false, write: true }],
+        });
+        for (const assignee of [ctx.charlie.user.id, ctx.charlie.user.email]) {
+            const res = await patchAssignee(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                docId,
+                chatName,
+                assignee,
+            );
+            expect({ assignee, status: res.status }).toEqual({ assignee, status: 400 });
+        }
     });
 });
 
@@ -544,7 +640,7 @@ describe('Assignment email', () => {
                 `/collab/${ctx.alice.user.id}/${mountId}/${docId}/comments`,
             ),
         );
-        expect(findOrFail(rows, (r: CommentEntry) => r.chatName === chatName).assignee).toBe(ghost);
+        expect(findOrFail(rows, (r: CommentEntry) => r.chatName === chatName).assignee).toBe(testRef(ghost));
     });
 
     test('a registered user gets the bell and no mail, by default', async () => {

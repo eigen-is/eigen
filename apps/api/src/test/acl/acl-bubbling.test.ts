@@ -1,11 +1,9 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DriveACL, InviteResult } from '@workspace/lib/types';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import {
     assertJson,
     authedRequest,
+    createTestGuest,
     driveGet,
     driveGetList,
     drivePost,
@@ -18,11 +16,11 @@ type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
-function invite(token: string, ownerId: string, mountId: string, chatId: string, email: string) {
+function invite(token: string, ownerId: string, mountId: string, chatId: string, member: string) {
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${chatId}/invite`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ member }),
     });
 }
 
@@ -79,7 +77,7 @@ describe('ACL Bubbling', () => {
             expect(body.targetPathId).toBe(chatId);
 
             const path = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${chatId}`);
-            expect(path.acl).toContainEqual({ id: CHARLIE_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: true });
         });
 
         test('duplicate invite returns alreadyHasAccess', async () => {
@@ -100,7 +98,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'newuser@test.eigen.is',
+                'newuser@other.example',
             );
             const body = await assertJson<InviteResult>(res);
             expect(body.alreadyHasAccess).toBe(false);
@@ -109,16 +107,24 @@ describe('ACL Bubbling', () => {
 
         test('an invite and a concurrent ACL change both land', async () => {
             const { getHome } = await import('../../lib/home');
-            const { drive } = await getHome(ctx.alice.user.id);
+            const { drive, user } = await getHome(ctx.alice.user.id);
             await Promise.all([
-                drive.inviteToChat(aliceMountId, chatId, 'racer-a@test.eigen.is'),
+                drive.inviteToChat(aliceMountId, chatId, 'racer-a@other.example', user),
                 drive.updateACLDelta(aliceMountId, chatId, {
-                    add: [{ id: 'racer-b@test.eigen.is', read: true, write: false }],
+                    add: [{ id: 'racer-b@other.example', read: true, write: false }],
                 }),
             ]);
             const path = await drive.getPath(aliceMountId, chatId);
-            expect(path?.acl).toContainEqual({ id: 'racer-a@test.eigen.is', read: true, write: true });
-            expect(path?.acl).toContainEqual({ id: 'racer-b@test.eigen.is', read: true, write: false });
+            expect<unknown[] | null | undefined>(path?.acl).toContainEqual({
+                id: 'racer-a@other.example',
+                read: true,
+                write: true,
+            });
+            expect<unknown[] | null | undefined>(path?.acl).toContainEqual({
+                id: 'racer-b@other.example',
+                read: true,
+                write: false,
+            });
         });
     });
 
@@ -164,7 +170,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: CHARLIE_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: true });
 
             const chatPath = await driveGet(
                 ctx.alice.user.sessionToken,
@@ -172,7 +178,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${chatId}`,
             );
-            const chatCharlie = chatPath.acl?.find((e: DriveACL) => e.id === CHARLIE_EMAIL);
+            const chatCharlie = chatPath.acl?.find((e: DriveACL) => e.id === ctx.charlie.user.id);
             expect(chatCharlie).toBeUndefined();
         });
 
@@ -182,7 +188,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'editor-invite@test.eigen.is',
+                'editor-invite@other.example',
             );
             const body = await assertJson<InviteResult>(res);
             expect(body.targetPathId).toBe(docId);
@@ -193,7 +199,11 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: 'editor-invite@test.eigen.is', read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({
+                id: 'editor-invite@other.example',
+                read: true,
+                write: true,
+            });
         });
 
         test('already has access on container returns alreadyHasAccess', async () => {
@@ -226,7 +236,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'moved-invite@test.eigen.is',
+                'moved-invite@other.example',
             );
             spy.mockRestore();
 
@@ -281,7 +291,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: BOB_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({ id: ctx.bob.user.id, read: true, write: true });
         });
     });
 
@@ -327,7 +337,7 @@ describe('ACL Bubbling', () => {
 
             // Cleanup
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${chatId}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
         });
 
@@ -427,7 +437,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            const charlieEntry = docPath.acl?.find((e: DriveACL) => e.id === CHARLIE_EMAIL);
+            const charlieEntry = docPath.acl?.find((e: DriveACL) => e.id === ctx.charlie.user.id);
             expect(charlieEntry).toBeUndefined();
         });
 
@@ -446,8 +456,8 @@ describe('ACL Bubbling', () => {
         test('editor can invite after owner removes restriction', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${docId}/acl`, {
                 add: [
-                    { id: BOB_EMAIL, read: true, write: true },
-                    { id: CHARLIE_EMAIL, read: true, write: true },
+                    { id: ctx.bob.user.id, read: true, write: true },
+                    { id: ctx.charlie.user.id, read: true, write: true },
                 ],
                 sharingRestricted: false,
             });
@@ -457,7 +467,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'unrestricted-invite@test.eigen.is',
+                'unrestricted-invite@other.example',
             );
             expect(res.status).toBe(200);
         });
@@ -465,18 +475,7 @@ describe('ACL Bubbling', () => {
 
     describe('a guest', () => {
         test('with write on a chat is refused an invite, which adds no one and mails no one', async () => {
-            const email = `invite-guest-${crypto.randomUUID()}@external.com`;
-            const password = crypto.randomUUID();
-            const created = await auth.api.createUser({ body: { email, password, name: 'Guest', role: 'user' } });
-            // The admin plugin only makes 'user' or 'admin': demote directly.
-            getAuthDrizzleDb()
-                .update(userSchema)
-                .set({ role: 'guest' })
-                .where(eq(userSchema.id, created.user.id))
-                .run();
-            const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-            const guestToken =
-                (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+            const { email, sessionToken: guestToken } = await createTestGuest('Invite Guest');
             const chat = await drivePost(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,

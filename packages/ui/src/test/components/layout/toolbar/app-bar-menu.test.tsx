@@ -3,13 +3,14 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '../../../menu-rows';
+import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 const window = installHappyDom();
 
 // The person search reads display names for the session's user. One session object, as the real hook returns, so no
 // effect that reads it runs on every render.
-const session = { user: { id: 'me', email: 'me@example.com' } };
+const session = { user: { id: 'me'.padEnd(32, '0'), email: 'me@example.com' } };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 afterAll(() => {
@@ -245,18 +246,19 @@ test("the caret keys in the Filter menu's person search stay in the box", async 
         isActive: false,
         clear: () => {},
     };
-    const members = Array.from({ length: 9 }, (_, i) => ({ email: `p${i}@example.com`, read: true, write: true }));
+    const members = Array.from({ length: 9 }, (_, i) => ({
+        ref: testRef(`p${i}@example.com`),
+        email: `p${i}@example.com`,
+        read: true,
+        write: true,
+    }));
     ({ unmount } = await renderInDocument(
         createElement(
             Menubar,
             null,
             createElement(AppBarMenu, {
                 label: 'Filter',
-                children: createElement(CommentFilterMenuItems, {
-                    filter,
-                    members,
-                    currentUserEmail: 'me@example.com',
-                }),
+                children: createElement(CommentFilterMenuItems, { filter, members }),
             }),
             createElement(AppBarMenu, { label: 'Edit', children: createElement(DropdownMenuItem, null, 'Undo') }),
         ),

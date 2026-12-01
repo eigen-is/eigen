@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, notifications, unread, mentions]
 related: [chat/get-started, chat/mentions]
 order: 100
-updated: 2026-11-02
+updated: 2026-11-29
 ---
 
 Chat tells you about new messages in two ways: unread dots on room names in the sidebar, and notifications in the bell menu at the top of the screen.
@@ -30,7 +30,7 @@ From the panel you can:
 
 ## What triggers a notification
 
-**@mention:** When someone types your email address in a message, you receive a notification titled "Alice mentioned you in …".
+**@mention:** When someone picks you from the @ list in a message, you receive a notification titled "Alice mentioned you in …". An email address typed in a message notifies nobody.
 
 **New message in a room:** If you have previously sent a message in a room, or if you own it, you receive a "New message from Alice in …" notification when someone else posts there.
 

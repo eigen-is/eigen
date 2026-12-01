@@ -1,10 +1,13 @@
+// How a chat room's data.db is opened and migrated, from the first table to today's columns. Each chat file holds
+// one, so a migration runs when a room's database is next opened, such as for a post or a page of messages.
+
 import type { DatabaseConfig } from '../core/managed-database';
 import { DEFAULT_RETENTION } from '../versioning/retention';
 import * as schema from './schema';
 
 export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'chatroom',
-    currentVersion: 2,
+    currentVersion: 3,
     schema,
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 100 },
     migrations: [
@@ -36,10 +39,7 @@ export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
             `),
         },
         {
-            // Containers reference users by email only — the message row's authorId (and the
-            // per-user read_state table, which no route or FE consumes) are dropped. authorEmail
-            // already carries authorship; message rows are preserved. Runs inside ManagedDatabase's
-            // BEGIN/ROLLBACK, so a failure leaves the db at v1 untouched.
+            // The message row's authorId and the per-user read_state table, which nothing read, go.
             version: 2,
             up: (db) =>
                 db.exec(`
@@ -47,6 +47,11 @@ export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
                 ALTER TABLE messages DROP COLUMN authorId;
                 DROP TABLE IF EXISTS read_state;
             `),
+        },
+        {
+            // The author is a reference. An address an older build stored is one of the kind email, so it stays.
+            version: 3,
+            up: (db) => db.exec('ALTER TABLE messages RENAME COLUMN authorEmail TO author'),
         },
     ],
 };

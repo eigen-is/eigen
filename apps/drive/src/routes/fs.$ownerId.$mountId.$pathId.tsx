@@ -1,7 +1,8 @@
 // Drive's folder page: the folder the URL names, with the item ?pid= selects open beside the list. It
 // resolves the mount's "root" alias, sends a viewer who may open only the selected item to that item's
 // share link, offers a request for access when the folder is closed to the viewer, and opens the share
-// dialog that ?sharePathId= asks for. A public link opens it without a login, read-only and with no share dialog.
+// dialog that ?sharePathId= asks for, with the person ?shareRef= names waiting in it. A public link opens it without
+// a login, read-only and with no share dialog.
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { getDriveShareUrl } from '@workspace/lib/api';
@@ -16,6 +17,7 @@ import {
     validateDriveSearch,
 } from '@workspace/lib/drive';
 import type { DriveSearchParams } from '@workspace/lib/types/drive-view';
+import { parseReference } from '@workspace/lib/types/owner';
 import { DriveAccessDialog } from '@workspace/ui/components/drive/drive-access-dialog';
 import { browseCapabilities } from '@workspace/ui/components/drive/drive-capabilities';
 import { DriveLayout } from '@workspace/ui/components/drive/drive-layout';
@@ -31,13 +33,13 @@ export const Route = createFileRoute('/fs/$ownerId/$mountId/$pathId')({
     validateSearch: (search: Record<string, unknown>): DriveSearchParams => ({
         ...validateDriveSearch(search),
         sharePathId: typeof search.sharePathId === 'string' ? search.sharePathId : undefined,
-        shareEmail: typeof search.shareEmail === 'string' ? search.shareEmail : undefined,
+        shareRef: typeof search.shareRef === 'string' ? parseReference(search.shareRef)?.ref : undefined,
     }),
 });
 
 function FolderRoute() {
     const { ownerId, mountId, pathId } = Route.useParams();
-    const { pid, sharePathId, shareEmail } = Route.useSearch();
+    const { pid, sharePathId, shareRef } = Route.useSearch();
     const navigate = useNavigate();
     const { rootPath } = useContext(DriveContext);
     const { user } = useAuth();
@@ -103,7 +105,7 @@ function FolderRoute() {
             navigate({
                 to: Route.fullPath,
                 params: { ownerId, mountId, pathId },
-                search: (prev) => ({ ...prev, sharePathId: undefined, shareEmail: undefined }),
+                search: (prev) => ({ ...prev, sharePathId: undefined, shareRef: undefined }),
                 replace: true,
                 state: true,
             });
@@ -146,7 +148,7 @@ function FolderRoute() {
                     open={shareDialogOpen}
                     onOpenChange={handleShareDialogClose}
                     path={shareTargetPath}
-                    prefillEmail={shareEmail}
+                    requester={shareRef}
                 />
             )}
         </>

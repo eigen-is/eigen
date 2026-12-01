@@ -16,7 +16,8 @@ installTransferHarness();
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
 
-const TEAM = teamOwnerId('design');
+const TEAM_ID = 'design0123456789abcdefghijklmnop';
+const TEAM = teamOwnerId(TEAM_ID);
 
 const trashed = (id: string, ownerId: string, mountId: string): DrivePath => ({
     id,
@@ -71,7 +72,7 @@ beforeEach(() => {
             ]);
         }
         if (route === `/home/${OWNER}/my-teams`) {
-            return Response.json([{ id: 'design', name: 'Design', mounts: [{ id: 'shared', name: 'Design files' }] }]);
+            return Response.json([{ id: TEAM_ID, name: 'Design', mounts: [{ id: 'shared', name: 'Design files' }] }]);
         }
         return Response.json(server.trash[route] ?? []);
     };

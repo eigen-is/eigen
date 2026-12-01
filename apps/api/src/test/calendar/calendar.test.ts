@@ -12,17 +12,20 @@ import type { Notification } from '@workspace/lib/types/notification';
 import * as schema from '../../lib/calendar/schema';
 import { getHome } from '../../lib/home';
 import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
+import { parseIcs } from '../../lib/ical';
 import {
     CALENDAR_TEST_ROOT,
     defaultCalendarId,
     makeCalendar,
     putResource,
+    receiveMailed,
     resourceTextOf,
     storedBytes,
     storedEvents,
     vevent,
 } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar', () => {
@@ -838,6 +841,7 @@ describe('Calendar', () => {
             );
             const shared = notifs.find((n) => n.tag === `calendar-share:${sharedCalendarId}:${ctx.alice.user.id}`);
             expect(shared?.title).toBe(`${ctx.alice.user.name} shared a calendar`);
+            expect(shared?.actor).toBe(testRef(ctx.alice.user.id));
             expect(shared?.body).toBe('Shared Cal');
         });
 
@@ -1060,7 +1064,7 @@ describe('Calendar', () => {
                 },
             );
             const event = await assertJson<CalendarEvent>(createRes);
-            expect(event.createByUserId).toBe(ctx.bob.user.id);
+            expect(event.createByUserId).toBe(testRef(ctx.bob.user.id));
         });
 
         test('free-busy permission returns only time blocks', async () => {
@@ -2294,9 +2298,9 @@ describe('Event move across calendars', () => {
     });
 
     test('moving a linked (invited) event does not send an iMIP decline', async () => {
-        // The web app can't name an organizer (EventDataSchema strips it), so the invitation comes in as a CalDAV PUT
-        // would. External organizer → the decline path would be a sendMail.
+        // A copy that came by mail answers by mail, so the decline path would be a sendMail.
         const { calendar } = await getHome(ctx.alice.user.id);
+        const homeCalId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
         const seedLinked = async (title: string, organizer: string, uid: string) => {
             const body = vcal([
                 'BEGIN:VEVENT',
@@ -2308,9 +2312,7 @@ describe('Event move across calendars', () => {
                 `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${ctx.alice.user.email}`,
                 'END:VEVENT',
             ]);
-            expect(
-                (await calendar.putResource(sourceCalId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null })).ok,
-            ).toBe(true);
+            await receiveMailed(calendar, parseIcs(body).events[0], organizer);
             return findOrFail(await calendar.getEventsByUid(uid), () => true);
         };
         const linked = await seedLinked('Invited Movable', 'org@example.com', 'ext-move-1');
@@ -2321,14 +2323,14 @@ describe('Event move across calendars', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
 
-        const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(sourceCalId, linked.id), {
+        const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(homeCalId, linked.id), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ targetCalendarId: targetCalId }),
         });
         const moved = await assertJson<CalendarEvent>(moveRes);
 
-        const removed = await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl(sourceCalId)}/${control.id}`, {
+        const removed = await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl(homeCalId)}/${control.id}`, {
             method: 'DELETE',
         });
         expect(removed.status).toBe(200);
@@ -2895,8 +2897,8 @@ describe('the calendar byte counter', () => {
         });
 
         await Promise.all([
-            harness.instance.receiveAttendeeStatus(created.id, 'one@test.local', 'accepted'),
-            harness.instance.receiveAttendeeStatus(created.id, 'two@test.local', 'declined'),
+            harness.instance.receiveAttendeeStatus(created.id, { email: 'one@test.local' }, 'accepted'),
+            harness.instance.receiveAttendeeStatus(created.id, { email: 'two@test.local' }, 'declined'),
         ]);
 
         const stored = storedEvents(harness.instance, calendarId)[0];

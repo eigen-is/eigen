@@ -8,6 +8,7 @@ import { useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
 import { useAuth } from '@workspace/lib/auth';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
@@ -96,7 +97,11 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
 
     return (
         <div className="space-y-6">
-            <UserDetailHero name={user.name} email={user.email} userId={user.id} subtitle={user.email} />
+            <UserDetailHero
+                name={user.name}
+                reference={referenceOf({ id: user.id, email: user.email, isGuest: !!guest })}
+                subtitle={user.email}
+            />
 
             <div className="space-y-4">
                 {!guest && (

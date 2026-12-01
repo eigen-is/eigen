@@ -114,7 +114,7 @@ export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }
                     )}
                 >
                     <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
-                        <UserAvatar userId={teamOwnerId(team.id)} name={team.name} size="sm" />
+                        <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
                         <div className="truncate font-medium text-foreground">{team.name}</div>
                     </div>
                     <div className={cn('items-center text-muted-foreground pr-2', createdVisibility)}>

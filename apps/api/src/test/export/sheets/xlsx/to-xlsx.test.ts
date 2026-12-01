@@ -486,7 +486,7 @@ describe('the export keeps what a plain writer loses', () => {
 });
 
 // Re-recorded when the writer's bytes change on purpose.
-const GOLDEN_XLSX_SHA256 = 'ab7e8cc9f3ff5522188653c810d5a541114642bb8807fba3e9be8d6a056e97a6';
+const GOLDEN_XLSX_SHA256 = '716882ce5e65a0ba93e6e12586c412214e45f8e8ff7a0b4335ca4a5efd1bbec9';
 
 describe('the package', () => {
     test("declares Excel's parts and their types", async () => {

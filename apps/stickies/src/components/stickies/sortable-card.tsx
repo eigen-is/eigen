@@ -5,6 +5,7 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { CommentCard } from '@workspace/lib/types/comments';
+import type { Reference } from '@workspace/lib/types/owner';
 import { useAttachmentMeta } from '@workspace/ui/components/attachment';
 import { CardTile } from '@workspace/ui/components/cards';
 import { PresenceLabel } from '@workspace/ui/components/collab';
@@ -18,7 +19,7 @@ type SortableCardProps = {
     replyCount?: number;
     unread: boolean;
     resolved?: boolean;
-    assigneeEmail?: string | null;
+    assignee?: Reference | null;
     canWrite?: boolean;
     highlighted?: boolean;
     // A remote peer working on this card (dialog open or dragging), or undefined.
@@ -33,7 +34,7 @@ export const SortableCard = memo(function SortableCard({
     replyCount,
     unread,
     resolved,
-    assigneeEmail,
+    assignee,
     canWrite = true,
     highlighted,
     peer,
@@ -93,7 +94,7 @@ export const SortableCard = memo(function SortableCard({
                 replyCount={replyCount}
                 unread={unread}
                 resolved={resolved}
-                assigneeEmail={assigneeEmail}
+                assignee={assignee}
                 coverThumbnailUrl={coverThumbnailUrl}
                 attachmentCount={attachmentCount}
                 onPointerDownCapture={(e: React.PointerEvent) => {

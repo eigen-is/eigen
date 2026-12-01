@@ -86,9 +86,29 @@ describe('the files of data/server/', () => {
                 body: JSON.stringify({ email: 'alice@test.eigen.is', password: 'server-files-1' }),
             });
             if (!signIn.ok) throw new Error(`sign-in failed (${signIn.status}): ${await signIn.text()}`);
+            // Open eigen.db with a share that writes the share registry, as a member's sign-up no longer reads it.
+            const aliceId = ((await signIn.json()) as { user: { id: string } }).user.id;
+            const cookie = signIn.headers.get('set-cookie')?.match(/better-auth\.session_token=[^;]+/)?.[0] ?? '';
+            const headers = { 'Content-Type': 'application/json', cookie };
+            const driveRoot = (await (await fetch(`${base}/drive/${aliceId}/default/root`, { headers })).json()) as {
+                id: string;
+            };
+            const folder = (await (
+                await fetch(`${base}/drive/${aliceId}/default/folder/${driveRoot.id}`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ folderName: 'Shared' }),
+                })
+            ).json()) as { id: string };
+            const share = await fetch(`${base}/drive/${aliceId}/default/path/${folder.id}/acl`, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ add: [{ id: 'jan@other.example', read: true, write: false }] }),
+            });
+            if (!share.ok) throw new Error(`share failed (${share.status}): ${await share.text()}`);
             // Open waitlist.db and make avatars/, which nothing does at boot.
             await fetch(`${base}/p/invite/none`);
-            await fetch(`${base}/p/avatar/alice@test.eigen.is`);
+            await fetch(`${base}/p/avatar/${aliceId}`);
             collect();
 
             proc.kill('SIGTERM');

@@ -2,7 +2,7 @@
 // comments. The label is the matched part of the thread's newest messages, and the line under it names
 // who spoke last. Enter calls the document's reveal, which opens the card or scrolls to the comment.
 
-import { useResolvedUser } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { PaletteResult } from '@workspace/lib/types/command-palette';
 import { CommandItem } from '@workspace/ui/components/command';
 
@@ -13,7 +13,7 @@ type Props = {
 
 export function CommandRowDocCommentHit({ result, onSelect }: Props) {
     const { payload, icon: Icon } = result;
-    const { displayName: lastAuthor } = useResolvedUser({ email: payload.context });
+    const { displayName: lastAuthor } = usePerson(payload.context);
     return (
         <CommandItem onSelect={onSelect} value={result.id} className="items-start">
             <Icon className="h-4 w-4 text-muted-foreground mt-1 shrink-0" />

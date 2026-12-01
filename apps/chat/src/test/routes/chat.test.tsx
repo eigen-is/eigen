@@ -7,8 +7,9 @@ import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
-import { type } from '@workspace/ui/test/form-contract';
+import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.
@@ -21,7 +22,7 @@ const random = chat('c2', 'Random.eigenchat');
 const design = chat('c3', 'Design crit.eigenchat', 'team-1');
 
 // The app's data, stubbed: one object per hook, so the effects that depend on them settle.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const guest = { value: false };
 const sections: {
     personal: DrivePath[];
@@ -36,7 +37,7 @@ const permissions: { data: { canRead: boolean; canWrite: boolean } | undefined; 
 };
 const message = (id: string, content: string): ChatMessage => ({
     id,
-    authorEmail: 'ada@test.eigen.is',
+    author: testRef('ada@test.eigen.is'),
     type: 'message',
     content,
     attachments: null,
@@ -55,7 +56,7 @@ const room = {
     roomMembers: [],
     readOnly: false,
     disabled: false,
-    currentUserEmail: session.user.email,
+    viewer: undefined,
     mediaFolderId: undefined,
     handleSendMessage: async (content: string) => {
         sent.push(content);
@@ -223,10 +224,11 @@ test("a chat the viewer can't read asks for access instead of showing it", async
     expect(page.text()).not.toContain('Morning all');
 });
 
-function messageInput(): HTMLTextAreaElement {
-    const input = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="Message General"]');
-    if (!input) throw new Error('the chat has no message input');
-    return input;
+// The room's message box, named by its placeholder.
+async function messageInput() {
+    const box = await messageBox();
+    if (box.view.dom.getAttribute('aria-label') !== 'Message General') throw new Error('the chat has no message box');
+    return box;
 }
 
 test('a readable chat shows its messages, and Enter sends what was typed', async () => {
@@ -234,24 +236,20 @@ test('a readable chat shows its messages, and Enter sends what was typed', async
     expect(page.text()).toContain('Morning all');
     expect(page.text()).toContain('Lunch at noon?');
 
-    const input = messageInput();
-    await type(input, '  On my way  ');
-    await act(async () => {
-        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
-    });
+    const input = await messageInput();
+    await typeInBox(input, '  On my way  ');
+    await pressInBox(input, 'Enter');
     expect(sent).toEqual(['On my way']);
 });
 
 test('a draft stays behind when the user changes room, so Enter sends nothing there', async () => {
     const page = await open('/me@test.eigen.is/default/c1');
-    await type(messageInput(), 'For General only');
+    await typeInBox(await messageInput(), 'For General only');
 
     await page.goToRoom('c2');
-    const input = messageInput();
-    expect(input.value).toBe('');
-    await act(async () => {
-        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
-    });
+    const input = await messageInput();
+    expect(shownText(input)).toBe('');
+    await pressInBox(input, 'Enter');
     expect(sent).toEqual([]);
 });
 
@@ -266,7 +264,7 @@ test('an attachment that comes back after the user left its room stays out of th
 
 test('a chat opens with its message box focused, and so does the next room', async () => {
     const page = await open('/me@test.eigen.is/default/c1');
-    expect(document.activeElement).toBe(messageInput());
+    expect(document.activeElement).toBe((await messageInput()).view.dom);
     await page.goToRoom('c2');
-    expect(document.activeElement).toBe(messageInput());
+    expect(document.activeElement).toBe((await messageInput()).view.dom);
 });

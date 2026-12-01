@@ -53,7 +53,10 @@ mock.module('@workspace/lib/collab', () => ({
         };
     },
 }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'me@example.com' } }) }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: 'me'.padEnd(32, '0'), email: 'me@example.com' } }),
+}));
 const lifecycle = {
     allComments: entries,
     cards,

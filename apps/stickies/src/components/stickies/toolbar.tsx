@@ -34,7 +34,6 @@ type ToolbarProps = {
     path: DrivePath;
     filter: ReturnType<typeof useCommentFilter>;
     members: EffectiveMember[];
-    currentUserEmail: string;
     onToggleActivity?: () => void;
     activityOpen: boolean;
 };
@@ -49,7 +48,6 @@ export function Toolbar({
     path,
     filter,
     members,
-    currentUserEmail,
     onToggleActivity,
     activityOpen,
 }: ToolbarProps) {
@@ -78,12 +76,7 @@ export function Toolbar({
                         </AppBarMenu>
                     )}
                     <AppBarMenu label="Filter" value="filter">
-                        <CommentFilterMenuItems
-                            filter={filter}
-                            members={members}
-                            currentUserEmail={currentUserEmail}
-                            onClose={() => setOpenMenu('')}
-                        />
+                        <CommentFilterMenuItems filter={filter} members={members} onClose={() => setOpenMenu('')} />
                     </AppBarMenu>
                 </Menubar>
             }

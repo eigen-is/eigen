@@ -7,14 +7,15 @@
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import type { BackupProgress, BackupShare } from '@workspace/lib/types/backup';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import type { BackupProgress } from '@workspace/lib/types/backup';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { buildBackupStamp, incompleteReason, parseBackupShares } from '@workspace/lib/validation';
-import { getAvatarsDir } from '../config/paths';
+import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
-import { addRegistryEntry } from '../share/registry';
+import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
 import { getOwnerExists } from '../user/user';
 import { readUnpackedHome } from './archive';
@@ -29,6 +30,7 @@ import {
     materializeMount,
     mountIdsIn,
     redateTrash,
+    schemaVersionOf,
 } from './materialize-mount';
 import {
     ARCHIVE_AVATAR_DIR,
@@ -42,6 +44,11 @@ import {
 import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoringMarker } from './recovery';
 import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
+
+// The first versions in which no row names a member by address, which only the update to 0.5.0 could convert. Fixed
+// numbers, never the current version, or each new migration would refuse older archives.
+const OLDEST_RESTORABLE_METADATA = 12;
+const OLDEST_RESTORABLE_NOTIFICATIONS = 3;
 
 // What a restore does once the home is out of everyone's hands and its folder is aside: put the new
 // folder at `homeDir`. The step that prepared it returns it, so it closes over whatever that step judged.
@@ -80,10 +87,23 @@ export async function restoreHome(
             const incomplete = incompleteReason(manifest);
             if (incomplete) throw new ApiError(400, `${artifactName} ${incomplete}`);
             requireVerified(await verifyFolder(folder, onProgress), artifactName);
+            const unpackedHome = path.join(folder, ARCHIVE_HOME_DIR);
+            const floors = mountIdsIn(unpackedHome).map((mountId) => ({
+                filePath: path.join(unpackedHome, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB),
+                oldest: OLDEST_RESTORABLE_METADATA,
+            }));
+            floors.push({
+                filePath: path.join(unpackedHome, PATHS.NOTIFICATIONS.DB),
+                oldest: OLDEST_RESTORABLE_NOTIFICATIONS,
+            });
+            for (const { filePath, oldest } of floors) {
+                if (fs.existsSync(filePath) && schemaVersionOf(filePath) < oldest) {
+                    throw new ApiError(400, `${artifactName} was made before Eigen 0.5.0, so it cannot be restored`);
+                }
+            }
             // A mount the backup skipped carries nothing. It stays disabled in the restored settings.json, and
             // snapshotHome left its folder out.
             const carried = manifest.mounts.filter((summary) => !summary.skipped);
-            const unpackedHome = path.join(folder, ARCHIVE_HOME_DIR);
             // Before materializeMount, which leaves every trash date alone.
             redateRestoredTrash(
                 ownerId,
@@ -117,7 +137,7 @@ export async function restoreHome(
     // Only once the home is in place, and nothing rolls the folder back for them. Each write inserts only what is
     // missing, so a failure here fails the job with the home restored, and a retry finishes it.
     if (identity.authRows) restoreAuthRows(ownerId, identity.authRows);
-    for (const row of identity.shares) await addRegistryEntry(ownerId, row.targetIdentifier);
+    for (const target of identity.shares) await addRegistryEntry(ownerId, target);
     onProgress?.('done', 1, 1);
 }
 
@@ -174,12 +194,18 @@ function redateRestoredTrash(ownerId: string, homeDir: string, mountIds: readonl
 }
 
 // The share-registry rows the archive holds: none for a team, which has no shares.json.
-function readShares(folder: string): BackupShare[] {
+function readShares(folder: string): Reference[] {
     const sharesPath = path.join(folder, ARCHIVE_SHARES_FILE);
     if (!fs.existsSync(sharesPath)) return [];
     const rows = parseBackupShares(fs.readFileSync(sharesPath, 'utf8'));
     if (!rows) throw new ApiError(400, `${ARCHIVE_SHARES_FILE} is not a set of share-registry rows`);
-    return rows;
+    return rows.map(({ targetIdentifier }) => {
+        const target = parseReference(storedTarget(targetIdentifier));
+        if (target?.kind !== 'email' && target?.kind !== 'team') {
+            throw new ApiError(400, `${ARCHIVE_SHARES_FILE} holds ${targetIdentifier}, which is no address or team`);
+        }
+        return target.ref;
+    });
 }
 
 // The name lands in the server-wide avatars folder, so only `{ownerId}.{ext}` passes. An avatar goes back only where

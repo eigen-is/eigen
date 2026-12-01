@@ -1,18 +1,11 @@
 // Where the calendar views draw events and where a drag puts them: day spans, lanes for month rows and the all-day
 // lane, overlap columns and a block's minimum length in the time grid, the 15-minute snap, the range a drag over an
-// empty column covers, and the times and recurring choices of a move or resize. Pure, so the views stay thin and the
-// layout is tested without a browser. An all-day event places by its UTC date, a timed one by the viewer's local day,
-// and positions are wall-clock minutes, so 09:00 stays 09:00 on a DST day.
+// empty column covers, and the times of a move or resize. Pure, so the views stay thin and the layout is tested
+// without a browser. An all-day event places by its UTC date, a timed one by the viewer's local day, and positions are
+// wall-clock minutes, so 09:00 stays 09:00 on a DST day.
 
-import type { CalendarEventOccurrence, RecurrenceScope } from '../../types/calendar';
-import { dateFormatter } from '../date';
-import {
-    addDays,
-    normalizeTimezone,
-    occurrenceDateToString,
-    occurrenceScopes,
-    toLocalDateString,
-} from './calendar-utils';
+import type { CalendarEventOccurrence } from '../../types/calendar';
+import { addDays, occurrenceDateToString, toLocalDateString } from './calendar-utils';
 
 export const SNAP_MINUTES = 15;
 // The shortest a timed block is drawn and collides with others: at the grid's 48px an hour, half an hour holds one
@@ -192,16 +185,6 @@ export function resizedTimes(event: CalendarEventOccurrence, newEndMinutes: numb
     const end = new Date(last.getFullYear(), last.getMonth(), last.getDate(), 0, snapped);
     const minEnd = event.startTime.getTime() + SNAP_MINUTES * 60_000;
     return { startTime: event.startTime, endTime: new Date(Math.max(end.getTime(), minEnd)) };
-}
-
-// Moving the series start to another day would leave its BYDAY on the old weekday, so only this event may move there.
-// The day is the series' own, because its rule runs in its zone.
-export function rescheduleScopes(event: CalendarEventOccurrence, moved: EventTimes): readonly RecurrenceScope[] {
-    const scopes = occurrenceScopes(event);
-    if (scopes.length === 0) return scopes;
-    const timeZone = event.allDay ? 'UTC' : (normalizeTimezone(event.timezone) ?? 'UTC');
-    const day = dateFormatter({ timeZone });
-    return day.format(event.startTime) === day.format(moved.startTime) ? scopes : ['this'];
 }
 
 function barDays(bar: LaneBar): number[] {

@@ -56,7 +56,7 @@ export async function flushContentReindex(drive: Drive): Promise<void> {
 
 // Mount.copyPath records who copied each path, so a copy straight on a mount needs someone to name.
 export const TEST_ACTOR: User = {
-    id: 'test-actor',
+    id: 'testActor00000000000000000000000',
     email: 'actor@test.eigen.is',
     name: 'Test actor',
     emailVerified: true,

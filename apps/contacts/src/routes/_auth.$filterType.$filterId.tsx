@@ -119,7 +119,7 @@ function ContactsRoute() {
 
     if (filterType === 'team') {
         const activeTeam = myTeams.find((t) => t.id === filterId);
-        const activeMember = activeTeam?.members.find((m) => m.email === contactId);
+        const activeMember = activeTeam?.members.find((m) => m.ref === contactId);
 
         if (teamsLoading) {
             return <LoadingState />;
@@ -141,7 +141,7 @@ function ContactsRoute() {
             >
                 <TeamMemberList
                     members={activeTeam?.members || []}
-                    activeMemberEmail={contactId}
+                    activeMemberRef={contactId}
                     searchQuery={searchQuery}
                     onRowClick={detail.open}
                 />

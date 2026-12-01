@@ -2,7 +2,7 @@
 // value, so none of the part's own relationships (workbook, user shapes, colors, style) is followed. Its look is the
 // one the core reader reads for every format, at the slide's scale.
 
-import { FLAT_CHART_LOOK, newChartSpecParts } from '@workspace/lib/charts';
+import { newChartSpecParts } from '@workspace/lib/charts';
 import type { ChartLook, ChartSpecPartKey } from '@workspace/lib/types/chart';
 import type { XmlElement } from '../../core/xml';
 import type { DrawingTheme } from '../../ooxml/drawingml';
@@ -18,9 +18,6 @@ import type { DeckWalk } from './package';
 export type FrameChart =
     | { parts: Record<ChartSpecPartKey, string>; look: Omit<ChartLook, 'seed'> }
     | Extract<ChartRead, { unsupported: unknown }>;
-
-// A chart part paints no sketch, so a chart reads flat and solid; the reader reads the rest.
-const SKETCH = { strokeStyle: FLAT_CHART_LOOK.strokeStyle, roughness: FLAT_CHART_LOOK.roughness };
 
 const read = cachedBy<DrawingTheme, FrameChart | undefined>();
 // Counted once per part, however many color maps it is read in.
@@ -43,7 +40,7 @@ export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors:
             const answer = readChart(root, { theme: colors, data: 'cache' });
             if (!('spec' in answer)) return answer;
             const look = readChartPartLook(root, { theme: colors, emuPerPx: 1 / deck.scale, host: 'pptx' });
-            return { parts: newChartSpecParts(answer.spec), look: { ...look, ...SKETCH } };
+            return { parts: newChartSpecParts(answer.spec), look };
         })
     );
 }

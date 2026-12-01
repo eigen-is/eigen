@@ -6,11 +6,13 @@ import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const session = { user: { id: 'user-1', email: 'me@example.com' } };
+const ME = 'Me0123456789abcdefABCDEFghijklmn';
+const session = { user: { id: ME, email: 'me@example.com' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
@@ -38,7 +40,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const paths = ['good', 'bad', 'other'].map((id) =>
-    drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: 'user-1', parentId: 'root' }),
+    drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: ME, parentId: 'root' }),
 );
 
 async function confirm() {
@@ -96,7 +98,7 @@ test('one item shared with you asks to remove it from your view', async () => {
         name: 'plan.txt',
         mimeType: 'text/plain',
         ownerId: 'user-2',
-        acl: [{ id: 'me@example.com', read: true, write: false }],
+        acl: [{ id: testRef(ME), read: true, write: false }],
     });
     expect(await askAbout(shared)).toEqual([
         'Remove shared item',

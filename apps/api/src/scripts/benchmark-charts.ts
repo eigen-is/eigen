@@ -9,7 +9,7 @@ import path from 'node:path';
 import { defaultChartSpec } from '@workspace/lib/charts';
 import type { ChartLook, ChartSpec } from '@workspace/lib/types/chart';
 import { renderChartSpecSvg } from '@workspace/lib/vector';
-import { serializeFill } from '@workspace/lib/vector/fill';
+import { serializeFill, TRANSPARENT_COLOR } from '@workspace/lib/vector/fill';
 import { spliceAfterSvgOpenTag } from '@workspace/lib/xml';
 import { drawnCodePoints, namedFamilies, slicesFaceCss } from '../lib/export/fonts';
 
@@ -38,12 +38,18 @@ const INK = '#1e1e1e';
 // Excalidraw's architect sketch, roughness 0, with solid bars on a white background.
 const LOOK: ChartLook = {
     fill: serializeFill({ type: 'solid', color: '#ffffff', style: 'solid' }),
-    color: INK,
-    strokeColor: INK,
+    strokeColor: TRANSPARENT_COLOR,
     strokeWidth: 1,
     strokeStyle: 'solid',
+    corners: 'straight',
     roughness: 0,
     seed: 7,
+    color: INK,
+    axisColor: INK,
+    axisWidth: 1,
+    axisStyle: 'solid',
+    seriesFillStyle: 'solid',
+    seriesStrokeWidth: 1,
 };
 
 // A bar is its ratio's logarithm to base STEP, plus 1, so 1× sits one gridline above the bottom edge. The chart code
