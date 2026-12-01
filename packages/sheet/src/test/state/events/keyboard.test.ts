@@ -305,6 +305,12 @@ describe('handleGlobalKeyDown — the date and time shortcuts', () => {
         }
     });
 
+    test('a layout that types : without Shift opens with the time too', () => {
+        const { ctx, cellInput } = filled();
+        keyDown(ctx, ':', { mod: true, cellInput });
+        expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
+    });
+
     test('a typed key opens the filled cell empty, for the key to type over, and writes nothing', () => {
         const { ctx, cellInput } = filled();
         keyDown(ctx, 'x', { cellInput });

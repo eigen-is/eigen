@@ -530,6 +530,10 @@ describe('fill', () => {
         const values = grid({ id: 'S', cells: { A1: 1, A2: 2 } });
         fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0]);
         expect([2, 3, 4, 5].map((row) => values.sheet().value(row, 0))).toEqual([1, 2, 1, 2]);
+        // A repeat that wraps from the source's last cell to its first: y, y ends where the next x lands.
+        const wrapping = grid({ id: 'S', cells: { A1: 'x', A2: 'y', A3: 'y' } });
+        fill(wrapping.ctx, wrapping.apply, [0, 0, 2, 0], [0, 0, 9, 0]);
+        expect([3, 4, 5, 6, 7, 8, 9].map((row) => wrapping.sheet().value(row, 0)).join('')).toBe('xyyxyyx');
     });
 
     test('a read-only grid fills nothing', () => {
