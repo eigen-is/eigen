@@ -884,6 +884,23 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     }, 30_000);
 
+    test('a compaction that succeeds starts the failure count over', async () => {
+        const stub = stubRunner();
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        const sheet = await registeredSheet('compaction-success-resets', stub);
+        try {
+            for (let i = 0; i < 2; i++) expect(await sheet.closeOnce(fail)).toBe(true);
+            expect(await sheet.closeOnce(succeed)).toBe(true);
+            batchLog((await sheet.open()).doc).push([edit(0, 0, 2)]);
+            for (let i = 0; i < 3; i++) expect(await sheet.closeOnce(fail)).toBe(true);
+            expect(await sheet.closeOnce(fail)).toBe(false);
+        } finally {
+            sheet.restore();
+            warn.mockRestore();
+            stub.restore();
+        }
+    }, 30_000);
+
     test("a busy runner, a canceled run and a shutdown don't count toward giving up", async () => {
         const stub = stubRunner();
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
