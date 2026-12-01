@@ -53,7 +53,7 @@ export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | und
 
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (rule?.type !== 'checkbox' || !sheet) return undefined;
-    if (!cellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c))) return undefined;
+    if (!cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) return undefined;
     const tickBox = checkboxRect(box, sheet.look(r, c));
     const hit = x >= tickBox.x && x < tickBox.x + tickBox.size && y >= tickBox.y && y < tickBox.y + tickBox.size;
     return hit ? 'checkbox' : undefined;

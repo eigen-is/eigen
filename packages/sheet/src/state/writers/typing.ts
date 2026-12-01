@@ -2,7 +2,8 @@
 // a formula, any other is read as a number, a date, a boolean, an error or a text, and a number typed in a format,
 // such as a percent, gives its cell that format where it has none. A cell in the text format holds any of them as
 // text, and bold words in a sentence keep their runs. Typed text that wraps grows its row in the same batch, so undo
-// takes both back. `commitEdit` types the open editor into its cell, and keeps it open on a text that is refused.
+// takes both back. `commitEdit` types the open editor into its cell, and keeps it open on a text that is refused, as
+// one a validation rule prohibits is.
 
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { FormatOp, InputContent, InputOp, Run } from '@workspace/lib/sheets/ops';
@@ -11,6 +12,7 @@ import { textOf } from '../../engine/book/extras';
 import { parseCellInput, wrapsText } from '../../engine/format';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
+import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { getCellTextInfo } from '../modules/text';
 import type { Apply } from '../session';
@@ -42,6 +44,8 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     const formats: FormatOp[] = [];
     const input: InputOp = { kind: 'input', sheet: sheet.id };
     let content: InputContent | null = null;
+    // What the cell would show, which a list rule checks.
+    let display = typeof typed === 'string' ? typed : textOf(typed);
     if (typeof typed !== 'string') content = { s: typed };
     // The text format holds a typed formula as its text too, as Excel does.
     else if (look.fa === '@' && typed !== '') content = { v: typed };
@@ -61,6 +65,7 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         content = { f: 0 };
     } else if (typed !== '') {
         const [shown, { fa, t }, value] = parseCellInput(typed);
+        display = shown;
         if (t === 'e') content = { v: typed, e: 1 };
         else if (fa === '@' && typed.startsWith("'")) content = { v: shown, qp: 1 };
         // A number that is not finite has no place on the wire, which writes it as null.
@@ -77,6 +82,18 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     // A cell typed over keeps its link.
     if (content && held?.link) content.link = held.link;
     if (content?.f === undefined && isEqual(content, held)) return true;
+    // Excel's Stop alert: a rule set to prohibit invalid input refuses it. A formula's value is known only once it
+    // computes, so a typed formula is not checked, and an emptied cell is no input.
+    const rule = sheet.validation(row, column)?.rule;
+    if (
+        rule?.prohibitInput &&
+        content?.f === undefined &&
+        content !== null &&
+        !cellPassesRule(ctx, rule, content.s ? display : content.v, display)
+    ) {
+        ctx.warning = describeValidationRule(rule, 'invalid');
+        return false;
+    }
     // Text that wraps grows its row to show it whole, laid out as the painter does, 2 px in from a box 2 px smaller
     // each way. A row sized by hand or tall enough stays, and a merge, which one column does not measure, grows none.
     const { size, custom, hidden } = sheet.row(row);

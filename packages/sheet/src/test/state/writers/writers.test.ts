@@ -180,6 +180,56 @@ describe('typeCell', () => {
         expect(sheet().content(0, 0)).toBeNull();
     });
 
+    // Excel's Stop alert: input that breaks a rule set to refuse it is not written, and the notice says why.
+    test("a rule that prohibits invalid input refuses it, with the rule's notice", () => {
+        const rule = (type: string, type2: string, value1: string, value2 = '') => ({
+            ranges: [[0, 0, 9, 0] as const],
+            order: 'a0',
+            rule: { type, type2, value1, value2, prohibitInput: true },
+        });
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A3: 7 },
+            records: { validation: { n: rule('number', 'between', '1', '10') } },
+        });
+        expect(typeCell(ctx, apply, 0, 0, '50')).toBe(false);
+        expect(ctx.warning).toBe('Input must be a number between 1 and 10.');
+        expect(typeCell(ctx, apply, 1, 0, 'ten')).toBe(false);
+        expect(batches).toEqual([]);
+        ctx.warning = undefined;
+        expect(typeCell(ctx, apply, 0, 0, '5')).toBe(true);
+        expect(typeCell(ctx, apply, 2, 0, '')).toBe(true);
+        expect(ctx.warning).toBeUndefined();
+        expect([sheet().value(0, 0), sheet().value(2, 0)]).toEqual([5, null]);
+        // A formula's value is known only once it computes; a rich text is checked as its text.
+        expect(typeCell(ctx, apply, 3, 0, '=50')).toBe(true);
+        expect(typeCell(ctx, apply, 4, 0, [{ v: '5', bl: 1 }])).toBe(true);
+        expect(typeCell(ctx, apply, 5, 0, [{ v: '50', bl: 1 }])).toBe(false);
+
+        const list = grid({ id: 'S', records: { validation: { l: rule('dropdown', '', 'Red,Green') } } });
+        expect(typeCell(list.ctx, list.apply, 0, 0, 'Purple')).toBe(false);
+        expect(list.ctx.warning).toBe('Input must be an item on the specified list.');
+        expect(typeCell(list.ctx, list.apply, 0, 0, 'Green')).toBe(true);
+        expect(typeCell(list.ctx, list.apply, 1, 0, "'Red")).toBe(true);
+    });
+
+    test('a rule that only warns lets invalid input in', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    n: {
+                        ranges: [[0, 0, 0, 0]],
+                        order: 'a0',
+                        rule: { type: 'number', type2: 'between', value1: '1', value2: '10' },
+                    },
+                },
+            },
+        });
+        expect(typeCell(ctx, apply, 0, 0, '50')).toBe(true);
+        expect(sheet().value(0, 0)).toBe(50);
+    });
+
     test('a read-only grid types nothing', () => {
         const { ctx, apply, batches } = grid({ id: 'S' });
         ctx.allowEdit = false;
