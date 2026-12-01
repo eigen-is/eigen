@@ -205,15 +205,22 @@ export function respelled(
     address: string,
     { sheetName, findSheet }: Pick<GridContext, 'sheetName' | 'findSheet'>,
 ): string {
-    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
-    const bang = address.lastIndexOf('!');
-    if (!quoted && bang < 0) return address;
-    const [prefix, ref] = quoted ? [quoted[1], quoted[2]] : [address.slice(0, bang), address.slice(bang + 1)];
+    const { prefix, quoted, ref } = splitAtSheet(address);
+    if (prefix === undefined) return address;
     const name = unquoteSheetName(prefix);
     const found = findSheet(name);
     const written = found && sheetName(found.id);
     if (written === undefined || (written === name && (quoted || quoteSheetName(name) === prefix))) return address;
     return `${quoteSheetName(written)}!${ref}`;
+}
+
+// A range's text split at its sheet's prefix, quoted or bare. A text with no prefix names no sheet.
+export function splitAtSheet(address: string): { prefix?: string; quoted: boolean; ref: string } {
+    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
+    if (quoted) return { prefix: quoted[1], quoted: true, ref: quoted[2] };
+    const bang = address.lastIndexOf('!');
+    if (bang < 0) return { quoted: false, ref: address };
+    return { prefix: address.slice(0, bang), quoted: false, ref: address.slice(bang + 1) };
 }
 
 // A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked. Text that
