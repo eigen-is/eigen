@@ -1,3 +1,7 @@
+// The popup under a cell editor that the function list and the function's hint share. It hangs a Radix popover from a
+// fixed box over the editor's rect, kept in step on resize and scroll, so the popup portals to the page body and sits
+// above the grid's own overlays.
+
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
 import type { ReactNode } from 'react';
 import { useLayoutEffect, useState } from 'react';
@@ -8,9 +12,6 @@ type FormulaPopupProps = {
     children: ReactNode;
 };
 
-// Shared wrapper for the formula autocomplete (FormulaSearch) and function-signature hint
-// (FormulaHint) popups. Anchors a Radix Popover to the cell/formula-bar input via a fixed-position
-// virtual element so the popup portals to body and lands above the canvas-internal overlays.
 export function FormulaPopup({ anchorRef, open, children }: FormulaPopupProps) {
     const [rect, setRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 

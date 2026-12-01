@@ -1,3 +1,6 @@
+// The functions whose names hold the word typed in a formula, listed under a cell editor. The editor's autocomplete
+// moves the highlight on the arrow keys and is told the names shown, and a press on one inserts it.
+
 import { useScrollToIndex } from '@workspace/ui/hooks/use-scroll-to-index';
 import { cn } from '@workspace/ui/lib/utils';
 import { useContext, useEffect, useMemo, useRef } from 'react';

@@ -1,3 +1,6 @@
+// The hint under a cell editor while the caret is inside a function's brackets, such as SUM(: the function's
+// parameters, an example call, what it does and each parameter's meaning, read from the function list.
+
 import { useContext } from 'react';
 import { WorkbookContext } from '../../../context';
 import { FUNCTIONS_BY_NAME } from '../../../state';
