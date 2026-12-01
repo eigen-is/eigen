@@ -11,11 +11,13 @@ import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspac
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
+import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
+import { isSafeFileName } from '@workspace/lib/validation';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
 import type { ChartPanelState, WorkbookInstance } from '@workspace/sheet';
@@ -179,13 +181,15 @@ export function SheetEditor({
     );
 
     // A copied image lands at the size and angle it had, not fitted to the pane. Those of this sheet's media folder go
-    // in as one step; one from another document goes in once its copy into this folder settles.
+    // in as one step; one from another document goes in once its copy into this folder settles. A name a stored image
+    // can't hold is forged, and is dropped before the grid writes a batch the readers refuse.
     const handlePasteEigenImages = useCallback(
         (items: EigenClipboardImageItem[]) => {
             if (!mediaFolderId) return;
             const near: EigenClipboardImageItem[] = [];
             for (const item of items) {
                 const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
+                if (!isSafeFileName(mediaName) || mediaName.length > MAX_SHORT_TEXT) continue;
                 if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
                     near.push(item);
                     continue;

@@ -589,7 +589,7 @@ test('a pasted image goes in once its upload settles, under the stored name, and
 });
 
 // An image of this sheet's media folder goes in under its own name; one from elsewhere is first copied (a fetch that
-// never answers here).
+// never answers here), and a name a stored image can't hold is dropped, so no batch the readers refuse is written.
 test("the pasted images of this sheet's own media go in as one insert, and the others wait for their copy", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
     const item = (mediaName: string, sourceParentId: string): EigenClipboardImageItem => ({
@@ -605,6 +605,8 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
     await run(() =>
         grid.hooks.onPasteEigenImages?.([
             item('a.png', 'media-1'),
+            item('../secret.png', 'media-1'),
+            item(`${'x'.repeat(300)}.png`, 'media-1'),
             item('far.png', 'media-2'),
             item('b.png', 'media-1'),
         ]),
