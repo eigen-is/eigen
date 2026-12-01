@@ -48,6 +48,13 @@ describe('regionAround', () => {
         expect(regionAround(left, [0, 2, 0, 2])).toEqual([0, 0, 1, 2]);
     });
 
+    // With room for one step, the top edge takes it, so the cell above and to the left counts on the top edge itself.
+    test('the top edge grows through a corner touch before a side edge does', () => {
+        const corner = sheetOf([['x'], ['', 'a']]);
+        const oneStep = ([top, left, bottom, right]: readonly number[]) => bottom - top + right - left < 1;
+        expect(regionAround(corner, [1, 1, 1, 1], oneStep)).toEqual([0, 1, 1, 1]);
+    });
+
     test('room stops the growth', () => {
         expect(regionAround(blocks, [0, 1, 0, 1], ([top, , bottom]) => bottom - top < 1)).toEqual([0, 1, 1, 1]);
     });

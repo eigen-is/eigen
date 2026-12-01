@@ -270,7 +270,12 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20))
 // unanswered.
 async function renderEditor(
     entries = ['/'],
-    { isMobile = false, rows = [] as CommentEntry[] | null, mediaFolderId = null as string | null } = {},
+    {
+        isMobile = false,
+        rows = [] as CommentEntry[] | null,
+        mediaFolderId = null as string | null,
+        canWrite = true,
+    } = {},
 ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     if (rows) queryClient.setQueryData(commentKeys.list('owner-1', 'm1', 'x1'), rows);
@@ -281,7 +286,7 @@ async function renderEditor(
     function Page() {
         return createElement(SheetEditor, {
             path,
-            canWrite: true,
+            canWrite,
             mediaFolderId,
             chatFolderId: 'chats',
             onAccessDialogOpen: () => {},
@@ -585,6 +590,15 @@ test('a pasted image goes in once its upload settles, under the stored name, and
         expect(inserted()).toHaveLength(1);
     } finally {
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+test("a viewer's grid edits nothing and arms no drop or image hook", async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1', canWrite: false });
+    expect(grid.allowEdit).toBe(false);
+    expect(seen.dropArmed).toBe(false);
+    for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile']) {
+        expect(grid.hooks).not.toHaveProperty(hook);
     }
 });
 

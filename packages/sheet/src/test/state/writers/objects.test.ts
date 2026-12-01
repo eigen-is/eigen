@@ -352,13 +352,14 @@ describe('pasteCharts', () => {
         expect(ctx.activeObject).toEqual({ kind: 'chart', id: op.id });
     });
 
-    test('several charts paste as one batch, each above the one before', () => {
+    test('several charts paste as one batch, each above the one before, the last selected', () => {
         const { ctx, apply, batches, sheet } = grid(at(0, 0), objects);
         pasteCharts(ctx, apply, [item(), item()]);
         const ops = recordOps(batches[0]);
         expect(batches).toHaveLength(1);
         const [first, second] = ops.map(({ id }) => sheet().records('chart').get(id)?.index ?? '');
         expect(second > first && first > chart.index).toBe(true);
+        expect(ctx.activeObject).toEqual({ kind: 'chart', id: ops[1]?.id });
     });
 
     test('a paste of this workbook’s own copy keeps the ranges it was copied with', () => {

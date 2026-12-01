@@ -1,5 +1,5 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
-// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete removes, the grips
+// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete or Backspace removes, the grips
 // resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
 // grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
 // paint order. Each edit is one batch in the document's log and one undo step.
@@ -262,10 +262,10 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(batches()).toEqual([]);
     });
 
-    test('Delete removes it as one undo step, and lets go of it', async () => {
+    test.each(['Delete', 'Backspace'])('%s removes it as one undo step, and lets go of it', async (pressed) => {
         const { frame, content, record, undo, reported } = await mount();
         await click(content(id));
-        await key(document.activeElement ?? document.body, { key: 'Delete' });
+        await key(document.activeElement ?? document.body, { key: pressed });
         expect(frame(id)).toBeNull();
         expect(record(id)).toBeUndefined();
         expect(reported.at(-1)).toBeNull();
