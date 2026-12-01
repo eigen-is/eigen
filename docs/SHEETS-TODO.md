@@ -285,7 +285,6 @@ Open rows of `packages/formula` ([FORMULA.md](FORMULA.md)), which step 1a of [PR
 - [ ] **`TYPE(A1:A10)` after import** is 64, where Excel shows 16. **S**
 - [ ] **Two keys for one meaning**: `(@A1,B1)` round-trips to another stored text of the same meaning, and `SUM(T[#All]#)` comes back from one xlsx round trip as `SUM((T[#All])#)`; and `[1]A1!B2` is printed bare: check that Excel reads it. **S**
 - [ ] **The import keeps its own prefix scanner**: `withoutFuturePrefixes` in `apps/api/src/lib/ooxml/spreadsheetml.ts` takes the two prefixes off by text, where `parseXlsx` reads them; the writer already prints through `xlsxTree`. It goes when the import reads formulas through `parseXlsx`. **S**
-- [ ] **A dynamic formula is exported as a plain one**: the writer prints a formula `isLegacy` calls dynamic in its dynamic spellings, but writes no `cm` and no metadata part, so an Excel with dynamic arrays reads it as a legacy formula and may add an `@`. Write `t="array"`, the spill's `ref` and `cm` with the `XLDAPR` metadata part. **M**
 - [ ] **`=(@-A1,B1)` exports as a two-argument `SINGLE`**: the file gets `(_xlfn.SINGLE(-A1,B1))`, which Excel refuses, and its re-import reads `SINGLE(…)` as an unknown name: `#VALUE!` becomes `#NAME?`. Brackets by precedence in the printer would fix it and the row above. **S**
 
 ### Table references

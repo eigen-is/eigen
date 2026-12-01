@@ -15,6 +15,7 @@ import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '.
 import { SPREADSHEETML } from '../../../ooxml/spreadsheetml';
 import type { OfficeMedia } from '../../export-image';
 import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import { CELL_METADATA_XML, holdsDynamic } from './cells';
 import { drawingOf } from './drawing';
 import { activeTabOf, sheetNames, workbookXml } from './package';
 import { sharedStringTable } from './strings';
@@ -61,6 +62,10 @@ export function writeXlsx(
     const ids = tabs.map((_, index) => workbook.relate('worksheet', `worksheets/sheet${index + 1}.xml`));
     for (const type of ['sharedStrings', 'styles']) workbook.relate(type, `${type}.xml`);
     workbook.relate('theme', 'theme/theme1.xml');
+    const metadata: PackagePart[] = tabs.some(holdsDynamic)
+        ? [['xl/metadata.xml', CELL_METADATA_XML, `${SPREADSHEETML}.sheetMetadata+xml`]]
+        : [];
+    if (metadata.length > 0) workbook.relate('sheetMetadata', 'metadata.xml');
     return writePackage({
         main: 'xl/workbook.xml',
         title: stripEigenExtension(title),
@@ -72,6 +77,7 @@ export function writeXlsx(
             ['xl/sharedStrings.xml', () => strings.xml(), `${SPREADSHEETML}.sharedStrings+xml`],
             ['xl/styles.xml', () => [styles.xml()], `${SPREADSHEETML}.styles+xml`],
             ['xl/theme/theme1.xml', themeXml(SHEET_DEFAULT_FONT.name), THEME_TYPE],
+            ...metadata,
         ],
         files: pictures.files,
     });

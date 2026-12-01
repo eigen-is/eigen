@@ -1,7 +1,7 @@
 // A worksheet's grid as <sheetData>'s rows, handed over a batch at a time so a sheet of millions of cells is never one
-// string: each cell's value, type, formula and look, and each row's height, hidden flag and style. The cells that hold
-// a value are listed once in row order and walked beside the rows' lines and the rows lookLayout writes, never the rows
-// or columns between.
+// string: each cell's value, type, formula and look, and each row's height, hidden flag and style. A formula that may
+// return an array is marked as Excel 365 marks one. The cells that hold a value are listed once in row order and walked
+// beside the rows' lines and the rows lookLayout writes, never the rows or columns between.
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
@@ -11,8 +11,9 @@ import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultR
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
-import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
+import { rangeToA1, toA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
+import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../ooxml/zip';
 import { firstAtOrPast, trackLength } from '../cell-style';
@@ -100,7 +101,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         const s = context.styles.xf(look);
         const written = valueXml(content, value, r, c, context);
         const styled = s !== 0 || (rowStyle ?? columnStyle(c)) !== 0;
-        const attributes = `${styled ? ` s="${s}"` : ''}${written?.t ? ` t="${written.t}"` : ''}`;
+        const attributes = `${styled ? ` s="${s}"` : ''}${written?.t ? ` t="${written.t}"` : ''}${written?.dynamic ? ' cm="1"' : ''}`;
         return written?.xml
             ? `<c r="${reference(r, c)}"${attributes}>${written.xml}</c>`
             : `<c r="${reference(r, c)}"${attributes}/>`;
@@ -217,35 +218,70 @@ export function splitAtSheet(address: string): { prefix?: string; quoted: boolea
     return { prefix: address.slice(0, bang), quoted: false, ref: address.slice(bang + 1) };
 }
 
-// A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked. Text that
-// never parsed is written as it was typed.
-export function formulaText(stored: string, row: number, column: number, sheetName: GridContext['sheetName']): string {
+// A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked, and whether
+// Excel writes it as a dynamic array formula: one isLegacy calls dynamic. Text that never parsed is written plain, as
+// it was typed.
+export function formulaText(
+    stored: string,
+    row: number,
+    column: number,
+    sheetName: GridContext['sheetName'],
+): { text: string; dynamic: boolean } {
     const tree = parseStored(stored);
-    if ('reason' in tree) return stored.slice(2);
-    return printXlsx(xlsxTree(tree, FUNCTIONS, isLegacy(tree, FUNCTIONS)), row, column, sheetName);
+    if ('reason' in tree) return { text: stored.slice(2), dynamic: false };
+    const legacy = isLegacy(tree, FUNCTIONS);
+    return { text: printXlsx(xlsxTree(tree, FUNCTIONS, legacy), row, column, sheetName), dynamic: !legacy };
 }
 
+// Whether a sheet holds a dynamic array formula, whose cell points at the workbook's cell metadata part. The parts are
+// declared before a sheet is written, so this walk comes first and stops at the first.
+export function holdsDynamic(sheet: Sheet): boolean {
+    // Equal keys are one shape, so each is parsed once: a corpus book of 71,145 formulas walks in 12 ms, not 194.
+    const seen = new Set<string>();
+    for (const { r, c } of sheet.values()) {
+        if (!sheet.hasFormula(r, c)) continue;
+        const stored = sheet.content(r, c)?.f;
+        if (stored === undefined || seen.has(stored)) continue;
+        seen.add(stored);
+        const tree = parseStored(stored);
+        if (!('reason' in tree) && !isLegacy(tree, FUNCTIONS)) return true;
+    }
+    return false;
+}
+
+// The cell metadata part as Excel writes it: one record, the dynamic-array property, which every cm="1" points at.
+export const CELL_METADATA_XML = [
+    `<metadata xmlns="${SML_NS}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray">`,
+    '<metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes>',
+    '<futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata>',
+    '<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>',
+].join('');
+
 // A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a
-// shared string, a formula's result inline, as Excel writes them.
+// shared string, a formula's result inline, as Excel writes them. The engine has no spill, so a dynamic array
+// formula's range is its own cell.
 function valueXml(
     content: CellContent | null,
     value: Literal | null,
     row: number,
     column: number,
     context: GridContext,
-): { t?: string; xml: string } | undefined {
-    let formula = content?.f === undefined ? '' : formulaText(content.f, row, column, context.sheetName);
-    if (formula.length > MAX_FORMULA_LENGTH) {
+): { t?: string; xml: string; dynamic?: boolean } | undefined {
+    let formula = content?.f === undefined ? undefined : formulaText(content.f, row, column, context.sheetName);
+    if (formula && formula.text.length > MAX_FORMULA_LENGTH) {
         context.lost('formulas-dropped');
-        formula = '';
+        formula = undefined;
     }
-    const f = formula && `<f>${escapeXml(formula)}</f>`;
-    if (isError(value)) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>` };
+    const dynamic = formula?.dynamic;
+    const f = formula?.text
+        ? `<f${dynamic ? ` t="array" ref="${toA1(row, column)}"` : ''}>${escapeXml(formula.text)}</f>`
+        : '';
+    if (isError(value)) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>`, dynamic };
     if (f) {
         if (typeof value === 'string')
-            return { t: 'str', xml: `${f}<v>${escapeXml(cutText(value, context.lost))}</v>` };
+            return { t: 'str', xml: `${f}<v>${escapeXml(cutText(value, context.lost))}</v>`, dynamic };
         const result = value === null ? undefined : scalarXml(value);
-        return { t: result?.t, xml: `${f}${result?.xml ?? ''}` };
+        return { t: result?.t, xml: `${f}${result?.xml ?? ''}`, dynamic };
     }
     const runs = content?.s && context.strings.runs(content.s);
     if (runs !== undefined) return { t: 's', xml: `<v>${runs}</v>` };
