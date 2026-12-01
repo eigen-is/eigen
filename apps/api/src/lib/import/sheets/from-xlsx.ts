@@ -303,8 +303,8 @@ function cellsAndBands(
     return { cells, looks, bands };
 }
 
-// The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
-// tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
+// The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other
+// is as tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
@@ -334,13 +334,19 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
         if (pixels !== defaultRowHeight) sizes.set(row, pixels);
     }
     const lines: [Span, LineAttrs][] = [];
-    for (const row of [...new Set([...sizes.keys(), ...grid.hidden])].sort((a, b) => a - b)) {
+    for (const row of [...new Set([...sizes.keys(), ...grid.custom, ...grid.hidden])].sort((a, b) => a - b)) {
         const attrs: LineAttrs = {};
         const size = sizes.get(row);
         if (size !== undefined) attrs.size = size;
+        if (grid.custom.has(row)) attrs.custom = 1;
         if (grid.hidden.has(row)) attrs.hidden = 1;
         const previous = lines.at(-1);
-        if (previous?.[0][1] === row - 1 && previous[1].size === size && previous[1].hidden === attrs.hidden) {
+        if (
+            previous?.[0][1] === row - 1 &&
+            previous[1].size === size &&
+            previous[1].custom === attrs.custom &&
+            previous[1].hidden === attrs.hidden
+        ) {
             previous[0] = [previous[0][0], row];
         } else lines.push([[row, row], attrs]);
     }
