@@ -16,8 +16,6 @@ import {
     UNDO_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
-import { isNil } from 'es-toolkit/compat';
-import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
@@ -51,6 +49,16 @@ export const SHEET_HOTKEYS = {
     fillRight: 'Mod+R',
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, Hotkey>;
+
+const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+// An arrow key as the axis it moves along and its step.
+function arrowStep(key: string): ['down' | 'right', 1 | -1] {
+    return [
+        key === 'ArrowUp' || key === 'ArrowDown' ? 'down' : 'right',
+        key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1,
+    ];
+}
 
 // Enter and Tab type the open edit into its cell and select that cell, then each moves on from it. A refused edit
 // stays open where it is, and nothing moves.
@@ -90,74 +98,26 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
     }
 }
 
-function moveToEdge(
-    sheet: Sheet,
-    key: string,
-    curr: number,
-    rowDelta: 0 | 1 | -1,
-    colDelta: 0 | 1 | -1,
-    startR: number,
-    endR: number,
-    startC: number,
-    endC: number,
-    maxRow: number,
-    maxCol: number,
-) {
-    let selectedLimit = -1;
-    if (key === 'ArrowUp') selectedLimit = startR - 1;
-    else if (key === 'ArrowDown') selectedLimit = endR + 1;
-    else if (key === 'ArrowLeft') selectedLimit = startC - 1;
-    else if (key === 'ArrowRight') selectedLimit = endC + 1;
-
-    const maxRowCol = colDelta === 0 ? maxRow : maxCol;
-    let r = colDelta === 0 ? selectedLimit : curr;
-    let c = colDelta === 0 ? curr : selectedLimit;
-
-    while (r >= 0 && c >= 0 && (colDelta === 0 ? r : c) < maxRowCol - 1) {
-        if (
-            sheet.value(r, c) !== null &&
-            (sheet.value(r - rowDelta, c - colDelta) === null || sheet.value(r + rowDelta, c + colDelta) === null)
-        ) {
-            break;
-        }
-        r += rowDelta;
-        c += colDelta;
-    }
-    return colDelta === 0 ? r : c;
-}
-
-function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed: boolean) {
+// ⌘ and an arrow jump from the selection's side to the next edge of a block of values, or to the grid's end, which is
+// the view's, as Home and End take it. With Shift the range grows there.
+function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
     if (ctx.editingCellPosition.length > 0) return;
-
-    // The grid's end is the view's, the content or the default floor, as Home and End take it.
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const maxRow = ctx.visibledatarow.length;
-    const maxCol = ctx.visibledatacolumn.length;
-    if (!sheet || maxRow === 0) return;
     const last = ctx.selections?.at(-1);
-    if (!last) return;
-
-    const currR = last.row_focus;
-    const currC = last.column_focus;
-    if (isNil(currR) || isNil(currC)) return;
-
-    const startR = last.row[0];
-    const endR = last.row[1];
-    const startC = last.column[0];
-    const endC = last.column[1];
-
-    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
-    const delta = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
-    const direction = vertical ? 'down' : 'right';
-    const curr = vertical ? currR : currC;
-    const limit = vertical
-        ? moveToEdge(sheet, e.key, currC, delta, 0, startR, endR, startC, endC, maxRow, maxCol)
-        : moveToEdge(sheet, e.key, currR, 0, delta, startR, endR, startC, endC, maxRow, maxCol);
-    if (shiftPressed) {
-        extendFocusTo(ctx, vertical ? { row: limit } : { column: limit });
-    } else {
-        moveHighlightCell(ctx, direction, limit - curr, 'rangeOfSelect');
+    if (!sheet || ctx.visibledatarow.length === 0 || last?.row_focus == null || last.column_focus == null) return;
+    const [direction, step] = arrowStep(e.key);
+    const vertical = direction === 'down';
+    const [first, end] = vertical ? last.row : last.column;
+    const across = vertical ? last.column_focus : last.row_focus;
+    const count = (vertical ? ctx.visibledatarow : ctx.visibledatacolumn).length;
+    const value = (line: number) => (vertical ? sheet.value(line, across) : sheet.value(across, line));
+    let line = step < 0 ? first - 1 : end + 1;
+    while (line >= 0 && line < count - 1) {
+        if (value(line) !== null && (value(line - step) === null || value(line + step) === null)) break;
+        line += step;
     }
+    if (e.shiftKey) extendFocusTo(ctx, vertical ? { row: line } : { column: line });
+    else moveHighlightCell(ctx, direction, line - (vertical ? last.row_focus : last.column_focus), 'rangeOfSelect');
 }
 
 // The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out
@@ -229,18 +189,16 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
 function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
-    if (e.shiftKey) {
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-            handleControlPlusArrowKey(ctx, e, true);
-        } else if ([';', '"', ':', "'"].includes(e.key)) {
+    if (ARROW_KEYS.has(e.key)) {
+        handleControlPlusArrowKey(ctx, e);
+    } else if (e.shiftKey) {
+        if ([';', '"', ':', "'"].includes(e.key)) {
             const last = ctx.selections?.at(-1);
             if (last?.row_focus == null || last.column_focus == null) return;
 
             const html = dayjs().format('YYYY-MM-DD HH:mm:ss');
             openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
         }
-    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-        handleControlPlusArrowKey(ctx, e, false);
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.copy)) {
         // A selected chart or image copies itself in the Workbook's copy listener, and the cells behind it are not
         // marked copied.
@@ -288,53 +246,6 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     e.preventDefault();
 }
 
-function handleShiftWithArrowKey(ctx: Context, e: KeyboardEvent) {
-    if (ctx.editingCellPosition.length > 0) return;
-
-    switch (e.key) {
-        case 'ArrowUp':
-            moveHighlightRange(ctx, 'down', -1, 'rangeOfSelect');
-            break;
-        case 'ArrowDown':
-            moveHighlightRange(ctx, 'down', 1, 'rangeOfSelect');
-            break;
-        case 'ArrowLeft':
-            moveHighlightRange(ctx, 'right', -1, 'rangeOfSelect');
-            break;
-        case 'ArrowRight':
-            moveHighlightRange(ctx, 'right', 1, 'rangeOfSelect');
-            break;
-        default:
-            break;
-    }
-
-    e.preventDefault();
-}
-
-export function handleArrowKey(ctx: Context, e: KeyboardEvent) {
-    if (ctx.editingCellPosition.length > 0 || ctx.cellSelectMoving || ctx.cellSelectExtending) {
-        return;
-    }
-
-    const moveCount = moveCountPastHiddenRowCol(ctx, e.key);
-    switch (e.key) {
-        case 'ArrowUp':
-            moveHighlightCell(ctx, 'down', -moveCount, 'rangeOfSelect');
-            break;
-        case 'ArrowDown':
-            moveHighlightCell(ctx, 'down', moveCount, 'rangeOfSelect');
-            break;
-        case 'ArrowLeft':
-            moveHighlightCell(ctx, 'right', -moveCount, 'rangeOfSelect');
-            break;
-        case 'ArrowRight':
-            moveHighlightCell(ctx, 'right', moveCount, 'rangeOfSelect');
-            break;
-        default:
-            break;
-    }
-}
-
 // Space and Enter toggle the focused tick box, as in Google Sheets. Returns false for every other cell, so Enter and
 // typing work as usual.
 function toggleFocusedCheckbox(ctx: Context, key: string) {
@@ -374,17 +285,7 @@ export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLD
         ctx.formulaRangeSelections = [];
     }
 
-    if (
-        ctx.editingCellPosition.length > 0 &&
-        key !== 'Enter' &&
-        key !== 'Tab' &&
-        key !== 'ArrowUp' &&
-        key !== 'ArrowDown' &&
-        key !== 'ArrowLeft' &&
-        key !== 'ArrowRight'
-    ) {
-        return;
-    }
+    if (ctx.editingCellPosition.length > 0 && key !== 'Enter' && key !== 'Tab' && !ARROW_KEYS.has(key)) return;
 
     // A released focus lock lets keys fall through to the host app, so a keyboard user can tab out of the grid. This
     // runs whatever sheetFocused says, so the lock can be re-taken from anywhere inside the workbook.
@@ -443,16 +344,20 @@ export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLD
     } else if (e.ctrlKey || e.metaKey) {
         handleWithCtrlOrMetaKey(ctx, apply, e);
         return;
-    } else if (
-        e.shiftKey &&
-        (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight')
-    ) {
-        handleShiftWithArrowKey(ctx, e);
+    } else if (e.shiftKey && ARROW_KEYS.has(key)) {
+        if (ctx.editingCellPosition.length === 0) {
+            const [direction, step] = arrowStep(key);
+            moveHighlightRange(ctx, direction, step, 'rangeOfSelect');
+            e.preventDefault();
+        }
     } else if (key === 'Delete' || key === 'Backspace') {
         notYet(ctx, 'Clearing cells');
         e.preventDefault();
-    } else if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
-        handleArrowKey(ctx, e);
+    } else if (ARROW_KEYS.has(key)) {
+        if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
+            const [direction, step] = arrowStep(key);
+            moveHighlightCell(ctx, direction, step * moveCountPastHiddenRowCol(ctx, key), 'rangeOfSelect');
+        }
     } else if (typesIntoEditor(e) || e.keyCode === 0) {
         const last = ctx.selections?.at(-1);
         if (last?.row_focus != null && last.column_focus != null) {
