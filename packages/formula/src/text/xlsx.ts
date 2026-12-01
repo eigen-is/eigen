@@ -86,7 +86,7 @@ function spellIn(node: FormulaNode): FormulaNode {
             const link = links[i];
             let right = childIn(link, 1);
             // Two bare names around a colon, or one before a column, read as columns, so a parameter there is
-            // bracketed. So is a name before the brackets this walk made: with whitespace between, that reads as a call.
+            // bracketed. So is a name before brackets this walk made: with whitespace between, it reads as a call.
             if (link.op === Token.Colon && (left !== link.children[0] || right !== link.children[1])) {
                 if (readsAsColumns(left, right)) {
                     if (right.kind === NodeKind.Name) right = fence(right);
@@ -425,9 +425,8 @@ function many(node: FormulaNode, functions: Registry, top: boolean): boolean {
                           isLine(children[2]);
                 if (!one) return true;
             }
-            // A call that picks an argument answers what it picked, and one that makes an array of the cells of a
-            // place, as ROW does, answers as many as the place holds. One that makes an array of no place, as
-            // CHOOSECOLS does, answers an array.
+            // A call that picks an argument answers what it picked, one that spreads the cells of a place, as ROW
+            // does, as many as the place holds, and one that spreads no place, as CHOOSECOLS does, an array.
             const spreads = entry.params.some((param) => param.read === Read.Room);
             if (spreads && !entry.params.some((param) => param.read === Read.Here)) return true;
             for (let i = 0; i < children.length; i += 1) {
