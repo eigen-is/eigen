@@ -1,14 +1,13 @@
-// The column header strip above the grid: the column letters, the hovered and selected columns, the
-// resize handle and the freeze handle. Its mouse
-// handlers hand the press to the state layer, such as handleHeaderMouseDown, and a right click
-// or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
+// The column header strip above the grid: the column letters, the hovered and selected columns, the resize handle and
+// the freeze handle. Its mouse handlers hand the press to the state layer, such as handleHeaderMouseDown, and a right
+// click or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
 // other axis.
 
 import { SHEET_COLUMN_HEADER_HEIGHT } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
@@ -41,15 +40,10 @@ export const ColumnHeader: React.FC = () => {
         col_pre: -1,
         col_index: -1,
     });
-    const [selectedLocation, setSelectedLocation] = useState<
-        { col: number; col_pre: number; c1: number; c2: number }[]
-    >([]);
     const freezeHandleLeft = getFrozenHandleLeft(context);
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.colsResizing) {
-                return;
-            }
+            if (context.colsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
             const [col_pre, col, col_index] = colLocation(
@@ -85,9 +79,7 @@ export const ColumnHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.colsResizing) {
-            return;
-        }
+        if (context.colsResizing) return;
         setHoverLocation({ col: -1, col_pre: -1, col_index: -1 });
     }, [context.colsResizing]);
 
@@ -127,7 +119,7 @@ export const ColumnHeader: React.FC = () => {
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    useEffect(() => {
+    const selectedLocation = useMemo(() => {
         let columnTitleMap: Record<number, number> = {};
         for (const selection of context.selections ?? []) {
             columnTitleMap = selectTitlesMap(columnTitleMap, selection.column[0], selection.column[1]);
@@ -142,7 +134,7 @@ export const ColumnHeader: React.FC = () => {
                 selects.push({ col, col_pre, c1, c2 });
             }
         }
-        setSelectedLocation(selects);
+        return selects;
     }, [context.selections, context.visibledatacolumn]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it

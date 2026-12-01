@@ -5,6 +5,7 @@
 // preview.
 
 import { PresenceLabel } from '@workspace/ui/components/collab';
+import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
@@ -13,6 +14,17 @@ import { cellGlyphAtPointer, createDropCellRange, onCellsMoveStart, rangeBox } f
 type Props = {
     containerRef: React.RefObject<HTMLDivElement | null>;
 };
+
+// The dashed frame of a copied or picked range, one div per edge and the fill under them.
+const COPY_EDGES = (
+    <>
+        <div className="sheet-selection-copy-top sheet-copy" />
+        <div className="sheet-selection-copy-right sheet-copy" />
+        <div className="sheet-selection-copy-bottom sheet-copy" />
+        <div className="sheet-selection-copy-left sheet-copy" />
+        <div className="sheet-selection-copy-hc" />
+    </>
+);
 
 export function OverlayVisuals({ containerRef }: Props) {
     const { context, setContext, refs } = useContext(WorkbookContext);
@@ -43,44 +55,34 @@ export function OverlayVisuals({ containerRef }: Props) {
                     className="sheet-selection-copy sheet-formula-functionrange-select"
                     style={context.formulaRangeSelect}
                 >
-                    <div className="sheet-selection-copy-top sheet-copy" />
-                    <div className="sheet-selection-copy-right sheet-copy" />
-                    <div className="sheet-selection-copy-bottom sheet-copy" />
-                    <div className="sheet-selection-copy-left sheet-copy" />
-                    <div className="sheet-selection-copy-hc" />
+                    {COPY_EDGES}
                 </div>
             )}
-            {context.formulaRangeHighlight.map((v) => {
-                const { rangeIndex, backgroundColor } = v;
-                return (
-                    <div
-                        key={rangeIndex}
-                        className="sheet-selection-highlight sheet-formula-functionrange-highlight"
-                        style={(() => {
-                            const { backgroundColor: _, ...rest } = v;
-                            return rest;
-                        })()}
-                    >
-                        {['top', 'right', 'bottom', 'left'].map((d) => (
-                            <div
-                                key={d}
-                                data-type={d}
-                                className={`sheet-selection-copy-${d} sheet-copy`}
-                                style={{ backgroundColor }}
-                            />
-                        ))}
-                        <div className="sheet-selection-copy-hc" style={{ backgroundColor }} />
-                        {['lt', 'rt', 'lb', 'rb'].map((d) => (
-                            <div
-                                key={d}
-                                data-type={d}
-                                className={`sheet-selection-highlight-${d} sheet-highlight`}
-                                style={{ backgroundColor }}
-                            />
-                        ))}
-                    </div>
-                );
-            })}
+            {context.formulaRangeHighlight.map(({ backgroundColor, ...box }) => (
+                <div
+                    key={box.rangeIndex}
+                    className="sheet-selection-highlight sheet-formula-functionrange-highlight"
+                    style={box}
+                >
+                    {['top', 'right', 'bottom', 'left'].map((d) => (
+                        <div
+                            key={d}
+                            data-type={d}
+                            className={`sheet-selection-copy-${d} sheet-copy`}
+                            style={{ backgroundColor }}
+                        />
+                    ))}
+                    <div className="sheet-selection-copy-hc" style={{ backgroundColor }} />
+                    {['lt', 'rt', 'lb', 'rb'].map((d) => (
+                        <div
+                            key={d}
+                            data-type={d}
+                            className={`sheet-selection-highlight-${d} sheet-highlight`}
+                            style={{ backgroundColor }}
+                        />
+                    ))}
+                </div>
+            ))}
             {context.searchHighlights
                 ?.filter((h) => h.sheetId === context.currentSheetId)
                 .slice(0, 200)
@@ -94,7 +96,10 @@ export function OverlayVisuals({ containerRef }: Props) {
                     return (
                         <div
                             key={`${h.r}_${h.c}`}
-                            className={`sheet-search-highlight eigen-search-match${active ? ' eigen-search-match-active' : ''}`}
+                            className={cn(
+                                'sheet-search-highlight eigen-search-match',
+                                active && 'eigen-search-match-active',
+                            )}
                             style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
                         />
                     );
@@ -122,9 +127,9 @@ export function OverlayVisuals({ containerRef }: Props) {
                         const c2 = range.column[1];
 
                         const row = context.visibledatarow[r2];
-                        const row_pre = r1 - 1 === -1 ? 0 : context.visibledatarow[r1 - 1];
+                        const row_pre = r1 === 0 ? 0 : context.visibledatarow[r1 - 1];
                         const col = context.visibledatacolumn[c2];
-                        const col_pre = c1 - 1 === -1 ? 0 : context.visibledatacolumn[c1 - 1];
+                        const col_pre = c1 === 0 ? 0 : context.visibledatacolumn[c1 - 1];
 
                         return (
                             <div
@@ -137,11 +142,7 @@ export function OverlayVisuals({ containerRef }: Props) {
                                     height: row - row_pre - 1,
                                 }}
                             >
-                                <div className="sheet-selection-copy-top sheet-copy" />
-                                <div className="sheet-selection-copy-right sheet-copy" />
-                                <div className="sheet-selection-copy-bottom sheet-copy" />
-                                <div className="sheet-selection-copy-left sheet-copy" />
-                                <div className="sheet-selection-copy-hc" />
+                                {COPY_EDGES}
                             </div>
                         );
                     })}
@@ -158,8 +159,8 @@ export function OverlayVisuals({ containerRef }: Props) {
                             style={{
                                 left: selection.left_move,
                                 top: selection.top_move,
-                                width: selection?.width_move || 0,
-                                height: selection?.height_move || 0,
+                                width: selection.width_move || 0,
+                                height: selection.height_move || 0,
                                 display: 'block',
                             }}
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
@@ -195,8 +196,8 @@ export function OverlayVisuals({ containerRef }: Props) {
                     selection: { r, c },
                     color,
                 } = presence;
-                const row_pre = r - 1 === -1 ? 0 : context.visibledatarow[r - 1];
-                const col_pre = c - 1 === -1 ? 0 : context.visibledatacolumn[c - 1];
+                const row_pre = r === 0 ? 0 : context.visibledatarow[r - 1];
+                const col_pre = c === 0 ? 0 : context.visibledatacolumn[c - 1];
                 const row = context.visibledatarow[r];
                 const col = context.visibledatacolumn[c];
                 const width = col - col_pre - 1;

@@ -8,14 +8,13 @@ import { Button } from '@workspace/ui/components/button';
 import { Input } from '@workspace/ui/components/input';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
+import { debounce } from 'es-toolkit/compat';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import './index.css';
-import { debounce } from 'es-toolkit/compat';
 import { toast } from 'sonner';
+import './index.css';
 import { WorkbookContext } from '../../context';
 import { MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
-import type { Context, GlobalCache } from '../../state';
 import {
     commentHoverAt,
     computeOverlayRegions,
@@ -88,13 +87,7 @@ export const SheetOverlay: React.FC = () => {
 
                     // Focusing the off-screen cell input scrolls the cell area, and the scroll or the focus shift
                     // closes a menu this mousedown just opened.
-                    if (
-                        !consumed &&
-                        !draftCtx.validationListOpen &&
-                        draftCtx.selections?.[0] != null &&
-                        Object.keys(draftCtx.selections[0]).length > 0 &&
-                        refs.cellInput.current
-                    ) {
+                    if (!consumed && !draftCtx.validationListOpen && draftCtx.selections?.[0] != null) {
                         setTimeout(() => {
                             refs.cellInput.current?.focus();
                         });
@@ -126,39 +119,22 @@ export const SheetOverlay: React.FC = () => {
         for (const follow of refs.globalCache.scrollListeners) follow();
     }, [refs.cellArea, refs.globalCache]);
 
-    const onLeftTopClick = useCallback(() => {
-        setContext((draftCtx) => {
-            selectAll(draftCtx);
-        });
-    }, [setContext]);
+    const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
+    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, unless the pointer
+    // went onto the card.
     const debouncedShowLinkCard = useMemo(
         () =>
-            debounce((globalCache: GlobalCache, r: number, c: number, skip = false) => {
-                if (skip || globalCache.linkCard?.mouseEnter) return;
+            debounce((r: number, c: number) => {
+                if (refs.globalCache.linkCard?.mouseEnter) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
             }, 800),
-        [setContext],
+        [refs.globalCache, setContext],
     );
 
     useEffect(() => () => debouncedShowLinkCard.cancel(), [debouncedShowLinkCard]);
-
-    const overShowLinkCard = useCallback(
-        (ctx: Context, globalCache: GlobalCache, e: MouseEvent, cellArea: HTMLDivElement) => {
-            const rc = getCellRowColumn(ctx, e, cellArea);
-            if (rc == null) return;
-            const link = getCellHyperlink(ctx, rc.r, rc.c);
-            if (link == null) {
-                debouncedShowLinkCard(globalCache, rc.r, rc.c);
-            } else {
-                showLinkCard(ctx, rc.r, rc.c);
-                debouncedShowLinkCard(globalCache, rc.r, rc.c, true);
-            }
-        },
-        [debouncedShowLinkCard],
-    );
 
     const pendingMouseMoveRef = useRef<MouseEvent | null>(null);
     const mouseMoveRafRef = useRef(0);
@@ -179,13 +155,17 @@ export const SheetOverlay: React.FC = () => {
                     if (!container || !cellArea || !cellInput) return;
                     // Skip link-card hover detection during active selection drag, and while the pointer is
                     // over a menu or dialog portaled above the grid: the cell under it is not hovered.
-                    if (
+                    const hovered =
                         !draftCtx.selectionActive &&
                         !draftCtx.scrolling &&
                         ev.target instanceof Node &&
-                        cellArea.contains(ev.target)
-                    ) {
-                        overShowLinkCard(draftCtx, refs.globalCache, ev, cellArea);
+                        cellArea.contains(ev.target);
+                    const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
+                    if (rc && getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
+                        showLinkCard(draftCtx, rc.r, rc.c);
+                        debouncedShowLinkCard.cancel();
+                    } else if (rc) {
+                        debouncedShowLinkCard(rc.r, rc.c);
                     }
                     handleOverlayMouseMove(
                         draftCtx,
@@ -203,8 +183,8 @@ export const SheetOverlay: React.FC = () => {
             });
         },
         [
+            debouncedShowLinkCard,
             getContext,
-            overShowLinkCard,
             refs.cellArea,
             refs.cellInput,
             refs.fxInput,
@@ -322,7 +302,7 @@ export const SheetOverlay: React.FC = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional one-shot snapshot on focus toggle — adding rangeText/cellValue as deps would re-snapshot on every selection change and overwrite the cached "last" values
     useEffect(() => {
         if (context.sheetFocused) {
-            setLastRangeText(String(rangeText));
+            setLastRangeText(rangeText);
             setLastCellValue(computedCellValue);
         }
     }, [context.sheetFocused]);
