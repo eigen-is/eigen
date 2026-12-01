@@ -1,13 +1,17 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, parseChartSpec } from '@workspace/lib/charts';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { toA1 } from '../../engine/a1-notation';
+import { Sheet } from '../../engine/book/handle';
 import type { ChartRange } from '../../engine/chart-range';
 import {
     chartRangeData,
     chartRangeOf,
     chartRangeText,
+    currentRegion,
     parseChartRangeText,
     suggestChartRange,
+    suggestChartSpec,
 } from '../../engine/chart-range';
 import type { SheetSpec } from '../book';
 import { reader, workbookOf } from '../book';
@@ -200,5 +204,92 @@ describe('the data range as A1 text', () => {
         expect(parseChartRangeText('North', sheets, 's1')).toBeNull();
         expect(parseChartRangeText('Nowhere!A1:B2', sheets, 's1')).toBeNull();
         expect(parseChartRangeText('A1:A9999999', sheets, 's1')).toBeNull();
+    });
+});
+
+describe('suggestChartSpec', () => {
+    test('a column chart titled after its series, the corner cell naming the horizontal axis', () => {
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
+        if (typeof spec === 'string') throw new Error(spec);
+        expect(spec).toMatchObject({
+            chart: { type: 'column' },
+            title: { text: 'North, South and East' },
+            axes: { x: { title: { text: 'Month' } } },
+        });
+        // What is stored must read back.
+        expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
+    });
+
+    test('the series store no color, so they draw in the palette as it is, in Inter', () => {
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
+        if (typeof spec === 'string') throw new Error(spec);
+        expect(spec.data.series.map(({ id }) => spec.series[id])).toEqual([
+            DEFAULT_CHART_SERIES_STYLE,
+            DEFAULT_CHART_SERIES_STYLE,
+            DEFAULT_CHART_SERIES_STYLE,
+        ]);
+        expect(spec.chart.fontFamily).toBe('Inter');
+    });
+
+    test("starts from the default look, not Insert → Chart's sample, so no sample axis title carries over", () => {
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
+        if (typeof spec === 'string') throw new Error(spec);
+        expect(spec.axes.y).toEqual({
+            kind: 'value',
+            title: { text: '' },
+            visible: true,
+            gridlines: { visible: true },
+            labels: { format: null },
+            scale: { min: null, max: null, reversed: false },
+        });
+    });
+
+    test('one or two series titles read naturally, unnamed series leave it empty', () => {
+        expect(suggestChartSpec(ref([0, 3], [0, 1]), book)).toMatchObject({ title: { text: 'North' } });
+        expect(suggestChartSpec(ref([0, 3], [0, 2]), book)).toMatchObject({ title: { text: 'North and South' } });
+        expect(suggestChartSpec(ref([0, 2], [0, 1], 's3'), book)).toMatchObject({ title: { text: '' } });
+    });
+
+    test('more series than a chart holds is refused', () => {
+        const many = reader(workbookOf(grid('w', 'W', [Array.from({ length: 40 }, (_, i) => i)])));
+        // One row of 40: the row is longer, so 1 series of 40 points.
+        expect(suggestChartSpec(ref([0, 0], [0, 39], 'w'), many)).toMatchObject({ data: { series: [{}] } });
+        const square = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => 1));
+        expect(suggestChartSpec(ref([0, 39], [0, 39], 'q'), reader(workbookOf(grid('q', 'Q', square))))).toBe(
+            'too-many-series',
+        );
+    });
+});
+
+describe('currentRegion', () => {
+    test('a single cell grows to the block of filled cells around it', () => {
+        expect(currentRegion(ref([2, 2], [2, 2]), book)).toEqual(ref([0, 3], [0, 3]));
+    });
+
+    test('a range is kept as selected', () => {
+        expect(currentRegion(ref([1, 2], [1, 2]), book)).toEqual(ref([1, 2], [1, 2]));
+    });
+
+    test('an empty cell stays itself', () => {
+        expect(currentRegion(ref([8, 8], [8, 8]), book)).toEqual(ref([8, 8], [8, 8]));
+    });
+
+    test('an empty cell beside a table stays itself', () => {
+        expect(currentRegion(ref([1, 1], [4, 4]), book)).toEqual(ref([1, 1], [4, 4]));
+    });
+
+    test('a 10,000-row table stops growing past the values a chart draws, in linear reads', () => {
+        const rows = Array.from({ length: 10_000 }, (_, r) => Array.from({ length: 5 }, (_, c) => r * c));
+        const tall = reader(workbookOf(grid('t', 'Tall', rows)));
+        const values = spyOn(Sheet.prototype, 'value');
+        const displays = spyOn(Sheet.prototype, 'display');
+        try {
+            const region = currentRegion(ref([3, 3], [2, 2], 't'), tall);
+            expect(suggestChartSpec(region, tall)).toBe('too-many-points');
+            expect(values.mock.calls.length + displays.mock.calls.length).toBeLessThan(4 * MAX_CHART_POINTS);
+        } finally {
+            values.mockRestore();
+            displays.mockRestore();
+        }
     });
 });

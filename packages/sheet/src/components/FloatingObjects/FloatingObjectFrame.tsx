@@ -1,5 +1,5 @@
-// One image or chart on the grid: select, move, resize, rotate, Escape and the menu, the same for both kinds. The kind
-// draws only its content. Each gesture previews locally, and its end shows that no writer moves an object yet.
+// One image or chart on the grid: select, move, resize, rotate, Escape, Delete and the menu, the same for both kinds.
+// The kind draws only its content. Each gesture previews locally and writes the box once, at its end.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
@@ -11,7 +11,8 @@ import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkbookContext } from '../../context';
-import { deselectFloatingObject, notYet, selectFloatingObject } from '../../state';
+import { deselectFloatingObject, selectFloatingObject } from '../../state';
+import { deleteFloatingObject, updateFloatingBox } from '../../state/writers/objects';
 
 // Resize floors (scene px === screen px; the grid is unzoomed).
 const MIN_SIZE = { image: 20, chart: 40 };
@@ -44,7 +45,7 @@ export function FloatingObjectFrame({
     const [preview, setPreview] = useState<Box | null>(null);
     const box = preview ?? stored;
 
-    // The selected object holds the focus, so the workbook's keydown sees Delete.
+    // The selected object holds the focus, so its keydown sees Escape and Delete before the grid's would.
     const container = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (active) container.current?.focus({ preventScroll: true });
@@ -77,7 +78,9 @@ export function FloatingObjectFrame({
                 controller.abort();
                 setPreview(null);
                 const { x, y } = moved(ev);
-                if (x !== stored.x || y !== stored.y) setContext((ctx) => notYet(ctx, 'Moving an object'));
+                if (x !== stored.x || y !== stored.y) {
+                    setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, { x, y }));
+                }
             },
             { signal },
         );
@@ -103,9 +106,14 @@ export function FloatingObjectFrame({
             className="absolute outline-none"
             style={{ left: box.x, top: box.y, width: box.width, height: box.height, zIndex: FRAME_Z }}
             onKeyDown={(e) => {
-                if (e.key !== 'Escape') return;
-                e.stopPropagation();
-                setContext(deselectFloatingObject);
+                if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setContext(deselectFloatingObject);
+                } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setContext((ctx, apply) => deleteFloatingObject(ctx, apply, ref));
+                }
             }}
         >
             {/* touch-none only while selected, so a finger on any other object pans the grid. select-none: a
@@ -150,7 +158,7 @@ export function FloatingObjectFrame({
                         minSize={MIN_SIZE[kind]}
                         onTransform={setPreview}
                         onGestureEnd={() => setPreview(null)}
-                        onCommit={() => setContext((ctx) => notYet(ctx, 'Moving an object'))}
+                        onCommit={(next) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, next))}
                     />,
                     ringLayer,
                 )}

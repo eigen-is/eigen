@@ -27,6 +27,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment, notYet } from '../../state';
 import { insertTickBox } from '../../state/writers/data';
 import { insertLines } from '../../state/writers/lines';
+import { insertChart } from '../../state/writers/objects';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -90,10 +91,7 @@ export function InsertMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem
-                disabled={selection == null}
-                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a chart'))}
-            >
+            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertChart)}>
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
