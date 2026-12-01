@@ -6,6 +6,7 @@ import { toA1 } from '@workspace/formula/text';
 import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
+    columnLabelToIndex,
     MAX_CONDITIONAL_FORMATS,
     MAX_RULE_RANGES,
     MAX_VALIDATIONS,
@@ -14,7 +15,6 @@ import {
     REFERENCE_ROW_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { parseOffGridRange } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -210,20 +210,26 @@ function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
 }
 
+// A cell or a rectangle, a sheet before it or none, its corners in any order and either past the grid.
+const SQREF_RANGE =
+    /^(?:(?:[A-Za-z0-9_\u00C0-\u02AF]+|'(?:(?!').|'')*')!)?\$?([A-Za-z]+)\$?([0-9]+)(?::\$?([A-Za-z]+)\$?([0-9]+))?$/;
+
 // A sqref's ranges, corners in order and cut to the grid; a piece that is no reference, or starts past the grid, is
-// skipped. The editor's parser reads a corner past the grid, which the engine's refuses.
+// skipped. A corner past the grid is read here, which parseA1Range refuses.
 function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange> {
     for (const [reference] of sqref.matchAll(/\S+/g)) {
         context.chargeElements(1);
-        const parsed = parseOffGridRange(reference);
-        if (!parsed) continue;
-        const { start, end } = parsed;
-        const top = Math.min(start.row, end.row);
-        const left = Math.min(start.col, end.col);
-        if (top >= REFERENCE_ROW_COUNT || left >= REFERENCE_COLUMN_COUNT) continue;
+        const match = SQREF_RANGE.exec(reference);
+        if (!match) continue;
+        const [, startColumn, startRow, endColumn = startColumn, endRow = startRow] = match;
+        const columns = [columnLabelToIndex(startColumn), columnLabelToIndex(endColumn)];
+        const rows = [Number(startRow) - 1, Number(endRow) - 1];
+        const top = Math.min(...rows);
+        const left = Math.min(...columns);
+        if (top < 0 || left < 0 || top >= REFERENCE_ROW_COUNT || left >= REFERENCE_COLUMN_COUNT) continue;
         yield {
-            row: [top, Math.min(Math.max(start.row, end.row), REFERENCE_ROW_COUNT - 1)],
-            column: [left, Math.min(Math.max(start.col, end.col), REFERENCE_COLUMN_COUNT - 1)],
+            row: [top, Math.min(Math.max(...rows), REFERENCE_ROW_COUNT - 1)],
+            column: [left, Math.min(Math.max(...columns), REFERENCE_COLUMN_COUNT - 1)],
         };
     }
 }
