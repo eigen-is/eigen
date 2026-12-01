@@ -9,6 +9,7 @@ import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { FormatOp, InputContent, InputOp, Run } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import { textOf } from '../../engine/book/extras';
+import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput, wrapsText } from '../../engine/format';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
@@ -94,38 +95,45 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         ctx.warning = describeValidationRule(rule, 'invalid');
         return false;
     }
-    // Text that wraps grows its row to show it whole, laid out as the painter does, 2 px in from a box 2 px smaller
-    // each way. A row sized by hand or tall enough stays, and a merge, which one column does not measure, grows none.
+    const fit = rowFit(ctx, sheet, row, column, content);
+    if (fit) formats.push(fit);
+    input.cells = [[row, column, content]];
+    apply([...formats, input]);
+    return true;
+}
+
+// The row height that shows a cell's wrapped text whole, as a format of its row a writer puts in the same batch, laid
+// out as the painter does, 2 px in from a box 2 px smaller each way. None for a row sized by hand, hidden or tall
+// enough, and for a merge, which one column does not measure.
+export function rowFit(
+    ctx: Context,
+    sheet: Sheet,
+    row: number,
+    column: number,
+    content: InputContent | null,
+): FormatOp | undefined {
+    const look = sheet.look(row, column);
     const { size, custom, hidden } = sheet.row(row);
     const text = content?.s ? textOf(content.s) : content?.e ? undefined : content?.v;
     // The grid's own canvas measures, and gets back the state the painter left it in.
     const measure = ctx.getRefs().canvas.current?.getContext('2d');
     if (
-        typeof text === 'string' &&
-        wrapsText(look.tb, text) &&
-        !custom &&
-        !hidden &&
-        !sheet.merge(row, column) &&
-        measure
+        typeof text !== 'string' ||
+        !wrapsText(look.tb, text) ||
+        custom ||
+        hidden ||
+        sheet.merge(row, column) ||
+        !measure
     ) {
-        const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
-        measure.save();
-        const info = getCellTextInfo({ value: text, display: text, look, runs: content?.s }, measure, {
-            cellWidth: ctx.visibledatacolumn[column] - left - 2,
-        });
-        measure.restore();
-        const height = Math.ceil(info?.textHeightAll ?? 0) + 4;
-        if (height > (size ?? ctx.defaultrowlen)) {
-            formats.push({
-                kind: 'format',
-                sheet: sheet.id,
-                lines: 'rows',
-                spans: [[row, row]],
-                set: { size: height },
-            });
-        }
+        return undefined;
     }
-    input.cells = [[row, column, content]];
-    apply([...formats, input]);
-    return true;
+    const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
+    measure.save();
+    const info = getCellTextInfo({ value: text, display: text, look, runs: content?.s }, measure, {
+        cellWidth: ctx.visibledatacolumn[column] - left - 2,
+    });
+    measure.restore();
+    const height = Math.ceil(info?.textHeightAll ?? 0) + 4;
+    if (height <= (size ?? ctx.defaultrowlen)) return undefined;
+    return { kind: 'format', sheet: sheet.id, lines: 'rows', spans: [[row, row]], set: { size: height } };
 }
