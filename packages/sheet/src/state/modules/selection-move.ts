@@ -212,7 +212,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     if (r >= 0) {
         const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
         const row = ctx.visibledatarow[r];
-        const row_pre = r - 1 === -1 ? 0 : ctx.visibledatarow[r - 1];
+        const row_pre = r === 0 ? 0 : ctx.visibledatarow[r - 1];
 
         if (row - scrollTop - winH + 20 > 0) {
             request.top = row - winH + 20;
@@ -225,7 +225,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     if (c >= 0) {
         const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
         const col = ctx.visibledatacolumn[c];
-        const col_pre = c - 1 === -1 ? 0 : ctx.visibledatacolumn[c - 1];
+        const col_pre = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
 
         if (col - scrollLeft - winW + 20 > 0) {
             request.left = col - winW + 20;
