@@ -26,7 +26,7 @@ export type BookSheet = {
 
 // The parts of a sheet as one thread posts them to another, each whole, and a part left out stays as it was. The
 // bands are flat, as a snapshot lists them, with the looks they name by index.
-export type SheetDress = {
+type SheetDress = {
     id: string;
     records?: { fields: SheetFields; records: SheetContent['records'] };
     bands?: { looks: CellAttrs[]; flat: Int32Array };
