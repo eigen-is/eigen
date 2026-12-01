@@ -314,9 +314,10 @@ export class Session {
         this.steps = message.steps;
         if (message.settled) this.retried = false;
         if (message.notice) this.notice = NOTICES[message.notice];
-        // After a load `refusal` is why the document shows blank. After a press it says the step could not be made,
-        // which shows nothing; after any other message, that the book refused the tab's own batch.
-        else if (!fresh && message.refusal && this.taken !== this.pressed) this.notice = REFUSED[message.refusal];
+        // After a load `refusal` is why the document shows blank, and the load's post has taken nothing, as nothing is
+        // pressed. After a press it says the step could not be made, which shows nothing; after any other message,
+        // that the book refused the tab's own batch.
+        else if (message.refusal && this.taken !== this.pressed) this.notice = REFUSED[message.refusal];
         if (dress) this.dress.wear(dress);
         this.view.land(values);
         this.settled = message.settled;

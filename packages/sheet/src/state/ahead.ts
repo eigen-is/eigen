@@ -4,8 +4,7 @@
 // text with no value yet. A batch that renumbers places or writes a record waits whole for the worker, and a write
 // on a sheet a peer deleted is skipped, so writing again never throws.
 
-import type { Op, Rect } from '@workspace/lib/sheets/ops';
-import { isStructural } from '@workspace/lib/sheets/ops';
+import type { FormatOp, InputOp, Op, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { applyFormat } from '../engine/book/apply-format';
 import type { DressCopy } from '../engine/book/dress';
@@ -18,9 +17,8 @@ export type Ahead = { cells: [sheet: string, rect: Rect][]; laysOut: boolean };
 
 export function writeAhead(dress: DressCopy, view: ValueView, ops: readonly Op[]): Ahead {
     const ahead: Ahead = { cells: [], laysOut: false };
-    if (ops.some((op) => isStructural(op) || op.kind === 'record')) return ahead;
+    if (!ops.every((op): op is InputOp | FormatOp => op.kind === 'input' || op.kind === 'format')) return ahead;
     for (const op of ops) {
-        if (op.kind !== 'input' && op.kind !== 'format') continue;
         const extras = dress.sheets.get(op.sheet)?.extras;
         if (!extras) continue;
         if (op.kind === 'format') {

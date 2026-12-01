@@ -1696,7 +1696,7 @@ describe('the door: what the worker has not taken is written again after each po
     });
 
     test("a peer's run that carries a link shows the link, as the document computed whole does", () => {
-        const { settle, document, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const { settle, sheet, document, end } = door([{ id: 'S', cells: { A1: 1 } }]);
         const link = { type: 'webpage', address: 'https://x.test' } as const;
         document.peers(0, {
             g: 0,
@@ -1706,7 +1706,7 @@ describe('the door: what the worker has not taken is written again after each po
         });
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        expect(shown[0].cells.filter(([, , content]) => content?.link)).toHaveLength(3);
+        expect([2, 3, 4].map((row) => sheet().content(row, 0)?.link)).toEqual([link, link, link]);
         end();
     });
 
