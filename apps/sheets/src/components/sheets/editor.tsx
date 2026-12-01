@@ -173,30 +173,35 @@ export function SheetEditor({
             bitmap?.close();
             const { width, height } = fitToPane(intrinsic);
             const result = await promise;
-            if (result) workbookRef.current?.insertImage(result.name, width, height);
+            if (result) workbookRef.current?.insertImages([{ mediaName: result.name, width, height }]);
         },
         [mediaFolderId, startUpload, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document is first
-    // copied into this sheet's media folder.
-    const handlePasteEigenImage = useCallback(
-        async (item: EigenClipboardImageItem) => {
+    // A copied image lands at the size and angle it had, not fitted to the pane. Those of this sheet's media folder go
+    // in as one step; one from another document goes in once its copy into this folder settles.
+    const handlePasteEigenImages = useCallback(
+        (items: EigenClipboardImageItem[]) => {
             if (!mediaFolderId) return;
-            const { width, height, angle } = item;
-            const mediaName = needsReUpload(item.sourceParentId, mediaFolderId)
-                ? (
-                      await reUploadImage(
-                          item.sourcePathId,
-                          item.sourceOwnerId,
-                          item.sourceMountId,
-                          mediaFolderId,
-                          uploadFile.mutateAsync,
-                          item.mediaName,
-                      )
-                  )?.mediaName
-                : item.mediaName;
-            if (mediaName) workbookRef.current?.insertImage(mediaName, width, height, angle);
+            const near: EigenClipboardImageItem[] = [];
+            for (const item of items) {
+                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
+                if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
+                    near.push(item);
+                    continue;
+                }
+                void reUploadImage(
+                    sourcePathId,
+                    sourceOwnerId,
+                    sourceMountId,
+                    mediaFolderId,
+                    uploadFile.mutateAsync,
+                    mediaName,
+                ).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                });
+            }
+            workbookRef.current?.insertImages(near);
         },
         [mediaFolderId, uploadFile.mutateAsync],
     );
@@ -236,7 +241,7 @@ export function SheetEditor({
             // the copy, misses the new file, and would size the image from the default box.
             const intrinsic = await readImageSizeFromUrl(resolveMediaUrlByPath(copied));
             const { width, height } = fitToPane(intrinsic);
-            workbookRef.current?.insertImage(copied.name, width, height);
+            workbookRef.current?.insertImages([{ mediaName: copied.name, width, height }]);
         },
         [mediaFolderId, copyToMediaFolder, resolveMediaUrlByPath, fitToPane],
     );
@@ -391,7 +396,7 @@ export function SheetEditor({
                                                 ...(canWrite && mediaFolderId
                                                     ? {
                                                           onInsertImage: () => setImagePickerOpen(true),
-                                                          onPasteEigenImage: handlePasteEigenImage,
+                                                          onPasteEigenImages: handlePasteEigenImages,
                                                           onPasteImageFile: handleImageFile,
                                                           onPasteSvgFile: handlePasteSvgFile,
                                                       }

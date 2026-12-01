@@ -35,30 +35,24 @@ import { clipToUsedExtent } from '../utils';
 
 const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 
-// Scaled down whole to the largest side an object may have, so a large image keeps its aspect.
-export function insertImage(
-    ctx: Context,
-    apply: Apply,
-    mediaName: string,
-    width: number,
-    height: number,
-    angle = 0,
-): void {
+// An image whose upload has settled, at the size it goes in at.
+export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
+
+// Images land on the selected cell, each scaled down whole to the largest side an object may have, so a large image
+// keeps its aspect. A paste of several is one batch, so one undo step, its size bounded as every batch is.
+export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
-    const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
-    const box = sheetFloatingBox({ ...cellOrigin(ctx, sheet), width: width * scale, height: height * scale, angle });
-    const [index] = keysAbove(sheet, 1);
-    apply([
-        {
-            kind: 'record',
-            sheet: sheet.id,
-            type: 'image',
-            id: crypto.randomUUID(),
-            set: { index, mediaName, ...box },
-            whole: 1,
-        },
-    ]);
+    if (!sheet || images.length === 0) return;
+    const origin = cellOrigin(ctx, sheet);
+    const keys = keysAbove(sheet, images.length);
+    apply(
+        images.map(({ mediaName, width, height, angle = 0 }, at) => {
+            const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
+            const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });
+            const set = { index: keys[at], mediaName, ...box };
+            return { kind: 'record', sheet: sheet.id, type: 'image', id: crypto.randomUUID(), set, whole: 1 } as const;
+        }),
+    );
 }
 
 // Writes only the fields given that change the box as every painter draws it, each clamped as the whole box is.

@@ -283,8 +283,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (paste.eigen) {
                     // Image and chart items become floating objects and text items land in cells, in one paste.
                     // The app inserts the images itself, so they paste only when its hook is set.
-                    const { onPasteEigenImage } = hooks;
-                    const imageItems = onPasteEigenImage
+                    const { onPasteEigenImages } = hooks;
+                    const imageItems = onPasteEigenImages
                         ? paste.eigen.items.filter((item): item is EigenClipboardImageItem => item.type === 'image')
                         : [];
                     // Empty carriers must not paste as blank cells over existing content.
@@ -295,7 +295,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         (item): item is EigenClipboardChartItem => item.type === 'chart',
                     );
                     if (imageItems.length > 0 || charts.length > 0 || texts) {
-                        for (const item of imageItems) onPasteEigenImage?.(item);
+                        if (imageItems.length > 0) onPasteEigenImages?.(imageItems);
                         // This workbook's own copy keeps the ranges it was copied with.
                         const copied = globalCache.current.copiedChart;
                         if (charts.length > 0) setContext((ctx, apply) => pasteCharts(ctx, apply, charts, copied));

@@ -455,15 +455,16 @@ test('Duplicate gives a chart’s copy its parts and its look', async () => {
 });
 
 // The overlay reads the book the Session versions at every edit, undo and redo.
-test('the overlay follows an insert from the host, its undo and redo', async () => {
+test('the overlay follows an insert of two images from the host, one undo step, and its redo', async () => {
     const { order, undo, workbook } = await mount({ images: {} });
     expect(order()).toEqual(['c1']);
-    await act(async () => workbook.current?.insertImage('dog.png', 40, 40));
-    expect(order()).toHaveLength(2);
+    const dog = { mediaName: 'dog.png', width: 40, height: 40 };
+    await act(async () => workbook.current?.insertImages([dog, { ...dog, mediaName: 'cat.png' }]));
+    expect(order()).toHaveLength(3);
     await undo();
     expect(order()).toEqual(['c1']);
     await act(async () => workbook.current?.redo());
-    expect(order()).toHaveLength(2);
+    expect(order()).toHaveLength(3);
 });
 
 test('images and charts draw in one paint order, by index', async () => {

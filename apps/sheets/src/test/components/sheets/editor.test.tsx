@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import { QueryClient } from '@tanstack/react-query';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { CommentEntry } from '@workspace/lib/types/chat';
+import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { Book } from '@workspace/sheet/engine';
@@ -38,6 +39,7 @@ type GridProps = {
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
         onPasteImageFile?: (file: File) => Promise<void>;
+        onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     };
 };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
@@ -60,7 +62,7 @@ const workbook = {
     book: () => book,
     revealSearchMatch: (cell: unknown) => calls.push(['reveal', cell]),
     focusGrid: () => calls.push(['focus grid']),
-    insertImage: (...args: unknown[]) => calls.push(['insert image', ...args]),
+    insertImages: (images: { mediaName: string }[]) => calls.push(['insert images', images.map((i) => i.mediaName)]),
 };
 // The upload a test settles, with the file the drive stored or null for a failed one.
 let settleUpload: (stored: { name: string } | null) => void = () => {};
@@ -548,7 +550,7 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
 test("a writer's grid edits, and what uploads or writes images and comments for it is armed, but not replace", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
     expect(grid.allowEdit).toBe(true);
-    for (const hook of ['onInsertImage', 'onPasteEigenImage', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
+    for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
         expect(grid.hooks).toHaveProperty(hook);
     }
     expect(grid.hooks).toHaveProperty('onDeleteComment');
@@ -568,14 +570,14 @@ test('a pasted image goes in once its upload settles, under the stored name, and
     });
     try {
         const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-        const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert image');
+        const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert images');
         const file = new File(['x'], 'cat.png', { type: 'image/png' });
         const pasted = grid.hooks.onPasteImageFile?.(file);
         await settle();
         expect(inserted()).toEqual([]);
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
-        expect(inserted().map((call) => call[1])).toEqual(['cat-1.png']);
+        expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
         const failed = grid.hooks.onPasteImageFile?.(file);
         await settle();
         settleUpload(null);
@@ -584,4 +586,28 @@ test('a pasted image goes in once its upload settles, under the stored name, and
     } finally {
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
     }
+});
+
+// An image of this sheet's media folder goes in under its own name; one from elsewhere is first copied (a fetch that
+// never answers here).
+test("the pasted images of this sheet's own media go in as one insert, and the others wait for their copy", async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    const item = (mediaName: string, sourceParentId: string): EigenClipboardImageItem => ({
+        type: 'image',
+        mediaName,
+        sourcePathId: 'p1',
+        sourceParentId,
+        sourceOwnerId: 'owner-1',
+        sourceMountId: 'm1',
+        width: 40,
+        height: 30,
+    });
+    await run(() =>
+        grid.hooks.onPasteEigenImages?.([
+            item('a.png', 'media-1'),
+            item('far.png', 'media-2'),
+            item('b.png', 'media-1'),
+        ]),
+    );
+    expect(calls).toEqual([['insert images', ['a.png', 'b.png']]]);
 });

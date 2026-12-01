@@ -26,7 +26,7 @@ import {
     deleteFloatingObject,
     duplicateFloatingObject,
     insertChart,
-    insertImage,
+    insertImages,
     pasteCharts,
     reorderFloatingObject,
     setChartDataRange,
@@ -111,10 +111,10 @@ const numbers = (rows: number, columns: number) => [
 const recordOps = (batch: Op[] | undefined): RecordOp[] =>
     (batch ?? []).flatMap((op) => (op.kind === 'record' ? [op] : []));
 
-describe('insertImage', () => {
+describe('insertImages', () => {
     test('an insert is one record above every image and chart, at the selected cell, under a new id', () => {
         const { ctx, apply, batches, sheet } = grid(at(2, 1), objects);
-        insertImage(ctx, apply, 'dog.png', 40, 30);
+        insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }]);
         const [op, ...rest] = recordOps(batches[0]);
         expect(rest).toEqual([]);
         expect(op).toMatchObject({ type: 'image', whole: 1 });
@@ -126,7 +126,9 @@ describe('insertImage', () => {
 
     test('a large image is scaled down whole to the largest side, and a merged cell lands it at the corner', () => {
         const { ctx, apply, batches, sheet } = grid(at(3, 2), { id: 's1', merges: ['B2:C4'] });
-        insertImage(ctx, apply, 'wide.png', CHART_MAX_SIDE * 2, CHART_MAX_SIDE, 15);
+        insertImages(ctx, apply, [
+            { mediaName: 'wide.png', width: CHART_MAX_SIDE * 2, height: CHART_MAX_SIDE, angle: 15 },
+        ]);
         const [op] = recordOps(batches[0]);
         expect(sheet().records('image').get(op.id)).toMatchObject({
             x: 100,
@@ -137,9 +139,26 @@ describe('insertImage', () => {
         });
     });
 
-    test('a viewer writes nothing', () => {
+    test('several images go in as one batch, each above the one before, and its undo takes them all back', () => {
+        const { ctx, apply, batches, sheet, undo } = grid(at(0, 0), objects);
+        insertImages(ctx, apply, [
+            { mediaName: 'a.png', width: 10, height: 10 },
+            { mediaName: 'b.png', width: 20, height: 20 },
+        ]);
+        expect(batches).toHaveLength(1);
+        const [first, second] = recordOps(batches[0]).map(({ id }) => sheet().records('image').get(id));
+        expect([first?.mediaName, second?.mediaName]).toEqual(['a.png', 'b.png']);
+        expect((second?.index ?? '') > (first?.index ?? '') && (first?.index ?? '') > chart.index).toBe(true);
+        undo();
+        expect([...sheet().records('image').keys()]).toEqual(['i1']);
+    });
+
+    test('none, or a viewer, writes nothing', () => {
+        const editor = grid(at(0, 0), objects);
+        insertImages(editor.ctx, editor.apply, []);
+        expect(editor.batches).toEqual([]);
         const { ctx, apply, batches } = grid({ ...at(0, 0), allowEdit: false }, objects);
-        insertImage(ctx, apply, 'dog.png', 40, 30);
+        insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }]);
         expect(batches).toEqual([]);
     });
 });

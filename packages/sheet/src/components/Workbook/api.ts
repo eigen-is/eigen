@@ -12,9 +12,10 @@ import { setUpChartRange } from '../../engine/chart-range';
 import type { Context, FloatingRef, Presence, SearchHighlight, SearchResult } from '../../state';
 import { collectMatches, notYet, revealSearchMatch, setSearchHighlights } from '../../state';
 import type { Recipe } from '../../state/session';
+import type { ImageInsert } from '../../state/writers/objects';
 import {
     anchorComment,
-    insertImage,
+    insertImages,
     reorderFloatingObject,
     setChartDataRange,
     setChartLook,
@@ -25,8 +26,8 @@ import {
 
 // The edits a host asks of the grid, as the host calls them.
 type HostEdits = {
-    // An image whose upload has settled, at the selected cell.
-    insertImage: (mediaName: string, width: number, height: number, angle?: number) => void;
+    // Images whose uploads have settled, at the selected cell, as one step.
+    insertImages: (images: readonly ImageInsert[]) => void;
     // A number typed in the properties panel.
     updateFloatingBox: (ref: FloatingRef, fields: Partial<Box>) => void;
     reorderFloatingObject: (ref: FloatingRef, op: ZOp) => void;
@@ -60,8 +61,7 @@ export function generateAPIs(
 ) {
     const unbuilt = (action: string) => setContext((ctx) => notYet(ctx, action));
     const edits: HostEdits = {
-        insertImage: (mediaName, width, height, angle) =>
-            setContext((ctx, apply) => insertImage(ctx, apply, mediaName, width, height, angle)),
+        insertImages: (images) => setContext((ctx, apply) => insertImages(ctx, apply, images)),
         updateFloatingBox: (ref, fields) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, fields)),
         reorderFloatingObject: (ref, op) => setContext((ctx, apply) => reorderFloatingObject(ctx, apply, ref, op)),
         setChartSpec: (id, change) => setContext((ctx, apply) => setChartSpec(ctx, apply, id, change)),
