@@ -314,8 +314,8 @@ function rowLines(
     };
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
-        // Excel fits a row to its content only when the row's height is not custom.
-        if (grid.custom.has(row)) continue;
+        // A height without customHeight is the one Excel fitted the row to when it saved, so only a row without one fits.
+        if (grid.heights.has(row)) continue;
         // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
         const size = cellFontSize(
             (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),

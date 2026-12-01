@@ -248,7 +248,7 @@ describe('the reader', () => {
     test('row heights, hidden rows, and the heights of wrapped and large text', () => {
         const data = [
             '<row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c></row>',
-            '<row r="2" ht="15"><c r="A2" s="11" t="s"><v>5</v></c></row>',
+            '<row r="2"><c r="A2" s="11" t="s"><v>5</v></c></row>',
             '<row r="3" hidden="1"><c r="A3"><v>3</v></c></row>',
             '<row r="5" spans="1:2" ht="21" customHeight="1" hidden="true"><c r="B5"><v>5</v></c></row>',
             '<row r="7"><c r="A7" s="4" t="s"><v>3</v></c></row>',
@@ -297,15 +297,22 @@ describe('the reader', () => {
         expect(sheet.rows).toEqual([[[1, 1], { size: 20 }]]);
     });
 
-    // Excel fits a row to its wrapped text only where the file leaves its height to Excel.
-    test('a custom height is kept over wrapped text that would fit the row taller', () => {
+    // A height without customHeight is the one Excel fitted the row to when it saved, so the reader fits only a row
+    // the file gives no height.
+    test('a height the file gives is kept over wrapped text that would fit the row taller, custom or not', () => {
         const text = `<is><t>${'A long wrapped sentence. '.repeat(20)}</t></is>`;
         const data = [
             `<row r="1" ht="15" customHeight="1"><c r="A1" s="11" t="inlineStr">${text}</c></row>`,
             `<row r="2" ht="15"><c r="A2" s="11" t="inlineStr">${text}</c></row>`,
+            `<row r="3" ht="30"><c r="A3" s="11" t="inlineStr">${text}</c></row>`,
+            `<row r="4"><c r="A4" s="11" t="inlineStr">${text}</c></row>`,
         ].join('');
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
-        expect(sheet.rows.map(([span]) => span)).toEqual([[1, 1]]);
+        expect(sheet.rows.map(([span]) => span)).toEqual([
+            [2, 2],
+            [3, 3],
+        ]);
+        expect(sheet.rows[0][1].size).toBe(40);
     });
 
     test('a row whose estimated height rounds to the default stores none', () => {

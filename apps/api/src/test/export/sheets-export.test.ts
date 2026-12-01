@@ -386,10 +386,10 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
                 ['A2', long, 1],
                 ['A3', 'large', 2],
             ],
-            { 1: 'ht="15" customHeight="1"', 2: 'ht="15"', 3: 'ht="15" customHeight="1"' },
+            { 1: 'ht="15" customHeight="1"', 3: 'ht="15" customHeight="1"' },
         );
         const [imported] = importedSheets(xlsxFixture({ sheets: [{ data }], styles }));
-        // Excel draws a custom row at its height. Row 2 is not custom, so it grows to its text, as a LibreOffice file's rows do.
+        // Excel draws a custom row at its height. Row 2 has no height, so it grows to its text.
         expect(sizedRows(imported).map(([span]) => span)).toEqual([[1, 1]]);
 
         // The sheet as the editor holds it: row 2 grown to its text, and the wrapped and large rows left at the default.
