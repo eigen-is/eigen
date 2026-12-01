@@ -36,7 +36,7 @@ import { FormatToolbar } from './format-toolbar';
 import { InsertMenu } from './insert-menu';
 import { ViewMenu } from './view-menu';
 
-type Props = {
+type WorkbookMenuBarProps = {
     leftItems?: ReactNode;
     rightItems?: ReactNode;
     ref?: Ref<HTMLDivElement>;
@@ -44,7 +44,7 @@ type Props = {
 
 // The bar is a size container, so the icon row folds by the bar's own width, also when a panel narrows it.
 // Below 512px the menus get less padding, so they fit beside the share buttons.
-export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
+export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarProps) {
     const { context, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
     const refocusCellEditor = useCellEditorRefocus();
     // Read once for the toolbar and the Format menu, so a caret move reads the editor once.
@@ -60,7 +60,6 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
         });
     };
 
-    // Deletes the rows or the columns of the selection.
     const deleteFocused = (type: 'row' | 'column') =>
         setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
 

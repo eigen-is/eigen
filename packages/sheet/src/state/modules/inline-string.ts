@@ -1,4 +1,4 @@
-// A rich-text cell keeps its text as runs (`ct.s`): pieces of text, each with its own weight, slant,
+// A rich-text cell keeps its text as runs: pieces of text, each with its own weight, slant,
 // decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as
 // spans. This module reads the editor's DOM back into runs, styles text typed at the caret, writes the
 // runs back as spans and puts the selection back, so a commit can read what the editor shows.
@@ -7,7 +7,8 @@ import { isHexColor } from '@workspace/lib/constants/colors';
 import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
-import type { Cell, CellStyle, InlineStringSegment } from '../../engine/types';
+import type { Run } from '@workspace/lib/sheets/ops';
+import type { CellStyle, InlineStringSegment } from '../../engine/types';
 import { rgbToHex } from '../utils';
 
 const RUN_STYLE_KEYS = ['bl', 'it', 'un', 'cl', 'fc', 'fs', 'ff'] as const;
@@ -55,14 +56,25 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
     };
 }
 
-// The runs in the editor, as updateCell stores them. Text outside any styled element has the cell's own
-// style, which the editor box shows. A cell keeps a line break as \r\n. A contenteditable keeps one
-// trailing break to show an empty last line, and that one is not the user's.
-export function committedRuns(input: HTMLElement, cell: Cell | null | undefined): TextRun[] {
-    const runs = readRuns(input, runStyleOf(cell));
+// The runs in the editor, as a cell stores them: each states only where it differs from the default, which a run
+// leaves out. Text outside any styled element has the cell's own look, which the editor box shows. A cell keeps a line
+// break as \r\n. A contenteditable keeps one trailing break to show an empty last line, and that one is not the user's.
+export function committedRuns(input: HTMLElement, look: CellStyle): Run[] {
+    const runs = readRuns(input, runStyleOf(look));
     const last = runs.at(-1);
     if (last?.v.endsWith('\n') && !last.v.endsWith('\n\n')) last.v = last.v.slice(0, -1);
-    return mergeRuns(runs.map((run) => ({ ...run, v: run.v.replace(/\n/g, '\r\n') })));
+    const plain = runStyleOf(null);
+    return mergeRuns(runs).map(({ v, bl, it, un, cl, fc, fs, ff }) => {
+        const run: Run = { v: v.replace(/\n/g, '\r\n') };
+        if (bl) run.bl = 1;
+        if (it) run.it = 1;
+        if (un) run.un = 1;
+        if (cl) run.cl = 1;
+        if (fc !== plain.fc) run.fc = fc;
+        if (fs !== plain.fs) run.fs = fs;
+        if (ff !== plain.ff) run.ff = ff;
+        return run;
+    });
 }
 
 // Spans for the editor. A span states only where its run differs from `base`, the style the editor box
@@ -114,11 +126,11 @@ export function forgetEditorSelection(input: HTMLElement) {
 
 // The style the toolbar shows while the cell is open: at a caret, the run left of it and any pending
 // style; over a selection, each on/off format only when all of the selection has it.
-export function editorSelectionStyle(input: HTMLElement, cell: Cell | null | undefined): RunStyle | null {
+export function editorSelectionStyle(input: HTMLElement, look: CellStyle | null | undefined): RunStyle | null {
     const offsets = selectionOffsets(input) ?? savedSelections.get(input);
     if (!offsets) return null;
     const [start, end] = offsets;
-    const base = runStyleOf(cell);
+    const base = runStyleOf(look);
     const runs = readRuns(input, base);
     const from = splitAt(runs, start);
     if (start === end) {
@@ -137,13 +149,13 @@ export function editorSelectionStyle(input: HTMLElement, cell: Cell | null | und
 // Types `text` where the browser can't keep the style Google Sheets and Docs give it: at a caret in the
 // pending style a format left there, and over selected characters in the style of the first one, which
 // the browser drops when the selection holds all of a styled span. False leaves the typing to the browser.
-export function typeStyledText(input: HTMLElement, cell: Cell | null | undefined, text: string): boolean {
+export function typeStyledText(input: HTMLElement, look: CellStyle | null | undefined, text: string): boolean {
     const pending = pendingStyles.get(input);
     pendingStyles.delete(input);
     const offsets = selectionOffsets(input);
     if (!offsets) return false;
     const [start, end] = offsets;
-    const base = runStyleOf(cell);
+    const base = runStyleOf(look);
     const runs = readRuns(input, base);
     const at = splitAt(runs, start);
     let typed: TextRun;

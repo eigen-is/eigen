@@ -12,7 +12,7 @@ import {
 } from '../../../state/events/mouse-cell';
 import { handleOverlayMouseMove, handleOverlayMouseUp } from '../../../state/events/mouse-drag';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
-import { handleColSizeHandleMouseDown, handleRowSizeHandleMouseDown } from '../../../state/events/mouse-resize';
+import { handleFreezeHandleMouseDown, handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
 import { createDropCellRange, onDropCellSelect } from '../../../state/modules/drop-cell';
 import { rangeDrag, rangeDragColumn, rangeDragRow } from '../../../state/modules/formula-range';
 import { getCellRowColumn } from '../../../state/modules/hyperlink';
@@ -214,13 +214,16 @@ describe('a cell move', () => {
 describe('a fill drag', () => {
     test('pressed in a frozen column of a scrolled sheet starts from the frozen cell', () => {
         const ctx = grid(FROZEN);
-        createDropCellRange(ctx, at(5, 105), cellAreaAt(3 * COLUMN), noElements());
-        expect(ctx.cellSelectExtendIndex).toEqual([5, 0]);
+        const container = noElements();
+        const preview = container.ownerDocument.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        createDropCellRange(ctx, at(5, 105), cellAreaAt(3 * COLUMN), container);
+        expect([preview.style.left, preview.style.top]).toEqual(['0px', `${5 * ROW}px`]);
     });
 
     test('dragged onto a frozen row of a scrolled sheet reads the frozen row', () => {
         const ctx = grid(FROZEN);
-        ctx.cellSelectExtendIndex = [12, 3];
         ctx.selections = [
             {
                 row: [12, 12],
@@ -262,7 +265,7 @@ describe('a header press', () => {
 
     test('a resize grab reads the column it is on in a frozen pane of a scrolled sheet', () => {
         const ctx = grid(FROZEN);
-        handleColSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), noElements(), cellAreaAt(5 * COLUMN));
+        handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', noElements(), cellAreaAt(5 * COLUMN));
         expect(ctx.colsResizeStart[1]).toBe(0);
     });
 });
@@ -369,7 +372,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
 
     test('a row resize grab reads the row it is on in a frozen pane', () => {
         const ctx = grid(FROZEN);
-        handleRowSizeHandleMouseDown(ctx, at(-10, ROW - 2), noElements(), scrolled());
+        handleSizeHandleMouseDown(ctx, at(-10, ROW - 2), 'rows', noElements(), scrolled());
         expect(ctx.rowsResizeStart[1]).toBe(0);
     });
 
@@ -441,6 +444,73 @@ describe('a resize', () => {
         handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, at(50, -5), noInput(), cellAreaAt(148), container);
         expect(line.style.left).toBe('198px');
         expect(handle.style.left).toBe('48px');
+    });
+});
+
+describe('a grab on a header edge or a freeze bar', () => {
+    function withLines() {
+        const container = noElements();
+        const size = container.ownerDocument.createElement('div');
+        size.className = 'sheet-change-size-line';
+        const freeze = container.ownerDocument.createElement('div');
+        freeze.className = 'sheet-freeze-drag-line';
+        container.append(size, freeze);
+        return { container, size, freeze };
+    }
+
+    test('keeps an open edit, and lays its line along the axis it resizes', () => {
+        const ctx = grid();
+        ctx.editingCellPosition = [2, 2];
+        const { container, size } = withLines();
+        handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', container, cellAreaAt());
+        expect([ctx.editingCellPosition, ctx.colsResizing, ctx.colsResizeStart]).toEqual([
+            [2, 2],
+            true,
+            [LEFT + 72, 0],
+        ]);
+        expect([size.style.left, size.style.top, size.style.width, size.style.borderWidth]).toEqual([
+            `${COLUMN}px`,
+            '0px',
+            '1px',
+            '0px 1px 0px 0px',
+        ]);
+        handleSizeHandleMouseDown(ctx, at(-10, ROW - 2), 'rows', container, cellAreaAt());
+        expect([ctx.editingCellPosition, ctx.rowsResizing, ctx.rowsResizeStart]).toEqual([[2, 2], true, [TOP + 18, 0]]);
+        expect([size.style.top, size.style.left, size.style.height, size.style.width]).toEqual([
+            `${ROW}px`,
+            '0px',
+            '1px',
+            `${WIDTH}px`,
+        ]);
+    });
+
+    test('while a formula waits for a reference, resizes neither axis', () => {
+        const ctx = grid();
+        ctx.editingCellPosition = [2, 2];
+        ctx.picker.rangestart = true;
+        handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', noElements(), cellAreaAt());
+        handleSizeHandleMouseDown(ctx, at(-10, ROW - 2), 'rows', noElements(), cellAreaAt());
+        expect([ctx.colsResizing, ctx.rowsResizing, ctx.editingCellPosition]).toEqual([false, false, [2, 2]]);
+    });
+
+    test('a freeze bar keeps an open edit, and lays both lines 3 px before the edge', () => {
+        const ctx = grid();
+        ctx.editingCellPosition = [2, 2];
+        const { container, size, freeze } = withLines();
+        handleFreezeHandleMouseDown(ctx, at(-10, ROW + 5), 'rows', container, cellAreaAt());
+        expect([ctx.editingCellPosition, ctx.rowsFreezeDragging]).toEqual([[2, 2], true]);
+        expect([freeze.style.top, freeze.style.borderWidth, size.style.top, size.style.borderWidth]).toEqual([
+            `${2 * ROW - 3}px`,
+            '0px 0px 3px',
+            `${2 * ROW - 3}px`,
+            '0px 0px 1px',
+        ]);
+        handleFreezeHandleMouseDown(ctx, at(COLUMN + 5, -10), 'columns', container, cellAreaAt());
+        expect([ctx.colsFreezeDragging, freeze.style.left, freeze.style.height]).toEqual([
+            true,
+            `${2 * COLUMN - 3}px`,
+            `${HEIGHT}px`,
+        ]);
     });
 });
 

@@ -3,6 +3,7 @@
 // drawings that read them and keeps every other, so a top-N rule over a column counts once, not once a keystroke.
 
 import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Op, Rect } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../engine/book/apply-ops';
@@ -114,10 +115,12 @@ describe('the layout of a load', () => {
         expect(shown({ records: { comment: { k: { row: 2, column: 60 } } } })).toEqual([100, 61]);
     });
 
-    test('the grid reaches a validation where it draws a tick box or a chevron, and no other', () => {
-        expect(shown({ records: marked('checkbox', [0, 0, 499, 0]) })).toEqual([500, 26]);
-        expect(shown({ records: marked('dropdown', [3, 30, 4, 31]) })).toEqual([100, 32]);
-        expect(shown({ records: marked('number', [0, 0, 899, 99]) })).toEqual([100, 26]);
+    // As in Google Sheets, a rule over cells is no content: a whole-column list, or an xls file's stray list cell at
+    // row 983,062, would lay out a million rows. The default grid and the content say how far the boxes go.
+    test('a validation adds no rows or columns, a tick box or list over a whole column included', () => {
+        expect(shown({ records: marked('checkbox', [0, 0, GRID_ROWS - 1, 0]) })).toEqual([100, 26]);
+        expect(shown({ records: marked('dropdown', [983061, 30, 983061, 31]) })).toEqual([100, 26]);
+        expect(shown({ cells: { A300: 1 }, records: marked('dropdown', [0, 1, GRID_ROWS - 1, 1]) })).toEqual([300, 26]);
     });
 
     test('the grid reaches the far edge of every image and chart, the lines at their own sizes', () => {

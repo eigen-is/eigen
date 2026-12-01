@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { functionHTMLGenerate } from '../../../state/modules/formula-editor';
+import { caretTakesRange, functionHTMLGenerate } from '../../../state/modules/formula-editor';
+import { workbookContextFactory } from '../factories/context';
 
 installHappyDom();
 
@@ -79,5 +80,38 @@ describe('state/formula-editor — reference colors', () => {
         const colors = [...html.matchAll(/rangeindex="\d+" dir="auto" style="color:([^;]*);"/g)].map((m) => m[1]);
         expect(colors).toHaveLength(50);
         expect(colors.every((c) => c?.startsWith('#'))).toBe(true);
+    });
+});
+
+// A picked range goes in where the character before the caret opens one: a bracket, a comma or an operator. The
+// character is the last of a span, however long the span is.
+describe('state/formula-editor — caretTakesRange', () => {
+    function caretIn(html: string, at: (editor: HTMLElement) => [Node, number]) {
+        const editor = document.createElement('div');
+        editor.id = 'sheet-rich-text-editor';
+        editor.innerHTML = html;
+        document.body.replaceChildren(editor);
+        const range = document.createRange();
+        range.setStart(...at(editor));
+        document.getSelection()?.removeAllRanges();
+        document.getSelection()?.addRange(range);
+        return editor;
+    }
+
+    test('after the last character of a span of several, the range goes after that span', () => {
+        const ctx = workbookContextFactory();
+        const editor = caretIn('<span>SUM(</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
+        expect(caretTakesRange(ctx)).toBe(true);
+        expect(ctx.picker.rangeSetValueTo).toBe(editor.firstChild);
+        caretIn('<span>A1+B</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
+        expect(caretTakesRange(ctx)).toBe(false);
+    });
+
+    test('at the start of a span, the span before it decides', () => {
+        const ctx = workbookContextFactory();
+        caretIn('<span>SUM(</span><span>A1</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
+        expect(caretTakesRange(ctx)).toBe(true);
+        caretIn('<span>A1+B</span><span>2</span>', (root) => [root.lastChild?.firstChild ?? root, 0]);
+        expect(caretTakesRange(ctx)).toBe(false);
     });
 });

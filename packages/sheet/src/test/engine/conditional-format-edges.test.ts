@@ -322,15 +322,26 @@ describe('engine/conditional-format edges — scales, bars and blanks', () => {
         expect(styles['2_0']?.dataBar?.valueType).toBe('plus');
     });
 
-    test("a 3-stop scale's middle stop sits on the average rounded down", () => {
-        // The average of 0, 1 and 4 is 1.67, so 1 takes the middle stop itself.
+    test("a 3-stop scale's middle stop sits on the 50th percentile, as Excel's default midpoint", () => {
+        // The average of 0, 2 and 10 is 4, their median 2, so 2 takes the middle stop itself.
         const styles = evaluateConditionalFormat(
             sheetOf(
-                [[0], [1], [4]],
+                [[0], [2], [10]],
                 [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
             ),
         );
         expect(styles['1_0']?.cellColor).toBe('#ffff00');
+    });
+
+    test('an even count puts the middle stop between the two middle numbers', () => {
+        // The 50th percentile of 0, 2, 4 and 10 is 3, so 4 lies a seventh of the way from yellow to red.
+        const styles = evaluateConditionalFormat(
+            sheetOf(
+                [[0], [2], [4], [10]],
+                [{ type: 'colorGradation', ranges: [[0, 0, 3, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
+            ),
+        );
+        expect(styles['2_0']?.cellColor).toBe('rgb(255, 219, 0)');
     });
 
     test('a comparison skips a cell of only spaces, as a blank', () => {

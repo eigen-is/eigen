@@ -5,10 +5,10 @@
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
 import { notYet } from '../not-yet';
-import type { GlobalCache, Selection } from '../types';
+import type { GlobalCache, PixelRect, Selection } from '../types';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
 
-const dragCellThreshold = 8;
+const DRAG_CELL_THRESHOLD = 8;
 
 export function onCellsMoveStart(
     ctx: Context,
@@ -17,9 +17,7 @@ export function onCellsMoveStart(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    if (!ctx.allowEdit) {
-        return;
-    }
+    if (!ctx.allowEdit) return;
 
     globalCache.dragCellStartPos = { x: e.clientX, y: e.clientY };
     ctx.cellSelectMoving = true;
@@ -37,15 +35,12 @@ export function onCellsMoveStart(
 
     ctx.cellSelectMoveIndex = [rowGrabbed, columnGrabbed];
 
-    // The preview renders once per pane, and each pane's clip shows its part.
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.left = `${columnStart}px`;
-        ele.style.top = `${rowStart}px`;
-        ele.style.width = `${columnEnd - columnStart - 1}px`;
-        ele.style.height = `${rowEnd - rowStart - 1}px`;
-        ele.style.display = 'block';
-    }
+    showMovePreview(container, {
+        left: columnStart,
+        top: rowStart,
+        width: columnEnd - columnStart - 1,
+        height: rowEnd - rowStart - 1,
+    });
 }
 
 export function onCellsMove(
@@ -59,7 +54,7 @@ export function onCellsMove(
     if (globalCache.dragCellStartPos != null) {
         const deltaX = Math.abs(globalCache.dragCellStartPos.x - e.clientX);
         const deltaY = Math.abs(globalCache.dragCellStartPos.y - e.clientY);
-        if (deltaX < dragCellThreshold && deltaY < dragCellThreshold) {
+        if (deltaX < DRAG_CELL_THRESHOLD && deltaY < DRAG_CELL_THRESHOLD) {
             return;
         }
         globalCache.dragCellStartPos = undefined;
@@ -73,14 +68,12 @@ export function onCellsMove(
     const rowStart = row[0] === 0 ? 0 : ctx.visibledatarow[row[0] - 1];
     const rowEnd = ctx.visibledatarow[row[1]];
 
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.left = `${columnStart}px`;
-        ele.style.top = `${rowStart}px`;
-        ele.style.width = `${columnEnd - columnStart - 2}px`;
-        ele.style.height = `${rowEnd - rowStart - 2}px`;
-        ele.style.display = 'block';
-    }
+    showMovePreview(container, {
+        left: columnStart,
+        top: rowStart,
+        width: columnEnd - columnStart - 2,
+        height: rowEnd - rowStart - 2,
+    });
 }
 
 export function onCellsMoveEnd(
@@ -92,10 +85,7 @@ export function onCellsMoveEnd(
 ) {
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.display = 'none';
-    }
+    showMovePreview(container, null);
     if (globalCache.dragCellStartPos != null) {
         globalCache.dragCellStartPos = undefined;
         return;
@@ -128,4 +118,20 @@ function moveLanding(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, rang
     const row = clamp(range.row[0] - rowGrabbed + rowLocation(y, ctx.visibledatarow)[2], 0, rowLast);
     const column = clamp(range.column[0] - columnGrabbed + colLocation(x, ctx.visibledatacolumn)[2], 0, columnLast);
     return { row: [row, row + rowSpan], column: [column, column + columnSpan] };
+}
+
+// The preview renders once per pane, and each pane's clip shows its part. Null hides it.
+function showMovePreview(container: HTMLDivElement, box: PixelRect | null) {
+    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
+        if (!(ele instanceof HTMLElement)) continue;
+        if (!box) {
+            ele.style.display = 'none';
+            continue;
+        }
+        ele.style.left = `${box.left}px`;
+        ele.style.top = `${box.top}px`;
+        ele.style.width = `${box.width}px`;
+        ele.style.height = `${box.height}px`;
+        ele.style.display = 'block';
+    }
 }

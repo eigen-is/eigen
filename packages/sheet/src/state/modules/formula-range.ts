@@ -3,7 +3,6 @@
 // over the formula's ranges (createRangeHighlight). The drag handlers here move that pick as the pointer moves.
 
 import { escapeHtml } from '@workspace/lib/html';
-import { last } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import type { PickedRange, RangeOrWholeAxis } from '../types';
 import { cancelFunctionrangeSelected, getRangetxt, mergeMoveMain, referenceRange } from './cell';
@@ -29,7 +28,7 @@ export function takesFormulaReference(ctx: Context): boolean {
 
 // What a press covers while a formula waits for a reference: the cell, row or column, grown over its merges, and
 // the pressed line on each axis it picks along, as start and end pixels and index. A header press leaves one axis out.
-export type FormulaPress = { range: PickedRange; row?: number[]; column?: number[] };
+type FormulaPress = { range: PickedRange; row?: number[]; column?: number[] };
 
 // Puts the pressed range into the formula. Shift stretches the range being picked to the press, Ctrl closes the
 // formula's last range with a comma and starts the next, and a plain press replaces the range being picked.
@@ -78,7 +77,7 @@ export function pickFormulaRange(
             from.width_move = width;
         }
         picked = from;
-    } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
+    } else if (e.ctrlKey && [...cellInput.querySelectorAll('span')].at(-1)?.innerText !== ',') {
         let text = cellInput.innerText;
         if (text.endsWith(')')) text = text.slice(0, -1);
         if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';
@@ -198,7 +197,8 @@ export function rangeSetValue(
         if (refEle?.parentNode) {
             const leftPar = document.getElementsByClassName('sheet-formula-text-lpar')?.[0];
 
-            // handle case when user autocompletes the formula
+            // A function picked from the suggestions puts its bracket inside the span the caret was in, and the
+            // range goes in after it.
             if (leftPar?.parentElement?.classList.contains('sheet-formula-text-color')) {
                 leftPar.parentNode?.appendChild(newEle);
             } else {
@@ -242,7 +242,7 @@ export function onFormulaRangeDragEnd(ctx: Context) {
     ctx.picker.selectingRangeIndex = -1;
 }
 
-// The picked range's box renders once per pane region, each clipped to its part, so every copy moves.
+// The picked range's box is drawn once in every pane of a frozen grid, each pane clipping its own part.
 function setRangeSelect(container: HTMLDivElement, left: number, top: number, height: number, width: number) {
     for (const rangeElement of container.querySelectorAll('.sheet-formula-functionrange-select')) {
         if (!(rangeElement instanceof HTMLElement)) continue;

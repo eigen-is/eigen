@@ -5,7 +5,7 @@
 import { Field, FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
-import { useContext, useId, useMemo, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
 import { notYet } from '../../state';
@@ -18,22 +18,18 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const dialogProps = useDialogProps();
     const isRow = mode === 'row';
 
-    const selectedIndices = useMemo(() => {
-        const indexSet = new Set<number>();
-        for (const s of context.selections ?? []) {
-            const [start, end] = isRow ? s.row : s.column;
-            for (let i = start; i <= end; i += 1) indexSet.add(i);
-        }
-        return [...indexSet];
-    }, [context.selections, isRow]);
-
-    // The size they all share, else empty.
+    // The size every selected row or column shares, else empty.
     const [opened] = useState(() => {
         const sheet = context.book.sheet(context.currentSheetId);
         const fallback = isRow ? context.defaultrowlen : context.defaultcollen;
-        const sizes = selectedIndices.map((i) => (isRow ? sheet?.row(i) : sheet?.column(i))?.size ?? fallback);
-        const uniformSize = sizes.length > 0 && sizes.every((v) => v === sizes[0]) ? sizes[0] : null;
-        return uniformSize != null ? String(uniformSize) : '';
+        const sizes = new Set<number>();
+        for (const s of context.selections ?? []) {
+            const [start, end] = isRow ? s.row : s.column;
+            for (let i = start; i <= end; i += 1)
+                sizes.add((isRow ? sheet?.row(i) : sheet?.column(i))?.size ?? fallback);
+        }
+        const [size] = sizes;
+        return sizes.size === 1 ? String(size) : '';
     });
     const [value, setValue] = useState(opened);
     // An empty size says why only once Apply was pressed, until the next edit.

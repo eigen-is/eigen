@@ -2,10 +2,9 @@
 // grid's mouse handlers call it, for example to find the cell under the mouse. A link to a sheet names that sheet, and
 // following it finds the sheet by name.
 
+import { findSheetByName } from '@workspace/formula/text';
 import type { CellLinkType } from '@workspace/lib/sheets';
 import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
-import { cloneDeep } from 'es-toolkit/compat';
-import { findSheetByName } from '../../engine/a1-notation';
 import { sheetNames } from '../../engine/book/handle';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
@@ -75,7 +74,7 @@ export function goToLink(ctx: Context, r: number, c: number) {
         const sheetId = findSheetByName(sheetNames(ctx.book), link.address)?.id;
         if (sheetId != null) changeSheet(ctx, sheetId);
     } else {
-        const range = cloneDeep(referenceRange(ctx, link.address));
+        const range = referenceRange(ctx, link.address);
         if (range == null) return;
         const sheetId = range.sheetId || ctx.currentSheetId;
         changeSheet(ctx, sheetId);

@@ -189,6 +189,23 @@ test('a click outside closes the dialog', async () => {
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
+// A browser that refuses the clipboard rejects the write, which must reach the error toast, not the console.
+test('Copy link writes the address, and a refused clipboard rejects nothing unhandled', async () => {
+    const writeText = mock(() => Promise.reject(new Error('denied')));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const unhandled = mock(() => {});
+    process.on('unhandledRejection', unhandled);
+    try {
+        await hoverCard();
+        await clickLabelled('Copy link');
+        await settle();
+        expect(writeText).toHaveBeenCalledWith('https://eigen.is');
+        expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+        process.off('unhandledRejection', unhandled);
+    }
+});
+
 test('the pencil on the hover card opens Edit link on the link as it is', async () => {
     const dialog = await openEditLink();
     expect(dialog.title()).toBe('Edit link');

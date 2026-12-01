@@ -11,7 +11,7 @@ const { referenceRange } = await import('../../../state/modules/cell');
 const { holdsTickBox } = await import('../../../state/modules/data-validation');
 const { rangeSetValue } = await import('../../../state/modules/formula-range');
 const { FUNCTIONS_BY_NAME } = await import('../../../state/modules/function-list');
-const { getDataArr } = await import('../../../state/modules/split-column');
+const { splitPieces } = await import('../../../state/modules/split-column');
 const { handleFormatPainter } = await import('../../../state/modules/toolbar');
 const { hasPartMC } = await import('../../../state/modules/validation');
 const { workbookOf } = await import('../../book');
@@ -71,7 +71,7 @@ describe('the split preview', () => {
             ...bookContext(workbookOf({ cells: { A1: 'a,b', A2: 45306 }, looks: [['A2', { fa: 'yyyy-mm-dd' }]] })),
             selections: [{ row: [0, 1], column: [0, 0] }],
         };
-        expect(getDataArr(',', ctx)).toEqual([
+        expect(splitPieces(',', ctx).rows).toEqual([
             ['a', 'b'],
             ['2024-01-15', ''],
         ]);

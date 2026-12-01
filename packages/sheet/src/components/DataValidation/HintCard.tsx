@@ -16,11 +16,11 @@ export function ValidationHintCard() {
     const hint = useMemo(() => {
         // The open list hangs over the same corner the card does.
         if (context.validationListOpen) return undefined;
-        const last = context.selections?.[context.selections.length - 1];
-        const r = last?.row_focus;
-        const c = last?.column_focus;
-        if (r == null || c == null) return undefined;
-        return getValidationHint(context, r, c);
+        const last = context.selections?.at(-1);
+        const row = last?.row_focus;
+        const column = last?.column_focus;
+        if (row == null || column == null) return undefined;
+        return getValidationHint(context, row, column);
     }, [context]);
 
     if (!hint) return null;

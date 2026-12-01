@@ -1,6 +1,5 @@
-// Conditional-formatting data bar, drawn inside the cell's padded rect.
-// Negative bars hardcode red (inherited canvas legacy); positive bars use the
-// rule's format colors, gradient when two are given.
+// A conditional format's data bar, drawn inside a cell's padded rect for the cell painter. A positive bar takes the
+// rule's colors, a gradient when it gives two; a negative bar is always red, solid or fading from white.
 
 import type { DataBar } from '../../engine/conditional-format';
 
@@ -17,11 +16,9 @@ export function drawDataBar(
     const { format } = dataBar;
 
     if (valueType === 'minus') {
-        // Negative value
         const { minusLen } = dataBar;
 
         if (format.length > 1) {
-            // Gradient
             const my_gradient = renderCtx.createLinearGradient(
                 x + w * minusLen * (1 - valueLen),
                 y,
@@ -33,7 +30,6 @@ export function drawDataBar(
 
             renderCtx.fillStyle = my_gradient;
         } else {
-            // Solid
             renderCtx.fillStyle = '#ff0000';
         }
 
@@ -50,19 +46,16 @@ export function drawDataBar(
         renderCtx.stroke();
         renderCtx.closePath();
     } else if (valueType === 'plus') {
-        // Positive value
         const { plusLen } = dataBar;
 
         if (plusLen === 1) {
             if (format.length > 1) {
-                // Gradient
                 const my_gradient = renderCtx.createLinearGradient(x, y, x + w * valueLen, y);
                 my_gradient.addColorStop(0, format[0]);
                 my_gradient.addColorStop(1, format[1]);
 
                 renderCtx.fillStyle = my_gradient;
             } else {
-                // Solid
                 [renderCtx.fillStyle] = format;
             }
 
@@ -82,7 +75,6 @@ export function drawDataBar(
             const { minusLen } = dataBar;
 
             if (format.length > 1) {
-                // Gradient
                 const my_gradient = renderCtx.createLinearGradient(
                     x + w * minusLen,
                     y,
@@ -94,7 +86,6 @@ export function drawDataBar(
 
                 renderCtx.fillStyle = my_gradient;
             } else {
-                // Solid
                 [renderCtx.fillStyle] = format;
             }
 

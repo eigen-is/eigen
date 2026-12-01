@@ -27,10 +27,8 @@ type ChartPanelSectionsProps = {
     workbook: RefObject<WorkbookInstance | null>;
 };
 
-// The selected chart's sections in the app's panel: the shared chart and look sections, with Google's Setup (the
-// data range and how it reads) inside the Chart section, where an inline chart has Edit data. A Customise change
-// writes the parts and entries it touches, a paint row its look fields. The host's PropertyGestureContext
-// makes a typed field one undo step.
+// Setup sits inside the Chart section, where an inline chart has Edit data. The host's PropertyGestureContext makes
+// a typed field one undo step.
 export function ChartPanelSections({ panel, workbook }: ChartPanelSectionsProps) {
     const { stored, spec } = readChartSpec(panel.chart);
     if (!spec) return null;

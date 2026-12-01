@@ -91,7 +91,7 @@ export function cellLabel(sheet: Sheet | undefined, row: number, column: number)
 
 // What a chart reads: its spec, once a draw, a range chart's data, and the format its value ticks and data labels take,
 // the axis's own or else the first value cell's, General for a cell without one.
-export type SheetChartReads = {
+type SheetChartReads = {
     spec: ChartSpec | null;
     data: ChartData | ChartDataError | undefined;
     sourceFormat: string;

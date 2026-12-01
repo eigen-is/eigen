@@ -1,5 +1,5 @@
-// Row and column header strips: header backgrounds, sequence labels, and
-// the separator lines (hidden rows/columns get a doubled separator).
+// The row and column header strips of the sheet canvas: each header's background, its number or letter and its
+// separator lines, doubled beside a hidden row or column. The frame paints them over every pane after the cells.
 
 import { columnIndexToLabel, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Context } from '../context';
@@ -50,7 +50,6 @@ export function drawRowHeader(
             );
             renderCtx.fillStyle = colors.headerText;
 
-            // Row header sequence number
             const textMetrics = getMeasureText(r + 1, renderCtx, font);
 
             const horizonAlignPos = (SHEET_ROW_HEADER_WIDTH - textMetrics.width) / 2;
@@ -136,7 +135,6 @@ export function drawColumnHeader(
             renderCtx.fillRect(startX + offsetLeft - 1, 0, endX - startX, SHEET_COLUMN_HEADER_HEIGHT - 1);
             renderCtx.fillStyle = colors.headerText;
 
-            // Column header sequence number
             const textMetrics = getMeasureText(columnLabel, renderCtx, font);
 
             // Rounded on the sheet, not the canvas, so the letter moves with its column when a scroll moves

@@ -1,5 +1,5 @@
-// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again. Each row runs
-// its action on the workbook.
+// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again. No writer
+// of either is built yet, so each row says so.
 
 import {
     DropdownMenuItem,

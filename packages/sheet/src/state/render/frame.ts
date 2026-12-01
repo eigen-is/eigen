@@ -29,7 +29,7 @@ type Layer = {
 
 // What a scroll does to the frame: the pixels to copy, each from `shiftX`, `shiftY` device pixels away,
 // then the boxes to repaint.
-export type ScrollPlan = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
+type ScrollPlan = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
 
 // A painter draws a pane's first and last line a little differently, so a scroll moves only the pixels this far inside
 // its ends and repaints the rest. In CSS pixels.

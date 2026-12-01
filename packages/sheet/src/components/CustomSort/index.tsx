@@ -39,10 +39,8 @@ export function CustomSort({ selection }: { selection: Selection }) {
     for (let c = columnStart; c <= columnEnd; c += 1) {
         const letter = columnIndexToLabel(c);
         // A format that shows nothing, such as ;;;, leaves the header its value.
-        const header = sheet && (sheet.display(rowStart, c) || scalarText(sheet, rowStart, c));
-        let label = letter;
-        if (hasHeaderRow) label = header || `Column ${letter}`;
-        columns.push({ offset: c - columnStart, label });
+        const header = hasHeaderRow && sheet && (sheet.display(rowStart, c) || scalarText(sheet, rowStart, c));
+        columns.push({ offset: c - columnStart, label: hasHeaderRow ? header || `Column ${letter}` : letter });
     }
 
     return (

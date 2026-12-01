@@ -30,7 +30,7 @@ export function settleView(ctx: Context, changed: Changed, laysOut: boolean): vo
 }
 
 // A load, a delete or a hide can take away the sheet on screen.
-export function settleCurrentSheet(ctx: Context): void {
+function settleCurrentSheet(ctx: Context): void {
     if (isShown(ctx.book.sheet(ctx.currentSheetId))) return;
     const next = firstVisibleSheetId(ctx);
     if (next !== undefined) changeSheet(ctx, next);
@@ -94,7 +94,8 @@ function layOut(ctx: Context): void {
 }
 
 // The grid a sheet shows reaches everything it draws or anchors, never less than the default grid. A line that only
-// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen.
+// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen, and a validation
+// is a rule over cells, so a list over a whole column shows on the rows the grid has.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;
@@ -106,9 +107,6 @@ export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     };
     for (const { rect } of sheet.records('merge').values()) reach(rect[2], rect[3]);
     for (const { row, column } of sheet.records('comment').values()) reach(row, column);
-    for (const { rule, ranges } of sheet.records('validation').values()) {
-        if (rule.type === 'checkbox' || rule.type === 'dropdown') for (const rect of ranges) reach(rect[2], rect[3]);
-    }
     let bottom = 0;
     let right = 0;
     for (const { x, y, width, height } of [...sheet.records('image').values(), ...sheet.records('chart').values()]) {

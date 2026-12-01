@@ -65,4 +65,31 @@ describe('state/presence/presencesFromPeers', () => {
             },
         ]);
     });
+
+    // Awareness is whatever a peer's client publishes, so a field of the wrong type must not reach the grid's labels.
+    test('drops a peer whose name, color or cursor has the wrong type, and a userId of the wrong type', () => {
+        const cursor = { sheetId: 's1', r: 1, c: 1 };
+        const user = { name: 'Eve', color: '#000000' };
+        const forged = new Map<number, PeerPresence>([
+            [1, { user: { ...user, name: {} }, selection: cursor }],
+            [2, { user: { ...user, color: 7 }, selection: cursor }],
+            [3, { user: 'Eve', selection: cursor }],
+            [4, { user, selection: { ...cursor, sheetId: 5 } }],
+            [5, { user, selection: { ...cursor, r: '1' } }],
+            [6, { user, selection: { ...cursor, c: -1 } }],
+            [7, { user, selection: { ...cursor, r: 1.5 } }],
+            [8, { user, selection: null }],
+            [9, { user: { ...user, userId: {} }, selection: cursor }],
+        ]);
+        expect(presencesFromPeers(forged)).toEqual([
+            {
+                clientId: 9,
+                sheetId: 's1',
+                username: 'Eve',
+                userId: undefined,
+                color: '#000000',
+                selection: { r: 1, c: 1 },
+            },
+        ]);
+    });
 });

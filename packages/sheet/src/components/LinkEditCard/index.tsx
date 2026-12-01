@@ -4,6 +4,7 @@
 // dialog in the sheet's dialog slot in its own place. The card hides while the range picker is open or a drag is on,
 // and once its cell has lost the link.
 
+import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Popover, PopoverContent } from '@workspace/ui/components/popover';
 import type { LucideIcon } from 'lucide-react';
 import { Copy, Pencil, Unlink } from 'lucide-react';
@@ -113,7 +114,7 @@ export function LinkEditCard(link: LinkCardProps) {
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
                         {linkType === 'webpage' &&
                             toolbarButton(Copy, 'Copy link', () => {
-                                navigator.clipboard.writeText(linkAddress);
+                                copyToClipboard(linkAddress, 'Link copied to clipboard');
                                 setContext((draftCtx) => {
                                     draftCtx.linkCard = undefined;
                                 });

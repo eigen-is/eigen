@@ -1,42 +1,32 @@
-// The editable box behind the in-cell editor and the formula bar. It reports its HTML on each input and on blur, and
-// never writes HTML itself: openCellEditor and the formula helpers fill it, each escaping the cell's text.
+// The contenteditable div both cell editors type into, the in-cell editor and the formula bar's fx box. It reports a
+// change only when its markup differs from the last report, on input and once more on blur, so an editor can tell a
+// blur's report from a keystroke's. It never writes HTML itself: openCellEditor and the formula helpers fill it, each
+// escaping the cell's text.
 
 import type React from 'react';
-import { useCallback, useRef } from 'react';
+import { useRef } from 'react';
 
 type ContentEditableProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> & {
-    innerRef?: (e: HTMLDivElement | null) => void;
-    onChange?: (html: string, isBlur?: boolean) => void;
-    onBlur?: (e: React.FocusEvent<HTMLDivElement, Element>) => void;
-    allowEdit?: boolean;
+    innerRef: (e: HTMLDivElement | null) => void;
+    onChange: (isBlur: boolean) => void;
+    allowEdit: boolean;
 };
 
 export const ContentEditable: React.FC<ContentEditableProps> = ({
     innerRef,
     onChange,
     onBlur,
-    allowEdit: allowEditProp,
+    allowEdit,
     ...restProps
 }) => {
     const lastHtml = useRef('');
     const root = useRef<HTMLDivElement | null>(null);
 
-    const emitChange = useCallback(
-        (_event: unknown, isBlur?: boolean) => {
-            let html: string | undefined;
-
-            if (root.current != null) {
-                html = root.current.innerHTML;
-            }
-            if (onChange && html !== lastHtml.current) {
-                onChange(html || '', isBlur);
-            }
-            lastHtml.current = html || '';
-        },
-        [onChange],
-    );
-
-    const allowEdit = allowEditProp ?? true;
+    const emitChange = (isBlur: boolean) => {
+        const html = root.current?.innerHTML ?? '';
+        if (html !== lastHtml.current) onChange(isBlur);
+        lastHtml.current = html;
+    };
 
     return (
         <div
@@ -45,12 +35,12 @@ export const ContentEditable: React.FC<ContentEditableProps> = ({
             {...restProps}
             ref={(e) => {
                 root.current = e;
-                innerRef?.(e);
+                innerRef(e);
             }}
             tabIndex={0}
-            onInput={emitChange}
+            onInput={() => emitChange(false)}
             onBlur={(e) => {
-                emitChange(null, true);
+                emitChange(true);
                 onBlur?.(e);
             }}
             contentEditable={allowEdit}

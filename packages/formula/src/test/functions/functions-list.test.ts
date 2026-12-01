@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { FUNCTIONS } from '../../functions/library';
-import { COMPUTED_FUNCTIONS } from '../../names';
+import { FUNCTION_ARITY } from '../../names';
 
 const STATUSES = ['as Excel', 'differs', 'partial'];
 
@@ -34,8 +34,12 @@ describe('FUNCTIONS.md', () => {
     });
 });
 
-describe('COMPUTED_FUNCTIONS', () => {
-    test('names every function the engine computes and no other, once, in order', () => {
-        expect(COMPUTED_FUNCTIONS).toEqual([...FUNCTIONS.keys()].sort());
+describe('FUNCTION_ARITY', () => {
+    test('names every function the engine computes and no other, once, in order, with its fewest and most arguments', () => {
+        const rows = [...FUNCTIONS.values()].map(({ name, min, max }): [string, readonly [number, number]] => [
+            name,
+            [min, max],
+        ]);
+        expect([...FUNCTION_ARITY]).toEqual(rows.sort(([a], [b]) => (a < b ? -1 : 1)));
     });
 });
