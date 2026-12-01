@@ -4,7 +4,7 @@
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
-import type { PixelRect } from '../types';
+import type { PixelRect, Selection } from '../types';
 import { fill } from '../writers/blocks';
 import { colLocation, rowLocation, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
@@ -14,41 +14,37 @@ export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLD
     ctx.scrolling = true;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowTop, rowBottom, rowIndex] = rowLocation(y, ctx.visibledatarow);
-    const [colLeft, colRight, colIndex] = colLocation(x, ctx.visibledatacolumn);
-
-    ctx.cellSelectExtendIndex = [rowIndex, colIndex];
-
+    const [rowTop, rowBottom] = rowLocation(y, ctx.visibledatarow);
+    const [colLeft, colRight] = colLocation(x, ctx.visibledatacolumn);
     showDropCellSelection(
         { left: colLeft, width: colRight - colLeft - 1, top: rowTop, height: rowBottom - rowTop - 1 },
         container,
     );
 }
 
+// How many rows and how many columns a cell lies outside the selection. A fill takes the axis it is further out on,
+// rows on a tie, in the preview and at the drop alike.
+function linesOut({ row: [top, bottom], column: [left, right] }: Selection, row: number, column: number) {
+    return [Math.max(top - row, row - bottom, 0), Math.max(left - column, column - right, 0)];
+}
+
 export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     const { x, y } = sheetPoint(ctx, e, cellArea);
-    const [rowTop, rowBottom, rowIndex] = rowLocation(y, ctx.visibledatarow);
-    const [colLeft, colRight, colIndex] = colLocation(x, ctx.visibledatacolumn);
-    const [pressedRow, pressedCol] = ctx.cellSelectExtendIndex;
-
-    const selection = ctx.selections?.[0];
+    const [rowTop, rowBottom, row] = rowLocation(y, ctx.visibledatarow);
+    const [colLeft, colRight, column] = colLocation(x, ctx.visibledatacolumn);
+    const selection = ctx.selections?.at(-1);
     if (!selection) return;
-    const [firstRow, lastRow] = selection.row;
-    const [firstCol, lastCol] = selection.column;
-
     let { top_move: top, height_move: height, left_move: left, width_move: width } = selection;
-
     if (top == null || height == null || left == null || width == null) return;
-    if (Math.abs(pressedRow - rowIndex) > Math.abs(pressedCol - colIndex)) {
-        if (rowIndex < firstRow || rowIndex > lastRow) {
-            if (top >= rowTop) {
-                height += top - rowTop;
-                top = rowTop;
-            } else {
-                height = rowBottom - top - 1;
-            }
+    const [rowsOut, columnsOut] = linesOut(selection, row, column);
+    if (rowsOut > 0 && rowsOut >= columnsOut) {
+        if (top >= rowTop) {
+            height += top - rowTop;
+            top = rowTop;
+        } else {
+            height = rowBottom - top - 1;
         }
-    } else if (colIndex < firstCol || colIndex > lastCol) {
+    } else if (columnsOut > 0) {
         if (left >= colLeft) {
             width += left - colLeft;
             left = colLeft;
@@ -60,8 +56,8 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
     showDropCellSelection({ left, width, top, height }, container);
 }
 
-// The drop of a fill: the selection repeats toward the dropped cell, along the axis the drop is further out on, as
-// the preview showed it, and the selection grows over what it covers with its active cell kept, as in Excel.
+// The drop of a fill: the selection repeats toward the dropped cell, as the preview showed it, and the selection grows
+// over what it covers with its active cell kept, as in Excel.
 export function onDropCellSelectEnd(
     ctx: Context,
     apply: Apply,
@@ -78,8 +74,7 @@ export function onDropCellSelectEnd(
     if (!last) return;
     const [top, bottom] = last.row;
     const [left, right] = last.column;
-    const rowsOut = Math.max(top - row, row - bottom, 0);
-    const columnsOut = Math.max(left - column, column - right, 0);
+    const [rowsOut, columnsOut] = linesOut(last, row, column);
     if (rowsOut === 0 && columnsOut === 0) return;
     const target: Rect =
         rowsOut >= columnsOut

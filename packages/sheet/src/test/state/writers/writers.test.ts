@@ -3,12 +3,14 @@
 // cells then hold, show and wear, and what the batch said.
 
 import { describe, expect, test } from 'bun:test';
+import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
+import { onDropCellSelect, onDropCellSelectEnd } from '../../../state/modules/drop-cell';
 import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
 import { fill } from '../../../state/writers/blocks';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
@@ -16,7 +18,7 @@ import { commitEdit, typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
-import { dragFill } from '../factories/grid-dom';
+import { dragFill, gridElements } from '../factories/grid-dom';
 
 installHappyDom();
 
@@ -525,6 +527,72 @@ describe('fill', () => {
 
 describe('the fill handle', () => {
     const row: SheetSpec = { id: 'S', cells: { A1: 1, B1: 'x', D4: 'far' } };
+
+    // The preview and the drop pick the same axis, rows on a tie, so a drop fills what the preview showed.
+    test('a drag as far below the selection as beside it previews and fills down', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { C3: 5 } });
+        ctx.visibledatarow = Array.from({ length: 10 }, (_, i) => (i + 1) * 20);
+        ctx.visibledatacolumn = Array.from({ length: 10 }, (_, i) => (i + 1) * 100);
+        ctx.selections = [
+            {
+                row: [2, 2],
+                column: [2, 2],
+                row_focus: 2,
+                column_focus: 2,
+                top_move: 40,
+                left_move: 200,
+                height_move: 19,
+                width_move: 99,
+            },
+        ];
+        const { container, scrollEl } = gridElements();
+        const preview = document.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        const at = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 4 * 100 + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        onDropCellSelect(ctx, at, scrollEl, container);
+        expect([preview.style.top, preview.style.height, preview.style.left, preview.style.width]).toEqual([
+            '40px',
+            '59px',
+            '200px',
+            '99px',
+        ]);
+        onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
+        expect([sheet().value(3, 2), sheet().value(4, 2), sheet().value(2, 3)]).toEqual([5, 5, null]);
+    });
+
+    test('a drag beside a tall selection, within its rows, previews and fills across', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 1 } });
+        ctx.visibledatarow = Array.from({ length: 12 }, (_, i) => (i + 1) * 20);
+        ctx.visibledatacolumn = Array.from({ length: 5 }, (_, i) => (i + 1) * 100);
+        ctx.selections = [
+            {
+                row: [0, 9],
+                column: [0, 0],
+                row_focus: 0,
+                column_focus: 0,
+                top_move: 0,
+                left_move: 0,
+                height_move: 199,
+                width_move: 99,
+            },
+        ];
+        const { container, scrollEl } = gridElements();
+        const preview = document.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        const at = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 2 * 100 + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        onDropCellSelect(ctx, at, scrollEl, container);
+        expect([preview.style.height, preview.style.width]).toEqual(['199px', '299px']);
+        onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
+        expect([sheet().value(0, 2), sheet().value(9, 2)]).toEqual([1, null]);
+    });
 
     test('a drop under the selection fills its columns down to the dropped row', () => {
         const { ctx, apply, sheet } = grid(row);

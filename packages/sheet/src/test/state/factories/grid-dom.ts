@@ -57,7 +57,6 @@ export function dragFill(
     ctx.visibledatacolumn = Array.from({ length: columns }, (_, i) => (i + 1) * 100);
     const [top, bottom] = copyRange.row;
     const [left, right] = copyRange.column;
-    ctx.cellSelectExtendIndex = [bottom, right];
     ctx.selections = [
         {
             row: copyRange.row,

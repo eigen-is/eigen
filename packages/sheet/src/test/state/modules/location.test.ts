@@ -214,13 +214,16 @@ describe('a cell move', () => {
 describe('a fill drag', () => {
     test('pressed in a frozen column of a scrolled sheet starts from the frozen cell', () => {
         const ctx = grid(FROZEN);
-        createDropCellRange(ctx, at(5, 105), cellAreaAt(3 * COLUMN), noElements());
-        expect(ctx.cellSelectExtendIndex).toEqual([5, 0]);
+        const container = noElements();
+        const preview = container.ownerDocument.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        createDropCellRange(ctx, at(5, 105), cellAreaAt(3 * COLUMN), container);
+        expect([preview.style.left, preview.style.top]).toEqual(['0px', `${5 * ROW}px`]);
     });
 
     test('dragged onto a frozen row of a scrolled sheet reads the frozen row', () => {
         const ctx = grid(FROZEN);
-        ctx.cellSelectExtendIndex = [12, 3];
         ctx.selections = [
             {
                 row: [12, 12],
