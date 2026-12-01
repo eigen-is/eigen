@@ -16,9 +16,9 @@ import {
     computeColumnHeaderRegions,
     freezeOf,
     getFrozenHandleLeft,
-    handleColFreezeHandleMouseDown,
-    handleColSizeHandleMouseDown,
+    handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
+    handleSizeHandleMouseDown,
     notYet,
     overlayRegionForCell,
     selectTitlesMap,
@@ -90,7 +90,7 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleColSizeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -112,7 +112,7 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleColFreezeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },

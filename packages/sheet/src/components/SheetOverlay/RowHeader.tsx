@@ -13,9 +13,9 @@ import {
     computeRowHeaderRegions,
     freezeOf,
     getFrozenHandleTop,
+    handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
-    handleRowFreezeHandleMouseDown,
-    handleRowSizeHandleMouseDown,
+    handleSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
     rowLocationByIndex,
@@ -87,7 +87,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowSizeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -101,7 +101,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowFreezeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
