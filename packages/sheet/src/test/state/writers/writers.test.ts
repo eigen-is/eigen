@@ -480,6 +480,41 @@ describe('fill', () => {
         expect(column(tiles.sheet, 1)).toEqual(['x', null, null, null, null, null]);
     });
 
+    // As in Excel, a merge's corner takes its landing and the cells it covers take none.
+    test('lands nothing in the cells a merge covers past its corner', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a', B1: 'b' }, merges: ['A3:B4'] });
+        fill(ctx, apply, [0, 0, 0, 1], [0, 0, 4, 1]);
+        expect([1, 2, 3, 4].map((row) => [sheet().content(row, 0), sheet().content(row, 1)])).toEqual([
+            [{ v: 'a' }, { v: 'b' }],
+            [{ v: 'a' }, null],
+            [null, null],
+            [{ v: 'a' }, { v: 'b' }],
+        ]);
+        const across = grid({ id: 'S', cells: { A1: 'a' }, merges: ['C1:D2'] });
+        fill(across.ctx, across.apply, [0, 0, 1, 0], [0, 0, 1, 4]);
+        expect([1, 2, 3, 4].map((at) => across.sheet().content(0, at))).toEqual([
+            { v: 'a' },
+            { v: 'a' },
+            null,
+            { v: 'a' },
+        ]);
+        expect(across.sheet().content(1, 2)).toBeNull();
+    });
+
+    test('a source of more lines lands as runs where its cells repeat, and cell by cell where they differ', () => {
+        const formulas = grid({ id: 'S', cells: { B1: 1, B2: 2, A1: '=B1*2', A2: '=B2*2' } });
+        fill(formulas.ctx, formulas.apply, [0, 0, 1, 0], [0, 0, 9, 0]);
+        const [input] = formulas.batches[0].filter((op) => op.kind === 'input');
+        expect(input.kind === 'input' && [input.runs?.map(([rect]) => rect), input.cells]).toEqual([
+            [[2, 0, 9, 0]],
+            undefined,
+        ]);
+        expect(formulas.sheet().formula(9, 0)).toBe('=B10*2');
+        const values = grid({ id: 'S', cells: { A1: 1, A2: 2 } });
+        fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        expect([2, 3, 4, 5].map((row) => values.sheet().value(row, 0))).toEqual([1, 2, 1, 2]);
+    });
+
     test('a read-only grid fills nothing', () => {
         const { ctx, apply, batches } = grid(source);
         ctx.allowEdit = false;
