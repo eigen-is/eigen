@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed } from '@workspace/lib/sheets/ops';
+import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
@@ -20,6 +20,9 @@ import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
+import { fill } from '../../../state/writers/blocks';
+import { deleteLines, insertLines } from '../../../state/writers/lines';
+import { typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
@@ -1720,6 +1723,56 @@ describe('the pending law (L2)', () => {
             expect(session.context().refusal).toBeUndefined();
             expect(read(session.context().book)).toEqual(whole());
             stop();
+        }
+    }, 300_000);
+});
+
+describe('the pending law with the writers (L2)', () => {
+    const TYPED = ['1', '2.5', 'text', '', '12%', 'TRUE', '=A1+1', '=SUM(A1:C3)', '=B2&"!"', "'07", '2026-01-05'];
+
+    test(`typing, fills and lines through the door, a peer typing beside them, undo between: the tab shows the book of its log (${SEEDS} seeds)`, () => {
+        for (let seed = 1; seed <= SEEDS; seed += 1) {
+            const random = randomOf(seed);
+            const below = (n: number) => Math.floor(random() * n);
+            const { session, document, settle, end } = door([
+                { id: 'S', cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3 }, looks: [['A1:B2', { bl: 1 }]] },
+            ]);
+            for (let turn = 0; turn < 30; turn += 1) {
+                const pick = random();
+                if (pick < 0.4) {
+                    session.step((ctx, apply) => typeCell(ctx, apply, below(6), below(6), TYPED[below(TYPED.length)]));
+                } else if (pick < 0.55) {
+                    const top = below(4);
+                    const left = below(4);
+                    const down = random() < 0.5;
+                    const source: Rect = [top, left, top + (down ? below(2) : 2), left + (down ? 2 : below(2))];
+                    const target: Rect = down
+                        ? [source[0], left, source[2] + 1 + below(3), source[3]]
+                        : [top, source[1], source[2], source[3] + 1 + below(3)];
+                    session.step((ctx, apply) => fill(ctx, apply, source, target));
+                } else if (pick < 0.7) {
+                    const first = below(5);
+                    session.step((ctx, apply) => {
+                        ctx.selections = [{ row: [first, first + below(2)], column: [first, first] }];
+                        if (random() < 0.6) insertLines(ctx, apply, random() < 0.5, random() < 0.5);
+                        else deleteLines(ctx, apply, random() < 0.5);
+                    });
+                } else if (pick < 0.85) {
+                    document.peers(document.log.length, {
+                        g: 0,
+                        now: 45_000 + turn,
+                        seed,
+                        ops: [cell(below(6), below(6), { v: `peer ${turn}` })],
+                    });
+                } else session.undo(random() < 0.4);
+                if (random() < 0.5) {
+                    workers.deliver(1 + below(3));
+                    frames.run();
+                }
+            }
+            const { shown, whole } = settle();
+            expect(shown).toEqual(whole);
+            end();
         }
     }, 300_000);
 });
