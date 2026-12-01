@@ -14,6 +14,7 @@ import { commitEdit, typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
+import { dragFill } from '../factories/grid-dom';
 
 // A grid that may edit over a workbook, and the door of a test: each batch applied is kept, read as the wire reads
 // it and landed on the workbook, computed.
@@ -214,9 +215,13 @@ describe('insertLines and deleteLines', () => {
         ctx.selections = [{ row: [1, 1], column: [0, 0] }];
         insertLines(ctx, apply, true, true);
         expect([0, 1, 2, 3].map((row) => sheet().value(row, 0))).toEqual([1, null, 2, 3]);
+        ctx.selections = [{ row: [0, 0], column: [0, 0] }];
         insertLines(ctx, apply, true, false);
         expect([0, 1, 2, 3, 4].map((row) => sheet().value(row, 0))).toEqual([1, null, null, 2, 3]);
-        expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['lines'], ['lines']]);
+        ctx.selections = [{ row: [3, 4], column: [0, 0] }];
+        insertLines(ctx, apply, true, false);
+        expect([3, 4, 5].map((row) => sheet().value(row, 0))).toEqual([2, 3, null]);
+        expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['lines'], ['lines'], ['lines']]);
     });
 
     test('the new line looks like the one before it, and the first line like the one after', () => {
@@ -236,6 +241,7 @@ describe('insertLines and deleteLines', () => {
         ctx.selections = [{ row: [0, 0], column: [1, 1] }];
         insertLines(ctx, apply, false, true);
         expect([0, 1, 2].map((at) => sheet().value(0, at))).toEqual([1, null, 'b']);
+        ctx.selections = [{ row: [0, 0], column: [0, 0] }];
         insertLines(ctx, apply, false, false);
         expect([0, 1, 2, 3].map((at) => sheet().value(0, at))).toEqual([1, null, null, 'b']);
     });
@@ -328,6 +334,14 @@ describe('fill', () => {
         expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(['a', 'b']);
     });
 
+    test('a tile before the source counts back from its corner', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A4: 'a', A5: 'b', A6: 'c', D2: 1, E2: 2, F2: 3 } });
+        fill(ctx, apply, [3, 0, 5, 0], [1, 0, 5, 0]);
+        expect([1, 2].map((row) => sheet().value(row, 0))).toEqual(['b', 'c']);
+        fill(ctx, apply, [1, 3, 2, 5], [1, 1, 2, 5]);
+        expect([1, 2].map((at) => sheet().value(1, at))).toEqual([2, 3]);
+    });
+
     test('an empty source cell empties its landings', () => {
         const { ctx, apply, sheet } = grid(source);
         fill(ctx, apply, [3, 0, 3, 0], [1, 0, 3, 0]);
@@ -346,6 +360,37 @@ describe('fill', () => {
         const { ctx, apply, batches } = grid(source);
         ctx.allowEdit = false;
         fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('the fill handle', () => {
+    const row: SheetSpec = { id: 'S', cells: { A1: 1, B1: 'x', D4: 'far' } };
+
+    test('a drop under the selection fills its columns down to the dropped row', () => {
+        const { ctx, apply, sheet } = grid(row);
+        dragFill(ctx, apply, { row: [0, 0], column: [0, 1] }, { row: [1, 2], column: [0, 1] }, 'down');
+        expect([1, 2].map((at) => [sheet().value(at, 0), sheet().value(at, 1)])).toEqual([
+            [1, 'x'],
+            [1, 'x'],
+        ]);
+        expect(ctx.selections).toMatchObject([{ row: [0, 2], column: [0, 1] }]);
+        expect(ctx.cellSelectExtending).toBe(false);
+    });
+
+    test('a drop beside the selection fills its rows across, and one before it fills back', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { C3: 5 } });
+        dragFill(ctx, apply, { row: [2, 2], column: [2, 2] }, { row: [2, 2], column: [3, 4] }, 'right');
+        expect([3, 4].map((at) => sheet().value(2, at))).toEqual([5, 5]);
+        dragFill(ctx, apply, { row: [2, 2], column: [2, 2] }, { row: [0, 1], column: [2, 2] }, 'up');
+        expect([0, 1].map((at) => sheet().value(at, 2))).toEqual([5, 5]);
+        dragFill(ctx, apply, { row: [2, 2], column: [2, 2] }, { row: [2, 2], column: [0, 1] }, 'left');
+        expect([0, 1].map((at) => sheet().value(2, at))).toEqual([5, 5]);
+    });
+
+    test('a drop on the selection fills nothing', () => {
+        const { ctx, apply, batches } = grid(row);
+        dragFill(ctx, apply, { row: [0, 0], column: [0, 1] }, { row: [0, 0], column: [0, 1] }, 'down');
         expect(batches).toEqual([]);
     });
 });

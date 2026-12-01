@@ -2,6 +2,7 @@
 // the grid, so a test's page point counts the headers in, and its numbers live here rather than in every test.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { handleOverlayMouseUp } from '../../../state/events/mouse-drag';
@@ -61,6 +62,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
 // 20 by 100 px cells. The apply range lies on one side of the copy range and spans its rows or columns.
 export function dragFill(
     ctx: Context,
+    apply: (ops: Op[]) => void,
     copyRange: SingleRange,
     applyRange: SingleRange,
     direction: 'up' | 'down' | 'left' | 'right',
@@ -91,5 +93,5 @@ export function dragFill(
         clientX: SHEET_ROW_HEADER_WIDTH + column * 100 + 50,
         clientY: SHEET_COLUMN_HEADER_HEIGHT + row * 20 + 10,
     } as unknown as MouseEvent;
-    onDropCellSelectEnd(ctx, () => {}, event, scrollEl, container);
+    onDropCellSelectEnd(ctx, apply, event, scrollEl, container);
 }

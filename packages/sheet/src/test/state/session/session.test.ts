@@ -1407,10 +1407,12 @@ describe('the door: an edit shows at once', () => {
                     [1, 0, { v: 'text' }],
                     [2, 0, { v: true }],
                     [3, 0, { v: '#N/A', e: 1 }],
+                    [4, 0, { v: false }],
                     [0, 2, { v: 'later' }],
                 ],
             }),
         );
+        expect(sheet().value(4, 0)).toBe(false);
         expect(session.context().book).not.toBe(before);
         expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([12.5, 'text', true]);
         expect(sheet().value(3, 0)).toMatchObject({ text: '#N/A' });
@@ -1450,7 +1452,10 @@ describe('the door: an edit shows at once', () => {
         const link = { type: 'webpage', address: 'https://eigen.is' } as const;
         apply(
             inputOp('S', {
-                runs: [[[0, 0, 2, 1], { v: 7 }]],
+                runs: [
+                    [[0, 0, 2, 1], { v: 7 }],
+                    [[5, 0, 6, 0], { v: '1', qp: 1 }],
+                ],
                 cells: [
                     [0, 3, { s: [{ v: 'rich', bl: 1 }, { v: ' text' }] }],
                     [1, 3, { v: 'go', link }],
@@ -1463,6 +1468,10 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().content(0, 3)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text' }] });
         expect(sheet().links([1, 3, 1, 3])).toEqual([{ row: 1, column: 3, link }]);
         expect(sheet().content(2, 3)).toEqual({ v: '007', qp: 1 });
+        expect([sheet().content(5, 0), sheet().content(6, 0)]).toEqual([
+            { v: '1', qp: 1 },
+            { v: '1', qp: 1 },
+        ]);
         end();
     });
 
@@ -1495,12 +1504,17 @@ describe('the door: an edit shows at once', () => {
         end();
     });
 
-    test('a record waits whole for the worker', () => {
+    test('a batch with a record waits whole for the worker', () => {
         const { apply, sheet, land, end } = door([{ id: 'S' }]);
-        apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 });
+        apply(
+            { kind: 'record', sheet: 'S', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
+            cell(0, 0, { v: 'merged' }),
+        );
         expect(sheet().merge(0, 0)).toBeUndefined();
+        expect(sheet().value(0, 0)).toBeNull();
         land();
         expect(sheet().merge(0, 0)).toEqual([0, 0, 1, 1]);
+        expect(sheet().value(0, 0)).toBe('merged');
         end();
     });
 });
