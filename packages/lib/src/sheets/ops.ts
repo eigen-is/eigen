@@ -196,7 +196,7 @@ export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
-type OpReferences = { media: string[]; comments: string[] };
+export type OpReferences = { media: string[]; comments: string[] };
 
 // The index of a formula text among an op's texts, listing it when it is new. A map keeps its keys in the order
 // they were set, so its keys are the op's `texts`.
@@ -240,12 +240,19 @@ export function opReferences(op: Op): OpReferences {
             if (op.type === 'comment' && op.whole) names.comments.push(op.id);
             return names;
         case 'sheet':
-            for (const { records } of 'add' in op ? op.add : []) {
-                for (const image of Object.values(records.image ?? {})) names.media.push(image.mediaName);
-                names.comments.push(...Object.keys(records.comment ?? {}));
-            }
-            return names;
+            return 'add' in op ? sheetReferences(op.add) : names;
     }
+}
+
+// The media files and comment cards of sheets, read from their records alone: what an add of them brings in, and
+// what a snapshot that lists them keeps.
+export function sheetReferences(sheets: readonly Pick<SheetContent, 'records'>[]): OpReferences {
+    const names: OpReferences = { media: [], comments: [] };
+    for (const { records } of sheets) {
+        for (const image of Object.values(records.image ?? {})) names.media.push(image.mediaName);
+        names.comments.push(...Object.keys(records.comment ?? {}));
+    }
+    return names;
 }
 
 // Whether an op renumbers places or sheets, so that nothing commutes with it.

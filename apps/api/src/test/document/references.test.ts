@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { ImageRecord, Op } from '@workspace/lib/sheets/ops';
+import * as ops from '@workspace/lib/sheets/ops';
 import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -286,6 +287,17 @@ describe('documentReferences', () => {
             null,
         );
         expect(documentReferences('sheets', doc).media).toEqual(['heavy.png']);
+    });
+
+    test('the stored sheets are named from their records, with none of their cells copied into an add', () => {
+        const doc = buildSheets();
+        const added = spyOn(ops, 'sheetAdd');
+        try {
+            expect(documentReferences('sheets', doc).media.length).toBeGreaterThan(0);
+            expect(added).not.toHaveBeenCalled();
+        } finally {
+            added.mockRestore();
+        }
     });
 
     test('a card whose id is a property of every object is still a card', () => {
