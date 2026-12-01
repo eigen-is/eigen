@@ -11,9 +11,16 @@ import {
 import { partBeside } from '../../values/delimited';
 import { lowerCase, properCase, upperCase } from '../../values/letter-case';
 import { separatedNumber } from '../../values/separated-number';
-import { patternStart } from '../../values/wildcard';
+import type { Budget } from '../../values/wildcard';
+import { patternMatches, patternOf, patternStart } from '../../values/wildcard';
 
 const EMOJI = String.fromCodePoint(128512);
+// A budget that is never spent, which the matches of these tests must not ask of.
+const FREE: Budget = {
+    spend: () => {
+        throw new Error('spent');
+    },
+};
 
 describe('characters', () => {
     test('a character is one UTF-16 code unit, so an emoji is two', () => {
@@ -22,7 +29,7 @@ describe('characters', () => {
         expect(cutCharacters('abc', 1, 99)).toBe('bc');
         expect(cutCharacters('abc', 5, 1)).toBe('');
         expect(findCharacters('a', `${EMOJI}a`, 1)).toBe(3);
-        expect(searchCharacters('A', `${EMOJI}a`, 1)).toBe(3);
+        expect(searchCharacters('A', `${EMOJI}a`, 1, FREE)).toBe(3);
     });
 
     test('a find starts at a position from 1 and answers 0 for nothing', () => {
@@ -45,9 +52,9 @@ describe('characters', () => {
     });
 
     test('a search folds case without changing a length', () => {
-        expect(searchCharacters('É', 'àéî', 1)).toBe(2);
-        expect(searchCharacters('ss', 'straße', 1)).toBe(0);
-        expect(searchCharacters('e', 'straße', 1)).toBe(6);
+        expect(searchCharacters('É', 'àéî', 1, FREE)).toBe(2);
+        expect(searchCharacters('ss', 'straße', 1, FREE)).toBe(0);
+        expect(searchCharacters('e', 'straße', 1, FREE)).toBe(6);
     });
 });
 
@@ -75,7 +82,40 @@ describe('patternStart', () => {
         ['', 'ABC', 3, 3],
         ['?', 'ABC', 3, -1],
     ])('%p in %p from %i starts at %i', (sought, key, from, expected) => {
-        expect(patternStart(sought, key, from)).toBe(expected);
+        expect(patternStart(sought, key, from, FREE)).toBe(expected);
+    });
+});
+
+describe('a pattern spends what it walks again', () => {
+    const counting = () => {
+        const budget = { spent: 0, spend: (units: number) => void (budget.spent += units) };
+        return budget;
+    };
+
+    test('a star resumes one character later after a mismatch, and a match walked once is free', () => {
+        expect(patternMatches(patternOf('*AB'), 'AAB', FREE)).toBe(true);
+        expect(patternMatches(patternOf('*ABC'), 'ABABC', FREE)).toBe(true);
+        expect(patternMatches(patternOf('*AB*C'), 'AAB-ABC', FREE)).toBe(true);
+        expect(patternMatches(patternOf('*AB*C'), 'AAB-ABD', FREE)).toBe(false);
+        expect(patternMatches(patternOf('A*B'), 'AXXB', FREE)).toBe(true);
+        expect(patternMatches(patternOf('?*?'), 'A', FREE)).toBe(false);
+        expect(patternMatches(patternOf('*~*'), 'A*', FREE)).toBe(true);
+    });
+
+    test('a long key against a long pattern that keeps failing spends what it walks again, half the key times the pattern', () => {
+        const key = 'A'.repeat(4000);
+        const matches = counting();
+        expect(patternMatches(patternOf(`*${'A'.repeat(2000)}B`), key, matches)).toBe(false);
+        expect(matches.spent).toBeGreaterThan(2000 * 1990);
+        const starts = counting();
+        expect(patternStart(`${'A'.repeat(2000)}?B`, key, 0, starts)).toBe(-1);
+        expect(starts.spent).toBeGreaterThan(2000 * 1990);
+    });
+
+    test('a refused spend stops the walk where it is', () => {
+        const key = 'A'.repeat(32767);
+        expect(() => patternMatches(patternOf(`*${'A'.repeat(16000)}B`), key, FREE)).toThrow('spent');
+        expect(() => patternStart(`${'A'.repeat(16000)}?B`, key, 0, FREE)).toThrow('spent');
     });
 });
 
@@ -165,6 +205,13 @@ describe('separatedNumber', () => {
         ['12:30', '.', ',', undefined],
     ])('%p with %p and %p is %p', (text, decimal, group, expected) => {
         expect(separatedNumber(text, decimal, group)).toBe(expected);
+    });
+
+    // A typed cell can hold far more than the longest text a formula makes: its digits are tried once each, so the
+    // test's timeout is the bound, where trying every split took a minute.
+    test('a long run of digits that is no number is refused in time', () => {
+        expect(separatedNumber(`${'1'.repeat(2 ** 17)}x`, '.', ',')).toBeUndefined();
+        expect(separatedNumber(`(${'1'.repeat(2 ** 17)}%x`, '.', ',')).toBeUndefined();
     });
 });
 

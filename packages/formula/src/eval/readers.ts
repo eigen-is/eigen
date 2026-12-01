@@ -50,7 +50,7 @@ export class Frame {
     public readonly pairs = new Pairs();
     private readonly readers: Numbers[] = [];
     private readonly tables: Table[] = [];
-    private readonly lists: string[][] = [];
+    private readonly lists: Texts[] = [];
     private readonly numberLists: number[][] = [];
     private asked: Book | null = null;
 
@@ -71,8 +71,8 @@ export class Frame {
         return this.asked;
     }
 
-    public texts(param: number): string[] {
-        return (this.lists[param] ??= []);
+    public texts(param: number): Texts {
+        return (this.lists[param] ??= new Texts());
     }
 
     public wholes(param: number): number[] {
@@ -81,6 +81,27 @@ export class Frame {
 
     public numbers(param: number): Numbers {
         return (this.readers[param] ??= new Numbers(this.ctx, this));
+    }
+}
+
+// Texts in written order, a range row by row. Empty texts side by side are one entry that stands for `counts[i]`
+// of them, so the blanks below the rows a range stores cost one; any other text stands for itself once.
+export class Texts {
+    public readonly texts: string[] = [];
+    public readonly counts: number[] = [];
+
+    public static clear(texts: Texts): void {
+        texts.texts.length = 0;
+        texts.counts.length = 0;
+    }
+
+    public static add(texts: Texts, text: string, count: number): void {
+        const last = texts.texts.length - 1;
+        if (text === '' && last >= 0 && texts.texts[last] === '') texts.counts[last] += count;
+        else {
+            texts.texts.push(text);
+            texts.counts.push(count);
+        }
     }
 }
 
@@ -479,12 +500,17 @@ export class Table {
     }
 }
 
-// Where a body that builds an array gets it: asked of the pass before the array exists, the formula #CALC! past it.
+// Where a body that builds an array gets it, asked of the pass before the array exists, and spends the work of a
+// search that can walk a text again: the formula is #CALC! past either.
 export class Room {
     private readonly ctx: Evaluator;
 
     public constructor(ctx: Evaluator) {
         this.ctx = ctx;
+    }
+
+    public spend(units: number): void {
+        this.ctx.recalc.spend(units);
     }
 
     // `first`, `first` + 1 and so on, down `rows` when there are several and else along `columns`.

@@ -22,9 +22,8 @@ export type Literal = number | string | boolean | FormulaError;
 // A formula comes as its stored text with its value, or null for a blank result or one that was never computed.
 export type CellSink = (row: number, column: number, value: Literal | null, formula: string | null) => void;
 
-// One sheet as a load takes it. `cells` is the host's own walk of every cell that holds something, in any order,
-// called twice, to size the columns and then to fill them, and trusted to report the same cells both times and to
-// call no engine.
+// One sheet as a load takes it. `cells` walks every cell that holds something, in any order, twice: to size the
+// columns, then to fill them. It is trusted to report the same cells both times and to call no engine.
 export type SheetSource = {
     readonly id: string;
     readonly name: string;
@@ -71,9 +70,8 @@ export function admitRows(rows: readonly number[]): void {
 // The code of the first error only a file knows: their codes go on where the engine's own list ends.
 const CARRIED = ERRORS.length + 1;
 
-// The most characters of text a workbook's cells hold, each counted per cell as a snapshot and a view write it: past
-// it a host refuses the batch that would take the host's text there, and the recalc stores #CALC! for the formula
-// that would take the host's and the computed text together there.
+// The most characters of text a workbook's cells hold, counted per cell: a host refuses a batch that takes its own
+// text past it, and the recalc stores #CALC! for a formula that takes all the text past it.
 export const MOST_TEXT = 2 ** 26;
 
 // A string table that weighs less, in characters, is not swept: the texts no cell holds then cost a few megabytes

@@ -14,7 +14,7 @@ import type { Evaluator } from './evaluator';
 import type { Family } from './families';
 import { Families, OnError } from './families';
 import type { Frame } from './readers';
-import { Numbers, Pairs, Table } from './readers';
+import { Numbers, Pairs, Table, Texts } from './readers';
 import type { Entry, Held } from './signature';
 import { ERRORS, Prepare, Read } from './signature';
 import { firstError } from './views';
@@ -128,9 +128,8 @@ function weigh(ctx: Evaluator, entry: Entry, frame: Frame, count: number): Formu
     return tally.error;
 }
 
-// The one range `one`, argument `at`, of parameter `p` in a formula whose ranges keep their top down a block: its
-// cells are computed and looked at but for the rows the pass carries from a call that read it down to a row above.
-// The error that ends the call, or null with the parameter bound to numbers that go on from the carry.
+// One range of a formula whose ranges keep their top, as a running total's do: only the rows below what the pass
+// carries are computed and checked. The error that ends the call, or null with numbers that go on from the carry.
 function lookPastCarry(
     ctx: Evaluator,
     frame: Frame,
@@ -187,31 +186,38 @@ function errorIn(ctx: Evaluator, value: Held, family: Family, skips: number): Fo
 
 // Every value of the arguments `from` up to `to` as a text, in written order and a range row by row: the first
 // error among them, or null with `texts` filled. With `wholes` each is read as a number into that list instead.
+// A range is read as far as one of its columns stores, and the blank cells below are one run.
 function spell(
     ctx: Evaluator,
     held: readonly Held[],
     from: number,
     to: number,
-    texts: string[],
+    texts: Texts,
     wholes: number[] | null,
 ): FormulaError | null {
     const { workbook, recalc } = ctx;
-    texts.length = 0;
+    Texts.clear(texts);
     if (wholes !== null) wholes.length = 0;
     for (let i = from; i < to; i += 1) {
         const value = held[i];
         if (!written(value)) continue;
         let error: FormulaError | null = null;
         for (let area = isReference(value) ? value : null; area !== null && error === null; area = area.next) {
-            recalc.room(heightOf(area) * widthOf(area));
             recalc.settleArea(area);
             const { columns } = workbook.sheets[area.sheet];
-            for (let row = area.top; row <= area.bottom && error === null; row += 1) {
+            const width = widthOf(area);
+            let end = area.top;
+            for (let c = area.left; c <= area.right && c < columns.length; c += 1) {
+                end = Math.max(end, Math.min(area.bottom + 1, columns[c].length));
+            }
+            recalc.room((end - area.top) * width);
+            for (let row = area.top; row < end && error === null; row += 1) {
                 for (let c = area.left; c <= area.right && error === null; c += 1) {
                     const cell = c < columns.length ? workbook.value(columns[c], row) : null;
                     error = wholes === null ? spelled(texts, cell) : whole(wholes, cell);
                 }
             }
+            if (wholes === null && end <= area.bottom) Texts.add(texts, '', (area.bottom + 1 - end) * width);
         }
         if (isArray(value)) {
             recalc.room(value.rows * value.columns);
@@ -231,10 +237,10 @@ function spell(
 
 // One value added to `texts` as the text it is spelled as. An error is the answer and is not added, and so is
 // #VALUE! for what is no single value, as an element that is a reference.
-function spelled(texts: string[], value: Value): FormulaError | null {
+function spelled(texts: Texts, value: Value): FormulaError | null {
     const text = toText(value);
     if (typeof text !== 'string') return text;
-    texts.push(text);
+    Texts.add(texts, text, 1);
     return null;
 }
 

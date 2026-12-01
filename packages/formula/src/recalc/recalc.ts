@@ -88,7 +88,7 @@ export class Recalc {
     private moves = 0;
     // The clock of the last batch of edits: its author's date and time as a serial, and what its draws are made
     // of beside the cell that draws.
-    public now: number;
+    private time: number;
     private seed: number;
     // Whether the clock formulas were flagged since the clock was last set or a structural edit moved cells.
     private stamped = true;
@@ -104,12 +104,16 @@ export class Recalc {
         this.functions = functions;
         this.facts = workbook.shapes.facts;
         this.evaluator = new Evaluator(workbook, functions, this);
-        this.now = now;
+        this.time = now;
         this.seed = seed;
         for (const sheet of workbook.sheets) {
             this.index.forget(sheet);
             this.hold(sheet, computed);
         }
+    }
+
+    public get now(): number {
+        return this.time;
     }
 
     public get era(): number {
@@ -138,7 +142,7 @@ export class Recalc {
     // The clock of a batch of edits, before or after its writes: the next pass computes every clock formula again.
     public setClock(now: number, seed: number): void {
         this.moves += 1;
-        this.now = now;
+        this.time = now;
         this.seed = seed;
         this.stamped = false;
     }

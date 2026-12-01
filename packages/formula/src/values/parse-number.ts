@@ -102,15 +102,16 @@ function readDecorated(text: string, start: number, end: number): number | undef
     let group = -1;
     for (; at < end; at += 1) {
         const code = text.charCodeAt(at);
+        const digit = digitOf(code);
         if (code === COMMA) {
             if (digits === 0 || (group < 0 ? digits > 3 : group !== 3)) return undefined;
             group = 0;
-        } else if (digitOf(code) >= 0) {
+        } else if (digit >= 0) {
             digits += 1;
             if (group >= 0) group += 1;
             if (kept === DIGITS_KEPT) scale += 1;
             else {
-                mantissa = mantissa * 10 + digitOf(code);
+                mantissa = mantissa * 10 + digit;
                 if (mantissa > 0) kept += 1;
             }
         } else break;

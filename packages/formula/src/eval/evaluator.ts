@@ -157,10 +157,9 @@ export class Evaluator {
 
     // The cell a formula is in, as a reference.
     public here(sheet: Sheet, row: number, column: number): Reference {
-        const here = sheet.place;
         return {
             type: ValueType.Reference,
-            sheet: here,
+            sheet: sheet.place,
             top: row,
             left: column,
             bottom: row,

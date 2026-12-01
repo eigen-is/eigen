@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import type { Book } from '../../eval/book';
 import { Fact, shapeFacts } from '../../eval/facts';
 import { Families } from '../../eval/families';
-import type { Matches, Room } from '../../eval/readers';
+import type { Matches, Room, Texts } from '../../eval/readers';
 import type { Vector } from '../../eval/search';
-import type { Entry } from '../../eval/signature';
-import { Read, TOKENS } from '../../eval/signature';
+import type { Entry, Param } from '../../eval/signature';
+import { Prepare, Read, TOKENS } from '../../eval/signature';
 import { FUNCTIONS } from '../../functions/library';
 import type { Numbers, Pairs, Table } from '../../functions/registry';
 import {
@@ -25,16 +25,19 @@ import {
     NUMBERS,
     optional,
     PAIRS,
+    ROOM,
     refusing,
     rest,
     TABLE,
     TEXT,
     TEXTS,
     WHERE,
+    WHOLES,
 } from '../../functions/registry';
 import { Recalc } from '../../recalc/recalc';
 import { Workbook } from '../../store/workbook';
 import { parseA1 } from '../../text';
+import { toBoolean, toNumber, toText } from '../../values/coerce';
 import { NA } from '../../values/errors';
 import { rectangle } from '../../values/rectangle';
 import { ValueType } from '../../values/value';
@@ -140,13 +143,14 @@ describe('a body reaches no cell, column or stored array', () => {
         };
         const pairs: Record<keyof Pairs, true> = { xs: true, ys: true };
         const matches: Record<keyof Matches, true> = { count: true };
-        const room: Record<keyof Room, true> = { series: true, pick: true };
+        const texts: Record<keyof Texts, true> = { texts: true, counts: true };
+        const room: Record<keyof Room, true> = { series: true, pick: true, spend: true };
         const book: Record<keyof Book, true> = {
             ...{ formula: true, value: true, elsewhere: true, sheets: true, refer: true },
         };
-        expect([table, numbers, pairs, matches, room, book].map((members) => Object.keys(members).length)).toEqual([
-            10, 8, 2, 1, 2, 5,
-        ]);
+        expect(
+            [table, numbers, pairs, matches, texts, room, book].map((members) => Object.keys(members).length),
+        ).toEqual([10, 8, 2, 1, 2, 3, 5]);
     });
 
     // Checked when the tests are compiled: a book is asked about the cell its row names, and about no other.
@@ -233,48 +237,107 @@ describe('a body reaches no cell, column or stored array', () => {
 describe('what a modifier says of the type is what the body gets', () => {
     // Checked when the tests are compiled: the list is no `| undefined`, as it is none when the body runs.
     test('a list that repeats and may be left out is a list still', () => {
-        const row = fn('JOINED', [optional(rest(TEXTS))], (texts) => texts.join('+'));
+        const row = fn('JOINED', [optional(rest(TEXTS))], ({ texts }) => texts.join('+'));
         expect(evaluateWith([row], '=JOINED()&JOINED("a",1)')).toBe('a+1');
     });
 
     test('a default for an argument left empty must be a value of the reading', () => {
-        expect(() => fn('WRONG', [defaulted(BOOLEAN, true), rest(TEXTS)], () => 0)).not.toThrow();
         const wrong = Object.freeze({ ...BOOLEAN, skips: true, fallback: 'x' });
-        expect(() => fn('WRONG', [wrong], () => 0)).toThrow('a fallback of another kind');
+        expect(wrongs(fn('WRONG', [wrong], () => 0))).toEqual(['a fallback of another kind']);
     });
 });
 
-describe('a row that is put together wrongly fails when it is made', () => {
+// What is wrong with a row as it is put together: the rules every row of the library keeps, since the call wrapper
+// and the body's types count on them.
+function wrongs({ params }: Entry): string[] {
+    const found: string[] = [];
+    const stepped = params.findIndex((param) => param.each);
+    params.forEach((param, at) => {
+        const before = params.slice(0, at);
+        const ambient = param.prepare === Prepare.Ambient;
+        if (!ambient && before.some((other) => other.rest || other.prepare === Prepare.Ambient)) {
+            found.push('a parameter after a repeating or an ambient one');
+        }
+        // Tables that repeat would be read value by value in the body, which is the call wrapper's to do.
+        if (param.rest && param.prepare === Prepare.Whole) found.push('a table that repeats');
+        // Two ranges are paired or none, so there is nothing a pair left out or a third range could mean.
+        if (param.read === Read.Pairs && (param.rest || param.optional)) {
+            found.push('two ranges side by side that repeat or may be left out');
+        }
+        if (param.fallback !== undefined && param.read !== Read.Lazy && reads(param) !== param.fallback) {
+            found.push('a fallback of another kind');
+        }
+        if (!param.optional && before.some((other) => other.optional && other.prepare !== Prepare.Ambient)) {
+            found.push('a required parameter after an optional one');
+        }
+        const criteria = (read: number) => read >= Read.Where && read <= Read.Blanks;
+        if (!criteria(param.read) && before.some((other) => criteria(other.read))) {
+            found.push('a parameter after the criteria');
+        }
+    });
+    // After the groups that are tried in turn a row takes one lazy argument at most, as its last record.
+    const after = stepped < 0 ? [] : params.slice(stepped).filter((param) => !param.each);
+    if (after.length > 1 || after.some((param) => param.prepare !== Prepare.Lazy || !param.optional)) {
+        found.push('after the groups, more than one optional lazy parameter');
+    }
+    if (stepped >= 0 && params.some((param) => param.prepare !== Prepare.Scalar && param.prepare !== Prepare.Lazy)) {
+        found.push('groups tried in turn beside a range');
+    }
+    if (params.some((param) => param.read === Read.Matched) && !params.some((param) => param.read === Read.Where)) {
+        found.push('numbers beside criteria, and no criteria');
+    }
+    return found;
+}
+
+// What a reading makes of a fallback: the fallback itself when it is a value of that reading.
+function reads(param: Param<unknown>): unknown {
+    const fallback = param.fallback ?? null;
+    switch (param.read) {
+        case Read.Number:
+        case Read.Near:
+            return toNumber(fallback);
+        case Read.Integer:
+        case Read.Serial:
+            return typeof fallback === 'number' ? Math.trunc(fallback) : undefined;
+        case Read.Text:
+            return toText(fallback);
+        case Read.Boolean:
+            return toBoolean(fallback);
+        default:
+            return fallback;
+    }
+}
+
+describe('a row is put together as the wrapper reads it', () => {
+    test('no row of the library breaks a rule', () => {
+        expect([...FUNCTIONS.values()].filter((entry) => wrongs(entry).length > 0).map((entry) => entry.name)).toEqual(
+            [],
+        );
+    });
+
     test.each([
-        ['a parameter after the criteria', () => fn('WRONG', [WHERE, NUMBER], () => 0)],
-        ['numbers beside criteria, and no criteria', () => fn('WRONG', [MATCHED], () => 0)],
-        [
-            'after the groups, more than one',
-            () => fn('WRONG', [each(NUMBER), optional(LAZY, 0), optional(LAZY, 0)], () => 0),
-        ],
-        ['after the groups, more than one', () => fn('WRONG', [each(NUMBER), NUMBER], () => 0)],
-        ['groups tried in turn beside a range', () => fn('WRONG', [NUMBERS, each(NUMBER)], () => 0)],
-        ['a parameter after a repeating', () => fn('WRONG', [rest(NUMBER), each(NUMBER)], () => 0)],
-        ['a table that repeats', () => fn('WRONG', [rest(TABLE)], () => 0)],
-        ['a table that repeats', () => fn('WRONG', [NUMBER, rest(ANYTHING)], () => 0)],
-        ['two ranges side by side that repeat or may be left out', () => fn('WRONG', [rest(PAIRS)], () => 0)],
-        ['two ranges side by side that repeat or may be left out', () => fn('WRONG', [optional(PAIRS)], () => 0)],
-        [
-            'two ranges side by side that repeat or may be left out',
-            () => fn('WRONG', [NUMBER, optional(PAIRS)], () => 0),
-        ],
-        [
-            'a fallback of another kind',
-            () =>
-                fn(
-                    'WRONG',
-                    [optional(NUMBER, 1), optional(NUMBER, 2)]
-                        .slice(0, 0)
-                        .concat([Object.freeze({ ...NUMBER, optional: true, fallback: 'x' })]),
-                    () => 0,
-                ),
-        ],
-    ])('%s', (message, make) => {
-        expect(make).toThrow(message);
+        ['a parameter after the criteria', [WHERE, NUMBER]],
+        ['numbers beside criteria, and no criteria', [MATCHED]],
+        ['after the groups, more than one', [each(NUMBER), optional(LAZY, 0), optional(LAZY, 0)]],
+        ['after the groups, more than one', [each(NUMBER), NUMBER]],
+        ['groups tried in turn beside a range', [NUMBERS, each(NUMBER)]],
+        ['a parameter after a repeating', [rest(NUMBER), each(NUMBER)]],
+        ['a parameter after a repeating or an ambient one', [ROOM, NUMBER]],
+        ['a required parameter after an optional one', [optional(NUMBER, 1), NUMBER]],
+        ['a table that repeats', [rest(TABLE)]],
+        ['a table that repeats', [NUMBER, rest(ANYTHING)]],
+        ['two ranges side by side that repeat or may be left out', [rest(PAIRS)]],
+        ['two ranges side by side that repeat or may be left out', [optional(PAIRS)]],
+        ['two ranges side by side that repeat or may be left out', [NUMBER, optional(PAIRS)]],
+        ['a fallback of another kind', [Object.freeze({ ...NUMBER, optional: true, fallback: 'x' })]],
+    ])('%s is caught', (message, params) => {
+        const found = wrongs(fn('WRONG', params, () => 0));
+        expect(found.some((wrong) => wrong.startsWith(message))).toBe(true);
+    });
+
+    test('a row that keeps every rule is none of them', () => {
+        expect(wrongs(fn('RIGHT', [each(NUMBER), optional(LAZY, 0)], () => 0))).toEqual([]);
+        expect(wrongs(fn('RIGHT', [defaulted(BOOLEAN, true), rest(TEXTS)], () => 0))).toEqual([]);
+        expect(wrongs(fn('RIGHT', [TABLE, rest(WHOLES), ROOM], () => 0))).toEqual([]);
     });
 });

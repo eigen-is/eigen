@@ -21,8 +21,12 @@ export class StringTable {
     private readonly numbers: (number | null | undefined)[] = [];
     // The ids of the forgotten texts, each for the next new text.
     private readonly free: number[] = [];
+    private characters = 0;
+
     // The characters of the texts the table holds, and SLOT for each.
-    public weight = 0;
+    public get weight(): number {
+        return this.characters;
+    }
 
     // The highest id given out so far, plus one.
     public get size(): number {
@@ -37,7 +41,7 @@ export class StringTable {
         this.texts[id] = text;
         this.lengths[id] = text.length;
         this.uppers[id] = id;
-        this.weight += text.length + SLOT;
+        this.characters += text.length + SLOT;
         const key = textKey(text);
         if (key !== text) this.uppers[id] = this.intern(key);
         return id;
@@ -53,7 +57,7 @@ export class StringTable {
         for (let id = 0; id < texts.length; id += 1) {
             if (held[id] !== 0 || uppers[id] < 0) continue;
             this.ids.delete(texts[id]);
-            this.weight -= texts[id].length + SLOT;
+            this.characters -= texts[id].length + SLOT;
             texts[id] = '';
             uppers[id] = -1;
             this.numbers[id] = undefined;

@@ -36,18 +36,6 @@ export function editOf(
     return { insert, lines, at, before };
 }
 
-// How many spans start at or before line `i`, in the places before the edit.
-export function spansUpTo({ at }: Edit, i: number): number {
-    let low = 0;
-    let high = at.length;
-    while (low < high) {
-        const middle = (low + high) >> 1;
-        if (at[middle] <= i) low = middle + 1;
-        else high = middle;
-    }
-    return low;
-}
-
 // The line after the last one a delete's span takes.
 export function spanEnd({ at, before }: Edit, span: number): number {
     return at[span] + before[span + 1] - before[span];
@@ -59,9 +47,8 @@ export function firstPushed({ lines, at, before }: Edit): number {
     return lines - before[at.length];
 }
 
-// spansUpTo for a caller whose lines ascend, as the ends of a reference do from host to host: `hint` is its answer
-// for a line at or before `i`, and the next one lies at it or just past it, so a walk down a block costs a step per
-// span, and a jump a search from there.
+// spansUpTo for lines that ascend, as a reference's ends do from host to host: `hint` is its answer at an earlier
+// line, so a walk down a block costs a step per span and a jump one search from there.
 export function spansFrom(edit: Edit, i: number, hint: number): number {
     const { at } = edit;
     let low = hint;
@@ -153,4 +140,16 @@ export function keptSpans(edit: Edit, start: number, end: number): [first: numbe
         from = to + 1;
     }
     return parts;
+}
+
+// How many spans start at or before line `i`, in the places before the edit.
+function spansUpTo({ at }: Edit, i: number): number {
+    let low = 0;
+    let high = at.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (at[middle] <= i) low = middle + 1;
+        else high = middle;
+    }
+    return low;
 }

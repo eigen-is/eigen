@@ -88,12 +88,8 @@ export function transformLines(tree: FormulaNode, edit: SheetEdit, hostSheet: st
     return { tree: next, lossy, recompute, resized, slid };
 }
 
-// The outcomes for the hosts the edit keeps of one formula on a sheet, in order, given the tree's reference leaves.
-// `hosts` lists stretches of host lines, a first and a last line each, ascending and apart, such as the blocks an
-// inserted row cut a filled column into: a class reaches over the lines between two stretches as it does over deleted
-// ones. An outcome is worked out as numbers, two per reference, and a host whose numbers are those of the host before
-// it joins its class: so a tree is made, and `shaped` asked what the caller keeps of it, such as its text, once per
-// class and not per host.
+// The outcomes, in order, for the hosts the edit keeps of one formula on a sheet. `hosts` lists stretches of host
+// lines, a first and a last line each, ascending and apart: a class reaches over the lines between two stretches.
 export function hostClasses<Shape>(
     tree: FormulaNode,
     references: readonly FormulaNode[],
@@ -266,10 +262,8 @@ function readOf(references: readonly FormulaNode[], edit: SheetEdit, hostSheet: 
     return read;
 }
 
-// Writes what the edit makes of each reference of a formula at `host` into `numbers`, two per reference: its two
-// stored numbers on the edited axis after the edit, or BROKEN. Returns the bits of the outcome. `read` is `readOf`
-// the references, `hints` holds, two per reference, the spans up to its ends at the host asked before, and `span` is
-// the caller's own, so that a host allocates nothing.
+// Writes each reference's two numbers on the edited axis after the edit, or BROKEN, into `numbers`, and returns the
+// outcome's bits. `hints` keeps each end's spans from the host before; the caller owns `span`, so no host allocates.
 function outcomes(
     read: Int32Array,
     edit: SheetEdit,

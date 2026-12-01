@@ -7,16 +7,15 @@
 import type { Book } from '../eval/book';
 import type { Family } from '../eval/families';
 import { Families } from '../eval/families';
-import type { Matches, Numbers, Pairs, Room, Table } from '../eval/readers';
+import type { Matches, Numbers, Pairs, Room, Table, Texts } from '../eval/readers';
 import type { ANYWHERE, Entry, Lazy, Next, PART, Param, Returns, Walked } from '../eval/signature';
 import { Prepare, Read } from '../eval/signature';
 import { MAX_ARGUMENTS } from '../text/parser';
-import { toBoolean, toNumber, toText } from '../values/coerce';
 import type { FormulaError } from '../values/errors';
 import { REF, VALUE } from '../values/errors';
 import type { ArrayValue, Plain, Reference, Scalar } from '../values/value';
 
-export type { Numbers, Pairs, Room, Table } from '../eval/readers';
+export type { Numbers, Pairs, Room, Table, Texts } from '../eval/readers';
 export { ANYWHERE, ERRORS, FILTERED, Find, HIDDEN, NESTED, NEXT, PART } from '../eval/signature';
 
 export type Registry = ReadonlyMap<string, Entry>;
@@ -158,7 +157,7 @@ export const PRODUCTS: Walked<Numbers> = Object.freeze({
 });
 // Every value as a text, in written order and a range row by row, a blank as empty text. An error typed as an
 // argument is the result before one inside a range; an element that is a reference is #VALUE!, and so is a union.
-export const TEXTS: Walked<readonly string[]> = Object.freeze({
+export const TEXTS: Walked<Texts> = Object.freeze({
     ...REQUIRED,
     prepare: Prepare.Walked,
     read: Read.Texts,
@@ -309,54 +308,26 @@ export function fn<const P extends readonly Param<unknown>[], R extends Returns 
     let group = 1;
     let where = -1;
     let matched = -1;
-    let anyOptional = false;
-    let ended = false;
     let stepped = false;
     for (const param of params) {
-        const ambient = param.prepare === Prepare.Ambient;
-        const own = ambient
-            ? []
-            : param.read === Read.Where
-              ? [ONLY, ANY]
-              : param.read === Read.Pairs
-                ? [param, param]
-                : [param.only ? { ...ONLY, optional: param.optional, union: param.union } : param];
-        if (ended && !ambient) throw new Error(`${name}: a parameter after a repeating or an ambient one`);
-        // Tables that repeat would be read value by value in the body, which is the call wrapper's to do.
-        if (param.rest && param.prepare === Prepare.Whole) throw new Error(`${name}: a table that repeats`);
-        // Two ranges are paired or none, so there is nothing a pair left out or a third range could mean.
-        if (param.read === Read.Pairs && (param.rest || param.optional)) {
-            throw new Error(`${name}: two ranges side by side that repeat or may be left out`);
-        }
-        if (param.fallback !== undefined && param.read !== Read.Lazy && reads(param) !== param.fallback) {
-            throw new Error(`${name}: a fallback of another kind`);
-        }
-        if (!param.optional && anyOptional) throw new Error(`${name}: a required parameter after an optional one`);
+        const own =
+            param.prepare === Prepare.Ambient
+                ? []
+                : param.read === Read.Where
+                  ? [ONLY, ANY]
+                  : param.read === Read.Pairs
+                    ? [param, param]
+                    : [param.only ? { ...ONLY, optional: param.optional, union: param.union } : param];
         const criteria = param.read >= Read.Where && param.read <= Read.Blanks;
-        if (where >= 0 && !criteria) throw new Error(`${name}: a parameter after the criteria`);
         if (param.read === Read.Matched) matched = slots.length;
         else if (criteria && where < 0) where = slots.length;
-        anyOptional ||= param.optional && !ambient;
-        ended ||= ambient || param.rest;
         if (!param.optional) min += own.length;
-        // After the groups that are tried in turn a row takes one lazy argument at most, as its last record.
-        if (
-            stepped &&
-            !param.each &&
-            (slots.length > fixed + group || param.prepare !== Prepare.Lazy || !param.optional)
-        ) {
-            throw new Error(`${name}: after the groups, more than one optional lazy parameter`);
-        }
         if (param.each) group = stepped ? group + 1 : 1;
         else if (param.rest) group = own.length;
         else if (!stepped) fixed += own.length;
         stepped ||= param.each;
         slots.push(...own);
     }
-    if (stepped && params.some((param) => param.prepare !== Prepare.Scalar && param.prepare !== Prepare.Lazy)) {
-        throw new Error(`${name}: groups tried in turn beside a range`);
-    }
-    if (matched >= 0 && where < 0) throw new Error(`${name}: numbers beside criteria, and no criteria`);
     const plain = params.every(
         (param) => !param.rest && param.prepare !== Prepare.Walked && param.prepare !== Prepare.Ambient,
     );
@@ -395,23 +366,4 @@ export function chosen(
     const picks = new Map(targets.map(([code, target, skips]) => [code, { target, skips }]));
     const selectors = options === null ? [INTEGER] : [INTEGER, INTEGER];
     return Object.freeze({ ...fn(name, [...selectors, rest(UNREAD)], () => VALUE), chosen: picks, options });
-}
-
-// What a reading makes of its fallback: the fallback itself when it is a value of that reading.
-function reads(param: Param<unknown>): unknown {
-    const fallback = param.fallback ?? null;
-    switch (param.read) {
-        case Read.Number:
-        case Read.Near:
-            return toNumber(fallback);
-        case Read.Integer:
-        case Read.Serial:
-            return typeof fallback === 'number' ? Math.trunc(fallback) : undefined;
-        case Read.Text:
-            return toText(fallback);
-        case Read.Boolean:
-            return toBoolean(fallback);
-        default:
-            return fallback;
-    }
 }
