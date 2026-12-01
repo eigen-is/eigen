@@ -25,10 +25,10 @@ export function FormulaHint({ anchorRef, open }: FormulaHintProps) {
                         <span>
                             {fn.p.map((param, i) => {
                                 let { name } = param;
-                                if (param.repeat === 'y') {
+                                if (param.repeats) {
                                     name += ', ...';
                                 }
-                                if (param.require === 'o') {
+                                if (param.optional) {
                                     name = `[${name}]`;
                                 }
                                 return (
@@ -66,8 +66,8 @@ export function FormulaHint({ anchorRef, open }: FormulaHintProps) {
                             <div key={param.name}>
                                 <div className="text-muted-foreground">
                                     {param.name}
-                                    {param.repeat === 'y' && <span>...-Repeatable</span>}
-                                    {param.require === 'o' && <span>-[Optional]</span>}
+                                    {param.repeats && <span>...-Repeatable</span>}
+                                    {param.optional && <span>-[Optional]</span>}
                                 </div>
                                 <div className="break-words">{param.detail}</div>
                             </div>
