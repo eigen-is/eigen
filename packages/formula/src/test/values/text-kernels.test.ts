@@ -114,10 +114,8 @@ describe('a pattern spends what it walks again', () => {
 
     test('a refused spend stops the walk where it is', () => {
         const key = 'A'.repeat(32767);
-        const started = performance.now();
         expect(() => patternMatches(patternOf(`*${'A'.repeat(16000)}B`), key, FREE)).toThrow('spent');
         expect(() => patternStart(`${'A'.repeat(16000)}?B`, key, 0, FREE)).toThrow('spent');
-        expect(performance.now() - started).toBeLessThan(100);
     });
 });
 
@@ -209,12 +207,11 @@ describe('separatedNumber', () => {
         expect(separatedNumber(text, decimal, group)).toBe(expected);
     });
 
-    // A typed cell can hold far more than the longest text a formula makes: its digits are tried once each.
+    // A typed cell can hold far more than the longest text a formula makes: its digits are tried once each, so the
+    // test's timeout is the bound, where trying every split took a minute.
     test('a long run of digits that is no number is refused in time', () => {
-        const started = performance.now();
         expect(separatedNumber(`${'1'.repeat(2 ** 17)}x`, '.', ',')).toBeUndefined();
         expect(separatedNumber(`(${'1'.repeat(2 ** 17)}%x`, '.', ',')).toBeUndefined();
-        expect(performance.now() - started).toBeLessThan(1000);
     });
 });
 

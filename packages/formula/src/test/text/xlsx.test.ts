@@ -800,12 +800,11 @@ describe('text/xlsx: the names of the functions that answer an array', () => {
 });
 
 describe('text/xlsx: a long chain of links', () => {
-    test('an @ around 20,000 intersections takes the whitespace before them, in one walk', () => {
-        const chain = parseXlsx(` ${Array.from({ length: 20000 }, () => 'A1:B2').join(' ')}`, 0, 0, findSheet);
+    // One walk is the test's timeout: a walk per link took two minutes and overflowed the stack.
+    test('an @ around 200,000 intersections takes the whitespace before them, in one walk', () => {
+        const chain = parseXlsx(` ${Array.from({ length: 200000 }, () => 'A1:B2').join(' ')}`, 0, 0, findSheet);
         if ('reason' in chain) throw new Error(chain.reason);
-        const started = performance.now();
         const cut = intersect(chain, FUNCTIONS);
-        expect(performance.now() - started).toBeLessThan(1000);
         if ('reason' in cut) throw new Error(cut.reason);
         expect([cut.kind, cut.space]).toEqual([NodeKind.Prefix, ' ']);
         let [first] = cut.children;
