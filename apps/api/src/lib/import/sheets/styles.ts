@@ -125,14 +125,12 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
 }
 
 // The Normal font's size in points, xf 0's font's, which the default row fits: Excel's 11 pt when it names none.
-export function normalFontSize(styleSheet: XmlElement | undefined): number {
+export function normalFontSize(styleSheet: XmlElement | undefined, palette: ThemePalette): number {
     const first = (parent: XmlElement | undefined, name: string) => parent && xmlChild(parent, SML_NS, name);
     const fonts = first(styleSheet, 'fonts');
     const xf = first(first(styleSheet, 'cellXfs'), 'xf');
     const font = fonts && xf && xmlChildren(fonts, SML_NS, 'font')[Number(xmlAttr(xf, '', 'fontId'))];
-    const size = first(font, 'sz');
-    const points = size ? Number.parseFloat(xmlAttr(size, '', 'val') ?? '') : Number.NaN;
-    return cellFontSize(Number.isFinite(points) && points > 0 ? points : DEFAULT_FONT_SIZE_PT);
+    return cellFontSize(fontLook(font, palette).fs ?? DEFAULT_FONT_SIZE_PT);
 }
 
 // The workbook's default font, the first, whose digit a column width counts.

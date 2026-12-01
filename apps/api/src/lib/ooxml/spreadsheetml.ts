@@ -37,6 +37,8 @@ export const DEFAULT_BASE_COL_WIDTH = 8;
 export const DEFAULT_ROW_HEIGHT_PT = 15;
 // Excel's default font size, Calibri 11's. Excel and LibreOffice grow a row that isn't custom for a font above it.
 export const DEFAULT_FONT_SIZE_PT = 11;
+// Excel's tallest row.
+export const MAX_ROW_HEIGHT_PT = 409;
 
 // The default font's widest digit in px, each from its point size up, as Excel for Windows draws it at 96 dpi: GDI's
 // hinted advances, measured in EPPlus' FontSize table, which the corpus's Excel-written widths agree with.

@@ -256,13 +256,13 @@ describe('the reader', () => {
         const [sheet] = importedSheets(
             xlsxFixture({ sheets: [{ data }], styles: STYLES, strings: STRINGS, colors: OFFICE_COLORS }),
         );
-        // Custom heights in points to pixels; wrapped and large text grows its row.
+        // Custom heights in points to pixels; wrapped and large text grows its row, 58 lines of 20 pt to Excel's tallest.
         expect(sheet.rows).toEqual([
             [[0, 0], { size: 40 }],
-            [[1, 1], { size: 2109 }],
+            [[1, 1], { size: 545 }],
             [[2, 2], { hidden: 1 }],
             [[4, 4], { size: 28, hidden: 1 }],
-            [[6, 6], { size: 145 }],
+            [[6, 6], { size: 129 }],
         ]);
     });
 
@@ -315,16 +315,16 @@ describe('the reader', () => {
         expect(sheet.rows[0][1].size).toBe(40);
     });
 
-    test('a row whose estimated height rounds to the default stores none', () => {
-        // One wrapped line in 10.2 pt is estimated at 24.4 px, which rounds to the 18 pt default's 24 px.
+    test('a row the fit makes as tall as the default stores none', () => {
+        // One line of 14 pt is Google's 23 px, the 17.25 pt default's.
         const styles = styleSheet({
-            fonts: ['<font><sz val="10.2"/><name val="Calibri"/></font>'],
+            fonts: ['<font><sz val="14"/><name val="Calibri"/></font>'],
             xfs: ['<xf numFmtId="0" fontId="1" fillId="0" borderId="0"><alignment wrapText="1"/></xf>'],
         });
         const data = rowsXml([['A1', 'short', 1]]);
-        const before = '<sheetFormatPr defaultRowHeight="18"/>';
+        const before = '<sheetFormatPr defaultRowHeight="17.25"/>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, before }], styles }));
-        expect(sheet.fields.defaultRowHeight).toBe(24);
+        expect(sheet.fields.defaultRowHeight).toBe(23);
         expect(sheet.rows).toEqual([]);
     });
 
@@ -333,7 +333,7 @@ describe('the reader', () => {
         const strings = ['<r><t>small </t></r><r><rPr><sz val="24"/></rPr><t>large</t></r>'];
         const data = '<row r="1"><c r="A1" t="s"><v>0</v></c></row>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], strings }));
-        expect(sheet.rows).toEqual([[[0, 0], { size: 44 }]]);
+        expect(sheet.rows).toEqual([[[0, 0], { size: 38 }]]);
     });
 
     test('an empty wrapped cell grows no row, as LibreOffice draws it at the default', () => {
@@ -359,7 +359,7 @@ describe('the reader', () => {
         });
         const data = '<row r="1"><c r="A1" s="1"/></row><row r="2" ht="15" customHeight="1"><c r="A2" s="1"/></row>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles }));
-        expect(sheet.rows).toEqual([[[0, 0], { size: 44 }]]);
+        expect(sheet.rows).toEqual([[[0, 0], { size: 38 }]]);
     });
 
     test('columns, frozen panes, gridlines and the filter', () => {
@@ -546,8 +546,8 @@ describe('the reader', () => {
     });
 });
 
-// A row the file leaves unsized is as tall as its tallest font, measured against the Normal font (xf 0's), which the
-// sheet's default row height fits: a font n times the Normal's fits a row n times the default.
+// A row the file leaves unsized is as tall as its text in Google Sheets, whose line depends on the font's size alone,
+// never shorter than the sheet's default row, which follows the Normal font (xf 0's) when the file names none.
 describe("the reader's row heights against the Normal font", () => {
     // A workbook whose xf 0 wears `normal` and xf 1 `font`, wrapped when asked.
     function book(normal: string, data: string, { before = '', font = normal, wrap = false } = {}) {
@@ -587,37 +587,40 @@ describe("the reader's row heights against the Normal font", () => {
         expect(lookAt(named, 'A1').fs).toBe(12);
     });
 
-    test('a larger font fits its row as the Normal font fits the default', () => {
+    // Measured in Google Sheets on a file of each: the owner's workbook draws a 22 pt Arial title at 35 px and a 25 pt
+    // Helvetica Neue one at 39, and every face of one size draws alike, whatever the Normal font and the default row.
+    test("a larger font fits Google Sheets' row for its size, in any face", () => {
         const data = rowsXml([
             ['A1', 'big', 1],
             ['A2', 'plain'],
         ]);
-        // 20 pt in an Arial 10 sheet of 17 px rows is 34 px, as Excel draws Arial 20 at 25.5 pt.
-        const arial = book(ARIAL_10, data, {
-            before: '<sheetFormatPr defaultRowHeight="12.75"/>',
-            font: '<sz val="20"/><name val="Arial"/>',
-        });
-        expect(arial.rows).toEqual([[[0, 0], { size: 34 }]]);
-        // 14 pt in a Calibri 11 sheet is 25 px, Excel's 18.75 pt.
-        const calibri = book(CALIBRI_11, data, {
-            before: '<sheetFormatPr defaultRowHeight="15"/>',
-            font: '<sz val="14"/><name val="Calibri"/>',
-        });
-        expect(calibri.rows).toEqual([[[0, 0], { size: 25 }]]);
+        const fitted = (normal: string, before: string, font: string) =>
+            book(normal, data, { before: `<sheetFormatPr defaultRowHeight="${before}"/>`, font }).rows;
+        expect(fitted(ARIAL_10, '15.75', '<sz val="22"/><name val="Arial"/>')).toEqual([[[0, 0], { size: 35 }]]);
+        expect(fitted(ARIAL_10, '15.75', '<sz val="25"/><name val="Helvetica Neue"/>')).toEqual([
+            [[0, 0], { size: 39 }],
+        ]);
+        for (const face of ['Arial', 'Calibri', 'Times New Roman', 'Verdana'])
+            expect(fitted(CALIBRI_11, '15', `<sz val="24"/><name val="${face}"/>`)).toEqual([[[0, 0], { size: 38 }]]);
+        expect(fitted(ARIAL_10, '12.75', '<sz val="14"/><name val="Arial"/>')).toEqual([[[0, 0], { size: 23 }]]);
+        // Google draws 57 px here: the rule is a pixel short at 16, 18 and 36 pt.
+        expect(fitted(CALIBRI_11, '15', '<sz val="36"/><name val="Calibri"/>')).toEqual([[[0, 0], { size: 56 }]]);
     });
 
-    // 20 px a row at Calibri 11, so Excel's largest font, 409 pt, fits 744 px, a forged size past it too.
-    test("a font past Excel's largest fits the row of its largest", () => {
+    // Excel's tallest row is 409 pt, 545 px: its largest font, a forged size past it, and a Normal font that size too.
+    test("no row fits taller than Excel's tallest", () => {
         const data = rowsXml([['A1', 'huge', 1]]);
         expect(book(CALIBRI_11, data, { font: '<sz val="1e308"/><name val="Calibri"/>' }).rows).toEqual([
-            [[0, 0], { size: 744 }],
+            [[0, 0], { size: 545 }],
         ]);
-        expect(book('<sz val="1e308"/>', '').fields.defaultRowHeight).toBe(744);
+        expect(book('<sz val="1e308"/>', '').fields.defaultRowHeight).toBe(545);
+        const lines = `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>${'line\n'.repeat(100)}</t></is></c></row>`;
+        expect(book(CALIBRI_11, lines, { wrap: true }).rows).toEqual([[[0, 0], { size: 545 }]]);
     });
 
-    // A default taller than Excel's row for the Normal font is room the author added, as Eigen's writer sets 15 pt rows
-    // under its 10 pt Inter and a zenodo survey 49.8 pt under 9.5 pt Arial: a font there fits Excel's own row for it.
-    test('a default row taller than the Normal font needs fits a font as Excel fits it', () => {
+    // A roomy default holds a title it fits: a zenodo survey's 49.8 pt rows under 9.5 pt Arial hold a 36 pt title's
+    // 57 px, and Eigen's 15 pt rows under its 10 pt Inter an 11 pt cell's 19 px, while 20 pt grows to 33.
+    test('a default row taller than a font needs holds it', () => {
         const roomy = book('<sz val="9.5"/><name val="Arial"/>', rowsXml([['A1', 'title', 1]]), {
             before: '<sheetFormatPr defaultRowHeight="49.8"/>',
             font: '<b/><sz val="36"/><name val="Roboto"/>',
@@ -629,7 +632,7 @@ describe("the reader's row heights against the Normal font", () => {
         expect(book(inter, rowsXml([['A1', 'eleven', 1]]), { before, font: CALIBRI_11 }).rows).toEqual([]);
         const large = book(inter, rowsXml([['A1', 'large', 1]]), { before, font: '<sz val="20"/><name val="Inter"/>' });
         expect(large.fields.defaultRowHeight).toBe(20);
-        expect(large.rows).toEqual([[[0, 0], { size: 36 }]]);
+        expect(large.rows).toEqual([[[0, 0], { size: 33 }]]);
     });
 
     test('a smaller font never shrinks a row below the default', () => {
@@ -637,7 +640,8 @@ describe("the reader's row heights against the Normal font", () => {
         expect(sheet.rows).toEqual([]);
     });
 
-    test('a wrapped cell is a default row per line', () => {
+    // Google draws n lines of 11 pt at 18n + 1 px, of 10 pt at 16n + 1 and of 24 pt at 37n + 1, in any face.
+    test("a wrapped cell is Google Sheets' line for its size per line, and a pixel", () => {
         const strings = ['<t>one\ntwo\nthree</t>'];
         const styles = [
             `<fonts count="1"><font>${CALIBRI_11}</font></fonts>`,
@@ -648,11 +652,16 @@ describe("the reader's row heights against the Normal font", () => {
         ].join('');
         const data = '<row r="1"><c r="A1" s="1" t="s"><v>0</v></c></row>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles, strings }));
-        expect(sheet.rows).toEqual([[[0, 0], { size: 60 }]]);
+        expect(sheet.rows).toEqual([[[0, 0], { size: 55 }]]);
+        const four = '<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>a\nb\nc\nd</t></is></c></row>';
+        expect(book(ARIAL_10, four, { wrap: true }).rows).toEqual([[[0, 0], { size: 65 }]]);
+        const three = '<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>a\nb\nc</t></is></c></row>';
+        const large = book(ARIAL_10, three, { wrap: true, font: '<sz val="24"/><name val="Arial"/>' });
+        expect(large.rows).toEqual([[[0, 0], { size: 112 }]]);
     });
 
     // The owner's hiring overview, written by Google Sheets: 97 characters fill two lines of a 306 px column by count,
-    // but broken between words they take three, as Excel and the editor draw them, so the row is 3 × 17 px, not 2 × 17.
+    // but broken between words they take three, as Google draws the file's column, so the row is 3 × 16 + 1 px.
     test('a wrapped cell breaks between words, and a word longer than a line takes the lines it needs', () => {
         const text = 'Doorontwikkeling UX ligt nu stil, 1 volle FTE in Budget, waarvan 75% doorontwikkeling + redesign';
         const data = [
@@ -666,9 +675,19 @@ describe("the reader's row heights against the Normal font", () => {
             wrap: true,
         });
         expect(sheet.rows).toEqual([
-            [[0, 0], { size: 51 }],
-            [[1, 1], { size: 68 }],
+            [[0, 0], { size: 49 }],
+            [[1, 1], { size: 65 }],
         ]);
+    });
+
+    // Spaces between, before and after words and empty paragraphs, walked without splitting the text.
+    test('runs of spaces open no line, and every line break opens one', () => {
+        const cell = (text: string) =>
+            `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c></row>`;
+        const lines = (text: string) => book(ARIAL_10, cell(text), { wrap: true }).rows[0]?.[1].size;
+        expect(lines(`${' '.repeat(5000)}a${' '.repeat(5000)}`)).toBeUndefined();
+        expect(lines('a\n\n  b  \n')).toBe(65);
+        expect(lines(`${'word '.repeat(10)}\n${'x'.repeat(30)} y`)).toBe(145);
     });
 
     // A 30 pt glyph is 18 px wide, past the 12 px column, which still holds one a line.
@@ -678,7 +697,7 @@ describe("the reader's row heights against the Normal font", () => {
             font: '<sz val="30"/><name val="Calibri"/>',
             wrap: true,
         });
-        expect(sheet.rows).toEqual([[[0, 0], { size: 164 }]]);
+        expect(sheet.rows).toEqual([[[0, 0], { size: 139 }]]);
     });
 
     // Eigen's writer names its own Inter 10 in black as the Normal font, so a rich string's plain run, which wears its

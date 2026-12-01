@@ -318,10 +318,10 @@ describe('in the sheet', () => {
             '<cols><col min="1" max="1" width="50"/></cols>',
         );
         // 30 words of 4 characters at 7.15 px each: 350 px holds 9 a line, so 4 lines, and 192 px (three of the sheet's
-        // 64 px default columns) 5, so 6 lines, each a 20 px default row.
+        // 64 px default columns) 5, so 6 lines, each Google's 18 px line of 11 pt, and a pixel.
         expect(sheet.rows).toEqual([
-            [[0, 0], { size: 80 }],
-            [[1, 1], { size: 120 }],
+            [[0, 0], { size: 73 }],
+            [[1, 1], { size: 109 }],
         ]);
     });
 

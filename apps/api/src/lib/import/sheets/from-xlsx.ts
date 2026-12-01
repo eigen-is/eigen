@@ -25,7 +25,7 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
+import { legalSheetNames, MAX_FORMULA_LENGTH, MAX_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -66,7 +66,7 @@ export function readXlsx(
         // Style 0, the Normal style, is what the cells the file leaves plain wear; its font's size is what the default
         // row fits.
         const normal = looks[0] ?? NO_LOOK;
-        const normalSize = normalFontSize(book.styles);
+        const normalSize = normalFontSize(book.styles, palette);
         const strings = readSharedStrings(book.sharedStrings, palette, reads);
         const dxfs = readDxfs(book.styles, palette);
         const digitWidth = defaultFontDigitWidth(book.styles);
@@ -297,13 +297,8 @@ function cellsAndBands(
 }
 
 // The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
-// tall as the tallest text or font, an empty cell's too, Excel would fit it to, when that is taller than the default.
-// A font fits a row in proportion to its size, at the sheet's px per point, as Excel's own heights do.
-function rowLines(
-    grid: Grid,
-    { fields, rowPerPoint, columns, merges }: Worksheet,
-    normalSize: number,
-): [Span, LineAttrs][] {
+// tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
+function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
     const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
@@ -322,7 +317,8 @@ function rowLines(
             (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
         );
         const lines = look.attrs.tb === '2' ? wrappedLines(cell, widthAt(row, column) / (size * GLYPH_WIDTH)) : 1;
-        const height = Math.round(lines * size * rowPerPoint);
+        const line = Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1;
+        const height = Math.min(lines * line + 1, MOST_FITTED);
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
     }
     // A row at the sheet's default height has none of its own.
@@ -347,6 +343,10 @@ function rowLines(
 // An average glyph's width in px per point of its font: text in Arial averages 0.6, and the rest is the cell's margins.
 // Of 0.6, 0.65 and 0.7, it fits the corpus's Excel rows best.
 const GLYPH_WIDTH = 0.65;
+// Google Sheets' line in a fitted row, the same in every face: this many times the font's whole px, and a pixel more.
+const LINE_PITCH = 1.13;
+// Excel's tallest row, in px.
+const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
 // The lines a wrapped cell's text takes at `perLine` characters a line, broken between words as Excel breaks it, and
 // inside a word longer than a line. A number, a date or a boolean never wraps, as Excel draws it on one line, and an
@@ -355,22 +355,29 @@ function wrappedLines(cell: CellRecord | undefined, perLine: number): number {
     const value = cell?.s?.map((run) => run.v).join('') ?? cell?.v;
     const text = typeof value === 'string' ? value : '';
     const most = Math.max(1, Math.floor(perLine));
-    let lines = 0;
-    for (const paragraph of text.split('\n')) {
-        lines += 1;
-        // The characters on the paragraph's last line, -1 before its first word, which takes no space before it. Spaces
-        // hang past a line's end, as Excel draws them, so only words count.
-        let used = -1;
-        for (const word of paragraph.split(' ')) {
-            if (!word) continue;
-            if (used + 1 + word.length <= most) {
-                used += 1 + word.length;
-                continue;
-            }
-            const spans = Math.max(1, Math.ceil(word.length / most));
+    let lines = 1;
+    // The characters on the line, -1 before its first word, which takes no space before it. Spaces hang past a line's
+    // end, as Excel draws them, so only words count.
+    let used = -1;
+    // The next space and line break, each searched from where the last was passed, so a long text is walked once.
+    let space = text.indexOf(' ');
+    let newline = text.indexOf('\n');
+    for (let at = 0; at < text.length; ) {
+        if (space >= 0 && space < at) space = text.indexOf(' ', at);
+        if (newline >= 0 && newline < at) newline = text.indexOf('\n', at);
+        const end = Math.min(space < 0 ? text.length : space, newline < 0 ? text.length : newline);
+        const word = end - at;
+        if (word > 0 && used + 1 + word <= most) used += 1 + word;
+        else if (word > 0) {
+            const spans = Math.ceil(word / most);
             lines += spans - (used < 0 ? 1 : 0);
-            used = word.length - (spans - 1) * most;
+            used = word - (spans - 1) * most;
         }
+        if (end === newline) {
+            lines += 1;
+            used = -1;
+        }
+        at = end + 1;
     }
     return lines;
 }
