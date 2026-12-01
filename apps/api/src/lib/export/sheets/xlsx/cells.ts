@@ -15,7 +15,7 @@ import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine'
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../ooxml/zip';
-import { trackLength } from '../cell-style';
+import { firstAtOrPast, trackLength } from '../cell-style';
 import type { LookColumns, LookRows } from './looks';
 import { lookLayout } from './looks';
 import type { SharedStringTable } from './strings';
@@ -84,14 +84,8 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
     const reference = (r: number, c: number) => `${(labels[c] ??= columnIndexToLabel(c))}${r + 1}`;
     const columnStyle = (c: number) => {
         const { columns } = layout;
-        let low = 0;
-        let high = columns.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (columns[middle].last < c) low = middle + 1;
-            else high = middle;
-        }
-        return low < columns.length && columns[low].first <= c ? context.styles.xf(columns[low].look) : 0;
+        const at = firstAtOrPast(columns, ({ last }) => last, c);
+        return at < columns.length && columns[at].first <= c ? context.styles.xf(columns[at].look) : 0;
     };
     // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. ECMA reads a cell
     // without `s` as style 0, LibreOffice and our import as its row's or column's, so s="0" goes only where both are 0.
@@ -205,15 +199,22 @@ export function respelled(
     address: string,
     { sheetName, findSheet }: Pick<GridContext, 'sheetName' | 'findSheet'>,
 ): string {
-    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
-    const bang = address.lastIndexOf('!');
-    if (!quoted && bang < 0) return address;
-    const [prefix, ref] = quoted ? [quoted[1], quoted[2]] : [address.slice(0, bang), address.slice(bang + 1)];
+    const { prefix, quoted, ref } = splitAtSheet(address);
+    if (prefix === undefined) return address;
     const name = unquoteSheetName(prefix);
     const found = findSheet(name);
     const written = found && sheetName(found.id);
     if (written === undefined || (written === name && (quoted || quoteSheetName(name) === prefix))) return address;
     return `${quoteSheetName(written)}!${ref}`;
+}
+
+// A range's text split at its sheet's prefix, quoted or bare. A text with no prefix names no sheet.
+export function splitAtSheet(address: string): { prefix?: string; quoted: boolean; ref: string } {
+    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
+    if (quoted) return { prefix: quoted[1], quoted: true, ref: quoted[2] };
+    const bang = address.lastIndexOf('!');
+    if (bang < 0) return { quoted: false, ref: address };
+    return { prefix: address.slice(0, bang), quoted: false, ref: address.slice(bang + 1) };
 }
 
 // A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked. Text that

@@ -27,7 +27,7 @@ import type { HtmlExportMode, LossCounter } from '../../document/transform/proto
 import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import { exportHtmlDocument } from '../html-document';
 import { MAX_PDF_PAGE_PX } from '../weasyprint';
-import type { StyleRegistry } from './cell-html';
+import type { CssClasses } from './cell-html';
 import {
     BASE_TD_STYLE,
     buildCellStyle,
@@ -40,6 +40,7 @@ import {
     styleAttr,
     wrapForRotation,
 } from './cell-html';
+import { firstAtOrPast } from './cell-style';
 import type { ContentSize, MediaUrls } from './overlay';
 import { capFloating, floatingExtent, withFloatingOverlay } from './overlay';
 import type { SheetBudget, WindowedSheet } from './window';
@@ -47,8 +48,8 @@ import { windowedSheet } from './window';
 
 export const PREVIEW_SHEET_BUDGET: SheetBudget = { maxRows: 200, maxCols: 50, maxCells: 10_000 };
 
-// One a row of its window. The byte guard behind it catches a preview of that many full charts, with the truncated
-// notice in its place.
+// As many images and charts as the preview's window has rows. The byte guard behind it catches a preview of that many
+// full charts, with the truncated notice in its place.
 export const MAX_PREVIEW_FLOATING = 200;
 
 // The most cells, rows times columns, an export walks of all its sheets together, since a peer can write a merge or a
@@ -136,7 +137,7 @@ export function renderSheetsHtml(
     floatingLeftOut: FloatingRecordItem[];
     size: ContentSize;
 } {
-    const styles: StyleRegistry = new Map();
+    const styles: CssClasses = new Map();
     const cut: Sheet[] = [];
     const leftOut: Sheet[] = [];
     const floatingLeftOut: FloatingRecordItem[] = [];
@@ -195,7 +196,7 @@ function pdfPageCss({ width, height }: ContentSize): string {
 function renderSheet(
     { sheet, rows, cols, range: window, merges, offset, floating, height, width: widthOf }: WindowedSheet,
     book: EngineBook,
-    { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
+    { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: CssClasses; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
     const showGrid = sheet.fields.grid !== 0;
@@ -215,15 +216,17 @@ function renderSheet(
     // A merge's outer borders fold from its cells' sides in the window, the later cell in reading order winning, onto
     // its first rendered cell, so a side on a hidden edge track still draws. A span's corners hold every edge it meets.
     const mergeSides: (CellBorderSides | undefined)[] = [];
-    for (const [k, [top, left, bottom, right]] of merges.entries()) {
-        const r0 = firstAtOrAfter(rows, top);
-        const r1 = firstAtOrAfter(rows, bottom + 1) - 1;
-        const c0 = firstAtOrAfter(cols, left);
-        const c1 = firstAtOrAfter(cols, right + 1) - 1;
+    const trackFrom = (tracks: readonly number[], track: number) => firstAtOrPast(tracks, (at) => at, track);
+    for (const [k, merge] of merges.entries()) {
+        const [top, left, bottom, right] = merge;
+        const r0 = trackFrom(rows, top);
+        const r1 = trackFrom(rows, bottom + 1) - 1;
+        const c0 = trackFrom(cols, left);
+        const c1 = trackFrom(cols, right + 1) - 1;
         spans.push({ r: r0, c: c0, rs: r1 - r0 + 1, cs: c1 - c0 + 1 });
         for (let i = r0; i <= r1; i++) mergeAt.fill(k, i * width + c0, i * width + c1 + 1);
         let folded: CellBorderSides | undefined;
-        for (const span of sheet.lookSpans(intersect(merges[k], window) ?? window)) {
+        for (const span of sheet.lookSpans(intersect(merge, window) ?? window)) {
             const sides = lookBorderSides(span.look);
             if (!sides) continue;
             for (const [r, c] of [
@@ -232,7 +235,7 @@ function renderSheet(
                 [span.r1, span.c0],
                 [span.r1, span.c1],
             ]) {
-                const edge = mergeEdgeSides(sides, merges[k], r, c);
+                const edge = mergeEdgeSides(sides, merge, r, c);
                 if (edge) folded = { ...folded, ...edge };
             }
         }
@@ -320,18 +323,6 @@ function renderSheet(
     const table = `<table ${styleAttr(styles, tableStyle)}>${colgroup}<tbody>${rowTags.join('')}</tbody></table>`;
     const html = withFloatingOverlay(table, tableWidth, offset, clip, overlay);
     return { html, size: { width: Math.max(tableWidth, extent.width), height: Math.max(tableHeight, extent.height) } };
-}
-
-// The position of the first track in `tracks`, ascending, at or after `track`: tracks.length when there is none.
-function firstAtOrAfter(tracks: number[], track: number): number {
-    let low = 0;
-    let high = tracks.length;
-    while (low < high) {
-        const mid = (low + high) >> 1;
-        if (tracks[mid] < track) low = mid + 1;
-        else high = mid;
-    }
-    return low;
 }
 
 // A formula rule is asked at every cell of its ranges, so each rule's key compiles once.
