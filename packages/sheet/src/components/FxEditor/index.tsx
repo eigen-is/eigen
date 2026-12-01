@@ -20,7 +20,6 @@ import {
     typesIntoEditor,
     updateFunctionHint,
 } from '../../state';
-
 import { ContentEditable } from '../SheetOverlay/ContentEditable';
 import { FormulaHint } from '../SheetOverlay/FormulaHint';
 import { FormulaSearch } from '../SheetOverlay/FormulaSearch';
@@ -63,6 +62,7 @@ export function FxEditor() {
     }, [context.selections, context.book, context.currentSheetId, context.allowEdit, setContext]);
 
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: refs.fxInput, enabled: focused });
+    const editing = context.editingCellPosition.length > 0;
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -74,14 +74,14 @@ export function FxEditor() {
             const fxInput = refs.fxInput.current;
             if (!fxInput) return;
             recentText.current = fxInput.innerText;
-            if (imeOwnsKey(e.nativeEvent, context.editingCellPosition.length > 0)) return;
+            if (imeOwnsKey(e.nativeEvent, editing)) return;
             if (key === 'ArrowLeft' || key === 'ArrowRight') {
                 e.stopPropagation();
             }
 
             if (formulaAutocomplete.handleKeyDown(e)) return;
 
-            if (key === 'F4' && context.editingCellPosition.length > 0) {
+            if (key === 'F4' && editing) {
                 // The browser's default stays suppressed even when the caret isn't on a reference.
                 e.preventDefault();
                 cycleReferenceInEditor(fxInput, refs.cellInput.current, setContext);
@@ -112,14 +112,7 @@ export function FxEditor() {
                 }
             });
         },
-        [
-            context.allowEdit,
-            context.editingCellPosition.length,
-            formulaAutocomplete.handleKeyDown,
-            refs.cellInput,
-            refs.fxInput,
-            setContext,
-        ],
+        [context.allowEdit, editing, formulaAutocomplete.handleKeyDown, refs.cellInput, refs.fxInput, setContext],
     );
 
     const editingLook = editedCellLook(context);
@@ -155,7 +148,6 @@ export function FxEditor() {
                         onKeyDown={onKeyDown}
                         onChange={onChange}
                         onBlur={() => setFocused(false)}
-                        tabIndex={0}
                         allowEdit={allowEdit}
                     />
                     <FormulaSearch
