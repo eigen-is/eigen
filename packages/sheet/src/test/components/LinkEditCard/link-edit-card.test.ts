@@ -196,6 +196,14 @@ test('the pencil on the hover card opens Edit link on the link as it is', async 
     expect(dialog.context().linkCard).toBeUndefined();
 });
 
+// A rendered context is a version the grid may still read, so the pencil writes a new card.
+test('the pencil leaves the card of the context before it as it was', async () => {
+    const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
+    const before = dialog.context().linkCard;
+    await clickLabelled('Edit link');
+    expect(before?.isEditing).toBe(false);
+});
+
 test("a mouse press in the dialog doesn't reach the grid", async () => {
     const dialog = await openCard();
     await act(async () => {

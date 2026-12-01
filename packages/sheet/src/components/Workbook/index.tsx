@@ -54,7 +54,7 @@ import {
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
-import { Session } from '../../state/session';
+import { mayEdit, Session } from '../../state/session';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
@@ -188,7 +188,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
         // the grid's controls open or close and the corner mark repaints. No grid edits a document that has yet to
         // load, and a filter shows its buttons only on a grid that may edit.
-        const editable = allowEdit && context.refusal === undefined && !context.loading;
+        const editable = mayEdit(context, allowEdit);
         useEffect(() => {
             setContext((ctx) => {
                 ctx.commentCards = commentCards;

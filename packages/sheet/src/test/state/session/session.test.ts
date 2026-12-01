@@ -18,7 +18,7 @@ import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
-import { Session, warmBookWorker } from '../../../state/session';
+import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
@@ -44,7 +44,7 @@ const FIXTURES = process.env['V3_FIXTURES'];
 // The host's word that the grid may edit, as the Workbook's effect gives it once the document has loaded.
 function allow(session: Session): void {
     session.step((ctx) => {
-        ctx.allowEdit = ctx.refusal === undefined && !ctx.loading;
+        ctx.allowEdit = mayEdit(ctx, true);
         createFilterOptions(ctx);
     });
 }
@@ -117,6 +117,24 @@ describe('Session.load', () => {
         expect(ctx.visibledatarow).toHaveLength(100);
         expect(ctx.visibledatacolumn).toHaveLength(26);
         expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 });
+    });
+
+    test("the grid may edit once the document has loaded as itself, and never past the host's word", () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        workers.keep(true);
+        const session = Session.load(blankView(), documentOf(text).stored);
+        const stop = session.run(kept);
+        try {
+            expect(mayEdit(session.context(), true)).toBe(false);
+            workers.deliver();
+            frames.run();
+            expect(mayEdit(session.context(), true)).toBe(true);
+            expect(mayEdit(session.context(), false)).toBe(false);
+        } finally {
+            workers.keep(false);
+            stop();
+        }
+        expect(mayEdit(settled('{'), true)).toBe(false);
     });
 
     test('lands the log on the snapshot and computes what it left', () => {
@@ -1662,6 +1680,33 @@ describe('the door: what the worker has not taken is written again after each po
         expect(session.context().computing).toBe(true);
         land();
         expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('an edit held behind a press is written after the pending edit on the same cell', () => {
+        const { apply, sheet, land, session, document, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(5, 5, { v: 'peer' })] });
+        apply(cell(0, 0, { v: 'typo' }));
+        session.undo(false);
+        apply(cell(0, 0, { v: 'right' }));
+        // The peer's post: the typo is pending and the retype held, both written again over it.
+        land(1);
+        expect(sheet().value(0, 0)).toBe('right');
+        end();
+    });
+
+    test("a peer's run that carries a link shows the link, as the document computed whole does", () => {
+        const { settle, document, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const link = { type: 'webpage', address: 'https://x.test' } as const;
+        document.peers(0, {
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            ops: [inputOp('S', { runs: [[[2, 0, 4, 0], { v: 'site', link }]] })],
+        });
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect(shown[0].cells.filter(([, , content]) => content?.link)).toHaveLength(3);
         end();
     });
 

@@ -101,6 +101,11 @@ export function warmBookWorker(): () => void {
     };
 }
 
+// Whether the grid may edit, given the host's word: only on a document that has loaded as itself.
+export function mayEdit(ctx: Context, allowEdit: boolean): boolean {
+    return allowEdit && ctx.refusal === undefined && !ctx.loading;
+}
+
 export class Session {
     private readonly rules = new RuleAnswers((ask) => this.send({ t: 'ask', ...ask }));
     private worker: Worker | undefined;
