@@ -93,6 +93,8 @@ describe('a pattern spends what it walks again', () => {
     };
 
     test('a star resumes one character later after a mismatch, and a match walked once is free', () => {
+        expect(patternMatches(patternOf('*AB'), 'AAB', FREE)).toBe(true);
+        expect(patternMatches(patternOf('*ABC'), 'ABABC', FREE)).toBe(true);
         expect(patternMatches(patternOf('*AB*C'), 'AAB-ABC', FREE)).toBe(true);
         expect(patternMatches(patternOf('*AB*C'), 'AAB-ABD', FREE)).toBe(false);
         expect(patternMatches(patternOf('A*B'), 'AXXB', FREE)).toBe(true);
