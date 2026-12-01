@@ -8,7 +8,6 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
-import { unquoteSheetName } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
 import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
@@ -107,12 +106,12 @@ function readColumns(rest: XmlElement, context: WorksheetContext, { columns, loo
         const from = Math.max(bound(col, 'min'), next);
         const to = Math.min(bound(col, 'max'), REFERENCE_COLUMN_COUNT);
         next = Math.max(next, to + 1);
+        if (from > to) continue;
         const width = Number.parseFloat(xmlAttr(col, '', 'width') ?? '');
         const drawn = width > 0 ? columnWidthToPx(width, context.digitWidth) : 0;
         // A custom width that draws no pixel is a column Excel draws as none, as the editor draws a hidden one.
         const none = drawn === 0 && (width > 0 || isOn(xmlAttr(col, '', 'customWidth')) === true);
         const hidden = isOn(xmlAttr(col, '', 'hidden')) === true || none;
-        if (from > to) continue;
         // Style 0 is the sheet's default, which a cell without a look wears already.
         const style = bound(col, 'style');
         const look = style > 0 ? context.looks[style] : undefined;
@@ -176,15 +175,13 @@ function hyperlinkOf(target: string | undefined): CellLink | undefined {
     if (!target.startsWith('#')) return { type: 'webpage', address: target };
     const location = target.slice(1);
     if (location.length === 0) return undefined;
-    // Quoted sheet name ('My Sheet', 'It''s') with an optional !ref tail. Sheet names may legally contain '!', so
-    // don't split the quoted form on it.
-    const quoted = location.match(/^('(?:[^']|'')*')(!.+)?$/);
+    // A quoted sheet name may hold a `!`, so it is not split on one. A sheet link's address is the name unquoted, and a
+    // cell range keeps the quotes, as the editor's range parser reads them.
+    const quoted = location.match(/^'((?:[^']|'')*)'(!.+)?$/);
     if (quoted) {
-        // The editor reads a sheet link's address as a sheet's name, unquoted, so the quotes go. A cell range keeps them,
-        // as the editor's range parser reads the quoted form.
         return quoted[2]
             ? { type: 'cellrange', address: location }
-            : { type: 'sheet', address: unquoteSheetName(quoted[1]) };
+            : { type: 'sheet', address: quoted[1].replaceAll("''", "'") };
     }
     return location.includes('!') ? { type: 'cellrange', address: location } : { type: 'sheet', address: location };
 }
