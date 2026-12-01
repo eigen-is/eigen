@@ -517,6 +517,18 @@ describe('4. values and formulas', () => {
                 }),
             ),
         ).toBe(false);
+        // One text named twice does not stand for another named never.
+        expect(
+            accepts(
+                input({
+                    texts: ['=1', '=2'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
         expect(accepts(input({ ...filled, texts: ['=R[-1]C+1'] }))).toBe(false);
         expect(accepts(input({ ...filled, texts: undefined }))).toBe(false);
         expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: -1 }]] }))).toBe(false);
@@ -583,6 +595,17 @@ describe('4. values and formulas', () => {
                     [
                         [0, 0, { f: 0 }],
                         [1, 0, { f: 1 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
                     ],
                 ),
             ),
@@ -847,6 +870,9 @@ describe('7. sheet', () => {
         expect(accepts({ kind: 'sheet' })).toBe(false);
         expect(accepts({ kind: 'sheet', delete: ['s1'] })).toBe(true);
         expect(accepts(sheetsAdded(SHEET))).toBe(true);
+        // Texts belong to an add alone: with no sheet to name them, or on a delete, they are refused.
+        expect(accepts({ kind: 'sheet', texts: ['=1'] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1'], texts: ['=1'] })).toBe(false);
     });
 
     test('lists its sheets: at least one, none twice, and never one sheet bare', () => {
