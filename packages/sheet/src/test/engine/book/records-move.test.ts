@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
+import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { MoveOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import {
@@ -149,8 +150,9 @@ describe('the ranges of rules', () => {
     const inside: Rect = [1, 1, 2, 1];
     const across: Rect = [0, 1, 2, 1];
     const landed: Rect = [4, 4, 4, 5];
+    const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: RULE });
     const rules = (ranges: Rect[]): Records => ({
-        validation: { v: { ranges, order: 'a0', rule: RULE } },
+        validation: { v: validation(ranges) },
         conditionalFormat: {
             r: {
                 type: 'default',
@@ -163,20 +165,109 @@ describe('the ranges of rules', () => {
         },
     });
 
-    test('on one sheet, a range wholly in the block moves; one it cuts or lands on stays', () => {
-        const { s } = moved(rules([inside, across, landed]), move());
-        const after: Rect[] = [[4, 4, 5, 4], across, landed];
+    test('on one sheet, the cells of a rule in the block move with it, the rest stay, and those it lands on leave it', () => {
+        const { s, restore } = moved(rules([inside, across, landed]), move());
+        const after: Rect[] = [
+            [0, 1, 0, 1],
+            [4, 4, 5, 4],
+        ];
         expect(s.validation?.v.ranges).toEqual(after);
         expect(s.conditionalFormat?.r.ranges).toEqual(after);
         expect(s.validation?.v.rule.value1).toBe('=$A$1:$A$3');
+        // Each rule the move rewrote comes back whole after the move back.
+        expect(restore.map(({ type, id, whole }) => [type, id, whole])).toEqual([
+            ['conditionalFormat', 'r', 1],
+            ['validation', 'v', 1],
+        ]);
         roundTrips(rules([inside, across, landed]), move());
     });
 
-    test('to another sheet, no range moves', () => {
-        const before = storeOf(rules([inside]));
-        const { s } = moved(rules([inside]), move('T'));
-        expect(s).toEqual(contentOf(before).records);
-        roundTrips(rules([inside]), move('T'));
+    test('a rule the block lands on whole is deleted, and comes back whole', () => {
+        const records = { validation: { v: validation([landed]) } };
+        const { s, restore } = moved(records, move());
+        expect(s.validation).toBeUndefined();
+        expect(restore).toEqual([
+            { kind: 'record', type: 'validation', sheet: 'S', id: 'v', set: validation([landed]), whole: 1 },
+        ]);
+        roundTrips(records, move());
+    });
+
+    test('a rule the block neither cuts nor lands on stays the same record', () => {
+        const store = book(rules([[9, 9, 9, 9]]));
+        const before = store.records('S', 'validation').get('v');
+        expect(moveBlock(store, move())).toEqual([]);
+        expect(store.records('S', 'validation').get('v')).toBe(before);
+    });
+
+    test('to another sheet, a rule wholly in the block goes under its id, and one it cuts leaves a new rule there', () => {
+        const onS: Records = { validation: { whole: validation([inside]), cut: validation([across], 'a1') } };
+        const onT: Records = {
+            validation: {
+                t: validation([
+                    [4, 4, 4, 4],
+                    [9, 9, 9, 9],
+                ]),
+                gone: validation([[4, 5, 5, 5]]),
+            },
+        };
+        const { s, t, restore } = moved(onS, move('T'), onT);
+        expect(s.validation).toEqual({ cut: validation([[0, 1, 0, 1]], 'a1') });
+        expect(t.validation).toEqual({
+            whole: validation([[4, 4, 5, 4]]),
+            'cut.1': validation([[4, 4, 5, 4]], 'a1'),
+            t: validation([[9, 9, 9, 9]]),
+        });
+        // After the move back the new rule is on the sheet the block came from, where undo deletes it, and the rule
+        // that went whole is home as it was.
+        expect(restore.map(({ sheet, id, whole }) => [sheet, id, whole])).toEqual([
+            ['S', 'cut', 1],
+            ['S', 'cut.1', undefined],
+            ['T', 'gone', 1],
+            ['T', 't', 1],
+        ]);
+        roundTrips(onS, move('T'), onT);
+    });
+
+    test('a rule the block lands on whole on another sheet comes back, though it lies where the block was', () => {
+        const onT: Records = { validation: { t: validation([inside]) } };
+        const op = move('T', [1, 1, 2, 2], 1, 1);
+        expect(moved({}, op, onT).restore.map(({ sheet, id }) => [sheet, id])).toEqual([['T', 't']]);
+        roundTrips({}, op, onT);
+    });
+
+    test('the id a cut rule takes on another sheet is the first one no rule of its type holds', () => {
+        const onS: Records = { validation: { cut: validation([across]) } };
+        const onT: Records = { validation: { 'cut.1': validation([[20, 20, 20, 20]]) } };
+        expect(Object.keys(moved(onS, move('T'), onT).t.validation ?? {}).sort()).toEqual(['cut.1', 'cut.2']);
+        const long = 'x'.repeat(64);
+        const minted = Object.keys(
+            moved({ validation: { [long]: validation([across]) } }, move('T')).t.validation ?? {},
+        );
+        expect(minted).toEqual([`${'x'.repeat(55)}.1`]);
+        roundTrips(onS, move('T'), onT);
+    });
+
+    test('rules whose minted ids meet take them in order of id, whatever order the store met them in', () => {
+        const [a, b] = [`${'x'.repeat(55)}${'a'.repeat(9)}`, `${'x'.repeat(55)}${'b'.repeat(9)}`];
+        const onS: Records = { validation: { [b]: validation([across]), [a]: validation([[0, 2, 2, 2]]) } };
+        const { t } = moved(onS, move('T'));
+        expect(t.validation?.[`${'x'.repeat(55)}.1`].ranges).toEqual([[4, 5, 5, 5]]);
+        expect(t.validation?.[`${'x'.repeat(55)}.2`].ranges).toEqual([[4, 4, 5, 4]]);
+    });
+
+    test(`a cut that would leave a rule more than ${MAX_RULE_RANGES} ranges refuses the move`, () => {
+        // Single cells two rows apart, which join into no fewer ranges, and one range the block cuts in two.
+        const spread = (count: number): Rect[] =>
+            Array.from({ length: count }, (_, i): Rect => [100 + 2 * i, 0, 100 + 2 * i, 0]);
+        const cutOne: Rect = [1, 1, 1, 3];
+        expect(refused({ validation: { v: validation([...spread(MAX_RULE_RANGES - 1), cutOne]) } }, move())).toBe(
+            'too-many-records',
+        );
+        expect(refused({ validation: { v: validation([...spread(MAX_RULE_RANGES - 2), cutOne]) } }, move())).toBeNull();
+        // To another sheet the cells that go are a rule of their own, so the same cut fits.
+        expect(
+            refused({ validation: { v: validation([...spread(MAX_RULE_RANGES - 1), cutOne]) } }, move('T')),
+        ).toBeNull();
     });
 });
 
@@ -203,20 +294,29 @@ describe('the formula of a conditional format', () => {
         roundTrips(records, move());
     });
 
-    test('a rule the block cuts is read where its cells stay, so it does not follow the block', () => {
+    test('a rule the block cuts is read at the first cell of its new ranges, here one that stays', () => {
         const records = rule([[1, 1, 9, 1]], '=$C$3+$A$1');
-        const { s } = moved(records, move());
-        expect(s.conditionalFormat?.r.ranges).toEqual([[1, 1, 9, 1]]);
-        expect(keyAt(s, 1, 1)).toBe('=$F$6+$A$1');
+        const { s, restore } = moved(records, move());
+        expect(s.conditionalFormat?.r.ranges).toEqual([
+            [3, 1, 9, 1],
+            [4, 4, 5, 4],
+        ]);
+        expect(keyAt(s, 3, 1)).toBe('=$F$6+$A$1');
+        expect(restore.map((op) => [op.type, op.whole])).toEqual([['conditionalFormat', 1]]);
         roundTrips(records, move());
     });
 
-    test('a rule the block cuts past its right or its bottom is read at the first cell it leaves there', () => {
+    test('a relative reference the block takes along follows it from the cell the rule is read at', () => {
         const right = rule([[1, 1, 1, 5]], '=A2');
-        expect(keyAt(moved(right, move()).s, 1, 1)).toBe('=D5');
+        const { s } = moved(right, move());
+        expect(s.conditionalFormat?.r.ranges).toEqual([
+            [1, 3, 1, 5],
+            [4, 4, 4, 5],
+        ]);
+        expect(keyAt(s, 1, 3)).toBe('=F5');
         roundTrips(right, move());
         const below = rule([[1, 1, 5, 1]], '=C1');
-        expect(keyAt(moved(below, move()).s, 1, 1)).toBe('=F4');
+        expect(keyAt(moved(below, move()).s, 3, 1)).toBe('=F6');
         roundTrips(below, move());
     });
 
@@ -251,11 +351,24 @@ describe('the formula of a conditional format', () => {
         expect(contentOf(store, 'U')).toEqual(contentOf(build(), 'U'));
     });
 
-    test('a rule whose cells all leave for another sheet stays unread, and comes back whole as the move back breaks it', () => {
+    test('a rule whose cells all leave for another sheet goes with them, read where its first cell lands', () => {
         const records = rule([[1, 1, 2, 2]], '=B2>0');
-        const { s, restore } = moved(records, move('T'));
-        expect(keyAt(s, 1, 1)).toBe('=B2>0');
-        expect(restore.map((op) => [op.type, op.whole])).toEqual([['conditionalFormat', 1]]);
+        const { s, t, restore } = moved(records, move('T'));
+        expect(s.conditionalFormat).toBeUndefined();
+        expect(t.conditionalFormat?.r.ranges).toEqual([[4, 4, 5, 5]]);
+        expect(keyAt(t, 4, 4)).toBe('=E5>0');
+        expect(restore).toEqual([]);
+        roundTrips(records, move('T'));
+    });
+
+    test('a rule the block cuts to another sheet is read where each part starts: the new one in the block', () => {
+        const records = rule([[1, 1, 5, 1]], '=A2');
+        const { s, t } = moved(records, move('T'));
+        expect(s.conditionalFormat?.r.ranges).toEqual([[3, 1, 5, 1]]);
+        expect(keyAt(s, 3, 1)).toBe('=A4');
+        expect(t.conditionalFormat?.['r.1'].ranges).toEqual([[4, 4, 5, 4]]);
+        // A2 stays on S, so the cells that left read it there by the sheet's id.
+        expect(typedAt(String(keyOfRule(t.conditionalFormat?.['r.1'])), 4, 4)).toBe('=S!A2');
         roundTrips(records, move('T'));
     });
 
@@ -268,6 +381,14 @@ describe('the formula of a conditional format', () => {
         const before = store.records('U', 'conditionalFormat').get('r');
         expect(moveBlock(store, move('T'))).toEqual([]);
         expect(store.records('U', 'conditionalFormat').get('r')).toBe(before);
+    });
+
+    test('a rule the block takes along whole that reads where it lands comes back whole, as the move back cannot mend it', () => {
+        const records = rule([[1, 1, 2, 1]], '=$E$5');
+        const { s, restore } = moved(records, move());
+        expect(keyAt(s, 4, 4)).toBe('=#REF!');
+        expect(restore.map((op) => [op.id, op.whole])).toEqual([['r', 1]]);
+        roundTrips(records, move());
     });
 
     test('a rule that reads where the block lands reads #REF!, and the old rule comes back whole in the restore ops', () => {

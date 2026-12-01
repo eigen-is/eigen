@@ -7,6 +7,8 @@ import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { compareRules } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
+import { rangesAfter } from '../../../engine/book/block-ops';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
@@ -35,8 +37,6 @@ const below = (random: Random, n: number) => Math.floor(random() * n);
 const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
 const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-const within = (inner: Rect, outer: Rect) =>
-    inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 const rowOn = (random: Random) => clamp(pick(random, ROW_EDGES) + below(random, 5) - 2, LAST_ROW);
 const columnOn = (random: Random) => clamp(pick(random, COLUMN_EDGES) + below(random, 5) - 2, LAST_COLUMN);
 
@@ -184,16 +184,23 @@ function moveBlock(store: BookRecords, random: Random): void {
     const toRow = clamp(rowOn(random), LAST_ROW - height);
     const toColumn = clamp(columnOn(random), LAST_COLUMN - width);
     const op: MoveOp = { kind: 'move', sheet: 'S', from, toSheet: 'S', toRow, toColumn };
-    const shift = (range: Rect): Rect =>
-        within(range, from)
-            ? [
-                  range[0] + toRow - from[0],
-                  range[1] + toColumn - from[1],
-                  range[2] + toRow - from[0],
-                  range[3] + toColumn - from[1],
-              ]
-            : range;
-    const after = [...store.records('S', 'validation')].map(([id, rule]) => [id, rule.ranges.map(shift)]);
+    const shift = (range: Rect): Rect => [
+        range[0] + toRow - from[0],
+        range[1] + toColumn - from[1],
+        range[2] + toRow - from[0],
+        range[3] + toColumn - from[1],
+    ];
+    // A rule keeps its cells outside the block and where it lands, takes its cells in the block along, and goes
+    // when none is left.
+    const after = [...store.records('S', 'validation')].flatMap(([id, rule]) => {
+        const goes = rule.ranges.flatMap((range) => {
+            const both = intersect(range, from);
+            return both ? [shift(both)] : [];
+        });
+        const touched = rule.ranges.some((range) => meets(range, from) || meets(range, shift(from)));
+        const ranges = touched ? rangesAfter(rule.ranges, [from, shift(from)], goes) : rule.ranges;
+        return ranges.length > 0 ? [[id, ranges]] : [];
+    });
     planned(store.planMove(op)).commit();
     expect([...store.records('S', 'validation')].map(([id, rule]) => [id, rule.ranges])).toEqual(after);
 }

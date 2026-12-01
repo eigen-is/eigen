@@ -295,6 +295,49 @@ describe('undo and redo', () => {
         tab.same();
     });
 
+    test('a move that cuts rules, to its sheet and another, and its redo return the bytes; a peer between keeps every reader one book', () => {
+        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const rules: SheetSpec['records'] = {
+            validation: { v: { ranges: [[0, 0, 5, 1]], order: 'a0', rule: list } },
+            conditionalFormat: {
+                c: {
+                    type: 'default',
+                    conditionName: 'formula',
+                    ranges: [[0, 0, 9, 0]],
+                    order: 'a0',
+                    conditionValue: ['=RC[1]>1'],
+                    format: { cellColor: '#ff0000' },
+                },
+            },
+        };
+        const cells = (text: string) => JSON.stringify(JSON.parse(text).sheets);
+        for (const toSheet of ['S', 'T']) {
+            const tab = tabOf({ id: 'S', cells: { A1: 1, B1: 2 }, records: rules }, { id: 'T' });
+            const before = cells(bytes(tab.book));
+            tab.end(true, { kind: 'move', sheet: 'S', from: [0, 0, 2, 0], toSheet, toRow: 20, toColumn: 3 });
+            const after = cells(bytes(tab.book));
+            tab.same();
+            tab.press();
+            expect(cells(bytes(tab.book))).toBe(before);
+            tab.same();
+            tab.press(true);
+            expect(cells(bytes(tab.book))).toBe(after);
+            tab.same();
+            // A peer's rule written before the move, arriving late, replays the log: the move takes that rule too.
+            const peer = textOf({
+                kind: 'record',
+                sheet: 'S',
+                type: 'validation',
+                id: 'p',
+                set: { ranges: [[1, 0, 1, 0]], order: 'a1', rule: list },
+                whole: 1,
+            });
+            tab.take(0, false, peer);
+            tab.same();
+            expect(reader(tab.book).sheet(toSheet)?.records('validation').get('p')?.ranges).toEqual([[21, 3, 21, 3]]);
+        }
+    });
+
     test('held presses each build on the one before', () => {
         const tab = tabOf(spec);
         for (const v of ['a', 'b', 'c']) tab.end(true, typed([0, 0], v));

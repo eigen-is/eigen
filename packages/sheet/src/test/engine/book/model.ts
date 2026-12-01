@@ -24,7 +24,7 @@ import {
     transformMove,
 } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import { compareRules } from '@workspace/lib/sheets';
+import { compareRules, MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type {
     Batch,
     CellAttrs,
@@ -53,6 +53,7 @@ import type {
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
+import { rangesAfter } from '../../../engine/book/block-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
 import { addedSheets } from '../../book';
@@ -785,7 +786,7 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     const to = model.sheets.get(op.toSheet);
     if (!from || !to) return null;
     const block = op.from;
-    const [top, left, bottom, right] = block;
+    const [top, left] = block;
     const down = op.toRow - top;
     const across = op.toColumn - left;
     // A block moved onto itself changes nothing, whatever it cuts.
@@ -794,6 +795,11 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     const target = shifted(block);
     const carried = [...from.records.merge].filter(([, { rect }]) => meets(rect, block));
     if (carried.some(([, { rect }]) => !within(rect, block))) return 'merge-cut';
+    const cuts: RuleCut[] = [];
+    const ruleRefusal =
+        cutRules(model, 'conditionalFormat', op, move(op), cuts) ?? cutRules(model, 'validation', op, move(op), cuts);
+    if (ruleRefusal) return ruleRefusal;
+    const cut = new Set(cuts.map(({ before }) => before));
     const covered = [...to.records.merge].filter(
         ([id, { rect }]) => meets(rect, target) && !(from === to && carried.some(([other]) => other === id)),
     );
@@ -803,28 +809,18 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
         ([id, { row, column }]) =>
             inside(row, column, target) && !(from === to && brought.some(([other]) => other === id)),
     );
-    const move: Move = {
-        fromSheet: op.sheet,
-        row: top,
-        column: left,
-        rows: bottom - top + 1,
-        columns: right - left + 1,
-        toSheet: op.toSheet,
-        toRow: op.toRow,
-        toColumn: op.toColumn,
-    };
     // The sheets refuse one by one, the one the block leaves first and the one it lands on next, as every reader asks
     // them; the engine moves the cells after. Where the block lands a cut refuses first, then a rule.
     for (const sheet of new Set([from, to, ...model.sheets.values()])) {
         if (sheet === to && covered.some(([, { rect }]) => !within(rect, target))) return 'merge-cut';
-        const refusal = moveOfRules(sheet, op, move);
+        const refusal = moveOfRules(sheet, move(op), cut);
         if (refusal) return refusal;
     }
     // A formula the block lands on is gone, so it is not asked.
     const refusal = rewrite(model.sheets.values(), (tree, host, row, column) =>
         host === to && inside(row, column, target) && !(host === from && inside(row, column, block))
             ? null
-            : transformMove(tree, move, host.id, row, column).tree,
+            : transformMove(tree, move(op), host.id, row, column).tree,
     );
     if (refusal) return refusal;
 
@@ -871,42 +867,125 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
             sheet.records.chart.set(id, next);
         }
     }
-    // On one sheet the rule ranges wholly in the block go along too.
-    if (from !== to) return null;
-    const moved = (ranges: readonly Rect[]): Rect[] =>
-        ranges.map((range) => (within(range, block) ? shifted(range) : range));
-    for (const [id, validation] of from.records.validation) {
-        from.records.validation.set(id, { ...validation, ranges: moved(validation.ranges) });
+    // Each rule the block cut or landed on is its pieces now, wherever its id was.
+    for (const { type, before } of cuts) for (const held of model.sheets.values()) held.records[type].delete(before);
+    for (const { type, sheet, id, record } of cuts) if (record) setRule(sheet, type, id, record);
+    return null;
+}
+
+type RuleKind = 'conditionalFormat' | 'validation';
+// A piece of a rule a move cut: the rule's id before, and the sheet, id and record it is after, none when no cell is left.
+type RuleCut = {
+    type: RuleKind;
+    before: string;
+    sheet: ModelSheet;
+    id: string;
+    record: Records[RuleKind] | undefined;
+};
+
+function setRule(sheet: ModelSheet, type: RuleKind, id: string, record: Records[RuleKind]): void {
+    if (type === 'validation' && 'rule' in record) sheet.records.validation.set(id, record);
+    if (type === 'conditionalFormat' && 'type' in record) sheet.records.conditionalFormat.set(id, record);
+}
+
+// The engine's move of the op's block.
+function move(op: MoveOp): Move {
+    const [top, left, bottom, right] = op.from;
+    const rows = bottom - top + 1;
+    return {
+        fromSheet: op.sheet,
+        row: top,
+        column: left,
+        rows,
+        columns: right - left + 1,
+        toSheet: op.toSheet,
+        toRow: op.toRow,
+        toColumn: op.toColumn,
+    };
+}
+
+// The rules of a type the block cuts or lands on, in order of id: a rule keeps its cells outside the block and where it
+// lands, and its cells in the block go along, into the rule itself on one sheet; to another sheet they are the rule
+// there when all of it goes, else a rule `${id}.${n}`, n the first count no rule of the type holds, the id cut to 55
+// characters. A formula is read from where the first cell of its new ranges was before the move.
+function cutRules(model: Model, type: RuleKind, op: MoveOp, moved: Move, cuts: RuleCut[]): RefusalKey | null {
+    const block = op.from;
+    const down = op.toRow - block[0];
+    const across = op.toColumn - block[1];
+    const target: Rect = [block[0] + down, block[1] + across, block[2] + down, block[3] + across];
+    const sheets = [...model.sheets.values()];
+    const ids = new Set<string>();
+    for (const sheet of sheets) {
+        for (const [id, { ranges }] of sheet.records[type]) {
+            const met =
+                (sheet.id === op.sheet && ranges.some((range) => meets(range, block))) ||
+                (sheet.id === op.toSheet && ranges.some((range) => meets(range, target)));
+            if (met) ids.add(id);
+        }
     }
-    for (const [id, rule] of from.records.conditionalFormat) {
-        from.records.conditionalFormat.set(id, { ...rule, ranges: moved(rule.ranges) });
+    const taken = new Set<string>();
+    for (const id of [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+        const on = sheets.find((sheet) => sheet.records[type].has(id));
+        const rule = on?.records[type].get(id);
+        if (!on || !rule) continue;
+        const goes: Rect[] = [];
+        if (on.id === op.sheet) {
+            for (const [t, l, b, r] of rule.ranges) {
+                const both: Rect = [
+                    Math.max(t, block[0]),
+                    Math.max(l, block[1]),
+                    Math.min(b, block[2]),
+                    Math.min(r, block[3]),
+                ];
+                if (both[0] <= both[2] && both[1] <= both[3])
+                    goes.push([both[0] + down, both[1] + across, both[2] + down, both[3] + across]);
+            }
+        }
+        const cleared = [...(on.id === op.sheet ? [block] : []), ...(on.id === op.toSheet ? [target] : [])];
+        const to = model.sheets.get(op.toSheet);
+        if (!to) return null;
+        const pieces: [ModelSheet, string, Rect[]][] = [];
+        if (op.sheet === op.toSheet) pieces.push([on, id, rangesAfter(rule.ranges, cleared, goes)]);
+        else {
+            const stays = rangesAfter(rule.ranges, cleared, []);
+            const landed = rangesAfter([], [], goes);
+            if (stays.length > 0 || landed.length === 0) pieces.push([on, id, stays]);
+            if (landed.length > 0) {
+                let next = id;
+                const held = (name: string) => taken.has(name) || sheets.some((sheet) => sheet.records[type].has(name));
+                for (let n = 1; stays.length > 0 && (next === id || held(next)); n += 1)
+                    next = `${id.slice(0, 55)}.${n}`;
+                taken.add(next);
+                pieces.push([to, next, landed]);
+            }
+        }
+        for (const [sheet, piece, ranges] of pieces) {
+            if (ranges.length > MAX_RULE_RANGES) return 'too-many-records';
+            let record: Records[RuleKind] | undefined;
+            if (ranges.length > 0) {
+                const [row, column] = ranges[0];
+                const back = sheet === to && inside(row, column, target);
+                const [hostRow, hostColumn] = back ? [row - down, column - across] : [row, column];
+                const placed = { ...rule, ranges };
+                const keyed =
+                    'type' in placed
+                        ? ruleThrough(placed, (tree) => transformMove(tree, moved, on.id, hostRow, hostColumn).tree)
+                        : placed;
+                if (keyed === 'key-too-long') return keyed;
+                record = keyed;
+            }
+            cuts.push({ type, before: id, sheet, id: piece, record });
+        }
     }
     return null;
 }
 
-// The formula of every rule of a sheet through the move, before the ranges move. A rule's formula is read at the top left of its
-// first range. When the block leaves the rule's sheet with cells of the rule but without its first range whole, the
-// formula stays with the cells the block leaves, so it is read at the first of those; a rule the block holds whole on
-// a sheet it leaves for another keeps its text.
-function moveOfRules(sheet: ModelSheet, op: MoveOp, move: Move): RefusalKey | null {
-    const block = op.from;
-    const leaves = sheet.id === op.sheet;
+// The formula of every rule of a sheet the move did not cut through it, read at the top left of its first range.
+function moveOfRules(sheet: ModelSheet, moved: Move, cut: ReadonlySet<string>): RefusalKey | null {
     for (const [id, rule] of sheet.records.conditionalFormat) {
-        const [first] = rule.ranges;
-        const goesAlong = leaves && op.sheet === op.toSheet && within(first, block);
-        let host: [number, number] | undefined = [first[0], first[1]];
-        if (leaves && !goesAlong) {
-            host = undefined;
-            for (const [top, left, bottom, right] of rule.ranges) {
-                if (!inside(top, left, block)) host = [top, left];
-                else if (right > block[3]) host = [top, block[3] + 1];
-                else if (bottom > block[2]) host = [block[2] + 1, left];
-                if (host) break;
-            }
-        }
-        if (!host) continue;
-        const [row, column] = host;
-        const next = ruleThrough(rule, (tree) => transformMove(tree, move, sheet.id, row, column).tree);
+        if (cut.has(id)) continue;
+        const [[row, column]] = rule.ranges;
+        const next = ruleThrough(rule, (tree) => transformMove(tree, moved, sheet.id, row, column).tree);
         if (next === 'key-too-long') return next;
         sheet.records.conditionalFormat.set(id, next);
     }

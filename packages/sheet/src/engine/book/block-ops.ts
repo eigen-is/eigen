@@ -1,15 +1,46 @@
-// The builders a writer shares to land blocks of cells, pure over a sheet's handle: what each cell of a landing holds
-// and the look it wears, as two parts so a writer can take the looks alone; the tiling a fill and a paste share; the
-// rows every writer skips, those the filter leaves out, while a row hidden by hand is written, as in Excel; and the
-// merges a block would cut, or one made over cells, with what it covers emptied.
+// The builders a writer shares to land blocks of cells, pure over a sheet's handle: what each cell of a landing holds,
+// the look it wears and the rules it lies under, the looks apart so a writer can take them alone; the tiling a fill
+// and a paste share; the rows every writer skips, those the filter leaves out, while a row hidden by hand is written,
+// as in Excel; the merges a block would cut, or one made over cells, with what it covers emptied; and what is left of
+// a rule's ranges once a cut or a landing passes, which the move's records plan with too.
 
-import type { CellAttrs, FormatOp, InputContent, InputOp, Op, Placed, Rect, Span } from '@workspace/lib/sheets/ops';
+import { coalescedRanges, MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
+import type {
+    CellAttrs,
+    FormatOp,
+    InputContent,
+    InputOp,
+    Op,
+    Placed,
+    RecordOp,
+    Records,
+    Rect,
+    Span,
+} from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
-import { within } from '@workspace/lib/sheets/rect';
+import { outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './handle';
 
-// A rectangle of cells that all take what the cell at `from` holds and wears.
-export type Landing = { rect: Rect; from: readonly [row: number, column: number] };
+type Cell = readonly [row: number, column: number];
+type RuleKind = 'conditionalFormat' | 'validation';
+
+// A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under.
+export type Landing = { rect: Rect; from: Cell };
+
+const TOO_MANY_RANGES = 'This would split a rule into too many ranges.';
+
+const RULE_KINDS = ['conditionalFormat', 'validation'] as const;
+// A rule put whole, or deleted with none.
+const RULE_OP: { readonly [T in RuleKind]: (sheet: string, id: string, set?: Readonly<Records[T]>) => RecordOp } = {
+    conditionalFormat: (sheet, id, set) =>
+        set
+            ? { kind: 'record', sheet, type: 'conditionalFormat', id, set, whole: 1 }
+            : { kind: 'record', sheet, type: 'conditionalFormat', id },
+    validation: (sheet, id, set) =>
+        set
+            ? { kind: 'record', sheet, type: 'validation', id, set, whole: 1 }
+            : { kind: 'record', sheet, type: 'validation', id },
+};
 
 // One format for each look the landings wear, set whole, which a batch lists before its input.
 export function blockLooks(sheet: Sheet, landings: readonly Landing[]): FormatOp[] {
@@ -46,6 +77,88 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     if (runs.length > 0) input.runs = runs;
     if (cells.length > 0) input.cells = cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     return input;
+}
+
+// The ops that carry the rules over each landing's source cell on `from` to where it lands on `to`, as Excel's paste
+// does: the landed cells leave every rule of `to` and join, on one sheet, the rules of their source, and on another
+// make a new rule of each, last in order. A rule a landing would leave over MAX_RULE_RANGES refuses with a notice.
+export function blockRules(from: Sheet, to: Sheet, landings: readonly Landing[]): RecordOp[] | string {
+    const ops: RecordOp[] = [];
+    // A kind neither sheet holds a rule of costs no walk of the landings, as most paste and fill.
+    const kinds = RULE_KINDS.filter((type) => from.records(type).size + to.records(type).size > 0);
+    const rects = kinds.length > 0 ? landings.map(({ rect }) => rect) : [];
+    const area = rangesAfter([], [], rects);
+    for (const type of kinds) {
+        const made = kindRules(type, from, to, landings, area);
+        if (typeof made === 'string') return made;
+        ops.push(...made);
+    }
+    return ops;
+}
+
+function kindRules<T extends RuleKind>(
+    type: T,
+    from: Sheet,
+    to: Sheet,
+    landings: readonly Landing[],
+    area: readonly Rect[],
+): RecordOp[] | string {
+    const landed = new Map<string, Rect[]>();
+    for (const { rect, from: cell } of landings) {
+        for (const { id } of from.rulesIn(type, [cell[0], cell[1], cell[0], cell[1]])) {
+            const rects = landed.get(id);
+            if (rects) rects.push(rect);
+            else landed.set(id, [rect]);
+        }
+    }
+    const oneSheet = from.id === to.id;
+    const touched = new Set(oneSheet ? landed.keys() : []);
+    for (const rect of area) for (const { id } of to.rulesIn(type, rect)) touched.add(id);
+    const ops: RecordOp[] = [];
+    for (const id of [...touched].sort()) {
+        const rule = to.records(type).get(id);
+        if (!rule) continue;
+        const ranges = rangesAfter(rule.ranges, area, (oneSheet && landed.get(id)) || []);
+        if (ranges.length > MAX_RULE_RANGES) return TOO_MANY_RANGES;
+        const same =
+            ranges.length === rule.ranges.length && ranges.every((range, at) => sameRect(range, rule.ranges[at]));
+        if (!same) ops.push(RULE_OP[type](to.id, id, ranges.length > 0 ? { ...rule, ranges } : undefined));
+    }
+    if (oneSheet) return ops;
+    // Each new rule goes after the one before it, so they keep the order of the rules they came from.
+    let order = nextRuleOrder(Object.fromEntries(to.records(type)));
+    for (const [id, rule] of from.rules(type)) {
+        const rects = landed.get(id);
+        if (!rects) continue;
+        const ranges = rangesAfter([], [], rects);
+        if (ranges.length > MAX_RULE_RANGES) return TOO_MANY_RANGES;
+        ops.push(RULE_OP[type](to.id, crypto.randomUUID(), { ...rule, ranges, order }));
+        order = nextRuleOrder({ [id]: { order } });
+    }
+    return ops;
+}
+
+// Whether two cells lie under the same rules, which a landing joined over both must, as it lands the rules of one.
+export function sameRules(sheet: Sheet, [row, column]: Cell, [otherRow, otherColumn]: Cell): boolean {
+    return RULE_KINDS.every((type) => {
+        if (sheet.records(type).size === 0) return true;
+        const here = sheet.rulesIn(type, [row, column, row, column]);
+        const there = sheet.rulesIn(type, [otherRow, otherColumn, otherRow, otherColumn]);
+        return here.length === there.length && here.every(({ id }, at) => id === there[at].id);
+    });
+}
+
+// A rule's ranges with the cells of `cleared` taken out and `landed` added, joined into as few as they make.
+export function rangesAfter(ranges: readonly Rect[], cleared: readonly Rect[], landed: readonly Rect[]): Rect[] {
+    let kept = [...ranges];
+    for (const area of cleared) kept = kept.flatMap((range) => outsideOf(range, area));
+    const joined = coalescedRanges(
+        [...kept, ...landed].map(([top, left, bottom, right]) => ({
+            row: [top, bottom],
+            column: [left, right],
+        })),
+    );
+    return joined.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
 }
 
 // Whether the rectangle holds part of a merge, which an edit over it would cut in two.
