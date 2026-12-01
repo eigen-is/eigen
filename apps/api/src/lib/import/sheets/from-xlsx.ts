@@ -25,6 +25,7 @@ import {
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { advanceOf, generateKeyBetween, textFace } from '@workspace/lib/vector';
+import { breaksLineAfter } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
@@ -353,8 +354,8 @@ const LINE_PITCH = 1.13;
 // Excel's tallest row, in px.
 const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
-// The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks a plain text, in the advances of
-// the face each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
+// The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks it, in the advances of the face
+// each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
 // number, a date or a boolean never wraps, and an empty cell draws one line.
 function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: number): number {
     const runs = cell?.s ?? (typeof cell?.v === 'string' ? [{ ...look, v: cell.v }] : []);
@@ -381,7 +382,7 @@ function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: numbe
                 continue;
             }
             const advance = advanceOf(face, code) * pxPerUnit;
-            const breaks = code === 32 || code >= 256;
+            const breaks = breaksLineAfter(code);
             if (width > 0 && width + advance > room) {
                 opened = false;
                 if (!breaks && tail < width) {

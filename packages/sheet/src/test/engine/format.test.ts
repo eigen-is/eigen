@@ -169,8 +169,8 @@ describe('engine/format — numberText', () => {
 // The painter reads a value with no type beside it. An old cell wraps by the same rule, and its type marks a number
 // it holds as a string.
 describe('engine/format — wrapsText', () => {
-    test('wrap breaks any value but a number', () => {
-        expect([wrapsText('2', 'a b'), wrapsText('2', true), wrapsText('2', null)]).toEqual([true, true, true]);
+    test('wrap breaks text alone, as Excel and Google draw a number, a date and a boolean on one line', () => {
+        expect([wrapsText('2', 'a b'), wrapsText('2', true), wrapsText('2', null)]).toEqual([true, false, false]);
         expect([wrapsText('2', 45_000), wrapsText('1', 'a b'), wrapsText(undefined, 'a b')]).toEqual([
             false,
             false,
