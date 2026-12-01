@@ -16,7 +16,7 @@ import type { Bounds, Box } from '@workspace/lib/vector';
 import { getElementBounds } from '@workspace/lib/vector';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Axis } from './cell-style';
-import { sheetAxis, trackAt } from './cell-style';
+import { firstAtOrPast, sheetAxis, trackAt } from './cell-style';
 
 // A window keeps at most maxRows shown rows and maxCols shown columns from the top-left of the used range. maxCells
 // bounds rows times columns on its own, so tuning the other two can never remove it.
@@ -144,19 +144,6 @@ function floatingObjects(sheet: Sheet): FloatingObject[] {
         const box = { ...stored, x: stored.x - Math.min(0, turned.minX), y: stored.y - Math.min(0, turned.minY) };
         return { item, box, bounds: getElementBounds(box) };
     });
-}
-
-// The place of the first item, in items ascending by `key`, whose key is `at` or past it: items.length when there is
-// none.
-export function firstAtOrPast<T>(items: readonly T[], key: (item: T) => number, at: number): number {
-    let low = 0;
-    let high = items.length;
-    while (low < high) {
-        const mid = (low + high) >> 1;
-        if (key(items[mid]) < at) low = mid + 1;
-        else high = mid;
-    }
-    return low;
 }
 
 // The place of the first run that ends at `line` or past it.

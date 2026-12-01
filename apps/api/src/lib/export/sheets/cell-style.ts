@@ -1,7 +1,7 @@
 // What both writers of a workbook read, the HTML renderer and the xlsx writer: the alignment codes, the test for a
-// real rotation, and a sheet's rows or columns laid out as pixels by one rule, with the walk that finds the track
-// under one. They live apart from the HTML renderer so the xlsx writer, which loads alone, never pulls in the
-// sanitizer behind it.
+// real rotation, a sheet's rows or columns laid out as pixels by one rule with the walk that finds the track under
+// one, and the search over sorted runs. They live apart from the HTML renderer so the xlsx writer, which loads alone,
+// never pulls in the sanitizer behind it.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
@@ -81,4 +81,17 @@ export function trackAt({ runs, length, fallback }: Axis, px: number, last: numb
     }
     pass(last - index, fallback);
     return { index, start };
+}
+
+// The place of the first item, in items ascending by `key`, whose key is `at` or past it: items.length when there is
+// none.
+export function firstAtOrPast<T>(items: readonly T[], key: (item: T) => number, at: number): number {
+    let low = 0;
+    let high = items.length;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if (key(items[mid]) < at) low = mid + 1;
+        else high = mid;
+    }
+    return low;
 }

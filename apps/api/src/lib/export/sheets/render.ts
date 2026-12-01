@@ -40,10 +40,11 @@ import {
     styleAttr,
     wrapForRotation,
 } from './cell-html';
+import { firstAtOrPast } from './cell-style';
 import type { ContentSize, MediaUrls } from './overlay';
 import { capFloating, floatingExtent, withFloatingOverlay } from './overlay';
 import type { SheetBudget, WindowedSheet } from './window';
-import { firstAtOrPast, windowedSheet } from './window';
+import { windowedSheet } from './window';
 
 export const PREVIEW_SHEET_BUDGET: SheetBudget = { maxRows: 200, maxCols: 50, maxCells: 10_000 };
 
