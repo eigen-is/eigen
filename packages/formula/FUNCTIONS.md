@@ -1,6 +1,6 @@
 # Functions
 
-The engine computes 229 of the 524 functions Excel lists. Every one of them is below, by family, with how its answers compare to Excel's. A name that is not here answers `#NAME?`.
+The engine computes 231 of the 524 functions Excel lists. Every one of them is below, by family, with how its answers compare to Excel's. A name that is not here answers `#NAME?`.
 
 Each row has one of three words. `as Excel`: the function agrees with every Excel answer recorded for it (see [How the list was checked](#how-the-list-was-checked)). `differs`: it answers differently on some input, by a decided choice or a known defect, and the note says on what input. `partial`: an argument form or mode that Excel documents is not built, and the note says which.
 
@@ -156,6 +156,7 @@ These are decided, and each is said once. A row repeats a choice only where it i
 | `SUMX2MY2` | as Excel | |
 | `SUMX2PY2` | as Excel | |
 | `SUMXMY2` | as Excel | |
+| `TREND` | as Excel | Checked against Excel's documented examples (one variable, and four) and the 120 corpus cells that call it. A variable that adds nothing to the ones before it gets no weight, as Excel drops it: through one point the answer is that point's y. Known x's left out are 1, 2, 3 row by row; for known y's of several rows and columns the order Excel numbers them in is not recorded. |
 | `VAR` | as Excel | |
 | `VAR.P` | as Excel | |
 | `VAR.S` | as Excel | |
@@ -282,6 +283,7 @@ Every function of this family that reads a date follows the day line, so in Janu
 | `CHOOSEROWS` | as Excel | As `CHOOSECOLS`. |
 | `COLUMN` | as Excel | |
 | `COLUMNS` | as Excel | |
+| `FILTER` | as Excel | Excel's recorded row: `FILTER(A3,FALSE)` is `#CALC!`. An `if_empty` is evaluated only when nothing is kept. What Excel answers for a text, an error or an empty `if_empty` in the include is not recorded: a text that spells TRUE or FALSE is read as that truth, any other is `#VALUE!`, and an error is the answer. The result is an array of values; a cell shows its top-left value, as for every array. |
 | `FORMULATEXT` | differs | A range that holds more than 986,895 cells is `#CALC!`, as for `ISFORMULA`. |
 | `HLOOKUP` | differs | Sorted data, for an approximate match. A row index given as a range or an array is read where Excel answers `#VALUE!` or `#REF!`, and a cell that holds a text or an error there answers `#VALUE!` or that error, where Excel answers `#REF!`. No 255-character limit on the key. |
 | `HYPERLINK` | differs | A link of any length a text can have: `HYPERLINK(REPT("a",300),"f")` is `f`, where Excel answers `#VALUE!` past 255 characters. |
@@ -298,7 +300,7 @@ Every function of this family that reads a date follows the day line, so in Janu
 
 ## Not built
 
-295 of Excel's functions are not built, and each answers `#NAME?`. Most of them are whole families: the dynamic-array functions (`FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `TRANSPOSE` and their kin), `LET` and `LAMBDA` with their helpers, and the financial, engineering, database and cube functions and the distributions but the normal one. The rest are single functions of the built families, such as `ROMAN`, `TEXTSPLIT`, `LENB` and the other byte forms, `FREQUENCY`, `PERCENTRANK`, `MMULT`, the regular-expression functions and the web functions. Excel's full list is `EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS` in `src/functions/excel-names.ts`.
+293 of Excel's functions are not built, and each answers `#NAME?`. Most of them are whole families: the dynamic-array functions (`SORT`, `UNIQUE`, `SEQUENCE`, `TRANSPOSE` and their kin), `LET` and `LAMBDA` with their helpers, and the financial, engineering, database and cube functions and the distributions but the normal one. The rest are single functions of the built families, such as `ROMAN`, `TEXTSPLIT`, `LENB` and the other byte forms, `FREQUENCY`, `PERCENTRANK`, `MMULT`, the regular-expression functions and the web functions. Excel's full list is `EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS` in `src/functions/excel-names.ts`.
 
 ## How the list was checked
 

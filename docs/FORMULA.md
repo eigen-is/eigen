@@ -75,7 +75,7 @@ The order a call is worked in is also the rule for which error it answers: the c
 | `NUMBERS`, `COUNTED`, `FILLED`, `TRUTHS`, `NUMBERS_A`, `FACTORS`, `MODES`, `WHOLES` | Every value of the arguments, as that family counts a typed value, a cell and an array element (`src/eval/families.ts`) |
 | `TEXTS`, `PAIRS`, `PRODUCTS` | Every value as text; two ranges side by side; ranges multiplied place by place |
 | `WHERE`, `MATCHED`, `BLANKS` | The cells a criterion accepts, the numbers beside them, the cells that show nothing |
-| `TABLE`, `ANYTHING` | A range or an array whole, to search, pick from or measure |
+| `TABLE`, `ANYTHING` | A range or an array whole, to search, pick from or measure, or to read as numbers (`TREND`) or as truths (`FILTER`), place by place |
 | `REFERENCE`, `HERE` | A place, never read; `HERE` left out is the formula's own cell |
 | `NOW`, `RANDOM`, `ROOM`, `ENGINE` | No argument: the time of the last batch of edits, a draw, room for an array, a question about the workbook |
 

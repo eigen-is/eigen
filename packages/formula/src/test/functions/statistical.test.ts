@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIV0, NA, NUM, VALUE } from '../../index';
+import { DIV0, NA, NUM, REF, VALUE } from '../../index';
 import type { Cells } from '../recalc/support';
 import { evaluate } from '../recalc/support';
 
@@ -794,6 +794,69 @@ describe('the normal distribution', () => {
         ['=SUM(NORM.S.DIST({-1,1},TRUE))', 1],
     ])('%s is %p', (formula, expected) => {
         const value = evaluate(formula);
+        expect(typeof value === 'number' ? Number(value.toPrecision(15)) : value).toBe(expected);
+    });
+});
+
+// Excel's documented examples: A1:B12 a cost per month, and D1:H11 the value of a building by four variables.
+const TRENDS: Cells = {
+    ...Object.fromEntries(
+        [133890, 135000, 135790, 137300, 138130, 139100, 139900, 141120, 141890, 143230, 144000, 145290].flatMap(
+            (cost, at) => [
+                [`A${at + 1}`, at + 1],
+                [`B${at + 1}`, cost],
+            ],
+        ),
+    ),
+    ...Object.fromEntries(
+        [
+            [2310, 2, 2, 20, 142000],
+            [2333, 2, 2, 12, 144000],
+            [2356, 3, 1.5, 33, 151000],
+            [2379, 3, 2, 43, 150000],
+            [2402, 2, 3, 53, 139000],
+            [2425, 4, 2, 23, 169000],
+            [2448, 2, 1.5, 99, 126000],
+            [2471, 2, 2, 34, 142900],
+            [2494, 3, 3, 23, 163000],
+            [2517, 4, 4, 55, 169000],
+            [2540, 2, 3, 22, 149000],
+        ].flatMap((row, at) => row.map((value, column) => [`${'DEFGH'[column]}${at + 1}`, value])),
+    ),
+    J1: 'x',
+};
+
+describe('TREND', () => {
+    test.each([
+        ['=TREND(B1:B12,A1:A12,13)', 146171.515151515],
+        ['=TREND(B1:B12,A1:A12,13)-FORECAST(13,B1:B12,A1:A12)', 0],
+        ['=INDEX(TREND(B1:B12,A1:A12,{13,17}),1,2)', 150244.242424242],
+        ['=TREND(B1:B12,A1:A12)', 133953.333333333],
+        ['=INDEX(TREND(B1:B12,A1:A12),12,1)', 145153.333333333],
+        ['=ROWS(TREND(B1:B12,A1:A12))', 12],
+        ['=TREND(B1:B12)', 133953.333333333],
+        ['=TREND(B1:B12,,13)', 146171.515151515],
+        ['=TREND(B1:B12,A1:A12,13,FALSE)', 220615.2],
+        ['=TREND({2,4,7},{1,2,3},4)', 9.33333333333333],
+        ['=TREND(H1:H11,D1:G11,{2500,3,2,25})', 158261.095632605],
+        ['=ROWS(TREND(H1:H11,D1:G11))', 11],
+        ['=COLUMNS(TREND(H1:H11,D1:G11))', 1],
+        ['=TREND({1;2;3;5},{1,1;2,2;3,3;4,5},{5,6})', 6],
+        ['=TREND({1,2,3,5},{1,2,3,4;1,2,3,5},{5;6})', 6],
+        ['=TREND(B1,A1,5)', 133890],
+        ['=TREND({1;2;3},{4;4;4},9)', 2],
+        ['=TREND({1;2;4},{0.1;0.1;0.1},9)', 2.33333333333333],
+        ['=TREND({1;2;3;5},{0.1,0.3;0.2,0.6;0.3,0.9;0.4,1.2},{0.5,9})', 6],
+        ['=TREND(H1:H11,D1:G11,{2500,3,2})', REF],
+        ['=TREND(B1:B12,A1:A11)', REF],
+        ['=TREND(B1:B13,A1:A13,14)', VALUE],
+        ['=TREND({1,"a",3})', VALUE],
+        ['=TREND({1,#N/A,3})', NA],
+        ['=TREND(B1:B12,A1:A12,J1)', VALUE],
+        ['=TREND(1/0)', DIV0],
+        ['=TREND(B1:B12,A1:A12,13,"x")', VALUE],
+    ])('%s is %p', (formula, expected) => {
+        const value = evaluate(formula, TRENDS);
         expect(typeof value === 'number' ? Number(value.toPrecision(15)) : value).toBe(expected);
     });
 });
