@@ -24,12 +24,21 @@ import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
 import { typeCell, typedContent } from './typing';
 
-export const PART_MERGE = 'This edit would cut merged cells in two.';
+const PART_MERGE = 'This edit would cut merged cells in two.';
+const PAST_GRID = 'This edit would push cells past the last row or column.';
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
 
 // Whether the rectangle holds part of a merge, which an edit over it would cut in two.
 export function cutsMerge(sheet: Sheet, rect: Rect): boolean {
     return sheet.mergesIn(rect).some((merge) => !within(merge, rect));
+}
+
+// A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
+export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
+    if (target[2] >= GRID_ROWS || target[3] >= GRID_COLUMNS) ctx.warning = PAST_GRID;
+    else if (cutsMerge(sheet, target)) ctx.warning = PART_MERGE;
+    else return false;
+    return true;
 }
 
 // Delete and Clear contents take what each selected cell holds and leave its format, as in Excel and Google Sheets.
@@ -78,10 +87,7 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
     if (!source || !landing) return false;
     const [top, left, bottom, right] = from;
     const to: Rect = [toRow, toColumn, toRow + bottom - top, toColumn + right - left];
-    if (cutsMerge(source, from) || cutsMerge(landing, to)) {
-        ctx.warning = PART_MERGE;
-        return false;
-    }
+    if (refused(ctx, source, from) || refused(ctx, landing, to)) return false;
     const meets = (sheet: Sheet, [first, , last]: Rect) =>
         filteredRows(sheet).some(([start, end]) => start <= last && end >= first);
     if (meets(source, from) || meets(landing, to)) {
@@ -130,6 +136,7 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     if (!sheet || !selection || !ctx.allowEdit) return;
     const [top, bottom] = selection.row;
     const column = selection.column[0];
+    if (refused(ctx, sheet, [top, column, bottom, column + width - 1])) return;
     const reg = pattern === '' ? null : new RegExp(pattern, 'g');
     const typed: Placed<string>[] = [];
     for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {

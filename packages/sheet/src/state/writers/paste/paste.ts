@@ -5,7 +5,6 @@
 // out, replaces the merges it covers whole, and is refused before it is written where it would cut one in two.
 
 import { isError } from '@workspace/formula/format';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { parseTsv } from '@workspace/lib/clipboard';
 import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
@@ -30,7 +29,7 @@ import { carriedLines } from '../../modules/carry';
 import { normalizeSelection } from '../../modules/selection';
 import type { Apply } from '../../session';
 import type { Selection } from '../../types';
-import { cutsMerge, indexed, moveCells, PART_MERGE, typedCells } from '../cells';
+import { indexed, moveCells, refused, typedCells } from '../cells';
 import { valueContent } from '../typing';
 import { readHtmlTable } from './html-table';
 
@@ -40,7 +39,6 @@ type Clipboard = { getData: (type: string) => string; files: ArrayLike<File> };
 type CopyState = NonNullable<Context['copyState']>;
 
 const TOO_LARGE = 'This edit is too large.';
-const PAST_GRID = 'This edit would push cells past the last row or column.';
 
 // The one paste of the grid, into one selected range. It is this tab's own copy only when the clipboard's table carries
 // its id and the sheet it was copied from is still there.
@@ -260,14 +258,6 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
     const ops = typedCells(ctx.book, sheet, typed);
     if (typeof ops === 'string') ctx.warning = ops;
     else land(ctx, apply, sheet, target, ops, []);
-}
-
-// A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
-function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
-    if (target[2] >= GRID_ROWS || target[3] >= GRID_COLUMNS) ctx.warning = PAST_GRID;
-    else if (cutsMerge(sheet, target)) ctx.warning = PART_MERGE;
-    else return false;
-    return true;
 }
 
 // The input of landed cells, single cells listed in column order.

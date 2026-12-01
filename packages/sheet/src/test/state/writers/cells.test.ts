@@ -171,6 +171,14 @@ describe('moveCells', () => {
         expect(batches).toEqual([]);
     });
 
+    test('a block that would pass the last row or column is refused, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 1, A2: 2 } });
+        expect(moveCells(ctx, apply, 's1', [0, 0, 1, 0], 1_048_575, 0)).toBe(false);
+        expect(moveCells(ctx, apply, 's1', [0, 0, 0, 1], 0, 16_383)).toBe(false);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
+        expect(moveCells(ctx, apply, 's1', [0, 0, 1, 0], 1_048_574, 16_383)).toBe(true);
+    });
+
     test('a drag drops the selection where it lands, the focus on the cell it held', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: 1, A2: 2 } });
         select(ctx, 'A1:A2');
@@ -292,6 +300,21 @@ describe('splitText', () => {
             'c d',
             null,
         ]);
+    });
+    test('pieces that would pass the last column are refused, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b,c' } });
+        select(ctx, 'XFC1');
+        splitText(ctx, apply, ',', 3);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
+        splitText(ctx, apply, ',', 2);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('pieces that would cut a merge in two are refused', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b' }, merges: ['B1:C1'] });
+        select(ctx, 'A1');
+        splitText(ctx, apply, ',', 2);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
     });
 });
 
