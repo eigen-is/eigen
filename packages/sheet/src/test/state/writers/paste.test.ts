@@ -388,6 +388,26 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
         expect([fired, sheet().value(0, 0)]).toEqual([[], 'a']);
     });
 
+    test('a first row narrower than the rows below keeps their columns, a span from above included', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table('<tr><td>Title</td></tr><tr><td>a</td><td>b</td><td>c</td></tr>') });
+        expect([sheet().value(1, 1), sheet().value(1, 2)]).toEqual(['b', 'c']);
+        paste('E1', { html: table('<tr><td rowspan=2>r</td></tr><tr><td>a</td><td>b</td></tr>') });
+        expect([sheet().value(1, 5), sheet().value(1, 6)]).toEqual(['a', 'b']);
+    });
+
+    test("a row's height is at most the one the Row height dialog sets", () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table('<tr height=99999999><td>a</td></tr><tr height=545><td>b</td></tr>') });
+        expect([sheet().row(0).size, sheet().row(1).size]).toEqual([545, 545]);
+    });
+
+    test('the text of a script or a style in a cell is no text of the cell', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', { html: table('<tr><td><style>.x{color:red}</style><script>evil()</script>b</td></tr>') });
+        expect(sheet().value(0, 0)).toBe('b');
+    });
+
     test('a table past the last column is refused', () => {
         const { ctx, paste, batches } = pasting({});
         paste('XFD1', { html: table('<tr><td>a</td><td>b</td></tr>') });

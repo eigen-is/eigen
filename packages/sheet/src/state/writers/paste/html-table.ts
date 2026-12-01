@@ -6,7 +6,7 @@
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { isHexColor, parseRgb } from '@workspace/lib/constants/colors';
 import { bundledFontOfStack, readCssFontSize } from '@workspace/lib/constants/fonts';
-import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
+import { MAX_LINE_SIZE, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { BorderSide } from '@workspace/lib/sheets/types';
 import { HORIZONTAL_ALIGNS, VERTICAL_ALIGNS } from '../../modules/toolbar';
@@ -23,17 +23,18 @@ const SIDES = [
     ['bdr', 'right'],
 ] as const;
 
+// The elements whose text a page never shows.
+const RAW_TEXT = new Set(['SCRIPT', 'STYLE']);
+
 // The table's cells as the page lays them out: a cell goes to the first column no span from a row above holds, and a
-// span stops at the table's edge, at a span it would run into, and at the last column of a sheet.
+// span stops at the table's foot, at a span it would run into, and at the last column of a sheet. The table is as
+// wide as its widest row reaches.
 export function readHtmlTable(html: string): PastedTable | undefined {
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const table = parsed.querySelector('table');
     const rows = table ? [...table.rows] : [];
     if (rows.length === 0) return undefined;
     const rules = readStyleRules(parsed.querySelector('style')?.textContent ?? '');
-    let width = 0;
-    for (const td of rows[0].cells) width += Math.max(1, td.colSpan);
-    width = Math.min(width, GRID_COLUMNS);
     const height = rows.length;
     const cells: TableCell[] = [];
     const heights: [number, number][] = [];
@@ -41,7 +42,7 @@ export function readHtmlTable(html: string): PastedTable | undefined {
     let above: { first: number; last: number; until: number }[] = [];
     for (const [row, tr] of rows.entries()) {
         const size = Number.parseInt(tr.getAttribute('height') ?? '', 10);
-        if (size > 0) heights.push([row, size]);
+        if (size > 0) heights.push([row, Math.min(size, MAX_LINE_SIZE.row)]);
         above = above.filter(({ until }) => until >= row);
         const added: typeof above = [];
         let column = 0;
@@ -50,8 +51,8 @@ export function readHtmlTable(html: string): PastedTable | undefined {
             for (; next < above.length && above[next].first <= column; next += 1) {
                 column = Math.max(column, above[next].last + 1);
             }
-            if (column >= width) break;
-            const end = Math.min(width, above[next]?.first ?? width);
+            if (column >= GRID_COLUMNS) break;
+            const end = above[next]?.first ?? GRID_COLUMNS;
             const columns = Math.min(Math.max(1, td.colSpan), end - column);
             const spanned = Math.min(Math.max(1, td.rowSpan), height - row);
             cells.push({ row, column, rows: spanned, columns, text: cellText(td), look: cellLook(td, rules) });
@@ -60,17 +61,20 @@ export function readHtmlTable(html: string): PastedTable | undefined {
         }
         above = [...above, ...added].sort((a, b) => a.first - b.first);
     }
+    const width = cells.reduce((widest, { column, columns }) => Math.max(widest, column + columns), 0);
     return { width, height, cells, heights };
 }
 
 // What a cell shows as text: its text with the white space a page collapses collapsed, and a line break where it
-// has a <br>, as Google writes one.
+// has a <br>, as Google writes one. A script's or a style's text is never shown.
 function cellText(td: HTMLTableCellElement): string {
     const walker = td.ownerDocument.createTreeWalker(td);
     let text = '';
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (node.nodeName === 'BR') text += '\n';
-        else if (node.nodeType === node.TEXT_NODE) text += (node.nodeValue ?? '').replace(/\s+/g, ' ');
+        else if (node.nodeType === node.TEXT_NODE && !RAW_TEXT.has(node.parentNode?.nodeName ?? '')) {
+            text += (node.nodeValue ?? '').replace(/\s+/g, ' ');
+        }
     }
     return text.replace(/ *\n */g, '\n').trim();
 }

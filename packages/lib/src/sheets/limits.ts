@@ -1,6 +1,7 @@
 // The limits of a workbook and of what enters one: how many sheets, value slots and style runs a workbook may hold,
 // with what its cells hold beyond a value weighed beside the runs, how much value text, how many records and
-// rich-text runs a sheet's parts may hold, and how long an id, an order key, a text and a batch of ops may be. The op
+// rich-text runs a sheet's parts may hold, how long an id, an order key, a text and a batch of ops may be, and how
+// tall a row and how wide a column a person may set. The op
 // validators check the bounds on what a peer or a file wrote, and the workbook's load and its appliers weigh the
 // result with `fits`, so every reader refuses one edit.
 
@@ -24,6 +25,8 @@ export const MAX_BATCH_JSON = 16 * 1024 * 1024;
 export const MAX_TEXT_LENGTH = 131_072;
 export const MAX_SHORT_TEXT = 256;
 
+// The tallest row and the widest column a person sets, in pixels, as Excel bounds them.
+export const MAX_LINE_SIZE = { row: 545, column: 2038 } as const;
 // Records of one type on one sheet.
 export const MAX_RECORDS_PER_TYPE = 100_000;
 // Rich-text runs in one cell.
