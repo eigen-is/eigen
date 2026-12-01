@@ -8,7 +8,7 @@ import type {
     ExportMedia,
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
-import { DocumentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import { BUSY_MESSAGE, DocumentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import { exportBytes, importSnapshot, previewBody } from '../fixtures/transform-results';
 
 // Runner behavior suite, driven through the scriptable test child so no document
@@ -574,6 +574,67 @@ describe('DocumentTransformRunner', () => {
 
         const next = await runner.run(makeRequest(), PREVIEW_OPTIONS);
         expect(next.ok).toBe(true);
+        await runner.close();
+    });
+
+    // A held slot stands for a PDF render, which can take gigabytes as a child can, so the two never run together.
+    test('held work and a child never run at the same time, FIFO within a priority', async () => {
+        const runner = makeRunner();
+        const span = async () => {
+            const startedAt = Date.now();
+            await Bun.sleep(80);
+            return { startedAt, endedAt: Date.now() };
+        };
+        const [before, held, after] = await Promise.all([
+            runner.run(makeRequest({ behavior: 'sleep', ms: 80 }), PREVIEW_OPTIONS),
+            runner.hold(span, EXPORT_OPTIONS),
+            runner.run(makeRequest({ behavior: 'sleep', ms: 80 }), PREVIEW_OPTIONS),
+        ]);
+        expect(held.startedAt).toBeGreaterThanOrEqual(timings(before).endedAt);
+        expect(timings(after).startedAt).toBeGreaterThanOrEqual(held.endedAt);
+        await runner.close();
+    });
+
+    test('held work is refused with the busy 503 when the queue is full', async () => {
+        const runner = makeRunner();
+        const release = fillQueue(runner, QUEUE, 0);
+        let ran = false;
+        expect(() => runner.hold(async () => (ran = true), EXPORT_OPTIONS)).toThrow(BUSY_MESSAGE);
+        expect(ran).toBe(false);
+        await release();
+        await runner.close();
+    });
+
+    test('held work that throws before it returns a promise rejects and frees the slot', async () => {
+        const runner = makeRunner();
+        await expect(
+            runner.hold(() => {
+                throw new Error('sync');
+            }, EXPORT_OPTIONS),
+        ).rejects.toThrow('sync');
+        expect(await runner.hold(async () => 'next', EXPORT_OPTIONS)).toBe('next');
+        await runner.close();
+    });
+
+    test('aborting queued held work never runs it; aborting running held work aborts its signal and frees the slot', async () => {
+        const runner = makeRunner();
+        const active = runner.run(makeRequest({ behavior: 'sleep', ms: 150 }), PREVIEW_OPTIONS);
+        const queued = new AbortController();
+        let ran = false;
+        const never = runner.hold(async () => (ran = true), { ...EXPORT_OPTIONS, signal: queued.signal });
+        queued.abort();
+        await expect(never).rejects.toThrow(BUSY_MESSAGE);
+        await active;
+        expect(ran).toBe(false);
+
+        const running = new AbortController();
+        const held = runner.hold(
+            (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+            { ...EXPORT_OPTIONS, signal: running.signal },
+        );
+        running.abort();
+        await expect(held).rejects.toThrow();
+        expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
         await runner.close();
     });
 
