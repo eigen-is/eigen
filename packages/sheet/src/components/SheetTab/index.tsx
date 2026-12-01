@@ -23,19 +23,19 @@ const iconButtonClass =
 export const SheetTab: React.FC = () => {
     const { context, setContext } = useContext(WorkbookContext);
     const tabContainerRef = useRef<HTMLDivElement>(null);
-    const [isShowScrollBtn, setIsShowScrollBtn] = useState(false);
-    const [isShowBoundary, setIsShowBoundary] = useState(true);
+    const [overflows, setOverflows] = useState(false);
+    const [atStart, setAtStart] = useState(true);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: the sum reads the selection's cells, which only these two change
-    const calInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
+    const selectionInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
 
     const scrollBy = useCallback((amount: number) => {
         const container = tabContainerRef.current;
         if (!container) return;
 
         const { scrollLeft } = container;
-        if (scrollLeft + amount <= 0) setIsShowBoundary(true);
-        else if (scrollLeft > 0) setIsShowBoundary(false);
+        if (scrollLeft + amount <= 0) setAtStart(true);
+        else if (scrollLeft > 0) setAtStart(false);
 
         container.scrollBy({
             left: amount,
@@ -49,9 +49,7 @@ export const SheetTab: React.FC = () => {
     useEffect(() => {
         const container = tabContainerRef.current;
         if (!container) return;
-        const observer = new ResizeObserver(() =>
-            setIsShowScrollBtn(container.scrollWidth - 2 > container.clientWidth),
-        );
+        const observer = new ResizeObserver(() => setOverflows(container.scrollWidth - 2 > container.clientWidth));
         observer.observe(container);
         for (const tab of container.children) observer.observe(tab);
         return () => observer.disconnect();
@@ -60,11 +58,11 @@ export const SheetTab: React.FC = () => {
     const onAddSheetClick = () => setContext((draftCtx) => notYet(draftCtx, 'Adding a sheet'));
 
     const stats = [
-        calInfo.count ? `Count: ${calInfo.count}` : null,
-        calInfo.numberC && calInfo.sum ? `Sum: ${calInfo.sum}` : null,
-        calInfo.numberC && calInfo.average ? `Average: ${calInfo.average}` : null,
-        calInfo.numberC && calInfo.max ? `Max: ${calInfo.max}` : null,
-        calInfo.numberC && calInfo.min ? `Min: ${calInfo.min}` : null,
+        selectionInfo.count ? `Count: ${selectionInfo.count}` : null,
+        selectionInfo.numberC && selectionInfo.sum ? `Sum: ${selectionInfo.sum}` : null,
+        selectionInfo.numberC && selectionInfo.average ? `Average: ${selectionInfo.average}` : null,
+        selectionInfo.numberC && selectionInfo.max ? `Max: ${selectionInfo.max}` : null,
+        selectionInfo.numberC && selectionInfo.min ? `Min: ${selectionInfo.min}` : null,
     ].filter((s): s is string => s !== null);
 
     return (
@@ -118,7 +116,7 @@ export const SheetTab: React.FC = () => {
 
             <div className="hidden min-w-0 flex-1 gap-0.5 sm:flex">
                 <div className="relative flex min-w-0 flex-1">
-                    {!isShowBoundary && (
+                    {!atStart && (
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
@@ -126,11 +124,11 @@ export const SheetTab: React.FC = () => {
                             <SheetItem key={sheet.id} sheet={sheet} />
                         ))}
                     </div>
-                    {isShowBoundary && isShowScrollBtn && (
+                    {atStart && overflows && (
                         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-2 bg-gradient-to-l from-muted to-transparent" />
                     )}
                 </div>
-                {isShowScrollBtn && (
+                {overflows && (
                     <>
                         <button
                             type="button"
