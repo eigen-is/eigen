@@ -23,6 +23,9 @@ type SheetPoint = {
     pane: OverlayRegionSpec['pane'];
 };
 
+// A line's start and end pixel and its index.
+type LineSpan = [number, number, number];
+
 export function sheetPoint(
     ctx: Context,
     e: Pick<MouseEvent, 'clientX' | 'clientY'>,
@@ -48,20 +51,20 @@ export function sheetPoint(
     };
 }
 
-export function rowLocationByIndex(index: number, visibleRow: number[]) {
+export function rowLocationByIndex(index: number, visibleRow: number[]): LineSpan {
     return [index === 0 ? 0 : visibleRow[index - 1], visibleRow[index], index];
 }
 
-export function rowLocation(y: number, visibleRow: number[]) {
+export function rowLocation(y: number, visibleRow: number[]): LineSpan {
     const index = sortedIndex(visibleRow, y);
     return rowLocationByIndex(index >= visibleRow.length && y > 0 ? visibleRow.length - 1 : index, visibleRow);
 }
 
-export function colLocationByIndex(index: number, visibleCol: number[]) {
+export function colLocationByIndex(index: number, visibleCol: number[]): LineSpan {
     return [index === 0 ? 0 : visibleCol[index - 1], visibleCol[index], index];
 }
 
-export function colLocation(x: number, visibleCol: number[]) {
+export function colLocation(x: number, visibleCol: number[]): LineSpan {
     const index = sortedIndex(visibleCol, x);
     return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
 }
