@@ -43,6 +43,7 @@ import {
     ONE_AREA_ONLY,
     pasteFromClipboard,
 } from '../../state';
+import { clearCells } from '../../state/writers/cells';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
@@ -253,7 +254,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Clearing cells'))}>
+        <DropdownMenuItem onClick={() => setContext(clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>

@@ -1,5 +1,5 @@
 // The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, the presences
-// and search highlights it shows, undo and redo, and the edits of images, charts, comments and replace, each of which
+// and search highlights it shows, undo and redo, replace, and the edits of images, charts and comments, each of which
 // says it is not available yet until its writer is built. A change of the view applies at its call.
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
@@ -11,8 +11,9 @@ import { setUpChartRange } from '../../engine/chart-range';
 import type { Context, FloatingRef, Presence, SearchHighlight, SearchResult } from '../../state';
 import { collectMatches, notYet, revealSearchMatch, setSearchHighlights } from '../../state';
 import type { Recipe } from '../../state/session';
+import { replaceCells } from '../../state/writers/cells';
 
-// The edits a host asks of the grid, as the host calls them. No writer of them is built yet.
+// The edits a host asks of the grid, as the host calls them.
 type HostEdits = {
     insertImage: (mediaName: string, width: number, height: number, angle?: number) => void;
     // Swaps a pending image for the stored one once its upload or paste settles.
@@ -26,8 +27,8 @@ type HostEdits = {
     // A comment card put on a cell of the current sheet, or taken off every cell it is on.
     anchorComment: (r: number, c: number, cardId: string) => void;
     unanchorComment: (cardId: string) => void;
-    // Replace rewrites every occurrence in one cell, and replaceAll every match. Both return the matches the edit
-    // leaves, which the provider adopts without a search.
+    // Replace rewrites every occurrence in one cell, and replaceAll every match, each as one batch and one undo step.
+    // Both return the matches the edit leaves, which the provider adopts without a search.
     replace: (
         cell: SearchHighlight,
         query: string,
@@ -60,13 +61,26 @@ export function generateAPIs(
         setChartLook: () => unbuilt('Changing a chart'),
         anchorComment: () => unbuilt('Adding a comment'),
         unanchorComment: () => unbuilt('Deleting a comment'),
-        replace: (_cell, query, _replacement, opts) => {
-            unbuilt('Replacing');
+        replace: (cell, query, replacement, opts, preserveCase) => {
+            setContext((ctx, apply) => {
+                replaceCells(ctx, apply, [cell], query, replacement, opts, preserveCase);
+            });
             return collectMatches(getContext(), query, opts);
         },
-        replaceAll: (query, _replacement, opts) => {
-            unbuilt('Replacing');
-            return { replaced: 0, matches: collectMatches(getContext(), query, opts) };
+        replaceAll: (query, replacement, opts, preserveCase) => {
+            let replaced = 0;
+            setContext((ctx, apply) => {
+                replaced = replaceCells(
+                    ctx,
+                    apply,
+                    collectMatches(ctx, query, opts),
+                    query,
+                    replacement,
+                    opts,
+                    preserveCase,
+                );
+            });
+            return { replaced, matches: collectMatches(getContext(), query, opts) };
         },
     };
     return {

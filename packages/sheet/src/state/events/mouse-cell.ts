@@ -4,7 +4,7 @@
 // selects the cell for the context menu. The sheet overlay calls these from its DOM handlers.
 
 import type { Context } from '../context';
-import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation, holdsTickBox } from '../modules';
+import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
 import { mergeBorder, mergeMoveMain } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
@@ -15,9 +15,9 @@ import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
-import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
+import { toggleTickBox } from '../writers/cells';
 import { commitEdit } from '../writers/typing';
 
 // A glyph outranks the selection's drag handles, so a handle asks this before its mousedown starts a drag, outside a
@@ -89,7 +89,7 @@ export function handleCellAreaMouseDown(
     // recalculate behind the formula the user is still typing.
     const glyph = e.button !== 2 && ctx.editingCellPosition.length === 0 ? cellGlyphAt(ctx, x, y) : undefined;
 
-    if (glyph === 'checkbox' && holdsTickBox(ctx, row, column)) notYet(ctx, 'Ticking a box');
+    if (glyph === 'checkbox') toggleTickBox(ctx, apply, row, column);
 
     cellFocus(ctx, row, column);
 

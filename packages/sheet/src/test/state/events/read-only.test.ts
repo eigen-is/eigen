@@ -1,7 +1,7 @@
 // A read-only grid takes the keys that move and copy, and nothing that would write or open an editor: Enter and
 // Shift+Enter move on as Tab does, every opener of the in-cell editor is refused, a typed key lands nowhere, and a cut
 // is a copy, and while the document loads a writer is told so. On a grid that edits the same keys open the editor, and a
-// cut, which has no writer yet, says so.
+// cut marks its copy for the paste that moves it.
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -125,13 +125,11 @@ describe('a grid that edits', () => {
         expect(typed.ctx.editingCellPosition).toEqual([1, 1]);
     });
 
-    // Cut has no writer yet, and a cut that copied would leave a marquee whose paste says no.
-    test('a cut says cutting is not available yet and copies nothing', () => {
+    test('a cut copies, marked as a cut, so the paste that follows moves the cells', () => {
         const { ctx } = grid(true);
         handleCut(ctx);
-        expect(ctx.warning).toBe('Cutting is not available yet.');
-        expect(ctx.copyState).toBeUndefined();
-        expect(ctx.formulaRangeSelections).toEqual([]);
-        expect(consumePendingCopy()).toBeNull();
+        expect(ctx.copyState?.cut).toBe(true);
+        expect(ctx.formulaRangeSelections).toEqual([{ row: [1, 1], column: [1, 1] }]);
+        expect(consumePendingCopy()?.plainText).toBe('keep');
     });
 });

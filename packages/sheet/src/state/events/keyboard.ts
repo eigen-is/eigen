@@ -19,7 +19,7 @@ import dayjs from 'dayjs';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
-import { cellFocus, getCellDataValidation, holdsTickBox } from '../modules/data-validation';
+import { cellFocus, getCellDataValidation } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';
 import { moveCountPastHiddenRowCol } from '../modules/rowcol';
@@ -28,6 +28,7 @@ import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from 
 import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
+import { clearCells, toggleTickBox } from '../writers/cells';
 import { commitEdit } from '../writers/typing';
 import { handleCopy, handleCut } from './copy';
 
@@ -246,14 +247,12 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
 
 // Space and Enter toggle the focused tick box, as in Google Sheets. Returns false for every other cell, so Enter and
 // typing work as usual.
-function toggleFocusedCheckbox(ctx: Context, key: string) {
+function toggleFocusedCheckbox(ctx: Context, apply: Apply, key: string) {
     if (key !== ' ' && key !== 'Enter') return false;
     if (ctx.editingCellPosition.length > 0) return false;
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
-    if (!holdsTickBox(ctx, selection.row_focus, selection.column_focus)) return false;
-    notYet(ctx, 'Ticking a box');
-    return true;
+    return toggleTickBox(ctx, apply, selection.row_focus, selection.column_focus);
 }
 
 // Alt+Down opens the focused cell's list, as in Excel and Google Sheets. cellFocus positions the hidden Radix anchor,
@@ -313,7 +312,7 @@ export function handleGlobalKeyDown(
     if (!ctx.sheetFocused) {
         return;
     }
-    if (toggleFocusedCheckbox(ctx, key)) {
+    if (toggleFocusedCheckbox(ctx, apply, key)) {
         e.preventDefault();
     } else if (openFocusedDropdown(ctx, e)) {
         e.preventDefault();
@@ -362,7 +361,8 @@ export function handleGlobalKeyDown(
             e.preventDefault();
         }
     } else if (key === 'Delete' || key === 'Backspace') {
-        notYet(ctx, 'Clearing cells');
+        if (ctx.activeObject) notYet(ctx, 'Deleting an object');
+        else clearCells(ctx, apply);
         e.preventDefault();
     } else if (ARROW_KEYS.has(key)) {
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {

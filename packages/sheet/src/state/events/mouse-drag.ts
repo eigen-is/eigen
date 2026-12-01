@@ -67,7 +67,7 @@ export function handleOverlayMouseUp(
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
     onFormulaRangeDragEnd(ctx);
-    onCellsMoveEnd(ctx, globalCache, e, cellArea, container);
+    onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.rangestart || ctx.picker.rangedrag_column_start || ctx.picker.rangedrag_row_start) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
             if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, 0, undefined, false);

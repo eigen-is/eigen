@@ -1,12 +1,15 @@
 // Dragging a selection by its border to move the cells: onCellsMoveStart grabs it, onCellsMove draws where it
-// would land, and onCellsMoveEnd ends the drag; no writer moves cells yet, so a drop elsewhere says so. A pointer past
-// the view lands at the view's edge. The overlay's mouse handlers call all three.
+// would land, and onCellsMoveEnd moves the cells there, as a cut and a paste would, and the selection with them. A
+// pointer past the view lands at the view's edge. The overlay's mouse handlers call all three.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
-import { notYet } from '../not-yet';
+import type { Apply } from '../session';
 import type { GlobalCache, PixelRect, Selection } from '../types';
+import { moveCells } from '../writers/cells';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
+import { normalizeSelection } from './selection';
 
 const DRAG_CELL_THRESHOLD = 8;
 
@@ -78,6 +81,7 @@ export function onCellsMove(
 
 export function onCellsMoveEnd(
     ctx: Context,
+    apply: Apply,
     globalCache: GlobalCache,
     e: MouseEvent,
     cellArea: HTMLDivElement,
@@ -94,7 +98,14 @@ export function onCellsMoveEnd(
     const last = ctx.selections?.at(-1);
     if (last == null) return;
     const { row, column } = moveLanding(ctx, e, cellArea, last);
-    if (row[0] !== last.row[0] || column[0] !== last.column[0]) notYet(ctx, 'Moving cells');
+    if (row[0] === last.row[0] && column[0] === last.column[0]) return;
+    const from: Rect = [last.row[0], last.column[0], last.row[1], last.column[1]];
+    if (!moveCells(ctx, apply, ctx.currentSheetId, from, row[0], column[0])) return;
+    const focus = {
+        row_focus: last.row_focus === last.row[0] ? row[0] : row[1],
+        column_focus: last.column_focus === last.column[0] ? column[0] : column[1],
+    };
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), { row, column, ...focus }]);
 }
 
 // Where a dragged range lands: the cell under the pointer, the pointer held inside the view and the range on the sheet.
