@@ -1,11 +1,8 @@
-// One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it goes
-// through `step`, whose recipe writes its own copy of the Context and may apply one batch of ops. The book and its
-// formula engine live in a worker, so no load or recalc holds up a frame: the Session keeps a copy the worker's posts
-// land in, and cuts one version of the Context a frame. An applied batch enters the document's log, goes to the worker
-// with the index it took, as a peer's entries do, and shows at once: it is written into the copy, and again after
-// each post until the worker has taken it. Undo is pressed here and made in the worker. A Session ends with its
-// worker: when that fails, its book falls behind the log or the host says the document changed under it, it hands the
-// grid a new Session that loads the document again, read-only until it has.
+// One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it is a
+// `step`, whose recipe may apply one batch of ops. The book and its engine live in a worker, so the Session keeps a
+// copy the worker's posts land in and cuts one version of the Context a frame. An applied batch enters the log, goes to
+// the worker as a peer's entries do, and shows at once, written into the copy until the worker has taken it. When the
+// worker fails or falls behind the log, the Session hands the grid a new one that loads the document again.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
