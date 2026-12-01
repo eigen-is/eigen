@@ -297,6 +297,17 @@ describe('the grid follows the selection and the scroll past its end, as Excel h
         expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([100, 26]);
     });
 
+    test('a range that ends past the grid lays out a grid that holds it, on both axes', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [
+            { row: [0, 0], column: [0, 0] },
+            { row: [50, 300], column: [10, 40] },
+        ];
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([301, 41]);
+        expect(ctx.selections?.[1]).toMatchObject({ row: [50, 300], column: [10, 40] });
+    });
+
     test('Shift and an arrow key stretch the range past the end, and no further than the grid can', () => {
         const ctx = bookContext(workbookOf({}));
         ctx.selections = [{ row: [98, 99], column: [0, 0], row_focus: 98, column_focus: 0 }];
