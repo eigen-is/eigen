@@ -121,7 +121,7 @@ export function LinkEditCard(link: LinkCardProps) {
                         {toolbarButton(Pencil, 'Edit link', () =>
                             setContext((draftCtx) => {
                                 if (draftCtx.linkCard != null && draftCtx.allowEdit) {
-                                    draftCtx.linkCard.isEditing = true;
+                                    draftCtx.linkCard = { ...draftCtx.linkCard, isEditing: true };
                                 }
                             }),
                         )}

@@ -7,7 +7,7 @@ import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook, ChartSpec } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

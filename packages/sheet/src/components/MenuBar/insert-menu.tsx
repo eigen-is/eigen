@@ -25,6 +25,7 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment, notYet } from '../../state';
+import { insertLines } from '../../state/writers/lines';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -49,8 +50,8 @@ export function InsertMenu() {
     const commentCol = last?.column_focus ?? last?.column[0] ?? 0;
     const commented = hasComment(context, commentRow, commentCol);
 
-    const insertRows = () => setContext((ctx) => notYet(ctx, 'Inserting rows'));
-    const insertColumns = () => setContext((ctx) => notYet(ctx, 'Inserting columns'));
+    const insert = (rows: boolean, before: boolean) => () =>
+        setContext((ctx, apply) => insertLines(ctx, apply, rows, before));
 
     return (
         <>
@@ -59,10 +60,10 @@ export function InsertMenu() {
                     <Rows3 className="h-4 w-4" /> Row
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={insertRows}>
+                    <DropdownMenuItem disabled={rowFocus == null} onClick={insert(true, true)}>
                         Insert 1 row above
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={insertRows}>
+                    <DropdownMenuItem disabled={rowFocus == null} onClick={insert(true, false)}>
                         Insert 1 row below
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
@@ -73,10 +74,10 @@ export function InsertMenu() {
                     <Columns3 className="h-4 w-4" /> Column
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={columnFocus == null} onClick={insertColumns}>
+                    <DropdownMenuItem disabled={columnFocus == null} onClick={insert(false, true)}>
                         Insert 1 column left
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={columnFocus == null} onClick={insertColumns}>
+                    <DropdownMenuItem disabled={columnFocus == null} onClick={insert(false, false)}>
                         Insert 1 column right
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>

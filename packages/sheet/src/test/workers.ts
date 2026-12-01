@@ -10,7 +10,7 @@ import { BookWorker } from '../engine/book/book-worker';
 type Workers = {
     // Every worker started so far, the newest last, with the messages it was posted.
     // `post` lands a message as one the browser held when the worker failed or ended: it ignores `terminated`. `take`
-    // hands the worker a message no Session sends yet, such as a peer's batch.
+    // hands the worker a message with no Session, such as an entry at an index no log of a test has.
     started: {
         taken: ToWorker[];
         take: (message: ToWorker) => void;
@@ -21,9 +21,10 @@ type Workers = {
     }[];
     // While held, a worker computes only when the test calls its `recalc`.
     hold: (held: boolean) => void;
-    // While kept, a worker's posts wait until the test calls `deliver`, as a real post lands in a later task.
+    // While kept, a worker's posts wait until the test calls `deliver`, as a real post lands in a later task: all of
+    // them, or the oldest `count`.
     keep: (kept: boolean) => void;
-    deliver: () => void;
+    deliver: (count?: number) => void;
     // The next message that `breaks` says yes to throws in the worker.
     breakAt: (breaks: ((message: ToWorker) => boolean) | null) => void;
 };
@@ -82,8 +83,8 @@ export const workers: Workers = {
     keep: (keep) => {
         kept = keep;
     },
-    deliver: () => {
-        for (const land of waiting.splice(0)) land();
+    deliver: (count = waiting.length) => {
+        for (const land of waiting.splice(0, count)) land();
     },
     breakAt: (next) => {
         breaks = next;

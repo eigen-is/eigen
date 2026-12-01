@@ -84,7 +84,7 @@ function applyOne(book: Workbook, op: Op, checked: boolean): Op[] {
         case 'input':
             return applyInput(book, op, checked);
         case 'format':
-            return applyFormat(book, op, checked);
+            return applyFormat(book, op, checked ? (more) => book.over(more) : undefined);
         case 'record':
             return applyRecord(book, op);
         case 'lines':

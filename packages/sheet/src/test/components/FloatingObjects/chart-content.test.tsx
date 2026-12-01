@@ -8,7 +8,7 @@ import { serializeFill } from '@workspace/lib/vector';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

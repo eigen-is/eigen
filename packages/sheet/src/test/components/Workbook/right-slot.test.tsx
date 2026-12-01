@@ -12,7 +12,7 @@ installHappyDom({ onResizeObserver: (resize) => resizes.push(resize) });
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const { stored } = await import('../../book');
+const { stored } = await import('../../document');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;

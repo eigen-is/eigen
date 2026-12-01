@@ -2,7 +2,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import type { SheetSpec } from '../../book';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 
@@ -33,14 +33,14 @@ async function mountWorkbook(props: Record<string, unknown> = {}) {
     document.body.append(container);
     const root = createRoot(container);
     const ref = createRef<WorkbookInstance>();
-    const data = sheets();
+    const data = stored(...sheets());
     // A fresh hooks object per render, the way an app passes an inline literal.
     const render = () =>
         act(async () => {
             root.render(
                 createElement(Workbook, {
                     ref,
-                    ...stored(...data),
+                    ...data,
                     hooks: {},
                     ...props,
                 }),

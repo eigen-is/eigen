@@ -182,6 +182,11 @@ export class Workbook extends Dress {
         this.parts.delete(id);
     }
 
+    // The clock the book has now, which a host that takes batches back sets again.
+    public clock(): { now: number; seed: number } {
+        return { now: this.now, seed: this.seed };
+    }
+
     // The clock of a batch, which the host hands over once the batch's ops are applied: a refused batch throws
     // before that, so it leaves the clock of the batch before it.
     public setClock(now: number, seed: number): void {

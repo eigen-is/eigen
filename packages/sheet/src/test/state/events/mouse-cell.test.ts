@@ -10,23 +10,16 @@
 // module scope the way events/paste-html.test.ts does.
 
 import { describe, expect, test } from 'bun:test';
-import { Window } from 'happy-dom';
+import type { Op } from '@workspace/lib/sheets/ops';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxRect } from '../../../state/modules/cell-glyph';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
-import { contextFactory, loaded } from '../factories/context';
+import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-const win = new Window();
-g.window = win;
-g.document = win.document;
-g.HTMLElement = win.HTMLElement;
-g.DOMParser = win.DOMParser;
-g.NodeFilter = win.NodeFilter;
-g.Text = win.Text;
+const win = installHappyDom();
 
 const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
 
@@ -58,7 +51,13 @@ function quietCache(state: Partial<GlobalCache> = {}): GlobalCache {
 }
 
 // Returns whether the handler kept the browser from acting on the press, such as moving the focus out of the editor.
-function mouseDownAt(ctx: SheetsContext, x: number, y: number, cacheState: Partial<GlobalCache> = {}): boolean {
+function mouseDownAt(
+    ctx: SheetsContext,
+    x: number,
+    y: number,
+    cacheState: Partial<GlobalCache> = {},
+    apply: (ops: Op[]) => void = () => {},
+): boolean {
     const globalCache = quietCache(cacheState);
     const container = win.document.createElement('div') as unknown as HTMLDivElement;
     container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -68,7 +67,7 @@ function mouseDownAt(ctx: SheetsContext, x: number, y: number, cacheState: Parti
         prevented = true;
     };
     const event = { button: 0, clientX: x, clientY: y, shiftKey: false, preventDefault } as unknown as MouseEvent;
-    handleCellAreaMouseDown(ctx, globalCache, event, cellInput, container);
+    handleCellAreaMouseDown(ctx, apply, globalCache, event, cellInput, container);
     return prevented;
 }
 
@@ -108,6 +107,35 @@ describe('handleCellAreaMouseDown — tick box', () => {
     });
 });
 
+// A click on another cell ends an open edit as Enter does, as in Excel: D4 is open with "typed", and the click is on B2.
+describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
+    function editing() {
+        const ctx = workbookContextFactory();
+        ctx.editingCellPosition = [3, 3];
+        Object.assign(ctx.getRefs().cellInput, { current: { innerText: 'typed' } });
+        const applied: Op[][] = [];
+        return { ctx, applied, apply: (ops: Op[]) => applied.push(ops) };
+    }
+
+    test('types the edit into its cell, ends it and selects the cell clicked', () => {
+        const { ctx, applied, apply } = editing();
+        mouseDownAt(ctx, 100, 30, {}, apply);
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[3, 3, { v: 'typed' }]] }]]);
+        expect(ctx.editingCellPosition).toEqual([]);
+        expect(ctx.selections).toMatchObject([{ row: [1, 1], column: [1, 1] }]);
+    });
+
+    test('keeps a refused edit open and selects nothing', () => {
+        const { ctx, applied, apply } = editing();
+        ctx.allowEdit = false;
+        const before = ctx.selections;
+        mouseDownAt(ctx, 100, 30, {}, apply);
+        expect(applied).toEqual([]);
+        expect(ctx.editingCellPosition).toEqual([3, 3]);
+        expect(ctx.selections).toBe(before);
+    });
+});
+
 // A Ctrl-click while composing adds another reference, after a comma unless the formula already ends in one, an `=`
 // or an opening bracket.
 describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', () => {
@@ -129,7 +157,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
             ctrlKey: true,
             preventDefault: () => {},
         } as unknown as MouseEvent;
-        handleCellAreaMouseDown(ctx, quietCache(), event, cellInput, container);
+        handleCellAreaMouseDown(ctx, () => {}, quietCache(), event, cellInput, container);
         return cellInput.innerText;
     }
 

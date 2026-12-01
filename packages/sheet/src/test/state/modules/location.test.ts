@@ -3,7 +3,7 @@
 // fortune-sheet's fixed bar heights, and in the frozen cases column A and rows 1 and 2 stay put over a scrolled sheet.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { Window } from 'happy-dom';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Sheet } from '../../../state';
 import {
     handleCellAreaDoubleClick,
@@ -23,8 +23,7 @@ import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
 import { validationsByCell } from '../factories/validations';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-(globalThis as any).DOMParser = new Window().DOMParser;
+installHappyDom();
 
 const LEFT = 300;
 const TOP = 200;
@@ -248,7 +247,16 @@ describe('a header press', () => {
     test('a press on a row header picks the row at the same place the cells do', () => {
         const ctx = grid();
         const cellInput = noInput();
-        handleHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(-10, ROW - 1), cellAreaAt(), cellInput, null, 'row');
+        handleHeaderMouseDown(
+            ctx,
+            () => {},
+            ctx.getRefs().globalCache,
+            at(-10, ROW - 1),
+            cellAreaAt(),
+            cellInput,
+            null,
+            'row',
+        );
         expect(ctx.selections?.[0]?.row).toEqual([0, 0]);
     });
 
@@ -291,7 +299,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         ctx.editingCellPosition = [];
         ctx.scrollLeft = 3 * COLUMN;
         ctx.scrollTop = 10 * ROW;
-        handleCellAreaMouseDown(ctx, ctx.getRefs().globalCache, at(5, 2 * ROW + 5), noInput(), scrolled());
+        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(5, 2 * ROW + 5), noInput(), scrolled());
         expect(selectedCell(ctx)?.column).toEqual([0, 0]);
         expect(selectedCell(ctx)?.row).toEqual([12, 12]);
         expect(ctx.scrollRequest).toBeUndefined();
@@ -301,7 +309,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid();
         ctx.editingCellPosition = [];
         ctx.scrollLeft = COLUMN + 10;
-        handleCellAreaMouseDown(ctx, ctx.getRefs().globalCache, at(5, 5), noInput(), cellAreaAt(COLUMN + 10));
+        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(5, 5), noInput(), cellAreaAt(COLUMN + 10));
         expect(ctx.scrollRequest).toEqual({ left: COLUMN });
     });
 
@@ -309,7 +317,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid();
         ctx.editingCellPosition = [];
         ctx.selections = [];
-        handleCellAreaMouseDown(ctx, ctx.getRefs().globalCache, at(-5, 5), noInput(), cellAreaAt());
+        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(-5, 5), noInput(), cellAreaAt());
         expect(ctx.selections).toEqual([]);
     });
 
@@ -346,7 +354,16 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
 
     test('a column header press reads the frozen column', () => {
         const ctx = grid(FROZEN);
-        handleHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(5, -10), scrolled(), noInput(), null, 'column');
+        handleHeaderMouseDown(
+            ctx,
+            () => {},
+            ctx.getRefs().globalCache,
+            at(5, -10),
+            scrolled(),
+            noInput(),
+            null,
+            'column',
+        );
         expect(selectedCell(ctx)?.column).toEqual([0, 0]);
     });
 
@@ -394,7 +411,16 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         ctx.currentSheetId = 'gone';
         ctx.colsFreezeDragging = true;
         ctx.rowsFreezeDragging = true;
-        handleOverlayMouseUp(ctx, ctx.getRefs().globalCache, at(0, 0), cellAreaAt(), noElements(), null, null);
+        handleOverlayMouseUp(
+            ctx,
+            () => {},
+            ctx.getRefs().globalCache,
+            at(0, 0),
+            cellAreaAt(),
+            noElements(),
+            null,
+            null,
+        );
         expect(ctx.colsFreezeDragging).toBe(false);
         expect(ctx.rowsFreezeDragging).toBe(false);
     });

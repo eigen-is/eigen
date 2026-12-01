@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

@@ -29,6 +29,7 @@ import {
     pasteFromClipboard,
     selectAll,
 } from '../../state';
+import { deleteLines } from '../../state/writers/lines';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
 import { FormatToolbar } from './format-toolbar';
@@ -59,9 +60,9 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
         });
     };
 
-    // Deletes the row or the column of the selection's focused cell.
+    // Deletes the rows or the columns of the selection.
     const deleteFocused = (type: 'row' | 'column') =>
-        setContext((draftCtx) => notYet(draftCtx, type === 'row' ? 'Deleting rows' : 'Deleting columns'));
+        setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
 
     return (
         <div ref={ref} className="@container flex items-center h-12 app-gutter-x border-b border-border bg-background">
@@ -71,8 +72,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
                         {leftItems}
                         <EditMenu
                             canEdit={context.allowEdit}
-                            canUndo={false}
-                            canRedo={false}
+                            canUndo={context.steps[0] > 0}
+                            canRedo={context.steps[1] > 0}
                             onUndo={handleUndo}
                             onRedo={handleRedo}
                             contentClassName="w-56 sheet-mousedown-cancel"

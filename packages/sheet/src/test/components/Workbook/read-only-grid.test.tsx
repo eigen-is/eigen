@@ -1,8 +1,10 @@
 // A read-only grid offers nothing that a reload would take back: its hidden cell input takes no text, a double click on
 // a tab opens no rename, its headers have no resize handle and a freeze bar that takes no press, and its selection has
-// no fill handle and no band that moves the cells. A grid that edits has each of them.
+// no fill handle and no band that moves the cells. A grid that edits has each of them, once its document has loaded.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { documentOf } from '../../document';
+import { workers } from '../../workers';
 
 installHappyDom();
 
@@ -21,7 +23,7 @@ async function mount(allowEdit: boolean) {
     document.body.append(container);
     const root = createRoot(container);
     await act(async () => {
-        root.render(createElement(Workbook, { snapshot: undefined, batches: [], allowEdit, hooks: {} }));
+        root.render(createElement(Workbook, { stored: documentOf(undefined).stored, allowEdit, hooks: {} }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -69,4 +71,17 @@ test('a grid that edits has each of them', async () => {
     expect(resizeHandles(container)).toBe(2);
     expect(freezeBars(container)).toEqual(['', '']);
     expect(selectionHandles(container)).toEqual({ fill: 1, move: 4 });
+});
+
+test('a grid that edits takes no text until its document has loaded', async () => {
+    workers.keep(true);
+    try {
+        const container = await mount(true);
+        const editable = () => container.querySelector('#sheet-rich-text-editor')?.getAttribute('contenteditable');
+        expect(editable()).toBe('false');
+        await act(async () => workers.deliver());
+        expect(editable()).toBe('true');
+    } finally {
+        workers.keep(false);
+    }
 });

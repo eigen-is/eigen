@@ -51,8 +51,13 @@ export type Context = {
     book: Book;
     // Why the document could not be loaded. The book is then the blank one, shown read-only.
     refusal?: RefusalKey;
-    // Whether a value on screen may still change with no further edit: the book loads or computes.
+    // Whether the document has yet to load: until it has, the grid takes no edit.
+    loading: boolean;
+    // Whether a value on screen may still change with no further edit: the book loads or computes, or the worker has
+    // yet to answer an edit or a press.
     computing: boolean;
+    // How many steps undo and redo can take.
+    steps: readonly [undo: number, redo: number];
     // What the book's formula rules answered at the cells asked so far, and how often answers landed: each landing
     // paints the grid again.
     rules: RuleAnswers;
@@ -170,7 +175,9 @@ export type Context = {
 export function defaultContext(refs: RefValues): Context {
     return {
         book: { sheets: () => [], sheet: () => undefined },
+        loading: false,
         computing: false,
+        steps: [0, 0],
         rules: new RuleAnswers(() => {}),
         answered: 0,
         devicePixelRatio: globalThis.devicePixelRatio,

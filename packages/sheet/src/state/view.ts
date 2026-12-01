@@ -1,6 +1,6 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
 // the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
-// a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
+// a load changes everything, a recalc pass names the cells whose value it changed, and an edit names its own. The
 // rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
 // they read, and the view is laid out anew when the version changed anything beyond values.
 
@@ -88,7 +88,7 @@ function layOut(ctx: Context): void {
     ctx.rh_height = ctx.visibledatarow[rows - 1] + 80;
     ctx.ch_width = ctx.visibledatacolumn[columns - 1] + 120;
 
-    normalizeSelection(ctx, ctx.selections);
+    ctx.selections = normalizeSelection(ctx, ctx.selections);
     if (!ctx.selections?.length) ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
     createFilterOptions(ctx);
 }

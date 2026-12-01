@@ -6,7 +6,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { collapseSeparators, openSubmenu } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

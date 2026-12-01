@@ -1,7 +1,7 @@
 // A menu row has no paste event, so pasteFromClipboard reads the clipboard itself and hands the paste what a ⌘V would
 // have had. Where the browser refuses the read, the row pastes nothing and says to press the key, as Google Sheets does.
 
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -10,6 +10,8 @@ const { toast } = await import('sonner');
 const { pasteFromClipboard } = await import('../../../state/events/paste');
 
 const toastError = spyOn(toast, 'error');
+// The spy goes when the file ends, so a later file's spy starts with no calls of this one's.
+afterAll(() => toastError.mockRestore());
 afterEach(() => toastError.mockClear());
 
 // A clipboard that holds one item of these types and texts.

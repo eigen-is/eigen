@@ -12,7 +12,7 @@ import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { SheetSpec } from '../../book';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 
@@ -52,14 +52,14 @@ const inlineChart = (): ChartRecord => ({ ...rangeChart(), ...newChartSpecParts(
 
 const cells = { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65, A4: 'AZ', B4: 30 };
 
-function Host({ data, workbook }: { data: SheetSpec[]; workbook: RefObject<WorkbookInstance | null> }) {
+function Host({ data, workbook }: { data: ReturnType<typeof stored>; workbook: RefObject<WorkbookInstance | null> }) {
     const [panel, setPanel] = useState<ChartPanelState | null>(null);
     return createElement(
         'div',
         null,
         createElement(Workbook, {
             ref: workbook,
-            ...stored(...data),
+            ...data,
             hooks: { onChartPanelChange: setPanel },
         }),
         panel && createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
@@ -81,7 +81,7 @@ async function mount(chart: ChartRecord) {
         { id: 's1', name: 'One', cells, records: { chart: { c1: chart } } },
         { id: 's2', name: 'Two', cells },
     ];
-    await act(async () => root.render(createElement(Host, { data, workbook })));
+    await act(async () => root.render(createElement(Host, { data: stored(...data), workbook })));
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();

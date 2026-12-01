@@ -71,13 +71,14 @@ export const SheetOverlay: React.FC = () => {
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (e.target instanceof Element && e.target.closest('.sheet-mousedown-cancel')) return;
             if (e.button !== 2) {
-                setContext((draftCtx) => {
+                setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = refs.cellInput.current;
                     const cellArea = refs.cellArea.current;
                     if (!cellInput || !cellArea) return;
                     const consumed = handleCellAreaMouseDown(
                         draftCtx,
+                        apply,
                         refs.globalCache,
                         nativeEvent,
                         cellInput,
@@ -221,12 +222,13 @@ export const SheetOverlay: React.FC = () => {
 
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const container = containerRef.current;
                 if (!cellArea || !container) return;
                 handleOverlayMouseUp(
                     draftCtx,
+                    apply,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

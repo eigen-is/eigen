@@ -50,6 +50,6 @@ export function readSheetsSnapshotJson(doc: Y.Doc): string | undefined {
     return typeof snapshot === 'string' ? snapshot : undefined;
 }
 
-function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
+export function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
     return doc.getMap('state');
 }

@@ -2,7 +2,7 @@
 // arms the link card's debounce, and unmounting clears that timer, so no recipe runs on a workbook nobody shows.
 import { expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

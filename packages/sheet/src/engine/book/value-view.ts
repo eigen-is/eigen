@@ -1,10 +1,12 @@
 // The values of a workbook as an editor's painting thread holds them, while the workbook and its formula engine live
 // in a worker: per sheet and column a kind byte, a number or an id, and a formula's shape id, with the texts those ids
 // name, each kept inside the string it was posted in. It answers the reads a book makes of its values, so a paint
-// never waits for the worker, and a post lands in it as a whole column, taken as it is, or as rows copied in.
+// never waits for the worker, and a post lands in it as a whole column, taken as it is, or as rows copied in. What the
+// tab itself wrote is written here ahead of the worker's post, its texts under ids below zero.
 
 import type { FormulaError, Given, Literal, News, Tell } from '@workspace/formula';
 import { CellKind, errorOf, KIND_MASK } from '@workspace/formula';
+import type { Rect } from '@workspace/lib/sheets/ops';
 
 // Rows of one column as the engine gave them, from `top` down.
 export type Run = Given & { sheet: string; column: number; top: number };
@@ -53,8 +55,12 @@ export class ValueView {
     // The shapes this build cannot evaluate, whose value was given with them.
     private readonly kept = new Set<number>();
     private readonly errors: FormulaError[] = [];
+    // The texts, errors and formulas the tab wrote ahead of the worker: the one at index i is named by the id -1 - i.
+    private ahead: (string | FormulaError)[] = [];
 
+    // A post forgets what was written ahead: the Session writes again what the worker has not taken yet.
     public land({ all, runs, news }: ValuePost): void {
+        this.ahead = [];
         for (const tell of news.texts) this.texts.land(tell);
         for (const tell of news.shapes) {
             for (const id of tell.ids) this.kept.delete(id);
@@ -70,32 +76,48 @@ export class ValueView {
                 columns[column] = { kind, num, shape, length };
                 continue;
             }
-            let cells = columns[column] ?? {
-                kind: new Uint8Array(0),
-                num: new Float64Array(0),
-                shape: new Int32Array(0),
-                length: 0,
-            };
-            if (length > cells.kind.length) {
-                // An eighth more than it needs, as the engine's column grows, so rows added one by one seldom move it.
-                const room = length + (length >> 3) + 64;
-                const grown = { kind: new Uint8Array(room), num: new Float64Array(room), shape: new Int32Array(room) };
-                grown.kind.set(cells.kind);
-                grown.num.set(cells.num);
-                grown.shape.set(cells.shape);
-                cells = { ...grown, length };
-            }
+            const cells = roomFor(columns, column, length);
             // The rows past the column's end hold zeros, as the rows it grows into must.
             cells.kind.fill(0, length, cells.length);
             cells.num.fill(0, length, cells.length);
             cells.shape.fill(0, length, cells.length);
             cells.length = length;
-            columns[column] = cells;
             // A run below the column's end holds no row, and names a row the arrays may not reach.
             if (kind.length === 0) continue;
             cells.kind.set(kind, top);
             cells.num.set(num, top);
             cells.shape.set(shape, top);
+        }
+    }
+
+    // The tab's own write of a rectangle of cells, shown until the worker's post of it lands: a value, or a formula's
+    // stored text with no value yet, or neither for cells emptied, which grows no column.
+    public write(sheet: string, [top, left, bottom, right]: Rect, value: Literal | null, formula: string | null): void {
+        const columns = this.sheets.get(sheet);
+        if (!columns) return;
+        let kind: number = CellKind.Empty;
+        let num = 0;
+        if (typeof value === 'number') {
+            kind = CellKind.Number;
+            num = value;
+        } else if (typeof value === 'boolean') {
+            kind = CellKind.Boolean;
+            num = value ? 1 : 0;
+        } else if (value !== null) {
+            kind = typeof value === 'string' ? CellKind.Text : CellKind.Error;
+            num = -this.ahead.push(value);
+        }
+        const shape = formula === null ? 0 : -this.ahead.push(formula);
+        const empties = kind === CellKind.Empty && shape === 0;
+        for (let column = left; column <= right; column += 1) {
+            const held = columns[column]?.length ?? 0;
+            if (empties && top >= held) continue;
+            const cells = roomFor(columns, column, empties ? held : Math.max(held, bottom + 1));
+            if (!empties) cells.length = Math.max(held, bottom + 1);
+            const end = Math.min(bottom + 1, cells.length);
+            cells.kind.fill(formula === null ? kind : CellKind.Empty, top, end);
+            cells.num.fill(formula === null ? num : 0, top, end);
+            cells.shape.fill(shape, top, end);
         }
     }
 
@@ -108,9 +130,9 @@ export class ValueView {
             case CellKind.Boolean:
                 return cells.num[row] !== 0;
             case CellKind.Text:
-                return this.texts.at(cells.num[row]);
+                return cells.num[row] < 0 ? this.ahead[-1 - cells.num[row]] : this.texts.at(cells.num[row]);
             case CellKind.Error:
-                return this.errors[cells.num[row]];
+                return cells.num[row] < 0 ? this.ahead[-1 - cells.num[row]] : this.errors[cells.num[row]];
             default:
                 return null;
         }
@@ -118,6 +140,7 @@ export class ValueView {
 
     public formulaOf(sheet: string, row: number, column: number): string | null {
         const shape = this.shapeAt(sheet, row, column);
+        if (shape < 0) return String(this.ahead[-1 - shape]);
         return shape > 0 ? this.shapes.at(shape) : null;
     }
 
@@ -166,4 +189,25 @@ export class ValueView {
         const cells = this.sheets.get(sheet)?.[column];
         return cells === undefined || row >= cells.length || row < 0 ? 0 : cells.shape[row];
     }
+}
+
+// A column with room for `length` rows, in place in its sheet's list, the rows it held kept: an eighth more than it
+// needs, as the engine's column grows, so rows added one by one seldom move it.
+function roomFor(columns: (Column | undefined)[], column: number, length: number): Column {
+    let cells = columns[column] ?? {
+        kind: new Uint8Array(0),
+        num: new Float64Array(0),
+        shape: new Int32Array(0),
+        length: 0,
+    };
+    if (length > cells.kind.length) {
+        const room = length + (length >> 3) + 64;
+        const grown = { kind: new Uint8Array(room), num: new Float64Array(room), shape: new Int32Array(room) };
+        grown.kind.set(cells.kind);
+        grown.num.set(cells.num);
+        grown.shape.set(cells.shape);
+        cells = { ...grown, length: cells.length };
+    }
+    columns[column] = cells;
+    return cells;
 }

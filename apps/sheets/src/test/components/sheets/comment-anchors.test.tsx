@@ -4,6 +4,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 // The workbook's worker, on this thread.
 await import('../../../../../../packages/sheet/src/test/workers');
+const { documentOf } = await import('../../../../../../packages/sheet/src/test/document');
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -38,7 +39,9 @@ async function sheets() {
     document.body.append(container);
     const root = createRoot(container);
     const ref = createRef<WorkbookInstance>();
-    await act(async () => root.render(createElement(Workbook, { ref, snapshot, batches: [], allowEdit: false })));
+    await act(async () =>
+        root.render(createElement(Workbook, { ref, stored: documentOf(snapshot).stored, allowEdit: false })),
+    );
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();

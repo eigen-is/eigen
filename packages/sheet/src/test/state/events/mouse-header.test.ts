@@ -3,9 +3,11 @@
 // `B:B` into it.
 
 import { describe, expect, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
+import { normalizeSelection } from '../../../state/modules/selection';
 import type { GlobalCache } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
@@ -20,13 +22,16 @@ function composingFormula(): Context {
     return ctx;
 }
 
-function press(
-    axis: 'row' | 'column',
-    ctx: Context,
-    pressClosedMenu: boolean,
-    cellInput = document.createElement('div'),
-    ctrlKey = false,
-) {
+type Press = {
+    pressClosedMenu?: boolean;
+    cellInput?: HTMLDivElement;
+    ctrlKey?: boolean;
+    shiftKey?: boolean;
+    apply?: (ops: Op[]) => void;
+};
+
+function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
+    const { pressClosedMenu = false, cellInput = document.createElement('div'), apply = () => {} } = options;
     const globalCache: GlobalCache = {
         scrollLeft: 0,
         scrollTop: 0,
@@ -36,24 +41,25 @@ function press(
     const container = document.createElement('div');
     container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
     let prevented = false;
-    const event = new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 30, ctrlKey });
+    const { ctrlKey = false, shiftKey = false } = options;
+    const event = new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 30, ctrlKey, shiftKey });
     event.preventDefault = () => {
         prevented = true;
     };
-    handleHeaderMouseDown(ctx, globalCache, event, container, cellInput, null, axis);
+    handleHeaderMouseDown(ctx, apply, globalCache, event, container, cellInput, null, axis);
     return prevented;
 }
 
 describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
-        expect(press(axis, ctx, true)).toBe(true);
+        expect(press(axis, ctx, { pressClosedMenu: true })).toBe(true);
         expect(ctx.picker.func_selectedrange).toBeUndefined();
     });
 
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
-        press(axis, ctx, false);
+        press(axis, ctx);
         expect(ctx.picker.func_selectedrange).toBeDefined();
     });
 
@@ -62,7 +68,7 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
 
     test('picks the first range of a formula that has none yet', () => {
         const ctx = composingFormula();
-        press(axis, ctx, false);
+        press(axis, ctx);
         expect(ctx.picker.selectingRangeIndex).toBe(0);
         // The drag that follows moves along the header's axis, and the picked range spans every line across.
         expect([ctx.picker.rangestart, ctx.picker.rangedrag_row_start, ctx.picker.rangedrag_column_start]).toEqual([
@@ -81,13 +87,55 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
         const cellInput = document.createElement('div');
         cellInput.innerHTML = '<span>=SUM(</span>';
         window.getSelection()?.removeAllRanges();
-        press(axis, ctx, false, cellInput, true);
+        press(axis, ctx, { cellInput, ctrlKey: true });
         expect(cellInput.innerText).toBe(`=SUM(${reference}`);
 
         const closed = document.createElement('div');
         closed.innerHTML = '<span>=SUM(A1)</span>';
         window.getSelection()?.removeAllRanges();
-        press(axis, composingFormula(), false, closed, true);
+        press(axis, composingFormula(), { cellInput: closed, ctrlKey: true });
         expect(closed.innerText).toBe(`=SUM(A1,${reference}`);
     });
+});
+
+describe.each(['column', 'row'] as const)('a press on a %s header while a cell is edited', (axis) => {
+    // D4 is open with "typed" in its editor; the pointer is on column B or row 2.
+    function editing() {
+        const ctx = workbookContextFactory();
+        ctx.editingCellPosition = [3, 3];
+        const cellInput = document.createElement('div');
+        cellInput.innerText = 'typed';
+        ctx.getRefs().cellInput.current = cellInput;
+        const applied: Op[][] = [];
+        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) };
+    }
+
+    test('types the edit into its cell, ends it and selects the line', () => {
+        const { ctx, cellInput, applied, apply } = editing();
+        press(axis, ctx, { cellInput, apply });
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[3, 3, { v: 'typed' }]] }]]);
+        expect(ctx.editingCellPosition).toEqual([]);
+        expect(ctx.selections?.at(-1)?.[axis]).toEqual([1, 1]);
+    });
+
+    test('keeps a refused edit open and selects nothing', () => {
+        const { ctx, cellInput, applied, apply } = editing();
+        ctx.allowEdit = false;
+        const before = ctx.selections;
+        press(axis, ctx, { cellInput, apply });
+        expect(applied).toEqual([]);
+        expect(ctx.editingCellPosition).toEqual([3, 3]);
+        expect(ctx.selections).toBe(before);
+    });
+});
+
+// A rendered context is a version the grid may still read, so Shift writes a new selection.
+test.each(['column', 'row'] as const)('a Shift press on a %s header grows a new selection', (axis) => {
+    const ctx = workbookContextFactory();
+    ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
+    const before = ctx.selections?.[0];
+    const copy = { ...before };
+    press(axis, ctx, { shiftKey: true });
+    expect(before).toEqual(copy);
+    expect(ctx.selections?.at(-1)).not.toBe(before);
 });

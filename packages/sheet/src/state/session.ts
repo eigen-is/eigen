@@ -1,21 +1,83 @@
 // One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it goes
-// through here. The book itself and its formula engine live in a worker, so no load or recalc holds up a frame. The
-// Session keeps one passive copy, the value view and the dress, which the worker's posts land in as they arrive, and
-// cuts one version of the Context a frame: a new handle over the copy, which is how a reader knows to read again.
-// `step` is a change of the view alone. A worker that fails is replaced once, by one that loads the document again.
+// through `step`, whose recipe writes its own copy of the Context and may apply one batch of ops. The book and its
+// formula engine live in a worker, so no load or recalc holds up a frame: the Session keeps a copy the worker's posts
+// land in, and cuts one version of the Context a frame. An applied batch enters the document's log, goes to the worker
+// with the index it took, as a peer's entries do, and shows at once: it is written into the copy, and again after
+// each post until the worker has taken it. Undo is pressed here and made in the worker. A Session ends with its
+// worker: when that fails, its book falls behind the log or the host says the document changed under it, it hands the
+// grid a new Session that loads the document again, read-only until it has.
 
-import type { Batch, Rect } from '@workspace/lib/sheets/ops';
+import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
+import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { produce } from 'immer';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
+import type { Notice } from '../engine/book/log';
 import { ValueView } from '../engine/book/value-view';
+import type { Ahead } from './ahead';
+import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
+
+// The tab's document as a Session reaches it, which the host builds once over its collab document.
+export type BookDocument = {
+    // The stored snapshot's text, none before the first fold, and the log's entries as they are now, null where one
+    // is no text. From then on `peers` gets the entries others insert, with the index they took, and `again` is
+    // called when the snapshot changes or entries leave the log, which the book cannot follow.
+    open: (
+        peers: (at: number, entries: (string | null)[]) => void,
+        again: () => void,
+    ) => {
+        snapshot: string | undefined;
+        entries: (string | null)[];
+    };
+    // Appends the tab's own entry to the log, and answers the index it took.
+    append: (text: string) => number;
+};
+
+// One edit of a step, as a batch of ops: the Session logs it and shows it. A step applies once at most.
+export type Apply = (ops: Op[]) => void;
+// A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
+export type Recipe = (ctx: Context, apply: Apply) => void;
+
+const NOTICES: Record<Notice, string> = {
+    'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
+    'no-undo': 'This edit is too large to undo.',
+    'step-too-large': 'This step is too large to undo or redo.',
+    'undo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be undone anymore.",
+    'redo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be redone anymore.",
+};
+
+// Why the workbook refused the tab's own edit, as the person is told.
+const REFUSED: Record<RefusalKey, string> = {
+    'too-many-cells': 'This edit would give the spreadsheet more cells than Eigen can hold.',
+    'too-many-formats': 'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
+    'too-much-text': 'This edit would give the spreadsheet more text than Eigen can hold.',
+    'too-many-records':
+        'This edit would put more merged cells, rules, comments, images or charts on one sheet than Eigen can hold.',
+    'too-many-sheets': 'This edit would give the spreadsheet more sheets than Eigen can hold.',
+    'grid-end': 'This edit would push cells past the last row or column.',
+    'key-too-long': 'This edit holds a text that is too long.',
+    'merge-overlap': 'This edit would make merged cells overlap.',
+    'merge-cut': 'This edit would cut merged cells in two.',
+    'id-in-use': 'This edit could not be made. Try it again.',
+    'last-sheet': 'A spreadsheet needs one sheet that is shown.',
+    unreadable: 'This edit could not be made.',
+};
+
+// The tab's clock as a batch carries it: the local time as a serial of the engine's day line, where 25,569 is the
+// first day of 1970, and a seed of 32 bits drawn here.
+function stamp(): Pick<Batch, 'now' | 'seed'> {
+    const date = new Date();
+    return {
+        now: 25_569 + (date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000,
+        seed: (Math.random() * 2 ** 32) | 0,
+    };
+}
 
 // A worker started ahead of its Session, by an editor whose document still syncs: its boot is over at the load. One
 // that fails before a Session takes it is dropped.
@@ -39,9 +101,12 @@ export function warmBookWorker(): () => void {
     };
 }
 
+// Whether the grid may edit, given the host's word: only on a document that has loaded as itself.
+export function mayEdit(ctx: Context, allowEdit: boolean): boolean {
+    return allowEdit && ctx.refusal === undefined && !ctx.loading;
+}
+
 export class Session {
-    private readonly snapshot: string | undefined;
-    private readonly batches: readonly (Batch | null)[];
     private readonly rules = new RuleAnswers((ask) => this.send({ t: 'ask', ...ask }));
     private worker: Worker | undefined;
     private view = new ValueView();
@@ -50,36 +115,72 @@ export class Session {
     private ctx: Context;
     private refusal: RefusalKey | undefined;
     private settled = false;
-    // Whether a worker failed: a Session replaces one, and a second failure ends the retries.
-    private failed = false;
+    // The book's generation, which every batch of the tab names: none until the load has landed.
+    private g: number | undefined;
+    // The `log` and `undo` messages sent to the worker, and how many of them its posts have answered.
+    private sent = 0;
+    private taken = 0;
+    // The tab's own batches the worker has not answered, each under what `sent` was with its message: they are
+    // written into the copy again after every post.
+    private pending: { n: number; ops: Op[] }[] = [];
+    // What `sent` was with the press that still waits for its post, 0 with none, and the tab's own entries held out
+    // of the log until then: an edit made after a press lands after it. They show as the pending ones do.
+    private pressed = 0;
+    private readonly held: { text: string; ops: Op[] }[] = [];
+    private steps: [undo: number, redo: number] = [0, 0];
+    // Where the grid takes the Session that loads the document again, while it runs this one and none was handed yet.
+    private replace: ((next: Session) => void) | undefined;
+    private notice: string | undefined;
     private frame = 0;
     // What the posts since the last version changed, or null when none landed, and whether one changed the dress.
     private changed: Changed | null = null;
     private laysOut = false;
     private readonly listeners = new Set<() => void>();
 
-    private constructor(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]) {
-        this.snapshot = snapshot;
-        this.batches = batches;
-        this.ctx = { ...view, rules: this.rules };
-        this.version('all', true);
+    // `retried` says a worker's failure started this Session: a failure before a settled post ends the tries.
+    private constructor(
+        view: Context,
+        private readonly document: BookDocument,
+        private retried: boolean,
+    ) {
+        // No edit can enter the log before the load has landed, so until then the grid opens no editor.
+        this.ctx = { ...view, rules: this.rules, loading: true, allowEdit: false };
     }
 
-    // The document as stored, its snapshot's text and its log from the first entry, shown in `view`: blank until the
-    // worker has loaded it. A load the book refuses, or a text that is no book, shows the blank book read-only, with
-    // the reason in the Context.
-    public static load(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]): Session {
-        return new Session(view, snapshot, batches);
+    // The document, shown in `view`: blank until the worker has loaded it. A load the book refuses, or a text that is
+    // no book, shows the blank book read-only, with the reason in the Context.
+    public static load(view: Context, document: BookDocument): Session {
+        const session = new Session(view, document, false);
+        session.version('all', true);
+        return session;
     }
 
-    // Starts the worker on the document, and returns the function that stops it, for the tab's unmount.
-    public readonly run = (): (() => void) => {
-        this.start();
+    // Starts the worker on the document as it is now, and returns the function that stops it, for the tab's unmount.
+    // `replace` takes the Session that loads the document again in place of this one, which shows what this one
+    // shows until its own load lands.
+    public readonly run = (replace: (next: Session) => void): (() => void) => {
+        const worker = spare ?? startWorker();
+        spare = undefined;
+        // A worker stopped may still have an error or a post on its way: the Session takes neither.
+        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+            if (worker === this.worker) this.take(data);
+        };
+        worker.onerror = () => this.fail(worker);
+        worker.onmessageerror = () => this.fail(worker);
+        this.worker = worker;
+        this.replace = replace;
+        this.sent = 0;
+        this.taken = 0;
+        const opened = this.document.open(
+            (at, entries) => this.log(at, entries, false),
+            () => this.again(false),
+        );
+        this.send({ t: 'load', ...opened });
         return () => {
             cancelAnimationFrame(this.frame);
             this.frame = 0;
-            this.worker?.terminate();
-            this.worker = undefined;
+            this.replace = undefined;
+            this.end();
         };
     };
 
@@ -91,37 +192,96 @@ export class Session {
         return () => this.listeners.delete(listener);
     };
 
-    // A change of the view alone, such as a selection or a scroll: the recipe writes the step's own draft.
-    public readonly step = (recipe: (ctx: Context) => void): void => {
-        this.commit(produce(this.ctx, recipe));
+    // One change of the Context, such as a selection, a scroll or an edit: the recipe writes the step's own copy,
+    // and the edit it applies shows in that copy from the call on.
+    public readonly step = (recipe: Recipe): void => {
+        const ctx = { ...this.ctx };
+        let applied = false;
+        recipe(ctx, (ops) => {
+            if (applied) throw new Error('A step applies once');
+            applied = true;
+            this.apply(ctx, ops);
+        });
+        this.commit(ctx);
     };
 
-    private start(): void {
-        const worker = spare ?? startWorker();
-        spare = undefined;
-        // A worker replaced or stopped may still have an error or a post on its way: the Session takes neither.
-        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
-            if (worker === this.worker) this.take(data);
-        };
-        worker.onerror = () => this.restart(worker);
-        worker.onmessageerror = () => this.restart(worker);
-        this.worker = worker;
-        this.send({ t: 'load', snapshot: this.snapshot, batches: this.batches });
-    }
+    // One press of undo or redo, which a read-only grid ignores. While one waits for its post the next is ignored,
+    // as each is made on the book the one before left.
+    public readonly undo = (redo: boolean): void => {
+        if (!this.ctx.allowEdit || this.g === undefined || this.pressed !== 0) return;
+        this.sent += 1;
+        this.pressed = this.sent;
+        this.send({ t: 'undo', redo, ...stamp() });
+        this.note([], false);
+    };
 
-    // A throw in the worker left its book in no known state. A new worker loads the document again, once: a
-    // document that fails a second worker too is shown as one that cannot be read.
-    private restart(worker: Worker): void {
-        if (worker !== this.worker) return;
-        worker.terminate();
-        if (!this.failed) {
-            this.failed = true;
-            this.start();
+    // The step's edit, as one batch at the end of the log, shown in the step's Context at once. A read-only grid
+    // applies nothing. A text past the batch bound would read as no batch on every reader, so it is refused here.
+    private apply(ctx: Context, ops: Op[]): void {
+        const { g } = this;
+        if (!ctx.allowEdit || g === undefined || ops.length === 0) return;
+        const batch: Batch = { g, ...stamp(), ops };
+        const text = JSON.stringify(batch);
+        if (text.length > MAX_BATCH_JSON) {
+            ctx.warning = 'This edit is too large.';
             return;
         }
+        if (this.pressed !== 0) this.held.push({ text, ops });
+        else this.append(text, ops);
+        const { cells, laysOut } = writeAhead(this.dress, this.view, ops);
+        // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
+        const { changed, laysOut: laidOut } = this.cut();
+        ctx.book = cellsOf(this.dress, this.view);
+        ctx.computing = true;
+        settleView(ctx, changed === 'all' ? 'all' : [...changed, ...cells], laysOut || laidOut);
+    }
+
+    private append(text: string, ops: Op[]): void {
+        this.log(this.document.append(text), [text], true);
+        this.pending.push({ n: this.sent, ops });
+    }
+
+    private log(at: number, entries: (string | null)[], own: boolean): void {
+        this.sent += 1;
+        this.send({ t: 'log', at, entries, own });
+    }
+
+    // The press that waited is over, answered or lost with its worker: the edits held behind it enter the log.
+    private release(): void {
+        this.pressed = 0;
+        for (const { text, ops } of this.held.splice(0)) this.append(text, ops);
+    }
+
+    // The worker is done with, and the Session writes nothing more into the log.
+    private end(): void {
+        this.release();
+        this.g = undefined;
+        this.worker?.terminate();
         this.worker = undefined;
+    }
+
+    // Ends this Session and hands the grid the one that loads the document again, at most once.
+    private again(failed: boolean): void {
+        const { replace } = this;
+        if (!replace) return;
+        this.replace = undefined;
+        this.end();
+        replace(new Session(this.ctx, this.document, failed));
+    }
+
+    // A throw in the worker left its book in no known state, so the document loads again. A document that fails that
+    // worker too, before it settles, is shown as one that cannot be read.
+    private fail(worker: Worker): void {
+        if (worker !== this.worker) return;
+        if (!this.retried) {
+            this.again(true);
+            return;
+        }
+        this.end();
         this.view = new ValueView();
         this.dress = new DressCopy([blankSheet()]);
+        this.pending = [];
+        this.steps = [0, 0];
         this.refusal = 'unreadable';
         this.settled = true;
         this.note('all', true);
@@ -138,12 +298,26 @@ export class Session {
             this.note([], false);
             return;
         }
-        const { fresh, dress, values } = message;
+        if (message.t === 'reload') {
+            this.again(false);
+            return;
+        }
+        const { fresh, dress, values, made } = message;
         if (fresh) {
             this.view = new ValueView();
             this.dress = new DressCopy([]);
             this.refusal = message.refusal;
+            // A book that is not the document's takes no edit.
+            this.g = message.refusal === undefined ? message.g : undefined;
         }
+        this.taken = message.taken;
+        this.steps = message.steps;
+        if (message.settled) this.retried = false;
+        if (message.notice) this.notice = NOTICES[message.notice];
+        // After a load `refusal` is why the document shows blank, and the load's post has taken nothing, as nothing is
+        // pressed. After a press it says the step could not be made, which shows nothing; after any other message,
+        // that the book refused the tab's own batch.
+        else if (message.refusal && this.taken !== this.pressed) this.notice = REFUSED[message.refusal];
         if (dress) this.dress.wear(dress);
         this.view.land(values);
         this.settled = message.settled;
@@ -155,9 +329,21 @@ export class Session {
         // which moves its cells, as a post of every column does.
         for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
         const moved = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
+        // The batch a press made stands at the end of the log as the worker holds it, so it is appended before the
+        // edits held behind the press.
+        if (made !== undefined) this.document.append(made);
+        if (this.pressed !== 0 && this.taken >= this.pressed) this.release();
+        // The post wrote over what the tab wrote ahead, so the batches the worker has yet to take are written again.
+        this.pending = this.pending.filter(({ n }) => n > this.taken);
+        let laysOut = moved || dress !== undefined;
+        for (const { ops } of [...this.pending, ...this.held]) {
+            const ahead: Ahead = writeAhead(this.dress, this.view, ops);
+            cells.push(...ahead.cells);
+            laysOut ||= ahead.laysOut;
+        }
         // A load shows at once: the grid's first paint of the document waits for no frame.
         if (fresh) this.version('all', true);
-        else this.note(moved ? 'all' : cells, moved || dress !== undefined);
+        else this.note(moved ? 'all' : cells, laysOut);
     }
 
     // The versions of a frame's posts are cut as one.
@@ -168,33 +354,45 @@ export class Session {
         if (this.frame !== 0) return;
         this.frame = requestAnimationFrame(() => {
             this.frame = 0;
-            const cut = this.changed ?? [];
-            const { laysOut: cutLaysOut } = this;
-            this.changed = null;
-            this.laysOut = false;
+            const { changed: cut, laysOut: cutLaysOut } = this.cut();
             this.version(cut, cutLaysOut);
         });
+    }
+
+    // What the posts since the last version changed, taken for the version that shows it.
+    private cut(): { changed: Changed; laysOut: boolean } {
+        const { changed, laysOut } = this;
+        this.changed = null;
+        this.laysOut = false;
+        return { changed: changed ?? [], laysOut };
     }
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
     // what changed.
     private version(changed: Changed, laysOut: boolean): void {
-        const { refusal, settled } = this;
-        this.commit(
-            produce(this.ctx, (ctx: Context) => {
-                // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
-                if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
-                else ctx.answered += 1;
-                ctx.refusal = refusal;
-                ctx.computing = !settled;
-                if (refusal) ctx.allowEdit = false;
-                settleView(ctx, changed, laysOut);
-            }),
-        );
+        const { refusal, settled, notice } = this;
+        this.notice = undefined;
+        const ctx = { ...this.ctx };
+        if (notice) ctx.warning = notice;
+        // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
+        if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
+        else ctx.answered += 1;
+        ctx.refusal = refusal;
+        ctx.loading = this.g === undefined && refusal === undefined;
+        ctx.computing = this.taken < this.sent || !settled;
+        if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
+        if (refusal) ctx.allowEdit = false;
+        settleView(ctx, changed, laysOut);
+        this.commit(ctx);
     }
 
+    // A step that assigned no field a new value is no version: no reader is told.
     private commit(ctx: Context): void {
-        if (ctx === this.ctx) return;
+        const { ctx: before } = this;
+        let key: keyof Context;
+        let same = true;
+        for (key in ctx) same &&= ctx[key] === before[key];
+        if (same) return;
         this.ctx = ctx;
         for (const listener of this.listeners) listener();
     }

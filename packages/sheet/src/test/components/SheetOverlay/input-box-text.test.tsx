@@ -8,8 +8,10 @@ installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { produce } = await import('immer');
 const { WorkbookContext } = await import('../../../context');
+
+import type { Recipe } from '../../../state/session';
+
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { defaultContext, committedRuns, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
@@ -55,8 +57,10 @@ async function openEditor(text: string) {
                     value: {
                         context,
                         getContext: () => context,
-                        setContext: (recipe: (ctx: Context) => void) => {
-                            context = produce(context, recipe);
+                        setContext: (recipe: Recipe) => {
+                            const next = { ...context };
+                            recipe(next, () => {});
+                            context = next;
                             render();
                         },
                         aspectLocked: false,
@@ -79,7 +83,9 @@ async function openEditor(text: string) {
     input.innerHTML = text;
     const update = (recipe: (ctx: Context) => void) =>
         act(() => {
-            context = produce(context, recipe);
+            const next = { ...context };
+            recipe(next);
+            context = next;
             render();
         });
     return { input, update };

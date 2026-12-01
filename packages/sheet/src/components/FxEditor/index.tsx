@@ -49,7 +49,7 @@ export function FxEditor() {
         fxInput.innerHTML = r == null || c == null ? '' : cellTextHtml(sheet, r, c);
     }, [context.book, context.currentSheetId, context.selections, context.editingCellPosition]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: callback only refreshed when sheet/selection-shape changes — derived helpers (allowEdit, etc.) are read fresh from `context`
+    // biome-ignore lint/correctness/useExhaustiveDependencies: refreshed when the sheet, the selection or the right to edit changes; the rest is read from `context`
     const onFocus = useCallback(() => {
         if (!context.allowEdit) return;
         if ((context.selections?.length ?? 0) > 0 && !context.cellSelectMoving) {
@@ -60,13 +60,14 @@ export function FxEditor() {
                 openCellEditor(draftCtx, last.row_focus, last.column_focus);
             });
         }
-    }, [context.selections, context.book, context.currentSheetId, setContext]);
+    }, [context.selections, context.book, context.currentSheetId, context.allowEdit, setContext]);
 
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: refs.fxInput, enabled: focused });
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (!context.allowEdit) return;
+            // An edit open as the grid stops editing, as while the document loads again, still closes on Escape.
+            if (!context.allowEdit && e.key !== 'Escape') return;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             const { key } = e;
             // The key arrives on the fx box itself, so its ref is unset only once the box unmounts.
@@ -87,11 +88,11 @@ export function FxEditor() {
                 return;
             }
 
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 if (draftCtx.editingCellPosition.length > 0) {
                     switch (key) {
                         case 'Enter': {
-                            handleGlobalEnter(draftCtx, e.nativeEvent);
+                            handleGlobalEnter(draftCtx, apply, e.nativeEvent);
                             e.stopPropagation();
                             break;
                         }

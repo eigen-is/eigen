@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 const window = installHappyDom();
 

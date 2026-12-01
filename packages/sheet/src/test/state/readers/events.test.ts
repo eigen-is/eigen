@@ -25,7 +25,7 @@ Object.defineProperty(window.HTMLCanvasElement.prototype, 'getContext', {
 function ctrlArrow(ctx: Context, key: string) {
     const input = document.createElement('div');
     const e = new KeyboardEvent('keydown', { key, ctrlKey: true, metaKey: true });
-    handleGlobalKeyDown(ctx, input, e);
+    handleGlobalKeyDown(ctx, () => {}, input, e);
     const last = ctx.selections?.at(-1);
     return [last?.row_focus, last?.column_focus];
 }

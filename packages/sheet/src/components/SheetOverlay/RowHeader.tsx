@@ -61,12 +61,13 @@ export const RowHeader: React.FC = () => {
     const onMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = e;
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
                 if (!cellArea || !cellInput) return;
                 handleHeaderMouseDown(
                     draftCtx,
+                    apply,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,

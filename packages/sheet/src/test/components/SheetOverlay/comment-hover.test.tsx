@@ -6,7 +6,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 

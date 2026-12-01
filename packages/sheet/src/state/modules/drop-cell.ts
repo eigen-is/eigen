@@ -1,10 +1,13 @@
-// The fill handle: dragging the selection's corner shows the range a fill would cover. The canvas overlay's mouse
-// handlers call in.
+// The fill handle: dragging the selection's corner shows the range a fill would cover, and the drop fills it from
+// the selection. The canvas overlay's mouse handlers call in.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
-import { notYet } from '../not-yet';
+import type { Apply } from '../session';
 import type { PixelRect } from '../types';
+import { fill } from '../writers/blocks';
 import { colLocation, rowLocation, sheetPoint } from './location';
+import { normalizeSelection } from './selection';
 
 export function createDropCellRange(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     ctx.cellSelectExtending = true;
@@ -59,17 +62,40 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
     showDropCellSelection({ left, width, top, height }, container);
 }
 
-// The drop of a fill: no writer of a fill is built yet, so a drop off the range says so.
-export function onDropCellSelectEnd(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+// The drop of a fill: the selection repeats toward the dropped cell, along the axis the drop is further out on, as
+// the preview showed it, and the selection grows over what it covers with its active cell kept, as in Excel.
+export function onDropCellSelectEnd(
+    ctx: Context,
+    apply: Apply,
+    e: MouseEvent,
+    cellArea: HTMLDivElement,
+    container: HTMLDivElement,
+) {
     ctx.cellSelectExtending = false;
     hideDropCellSelection(container);
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const row = rowLocation(y, ctx.visibledatarow)[2];
     const column = colLocation(x, ctx.visibledatacolumn)[2];
     const last = ctx.selections?.at(-1);
-    if (last && !(row >= last.row[0] && row <= last.row[1] && column >= last.column[0] && column <= last.column[1])) {
-        notYet(ctx, 'Filling');
-    }
+    if (!last) return;
+    const [top, bottom] = last.row;
+    const [left, right] = last.column;
+    const rowsOut = Math.max(top - row, row - bottom, 0);
+    const columnsOut = Math.max(left - column, column - right, 0);
+    if (rowsOut === 0 && columnsOut === 0) return;
+    const target: Rect =
+        rowsOut >= columnsOut
+            ? [Math.min(top, row), left, Math.max(bottom, row), right]
+            : [top, Math.min(left, column), bottom, Math.max(right, column)];
+    fill(ctx, apply, [top, left, bottom, right], target);
+    ctx.selections = normalizeSelection(ctx, [
+        {
+            row: [target[0], target[2]],
+            column: [target[1], target[3]],
+            row_focus: last.row_focus,
+            column_focus: last.column_focus,
+        },
+    ]);
 }
 
 // The extend preview renders once per overlay pane region; write every copy, as each region's clip shows its portion.

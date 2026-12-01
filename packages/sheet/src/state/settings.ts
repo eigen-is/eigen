@@ -2,11 +2,12 @@
 // and the hooks it calls back on a selection, a comment or a chart.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
-import type { Batch, ChartRecord } from '@workspace/lib/sheets/ops';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
+import type { BookDocument } from './session';
 import type { Selection } from './types';
 
 export type CommentInfo = {
@@ -44,10 +45,8 @@ export type Hooks = {
 
 export type Settings = {
     allowEdit?: boolean;
-    // The document as stored when the grid mounts: its snapshot's text, none before the first fold, and its log from
-    // the first entry, null where an entry is no batch.
-    snapshot: string | undefined;
-    batches: readonly (Batch | null)[];
+    // The host's document, read as the grid mounts: a host shows another document in a new Workbook.
+    stored: BookDocument;
     hooks?: Hooks;
     // The cards by id. The grid repaints when this object changes, so a host passes a new one only with new cards.
     commentCards?: Record<string, CommentCard>;

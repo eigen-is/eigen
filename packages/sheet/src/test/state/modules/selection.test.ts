@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test';
 import { getRangetxt } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
-import { moveHighlightRange, normalizeSelection } from '../../../state/modules/selection';
+import { normalizeSelection } from '../../../state/modules/selection';
+import { moveHighlightRange } from '../../../state/modules/selection-move';
 import { copied } from '../factories/clipboard';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
@@ -108,6 +109,20 @@ test('normalizeSelection backfills a one-element range, so the name box reads A1
     const ctx = contextFactory() as SheetsContext;
     const [selection] = normalizeSelection(ctx, [{ row: [0], column: [0] }]);
     expect(getRangetxt(ctx, ctx.currentSheetId, selection)).toBe('A1');
+});
+
+// The version before still reads the selections it holds, and a reader keyed on them must not render for nothing.
+test('normalizeSelection writes into no selection: a changed one is a new object, an unchanged list is the list given', () => {
+    const ctx = contextFactory() as SheetsContext;
+    const given = [{ row: [0, 0], column: [0, 0] }];
+    const [first] = given;
+    const normalized = normalizeSelection(ctx, given);
+    expect(first).toEqual({ row: [0, 0], column: [0, 0] });
+    expect(normalized).not.toBe(given);
+    expect(normalized[0]).toMatchObject({ row_focus: 0, column_focus: 0, left: 0, top: 0 });
+    expect(normalizeSelection(ctx, normalized)).toBe(normalized);
+    const moved = normalizeSelection(ctx, [normalized[0], { row: [1, 1], column: [1, 1] }]);
+    expect(moved[0]).toBe(normalized[0]);
 });
 
 describe('state/modules/selection — shift and arrow', () => {

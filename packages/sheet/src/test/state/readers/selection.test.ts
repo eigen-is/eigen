@@ -6,13 +6,12 @@ import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
 import {
     calcSelectionInfo,
-    moveHighlightCell,
-    moveHighlightRange,
     selectAll,
     selectIsOverlap,
     selectTitlesMap,
     selectTitlesRange,
 } from '../../../state/modules/selection';
+import { moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 

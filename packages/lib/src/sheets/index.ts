@@ -45,4 +45,11 @@ export {
     SHEET_NAME_FORBIDDEN,
 } from './sheet-name';
 export * from './types';
-export { batchLog, readBatches, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from './yjs-state';
+export {
+    batchLog,
+    readBatches,
+    readEntry,
+    readSheetsSnapshotJson,
+    sheetsStateMap,
+    writeBookSnapshot,
+} from './yjs-state';

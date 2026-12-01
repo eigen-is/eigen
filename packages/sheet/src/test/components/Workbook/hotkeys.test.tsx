@@ -4,14 +4,16 @@ import { afterEach, expect, test } from 'bun:test';
 import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { openSubmenu } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../book';
+import { stored } from '../../document';
+import { workers } from '../../workers';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DocSearchProvider } = await import('@workspace/ui/components/search/doc-search-provider');
 const { Workbook } = await import('../../../components/Workbook');
+type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -20,6 +22,7 @@ afterEach(async () => {
 });
 
 async function mount() {
+    const workbook = createRef<WorkbookInstance>();
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -29,7 +32,8 @@ async function mount() {
             createElement(DocSearchProvider, {
                 controller,
                 children: createElement(Workbook, {
-                    ...stored({ id: 's1', name: 'One' }),
+                    ref: workbook,
+                    ...stored({ id: 's1', name: 'One', cells: { A1: 'x' } }),
                     hooks: {},
                 }),
             }),
@@ -42,7 +46,8 @@ async function mount() {
     const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
     if (!input) throw new Error('no cell editor');
     input.focus();
-    return { container, input };
+    const a1 = () => workbook.current?.book().sheet('s1')?.value(0, 0) ?? null;
+    return { container, input, a1 };
 }
 
 async function openMenu(container: HTMLElement, label: string) {
@@ -114,4 +119,74 @@ test('Enter or Space on a focused bar menu leaves the cell editor closed', async
         });
         expect(editorLayer()).toBe('-1');
     }
+});
+
+const press = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
+    act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    });
+
+// The frame the Session lands the worker's posts in.
+const nextFrame = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+// A grid that may edit, A1 typed over with "y". The load opens the grid for edits in a frame after the mount. The
+// worker's posts land after the key, as a browser's do: the test's frame runs at once, inside the key's own step.
+async function typedOver() {
+    const mounted = await mount();
+    await nextFrame();
+    const key = async (key: string, init: KeyboardEventInit = {}) => {
+        workers.keep(true);
+        await press(mounted.input, key, init);
+        workers.keep(false);
+        await act(async () => workers.deliver());
+    };
+    await key('y');
+    mounted.input.textContent = 'y';
+    await key('Enter');
+    return { ...mounted, key };
+}
+
+// The grid's undo and redo keys step the book back and forth, as the Edit menu's rows do. happy-dom's platform is not a
+// Mac, so Mod is Ctrl.
+test('Mod+Z undoes an edit on the grid, and Mod+Shift+Z and Ctrl+Y redo it', async () => {
+    const { key, a1 } = await typedOver();
+    expect(a1()).toBe('y');
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await key('z', { code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(a1()).toBe('y');
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await key('y', { code: 'KeyY', ctrlKey: true });
+    expect(a1()).toBe('y');
+});
+
+test("the Edit menu's Undo and Redo are on only while there is a step to take", async () => {
+    const { container, input, key } = await typedOver();
+    const steps = async () => {
+        await nextFrame();
+        await openMenu(container, 'Edit');
+        const rows = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+        const on = (label: string) =>
+            !rows.find((row) => row.textContent?.trim().startsWith(label))?.hasAttribute('data-disabled');
+        const shown = [on('Undo'), on('Redo')];
+        await press(rows[0] as HTMLElement, 'Escape');
+        return shown;
+    };
+    expect(await steps()).toEqual([true, false]);
+    input.focus();
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(await steps()).toEqual([false, true]);
+});
+
+// An open cell editor leaves the undo keys to the browser, which undoes the typing: the book keeps its last edit and the
+// worker is asked for no step.
+test('Mod+Z in an open cell editor undoes no edit of the book', async () => {
+    const { container, input, key, a1 } = await typedOver();
+    await key('q');
+    input.textContent = 'q';
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('y');
+    expect(workers.started.at(-1)?.taken.filter((message) => message.t === 'undo')).toEqual([]);
+    expect(container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex).toBe('19');
 });

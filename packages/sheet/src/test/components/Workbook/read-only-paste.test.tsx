@@ -4,6 +4,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import { buildImageClipboardItem, writeEigenClipboard } from '@workspace/lib/clipboard';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { documentOf } from '../../document';
 
 installHappyDom();
 
@@ -25,7 +26,7 @@ async function mount(allowEdit: boolean) {
     const root = createRoot(container);
     const hooks = { onPasteSvgFile: mock(), onPasteImageFile: mock(), onPasteEigenImage: mock() };
     await act(async () => {
-        root.render(createElement(Workbook, { snapshot: undefined, batches: [], allowEdit, hooks }));
+        root.render(createElement(Workbook, { stored: documentOf(undefined).stored, allowEdit, hooks }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
