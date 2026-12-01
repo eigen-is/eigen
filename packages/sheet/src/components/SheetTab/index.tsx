@@ -8,13 +8,14 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { cn } from '@workspace/ui/lib/utils';
-import { isEqual } from 'es-toolkit/compat';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import type React from 'react';
-import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject, notYet } from '../../state';
 import { SheetItem } from './SheetItem';
+
+const SCROLL_DELTA = 150;
 
 const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
@@ -22,36 +23,15 @@ const iconButtonClass =
 export const SheetTab: React.FC = () => {
     const { context, setContext } = useContext(WorkbookContext);
     const tabContainerRef = useRef<HTMLDivElement>(null);
-    const [isShowScrollBtn, setIsShowScrollBtn] = useState<boolean>(false);
-    const [isShowBoundary, setIsShowBoundary] = useState<boolean>(true);
-
-    const [calInfo, setCalInfo] = useState<{
-        numberC: number;
-        count: number;
-        sum: string;
-        max: string;
-        min: string;
-        average: string;
-    }>({
-        numberC: 0,
-        count: 0,
-        sum: '0',
-        max: '0',
-        min: '0',
-        average: '',
-    });
+    const [isShowScrollBtn, setIsShowScrollBtn] = useState(false);
+    const [isShowBoundary, setIsShowBoundary] = useState(true);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: the sum reads the selection's cells, which only these two change
-    useEffect(() => {
-        const info = calcSelectionInfo(context);
-        setCalInfo((shown) => (isEqual(shown, info) ? shown : info));
-    }, [context.selections, context.book]);
-
-    const scrollDelta = 150;
+    const calInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
 
     const scrollBy = useCallback((amount: number) => {
         const container = tabContainerRef.current;
-        if (container?.scrollLeft == null) return;
+        if (!container) return;
 
         const { scrollLeft } = container;
         if (scrollLeft + amount <= 0) setIsShowBoundary(true);
@@ -100,8 +80,7 @@ export const SheetTab: React.FC = () => {
                     <Plus width={16} height={16} aria-hidden="true" />
                 </button>
             )}
-            {/* Pure navigation (saves scroll + sets currentSheetId) — available to viewers too,
-                since on mobile the tab strip is hidden and this is the only way to switch sheets. */}
+            {/* Viewers get it too: on mobile the tab strip is hidden, and this is the only way to switch sheets. */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <button type="button" className={iconButtonClass} aria-label="All sheets">
@@ -155,24 +134,24 @@ export const SheetTab: React.FC = () => {
                     )}
                 </div>
                 {isShowScrollBtn && (
-                    <button
-                        type="button"
-                        className={cn(iconButtonClass, 'w-5')}
-                        onClick={() => scrollBy(-scrollDelta)}
-                        aria-label="Scroll tabs left"
-                    >
-                        <ChevronsLeft width={12} height={12} aria-hidden="true" />
-                    </button>
-                )}
-                {isShowScrollBtn && (
-                    <button
-                        type="button"
-                        className={cn(iconButtonClass, 'w-5')}
-                        onClick={() => scrollBy(scrollDelta)}
-                        aria-label="Scroll tabs right"
-                    >
-                        <ChevronsRight width={12} height={12} aria-hidden="true" />
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            className={cn(iconButtonClass, 'w-5')}
+                            onClick={() => scrollBy(-SCROLL_DELTA)}
+                            aria-label="Scroll tabs left"
+                        >
+                            <ChevronsLeft width={12} height={12} aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            className={cn(iconButtonClass, 'w-5')}
+                            onClick={() => scrollBy(SCROLL_DELTA)}
+                            aria-label="Scroll tabs right"
+                        >
+                            <ChevronsRight width={12} height={12} aria-hidden="true" />
+                        </button>
+                    </>
                 )}
             </div>
 
