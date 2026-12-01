@@ -93,3 +93,11 @@ test('the bell looks up the people of chat text only, so a mail that quotes a to
     expect([...lookedUp]).toEqual([]);
     await cleanup();
 });
+
+test('an unread row shows the unread dot in the app color, and a read one shows none', async () => {
+    const { cleanup } = await openBell([notice({ title: 'Unread' }), notice({ title: 'Read', read: true })]);
+    const dots = document.querySelectorAll('[class*="bg-(--app-current-color)"]');
+    expect(dots).toHaveLength(1);
+    expect(dots[0]?.closest('.app-gutter-x')?.textContent).toContain('Unread');
+    await cleanup();
+});

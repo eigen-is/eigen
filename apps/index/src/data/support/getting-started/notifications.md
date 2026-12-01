@@ -6,7 +6,7 @@ category: Basics
 tags: [notifications, bell, getting-started, alerts]
 related: [getting-started/your-first-steps, chat/notifications, drive/share-a-file]
 order: 5
-updated: 2026-09-18
+updated: 2026-12-01
 ---
 
 When someone shares a file with you, invites you to a meeting, or mentions you in a comment, Eigen tells you in one place. That place is the bell at the top of the screen, and it works the same way in every app.
@@ -26,7 +26,7 @@ Each row in the list shows four things:
 - The thing itself below that: the subject of the email, the name of the file, the text of the message.
 - How long ago it arrived.
 
-Rows you have not read yet have a tinted background, so you can see at a glance what is new.
+Rows you have not read yet have a dot on the left and bolder text, as unread mail does in Mail, so you can see at a glance what is new.
 
 ## Open a notification
 
