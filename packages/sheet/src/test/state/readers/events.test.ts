@@ -42,6 +42,21 @@ describe('the handlers read the book', () => {
         expect(ctrlArrow(ctx, 'ArrowRight')).toEqual([0, 2]);
     });
 
+    test('Ctrl+arrow walks from the side of the selection it points to, and back up to the grid start', () => {
+        const ctx = bookContext(workbookOf({ cells: { A3: 1, A4: 2, A5: 3, A9: 'x', C1: true } }));
+        ctx.selections = [{ row: [2, 4], column: [0, 0], row_focus: 2, column_focus: 0 }];
+        expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([8, 0]);
+        expect(ctrlArrow(ctx, 'ArrowUp')).toEqual([4, 0]);
+        expect(ctrlArrow(ctx, 'ArrowUp')).toEqual([2, 0]);
+        expect(ctrlArrow(ctx, 'ArrowUp')).toEqual([0, 0]);
+        expect(ctrlArrow(ctx, 'ArrowUp')).toEqual([0, 0]);
+        ctx.selections = [{ row: [4, 8], column: [0, 0], row_focus: 8, column_focus: 0 }];
+        expect(ctrlArrow(ctx, 'ArrowUp')).toEqual([2, 0]);
+        ctx.selections = [{ row: [0, 0], column: [4, 4], row_focus: 0, column_focus: 4 }];
+        expect(ctrlArrow(ctx, 'ArrowLeft')).toEqual([0, 2]);
+        expect(ctrlArrow(ctx, 'ArrowLeft')).toEqual([0, 0]);
+    });
+
     test("the comment under the pointer is the book's, on a merge's first cell anywhere in the merge", () => {
         const ctx = bookContext(workbookOf({ merges: ['B2:C3'], records: { comment: { c1: { row: 1, column: 1 } } } }));
         ctx.commentCards = { c1: { id: 'c1', title: 'One', description: '', chatName: 'c1.eigenchat' } };
