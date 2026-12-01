@@ -286,6 +286,17 @@ describe('the formula of a conditional format', () => {
         roundTrips(records, move());
     });
 
+    test('a rule follows the block though a validation rule of its id is one the block cuts', () => {
+        const records = {
+            ...rule([[8, 0, 9, 0]], '=$C$3+B2'),
+            validation: { r: { ranges: [[1, 1, 5, 1]], order: 'a0', rule: RULE } },
+        } satisfies Records;
+        for (const op of [move(), move('T')]) {
+            expect(keyAt(moved(records, op).s, 8, 0)).toBe(op.toSheet === 'S' ? '=$F$6+E5' : '=T!$F$6+T!E5');
+            roundTrips(records, op);
+        }
+    });
+
     test('a rule whose first range moves keeps reading the cells outside the block', () => {
         const records = rule([[1, 1, 2, 1]], '=A1+B2');
         const { s } = moved(records, move());

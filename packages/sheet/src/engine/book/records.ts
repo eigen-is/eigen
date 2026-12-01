@@ -48,13 +48,12 @@ type Host = readonly [sheet: string, row: number, column: number];
 // A line edit or a move worked out: the record ops that undo applies after the inverse edit, in an order that
 // applies, and the writes, which cannot fail.
 type Planned = { readonly restore: readonly RecordOp[]; readonly commit: () => void };
-// A move as its rules plan it: the op, where the block lands, the plan so far and the ids of the rules it cut.
+// A move as its rules plan it: the op, where the block lands and the plan so far.
 type CutPlan = {
     readonly op: MoveOp;
     readonly target: Rect;
     readonly writes: (() => void)[];
     readonly restore: RecordOp[];
-    readonly cut: Set<string>;
 };
 
 // Every record type of a sheet once: the mapped type fails the build on a type left out.
@@ -424,7 +423,7 @@ export class BookRecords {
         if ([...carried.values()].some((rect) => !within(rect, block))) return 'merge-cut';
         const comments = from.places.comment.meeting(block);
         const moving = new Set(comments.map(([id]) => id));
-        const plan: CutPlan = { op, target, writes, restore, cut: new Set() };
+        const plan: CutPlan = { op, target, writes, restore };
         const rekey = (rule: Records['conditionalFormat'], [sheet, row, column]: Host, [back, r, c]: Host) =>
             formulaThrough(
                 rule,
@@ -432,8 +431,10 @@ export class BookRecords {
                 (tree) => transformMove(tree, reverse, back, r, c).tree,
             );
         const kept = (rule: Records['validation']) => [rule, true] as const;
-        const refusal = this.planCut('conditionalFormat', plan, rekey) ?? this.planCut('validation', plan, kept);
-        if (refusal) return refusal;
+        const cut = this.planCut('conditionalFormat', plan, rekey);
+        if (typeof cut === 'string') return cut;
+        const refusal = this.planCut('validation', plan, kept);
+        if (typeof refusal === 'string') return refusal;
         // A chart's ref wholly in the block goes along, to another sheet too; one the block lands on stays, and as
         // the move back would take it, undo puts it back.
         const along = (sheet: string, range: Rect) => sheet === op.sheet && within(range, block);
@@ -466,7 +467,7 @@ export class BookRecords {
             for (const [id, rule] of on.stored.conditionalFormat) {
                 // From a third sheet a formula reads the block's sheets only by their ids.
                 const reads = on === from || on === to || namesSheet(rule, op.sheet) || namesSheet(rule, op.toSheet);
-                if (plan.cut.has(id) || !reads) continue;
+                if (cut.has(id) || !reads) continue;
                 const [[row, column]] = rule.ranges;
                 const through = formulaThrough(
                     rule,
@@ -495,15 +496,15 @@ export class BookRecords {
         return planned(restore, writes);
     }
 
-    // The rules of a type a move cuts or lands on, in order of id so every reader mints alike. A rule keeps its cells
-    // outside the block and where it lands, and its cells in the block go along: on one sheet in the rule itself, to
-    // another as the rule there when all go, else as a new rule under an id minted from its own. Each comes back whole
-    // after the move back, which takes a new rule to the sheet the block left, where undo deletes it.
+    // The rules of a type a move cuts or lands on, in order of id so every reader mints alike, and their ids. A rule
+    // keeps its cells outside the block and where it lands, and its cells in the block go along: on one sheet in the
+    // rule itself, to another as the rule there when all go, else as a new rule under an id minted from its own. Each
+    // comes back whole after the move back, which takes a new rule to the sheet the block left, where undo deletes it.
     private planCut<T extends RuleKind>(
         type: T,
-        { op, target, writes, restore, cut }: CutPlan,
+        { op, target, writes, restore }: CutPlan,
         rekey: (rule: Records[T], host: Host, back: Host) => readonly [Records[T], boolean] | 'key-too-long',
-    ): 'key-too-long' | 'too-many-records' | undefined {
+    ): Set<string> | 'key-too-long' | 'too-many-records' {
         const from = this.held(op.sheet);
         const to = this.held(op.toSheet);
         const block = op.from;
@@ -511,6 +512,7 @@ export class BookRecords {
         const columnShift = target[1] - block[1];
         const met = [...from.places[type].meeting(block), ...to.places[type].meeting(target)];
         const minted = new Set<string>();
+        const cut = new Set<string>();
         for (const id of [...new Set(met.map(([id]) => id))].sort(byId)) {
             const on = this.owner[type].get(id);
             const rule = on?.stored[type].get(id);
@@ -555,7 +557,7 @@ export class BookRecords {
             }
             if (!home) restore.push(wholeOp(type, on.sheet, id, rule));
         }
-        return undefined;
+        return cut;
     }
 
     // The id of the cells of rule `id` a move takes to another sheet, the same on every reader: the rule's own, cut

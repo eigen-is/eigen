@@ -800,7 +800,7 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     const ruleRefusal =
         cutRules(model, 'conditionalFormat', op, move(op), cuts) ?? cutRules(model, 'validation', op, move(op), cuts);
     if (ruleRefusal) return ruleRefusal;
-    const cut = new Set(cuts.map(({ before }) => before));
+    const cut = new Set(cuts.flatMap(({ type, before }) => (type === 'conditionalFormat' ? [before] : [])));
     const covered = [...to.records.merge].filter(
         ([id, { rect }]) => meets(rect, target) && !(from === to && carried.some(([other]) => other === id)),
     );
