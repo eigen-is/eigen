@@ -118,11 +118,7 @@ test('text typed over a selected bold word is bold', async () => {
         input.dispatchEvent(typing);
     });
     expect(typing.defaultPrevented).toBe(true);
-    expect(committedRuns(input, null).map(({ v, bl }) => [v, bl])).toEqual([
-        ['hello ', 0],
-        ['Z', 1],
-        [' world', 0],
-    ]);
+    expect(committedRuns(input, {})).toEqual([{ v: 'hello ' }, { v: 'Z', bl: 1 }, { v: ' world' }]);
 });
 
 test("Escape during a composition is the IME's, and the next one closes the cell", async () => {
@@ -182,10 +178,6 @@ describe('paste while a cell is open', () => {
         selectWord(input.querySelector('span')?.firstChild);
         paste(input, '<i>Z</i>', 'Z');
         expect(inserted).toEqual([]);
-        expect(committedRuns(input, null).map(({ v, bl }) => [v, bl])).toEqual([
-            ['hello ', 0],
-            ['Z', 1],
-            [' world', 0],
-        ]);
+        expect(committedRuns(input, {})).toEqual([{ v: 'hello ' }, { v: 'Z', bl: 1 }, { v: ' world' }]);
     });
 });

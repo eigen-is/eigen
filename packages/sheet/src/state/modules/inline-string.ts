@@ -7,6 +7,7 @@ import { isHexColor } from '@workspace/lib/constants/colors';
 import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
+import type { Run } from '@workspace/lib/sheets/ops';
 import type { Cell, CellStyle, InlineStringSegment } from '../../engine/types';
 import { rgbToHex } from '../utils';
 
@@ -55,14 +56,25 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
     };
 }
 
-// The runs in the editor, as updateCell stores them. Text outside any styled element has the cell's own
-// style, which the editor box shows. A cell keeps a line break as \r\n. A contenteditable keeps one
-// trailing break to show an empty last line, and that one is not the user's.
-export function committedRuns(input: HTMLElement, cell: Cell | null | undefined): TextRun[] {
-    const runs = readRuns(input, runStyleOf(cell));
+// The runs in the editor, as a cell stores them: each states only where it differs from the default, which a run
+// leaves out. Text outside any styled element has the cell's own look, which the editor box shows. A cell keeps a line
+// break as \r\n. A contenteditable keeps one trailing break to show an empty last line, and that one is not the user's.
+export function committedRuns(input: HTMLElement, look: CellStyle): Run[] {
+    const runs = readRuns(input, runStyleOf(look));
     const last = runs.at(-1);
     if (last?.v.endsWith('\n') && !last.v.endsWith('\n\n')) last.v = last.v.slice(0, -1);
-    return mergeRuns(runs.map((run) => ({ ...run, v: run.v.replace(/\n/g, '\r\n') })));
+    const plain = runStyleOf(null);
+    return mergeRuns(runs).map(({ v, bl, it, un, cl, fc, fs, ff }) => {
+        const run: Run = { v: v.replace(/\n/g, '\r\n') };
+        if (bl) run.bl = 1;
+        if (it) run.it = 1;
+        if (un) run.un = 1;
+        if (cl) run.cl = 1;
+        if (fc !== plain.fc) run.fc = fc;
+        if (fs !== plain.fs) run.fs = fs;
+        if (ff !== plain.ff) run.ff = ff;
+        return run;
+    });
 }
 
 // Spans for the editor. A span states only where its run differs from `base`, the style the editor box

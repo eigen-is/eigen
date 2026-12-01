@@ -9,6 +9,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
+import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
 import { fill } from '../../../state/writers/blocks';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { commitEdit, typeCell } from '../../../state/writers/typing';
@@ -91,10 +92,30 @@ describe('typeCell', () => {
         expect(batches[0].map((op) => op.kind)).toEqual(['input']);
     });
 
-    test('a cell in the text format holds what was typed as text', () => {
-        const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A1', { fa: '@' }]] });
+    test('a cell in the text format holds what was typed as text, a formula too, and nothing empties it', () => {
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', looks: [['A1:A2', { fa: '@' }]] });
         typeCell(ctx, apply, 0, 0, '12');
         expect(sheet().value(0, 0)).toBe('12');
+        typeCell(ctx, apply, 0, 0, '=1+2');
+        expect([sheet().value(0, 0), sheet().formula(0, 0)]).toEqual(['=1+2', null]);
+        typeCell(ctx, apply, 1, 0, '');
+        expect(batches).toHaveLength(2);
+    });
+
+    test('an impossible date or time is held as its text, so its batch lands', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S' });
+        typeCell(ctx, apply, 0, 0, '2020-00-00');
+        typeCell(ctx, apply, 1, 0, '2020-01-01 13:00 PM');
+        expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([
+            { v: '2020-00-00' },
+            { v: '2020-01-01 13:00 PM' },
+        ]);
+    });
+
+    test('every error literal a formula knows is typed as that error', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S' });
+        typeCell(ctx, apply, 0, 0, '#FIELD!');
+        expect(sheet().content(0, 0)).toEqual({ v: '#FIELD!', e: 1 });
     });
 
     test('a typed formula is stored by the distance to its cells and computed', () => {
@@ -133,15 +154,6 @@ describe('typeCell', () => {
         typeCell(ctx, apply, 2, 0, 'x');
         typeCell(ctx, apply, 3, 0, '');
         expect(batches).toEqual([]);
-    });
-
-    test('a rich cell closed with its text as it was keeps its runs, and one typed over becomes plain', () => {
-        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
-        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: { s: runs } } });
-        typeCell(ctx, apply, 0, 0, 'rich text');
-        expect(batches).toEqual([]);
-        typeCell(ctx, apply, 0, 0, 'plain');
-        expect(sheet().content(0, 0)).toEqual({ v: 'plain' });
     });
 
     test('a cell typed over keeps its link, a formula too, and an emptied cell loses it', () => {
@@ -233,13 +245,45 @@ describe('typeCell', () => {
 });
 
 describe('commitEdit', () => {
+    // The open editor on a cell, showing `html`.
+    function editing(ctx: Context, row: number, column: number, html: string) {
+        const input = document.createElement('div');
+        input.innerHTML = html;
+        Object.assign(ctx.getRefs().cellInput, { current: input });
+        ctx.editingCellPosition = [row, column];
+    }
+
     test("types the open editor's text into the cell it was opened on, and closes the edit", () => {
         const { ctx, apply, sheet } = grid({ id: 'S' });
-        ctx.editingCellPosition = [2, 1];
-        Object.assign(ctx.getRefs().cellInput, { current: { innerText: '42\n' } });
+        editing(ctx, 2, 1, '42<br>');
         commitEdit(ctx, apply);
         expect(ctx.editingCellPosition).toEqual([]);
         expect(sheet().value(2, 1)).toBe(42);
+    });
+
+    test('text in a style of its own is stored as runs, and text all in the look of the cell is plain', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A2', { bl: 1 }]] });
+        editing(ctx, 0, 0, '<span style="font-weight: bold">rich</span> text');
+        commitEdit(ctx, apply);
+        expect(sheet().content(0, 0)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text' }] });
+        editing(ctx, 1, 0, '<b>all bold</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().content(1, 0)).toEqual({ v: 'all bold' });
+    });
+
+    test('an edit of a rich cell keeps the runs the editor holds, and closed as it opened applies nothing', () => {
+        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: { s: runs } } });
+        const opened = runsHtml(runs, runStyleOf(sheet().look(0, 0)));
+        editing(ctx, 0, 0, opened);
+        commitEdit(ctx, apply);
+        expect(batches).toEqual([]);
+        editing(ctx, 0, 0, `${opened} more`);
+        commitEdit(ctx, apply);
+        expect(sheet().content(0, 0)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text more' }] });
+        editing(ctx, 0, 0, '<b>=1+1</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe(2);
     });
 });
 
