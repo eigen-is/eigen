@@ -277,8 +277,9 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
     });
 });
 
-// Ctrl+Shift+; puts the date and time into the closed editor. Nothing is written until the edit commits.
-describe('handleGlobalKeyDown — the date shortcut', () => {
+// Ctrl+; puts the date into the closed editor and Ctrl+Shift+; the time, as in Excel. Nothing is written until the
+// edit commits.
+describe('handleGlobalKeyDown — the date and time shortcuts', () => {
     function filled() {
         const ctx = listContext(null);
         const data = ctx.sheets[0].data;
@@ -290,10 +291,18 @@ describe('handleGlobalKeyDown — the date shortcut', () => {
 
     test('opens with the date and leaves the cell as it was, so Escape restores it', () => {
         const { ctx, cellInput } = filled();
-        keyDown(ctx, ':', { ctrlKey: true, shiftKey: true, cellInput });
+        keyDown(ctx, ';', { mod: true, cellInput });
         expect(ctx.editingCellPosition).toEqual([1, 1]);
-        expect(cellInput.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+        expect(cellInput.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(ctx.sheets[0].data?.[1][1]?.v).toBe('keep');
+    });
+
+    test('with Shift opens with the time, whichever key the layout reports', () => {
+        for (const key of [':', ';']) {
+            const { ctx, cellInput } = filled();
+            keyDown(ctx, key, { mod: true, shiftKey: true, cellInput });
+            expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
+        }
     });
 
     test('a typed key opens the filled cell empty, for the key to type over, and writes nothing', () => {

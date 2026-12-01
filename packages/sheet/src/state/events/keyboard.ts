@@ -191,14 +191,12 @@ const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if (ARROW_KEYS.has(e.key)) {
         handleControlPlusArrowKey(ctx, e);
-    } else if (e.shiftKey) {
-        if ([';', '"', ':', "'"].includes(e.key)) {
-            const last = ctx.selections?.at(-1);
-            if (last?.row_focus == null || last.column_focus == null) return;
-
-            const html = dayjs().format('YYYY-MM-DD HH:mm:ss');
-            openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
-        }
+    } else if (e.key === ';' || e.key === ':') {
+        // Excel's keys: the date, and with Shift, which some layouts report as ':', the time.
+        const last = ctx.selections?.at(-1);
+        if (last?.row_focus == null || last.column_focus == null) return;
+        const html = dayjs().format(e.shiftKey || e.key === ':' ? 'HH:mm' : 'YYYY-MM-DD');
+        openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.copy)) {
         // A selected chart or image copies itself in the Workbook's copy listener, and the cells behind it are not
         // marked copied.
