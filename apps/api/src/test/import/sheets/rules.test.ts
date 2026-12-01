@@ -100,6 +100,19 @@ describe('a dxf', () => {
 });
 
 describe('a conditional format', () => {
+    // A priority Excel requires and a file left out sorted as no number, which leaves the order to the sort.
+    test('a rule without a priority ranks as priority 0, before every rule that has one', () => {
+        const { conditionalFormat } = read(
+            cf(
+                'A1',
+                '<cfRule type="cellIs" dxfId="0" operator="equal"><formula>1</formula></cfRule>',
+                '<cfRule type="cellIs" dxfId="0" priority="2" operator="equal"><formula>2</formula></cfRule>',
+                '<cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>3</formula></cfRule>',
+            ),
+        );
+        expect(ruleList(conditionalFormat).map(({ conditionValue }) => conditionValue)).toEqual([['2'], ['3'], ['1']]);
+    });
+
     test('a literal comparison keeps its operands, a quoted percent as its number, with its dxf', () => {
         const { conditionalFormat } = read(
             cf(

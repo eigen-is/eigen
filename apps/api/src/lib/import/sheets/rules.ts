@@ -122,7 +122,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context, days);
                 if (format)
                     formats.push({
-                        priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10),
+                        priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10) || 0,
                         ranges: ranges.map(rectOf),
                         format,
                     });
