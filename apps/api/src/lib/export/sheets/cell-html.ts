@@ -124,8 +124,8 @@ export function cellVerticalAlign(look: Readonly<CellAttrs>): (typeof VERTICAL_A
 
 // Only a string the color parser reads reaches the CSS, since a collaborator's `red;position:fixed;inset:0` would add
 // declarations of its own. A bare keyword can't add one, so it passes as CSS reads it.
-function cssColor(color: unknown): string | undefined {
-    if (typeof color !== 'string' || !color) return undefined;
+function cssColor(color: string | null | undefined): string | undefined {
+    if (!color) return undefined;
     return cssColorToHex(color) !== undefined || isTransparentCssColor(color) || /^[a-z]+$/i.test(color)
         ? color
         : undefined;

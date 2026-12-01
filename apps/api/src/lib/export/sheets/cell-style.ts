@@ -1,6 +1,7 @@
-// What both writers of a workbook read, the HTML renderer and the xlsx writer: the alignment codes, the test for a real
-// rotation, and a sheet's rows or columns laid out as pixels by one rule, with the walk that finds the track under one. They live
-// apart from the HTML renderer so the xlsx writer, which loads alone, never pulls in the sanitizer behind it.
+// What both writers of a workbook read, the HTML renderer and the xlsx writer: the alignment codes, the test for a
+// real rotation, and a sheet's rows or columns laid out as pixels by one rule, with the walk that finds the track
+// under one. They live apart from the HTML renderer so the xlsx writer, which loads alone, never pulls in the
+// sanitizer behind it.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
@@ -19,10 +20,9 @@ export const VERTICAL_ALIGN: Record<number, 'top' | 'middle' | 'bottom'> = {
     2: 'bottom',
 };
 
-// `rt` also carries the non-numeric 'vertical' writing mode, so a real rotation is only a number inside Excel's ±90
-// range.
+// `rt` also carries the non-numeric 'vertical' writing mode.
 export function isNumericRotation(look: Readonly<CellAttrs>): look is Readonly<CellAttrs> & { rt: number } {
-    return typeof look.rt === 'number' && look.rt !== 0 && look.rt >= -90 && look.rt <= 90;
+    return typeof look.rt === 'number' && look.rt !== 0;
 }
 
 // A sheet's rows or columns as both writers lay them out: the runs of lines that hold a key, ascending, the length of
