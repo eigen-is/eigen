@@ -565,6 +565,10 @@ describe('4. values and formulas', () => {
         expect(accepts(cell({ s: [{ v: 'a' }], f: '=1' }))).toBe(false);
         expect(accepts(cell({ s: [{ v: 'a', bg: '#000' }] }))).toBe(false);
         expect(accepts(cell({ s: [{ bl: 1 }] }))).toBe(false);
+        // A run's text is a string: an array has a length too, which the bound on the joined text would read.
+        expect(accepts(cell({ s: [{ v: ['a'] }] }))).toBe(false);
+        expect(accepts(input({ runs: [[[0, 0, 1, 1], { s: [{ v: ['a', 'b'] }] }]] }))).toBe(false);
+        expect(accepts(added({ cells: [[0, 0, { s: [{ v: ['a'] }] }]] }))).toBe(false);
         expect(accepts(cell({ s: [{ v: 'x'.repeat(MAX_TEXT_LENGTH) }, { v: 'y' }] }))).toBe(false);
     });
 

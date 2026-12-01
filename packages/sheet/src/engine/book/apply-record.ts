@@ -1,9 +1,8 @@
 // The applier of a `record` op, which the frame calls for each op of a batch: one record of a sheet made, changed or
 // deleted, such as a merge or a filter, or fields of the sheet itself set, such as its name. The book's record store
-// writes it, refusing an id another sheet holds, and hands back the ops that undo it. What the store cannot see is
-// checked here first: a new name against the other sheets, and that a sheet stays shown. A new name goes to the engine
-// first, as formulas read sheets by it; undo of a name that bound formulas renames, then writes them. A new tab place
-// is the field alone: the frame puts the tabs in order once the batch ends.
+// writes it and hands back the ops that undo it. What the store cannot see is checked here first: a new name against
+// the other sheets, and that a sheet stays shown. A new name goes to the engine first, as formulas read sheets by it;
+// a new tab place is the field alone, put in order by the frame once the batch ends.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import type { InputOp, RecordOp } from '@workspace/lib/sheets/ops';

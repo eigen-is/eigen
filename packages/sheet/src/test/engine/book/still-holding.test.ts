@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_ROWS } from '@workspace/formula/text';
 import type {
     CellAttrs,
     CellContent,
@@ -13,8 +14,9 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { names } from '../../../engine/book/apply-format';
-import { cellAt } from '../../../engine/book/apply-input';
+import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { stillHolding } from '../../../engine/book/still-holding';
 import { Workbook } from '../../../engine/book/workbook';
@@ -76,10 +78,15 @@ const rows = (first: number, last: number, set: LineAttrs): FormatOp => ({
     spans: [[first, last]],
     set,
 });
-const contentAt = (book: Workbook, row: number, column: number, sheet = 'a') => {
+// What a cell holds now, as an op would say it, null for an empty cell.
+const cellAt = (book: Workbook, sheet: string, row: number, column: number): CellContent | null => {
     const part = book.sheets.get(sheet);
-    return part ? cellAt(book, sheet, part.extras, row, column) : undefined;
+    const op = part && inputOfBlocks(book, sheet, part.extras, [[row, column, row, column]]);
+    const content = op?.cells?.[0]?.[2];
+    return op && content ? textContent(op, content) : null;
 };
+const contentAt = (book: Workbook, row: number, column: number, sheet = 'a') =>
+    book.sheets.has(sheet) ? cellAt(book, sheet, row, column) : undefined;
 const lookAt = (book: Workbook, row: number, column: number) => {
     const part = book.sheets.get('a');
     return part ? book.looks.look(part.bands.look(row, column)) : undefined;
@@ -349,6 +356,31 @@ describe('engine/book/still-holding — stillHolding', () => {
             }
         });
 
+        test('a rectangle whose cells hold different contents, each what I left, goes back as one rectangle', () => {
+            const written = [inputOp('a', { runs: [[[10, 7, 19, 7], { v: 1 }]], cells: [[15, 7, { v: 2 }]] })];
+            const { book, apply } = edited(written);
+            expect(apply).toEqual([inputOp('a', { runs: [[[10, 7, 19, 7], null]] })]);
+            expect(stillHolding(book, apply, written)).toEqual(apply);
+        });
+
+        test('cells a peer made read alike are cut where my writes under them differ', () => {
+            // My second run wrote 2 on the lower half; the peer wrote 1 there, so the column reads as one content.
+            const written = [
+                inputOp('a', { runs: [[[10, 7, 19, 7], { v: 1 }]] }),
+                inputOp('a', { runs: [[[15, 7, 19, 7], { v: 2 }]] }),
+            ];
+            const { book, apply } = edited(written, inputOp('a', { runs: [[[15, 7, 19, 7], { v: 1 }]] }));
+            expect(stillHolding(book, apply, written)).toEqual([inputOp('a', { runs: [[[10, 7, 14, 7], null]] })]);
+        });
+
+        test('a cell of the inverse no written op wrote goes back whatever it holds: my rename did not bind it', () => {
+            const written: Op[] = [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Later' } }];
+            const { book, apply } = edited(written, input([[1, 0, { v: 'peer' }]]));
+            // An inverse that names a cell the edit never wrote, its formula one the rename leaves as it is.
+            const back = input([[1, 0, { f: '=R1C1+1' }]]);
+            expect(stillHolding(book, [...apply, back], written)).toEqual([...apply, back]);
+        });
+
         test('a formula I typed with a new name, then bound by my rename: the rename’s binding is what I left', () => {
             const typed = "='Later'!R1C1+1";
             const written: Op[] = [
@@ -369,6 +401,37 @@ describe('engine/book/still-holding — stillHolding', () => {
             expect(held).toEqual(apply);
             applyOps(book, held);
             expect(bytes(book)).toBe(before);
+        });
+    });
+
+    describe('the cost', () => {
+        test('an area that reads as one content costs one comparison, not one per cell', async () => {
+            // An undo of a clear of 64 whole columns of sevens, after a peer emptied the columns again but one cell.
+            const book = new Workbook(twoSheets());
+            const area: Rect = [0, 10, GRID_ROWS - 1, 73];
+            const written = [inputOp('a', { runs: [[area, null]] })];
+            const apply = [inputOp('a', { runs: [[area, { v: 7 }]] })];
+            applyOps(book, [input([[9, 20, { v: 'peer' }]])]);
+            let held: Op[] = [];
+            // A cell read alone asks the engine for its value; a read of rectangles walks them.
+            const reads = await countCalls(
+                1_000,
+                (count) => count(spyOn(book.engine, 'valueOf')),
+                () => {
+                    held = stillHolding(book, apply, written);
+                },
+            );
+            expect(reads).toBeLessThan(1_000);
+            expect(held).toEqual([
+                inputOp('a', {
+                    runs: [
+                        [[0, 10, GRID_ROWS - 1, 19], { v: 7 }],
+                        [[0, 20, 8, 20], { v: 7 }],
+                        [[10, 20, GRID_ROWS - 1, 20], { v: 7 }],
+                        [[0, 21, GRID_ROWS - 1, 73], { v: 7 }],
+                    ],
+                }),
+            ]);
         });
     });
 
@@ -684,7 +747,7 @@ describe('engine/book/still-holding — stillHolding', () => {
             for (const [sheet, part] of book.sheets) {
                 for (let row = 0; row < ROWS; row += 1) {
                     for (let column = 0; column < COLUMNS; column += 1) {
-                        const content = cellAt(book, sheet, part.extras, row, column);
+                        const content = cellAt(book, sheet, row, column);
                         const look = json(book.looks.look(part.bands.look(row, column)));
                         if (!content && look === '{}') continue;
                         const runs = json(content?.s?.map(({ v: _, ...style }) => style));

@@ -1,9 +1,8 @@
 // The body of the worker that holds an editor's one workbook, a plain class so a test drives it with no worker. It
-// loads the document, follows the tab's log through the entries the tab posts, in the order it posts them, and runs
-// the tab's undo and redo. After each message it posts what the painting thread's copy must now hold: the parts of
-// the dress a batch changed and the rows of values it wrote, as typed arrays the post transfers, or the whole book.
-// A recalc runs whole, one tick after the messages that wait, and posts the values it changed. A formula rule is
-// asked here, over a rectangle, against settled values.
+// loads the document, follows the tab's log through the entries the tab posts, and runs its undo and redo. After each
+// message it posts what the painting thread's copy must now hold: the dress parts and value rows a batch changed, as
+// typed arrays the post transfers, or the whole book. A recalc runs whole, one tick after the messages that wait, and
+// a formula rule is asked here, over a rectangle, against settled values.
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
@@ -34,7 +33,7 @@ export type ToWorker =
 // `taken` counts the `log` and `undo` messages answered so far, each by one post. After an own batch `refusal` is why
 // it did not land, and after a press `made` is the text of the batch it made, for the tab to append to its log.
 // `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc.
-export type BookPost = {
+type BookPost = {
     t: 'book';
     taken: number;
     fresh: boolean;
@@ -103,7 +102,7 @@ export class BookWorker {
             ...this.state(),
             fresh: true,
             refusal: typeof loaded === 'string' ? loaded : undefined,
-            dress: this.dress(new Map()),
+            dress: this.dress(null),
             values: this.everything(),
         });
     }
@@ -124,7 +123,7 @@ export class BookWorker {
         // The rows of each column the inputs wrote, as one span: an inverse names most cells its op wrote, and a paste
         // lists its cells one by one.
         const written = new Map<string, Map<number, [top: number, bottom: number]>>();
-        const give = (sheet: string, column: number, top: number, bottom: number) => {
+        const widen = (sheet: string, column: number, top: number, bottom: number) => {
             const columns = written.get(sheet) ?? new Map<number, [number, number]>();
             written.set(sheet, columns);
             const span = columns.get(column);
@@ -142,12 +141,12 @@ export class BookWorker {
                 for (const [[top, left, bottom, right], cell] of op.runs ?? []) {
                     if (cell?.s || cell?.link || cell?.qp) changed.add('extras');
                     for (let column = left; column <= right; column += 1) {
-                        give(op.sheet, column, top, bottom);
+                        widen(op.sheet, column, top, bottom);
                     }
                 }
                 for (const [row, column, cell] of op.cells ?? []) {
                     if (cell?.s || cell?.link || cell?.qp) changed.add('extras');
-                    give(op.sheet, column, row, row);
+                    widen(op.sheet, column, row, row);
                 }
             }
             if (changed.size > 0) parts.set(op.sheet, changed);
@@ -162,7 +161,7 @@ export class BookWorker {
             refusal,
             notice,
             made,
-            dress: whole || parts.size > 0 ? this.dress(parts, whole) : undefined,
+            dress: whole ? this.dress(null) : parts.size > 0 ? this.dress(parts) : undefined,
             values: whole ? this.everything() : { runs, news: this.telling.take() },
         });
     }
@@ -184,11 +183,11 @@ export class BookWorker {
         this.send({ t: 'answers', id, bytes });
     }
 
-    // The parts of the sheets a batch changed, or with `whole` every part of every sheet.
-    private dress(parts: ReadonlyMap<string, ReadonlySet<DressPart>>, whole = true): DressPost {
+    // The parts of the sheets a batch changed, or with null every part of every sheet.
+    private dress(parts: ReadonlyMap<string, ReadonlySet<DressPart>> | null): DressPost {
         const { book } = this;
         const order = [...book.sheets.keys()];
-        if (whole) return { order, sheets: order.map((id) => book.worn(id, DRESS_PARTS)) };
+        if (!parts) return { order, sheets: order.map((id) => book.worn(id, DRESS_PARTS)) };
         const sheets = [...parts].flatMap(([id, changed]) =>
             book.sheets.has(id) ? [book.worn(id, [...changed])] : [],
         );

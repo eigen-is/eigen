@@ -206,9 +206,9 @@ export class Log {
     }
 
     // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds. An inverse past the
-    // batch bound could never be sent, so its edit stays without a step.
+    // batch bound could never be sent, so its edit stays without a step; an edit with no inverse changed nothing.
     private push(side: 0 | 1, { batch, inverse, size, back }: Held): Notice | undefined {
-        if (!batch || !inverse) return undefined;
+        if (!batch || !inverse || inverse.length === 0) return undefined;
         if (back > MAX_BATCH_JSON) return 'no-undo';
         const structural = batch.ops.some(isStructural) || inverse.some(isStructural);
         this.stacks[side].push({ apply: inverse, written: batch.ops, weight: size + back, structural });

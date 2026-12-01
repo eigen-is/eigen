@@ -24,7 +24,6 @@ import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { names } from '../../../engine/book/apply-format';
-import { entryAt } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { LINE_KEYS } from '../../../engine/book/line-runs';
@@ -168,7 +167,11 @@ function clash(book: Workbook, a: Op, b: Op): boolean {
         if (b.kind === 'input') {
             return (
                 a.sheet === b.sheet &&
-                ((a.cells ?? []).some(([row, column]) => entryAt(b, row, column) !== undefined) ||
+                ((a.cells ?? []).some(
+                    ([row, column]) =>
+                        b.cells?.some(([r, c]) => r === row && c === column) ||
+                        b.runs?.some(([rect]) => covers(rect, row, column)),
+                ) ||
                     (b.cells ?? []).some(([row, column]) => a.runs?.some(([rect]) => covers(rect, row, column))) ||
                     (a.runs ?? []).some(([rect]) => b.runs?.some(([other]) => meets(rect, other))))
             );
