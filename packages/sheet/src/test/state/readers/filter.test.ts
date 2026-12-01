@@ -66,6 +66,32 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
+    test("the rows other columns hide stay out, and its own column's spans uncheck the values on them", () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 1, A3: 2, A4: 3, A5: 4, A6: 5, A7: 6, A8: 7 },
+                records: {
+                    filter: { f: { rect: [0, 0, 7, 1] } },
+                    filterColumn: {
+                        a: {
+                            filter: 'f',
+                            column: 0,
+                            rows: [
+                                [1, 2],
+                                [5, 5],
+                            ],
+                        },
+                        b: { filter: 'f', column: 1, rows: [[2, 3]] },
+                        c: { filter: 'f', column: 2, rows: [[7, 7]] },
+                    },
+                },
+            }),
+        );
+        const { visibleRows, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
+        expect(visibleRows).toEqual([1, 4, 5, 6]);
+        expect(valuesUncheck).toEqual(['1#$$$#1', '5#$$$#5']);
+    });
+
     test('the colors list each fill and text color, unchecked where a row is hidden by hand or by a filter', () => {
         const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
         expect(bgColors.map(({ color, checked, rows }) => [color, checked, rows])).toEqual([

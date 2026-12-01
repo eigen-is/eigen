@@ -3,7 +3,7 @@
 // opens, on the rows the other columns' filters leave in view, and on Apply reads the rows a condition hides.
 
 import { numberDisplay } from '@workspace/formula/format';
-import type { FilterColumnRecord } from '@workspace/lib/sheets/ops';
+import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
@@ -55,12 +55,9 @@ export function conditionHiddenRows(
     endRow: number,
     condition: NonNullable<FilterColumnRecord['condition']>,
 ): number[] {
-    const others = [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) =>
-        column === col ? [] : rows,
-    );
     const matches = conditionMatcher(condition);
     const hidden: number[] = [];
-    for (const [first, last] of runsOutside(startRow + 1, endRow, others)) {
+    for (const [first, last] of runsOutside(startRow + 1, endRow, othersHide(sheet, col))) {
         for (let r = first; r <= last; r += 1) if (!matches(sheet, r, col)) hidden.push(r);
     }
     return hidden;
@@ -193,10 +190,17 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
         };
     }
 
-    const { otherHiddenRows, hiddenRows } = getFilterHiddenRows(sheet, col);
-    for (let r = startRow + 1; r <= endRow; r += 1) {
-        if (otherHiddenRows.has(r)) continue;
+    // The rows the other columns' filters hide are walked past as runs, and this column's own spans, ascending, are
+    // walked beside the rows, so a forged span of a million rows costs no more than one of a row.
+    const own = [...sheet.records('filterColumn').values()].find(({ column }) => column === col)?.rows ?? [];
+    let at = 0;
+    const rows = runsOutside(startRow + 1, endRow, othersHide(sheet, col)).flatMap(([first, last]) =>
+        Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
+    );
+    for (const r of rows) {
         visibleRows.push(r);
+        while (at < own.length && own[at][1] < r) at += 1;
+        const hidden = at < own.length && own[at][0] <= r;
 
         const date = sheet.date(r, col);
         if (date != null) {
@@ -255,7 +259,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             dayValue.dateValues.push(dateStr);
             (dateRowMap[dateStr] ||= []).push(r);
 
-            if (hiddenRows.has(r)) datesUncheck.add(dateStr);
+            if (hidden) datesUncheck.add(dateStr);
         } else {
             const blank = isRealNull(scalarText(sheet, r, col));
             const value = blank ? null : sheet.scalar(r, col);
@@ -274,7 +278,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                 flattenValues.push(text);
             }
 
-            if (hiddenRows.has(r)) valuesUncheck.add(key);
+            if (hidden) valuesUncheck.add(key);
             (valueRowMap[key] ||= []).push(r);
         }
     }
@@ -290,17 +294,9 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
     };
 }
 
-// The rows the other columns' filters hide, and the rows this column's filter hides.
-function getFilterHiddenRows(sheet: Sheet, col: number) {
-    const otherHiddenRows = new Set<number>();
-    const hiddenRows = new Set<number>();
-    for (const { column, rows } of sheet.records('filterColumn').values()) {
-        const hidden = column === col ? hiddenRows : otherHiddenRows;
-        for (const [first, last] of rows) {
-            for (let r = first; r <= last; r += 1) hidden.add(r);
-        }
-    }
-    return { otherHiddenRows, hiddenRows };
+// The spans the other columns' filters hide, in no order.
+function othersHide(sheet: Sheet, col: number): Span[] {
+    return [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) => (column === col ? [] : rows));
 }
 
 export type FilterColor = {
