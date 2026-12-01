@@ -80,7 +80,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         looks: new Map(),
         dates: new Set(),
     };
-    const columnLook = (column: number) => spanAt(context.columns, column) ?? NO_LOOK;
+    // Style 0 dresses a column that names no style.
+    const columnLook = (column: number) => spanAt(context.columns, column) ?? context.looks[0] ?? NO_LOOK;
     // A row's or a cell's style; one it leaves out is style 0, as ECMA-376 and Excel read it.
     const styleOf = (element: XmlElement) => context.looks[Number(xmlAttr(element, '', 's') ?? 0)] ?? NO_LOOK;
     // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so

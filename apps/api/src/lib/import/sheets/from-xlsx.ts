@@ -39,7 +39,7 @@ import { readBudget, readInBatches, readXlsxPackage } from './package';
 import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import type { Look } from './styles';
-import { defaultFontDigitWidth, readDxfs, readLooks, themePalette } from './styles';
+import { defaultFontDigitWidth, NO_LOOK, readDxfs, readLooks, themePalette } from './styles';
 import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
@@ -159,7 +159,7 @@ export function readXlsx(
             const sheet: SheetContent = {
                 id,
                 fields: { name: names[index], order, ...(hidden && { hide: 1 }), ...worksheet.fields },
-                ...cellsAndBands(grid, worksheet.looks, charge),
+                ...cellsAndBands(grid, worksheet.looks, looks[0] ?? NO_LOOK, charge),
                 rows: rowLines(grid, worksheet),
                 columns: worksheet.columns,
                 records: {
@@ -211,6 +211,7 @@ export function readXlsx(
 function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],
+    plain: Look,
     charge: (cells: number, text: number) => void,
 ): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
     const byColumn = new Map<number, GridCell[]>();
@@ -252,7 +253,7 @@ function cellsAndBands(
     for (const first of [...cuts].filter((cut) => cut < REFERENCE_COLUMN_COUNT).sort((a, b) => a - b)) {
         charge(rowRuns.length, 0);
         while (at < columnLooks.length && columnLooks[at][0][1] < first) at += 1;
-        const columnId = at < columnLooks.length && columnLooks[at][0][0] <= first ? lookId(columnLooks[at][1]) : 0;
+        const columnId = lookId(at < columnLooks.length && columnLooks[at][0][0] <= first ? columnLooks[at][1] : plain);
         // What the column wears below its cells, from row 0: its own look, crossed by the rows'.
         const below = [0, columnId];
         const lay = (row: number, id: number) => {

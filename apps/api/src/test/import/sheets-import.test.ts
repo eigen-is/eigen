@@ -1234,7 +1234,8 @@ describe('Sheets xlsx conversion fidelity', () => {
         const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.fs).toBe(24);
         expect(byCoord.get('0:1')?.fs).toBe(8);
-        expect(byCoord.get('0:2')?.fs).toBeUndefined();
+        // A cell of style 0 wears the Normal font's size, the fixture's Calibri 11.
+        expect(byCoord.get('0:2')?.fs).toBe(11);
     });
 
     test('convert imports cell borders', async () => {
@@ -1491,7 +1492,11 @@ describe('Sheets xlsx conversion fidelity', () => {
             ['  TIMES NEW ROMAN ', 'Source Serif 4'],
         ];
         const sheets = parseXlsx(fontSheet(expected.map(([name]) => name)));
-        const ff = new Map([...byCoordOf(sheets[0])].map(([key, cell]) => [Number(key.split(':')[0]), cell.ff]));
+        const ff = new Map(
+            [...byCoordOf(sheets[0])]
+                .filter(([key]) => key.endsWith(':0'))
+                .map(([key, cell]) => [Number(key.split(':')[0]), cell.ff]),
+        );
         expect(expected.map(([name], index) => [name, ff.get(index)])).toEqual(expected);
     });
 

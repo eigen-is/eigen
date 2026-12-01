@@ -143,7 +143,8 @@ describe('the reader', () => {
             '=A4*2+$A$2+A$2',
             '=SUM($A$2:A3)',
         ]);
-        expect(cells['2_4']).toEqual({ f: '=NOW()' });
+        // Style 0 is the fixture's Calibri 11, which Eigen draws at 10.
+        expect(cells['2_4']).toEqual({ f: '=NOW()', fs: 11 });
         expect(hidden.fields).toMatchObject({ name: 'Second sheet', hide: 1 });
         expect(hidden.cells).toEqual([[1, 1, { v: 1 }]]);
         expect(sheet.fields.hide).toBeUndefined();
@@ -447,7 +448,9 @@ describe('the reader', () => {
             '4_5': { bl: 1, bdl: { style: 1, color: '#FF0000' } },
         });
         expect(cells['1_4']?.v).toBe('Name');
-        expect(Object.keys(cells).sort()).toEqual(['0_0', '0_1', '0_3', '0_4', '1_0', '1_4', '4_5']);
+        // The rest is style 0, the fixture's Calibri 11, as bands.
+        const shown = Object.entries(cells).filter(([, place]) => JSON.stringify(place) !== '{"fs":11}');
+        expect(shown.map(([key]) => key).sort()).toEqual(['0_0', '0_1', '0_3', '0_4', '1_0', '1_4', '4_5']);
     });
 
     test('hyperlinks, external and to places in the workbook, on cells with values and on styled cells', () => {
@@ -539,8 +542,9 @@ describe('the reader', () => {
 // A column's style and a custom-format row's dress the cells the file leaves out, the row's over the column's, and a
 // cell the file writes wears its own style, style 0 when it names none, as Excel shows them. They land as bands.
 describe("the reader's row and column looks", () => {
-    // A style past 0 spells out the fixture's Calibri 11.
+    // A style past 0 spells out the fixture's Calibri 11; style 0 keeps the size Eigen's plain look lacks.
     const FONT = { ff: 'Inter', fs: 11 };
+    const PLAIN = { fs: 11 };
     const RED = { ...FONT, bg: '#FF0000' };
     const BLUE = { ...FONT, bg: '#0000FF' };
     const GREEN = { ...FONT, bg: '#00FF00' };
@@ -563,19 +567,21 @@ describe("the reader's row and column looks", () => {
             '<row r="1"><c r="A1"><v>1</v></c><c r="C1" s="3"><v>3</v></c></row>',
         );
         expect([lookAt(sheet, 'A1'), lookAt(sheet, 'B1'), lookAt(sheet, 'C1'), lookAt(sheet, 'C2')]).toEqual([
-            {},
+            PLAIN,
             RED,
             GREEN,
             RED,
         ]);
         expect([lookAt(sheet, 'B1048576'), lookAt(sheet, 'D1'), lookAt(sheet, 'E9'), lookAt(sheet, 'F1')]).toEqual([
             RED,
-            {},
+            PLAIN,
             BLUE,
-            {},
+            PLAIN,
         ]);
-        expect([lookAt(sheet, 'H5'), lookAt(sheet, 'I5')]).toEqual([RED, {}]);
-        expect(sheet.bands).toEqual([1, 1, 0, 1, 2, 2, 0, 2, 1, 1, 3, 0, 4, 1, 0, 3, 5, 0, 6, 1, 0, 1, 8, 0]);
+        expect([lookAt(sheet, 'H5'), lookAt(sheet, 'I5')]).toEqual([RED, PLAIN]);
+        expect(sheet.bands).toEqual([
+            0, 1, 0, 1, 1, 1, 0, 2, 2, 2, 0, 3, 1, 2, 3, 1, 0, 1, 4, 1, 0, 4, 5, 1, 0, 1, 6, 1, 0, 2, 8, 1, 0, 1,
+        ]);
         expect(sheet.columns).toEqual([[[4, 4], { size: 140 }]]);
     });
 
@@ -585,20 +591,21 @@ describe("the reader's row and column looks", () => {
             '<row r="3" s="2" customFormat="1"><c r="A3" s="2"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/><row r="7" s="2" customFormat="1"/>',
         );
         expect([lookAt(sheet, 'A2'), lookAt(sheet, 'A3'), lookAt(sheet, 'C3'), lookAt(sheet, 'XFD3')]).toEqual([
-            {},
+            PLAIN,
             BLUE,
             GREEN,
             BLUE,
         ]);
         expect([lookAt(sheet, 'A4'), lookAt(sheet, 'B5'), lookAt(sheet, 'XFD6'), lookAt(sheet, 'B7')]).toEqual([
-            {},
+            PLAIN,
             RED,
             RED,
             BLUE,
         ]);
         // Neighbouring rows of one look are one run.
         expect(sheet.bands).toEqual([
-            0, 5, 2, 1, 3, 0, 4, 2, 6, 1, 7, 0, 2, 5, 2, 3, 3, 0, 4, 2, 6, 1, 7, 0, 3, 5, 2, 1, 3, 0, 4, 2, 6, 1, 7, 0,
+            0, 6, 0, 3, 2, 1, 3, 3, 4, 2, 6, 1, 7, 3, 2, 6, 0, 3, 2, 4, 3, 3, 4, 2, 6, 1, 7, 3, 3, 6, 0, 3, 2, 1, 3, 3,
+            4, 2, 6, 1, 7, 3,
         ]);
         expect(sheet.cells).toEqual([
             [2, 0, { v: 1 }],
@@ -612,19 +619,19 @@ describe("the reader's row and column looks", () => {
             '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row><row r="7" customFormat="1"><c r="B7"><v>4</v></c></row>',
         );
         expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'B2')]).toEqual([
-            {},
+            PLAIN,
             BLUE,
             BLUE,
             RED,
         ]);
         expect([lookAt(sheet, 'B4'), lookAt(sheet, 'B5'), lookAt(sheet, 'B6'), lookAt(sheet, 'C5')]).toEqual([
             RED,
-            {},
+            PLAIN,
             RED,
             GREEN,
         ]);
         // A custom-format row of style 0 is plain over the column's look.
-        expect([lookAt(sheet, 'B7'), lookAt(sheet, 'C7'), lookAt(sheet, 'B8')]).toEqual([{}, {}, RED]);
+        expect([lookAt(sheet, 'B7'), lookAt(sheet, 'C7'), lookAt(sheet, 'B8')]).toEqual([PLAIN, PLAIN, RED]);
     });
 
     test('a cell the file leaves out wears its row or column style, and a cell written without a style is style 0', () => {
@@ -633,16 +640,16 @@ describe("the reader's row and column looks", () => {
             '<row r="1"><c r="B1"><v>1</v></c><c r="C1"><v>2</v></c></row><row r="3" s="2" customFormat="1"><c r="A3"><v>3</v></c><c r="B3"/></row><row r="4"><c r="B4"/></row>',
         );
         expect([lookAt(sheet, 'B1'), lookAt(sheet, 'B2'), lookAt(sheet, 'B4'), lookAt(sheet, 'B5')]).toEqual([
-            {},
+            PLAIN,
             RED,
-            {},
+            PLAIN,
             RED,
         ]);
         expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'C1')]).toEqual([
-            {},
-            {},
+            PLAIN,
+            PLAIN,
             BLUE,
-            {},
+            PLAIN,
         ]);
     });
 

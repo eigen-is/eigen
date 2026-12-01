@@ -85,7 +85,7 @@ describe('a number format', () => {
         const ids = Array.from({ length: 1_001 }, (_, index) => 164 + index);
         const many = (count: number) =>
             looks(
-                `<numFmts>${ids.map((id) => `<numFmt numFmtId="${id}" formatCode="0.${'0'.repeat(id % 30)}"/>`).join('')}</numFmts>${xfs('<xf/>', ...ids.slice(0, count).map((id) => `<xf numFmtId="${id}"/>`))}`,
+                `<numFmts>${ids.map((id) => `<numFmt numFmtId="${id}" formatCode="0.${'0'.repeat(id % 30)}"/>`).join('')}</numFmts>${xfs('<xf numFmtId="164"/>', ...ids.slice(0, count).map((id) => `<xf numFmtId="${id}"/>`))}`,
             );
         expect(many(1_000)).toHaveLength(1_001);
         expect(() => many(1_001)).toThrow(new ApiError(413, 'This spreadsheet is too large to import'));
@@ -217,11 +217,19 @@ describe('a border', () => {
 });
 
 describe('the cell formats', () => {
-    test('xf 0 is the workbook default, which Eigen draws with its own look', () => {
+    test('xf 0, the Normal style, keeps only what differs from the look Eigen draws a plain cell with', () => {
         const [first] = looks(
-            `${font('<b/>')}<fills><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>${xfs('<xf fontId="1" fillId="0" numFmtId="9"/>')}`,
+            `${font('<b/><sz val="10"/><name val="Inter"/>')}<fills><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>${xfs('<xf fontId="1" fillId="0" numFmtId="9"/>')}`,
         );
-        expect(first).toEqual({ attrs: {}, font: {}, isDate: false });
+        expect(first.attrs).toEqual({ bl: 1, bg: '#00FF00', fa: '0%' });
+        const [calibri] = looks(
+            `${font('<sz val="11"/><color theme="1"/><name val="Calibri"/>')}${xfs('<xf fontId="1"/>')}`,
+        );
+        expect(calibri.attrs).toEqual({ fs: 11 });
+        const [plain] = looks(
+            `${font('<sz val="10"/><color rgb="FF000000"/><name val="Inter"/>')}${xfs('<xf fontId="1"/>')}`,
+        );
+        expect(plain).toEqual({ attrs: {}, font: {}, isDate: false });
     });
 
     test('an index past its list takes nothing from it', () => {
