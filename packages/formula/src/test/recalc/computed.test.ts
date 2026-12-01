@@ -7,7 +7,7 @@ import { Recalc } from '../../recalc/recalc';
 import { Workbook } from '../../store/workbook';
 import type { TestCell } from '../store/support';
 import { source } from '../store/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // A load says once whether its values are what a full pass computed. Then every one is trusted, a formula with no
 // value is a blank result and the open computes nothing; else no value of a formula is, and every formula is
@@ -194,9 +194,17 @@ describe('the open', () => {
         engine.recalc();
         expect([shown(engine, 6), engine.settled()]).toEqual([[3, 42, 43, 'kept', '#NAME?', 7], true]);
         const added = opened([[0, 0, 1]], true);
-        added.addSheet(source('t', cells), 1);
+        addSheet(added, source('t', cells), 1);
         added.recalc();
         expect([1, 2, 3].map((column) => added.valueOf('t', 0, column))).toEqual([42, 43, 'kept']);
+    });
+
+    test('of sheets added together keeps such a call that reads a later one of them, as a load keeps it', () => {
+        const engine = opened([[0, 0, 1]], true);
+        const lacking = source('t', [[0, 0, 5, '=NOSUCH([u]!R1C1)']]);
+        engine.addSheets([lacking, source('u', [[0, 0, 2]])], 1, []);
+        engine.recalc();
+        expect(engine.valueOf('t', 0, 0)).toBe(5);
     });
 
     test('of one that is not computed computes such a call once what it reads changes, or it is typed', () => {
@@ -335,7 +343,7 @@ describe('settled', () => {
         expect(engine.settled()).toBe(false);
         engine.recalc();
         expect(engine.settled()).toBe(true);
-        engine.addSheet(source('t', [[0, 0, 7, '=1+1']]), 1);
+        addSheet(engine, source('t', [[0, 0, 7, '=1+1']]), 1);
         expect(engine.settled()).toBe(false);
         engine.recalc();
         expect([engine.settled(), engine.valueOf('t', 0, 0)]).toEqual([true, 2]);

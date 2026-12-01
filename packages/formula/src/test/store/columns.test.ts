@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { Engine } from '../../index';
 import { Sheet } from '../../store/sheet';
 import { GRID_COLUMNS } from '../../text/a1';
+import { addSheet } from '../recalc/support';
 import { source } from './support';
 
 const LAST = GRID_COLUMNS - 1;
@@ -19,7 +20,7 @@ describe('a column that holds nothing costs nothing', () => {
     test('a sheet added with one cell in the last column allocates for the cell, not for the columns before it', () => {
         const engine = new Engine([source('s', [])], 0, 0, false);
         const before = typedArrays();
-        for (let at = 0; at < SHEETS; at += 1) engine.addSheet(source(`t${at}`, [[0, LAST, 1]]), at + 1);
+        for (let at = 0; at < SHEETS; at += 1) addSheet(engine, source(`t${at}`, [[0, LAST, 1]]), at + 1);
         const made = typedArrays() - before;
         expect(engine.slots()).toBe(SHEETS);
         expect(engine.valueOf(`t${SHEETS - 1}`, 0, LAST)).toBe(1);

@@ -33,7 +33,15 @@ import {
 } from './room-fixtures';
 
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLines', 'moveCells', 'addSheet'] as const;
+const ENGINE_WRITES = [
+    'setValue',
+    'setFormula',
+    'fillFormula',
+    'clear',
+    'editLines',
+    'moveCells',
+    'addSheets',
+] as const;
 
 function input(runs: InputParts['runs'], cells?: InputParts['cells']): InputOp {
     return inputOp('S', { ...(runs && { runs }), ...(cells && { cells }) });
@@ -74,13 +82,13 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
             const book = new Workbook(randomBookContent(random));
             expect(book.weight()).toMatchObject(walked(book));
             const over = book.over.bind(book);
-            const addSheet = book.addSheet.bind(book);
-            // A sheet being added is counted before the book lists it, so a walk does not see it yet.
+            const addSheets = book.addSheets.bind(book);
+            // Sheets being added are counted before the book lists them, so a walk does not see them yet.
             let adding = false;
-            spyOn(book, 'addSheet').mockImplementation((sheet, checked) => {
+            spyOn(book, 'addSheets').mockImplementation((sheets, checked, results) => {
                 adding = true;
                 try {
-                    return addSheet(sheet, checked);
+                    addSheets(sheets, checked, results);
                 } finally {
                     adding = false;
                 }

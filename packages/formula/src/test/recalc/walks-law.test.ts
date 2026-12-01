@@ -3,7 +3,7 @@ import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
 // again only on the sheets an edit named or rewrote, and the count of flagged formulas of each sheet. A workbook of
@@ -265,7 +265,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 // Under the name it had, unless a sheet took it since.
                 const free = tabs.every((at) => at.name !== tab.name);
                 const again = free ? tab : { id: tab.id, name: `Back${(made += 1)}` };
-                engine.addSheet(source(again, cells), place);
+                addSheet(engine, source(again, cells), place);
                 tabs = [...tabs.slice(0, place), again, ...tabs.slice(place)];
                 gone = gone.filter((at) => at.tab !== tab);
             },
@@ -279,7 +279,7 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (back.length > 0 && pick(3) > 0) {
             const again = of(back);
             added = again.tab;
-            engine.addSheet(source(added, again.cells), place);
+            addSheet(engine, source(added, again.cells), place);
             gone = gone.filter((at) => at !== again);
         } else if (free.length > 0 && tabs.length < 7) {
             added = { id: `n${(made += 1)}`, name: of(free) };
@@ -288,7 +288,7 @@ function run(seed: number, steps: number, counts: Counts): void {
             tabs = [...tabs, added];
             const cells = typed(pick(3) === 0);
             tabs = before;
-            engine.addSheet(source(added, cells), place);
+            addSheet(engine, source(added, cells), place);
         } else return null;
         tabs = [...tabs.slice(0, place), added, ...tabs.slice(place)];
         return {

@@ -127,7 +127,7 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
     test('a list that would leave a sheet too many is refused before one sheet of it is built', () => {
         const book = new Workbook(WAITING());
         const before = bytes(book);
-        const built = spyOn(book, 'addSheet');
+        const built = spyOn(book, 'addSheets');
         const add = Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`));
         let key = '';
         try {

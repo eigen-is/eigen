@@ -259,6 +259,40 @@ describe('engine/book/apply-sheet — an add', () => {
         expect([...book.sheets.keys()]).toEqual(['a']);
         expectReads(book, modelOf(base));
     });
+    test('the sheets of one add enter as a load takes them: a formula this build lacks keeps its value', () => {
+        const lacking = sheetOf('t', { order: 'a1' }, { cells: [[0, 0, { f: '=TREND([u]!R1C1)', v: 5 }]] });
+        const read = sheetOf('u', { order: 'a2' }, { cells: [[0, 0, { v: 2 }]] });
+        const base = bookOf(sheetOf('s'));
+        const book = new Workbook(base);
+        applyOps(book, [sheetAdd([lacking, read])]);
+        const loaded = new Workbook({ ...base, sheets: [...base.sheets, lacking, read] });
+        expect(bytes(book)).toBe(bytes(loaded));
+        expect(book.engine.valueOf('t', 0, 0)).toBe(5);
+    });
+
+    test('a later sheet of one add the engine refuses takes back the ones before it, and the text they bound', () => {
+        const typed = "='Later'!R1C1+1";
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
+        const base = bookOf(
+            sheetOf(
+                'a',
+                {},
+                {
+                    cells: [
+                        [0, 0, { f: typed }],
+                        [0, 1, { f: long }],
+                    ],
+                },
+            ),
+        );
+        const book = new Workbook(base);
+        const before = bytes(book);
+        const bound = sheetOf('b', { name: 'Later', order: 'a1' }, { cells: [[0, 0, { v: 41 }]] });
+        const refused = sheetOf(LONG_ID, { name: 'N', order: 'a2' });
+        expect(refusalOf(() => applyOps(book, [sheetAdd([bound, refused])]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+        expect([...book.sheets.keys()]).toEqual(['a']);
+    });
 });
 
 describe('engine/book/apply-sheet — a delete', () => {
@@ -465,7 +499,7 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
     test('a batch that would hold a sheet too many after any op is refused before one sheet is built', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const before = bytes(book);
-        const built = spyOn(book, 'addSheet');
+        const built = spyOn(book, 'addSheets');
         const typed: Op = inputOp('a', { cells: [[0, 0, { v: 1 }]] });
         const ops = [typed, ...Array.from({ length: MAX_SHEETS }, (_, at) => add(`s${at}`))];
         expect(refusalOf(() => applyOps(book, ops))).toBe('too-many-sheets');

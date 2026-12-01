@@ -3,7 +3,7 @@ import { ENGINE, fn, REFERENCE } from '../../functions/registry';
 import { CALC, DIV0, NA, NULL, REF, VALUE } from '../../index';
 import { columnLabel } from '../../text/a1';
 import type { Cells } from '../recalc/support';
-import { engineOf, evaluate, stored, valueAt, valuesWith } from '../recalc/support';
+import { addSheet, engineOf, evaluate, stored, valueAt, valuesWith } from '../recalc/support';
 
 // The fixture of Excel batch 9: A1:A5 = 1.5, -2.5, 0, 10, 1E+300, B1 blank, B2 the text 3, B3 TRUE, B4 =1/0, B5 the
 // text abc, B6 ="", B7 =NA(), C1:C3 = 2, 4, 6, D1:D4 = k1 to k4, E1:E4 = 10 to 40.
@@ -447,7 +447,7 @@ describe('a formula that asks the book answers anew when what it asked about cha
     test('a sheet added, moved and removed', () => {
         const engine = engineOf({ s1: cells, s2: { A1: 5 } });
         engine.recalc();
-        engine.addSheet({ id: 's3', name: 'Third', cells: () => undefined }, 0);
+        addSheet(engine, { id: 's3', name: 'Third', cells: () => undefined }, 0);
         engine.recalc();
         expect([valueAt(engine, 'B5'), valueAt(engine, 'B6')]).toEqual([3, 3]);
         engine.moveSheet('s2', 0);

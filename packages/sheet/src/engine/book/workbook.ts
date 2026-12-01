@@ -140,19 +140,26 @@ export class Workbook extends Dress {
         return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
-    // Adds a sheet as the load builds one, after the last tab until orderSheets places it, and hands back the formulas
-    // its name bound. `checked`, its parts and cells are weighed before the engine takes it; a refusal, the engine's
-    // too, leaves none.
-    public addSheet(sheet: SheetContent, checked: boolean): EditResult {
-        const part = this.partsOf(sheet);
+    // Adds sheets as the load builds them, after the last tab until orderSheets places them, each one's result, the
+    // formulas its name bound, pushed to `results` as the engine takes it. `checked`, their parts and cells are weighed
+    // before the engine takes any. A refusal leaves no part, and the sheets the engine took before it, which the
+    // caller takes back with their results.
+    public addSheets(sheets: readonly SheetContent[], checked: boolean, results: EditResult[]): void {
+        const parts: BookSheet[] = [];
         try {
-            const over = checked ? this.over({ slots: slotsOf(sheet) }) : null;
+            let slots = 0;
+            for (const sheet of sheets) {
+                // An id names one record of its type in the whole book.
+                if (this.records.inUse(sheet.records)) throw new Refusal('id-in-use');
+                parts.push(this.partsOf(sheet));
+                slots += slotsOf(sheet);
+            }
+            const over = checked ? this.over({ slots }) : null;
             if (over) throw new Refusal(over);
-            const result = this.engine.addSheet(sourceOf(sheet), this.parts.size);
-            this.parts.set(sheet.id, part);
-            return result;
+            this.engine.addSheets(sheets.map(sourceOf), this.parts.size, results);
+            for (const [at, sheet] of sheets.entries()) this.parts.set(sheet.id, parts[at]);
         } catch (error) {
-            this.forget(sheet.id, part);
+            for (const [at, part] of parts.entries()) this.forget(sheets[at].id, part);
             throw error;
         }
     }

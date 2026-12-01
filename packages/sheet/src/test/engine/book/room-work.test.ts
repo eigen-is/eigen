@@ -20,7 +20,15 @@ import { bookOf, format, LAST_COLUMN, LAST_ROW, refusalOf, sheetOf, striped, WHO
 
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const EVERY_COLUMN = Array.from({ length: GRID_COLUMNS }, (_, column) => column);
-const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLines', 'moveCells', 'addSheet'] as const;
+const ENGINE_WRITES = [
+    'setValue',
+    'setFormula',
+    'fillFormula',
+    'clear',
+    'editLines',
+    'moveCells',
+    'addSheets',
+] as const;
 const EXTRAS_WRITES = ['write', 'fill', 'link', 'move', 'lines'] as const;
 const BANDS_WRITES = ['write', 'move', 'lines'] as const;
 

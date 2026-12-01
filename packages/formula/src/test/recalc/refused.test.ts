@@ -3,7 +3,7 @@ import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '../../text';
 import { oneSpan } from '../edit/support';
-import { engineOf, pendingAt, stored } from './support';
+import { addSheet, engineOf, pendingAt, stored } from './support';
 
 // A workbook in the middle of its life: computed, then a value and a formula written that no recalc has seen, and a
 // formula typed with the name of a sheet that is not there.
@@ -95,9 +95,14 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
     ],
     ['a move from a sheet that is gone', (engine) => engine.moveCells({ ...block, fromSheet: 'nope' })],
     ['a move to a sheet that is gone', (engine) => engine.moveCells({ ...block, toSheet: 'nope' })],
-    ['a sheet added under an id in use', (engine) => engine.addSheet({ ...none, id: 's2' }, 0)],
-    ['a sheet added under a name in use', (engine) => engine.addSheet({ ...none, name: 'Sheet2' }, 0)],
-    ['a sheet added under a name in use in another case', (engine) => engine.addSheet({ ...none, name: 'sHEET1' }, 0)],
+    ['a sheet added under an id in use', (engine) => addSheet(engine, { ...none, id: 's2' }, 0)],
+    ['a sheet added under a name in use', (engine) => addSheet(engine, { ...none, name: 'Sheet2' }, 0)],
+    ['a sheet added under a name in use in another case', (engine) => addSheet(engine, { ...none, name: 'sHEET1' }, 0)],
+    ['two sheets of one add under one id', (engine) => engine.addSheets([none, { ...none, name: 'Other' }], 0, [])],
+    [
+        'two sheets of one add under one name',
+        (engine) => engine.addSheets([none, { ...none, id: 's8', name: 'LATER' }], 0, []),
+    ],
     ['a sheet renamed to the name of another', (engine) => engine.renameSheet('s1', 'Sheet2')],
     ['a sheet renamed to the name of another in another case', (engine) => engine.renameSheet('s2', 'SHEET1')],
     ['a sheet that is gone removed', (engine) => engine.removeSheet('nope')],
@@ -116,10 +121,10 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         ],
         [`a move from a row that is ${what}`, (engine) => engine.moveCells({ ...block, row })],
         [`a move to a row that is ${what}`, (engine) => engine.moveCells({ ...block, toRow: row })],
-        [`a sheet with a value on a row that is ${what}`, (engine) => engine.addSheet(sheetWith(row, 1, 1, null), 0)],
+        [`a sheet with a value on a row that is ${what}`, (engine) => addSheet(engine, sheetWith(row, 1, 1, null), 0)],
         [
             `a sheet with a formula on a row that is ${what}`,
-            (engine) => engine.addSheet(sheetWith(row, 1, null, '=1'), 0),
+            (engine) => addSheet(engine, sheetWith(row, 1, null, '=1'), 0),
         ],
     ]),
     ...columnsOff.flatMap(([what, column]): [string, (engine: Engine) => unknown][] => [
@@ -136,17 +141,20 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         [`a move to a column that is ${what}`, (engine) => engine.moveCells({ ...block, toColumn: column })],
         [
             `a sheet with a value on a column that is ${what}`,
-            (engine) => engine.addSheet(sheetWith(1, column, 1, null), 0),
+            (engine) => addSheet(engine, sheetWith(1, column, 1, null), 0),
         ],
         [
             `a sheet with a formula on a column that is ${what}`,
-            (engine) => engine.addSheet(sheetWith(1, column, null, '=1'), 0),
+            (engine) => addSheet(engine, sheetWith(1, column, null, '=1'), 0),
         ],
     ]),
     ...noNumbers.flatMap(([what, value]): [string, (engine: Engine) => unknown][] => [
         [`a value that is ${what}`, (engine) => engine.setValue('s1', 0, 0, value)],
-        [`a sheet with a value that is ${what}`, (engine) => engine.addSheet(sheetWith(1, 1, value, null), 0)],
-        [`a sheet with a formula whose value is ${what}`, (engine) => engine.addSheet(sheetWith(1, 1, value, '=1'), 0)],
+        [`a sheet with a value that is ${what}`, (engine) => addSheet(engine, sheetWith(1, 1, value, null), 0)],
+        [
+            `a sheet with a formula whose value is ${what}`,
+            (engine) => addSheet(engine, sheetWith(1, 1, value, '=1'), 0),
+        ],
     ]),
     ...counts.flatMap(([what, count]): [string, (engine: Engine) => unknown][] => [
         [`rows inserted, their count ${what}`, (engine) => engine.editLines({ ...lines, spans: oneSpan(1, count) })],
@@ -205,7 +213,7 @@ describe('a write or an edit the engine refuses changes nothing', () => {
             0,
             false,
         );
-        engine.addSheet({ id: 'third', name: 'Strasse 2', cells: () => {} }, 0);
+        addSheet(engine, { id: 'third', name: 'Strasse 2', cells: () => {} }, 0);
         expect(engine.renameSheet('Straße', 'STRAßE').rewrites).toEqual([]);
         expect(engine.renameSheet('Straße', 'STRAßE').rewrites).toEqual([]);
         expect(() => engine.renameSheet('third', 'strasse')).toThrow('Sheet name strasse is in use');
@@ -219,7 +227,7 @@ describe('a write or an edit the engine refuses changes nothing', () => {
     test('the last cell of the grid and its last line are not refused', () => {
         const engine = workbook();
         engine.setValue('s1', GRID_ROWS - 1, GRID_COLUMNS - 1, 1);
-        engine.addSheet(sheetWith(GRID_ROWS - 1, GRID_COLUMNS - 1, Number.MAX_VALUE, null), 2);
+        addSheet(engine, sheetWith(GRID_ROWS - 1, GRID_COLUMNS - 1, Number.MAX_VALUE, null), 2);
         engine.fillFormula('s2', GRID_ROWS - 2, GRID_COLUMNS - 2, GRID_ROWS - 1, GRID_COLUMNS - 1, '=1');
         engine.clear('s1', GRID_ROWS - 1, GRID_COLUMNS - 1);
         expect(engine.editLines({ ...lines, spans: [[GRID_ROWS - 1, GRID_ROWS - 1]] }).rewrites).toEqual([]);
@@ -327,7 +335,7 @@ const TOO_LONG: [string, (engine: Engine) => unknown][] = [
     ],
     [
         'a sheet added under a name they were typed with',
-        (engine) => engine.addSheet(named('a-long-id-of-a-sheet', '=1'), 1),
+        (engine) => addSheet(engine, named('a-long-id-of-a-sheet', '=1'), 1),
     ],
     ['a sheet renamed to the name they were typed with', (engine) => engine.renameSheet('second-sheet', 'Later')],
 ];

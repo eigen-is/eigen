@@ -7,7 +7,7 @@ import { Recalc } from '../../recalc/recalc';
 import { Workbook } from '../../store/workbook';
 import { random } from '../store/support';
 import type { Cells } from './support';
-import { at, engineOf, pendingAt, stored, valueAt } from './support';
+import { addSheet, at, engineOf, pendingAt, stored, valueAt } from './support';
 
 // One sheet whose cells are reported by `cells`, for workbooks too large to write out.
 function sheetOf(cells: (cell: CellSink) => void): Engine {
@@ -107,7 +107,7 @@ describe('recalc', () => {
     test('a formula this build cannot evaluate keeps its value on an added sheet, and waits for no pass', () => {
         const text = stored('=SUM(Sheet1:Sheet3!A1)', 'A1');
         const engine = sheetOf((cell) => cell(0, 0, 42, text));
-        engine.addSheet({ id: 's2', name: 'Sheet2', cells: (cell) => cell(0, 0, 43, text) }, 1);
+        addSheet(engine, { id: 's2', name: 'Sheet2', cells: (cell) => cell(0, 0, 43, text) }, 1);
         expect(pendingAt(engine, 's2', 0, 0)).toBe(false);
         expect(engine.recalc().changed).toEqual([]);
         expect([valueAt(engine, 'A1'), valueAt(engine, 'A1', 's2')]).toEqual([42, 43]);

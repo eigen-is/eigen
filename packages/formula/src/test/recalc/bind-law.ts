@@ -8,6 +8,7 @@ import { Engine } from '../../index';
 import type { FormulaNode } from '../../text';
 import { parseStored, SheetKind, sheetNameKey } from '../../text';
 import { random } from '../edit/support';
+import { addSheet } from './support';
 
 // Names that meet in another case, that only look alike, and that no sheet starts with.
 const NAMES = ['N', 'n', 'Data', 'DATA', 'Straße', 'STRASSE', 'ΟΔΟΣ', 'οδος', 'Later', 'Y', "It's"];
@@ -242,7 +243,7 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
                 sheets = sheets.filter((sheet) => sheet.id !== gone.id);
                 counts.removes += 1;
                 return () => {
-                    const { rewrites } = engine.addSheet(source(gone), place);
+                    const { rewrites } = addSheet(engine, source(gone), place);
                     if (rewrites.length > 0) fail('a sheet that came back as it went rewrote a formula');
                     sheets = kept;
                 };
@@ -258,7 +259,7 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
                 sheets = sheets.slice();
                 sheets.splice(place, 0, { id, name: added.name });
                 for (const cell of added.cells) if (cell.formula !== null) entered(cell.formula);
-                const { rewrites } = engine.addSheet(source(added), place);
+                const { rewrites } = addSheet(engine, source(added), place);
                 for (const rewrite of rewrites) if (rewrite.sheet === id) fail('a rewrite on the sheet that came');
                 counts.adds += 1;
                 return () => {
