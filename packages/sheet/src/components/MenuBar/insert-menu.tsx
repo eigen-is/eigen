@@ -47,8 +47,8 @@ export function InsertMenu() {
 
     const last = context.selections?.at(-1);
     const commentRow = last?.row_focus ?? last?.row[0] ?? 0;
-    const commentCol = last?.column_focus ?? last?.column[0] ?? 0;
-    const commented = hasComment(context, commentRow, commentCol);
+    const commentColumn = last?.column_focus ?? last?.column[0] ?? 0;
+    const commented = hasComment(context, commentRow, commentColumn);
 
     const insert = (rows: boolean, before: boolean) => () =>
         setContext((ctx, apply) => insertLines(ctx, apply, rows, before));
@@ -138,7 +138,7 @@ export function InsertMenu() {
                 ? commentLifecycle && (
                       <DropdownMenuItem
                           onClick={() => {
-                              const card = getCommentInfo?.(commentRow, commentCol)?.card;
+                              const card = getCommentInfo?.(commentRow, commentColumn)?.card;
                               if (card) commentLifecycle.setOpenCardId(card.id);
                           }}
                       >
@@ -146,7 +146,7 @@ export function InsertMenu() {
                       </DropdownMenuItem>
                   )
                 : onAddComment && (
-                      <DropdownMenuItem onClick={() => onAddComment(commentRow, commentCol)}>
+                      <DropdownMenuItem onClick={() => onAddComment(commentRow, commentColumn)}>
                           <MessageSquarePlus className="h-4 w-4" /> Comment
                       </DropdownMenuItem>
                   )}
