@@ -252,7 +252,7 @@ describe('a header press', () => {
         const cellInput = noInput();
         handleHeaderMouseDown(
             ctx,
-            () => {},
+            () => true,
             ctx.getRefs().globalCache,
             at(-10, ROW - 1),
             cellAreaAt(),
@@ -302,7 +302,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         ctx.editingCellPosition = [];
         ctx.scrollLeft = 3 * COLUMN;
         ctx.scrollTop = 10 * ROW;
-        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(5, 2 * ROW + 5), noInput(), scrolled());
+        handleCellAreaMouseDown(ctx, () => true, ctx.getRefs().globalCache, at(5, 2 * ROW + 5), noInput(), scrolled());
         expect(selectedCell(ctx)?.column).toEqual([0, 0]);
         expect(selectedCell(ctx)?.row).toEqual([12, 12]);
         expect(ctx.scrollRequest).toBeUndefined();
@@ -312,7 +312,14 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid();
         ctx.editingCellPosition = [];
         ctx.scrollLeft = COLUMN + 10;
-        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(5, 5), noInput(), cellAreaAt(COLUMN + 10));
+        handleCellAreaMouseDown(
+            ctx,
+            () => true,
+            ctx.getRefs().globalCache,
+            at(5, 5),
+            noInput(),
+            cellAreaAt(COLUMN + 10),
+        );
         expect(ctx.scrollRequest).toEqual({ left: COLUMN });
     });
 
@@ -320,7 +327,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid();
         ctx.editingCellPosition = [];
         ctx.selections = [];
-        handleCellAreaMouseDown(ctx, () => {}, ctx.getRefs().globalCache, at(-5, 5), noInput(), cellAreaAt());
+        handleCellAreaMouseDown(ctx, () => true, ctx.getRefs().globalCache, at(-5, 5), noInput(), cellAreaAt());
         expect(ctx.selections).toEqual([]);
     });
 
@@ -359,7 +366,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid(FROZEN);
         handleHeaderMouseDown(
             ctx,
-            () => {},
+            () => true,
             ctx.getRefs().globalCache,
             at(5, -10),
             scrolled(),
@@ -416,7 +423,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         ctx.rowsFreezeDragging = true;
         handleOverlayMouseUp(
             ctx,
-            () => {},
+            () => true,
             ctx.getRefs().globalCache,
             at(0, 0),
             cellAreaAt(),

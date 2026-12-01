@@ -40,8 +40,9 @@ export type BookDocument = {
     append: (text: string) => number;
 };
 
-// One edit of a step, as a batch of ops: the Session logs it and shows it. A step applies once at most.
-export type Apply = (ops: Op[]) => void;
+// One edit of a step, as a batch of ops: the Session logs it and shows it, and answers false when it refused the batch,
+// for a writer to keep what the person typed. A step applies once at most.
+export type Apply = (ops: Op[]) => boolean;
 // One edit of a step the worker builds over the computed book, such as a sort, instead of an apply.
 export type Derive = (intent: Intent) => void;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
@@ -223,7 +224,7 @@ export class Session {
             ctx,
             (ops) => {
                 once();
-                this.apply(ctx, ops);
+                return this.apply(ctx, ops);
             },
             (intent) => {
                 once();
@@ -255,24 +256,25 @@ export class Session {
     // The step's edit, as one batch at the end of the log, shown in the step's Context at once. A read-only grid
     // applies nothing. A batch the worker would refuse midway is refused here, before the copy holds what may be
     // gigabytes, and a text past the batch bound would read as no batch on every reader.
-    private apply(ctx: Context, ops: Op[]): void {
+    private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
-        if (!ctx.allowEdit || g === undefined || ops.length === 0) return;
+        if (!ctx.allowEdit || g === undefined) return false;
+        if (ops.length === 0) return true;
         if (this.deriving) {
             ctx.warning = BUSY[this.deriving.kind];
-            return;
+            return false;
         }
         const weight = heaviest(this.dress, this.weight, ops, this.view);
         const over = fits(weight, MIDWAY);
         if (over) {
             ctx.warning = REFUSED[over];
-            return;
+            return false;
         }
         const batch: Batch = { g, ...stamp(), ops };
         const text = JSON.stringify(batch);
         if (text.length > MAX_BATCH_JSON) {
-            ctx.warning = 'This edit is too large.';
-            return;
+            ctx.warning = NOTICES['too-large'];
+            return false;
         }
         if (this.pressed !== 0) this.held.push({ text, ops });
         else this.append(text, ops);
@@ -283,6 +285,7 @@ export class Session {
         ctx.book = cellsOf(this.dress, this.view);
         ctx.computing = true;
         settleView(ctx, changed === 'all' ? 'all' : [...changed, ...cells], laysOut || laidOut);
+        return true;
     }
 
     private append(text: string, ops: Op[]): void {

@@ -35,7 +35,7 @@ function workbookRefs(): RefValues {
 }
 
 type Dialogs = ReturnType<typeof useDialog>;
-type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => void, derive: () => void) => void;
+type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: () => void) => void;
 
 // What the test reads back: the workbook as the last write left it, and the opener the host handed out. `grid` draws
 // what the workbook draws under the host from its context. A mount for the contract opens its dialog as it mounts, and
@@ -66,7 +66,7 @@ function Workbook({ harness }: { harness: Harness }) {
         const next = { ...harness.context };
         recipe(
             next,
-            (ops) => harness.applied.push(ops),
+            (ops) => harness.applied.push(ops) > 0,
             () => {},
         );
         // A test that describes its cells as old sheets reads them through the book again after it writes them. One

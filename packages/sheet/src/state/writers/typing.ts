@@ -36,8 +36,8 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     return true;
 }
 
-// False when the text is refused or the grid may not edit; true when it is written or the cell holds it already. Runs
-// are a rich text, stored as they are.
+// False when the text or its batch is refused or the grid may not edit; true when it is written or the cell holds it
+// already. Runs are a rich text, stored as they are.
 export function typeCell(ctx: Context, apply: Apply, row: number, column: number, typed: string | Run[]): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return false;
@@ -98,8 +98,7 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     const fit = rowFit(ctx, sheet, row, column, content);
     if (fit) formats.push(fit);
     input.cells = [[row, column, content]];
-    apply([...formats, input]);
-    return true;
+    return apply([...formats, input]);
 }
 
 // The row height that shows a cell's wrapped text whole, as a format of its row a writer puts in the same batch, laid

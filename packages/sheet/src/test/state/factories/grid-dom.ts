@@ -38,7 +38,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
     return (ctx: Context) => {
         const { container, scrollEl } = gridElements();
         const event = { button: 0, clientX, clientY } as unknown as MouseEvent;
-        handleOverlayMouseUp(ctx, () => {}, {} as GlobalCache, event, scrollEl, container, null, null);
+        handleOverlayMouseUp(ctx, () => true, {} as GlobalCache, event, scrollEl, container, null, null);
     };
 }
 
@@ -46,7 +46,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
 // 20 by 100 px cells. The apply range lies on one side of the copy range and spans its rows or columns.
 export function dragFill(
     ctx: Context,
-    apply: (ops: Op[]) => void,
+    apply: (ops: Op[]) => boolean,
     copyRange: SingleRange,
     applyRange: SingleRange,
     direction: 'up' | 'down' | 'left' | 'right',

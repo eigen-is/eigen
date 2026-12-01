@@ -97,7 +97,7 @@ test('Alt+Enter leaves the edit open', async () => {
     await render(root, context, (recipe) =>
         recipe(
             context,
-            () => {},
+            () => true,
             () => {},
         ),
     );

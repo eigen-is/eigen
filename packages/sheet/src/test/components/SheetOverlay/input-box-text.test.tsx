@@ -61,7 +61,7 @@ async function openEditor(text: string) {
                             const next = { ...context };
                             recipe(
                                 next,
-                                () => {},
+                                () => true,
                                 () => {},
                             );
                             context = next;

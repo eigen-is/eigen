@@ -1396,10 +1396,14 @@ describe('the door: a step', () => {
     });
 
     test('an edit past the batch bound enters no log and says so in the step', () => {
-        const { apply, document, session, sheet, end } = door([{ id: 'S' }]);
+        const { document, session, sheet, end } = door([{ id: 'S' }]);
         const long = 'x'.repeat(131_000);
         const cells = Array.from({ length: 130 }, (_, row): [number, number, { v: string }] => [row, 0, { v: long }]);
-        apply({ kind: 'input', sheet: 'S', cells });
+        let took: boolean | undefined;
+        session.step((_, apply) => {
+            took = apply([{ kind: 'input', sheet: 'S', cells }]);
+        });
+        expect(took).toBe(false);
         expect(document.log).toEqual([]);
         expect(session.context().warning).toBe('This edit is too large.');
         expect(sheet().value(0, 0)).toBeNull();
@@ -1419,7 +1423,11 @@ describe('the door: a batch past the limits', () => {
 
     test('is refused at the author: no log entry, nothing written ahead, and the notice', () => {
         const { apply, document, session, sheet, end } = door([{ id: 'S', cells: { A1: 1 } }]);
-        apply(whole(1, 8, { v: 7 }));
+        let took: boolean | undefined;
+        session.step((_, refused) => {
+            took = refused([whole(1, 8, { v: 7 })]);
+        });
+        expect(took).toBe(false);
         expect(document.log).toEqual([]);
         expect(logs(workers.started.at(-1)?.taken ?? [])).toBe(0);
         expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
@@ -1697,6 +1705,25 @@ describe('the door: an intent', () => {
         // Once its post landed the tab edits again.
         session.step((_, apply) => apply([cell(0, 1, { v: 'typed' })]));
         expect(sheet().value(0, 1)).toBe('typed');
+        expect(document.log).toHaveLength(2);
+        end();
+    });
+
+    test('while it waits, a typed text is refused: typeCell answers false, so the editor keeps it', () => {
+        const { session, document, land, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        session.step((_, _apply, derive) => derive(sort(true)));
+        let typed: boolean | undefined;
+        session.step((ctx, apply) => {
+            typed = typeCell(ctx, apply, 0, 1, 'typed');
+        });
+        expect(typed).toBe(false);
+        expect(session.context().warning).toBe('Sorting, one moment.');
+        expect(document.log).toHaveLength(0);
+        land();
+        session.step((ctx, apply) => {
+            typed = typeCell(ctx, apply, 0, 1, 'typed');
+        });
+        expect(typed).toBe(true);
         expect(document.log).toHaveLength(2);
         end();
     });

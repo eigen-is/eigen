@@ -39,7 +39,7 @@ function press(
 ) {
     const e = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...init });
     Object.defineProperty(e, 'target', { value: input });
-    handleGlobalKeyDown(ctx, () => {}, input, e, editsOnceLoaded);
+    handleGlobalKeyDown(ctx, () => true, input, e, editsOnceLoaded);
     return e.defaultPrevented;
 }
 

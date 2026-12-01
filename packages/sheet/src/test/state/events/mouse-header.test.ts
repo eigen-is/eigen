@@ -28,11 +28,11 @@ type Press = {
     cellInput?: HTMLDivElement;
     ctrlKey?: boolean;
     shiftKey?: boolean;
-    apply?: (ops: Op[]) => void;
+    apply?: (ops: Op[]) => boolean;
 };
 
 function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
-    const { pressClosedMenu = false, cellInput = document.createElement('div'), apply = () => {} } = options;
+    const { pressClosedMenu = false, cellInput = document.createElement('div'), apply = () => true } = options;
     const globalCache: GlobalCache = {
         scrollLeft: 0,
         scrollTop: 0,
@@ -119,7 +119,7 @@ describe.each(['column', 'row'] as const)('a press on a %s header while a cell i
         cellInput.innerText = 'typed';
         ctx.getRefs().cellInput.current = cellInput;
         const applied: Op[][] = [];
-        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) };
+        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) > 0 };
     }
 
     test('types the edit into its cell, ends it and selects the line', () => {
