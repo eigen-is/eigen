@@ -132,6 +132,13 @@ describe('line sizes', () => {
         expect(sheet().row(7).size).toBeUndefined();
     });
 
+    test("a drag stops at the dialog's most: a row at 545 px, a column at 2038 px", () => {
+        const { ctx, apply, sheet } = grid({});
+        dragLine(ctx, apply, true, 0, 5000);
+        dragLine(ctx, apply, false, 0, 5000);
+        expect([sheet().row(0).size, sheet().column(0).size]).toEqual([545, 2038]);
+    });
+
     test('a drag of a column takes the column selections, and leaves a line at least 10 px', () => {
         const { ctx, apply, sheet } = grid({});
         ctx.selections = [{ row: [0, 99], column: [1, 2], column_select: true }];
@@ -233,6 +240,13 @@ describe('a freeze', () => {
         freezeAtFocus(ctx, apply, false, false);
         expect(frozen()).toEqual([undefined, undefined]);
     });
+
+    test('with several selections the menu freezes at the focus of the last one made', () => {
+        const { ctx, apply, sheet } = grid({});
+        ctx.selections = [at(1, 1), at(4, 5)];
+        freezeAtFocus(ctx, apply, true, true);
+        expect([sheet().fields.frozenRows, sheet().fields.frozenColumns]).toEqual([5, 6]);
+    });
 });
 
 describe('the sheet list', () => {
@@ -331,6 +345,11 @@ describe('a tab rename', () => {
                 name: 'One',
                 warning: 'Another sheet already has this name',
             });
+    });
+
+    test('drops the line breaks a paste brings, as a tab name is one line', () => {
+        expect(renamed('Q1\n2026').name).toBe('Q12026');
+        expect(renamed('\r\nPlan\r\n').name).toBe('Plan');
     });
 
     test('the name it holds is no batch, and the tab keeps it', () => {

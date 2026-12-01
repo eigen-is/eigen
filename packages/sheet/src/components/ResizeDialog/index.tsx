@@ -8,10 +8,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { resizeLines } from '../../state/writers/layout';
-
-// The engine's limits, in pixels.
-const MAX_SIZE = { row: 545, column: 2038 } as const;
+import { MAX_LINE_SIZE, resizeLines } from '../../state/writers/layout';
 
 export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const { context, setContext } = useContext(WorkbookContext);
@@ -37,8 +34,8 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const reasonId = useId();
 
     const size = Number(value);
-    const rangeMessage = `Enter a value between 1 and ${MAX_SIZE[mode]}.`;
-    const outOfRange = value !== '' && !(Number.isInteger(size) && size >= 1 && size <= MAX_SIZE[mode]);
+    const rangeMessage = `Enter a value between 1 and ${MAX_LINE_SIZE[mode]}.`;
+    const outOfRange = value !== '' && !(Number.isInteger(size) && size >= 1 && size <= MAX_LINE_SIZE[mode]);
     const reason = outOfRange || refused ? rangeMessage : undefined;
 
     const apply = () => {
@@ -57,7 +54,7 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
                         <Input
                             type="number"
                             min={1}
-                            max={MAX_SIZE[mode]}
+                            max={MAX_LINE_SIZE[mode]}
                             value={value}
                             className="w-24"
                             aria-label={isRow ? 'Row height in pixels' : 'Column width in pixels'}

@@ -17,8 +17,10 @@ import type { Apply } from '../session';
 import type { Selection } from '../types';
 import { changeSheet } from '../view';
 
-// The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
+// The least a drag leaves a line and the most a line takes, by Excel's limits, in pixels, and the room a fitted column
+// keeps around its widest text.
 const LEAST_DRAGGED = 10;
+export const MAX_LINE_SIZE = { row: 545, column: 2038 } as const;
 const FIT_PADDING = 14;
 
 // The lines of these selections on one axis, in the one form a line op lists them.
@@ -40,7 +42,7 @@ export function dragLine(ctx: Context, apply: Apply, rows: boolean, line: number
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
     const held = (rows ? sheet.row(line) : sheet.column(line)).size ?? (rows ? ctx.defaultrowlen : ctx.defaultcollen);
-    const size = Math.ceil(Math.max(held + delta, LEAST_DRAGGED));
+    const size = Math.ceil(Math.min(Math.max(held + delta, LEAST_DRAGGED), MAX_LINE_SIZE[rows ? 'row' : 'column']));
     const headers = (ctx.selections ?? []).filter((selection) =>
         rows ? selection.row_select : selection.column_select,
     );
@@ -117,7 +119,7 @@ export function freeze(ctx: Context, apply: Apply, counts: { rows?: number; colu
 // The View menu's freeze: up to and with the focus cell's row, its column or both, or neither to cancel it, taking the
 // far end of a merge the focus is in. An axis the pick leaves out is unfrozen.
 export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns: boolean): void {
-    const { row_focus: row, column_focus: column } = ctx.selections?.[0] ?? {};
+    const { row_focus: row, column_focus: column } = ctx.selections?.at(-1) ?? {};
     if (row == null || column == null) return;
     const [, , bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [row, column, row, column];
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
@@ -190,9 +192,10 @@ function nameRefusal(ctx: Context, id: string, name: string): string | undefined
     return taken ? 'Another sheet already has this name' : undefined;
 }
 
-// A tab's new name, which every formula naming the tab follows, as a stored formula names a sheet by its id. False when
-// the name or its batch is refused, the reason in `ctx.warning`, or the grid may not edit: the tab shows its old name.
-export function renameSheet(ctx: Context, apply: Apply, id: string, name: string): boolean {
+// A tab's new name, on one line, which every formula naming the tab follows, as a stored formula names a sheet by its
+// id. False when the name or its batch is refused, the reason in `ctx.warning`, or the grid may not edit.
+export function renameSheet(ctx: Context, apply: Apply, id: string, typed: string): boolean {
+    const name = typed.replace(/[\r\n]/g, '');
     const sheet = ctx.book.sheet(id);
     if (!sheet || !ctx.allowEdit) return false;
     if (name === sheet.fields.name) return true;
