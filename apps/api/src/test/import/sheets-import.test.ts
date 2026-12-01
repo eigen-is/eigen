@@ -1038,9 +1038,10 @@ describe('Sheets xlsx conversion fidelity', () => {
                 },
             ],
         });
-        // Width 4 is 28 px at Calibri's 7 px digit: 38 characters at 6.6 px each take 9 lines of 20 px, and TRUE one.
+        // Width 4 is 28 px at Calibri's 7 px digit, 3 characters at 7.15 px each: broken between words, the 38 characters
+        // take 14 lines of 20 px. TRUE never wraps, as a number doesn't.
         expect(parseXlsx(bytes)[0].rows).toEqual([
-            [[0, 3], { size: 180 }],
+            [[0, 3], { size: 280 }],
             [[4, 4], { size: 80 }],
         ]);
     });

@@ -399,7 +399,7 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
                 ['A1:A2', { tb: '2' }],
                 ['A3', { fs: 20 }],
             ],
-            rows: [[[1, 1], { size: 500 }]],
+            rows: sizedRows(imported),
         });
         const buffer = exportXlsx(book);
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');

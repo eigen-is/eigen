@@ -317,10 +317,10 @@ describe('in the sheet', () => {
             '<mergeCells><mergeCell ref="B2:D2"/></mergeCells>',
             '<cols><col min="1" max="1" width="50"/></cols>',
         );
-        // 150 characters at 6.6 px each: 350 px is 3 lines, 192 px (three of the sheet's 64 px default columns) 6, each
-        // a 20 px default row.
+        // 30 words of 4 characters at 7.15 px each: 350 px holds 9 a line, so 4 lines, and 192 px (three of the sheet's
+        // 64 px default columns) 5, so 6 lines, each a 20 px default row.
         expect(sheet.rows).toEqual([
-            [[0, 0], { size: 60 }],
+            [[0, 0], { size: 80 }],
             [[1, 1], { size: 120 }],
         ]);
     });

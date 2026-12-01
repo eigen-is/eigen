@@ -259,10 +259,10 @@ describe('the reader', () => {
         // Custom heights in points to pixels; wrapped and large text grows its row.
         expect(sheet.rows).toEqual([
             [[0, 0], { size: 40 }],
-            [[1, 1], { size: 1600 }],
+            [[1, 1], { size: 2109 }],
             [[2, 2], { hidden: 1 }],
             [[4, 4], { size: 28, hidden: 1 }],
-            [[6, 6], { size: 73 }],
+            [[6, 6], { size: 145 }],
         ]);
     });
 
@@ -649,6 +649,24 @@ describe("the reader's row heights against the Normal font", () => {
         const data = '<row r="1"><c r="A1" s="1" t="s"><v>0</v></c></row>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles, strings }));
         expect(sheet.rows).toEqual([[[0, 0], { size: 60 }]]);
+    });
+
+    // The owner's hiring overview, written by Google Sheets: 97 characters fill two lines of a 306 px column by count,
+    // but broken between words they take three, as Excel and the editor draw them, so the row is 3 × 17 px, not 2 × 17.
+    test('a wrapped cell breaks between words, and a word longer than a line takes the lines it needs', () => {
+        const text = 'Doorontwikkeling UX ligt nu stil, 1 volle FTE in Budget, waarvan 75% doorontwikkeling + redesign';
+        const data = [
+            `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>${text}</t></is></c></row>`,
+            `<row r="2"><c r="A2" s="1" t="inlineStr"><is><t>a ${'x'.repeat(120)}</t></is></c></row>`,
+        ].join('');
+        const sheet = book(ARIAL_10, data, {
+            before: '<sheetFormatPr defaultRowHeight="12.75"/><cols><col min="1" max="1" width="43" customWidth="1"/></cols>',
+            wrap: true,
+        });
+        expect(sheet.rows).toEqual([
+            [[0, 0], { size: 51 }],
+            [[1, 1], { size: 68 }],
+        ]);
     });
 
     // A 30 pt glyph is 18 px wide, past the 12 px column, which still holds one a line.

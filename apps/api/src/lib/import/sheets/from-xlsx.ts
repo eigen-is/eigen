@@ -343,15 +343,33 @@ function rowLines(
     return lines;
 }
 
-// An average glyph's width, as a share of the font size.
-const GLYPH_WIDTH = 0.6;
+// An average glyph's width in px per point of its font: text in Arial averages 0.6, and the rest is the cell's margins.
+// Of 0.6, 0.65 and 0.7, it fits the corpus's Excel rows best.
+const GLYPH_WIDTH = 0.65;
 
-// The lines a wrapped cell's text takes at `perLine` characters a line. A number or a date never wraps, as Excel draws
-// it on one line, and an empty cell draws one line too.
+// The lines a wrapped cell's text takes at `perLine` characters a line, broken between words as Excel breaks it, and
+// inside a word longer than a line. A number, a date or a boolean never wraps, as Excel draws it on one line, and an
+// empty cell draws one line too.
 function wrappedLines(cell: CellRecord | undefined, perLine: number): number {
     const value = cell?.s?.map((run) => run.v).join('') ?? cell?.v;
-    const text = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : typeof value === 'string' ? value : '';
+    const text = typeof value === 'string' ? value : '';
+    const most = Math.max(1, Math.floor(perLine));
     let lines = 0;
-    for (const line of text.split('\n')) lines += Math.max(1, Math.ceil(line.length / Math.max(1, perLine)));
+    for (const paragraph of text.split('\n')) {
+        lines += 1;
+        // The characters on the paragraph's last line, -1 before its first word, which takes no space before it. Spaces
+        // hang past a line's end, as Excel draws them, so only words count.
+        let used = -1;
+        for (const word of paragraph.split(' ')) {
+            if (!word) continue;
+            if (used + 1 + word.length <= most) {
+                used += 1 + word.length;
+                continue;
+            }
+            const spans = Math.max(1, Math.ceil(word.length / most));
+            lines += spans - (used < 0 ? 1 : 0);
+            used = word.length - (spans - 1) * most;
+        }
+    }
     return lines;
 }
