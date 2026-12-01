@@ -263,8 +263,10 @@ function input(
 }
 
 // The paste's batch, with the merges the target covers deleted first and the ones it brings made last, so no two
-// overlap on the way. Once the Session took it, the target is the selection.
+// overlap on the way. Once the Session took it, the target is the selection. A target the filter leaves out whole
+// lands nothing.
 function land(ctx: Context, apply: Apply, sheet: Sheet, target: Rect, ops: Op[], merges: readonly Rect[]) {
+    if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
     const covered = [...sheet.records('merge')].filter(([, { rect }]) => within(rect, target));
     const batch: Op[] = [
         ...covered.map(([id]): Op => ({ kind: 'record', sheet: sheet.id, type: 'merge', id })),

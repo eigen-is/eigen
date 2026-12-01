@@ -207,6 +207,26 @@ describe("a paste of this tab's copy", () => {
         expect([0, 1, 2].map((row) => grid.sheet().value(row, 3))).toEqual([1, 'kept', 3]);
     });
 
+    test('a copy, a table or a text pasted onto rows the filter leaves out lands nothing, and says nothing', () => {
+        const grid = pasting(
+            {
+                cells: { D2: 'kept' },
+                records: {
+                    filter: { f: { rect: [0, 3, 9, 3] } },
+                    filterColumn: { c: { filter: 'f', column: 3, rows: [[1, 1]] } },
+                },
+            },
+            { cells: { A1: 1 } },
+        );
+        grid.ctx.currentSheetId = 's2';
+        const html = grid.copy(false, 'A1');
+        grid.ctx.currentSheetId = 's1';
+        grid.paste('D2', { html });
+        grid.paste('D2', { html: '<table><tr><td>table</td></tr></table>' });
+        grid.paste('D2', { text: 'text' });
+        expect([grid.batches, grid.ctx.warning, grid.sheet().value(1, 3)]).toEqual([[], undefined, 'kept']);
+    });
+
     test('a paste that would cut a merge in two is refused, and one over a whole merge replaces it', () => {
         const { ctx, sheet, batches, paste, copy } = pasting({ cells: { A1: 1, A2: 2 }, merges: ['C2:D2', 'F1:G2'] });
         const html = copy(false, 'A1:A2');
@@ -542,6 +562,13 @@ describe('a paste of plain text', () => {
         paste('A1', { text });
         expect([batches, ctx.warning, typing.mock.calls.length]).toEqual([[], 'This edit is too large.', 0]);
         typing.mockRestore();
+    });
+
+    test('a text of cells the batch can list lands, though it would not at forty characters a cell', () => {
+        const { sheet, paste, batches } = pasting({});
+        // 420,000 cells: under the bound at the fewest characters a cell takes, past it at forty.
+        paste('A1', { text: '1\n'.repeat(420_000) });
+        expect([batches.length, sheet().value(419_999, 0)]).toEqual([1, 1]);
     });
 
     test('an image file goes to the host, and a paste into several ranges does nothing', () => {
