@@ -169,6 +169,20 @@ describe("Excel's future functions", () => {
 });
 
 describe('Sheets xlsx export', () => {
+    test('writes a fractional rotation as whole degrees, as the format allows only those', async () => {
+        const book = bookOf({
+            cells: { A1: 'up', A2: 'down', A3: 'near-up', A4: 'near-down' },
+            looks: [
+                ['A1', { rt: 45.5 }],
+                ['A2', { rt: -45.4 }],
+                ['A3', { rt: 1e-7 }],
+                ['A4', { rt: -0.4 }],
+            ],
+        });
+        const rotations = [...readZipEntry(exportXlsx(book), 'xl/styles.xml').matchAll(/textRotation="([^"]*)"/g)];
+        expect(rotations.map(([, degrees]) => degrees)).toEqual(['46', '135']);
+    });
+
     test('writes textRotation as Excel counts it, and the import reads the signed degrees back', async () => {
         const book = bookOf({
             cells: {

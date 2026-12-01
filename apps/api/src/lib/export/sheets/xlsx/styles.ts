@@ -127,9 +127,10 @@ export function styleRegistry(lost: Lost): StyleRegistry {
         const sides = lookBorderSides(look);
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
         const vertical = look.vt === undefined ? undefined : VERTICAL_ALIGN[look.vt];
-        // 255 stacks the characters; 91 to 180 turn down by the excess over 90.
-        const rotation =
-            look.rt === 'vertical' ? 255 : isNumericRotation(look) ? (look.rt > 0 ? look.rt : 90 - look.rt) : 0;
+        // Whole degrees only, as Excel repairs a file with a fraction. 255 stacks the characters; 91 to 180 turn down by
+        // the excess over 90.
+        const degrees = isNumericRotation(look) ? Math.round(look.rt) : 0;
+        const rotation = look.rt === 'vertical' ? 255 : degrees < 0 ? 90 - degrees : degrees;
         const alignment = [
             horizontal ? ` horizontal="${horizontal}"` : '',
             vertical ? ` vertical="${vertical === 'middle' ? 'center' : vertical}"` : '',
