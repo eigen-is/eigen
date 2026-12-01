@@ -7,10 +7,12 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import type { ToWorker } from '../../../engine/book/book-worker';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
@@ -582,6 +584,7 @@ describe('a worker that fails', () => {
             fresh: true,
             g: 0,
             steps: [0, 0],
+            weight: { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 },
             refusal: 'unreadable',
             values: { runs: [], news: none },
             settled: true,
@@ -915,6 +918,32 @@ describe('the log', () => {
         edit(session, [typed(0, 'held')]);
         stop();
         expect(logged()).toEqual([[typed(0, 'held')]]);
+    });
+
+    test('closing the tab asks first while a press waits for its post or holds edits, and only then', () => {
+        // Whether the browser would ask before the tab closes now.
+        const asks = () => {
+            const event = new Event('beforeunload', { cancelable: true });
+            dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        const { session, stop } = open();
+        edit(session, [typed(0, 'typo')]);
+        expect(asks()).toBe(false);
+        workers.keep(true);
+        try {
+            session.undo(false);
+            expect(asks()).toBe(true);
+            edit(session, [typed(0, 'right')]);
+            expect(asks()).toBe(true);
+            workers.deliver();
+            expect(asks()).toBe(false);
+            session.undo(false);
+            stop();
+            expect(asks()).toBe(false);
+        } finally {
+            workers.keep(false);
+        }
     });
 
     test('a notice of the worker shows as the warning, in the next version', () => {
@@ -1372,6 +1401,63 @@ describe('the door: a step', () => {
         expect(document.log).toEqual([]);
         expect(session.context().warning).toBe('This edit is too large.');
         expect(sheet().value(0, 0)).toBeNull();
+        end();
+    });
+});
+
+describe('the door: a batch past the limits', () => {
+    // A batch that would leave the book past twice a limit, as no batch may be midway, is refused before the copy holds
+    // it: a fill of whole columns would hold gigabytes on the painting thread before the worker refused it.
+    const whole = (left: number, right: number, content: CellRecord): Op =>
+        inputOp('S', { runs: [[[0, left, GRID_ROWS - 1, right], content]] });
+    // A run of one long text: 700 of them are more text than a book may hold, and 1,400 more than twice that.
+    const long = (top: number, cells: number): Op =>
+        inputOp('S', { runs: [[[top, 0, top + cells - 1, 0], { v: 'x'.repeat(100_000) }]] });
+    const logs = (taken: readonly ToWorker[]) => taken.filter(({ t }) => t === 'log').length;
+
+    test('is refused at the author: no log entry, nothing written ahead, and the notice', () => {
+        const { apply, document, session, sheet, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        apply(whole(1, 8, { v: 7 }));
+        expect(document.log).toEqual([]);
+        expect(logs(workers.started.at(-1)?.taken ?? [])).toBe(0);
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
+        expect([sheet().value(0, 1), sheet().value(9, 8)]).toEqual([null, null]);
+        expect(sheet().extent().lastColumn).toBe(0);
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        apply({ kind: 'format', sheet: 'S', ranges: [[0, 0, 329_999, 0]], set: { link } });
+        expect(document.log).toEqual([]);
+        expect(session.context().warning).toBe(
+            'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
+        );
+        expect(sheet().links([0, 0, 0, 0])).toEqual([]);
+        end();
+    });
+
+    test('weighs the book as its last post says', () => {
+        const { apply, document, session, end } = door([{ id: 'S', cells: { A1048576: 1, B1048576: 1, C1048576: 1 } }]);
+        apply(whole(3, 7, { v: 7 }));
+        expect(document.log).toEqual([]);
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
+        end();
+    });
+
+    test('counts the batches the worker has yet to take until a post takes them, and lets one in past a limit once', () => {
+        const { apply, land, document, session, end } = door([{ id: 'S' }]);
+        apply(inputOp('S', { cells: [[0, 1, { v: 1 }]] }));
+        // Past one limit, not twice: the worker refuses it, after the copy wrote it.
+        apply(long(0, 700));
+        expect(document.log).toHaveLength(2);
+        apply(long(2_000, 700));
+        expect(document.log).toHaveLength(2);
+        // The post of the first batch lands, the long one is written again and still counts.
+        land(1);
+        apply(long(1_000, 700));
+        expect(document.log).toHaveLength(2);
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more text than Eigen can hold.');
+        land();
+        // Its post took the batch the worker refused, which no longer counts.
+        apply(long(1_000, 700));
+        expect(document.log).toHaveLength(3);
         end();
     });
 });
