@@ -26,7 +26,7 @@ export const Sheet: React.FC = () => {
     const rafIdRef = useRef(0);
     // Sizing the canvas clears its bitmap, even to the same size, so whatever sizes it forgets the frame.
     const drawnRef = useRef<DrawnFrame | undefined>(undefined);
-    // Latched by the 0×0 guards below so the rAF redraw skips a hidden surface.
+    // Set by resize, so the redraw skips a hidden surface.
     const visibleRef = useRef(true);
 
     const resize = useCallback(() => {
@@ -47,11 +47,13 @@ export const Sheet: React.FC = () => {
         });
     }, [refs.canvas, setContext]);
 
-    // Window resize covers devicePixelRatio changes, the observer container-only ones (panels, un-hiding).
-    // No feedback loop: the placeholder is sized by its flex parent, canvas and overlay are absolute.
+    // Window resize covers devicePixelRatio changes, the observer container-only ones (panels, un-hiding), and the
+    // first call sizes the canvas before the observer's first delivery. No feedback loop: the placeholder is sized by
+    // its flex parent, canvas and overlay are absolute.
     useEffect(() => {
         const placeholder = placeholderRef.current;
         if (!placeholder) return;
+        resize();
         window.addEventListener('resize', resize);
         const observer = new ResizeObserver(resize);
         observer.observe(placeholder);
@@ -60,17 +62,6 @@ export const Sheet: React.FC = () => {
             observer.disconnect();
         };
     }, [resize]);
-
-    // Init sizing, before the observer's first delivery. Same 0×0 skip: a remount while hidden would pin blank.
-    useEffect(() => {
-        const placeholder = placeholderRef.current;
-        const canvas = refs.canvas.current;
-        if (!placeholder || !canvas) return;
-        visibleRef.current = placeholder.clientWidth > 0 && placeholder.clientHeight > 0;
-        if (!visibleRef.current) return;
-        drawnRef.current = undefined;
-        setContext((draftCtx) => updateContextWithCanvas(draftCtx, canvas, placeholder));
-    }, [refs.canvas, setContext]);
 
     const scheduleRedraw = useCallback(() => {
         const draw = () => {
