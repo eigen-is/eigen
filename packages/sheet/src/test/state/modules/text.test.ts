@@ -1,4 +1,4 @@
-// Excel and Google wrap text only: a number too wide for its column stays on one line and clips.
+// Excel and Google wrap text only: a number too wide for its column stays on one line, as a row of #.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -39,7 +39,7 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
 
     test('a wrapped number too wide for its column stays on one line', () => {
         const info = layout({ value: 28254.75, display: '28254.75', look: { tb: '2' } });
-        expect(info?.values.map((word) => word.content)).toEqual(['28254.75']);
+        expect(info?.values.map((word) => word.content)).toEqual(['#####']);
     });
 
     test('wrapped text in the same column still breaks across lines', () => {
@@ -49,7 +49,7 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
 
     test('a wrapped date stays on one line', () => {
         const info = layout({ value: 45000, display: '2023-03-15', look: { tb: '2' } });
-        expect(info?.values.map((word) => word.content)).toEqual(['2023-03-15']);
+        expect(info?.values.map((word) => word.content)).toEqual(['#####']);
     });
 
     test('the text drawn is the display, and a cell that shows none lays out nothing', () => {
@@ -57,6 +57,31 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
         expect(info?.values.map((word) => word.content)).toEqual(['50%']);
         expect(layout({ value: '', display: '', look: { tb: '2' } })).toBeNull();
         expect(layout({ value: null, display: '', look: {} })).toBeNull();
+    });
+});
+
+// Excel paints a number or a date too wide for its cell as a row of #, never cut on one side; text still spills.
+describe('state/modules/text — getCellTextInfo number too wide', () => {
+    beforeEach(() => {
+        clearMeasureTextCache();
+    });
+
+    const drawn = (parts: CellTextParts) => layout(parts)?.values.map((word) => word.content);
+
+    test('a date wider than its cell fills the cell with #, inside its padding', () => {
+        expect(drawn({ value: 46357, display: '2026-12-01', look: {} })).toEqual(['#####']);
+        expect(layout({ value: 46357, display: '2026-12-01', look: {} })?.textLeftAll).toBe(40 - 35 - 2);
+    });
+
+    test('a number that fits, text that does not and a turned number are drawn as they are', () => {
+        expect(drawn({ value: 12345, display: '12345', look: {} })).toEqual(['12345']);
+        expect(drawn({ value: 'long text', display: 'long text', look: {} })).toEqual(['long text']);
+        expect(drawn({ value: 46357, display: '2026-12-01', look: { rt: 45 } })).toEqual(['2026-12-01']);
+    });
+
+    test('the overflow scan still reads the width of the number itself', () => {
+        const info = getCellTextInfo({ value: 46357, display: '2026-12-01', look: {} }, measuringCanvas(), {});
+        expect(info?.textWidthAll).toBe(70);
     });
 });
 
