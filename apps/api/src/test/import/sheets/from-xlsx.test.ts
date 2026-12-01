@@ -986,6 +986,8 @@ describe("the reader's tables", () => {
         expect(value(0, 2, 3)).toBe(40);
         expect(formulaAt(sheets[1], 'A1', sheets)).toBe('=ROWS(Data!$A$1:$C$5)');
         expect(formulaAt(sheets[0], 'D3', sheets)).toBe('=$C3*2');
+        // A table's part is read as the range it is, so one cell takes no @.
+        expect(formulaAt(sheets[1], 'A3', sheets)).toBe('=Data!$C$1');
     });
 
     test('a table, a column or a row the file does not have stays as written', () => {
