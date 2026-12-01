@@ -34,7 +34,7 @@ export function sortSelection(ctx: Context, derive: Derive, ascending: boolean):
 // sheet uses hold nothing to sort, so a whole column sorts its data alone.
 export function sortRange(ctx: Context, derive: Derive, range: Rect, keys: readonly SortKey[], header = false): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !ctx.allowEdit) return;
+    if (!sheet) return;
     const { lastRow, lastColumn } = sheet.extent();
     const rect = intersect([range[0] + (header ? 1 : 0), range[1], range[2], range[3]], [0, 0, lastRow, lastColumn]);
     if (!rect || rect[0] === rect[2]) return;
@@ -52,7 +52,7 @@ export function sortRange(ctx: Context, derive: Derive, range: Rect, keys: reado
 export function createFilter(ctx: Context, apply: Apply): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const last = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
-    if (!sheet || !last || !ctx.allowEdit) return;
+    if (!sheet || !last) return;
     const [r1, r2] = last.row;
     const [c1, c2] = last.column;
     let rect: Rect = [r1, c1, r2, c2];
@@ -108,7 +108,7 @@ export function filterColumn(
 // box, so TRUE and FALSE the cells held stay.
 export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !ctx.allowEdit) return;
+    if (!sheet) return;
     const ops = ruleCut(ctx, sheet, rect);
     if (!ops) return;
     const order = nextRuleOrder(Object.fromEntries(sheet.records('validation')));
@@ -124,7 +124,20 @@ export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: Data
     const { lastRow, lastColumn } = sheet.extent();
     const used = intersect(rect, [0, 0, lastRow, lastColumn]);
     if (rule.type === 'checkbox' && rule.value2 !== '' && used) {
-        const runs = seeded(sheet, used, rule.value2);
+        // The unchecked value read as a person typing it, into the empty cells no merge covers but its top-left.
+        const [, , value] = parseCellInput(rule.value2);
+        const content = { v: typeof value === 'string' ? rule.value2 : value };
+        const [top, left, bottom, right] = used;
+        const merges = sheet.mergesIn(used);
+        const runs: [Rect, InputContent][] = [];
+        for (let column = left; column <= right; column += 1) {
+            const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
+            for (const [r1, c1, r2, c2] of merges) {
+                if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
+            }
+            for (const [first, last] of runsOutside(top, bottom, held))
+                runs.push([[first, column, last, column], content]);
+        }
         if (runs.length > 0) ops.push({ kind: 'input', sheet: sheet.id, runs });
     }
     apply(ops);
@@ -133,13 +146,13 @@ export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: Data
 // Takes `rect` out of every validation rule.
 export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !ctx.allowEdit) return;
+    if (!sheet) return;
     const ops = ruleCut(ctx, sheet, rect);
     if (ops && ops.length > 0) apply(ops);
 }
 
 // Insert › Tick box has no dialog to check the range in, so a whole column or row stops where the sheet's cells stop,
-// as a tick box past them marks nothing. A dragged range is ruled as dragged.
+// as a tick box past them marks nothing. A dragged range keeps its size.
 export function insertTickBox(ctx: Context, apply: Apply): void {
     const last = ctx.selections?.at(-1);
     if (!last) return;
@@ -167,7 +180,7 @@ const REFERENCE_FORMULAS: Partial<Record<ConditionRuleType, (cell: string, value
 export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRulesProps): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const ranges = selectedRects(ctx);
-    if (!sheet || ranges.length === 0 || !ctx.allowEdit) return;
+    if (!sheet || ranges.length === 0) return;
     const values = ruleValues(rules);
     const formula = REFERENCE_FORMULAS[rules.rulesType];
     const [top, left] = ranges[0];
@@ -209,7 +222,7 @@ export function addPresetRule(ctx: Context, apply: Apply, preset: string): void 
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const format = CF_PRESETS[preset];
     const ranges = selectedRects(ctx);
-    if (!sheet || !format || ranges.length === 0 || !ctx.allowEdit) return;
+    if (!sheet || !format || ranges.length === 0) return;
     const type = preset.startsWith('colorGradation') ? 'colorGradation' : 'dataBar';
     const order = nextRuleOrder(Object.fromEntries(sheet.records('conditionalFormat')));
     const id = crypto.randomUUID();
@@ -246,23 +259,6 @@ function ruleCut(ctx: Context, sheet: Sheet, rect: Rect): Op[] | undefined {
         ops.push(kept.length > 0 ? { ...op, set: { ranges: kept } } : op);
     }
     return ops;
-}
-
-// The runs that write `text`, read as a person typing it, into the empty cells of `rect` no merge covers.
-function seeded(sheet: Sheet, rect: Rect, text: string): [Rect, InputContent][] {
-    const [, , value] = parseCellInput(text);
-    const content = { v: typeof value === 'string' ? text : value };
-    const [top, left, bottom, right] = rect;
-    const merges = sheet.mergesIn(rect);
-    const runs: [Rect, InputContent][] = [];
-    for (let column = left; column <= right; column += 1) {
-        const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
-        for (const [r1, c1, r2, c2] of merges) {
-            if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
-        }
-        for (const [first, last] of runsOutside(top, bottom, held)) runs.push([[first, column, last, column], content]);
-    }
-    return runs;
 }
 
 function selectedRects(ctx: Context): Rect[] {

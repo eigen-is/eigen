@@ -7,7 +7,7 @@ import { compareValues } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { filteredRows, runsOutside } from './block-ops';
-import type { Book, Literal } from './handle';
+import type { Book } from './handle';
 
 // A column a sort orders by. A later key orders only the rows the keys before it tie.
 export type SortKey = { column: number; ascending: boolean };
@@ -29,11 +29,18 @@ export function deriveOps(book: Book, { sheet: id, rect, keys }: Intent): Op[] {
         values: rows.map((row) => sheet.value(row, column)),
     }));
     const sorted = rows.map((_, at) => at);
-    // Array.sort is stable, so rows every key ties keep their order both ways.
+    // Array.sort is stable, so rows every key ties keep their order both ways. Blanks go last either way, and errors
+    // after numbers, texts and booleans, tying with each other, as in Excel.
     sorted.sort((a, b) => {
         for (const { sign, values } of columns) {
-            const order = compareKeys(values[a], values[b], sign);
-            if (order !== 0) return order;
+            const x = values[a];
+            const y = values[b];
+            if (x === null || y === null) {
+                if (x !== y) return x === null ? 1 : -1;
+                continue;
+            }
+            const order = isError(x) || isError(y) ? Number(isError(x)) - Number(isError(y)) : compareValues(x, y);
+            if (order !== 0) return sign * order;
         }
         return 0;
     });
@@ -44,11 +51,4 @@ export function deriveOps(book: Book, { sheet: id, rect, keys }: Intent): Op[] {
         moved ||= at !== from;
     }
     return moved ? [{ kind: 'reorder', sheet: id, rect, rows: true, order }] : [];
-}
-
-// Numbers, texts and booleans, then errors, which tie with each other, and blanks last either way, as in Excel.
-function compareKeys(x: Literal | null, y: Literal | null, sign: number): number {
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    if (isError(x) || isError(y)) return sign * (Number(isError(x)) - Number(isError(y)));
-    return sign * compareValues(x, y);
 }

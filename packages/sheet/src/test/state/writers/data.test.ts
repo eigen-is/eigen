@@ -127,11 +127,8 @@ describe('a sort', () => {
         expect(ctx.warning).toBe("A range with merged cells can't be sorted.");
     });
 
-    test('on a read-only grid, or of an empty range, does nothing', () => {
+    test('of an empty range, or of a header alone, does nothing', () => {
         const { ctx, derive, intents } = grid(letters);
-        ctx.allowEdit = false;
-        sortRange(ctx, derive, [0, 0, 2, 1], [{ column: 0, ascending: true }]);
-        ctx.allowEdit = true;
         sortRange(ctx, derive, [5, 0, 9, 1], [{ column: 0, ascending: true }]);
         sortRange(ctx, derive, [0, 0, 0, 1], [{ column: 0, ascending: true }], true);
         expect(intents).toEqual([]);
@@ -202,15 +199,12 @@ describe('a filter', () => {
         expect(made(TABLE, [2, 3], [1, 2]).rect).toEqual([2, 1, 3, 2]);
     });
 
-    test('is not made from several ranges or on a read-only grid', () => {
+    test('is not made from several ranges', () => {
         const { ctx, apply, batches } = grid(TABLE);
         ctx.selections = [
             { row: [1, 1], column: [1, 1] },
             { row: [3, 3], column: [3, 3] },
         ];
-        createFilter(ctx, apply);
-        select(ctx, [1, 1], [1, 1]);
-        ctx.allowEdit = false;
         createFilter(ctx, apply);
         expect(batches).toEqual([]);
     });

@@ -35,6 +35,7 @@ export function DropdownList() {
         return { row, column, list, allowsSeveral, selected };
     }, [open, context]);
 
+    // The hint card hangs over the same corner of the cell and hides while this flag is set.
     const setOpen = (next: boolean) => {
         setContext((ctx) => {
             ctx.validationListOpen = next;

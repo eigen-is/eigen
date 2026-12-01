@@ -75,12 +75,6 @@ function compareFilterValues(cellValue: string, input: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function toIsoDay(input: string): string | null {
-    const [, ct, v] = parseCellInput(input);
-    if (ct.t !== 'd') return null;
-    return numberDisplay(v, 'YYYY-MM-DD');
-}
-
 // A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement. A
 // condition with an operand missing or a date that does not read, and a name this build does not know, hide nothing.
 function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['condition']>) {
@@ -92,8 +86,9 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
     const needle = known.arity > 0 ? values[0].toLowerCase() : '';
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        const day = toIsoDay(values[0]);
-        if (day == null) return () => true;
+        const [, typed, serial] = parseCellInput(values[0]);
+        if (typed.t !== 'd') return () => true;
+        const day = numberDisplay(serial, 'YYYY-MM-DD');
         return (sheet: Sheet, r: number, c: number) => {
             const value = sheet.date(r, c);
             if (value == null) return false;
