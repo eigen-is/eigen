@@ -54,16 +54,16 @@ describe('engine/book/derive — a sort', () => {
         expect(sorted({ cells: { A1: '=2*5', A2: '=1+1', A3: 7 } }, sort([0, 0, 2, 0]))).toEqual(['2', '7', '10']);
     });
 
-    test('leaves the rows the filter leaves out where they are, and sorts a row hidden by hand', () => {
+    test('leaves every hidden row where it is, by the filter or by hand, as Excel and Google Sheets do', () => {
         const spec: SheetSpec = {
-            cells: { A1: 3, A2: 9, A3: 1, A4: 2 },
+            cells: { A1: 3, A2: 9, A3: 1, A4: 5, A5: 0 },
             rows: [[[3, 3], { hidden: 1 }]],
             records: {
-                filter: { f: { rect: [0, 0, 3, 0] } },
+                filter: { f: { rect: [0, 0, 4, 0] } },
                 filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
             },
         };
-        expect(sorted(spec, sort([0, 0, 3, 0]))).toEqual(['1', '9', '2', '3']);
+        expect(sorted(spec, sort([0, 0, 4, 0]))).toEqual(['0', '9', '1', '5', '3']);
     });
 
     test('makes no op for a range already in order, or on a sheet the book does not hold', () => {
