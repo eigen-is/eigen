@@ -3,36 +3,14 @@
 
 import type {
     CellLinkType,
-    ConditionalFormatRule,
     DataValidationRule,
     Sheet as LibSheet,
     SheetConfig as LibSheetConfig,
-    MergeCell,
-    SheetValidation,
 } from '@workspace/lib/sheets';
-import type {
-    Cell,
-    CellMatrix,
-    EditorSheetConfigExtras,
-    FilterCondition,
-    FilterConditionName,
-    FilterEntry,
-    SingleRange,
-} from '../engine/types';
+import type { Cell, EditorSheetConfigExtras, FilterConditionName, FilterEntry, SingleRange } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
 
-export type {
-    Cell,
-    CellMatrix,
-    ConditionalFormatRule,
-    DataValidationRule,
-    FilterCondition,
-    FilterConditionName,
-    FilterEntry,
-    MergeCell,
-    SheetValidation,
-    SingleRange,
-};
+export type { Cell, DataValidationRule, FilterConditionName, SingleRange };
 
 export type PixelRect = {
     top: number;

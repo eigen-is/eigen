@@ -10,11 +10,11 @@ import type { Context } from '../context';
 import type { Apply } from '../session';
 
 // A rectangle of cells that all take what the cell at `from` holds and wears.
-export type Landing = { rect: Rect; from: readonly [row: number, column: number] };
+type Landing = { rect: Rect; from: readonly [row: number, column: number] };
 
 // The ops that land every landing, the formats first as a batch lists them: one format for each look, set whole, then
 // one input, its rectangles as runs and its single cells listed in column order.
-export function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
+function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
     const texts = new Map<string, number>();
     const input: InputOp = { kind: 'input', sheet: sheet.id };
     const runs: [Rect, InputContent | null][] = [];
@@ -57,7 +57,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
     const rows = shownRuns(target[0], target[2], (row) => sheet.isRowOut(row));
     const columns = shownRuns(target[1], target[3], (column) => sheet.column(column).hidden === 1);
     const landings: Landing[] = [];
-    // A source one line thick lands as one rectangle a run of a line, any other cell by cell.
+    // A source one line thick lands as one rectangle on each run of shown lines, any other source cell by cell.
     if (down && height === 1) {
         for (const [start, end] of columns) {
             for (let column = start; column <= end; column += 1) {

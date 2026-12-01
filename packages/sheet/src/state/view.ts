@@ -30,7 +30,7 @@ export function settleView(ctx: Context, changed: Changed, laysOut: boolean): vo
 }
 
 // A load, a delete or a hide can take away the sheet on screen.
-export function settleCurrentSheet(ctx: Context): void {
+function settleCurrentSheet(ctx: Context): void {
     if (isShown(ctx.book.sheet(ctx.currentSheetId))) return;
     const next = firstVisibleSheetId(ctx);
     if (next !== undefined) changeSheet(ctx, next);
