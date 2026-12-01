@@ -1,8 +1,8 @@
 // The applier of an `input` op: what cells of a sheet hold, written over rectangles and then cell by cell, such as
 // typing, a paste, a fill or a clear. Values and formulas go to the engine, rich runs, links and the quote mark to the
-// sheet's extras; looks and records stay. Its inverse is one `input` that writes back what the targets held, read
-// before the write and joined into rectangles of equal content where it can be. The same reading says what blocks
-// held, for an edit that takes them, and turns formulas an edit could not keep, such as a rename, back into their text.
+// sheet's extras. Its inverse writes back what the targets held, read in rectangles of equal content. The same reading
+// says what blocks held, for an edit that takes them or an undo that checks them, and turns formulas an edit could not
+// keep, such as a rename, back into their text.
 
 import type { EditResult, Literal } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
@@ -10,7 +10,6 @@ import type { SheetEdit } from '@workspace/formula/text';
 import { keptSpans, sheetEdit } from '@workspace/formula/text';
 import type { CellContent, InputContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { textIndex } from '@workspace/lib/sheets/ops';
-import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { Extra, Extras } from './extras';
 import { contentOf, literalOf, unitsOf } from './extras';
@@ -54,27 +53,33 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
     const emptied: Group[] = [];
     const sweep = new ColumnSweep(runs.map(([rect]) => rect));
     readBlocks(book, sheet, extras, sweep, (group, at) => {
-        gather(gathered, group, written(group.held, gathered.texts));
         const content = runs[at][1];
+        const before = written(group.held, gathered.texts);
+        // Empty cells a run of null leaves empty need no word in the inverse.
+        if (before !== null || content !== null) gather(gathered, group, before);
         const empties = content === null || !reachesEngine(content);
         if (empties && (group.held.value !== null || group.held.formula !== null)) emptied.push(group);
     });
-    // A listed cell inside a run was read with the run. Both come in column order.
+    // A listed cell inside a run was read with the run, unless the run was of null over it empty. Both come in column
+    // order.
     const listed = op.cells ?? [];
-    const inRun = new Set<number>();
+    const inRun = new Map<number, number>();
     let next = 0;
     if (runs.length > 0) {
         sweep.pass((left, right) => {
             for (; next < listed.length && listed[next][1] <= right; next += 1) {
                 const at = sweep.after(listed[next][0]) - 1;
                 if (listed[next][1] >= left && at >= 0 && sweep.rects[sweep.live[at]][2] >= listed[next][0])
-                    inRun.add(next);
+                    inRun.set(next, sweep.live[at]);
             }
         });
     }
     for (const [at, [row, column]] of listed.entries()) {
-        if (!inRun.has(at))
-            gathered.cells.push([row, column, written(heldAt(book, sheet, extras, row, column), gathered.texts)]);
+        const run = inRun.get(at);
+        if (run !== undefined && runs[run][1] !== null) continue;
+        const held = heldAt(book, sheet, extras, row, column);
+        if (run === undefined || contentOf(held.value, held.formula, held.given, held.extra) === null)
+            gathered.cells.push([row, column, written(held, gathered.texts)]);
     }
 
     for (const [rect, content] of runs) {
@@ -189,31 +194,6 @@ export function textContent({ texts = [] }: InputOp, content: InputContent): Cel
     return f === undefined ? rest : { ...rest, f: texts[f] };
 }
 
-// What a cell holds now, as an op would say it, null for an empty cell.
-export function cellAt(book: Workbook, sheet: string, extras: Extras, row: number, column: number): CellContent | null {
-    const { value, formula, given, extra } = heldAt(book, sheet, extras, row, column);
-    return contentOf(value, formula, given, extra);
-}
-
-// What an input writes into a cell: content with its formula as text, null for a cell it empties, or undefined when it
-// does not write the cell. A listed cell is written after the rectangles, so its entry is the one that stays.
-export function entryAt(op: InputOp, row: number, column: number): CellContent | null | undefined {
-    const cells = op.cells ?? [];
-    let low = 0;
-    let high = cells.length;
-    while (low < high) {
-        const middle = (low + high) >> 1;
-        const [r, c] = cells[middle];
-        if (c < column || (c === column && r < row)) low = middle + 1;
-        else high = middle;
-    }
-    const entry =
-        low < cells.length && cells[low][0] === row && cells[low][1] === column
-            ? cells[low][2]
-            : op.runs?.find(([rect]) => covers(rect, row, column))?.[1];
-    return entry ? textContent(op, entry) : entry;
-}
-
 // One op per sheet that puts back, with all else the cell holds, the text of each formula an edit could not keep.
 // They apply after the edit's own inverse, so with a line edit `after` each cell is said where it stands then.
 export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: LinesOp): InputOp[] {
@@ -275,7 +255,7 @@ function afterLines({ rows, axis }: SheetEdit, group: Group): Group[] {
 
 // Reads the blocks a sweep covers and hands over each rectangle of equal content, or of empty cells, of each block with
 // its place in the list, once it can grow no further.
-function readBlocks(
+export function readBlocks(
     book: Workbook,
     sheet: string,
     extras: Extras,
