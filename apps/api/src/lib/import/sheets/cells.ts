@@ -18,7 +18,7 @@ import { readString, sharedStringText } from './strings';
 import type { Look, ThemePalette } from './styles';
 import { DATE_LOOK, NO_LOOK } from './styles';
 
-export type GridContext = {
+type GridContext = {
     looks: Look[];
     // The columns' own looks, ascending, which a cell without a look of its own wears below its row's.
     columns: readonly [Span, Look][];

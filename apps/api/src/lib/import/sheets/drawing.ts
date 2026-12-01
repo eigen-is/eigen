@@ -72,7 +72,7 @@ export function readSheetDrawing(
     };
 }
 
-export type DrawingContext = {
+type DrawingContext = {
     pkg: OoxmlPackage;
     theme: DrawingTheme;
     // A sheet's id by the name the workbook writes.

@@ -12,13 +12,13 @@ import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS, openPackage, optional, rel
 import { IMPORT_MESSAGES } from '../messages';
 
 // A chart sheet is a sheet without a grid, holding its drawing's chart.
-export type WorkbookSheet = { name: string; path: string; hidden: boolean; chartSheet: boolean };
+type WorkbookSheet = { name: string; path: string; hidden: boolean; chartSheet: boolean };
 
 // A name the workbook defines and the text it refers to, as Excel writes it: a range, a constant or a formula. A local
 // name holds the name of the one sheet it is defined on, as the workbook writes that sheet's name.
 export type DefinedName = { name: string; sheet?: string; text: string };
 
-export type XlsxPackage = {
+type XlsxPackage = {
     pkg: OoxmlPackage;
     // In the workbook's order.
     sheets: WorkbookSheet[];
@@ -83,7 +83,7 @@ export const BATCH_BYTES = 1024 * 1024;
 
 // A batch ends at the first child past BATCH_BYTES, so one long row or shared string is a batch of its own, parsed as
 // one tree: past this it is refused. The corpus's longest is a 2.5 MB row.
-export const MAX_BATCH_BYTES = 12 * 1024 * 1024;
+const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 
 // A node costs its parse and its memory whatever it emits, so the grids and the shared strings are charged their
 // elements before the first batch of a part is parsed, together, and a sqref its references before they are parsed: a
