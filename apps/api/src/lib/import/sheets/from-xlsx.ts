@@ -119,8 +119,8 @@ export function readXlsx(
             const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
                 const typed = `=${inline(formula, written)}`;
-                const read = parseXlsx(typed, row, column, findWritten);
-                const resolved = 'reason' in read ? read : resolveTables(read, id, row, findTable);
+                const parsed = parseXlsx(typed, row, column, findWritten);
+                const resolved = 'reason' in parsed ? parsed : resolveTables(parsed, id, row, findTable);
                 const tree = plain && !('reason' in resolved) ? intersect(resolved, FUNCTIONS) : resolved;
                 const key = 'reason' in tree ? storedText(typed, row, column, findWritten) : storedKey(tree);
                 return typeof key === 'string' ? key : undefined;
