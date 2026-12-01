@@ -110,7 +110,11 @@ describe('a conditional format', () => {
                 '<cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>3</formula></cfRule>',
             ),
         );
-        expect(ruleList(conditionalFormat).map(({ conditionValue }) => conditionValue)).toEqual([['2'], ['3'], ['1']]);
+        expect(ruleList(conditionalFormat).map((rule) => 'conditionValue' in rule && rule.conditionValue)).toEqual([
+            ['2'],
+            ['3'],
+            ['1'],
+        ]);
     });
 
     test('a literal comparison keeps its operands, a quoted percent as its number, with its dxf', () => {
