@@ -15,7 +15,6 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { WorkbookContext } from '../../context';
 import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
@@ -144,7 +143,9 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     onClick={() => {
                         const refusal = lastShownSheetRefusal(context, id, 'delete');
                         if (refusal) {
-                            toast.error(refusal);
+                            setContext((ctx) => {
+                                ctx.warning = refusal;
+                            });
                             return;
                         }
                         showConfirm({

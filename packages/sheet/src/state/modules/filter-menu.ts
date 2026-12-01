@@ -5,13 +5,13 @@
 import { numberDisplay } from '@workspace/formula/format';
 import type { Sheet } from '../../engine/book/handle';
 import type { Cell } from '../../engine/types';
+import { isRealNull } from '../../engine/validation';
 import type { Context } from '../context';
 import type { FilterConditionName } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
 import type { RuleRead } from './condition-format';
 import { checkCF, conditionalStyles } from './condition-format';
-import { isRealNull } from './validation';
 
 // The filter menu's conditions in menu order; arity is the number of operand inputs a condition needs.
 export const FILTER_CONDITION_ITEMS: {
@@ -39,7 +39,6 @@ export const FILTER_CONDITION_ITEMS: {
     { name: 'notBetween', label: 'Is not between', arity: 2 },
 ];
 
-// Unknown names (a snapshot written by a newer client) report arity 0.
 export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
 }
@@ -69,7 +68,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
     const datesUncheck = new Set<string>();
     const dateRowMap: Record<string, number[]> = {};
 
-    const valuesMap: Map<string, FilterValue[]> = new Map();
+    const valuesMap = new Map<string, FilterValue[]>();
     const valuesUncheck = new Set<string>();
     const valueRowMap: Record<string, number[]> = {};
 
@@ -185,7 +184,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
 }
 
 // The rows the other columns' filters hide, and the rows this column's filter hides.
-export function getFilterHiddenRows(sheet: Sheet, col: number) {
+function getFilterHiddenRows(sheet: Sheet, col: number) {
     const otherHiddenRows = new Set<number>();
     const hiddenRows = new Set<number>();
     for (const { column, rows } of sheet.records('filterColumn').values()) {
@@ -208,8 +207,8 @@ export const SLOW_RULE_FILTER = 'The colors of this column are still being worke
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
 // and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
 export function getFilterColumnColors(ctx: Context, col: number, startRow: number, endRow: number) {
-    const bgMap: Map<string, FilterColor> = new Map();
-    const fcMap: Map<string, FilterColor> = new Map();
+    const bgMap = new Map<string, FilterColor>();
+    const fcMap = new Map<string, FilterColor>();
 
     const read: RuleRead = { late: false };
     const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]], read);

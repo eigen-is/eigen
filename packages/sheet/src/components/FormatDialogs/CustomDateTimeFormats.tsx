@@ -1,5 +1,6 @@
-// The Custom date and time formats dialog: the format is a row of segments, such as a day, a month or a
-// literal, each with its variant, previewed on a fixed sample date and applied to the selection.
+// The Custom date and time formats dialog, opened from Format > Number: the format is a row of segments, such as a
+// day, a month or a literal, each with its variant, previewed on a fixed sample date. No writer of a format is built
+// yet, so Apply says so.
 
 import { isDateFormat } from '@workspace/formula/format';
 import {

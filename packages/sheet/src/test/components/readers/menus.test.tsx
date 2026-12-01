@@ -94,6 +94,16 @@ test("the toolbar shows the anchor cell's font, size, weight, colors and alignme
     expect(button('Text color')?.querySelector<HTMLElement>('[style]')?.style.backgroundColor).toBe('#00ff00');
 });
 
+test('with several ranges selected, the toolbar shows the focus cell of the last one', async () => {
+    const A1 = { row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 };
+    await renderSheetDialog(
+        () => {},
+        { ...bookParams(workbookOf({ looks: [['B3', { bl: 1 }]] })), selections: [A1, B3], allowEdit: true },
+        () => createElement(FormatToolbar, { caret: null }),
+    );
+    expect(button('Bold')?.dataset.variant).toBe('secondary');
+});
+
 test("Format checks the anchor cell's number format and alignment", async () => {
     await openMenu(createElement(FormatMenu), { looks: [['B3', { fa: '0.00%' }]] });
     await openSubmenu('Number');

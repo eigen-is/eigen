@@ -24,14 +24,14 @@ export function normalizeSelection(ctx: Context, selection: readonly Selection[]
         const cf = held.column_focus ?? c1;
 
         const row = ctx.visibledatarow[r2];
-        const row_pre = r1 - 1 === -1 ? 0 : ctx.visibledatarow[r1 - 1];
+        const row_pre = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
         const col = ctx.visibledatacolumn[c2];
-        const col_pre = c1 - 1 === -1 ? 0 : ctx.visibledatacolumn[c1 - 1];
+        const col_pre = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
 
         let row_f = ctx.visibledatarow[rf];
-        let row_pre_f = rf - 1 === -1 ? 0 : ctx.visibledatarow[rf - 1];
+        let row_pre_f = rf === 0 ? 0 : ctx.visibledatarow[rf - 1];
         let col_f = ctx.visibledatacolumn[cf];
-        let col_pre_f = cf - 1 === -1 ? 0 : ctx.visibledatacolumn[cf - 1];
+        let col_pre_f = cf === 0 ? 0 : ctx.visibledatacolumn[cf - 1];
 
         const merge = mergeBorder(ctx, rf, cf);
         if (merge) {

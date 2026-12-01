@@ -15,8 +15,6 @@ import { ChartContent } from './ChartContent';
 import { FloatingObjectFrame } from './FloatingObjectFrame';
 import { ImageContent } from './ImageContent';
 
-const refOf = ({ kind, id }: FloatingRecordItem) => ({ kind, id });
-
 export function FloatingObjects() {
     const { context, setContext } = useContext(WorkbookContext);
     const { resolveMediaPath } = useMediaResolver();
@@ -27,7 +25,8 @@ export function FloatingObjects() {
 
     // The menu acts on the object it opened on, which it selects, so Cut and Copy reach the Workbook's listener.
     const contextMenu = useContextMenu<FloatingRecordItem>();
-    const select = (item: FloatingRecordItem) => setContext((ctx) => selectFloatingObject(ctx, refOf(item)));
+    const select = (item: FloatingRecordItem) =>
+        setContext((ctx) => selectFloatingObject(ctx, { kind: item.kind, id: item.id }));
     const longPress = useLongPress<FloatingRecordItem>((item, x, y) => {
         select(item);
         contextMenu.openAt(item, x, y);

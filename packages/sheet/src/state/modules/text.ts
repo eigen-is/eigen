@@ -46,7 +46,6 @@ type CellTextWordGroup = {
     inline?: boolean;
     wrap?: boolean;
     splitIndex?: number;
-    colIndex?: number;
     cancelLine?: LineSegment;
     underLine?: LineSegment[];
 };
@@ -200,7 +199,6 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
                 height,
                 left: 0,
                 top: 0,
-                colIndex: column,
                 asc: measured.actualBoundingBoxAscent,
                 desc: measured.actualBoundingBoxDescent,
                 inline: true,
@@ -229,7 +227,6 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
                 height,
                 left: 0,
                 top: 0,
-                colIndex: column,
                 asc: measured.actualBoundingBoxAscent,
                 desc: measured.actualBoundingBoxDescent,
             });

@@ -11,7 +11,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getCellDataValidation, getDropdownList, notYet, scalarText } from '../../state';
+import { dropdownItems, getCellDataValidation, notYet, scalarText } from '../../state';
 
 export function DropdownList() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -19,13 +19,13 @@ export function DropdownList() {
 
     const cellInfo = useMemo(() => {
         if (!open) return null;
-        const last = context.selections?.[context.selections.length - 1];
-        if (!last) return null;
-        const { row_focus: row, column_focus: column } = last;
+        const last = context.selections?.at(-1);
+        const row = last?.row_focus;
+        const column = last?.column_focus;
         if (row == null || column == null) return null;
         const rule = getCellDataValidation(context, row, column);
         if (!rule) return null;
-        const list = getDropdownList(context, rule.value1);
+        const list = [...dropdownItems(context, rule)];
         const allowsSeveral = rule.type2 === 'true';
         const sheet = context.book.sheet(context.currentSheetId);
         const text = sheet ? scalarText(sheet, row, column) : '';
@@ -33,7 +33,7 @@ export function DropdownList() {
         return { list, allowsSeveral, selected };
     }, [open, context]);
 
-    // The validation hint card hangs over the same corner of the cell. It reads this flag and hides while the list is open.
+    // The hint card hangs over the same corner of the cell and hides while this flag is set.
     const setOpen = (next: boolean) => {
         setContext((ctx) => {
             ctx.validationListOpen = next;
@@ -44,37 +44,30 @@ export function DropdownList() {
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
-            {/* This box is only an anchor. The grid paints the chevron on the canvas, and the mousedown hit test opens
-                the menu. cellFocus moves this box to the focus cell, so Radix has a rect to place the menu against. */}
+            {/* The chevron is painted on the canvas, so Radix places the menu against this box, which cellFocus moves
+                to the focus cell. */}
             <DropdownMenuTrigger asChild>
                 <div id="sheet-validation-list-anchor" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
             </DropdownMenuTrigger>
-            {/* Radix portals the menu out of the cell area, but React events still bubble up through the portal. The
-                cell area's mousedown handler skips targets inside this class. Without it, a click on an item would
-                also select the cell under the menu. */}
+            {/* React events bubble through the portal, and the class keeps a click on an item from selecting the cell
+                under the menu. */}
             <DropdownMenuContent align="start" className="sheet-mousedown-cancel text-xs">
-                {cellInfo?.list.map((item, index) => {
-                    const label = String(item);
+                {cellInfo?.list.map((item) => {
                     if (cellInfo.allowsSeveral) {
                         return (
                             <DropdownMenuCheckboxItem
-                                // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                                key={index}
-                                checked={cellInfo.selected.includes(label)}
+                                key={item}
+                                checked={cellInfo.selected.includes(item)}
                                 onCheckedChange={onSelect}
                                 onSelect={(e) => e.preventDefault()}
                             >
-                                {label}
+                                {item}
                             </DropdownMenuCheckboxItem>
                         );
                     }
                     return (
-                        <DropdownMenuItem
-                            // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                            key={index}
-                            onSelect={onSelect}
-                        >
-                            {label}
+                        <DropdownMenuItem key={item} onSelect={onSelect}>
+                            {item}
                         </DropdownMenuItem>
                     );
                 })}

@@ -3,7 +3,7 @@
 // with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
 
 import { formatForDisplay } from '@tanstack/react-hotkeys';
-import { getFontFamily } from '@workspace/lib/constants/fonts';
+import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BorderType } from '@workspace/lib/sheets';
 import {
     ChoiceMenuItems,
@@ -42,14 +42,7 @@ import { Fragment, useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { RunStyle } from '../../state';
-import {
-    FONT_ARRAY,
-    HORIZONTAL_ALIGNS,
-    NUMBER_MENU_PRESETS,
-    notYet,
-    SHEET_HOTKEYS,
-    VERTICAL_ALIGNS,
-} from '../../state';
+import { HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, notYet, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
 import { CustomCurrencies } from '../FormatDialogs/CustomCurrencies';
 import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
@@ -193,7 +186,7 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
                         <TypeOutline className="h-4 w-4" /> Font
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="sheet-mousedown-cancel max-h-[50vh] overflow-y-auto">
-                        {FONT_ARRAY.map((font) => (
+                        {EIGEN_FONT_NAMES.map((font) => (
                             <DropdownMenuItem key={font} onClick={() => setContext((ctx) => notYet(ctx, 'Fonts'))}>
                                 <span style={{ fontFamily: getFontFamily(font) }}>{font}</span>
                             </DropdownMenuItem>

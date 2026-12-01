@@ -112,7 +112,9 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
     function editing() {
         const ctx = workbookContextFactory();
         ctx.editingCellPosition = [3, 3];
-        Object.assign(ctx.getRefs().cellInput, { current: { innerText: 'typed' } });
+        const input = win.document.createElement('div');
+        input.textContent = 'typed';
+        Object.assign(ctx.getRefs().cellInput, { current: input });
         const applied: Op[][] = [];
         return { ctx, applied, apply: (ops: Op[]) => applied.push(ops) };
     }

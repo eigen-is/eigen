@@ -5,8 +5,7 @@ import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { toast } from 'sonner';
 import { SHEET_HOTKEYS } from './keyboard';
 
-// A menu row has no paste event, so it reads the clipboard itself and hands the paste what a ⌘V would have had. Where
-// the browser refuses the read, or has no such read, it says to press the key, as Google Sheets does.
+// Where the browser refuses the read, or has no such read, it says to press the key, as Google Sheets does.
 export async function pasteFromClipboard(paste: (clipboardData: DataTransfer) => void) {
     const clipboardData = new DataTransfer();
     try {

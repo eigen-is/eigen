@@ -3,7 +3,7 @@
 // the content says it is computed.
 // A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
-import { GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';
+import { ERROR_LITERALS, GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
 import type { Sheet, SheetConfig } from '@workspace/lib/sheets';
 import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, isMerge, parseCellKey } from '@workspace/lib/sheets';
@@ -27,7 +27,6 @@ import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Cell, EditorSheetConfigExtras, FilterEntry, SingleRange } from '../../../engine/types';
-import { valueIsError } from '../../../engine/validation';
 
 // The old sheet as the tests of readers still describe their cells: lib's stored fields and the editor's extras.
 type ExtendedSheetConfig = SheetConfig & EditorSheetConfigExtras;
@@ -152,7 +151,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 const stored = typeof f === 'string' && f ? storedText(f, row, column, findSheet) : undefined;
                 if (typeof stored === 'string') record.f = stored;
                 // An error is a formula's error result or a value the old state marks as one: a text `#N/A` is text.
-                if (typeof v === 'string' && (record.f || ct?.t === 'e') && valueIsError(v)) record.e = 1;
+                if (typeof v === 'string' && (record.f || ct?.t === 'e') && ERROR_LITERALS.includes(v)) record.e = 1;
                 if (link) record.link = link;
                 if (qp) record.qp = 1;
                 if (Object.keys(record).length > 0) cells.push([row, column, record]);

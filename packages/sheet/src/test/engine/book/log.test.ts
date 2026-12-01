@@ -3,11 +3,13 @@
 // and its redo return the bytes; a peer's write between them stays; a press on a stack a peer cut says so; and a
 // step too large to send is dropped unapplied.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { loadBook } from '../../../engine/book/load-book';
 import { Log } from '../../../engine/book/log';
@@ -649,4 +651,51 @@ describe('the weights', () => {
         for (let row = fit; row < 2 * fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
     }, 60_000);
+});
+
+describe('the cost of a press', () => {
+    // Whole columns: a press read cell by cell would visit 64 million places, asking the engine for each value.
+    const COLUMNS: [number, number] = [0, 63];
+
+    test('an undo and its redo of a clear over whole columns cost what the cells held, not their area', async () => {
+        const tab = tabOf(spec);
+        tab.end(true, { kind: 'input', sheet: 'S', runs: [[[0, COLUMNS[0], GRID_ROWS - 1, COLUMNS[1]], null]] });
+        const reads = await countCalls(
+            1_000,
+            (count) => count(spyOn(tab.book.engine, 'valueOf')),
+            () => {
+                tab.press();
+                expect(tab.value(0, 0)).toBe('old');
+                tab.press(true);
+            },
+        );
+        expect(reads).toBeLessThan(1_000);
+        expect(tab.value(0, 0)).toBeNull();
+        tab.same();
+    });
+
+    test('an undo and its redo of a link down a column keep the link a peer set inside it', () => {
+        const tab = tabOf(spec);
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        const peer = { ...link, address: 'https://peer.example' };
+        tab.end(true, { kind: 'format', sheet: 'S', ranges: [[0, 5, 19_999, 5]], set: { link } });
+        tab.end(false, { kind: 'format', sheet: 'S', ranges: [[5, 5, 5, 5]], set: { link: peer } });
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.press();
+        expect(reader(tab.book).sheet('S')?.content(5, 5)?.link).toEqual(peer);
+        expect(reader(tab.book).sheet('S')?.content(6, 5)?.link).toBeUndefined();
+        tab.press(true);
+        expect(reader(tab.book).sheet('S')?.content(6, 5)?.link).toEqual(link);
+        tab.same();
+    }, 120_000);
+
+    test('an edit that writes nothing new, such as a clear of empty cells, is no step', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'mine'));
+        tab.end(true, { kind: 'input', sheet: 'S', runs: [[[5, 0, GRID_ROWS - 1, COLUMNS[1]], null]] });
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.press();
+        expect(tab.value(0, 0)).toBe('old');
+        tab.same();
+    });
 });

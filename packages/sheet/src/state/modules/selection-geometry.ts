@@ -8,9 +8,9 @@ import type { PickedRange } from '../types';
 
 export function rangeBox(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
     const row = ctx.visibledatarow[r2];
-    const row_pre = r1 - 1 === -1 ? 0 : ctx.visibledatarow[r1 - 1];
+    const row_pre = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
     const col = ctx.visibledatacolumn[c2];
-    const col_pre = c1 - 1 === -1 ? 0 : ctx.visibledatacolumn[c1 - 1];
+    const col_pre = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
 
     if (isNumber(row) && isNumber(row_pre) && isNumber(col) && isNumber(col_pre)) {
         return {

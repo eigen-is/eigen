@@ -4,7 +4,7 @@
 // Each sits under a tab of the dialog, which filters on `t` with `===`, and no tab is empty.
 
 import { describe, expect, test } from 'bun:test';
-import { COMPUTED_FUNCTIONS } from '@workspace/formula/names';
+import { FUNCTION_ARITY } from '@workspace/formula/names';
 import { FUNCTION_CATEGORIES, FUNCTION_LIST, FUNCTIONS_BY_NAME } from '../../../state/modules/function-list';
 import { workbookOf } from '../../book';
 
@@ -22,7 +22,7 @@ describe('FUNCTION_LIST', () => {
     });
 
     test('offers every function the engine computes, once, in the order of its name', () => {
-        expect(OFFERED).toEqual([...COMPUTED_FUNCTIONS]);
+        expect(OFFERED).toEqual([...FUNCTION_ARITY.keys()]);
     });
 
     test('a function with no help text is offered by its name under Other', () => {
@@ -42,5 +42,17 @@ describe('FUNCTION_LIST', () => {
     test('the information functions have a tab of their own', () => {
         const information = FUNCTION_CATEGORIES.find((c) => c.name === 'Information');
         expect(FUNCTION_LIST.filter((fn) => fn.t === information?.id).map((fn) => fn.n)).toContain('ISBLANK');
+    });
+
+    // The engine's registry says how many arguments a function takes, so the hint marks the rest optional, and the ones
+    // after the required of a function with no last argument repeatable.
+    test("the hint's optional and repeatable marks follow the engine's arity", () => {
+        const marks = (name: string) =>
+            FUNCTIONS_BY_NAME.get(name)?.p.map((p) => `${p.name}${p.optional ? '?' : ''}${p.repeats ? '...' : ''}`);
+        expect(marks('SUM')).toEqual(['value1', 'value2?...']);
+        expect(marks('LEFT')).toEqual(['string', 'number_of_characters?']);
+        expect(marks('CONCAT')).toEqual(['value1', 'value2?...']);
+        expect(marks('AVERAGEIFS')).toEqual(['average_range', 'criteria_range1', 'criterion1', 'criteria_range2?...']);
+        expect(marks('INDEX')).toEqual(['reference', 'row', 'column?']);
     });
 });

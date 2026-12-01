@@ -4,11 +4,9 @@
 // suggestions and the hint of the function the caret is in.
 
 import { escapeHtml } from '@workspace/lib/html';
-import { indexOf, isNil, last, startsWith, trim } from 'es-toolkit/compat';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-
-import { cancelFunctionrangeSelected } from '.';
+import { cancelFunctionrangeSelected } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
@@ -21,6 +19,17 @@ import {
     setFunctionHTMLIndex,
     setRangeIndexes,
 } from './range-picker';
+
+// Text that is no formula is escaped too: the bar shows a stored formula that never parsed without its =.
+export function functionHTMLGenerate(txt: string) {
+    if (!txt.startsWith('=')) {
+        return escapeHtml(txt);
+    }
+
+    resetFunctionHTMLIndex();
+
+    return `<span dir="auto" class="sheet-formula-text-color">=</span>${functionHTML(txt)}`;
+}
 
 function functionHTML(txt: string) {
     if (txt[0] === '=') {
@@ -84,7 +93,7 @@ function functionHTML(txt: string) {
                 str = '';
             }
         }
-        // Fix the issue where entering a formula like ='1-2'!A1 causes only 2'!A1 to be colored as sheet-formula-functionrange-cell, while '1- remains black.
+        // A quoted sheet name, such as '1-2'!A1, stays one word: an operator inside the quotes splits nothing.
         else if (s === "'" && matchConfig.dquote === 0) {
             str += "'";
             matchConfig.squote = matchConfig.squote === 0 ? 1 : 0;
@@ -132,7 +141,7 @@ function functionHTML(txt: string) {
             } else if (
                 !/[^0-9]/.test(s_next) &&
                 s === '-' &&
-                (s_pre === '(' || isNil(s_pre) || s_pre === ',' || s_pre === ' ' || formulaOperators.has(s_pre))
+                (s_pre === '(' || s_pre === null || s_pre === ',' || s_pre === ' ' || formulaOperators.has(s_pre))
             ) {
                 str += s;
             } else {
@@ -150,7 +159,7 @@ function functionHTML(txt: string) {
         }
 
         if (i === funcstack.length - 1) {
-            if (iscelldata(trim(str))) {
+            if (iscelldata(str.trim())) {
                 const rangeIndex =
                     formulaUIState.rangeIndexes.length > formulaUIState.functionHTMLIndex
                         ? formulaUIState.rangeIndexes[formulaUIState.functionHTMLIndex]
@@ -159,7 +168,7 @@ function functionHTML(txt: string) {
                 setFunctionHTMLIndex(formulaUIState.functionHTMLIndex + 1);
             } else if (matchConfig.dquote > 0) {
                 function_str += `${escapeHtml(str)}</span>`;
-            } else if (str.indexOf('</span>') === -1 && str.length > 0) {
+            } else if (!str.includes('</span>') && str.length > 0) {
                 const arrayMatch = /{.*?}/.exec(str);
 
                 if (arrayMatch) {
@@ -190,16 +199,6 @@ function functionHTML(txt: string) {
     return function_str;
 }
 
-export function functionHTMLGenerate(txt: string) {
-    if (txt.length === 0 || txt.substring(0, 1) !== '=') {
-        return txt;
-    }
-
-    resetFunctionHTMLIndex();
-
-    return `<span dir="auto" class="sheet-formula-text-color">=</span>${functionHTML(txt)}`;
-}
-
 function getRangeIndexes($editor: HTMLDivElement) {
     const res: number[] = [];
     for (const ele of $editor.querySelectorAll('span.sheet-formula-functionrange-cell')) {
@@ -222,10 +221,10 @@ function searchFunction(ctx: Context, searchtxt: string) {
         if (n === searchtxt) {
             f.unshift(item);
             result_i += 1;
-        } else if (startsWith(n, searchtxt)) {
+        } else if (n.startsWith(searchtxt)) {
             s.unshift(item);
             result_i += 1;
-        } else if (n.indexOf(searchtxt) > -1) {
+        } else if (n.includes(searchtxt)) {
             t.unshift(item);
             result_i += 1;
         }
@@ -260,10 +259,15 @@ export function insertFormulaFunctionDom(target: HTMLElement, formulaName: strin
         range.deleteContents();
     }
 
-    const functionStr = `<span dir="auto" class="sheet-formula-text-func">${formulaName}</span>`;
-    const lParStr = `<span dir="auto" class="sheet-formula-text-lpar">(</span>`;
-    const functionNode = new DOMParser().parseFromString(functionStr, 'text/html').body.childNodes[0];
-    const lParNode = new DOMParser().parseFromString(lParStr, 'text/html').body.childNodes[0];
+    const span = (className: string, text: string) => {
+        const element = document.createElement('span');
+        element.dir = 'auto';
+        element.className = className;
+        element.textContent = text;
+        return element;
+    };
+    const functionNode = span('sheet-formula-text-func', formulaName);
+    const lParNode = span('sheet-formula-text-lpar', '(');
 
     if (range.startContainer.parentNode) {
         range.setStart(range.startContainer.parentNode, 1);
@@ -284,7 +288,7 @@ function tokenAtCaret() {
     if (!anchorNode) return null;
 
     if (anchorNode.parentNode?.nodeName?.toLowerCase() === 'span' && anchorOffset !== 0) {
-        if (trim(anchorNode.textContent || '').length === 0 && anchorNode.parentNode.previousSibling) {
+        if ((anchorNode.textContent ?? '').trim().length === 0 && anchorNode.parentNode.previousSibling) {
             return anchorNode.parentNode.previousSibling;
         }
         return anchorNode.parentNode;
@@ -294,10 +298,11 @@ function tokenAtCaret() {
         (anchorNode.id === 'sheet-rich-text-editor' || anchorNode.id === 'sheet-functionbox-cell')
     ) {
         const spans = anchorNode.querySelectorAll('span');
-        if (trim(last(spans)?.innerText).length === 0 && spans.length > 1) {
+        const lastSpan = spans[spans.length - 1];
+        if ((lastSpan?.innerText ?? '').trim().length === 0 && spans.length > 1) {
             return spans[0];
         }
-        return last(spans);
+        return lastSpan;
     }
     if (
         anchorNode?.parentElement?.id === 'sheet-rich-text-editor' ||
@@ -316,7 +321,8 @@ function tokenAtCaret() {
 
 function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node) {
     const $span = $editor.querySelectorAll('span');
-    const currentIndex = indexOf(currSelection.parentNode?.childNodes, currSelection);
+    const siblings: readonly Node[] = [...(currSelection.parentNode?.childNodes ?? [])];
+    const currentIndex = siblings.indexOf(currSelection);
     if (currentIndex < 0 || !$span[currentIndex]) return null;
 
     if ($span[currentIndex].classList.contains('sheet-formula-text-func')) {
@@ -328,15 +334,13 @@ function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node) {
         const $cur = $span[i];
         if (
             !$cur.classList.contains('sheet-formula-text-func') &&
-            !FUNCTIONS_BY_NAME.has(trim($cur.textContent || '').toUpperCase())
+            !FUNCTIONS_BY_NAME.has(($cur.textContent ?? '').trim().toUpperCase())
         ) {
             continue;
         }
 
-        // The function header at $span[i] may not actually bracket the caret —
-        // if any rpar appears between i and currentIndex, this is a closed call,
-        // not the enclosing one. Skip it (recording the bracket span in
-        // exceptIndex so nested closed calls aren't reconsidered).
+        // A call closed before the caret is not the one it sits in. Its span is kept, so the closing bracket of a
+        // call nested in it does not close the next candidate too.
         let closedAt = -1;
         for (let a = i; a <= currentIndex; a += 1) {
             if (a >= exceptIndex[0] && a <= exceptIndex[1]) continue;
@@ -356,8 +360,8 @@ export function updateFunctionHint(ctx: Context, $editor: HTMLDivElement) {
     const currSelection = tokenAtCaret();
     if (!currSelection) return;
 
-    const currText = trim(currSelection.textContent || '');
-    if (currText?.match(/^[a-zA-Z_]+$/)) {
+    const currText = (currSelection.textContent ?? '').trim();
+    if (/^[a-zA-Z_]+$/.test(currText)) {
         searchFunction(ctx, currText.toUpperCase());
         ctx.functionHint = null;
     } else {
@@ -376,16 +380,16 @@ export function caretTakesRange(ctx: Context) {
     if (!anchor?.textContent) return false;
     const { anchorOffset } = currSelection;
     if (anchor.parentNode?.nodeName.toLowerCase() === 'span' && anchorOffset !== 0) {
-        let txt = trim(anchor.textContent);
+        let txt = anchor.textContent.trim();
         let lasttxt = '';
 
         if (txt.length === 0 && anchor.parentNode.previousSibling) {
             const ahr = anchor.parentNode.previousSibling;
-            txt = trim(ahr.textContent || '');
-            lasttxt = txt.substring(txt.length - 1, 1);
+            txt = (ahr.textContent ?? '').trim();
+            lasttxt = txt.slice(-1);
             ctx.picker.rangeSetValueTo = anchor.parentNode;
         } else {
-            lasttxt = txt.substring(anchorOffset - 1, 1);
+            lasttxt = txt.charAt(anchorOffset - 1);
             ctx.picker.rangeSetValueTo = anchor.parentNode;
         }
 
@@ -395,17 +399,18 @@ export function caretTakesRange(ctx: Context) {
         (anchor.id === 'sheet-rich-text-editor' || anchor.id === 'sheet-functionbox-cell')
     ) {
         const spans = anchor.querySelectorAll('span');
-        let txt = trim(last(spans)?.innerText);
+        const lastSpan = spans[spans.length - 1];
+        let txt = (lastSpan?.innerText ?? '').trim();
 
-        ctx.picker.rangeSetValueTo = last(spans);
+        ctx.picker.rangeSetValueTo = lastSpan;
 
         if (txt.length === 0 && spans.length > 1) {
             const prev = spans[spans.length - 2];
-            txt = trim(prev.innerText);
+            txt = prev.innerText.trim();
             ctx.picker.rangeSetValueTo = prev;
         }
 
-        return opensRange(txt.substring(txt.length - 1, 1));
+        return opensRange(txt.slice(-1));
     } else if (
         anchor.parentElement?.id === 'sheet-rich-text-editor' ||
         anchor.parentElement?.id === 'sheet-functionbox-cell' ||
@@ -416,9 +421,9 @@ export function caretTakesRange(ctx: Context) {
         }
         const previous = anchor?.previousSibling;
         if (previous?.textContent == null) return false;
-        const txt = trim(previous.textContent);
+        const txt = previous.textContent.trim();
         ctx.picker.rangeSetValueTo = previous;
-        return opensRange(txt.substring(txt.length - 1, 1));
+        return opensRange(txt.slice(-1));
     }
 
     return false;
@@ -430,7 +435,7 @@ function opensRange(text: string) {
 
 // What a formula opens with in the editor: `=NAME(`, each part in the color of plain formula text.
 export function functionCallHtml(name: string) {
-    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${name}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
+    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${escapeHtml(name)}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
 }
 
 export function handleFormulaInput(
@@ -443,7 +448,7 @@ export function handleFormulaInput(
 ) {
     const value1txt = preText ?? $editor.innerText;
     let value = $editor.innerText;
-    if (value.length > 0 && value.substring(0, 1) === '=' && (kcode !== 229 || value.length === 1)) {
+    if (value.startsWith('=') && (kcode !== 229 || value.length === 1)) {
         if (!refreshRangeSelect) setRangeIndexes(getRangeIndexes($editor));
         value = functionHTMLGenerate(value);
         if (!refreshRangeSelect && formulaUIState.functionHTMLIndex < formulaUIState.rangeIndexes.length)
@@ -472,13 +477,13 @@ export function handleFormulaInput(
 
             updateFunctionHint(ctx, $editor);
         }
-    } else if (startsWith(value1txt, '=') && !startsWith(value, '=')) {
+    } else if (value1txt.startsWith('=') && !value.startsWith('=')) {
         if ($copyTo) $copyTo.innerHTML = escapeHtml(value);
         $editor.innerHTML = escapeHtml(value);
-    } else if (!startsWith(value1txt, '=')) {
+    } else if (!value1txt.startsWith('=')) {
         if (!$copyTo) return;
         if ($copyTo.id === 'sheet-rich-text-editor') {
-            if (!startsWith($copyTo.innerHTML, '<span')) {
+            if (!$copyTo.innerHTML.startsWith('<span')) {
                 $copyTo.innerHTML = escapeHtml(value);
             }
         } else {

@@ -198,7 +198,6 @@
     position: absolute;
     pointer-events: none;
     z-index: 14;
-    /*border:1px solid #fff;*/
     margin: 0px 0 0 0px;
     background: var(--sheet-selection-fill);
     display: none;
@@ -443,7 +442,6 @@
 
 .sheet-cell-table {
     position: relative;
-    /*background-color: #fff;*/
     text-align: left;
     font-size: 11pt;
     color: var(--sheet-cell-text);
@@ -463,7 +461,6 @@
 .sheet-cols-freeze-handle,
 .sheet-rows-freeze-handle,
 .sheet-freeze-drag-line {
-    /*display: none;*/
     -webkit-user-drag: none;
     user-select: none;
     position: absolute;
@@ -528,7 +525,6 @@
     height: 2px;
     top: 0;
     background-position: bottom;
-    /* background-image: url("EwaAntH.gif"); */
 }
 
 .sheet-selection-copy-right {
@@ -536,7 +532,6 @@
     bottom: 0;
     width: 2px;
     right: 0;
-    /* background-image: url("EwaAntV.gif"); */
 }
 
 .sheet-selection-copy-bottom {
@@ -544,7 +539,6 @@
     right: 0;
     height: 2px;
     bottom: 0;
-    /* background-image: url("EwaAntH.gif"); */
 }
 
 .sheet-selection-copy-left {
@@ -553,7 +547,6 @@
     width: 2px;
     left: 0;
     background-position: right;
-    /* background-image: url("EwaAntV.gif"); */
 }
 
 .sheet-formula-functionrange-highlight .sheet-copy {
@@ -564,7 +557,6 @@
     cursor: move;
     opacity: 0.9;
     box-sizing: content-box;
-    /*border: 1px solid #fff;*/
 }
 
 .sheet-formula-functionrange-highlight .sheet-selection-copy-top {

@@ -52,22 +52,22 @@ function* valuesIn(sheet: Sheet, range: Rect): Generator<Held> {
 }
 
 // The numbers the scales, the bars and the rankings count, over all of `ranges`.
-function numbersIn(sheet: Sheet, ranges: readonly Rect[]): { r: number; c: number; n: number }[] {
-    const numbers: { r: number; c: number; n: number }[] = [];
+function numbersIn(sheet: Sheet, ranges: readonly Rect[]): number[] {
+    const numbers: number[] = [];
     for (const range of ranges) {
         for (const { r, c, v } of valuesIn(sheet, range)) {
             const n = countedNumber(sheet, r, c, v);
-            if (n !== null) numbers.push({ r, c, n });
+            if (n !== null) numbers.push(n);
         }
     }
     return numbers;
 }
 
-function extremes(numbers: readonly { n: number }[]): { min: number; max: number } | null {
+function extremes(numbers: readonly number[]): { min: number; max: number } | null {
     if (numbers.length === 0) return null;
-    let min = numbers[0].n;
+    let min = numbers[0];
     let max = min;
-    for (const { n } of numbers) {
+    for (const n of numbers) {
         if (n < min) min = n;
         if (n > max) max = n;
     }
@@ -191,13 +191,13 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): R
     const bounds = extremes(numbers);
     if (!bounds || (format.length !== 2 && format.length !== 3)) return null;
     const { min, max } = bounds;
-    const avg = format.length === 3 ? Math.floor(numbers.reduce((sum, { n }) => sum + n, 0) / numbers.length) : 0;
+    const mid = format.length === 3 ? median(numbers) : 0;
     const stopFor = (n: number): string | null => {
         if (format.length === 3) {
             if (n === min) return format[2];
-            if (n < avg) return colorBetween(format[2], format[1], min, avg, n);
-            if (n === avg) return format[1];
-            if (n < max) return colorBetween(format[1], format[0], avg, max, n);
+            if (n < mid) return colorBetween(format[2], format[1], min, mid, n);
+            if (n === mid) return format[1];
+            if (n < max) return colorBetween(format[1], format[0], mid, max, n);
             if (n === max) return format[0];
             return null;
         }
@@ -214,6 +214,13 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): R
             return cellColor === null ? null : { cellColor };
         },
     };
+}
+
+// The 50th percentile, which Excel's 3-color scale takes as its midpoint by default.
+function median(numbers: readonly number[]): number {
+    const sorted = numbers.toSorted((a, b) => a - b);
+    const middle = sorted.length >> 1;
+    return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 // duplicateValue, the rankings and the averages count one range at a time.
@@ -277,7 +284,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
         case 'aboveAverage':
         case 'belowAverage': {
             const counted = numbersIn(sheet, [range]);
-            const average = counted.reduce((sum, { n }) => sum + n, 0) / counted.length;
+            const average = counted.reduce((sum, n) => sum + n, 0) / counted.length;
             // Counted over the numbers, but a text that reads as a number, such as "30", matches too.
             return where((v) => (conditionName === 'aboveAverage' ? Number(v) > average : Number(v) < average));
         }
@@ -285,9 +292,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
         case 'top10_percent':
         case 'last10':
         case 'last10_percent': {
-            const counted = numbersIn(sheet, [range])
-                .map(({ n }) => n)
-                .sort((a, b) => b - a);
+            const counted = numbersIn(sheet, [range]).sort((a, b) => b - a);
             const percent = Math.floor((threshold * counted.length) / 100);
             const count = conditionName === 'top10' || conditionName === 'last10' ? threshold : percent;
             const top = conditionName === 'top10' || conditionName === 'top10_percent';

@@ -1,12 +1,13 @@
 // A mousedown on a column or row header, driven through the handlers themselves. The menu bar's menus leave the page
 // live, so the press that closes one reaches a header too; while a formula waits for a reference it must not put
-// `B:B` into it.
+// `B:B` into it, and a press on a header's edge then resizes nothing.
 
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
+import { handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
 import { normalizeSelection } from '../../../state/modules/selection';
 import type { GlobalCache } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
@@ -96,6 +97,17 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
         press(axis, composingFormula(), { cellInput: closed, ctrlKey: true });
         expect(closed.innerText).toBe(`=SUM(A1,${reference}`);
     });
+});
+
+test.each(['columns', 'rows'] as const)('a press on a %s edge resizes only while no formula picks a range', (axis) => {
+    const edge = (ctx: Context) => {
+        const area = document.createElement('div');
+        handleSizeHandleMouseDown(ctx, new MouseEvent('mousedown', { clientX: 100, clientY: 30 }), axis, area, area);
+        return [ctx.colsResizing, ctx.rowsResizing];
+    };
+    const resizing = axis === 'columns' ? [true, false] : [false, true];
+    expect(edge(composingFormula())).toEqual([false, false]);
+    expect(edge(workbookContextFactory())).toEqual(resizing);
 });
 
 describe.each(['column', 'row'] as const)('a press on a %s header while a cell is edited', (axis) => {

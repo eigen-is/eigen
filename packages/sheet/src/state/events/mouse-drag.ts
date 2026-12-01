@@ -4,7 +4,7 @@
 // mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { cloneDeep, isEqual, isNil } from 'es-toolkit/compat';
+import { cloneDeep, isEqual } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import { mergeMoveMain } from '../modules/cell';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -188,12 +188,12 @@ function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         !selections ||
         !anchor ||
         !last ||
-        isNil(last.left) ||
-        isNil(last.top) ||
-        isNil(last.height) ||
-        isNil(last.width) ||
-        isNil(last.row_focus) ||
-        isNil(last.column_focus)
+        last.left == null ||
+        last.top == null ||
+        last.height == null ||
+        last.width == null ||
+        last.row_focus == null ||
+        last.column_focus == null
     ) {
         return;
     }

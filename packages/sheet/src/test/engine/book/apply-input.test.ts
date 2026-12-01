@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { Batch, CellContent, InputOp, Op, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import { entryAt, inputOfBlocks } from '../../../engine/book/apply-input';
+import { inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
@@ -106,7 +106,7 @@ describe('engine/book/apply-input — what an input writes', () => {
         expect(book.engine.valueOf('a', 7, 0)).toBe(12);
     });
 
-    test('a listed cell inside a run wins over it: runs land first, then cells, and entryAt reads it so', () => {
+    test('a listed cell inside a run wins over it: runs land first, then cells', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const op = input({ runs: [[[0, 0, 2, 1], { v: 1 }]], cells: [[1, 1, { v: 9 }]] });
         applyOps(book, [op]);
@@ -118,7 +118,6 @@ describe('engine/book/apply-input — what an input writes', () => {
             [1, 1, { v: 9 }],
             [2, 1, { v: 1 }],
         ]);
-        expect([entryAt(op, 1, 1), entryAt(op, 2, 1), entryAt(op, 3, 1)]).toEqual([{ v: 9 }, { v: 1 }, undefined]);
     });
 
     test('listed cells on the top and the bottom row of a run are read once each, with the run', () => {
@@ -392,7 +391,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
             [3, 1, { v: 9 }],
             [0, 2, { v: 7 }],
         ];
-        expect(grouped(cells, [[[0, 0, 4, 2], null]])).toEqual([
+        expect(grouped(cells, [[[0, 0, 4, 2], { v: 1 }]])).toEqual([
             input({
                 runs: [
                     [[0, 0, 1, 1], { v: 7 }],
@@ -407,6 +406,24 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
                 ],
             }),
         ]);
+    });
+
+    test('a run of null names no cell it leaves empty, a listed cell inside it included', () => {
+        const cells: SheetContent['cells'] = [
+            [0, 0, { v: 7 }],
+            [1, 0, { v: 7 }],
+            [3, 1, { v: 9 }],
+        ];
+        expect(grouped(cells, [[[0, 0, 999_999, 2], null]], [[5, 2, { v: 1 }]])).toEqual([
+            input({
+                runs: [[[0, 0, 1, 0], { v: 7 }]],
+                cells: [
+                    [3, 1, { v: 9 }],
+                    [5, 2, null],
+                ],
+            }),
+        ]);
+        expect(grouped([], [[[0, 0, 999_999, 2], null]])).toEqual([]);
     });
 
     test('content that differs only by its link, its mark, its runs or its given value is not joined', () => {

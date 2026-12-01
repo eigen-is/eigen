@@ -4,7 +4,7 @@
 
 import { iscelldata } from './formula-utils';
 
-export type ReferenceCycleResult = {
+type ReferenceCycleResult = {
     text: string;
     selectionStart: number;
     selectionEnd: number;
@@ -15,7 +15,15 @@ type RefSpan = { start: number; end: number; value: string };
 export function cycleReferenceAtCaret(text: string, caretStart: number, caretEnd: number): ReferenceCycleResult | null {
     if (text[0] !== '=') return null;
 
-    const span = findRefAtCaret(text, caretStart, caretEnd);
+    const collapsed = caretStart === caretEnd;
+    const span = findRefSpans(text).find(({ start, end, value }) => {
+        // A run before a bracket is a call, though LOG10 and ATAN2 are shaped like cells.
+        if (text[end] === '(') return false;
+        // A caret touches a run at either edge, but a selection must overlap it, so one that only takes the operator
+        // before a reference does not cycle it.
+        const touches = collapsed ? start <= caretStart && caretStart <= end : start < caretEnd && caretStart < end;
+        return touches && iscelldata(value);
+    });
     if (!span) return null;
 
     const newRef = cycleRef(span.value);
@@ -100,19 +108,4 @@ function findRefSpans(text: string): RefSpan[] {
     }
 
     return spans;
-}
-
-function findRefAtCaret(text: string, caretStart: number, caretEnd: number): RefSpan | null {
-    const collapsed = caretStart === caretEnd;
-    for (const span of findRefSpans(text)) {
-        // A run before a bracket is a call, though LOG10 and ATAN2 are shaped like cells.
-        if (text[span.end] === '(') continue;
-        // A caret touches a run at either edge, but a selection must overlap it, so one that only takes the operator
-        // before a reference does not cycle it.
-        const touches = collapsed
-            ? span.start <= caretStart && caretStart <= span.end
-            : span.start < caretEnd && caretStart < span.end;
-        if (touches && iscelldata(span.value)) return span;
-    }
-    return null;
 }

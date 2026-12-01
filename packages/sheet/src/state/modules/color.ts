@@ -1,4 +1,7 @@
-const colors = [
+// The colors a formula's references wear: each reference in the editor and its box on the grid take the color of
+// its place in the formula, so the two match at a glance.
+
+const REFERENCE_COLORS = [
     '#c1232b',
     '#27727b',
     '#fcce10',
@@ -30,7 +33,7 @@ const colors = [
     '#96dee8',
 ];
 
-// Color of the formula reference at `rangeIndex`; cycles past the palette's end.
+// A formula with more references than colors starts the palette again.
 export function rangeColor(rangeIndex: number): string {
-    return colors[rangeIndex % colors.length];
+    return REFERENCE_COLORS[rangeIndex % REFERENCE_COLORS.length];
 }

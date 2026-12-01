@@ -6,16 +6,16 @@
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
     computeRowHeaderRegions,
     freezeOf,
     getFrozenHandleTop,
+    handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
-    handleRowFreezeHandleMouseDown,
-    handleRowSizeHandleMouseDown,
+    handleSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
     rowLocationByIndex,
@@ -38,16 +38,11 @@ export const RowHeader: React.FC = () => {
         row_pre: -1,
         row_index: -1,
     });
-    const [selectedLocation, setSelectedLocation] = useState<
-        { row: number; row_pre: number; r1: number; r2: number }[]
-    >([]);
     const freezeHandleTop = getFrozenHandleTop(context);
 
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.rowsResizing) {
-                return;
-            }
+            if (context.rowsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
             const [row_pre, row, row_index] = rowLocation(sheetPoint(context, e, cellArea).y, context.visibledatarow);
@@ -81,9 +76,7 @@ export const RowHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.rowsResizing) {
-            return;
-        }
+        if (context.rowsResizing) return;
         setHoverLocation({ row: -1, row_pre: -1, row_index: -1 });
     }, [context.rowsResizing]);
 
@@ -94,7 +87,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowSizeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -108,14 +101,14 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowFreezeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    useEffect(() => {
+    const selectedLocation = useMemo(() => {
         let rowTitleMap: Record<number, number> = {};
         for (const selection of context.selections ?? []) {
             rowTitleMap = selectTitlesMap(rowTitleMap, selection.row[0], selection.row[1]);
@@ -130,7 +123,7 @@ export const RowHeader: React.FC = () => {
                 selects.push({ row, row_pre, r1, r2 });
             }
         }
-        setSelectedLocation(selects);
+        return selects;
     }, [context.selections, context.visibledatarow]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it

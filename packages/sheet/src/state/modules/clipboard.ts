@@ -65,13 +65,12 @@ export function copy(ctx: Context) {
     if (!lines) return;
     const { rows, columns } = lines;
 
-    const rect: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const range of ranges) {
-        rect[0] = Math.min(rect[0], range.row[0]);
-        rect[2] = Math.max(rect[2], range.row[1]);
-        rect[1] = Math.min(rect[1], range.column[0]);
-        rect[3] = Math.max(rect[3], range.column[1]);
-    }
+    const rect: Rect = [
+        Math.min(...ranges.map(({ row }) => row[0])),
+        Math.min(...ranges.map(({ column }) => column[0])),
+        Math.max(...ranges.map(({ row }) => row[1])),
+        Math.max(...ranges.map(({ column }) => column[1])),
+    ];
     const read: RuleRead = { late: false };
     const cfCompute = conditionalStyles(ctx, [rect], read);
 

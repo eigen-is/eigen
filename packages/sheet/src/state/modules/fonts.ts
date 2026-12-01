@@ -1,16 +1,13 @@
-// The fonts the grid draws in: the font menu's list, the CSS font a cell's style gives, and the measure of a text in
-// it. The painter and the text layout measure through getMeasureText, which caches until a font slice loads; the
-// font watcher then clears the cache and tells the grids to redraw. The cell editors ask for the slices of the text
-// being typed, so the grid draws the real face.
+// The fonts the grid draws in: the CSS font a cell's style gives, and the measure of a text in it. The painter and the
+// text layout measure through getMeasureText, which caches until a font slice loads; the font watcher then clears the
+// cache and tells the grids to redraw. The cell editors ask for the slices of the text being typed, so the grid draws
+// the real face.
 
-import { EIGEN_FONTS, getFontFamily } from '@workspace/lib/constants/fonts';
+import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import type { CellStyle } from '../../engine/types';
 
 export type MeasureTextMetrics = Pick<TextMetrics, 'width' | 'actualBoundingBoxAscent' | 'actualBoundingBoxDescent'>;
-
-// The font menu's list; `ff` may be stored as an index into it (cellFontName in @workspace/lib/sheets).
-export const FONT_ARRAY = EIGEN_FONTS.map((font) => font.name);
 
 export function defaultFont() {
     return getFontSet(null);
@@ -28,22 +25,20 @@ export function loadCellFont(cell: CellStyle | null | undefined, text: string) {
     document.fonts.load(getFontSet(cell), text).catch(() => {});
 }
 
-let measureTextCache: Record<string, MeasureTextMetrics> = {};
+const measureTextCache = new Map<string, MeasureTextMetrics>();
 
 // A caller that has just set the font passes it as `fontset`: reading `renderCtx.font` back rebuilds the font string,
 // which costs far more than the cache. The key holds the baseline, as the ascent and descent depend on it.
 export function getMeasureText(
-    value: string | number | boolean,
+    value: string | number,
     renderCtx: CanvasRenderingContext2D,
     fontset?: string,
 ): MeasureTextMetrics {
     const font = fontset || renderCtx.font;
     const baseline = renderCtx.textBaseline;
     const key = `${value}_${font}_${baseline}`;
-    const cached = measureTextCache[key];
-    if (cached != null) {
-        return cached;
-    }
+    const cached = measureTextCache.get(key);
+    if (cached) return cached;
     if (fontset) {
         renderCtx.font = fontset;
     }
@@ -63,13 +58,13 @@ export function getMeasureText(
         }
     }
 
-    measureTextCache[key] = metrics;
+    measureTextCache.set(key, metrics);
     return metrics;
 }
 
 // A font slice that loads changes what the text measures, so the font watcher clears the cache when one arrives.
 export function clearMeasureTextCache() {
-    measureTextCache = {};
+    measureTextCache.clear();
 }
 
 // WebKit fires no loadingdone for the slices a canvas draw fetches, so each face's loaded promise is watched, once

@@ -48,10 +48,11 @@ export const InputBox: React.FC = () => {
     const focusRow = selection?.row_focus;
     const focusColumn = selection?.column_focus;
     const preText = useRef('');
+    const editing = context.editingCellPosition.length > 0;
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: cell-style memo keyed on the book and the open cell; reads helpers off `context` directly
     const inputBoxStyle = useMemo(() => {
-        if (focusRow != null && focusColumn != null && context.editingCellPosition.length > 0) {
+        if (focusRow != null && focusColumn != null && editing) {
             return getStyleByCell(context, focusRow, focusColumn);
         }
         return {};
@@ -100,18 +101,19 @@ export const InputBox: React.FC = () => {
             if (!input) return;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             preText.current = input.innerText;
-            if (imeOwnsKey(e.nativeEvent, context.editingCellPosition.length > 0)) return;
+            if (imeOwnsKey(e.nativeEvent, editing)) return;
 
-            // Alt or Meta with Enter inserts a newline, whether or not the suggestions show.
-            if (e.key === 'Enter' && (e.altKey || e.metaKey) && context.editingCellPosition.length > 0) {
-                document.execCommand('insertHTML', false, '\n '); // Trailing space forces a line break; removed by the subsequent delete
+            // Alt or Meta with Enter inserts a newline, whether or not the suggestions show. The trailing space forces
+            // the line break, and the delete after it takes the space out again.
+            if (e.key === 'Enter' && (e.altKey || e.metaKey) && editing) {
+                document.execCommand('insertHTML', false, '\n ');
                 document.execCommand('delete', false);
                 e.stopPropagation();
                 return;
             }
 
             const formatShortcut = FORMAT_SHORTCUTS.find(([hotkey]) => matchesKeyboardEvent(e.nativeEvent, hotkey));
-            if (formatShortcut && context.editingCellPosition.length > 0) {
+            if (formatShortcut && editing) {
                 const [, format] = formatShortcut;
                 e.preventDefault();
                 setContext((draftCtx) => notYet(draftCtx, format));
@@ -120,29 +122,25 @@ export const InputBox: React.FC = () => {
 
             if (formulaAutocomplete.handleKeyDown(e)) return;
 
-            if (e.key === 'Escape' && context.editingCellPosition.length > 0) {
+            if (e.key === 'Escape' && editing) {
                 setContext((draftCtx) => {
                     cancelNormalSelected(draftCtx);
                     moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
                 });
                 e.preventDefault();
-            } else if (e.key === 'F4' && context.editingCellPosition.length > 0) {
-                // Cycle the reference at the caret (A1 → $A$1 → A$1 → $A1 → A1). The browser's default stays suppressed
-                // even when the caret isn't on a reference.
+            } else if (e.key === 'F4' && editing) {
+                // The browser's default stays suppressed even when the caret isn't on a reference.
                 e.preventDefault();
                 cycleReferenceInEditor(input, refs.fxInput.current, setContext);
-            } else if (
-                context.editingCellPosition.length > 0 &&
-                (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
-            ) {
+            } else if (editing && (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                 e.preventDefault();
             }
         },
-        [context.editingCellPosition.length, formulaAutocomplete.handleKeyDown, refs.fxInput, setContext],
+        [editing, formulaAutocomplete.handleKeyDown, refs.fxInput, setContext],
     );
 
     const onChange = useCallback(
-        (__: unknown, isBlur?: boolean) => {
+        (isBlur: boolean) => {
             if (inputRef.current) loadCellFont(editingLook, inputRef.current.innerText);
             const e = lastKeyDownEventRef.current;
             if (!e?.keyCode || !typesIntoEditor(e)) return;
@@ -170,12 +168,12 @@ export const InputBox: React.FC = () => {
         (e: React.ClipboardEvent<HTMLDivElement>) => {
             e.preventDefault();
             const input = inputRef.current;
-            if (context.editingCellPosition.length === 0 || !input) return;
+            if (!editing || !input) return;
             const text = e.clipboardData.getData('text/plain');
             if (typeStyledText(input, editingLook, text)) input.dispatchEvent(new Event('input', { bubbles: true }));
             else document.execCommand('insertText', false, text);
         },
-        [context.editingCellPosition, editingLook],
+        [editing, editingLook],
     );
 
     return (
@@ -186,11 +184,11 @@ export const InputBox: React.FC = () => {
                     ? {
                           left: selection.left,
                           top: selection.top,
-                          zIndex: context.editingCellPosition.length === 0 ? -1 : 19,
+                          zIndex: editing ? 19 : -1,
                           // A closed editor stays focusable at its cell, as focus off-screen scrolls the grid.
                           // It takes no clicks, or its stopPropagation would swallow them. Open needs an explicit auto.
-                          opacity: context.editingCellPosition.length === 0 ? 0 : 1,
-                          pointerEvents: context.editingCellPosition.length === 0 ? 'none' : 'auto',
+                          opacity: editing ? 1 : 0,
+                          pointerEvents: editing ? 'auto' : 'none',
                           display: 'block',
                       }
                     : { left: -10000, top: -10000, display: 'block' }

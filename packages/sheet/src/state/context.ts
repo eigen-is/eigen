@@ -157,7 +157,6 @@ export type Context = {
     cellSelectMoveIndex: number[];
 
     cellSelectExtending: boolean;
-    cellSelectExtendIndex: number[];
 
     showGridLines: boolean;
     allowEdit: boolean;
@@ -227,7 +226,6 @@ export function defaultContext(refs: RefValues): Context {
         cellSelectMoveIndex: [],
 
         cellSelectExtending: false,
-        cellSelectExtendIndex: [],
 
         showGridLines: true,
         allowEdit: true,

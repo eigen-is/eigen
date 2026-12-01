@@ -1238,8 +1238,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberFormatError` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
-| `COMPUTED_FUNCTIONS` | `@workspace/formula/names` | packages/formula/src/functions/computed-names.ts |
 | `EXCEL_FUTURE_FUNCTIONS` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
+| `FUNCTION_ARITY` | `@workspace/formula/names` | packages/formula/src/functions/computed-names.ts |
 | `isExcelFunction` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
 | `bindSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `columnIndex` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |

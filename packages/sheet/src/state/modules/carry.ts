@@ -9,8 +9,7 @@ const FILTERED_MERGE_REFUSAL = 'Cannot copy merged cells a filter partly hides. 
 
 type CarriedLines = { rows: readonly number[]; columns: readonly number[] };
 
-// The rows and columns a carry takes, in order: hidden ones too, as in Excel, except the rows an active filter hides,
-// so the block closes up. A merge can't close up, so one a filter's row straddles refuses the carry before any write.
+// A merge can't close up, so one a filter's row straddles refuses the carry before any write.
 export function carriedLines(ctx: Context, sheetId: string, ranges: readonly SingleRange[]): CarriedLines | undefined {
     const sheet = ctx.book.sheet(sheetId);
     if (!sheet) return undefined;

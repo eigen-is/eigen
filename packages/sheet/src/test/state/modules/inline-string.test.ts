@@ -203,8 +203,8 @@ describe('the editor DOM read into runs', () => {
             '<span style="color: rgb(255, 0, 0); font-family: &quot;source serif 4&quot;, serif; text-decoration: none">a</span>b',
             { v: 'ab', m: 'ab', cl: 1 },
         );
-        const [run] = committedRuns(edit.input, edit.ctx.sheets[0].data?.[0][0]);
-        expect(run).toMatchObject({ v: 'a', fc: '#ff0000', ff: 'Source Serif 4', cl: 0 });
+        const [run] = committedRuns(edit.input, { cl: 1 });
+        expect(run).toEqual({ v: 'a', fc: '#ff0000', ff: 'Source Serif 4' });
     });
 
     test('a rich cell opens as spans that read back as the same runs', () => {
@@ -217,7 +217,10 @@ describe('the editor DOM read into runs', () => {
         // A family name with a digit in it is no CSS identifier, so it is a quoted string.
         expect(html).toContain(`font-family:${escapeHtml(getFontFamily('Source Serif 4'))}`);
         const edit = editing(html, data[0][0]);
-        expect(committedRuns(edit.input, data[0][0])).toEqual(stored);
+        expect(committedRuns(edit.input, {})).toEqual([
+            { v: 'plain ' },
+            { v: "it's", bl: 1, it: 1, un: 1, cl: 1, fc: '#ff0000', fs: 14, ff: 'Source Serif 4' },
+        ]);
     });
 });
 

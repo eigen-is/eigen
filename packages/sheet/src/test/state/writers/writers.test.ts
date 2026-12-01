@@ -3,19 +3,22 @@
 // cells then hold, show and wear, and what the batch said.
 
 import { describe, expect, test } from 'bun:test';
+import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
+import { onDropCellSelect, onDropCellSelectEnd } from '../../../state/modules/drop-cell';
+import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
 import { fill } from '../../../state/writers/blocks';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { commitEdit, typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
-import { dragFill } from '../factories/grid-dom';
+import { dragFill, gridElements } from '../factories/grid-dom';
 
 installHappyDom();
 
@@ -91,10 +94,30 @@ describe('typeCell', () => {
         expect(batches[0].map((op) => op.kind)).toEqual(['input']);
     });
 
-    test('a cell in the text format holds what was typed as text', () => {
-        const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A1', { fa: '@' }]] });
+    test('a cell in the text format holds what was typed as text, a formula too, and nothing empties it', () => {
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', looks: [['A1:A2', { fa: '@' }]] });
         typeCell(ctx, apply, 0, 0, '12');
         expect(sheet().value(0, 0)).toBe('12');
+        typeCell(ctx, apply, 0, 0, '=1+2');
+        expect([sheet().value(0, 0), sheet().formula(0, 0)]).toEqual(['=1+2', null]);
+        typeCell(ctx, apply, 1, 0, '');
+        expect(batches).toHaveLength(2);
+    });
+
+    test('an impossible date or time is held as its text, so its batch lands', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S' });
+        typeCell(ctx, apply, 0, 0, '2020-00-00');
+        typeCell(ctx, apply, 1, 0, '2020-01-01 13:00 PM');
+        expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([
+            { v: '2020-00-00' },
+            { v: '2020-01-01 13:00 PM' },
+        ]);
+    });
+
+    test('every error literal a formula knows is typed as that error', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S' });
+        typeCell(ctx, apply, 0, 0, '#FIELD!');
+        expect(sheet().content(0, 0)).toEqual({ v: '#FIELD!', e: 1 });
     });
 
     test('a typed formula is stored by the distance to its cells and computed', () => {
@@ -133,15 +156,6 @@ describe('typeCell', () => {
         typeCell(ctx, apply, 2, 0, 'x');
         typeCell(ctx, apply, 3, 0, '');
         expect(batches).toEqual([]);
-    });
-
-    test('a rich cell closed with its text as it was keeps its runs, and one typed over becomes plain', () => {
-        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
-        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: { s: runs } } });
-        typeCell(ctx, apply, 0, 0, 'rich text');
-        expect(batches).toEqual([]);
-        typeCell(ctx, apply, 0, 0, 'plain');
-        expect(sheet().content(0, 0)).toEqual({ v: 'plain' });
     });
 
     test('a cell typed over keeps its link, a formula too, and an emptied cell loses it', () => {
@@ -233,13 +247,48 @@ describe('typeCell', () => {
 });
 
 describe('commitEdit', () => {
+    // The open editor on a cell, showing `html`.
+    function editing(ctx: Context, row: number, column: number, html: string) {
+        const input = document.createElement('div');
+        input.innerHTML = html;
+        Object.assign(ctx.getRefs().cellInput, { current: input });
+        ctx.editingCellPosition = [row, column];
+    }
+
     test("types the open editor's text into the cell it was opened on, and closes the edit", () => {
         const { ctx, apply, sheet } = grid({ id: 'S' });
-        ctx.editingCellPosition = [2, 1];
-        Object.assign(ctx.getRefs().cellInput, { current: { innerText: '42\n' } });
+        editing(ctx, 2, 1, '42<br>');
         commitEdit(ctx, apply);
         expect(ctx.editingCellPosition).toEqual([]);
         expect(sheet().value(2, 1)).toBe(42);
+    });
+
+    test('text in a style of its own is stored as runs, and text all in the look of the cell is plain', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A2', { bl: 1 }]] });
+        editing(ctx, 0, 0, '<span style="font-weight: bold">rich</span> text');
+        commitEdit(ctx, apply);
+        expect(sheet().content(0, 0)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text' }] });
+        editing(ctx, 1, 0, '<b>all bold</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().content(1, 0)).toEqual({ v: 'all bold' });
+        editing(ctx, 2, 0, '<b>bold</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().content(2, 0)).toEqual({ s: [{ v: 'bold', bl: 1 }] });
+    });
+
+    test('an edit of a rich cell keeps the runs the editor holds, and closed as it opened applies nothing', () => {
+        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: { s: runs } } });
+        const opened = runsHtml(runs, runStyleOf(sheet().look(0, 0)));
+        editing(ctx, 0, 0, opened);
+        commitEdit(ctx, apply);
+        expect(batches).toEqual([]);
+        editing(ctx, 0, 0, `${opened} more`);
+        commitEdit(ctx, apply);
+        expect(sheet().content(0, 0)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text more' }] });
+        editing(ctx, 0, 0, '<b>=1+1</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe(2);
     });
 });
 
@@ -436,6 +485,57 @@ describe('fill', () => {
         expect(column(tiles.sheet, 1)).toEqual(['x', null, null, null, null, null]);
     });
 
+    // As in Excel, a merge's corner takes its landing and the cells it covers take none.
+    test('lands nothing in the cells a merge covers past its corner', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a', B1: 'b' }, merges: ['A3:B4'] });
+        fill(ctx, apply, [0, 0, 0, 1], [0, 0, 4, 1]);
+        expect([1, 2, 3, 4].map((row) => [sheet().content(row, 0), sheet().content(row, 1)])).toEqual([
+            [{ v: 'a' }, { v: 'b' }],
+            [{ v: 'a' }, null],
+            [null, null],
+            [{ v: 'a' }, { v: 'b' }],
+        ]);
+        const across = grid({ id: 'S', cells: { A1: 'a' }, merges: ['C1:D2'] });
+        fill(across.ctx, across.apply, [0, 0, 1, 0], [0, 0, 1, 4]);
+        expect([1, 2, 3, 4].map((at) => across.sheet().content(0, at))).toEqual([
+            { v: 'a' },
+            { v: 'a' },
+            null,
+            { v: 'a' },
+        ]);
+        expect(across.sheet().content(1, 2)).toBeNull();
+    });
+
+    test('a source of more lines lands as runs where its cells repeat, and cell by cell where they differ', () => {
+        const formulas = grid({ id: 'S', cells: { B1: 1, B2: 2, A1: '=B1*2', A2: '=B2*2' } });
+        fill(formulas.ctx, formulas.apply, [0, 0, 1, 0], [0, 0, 9, 0]);
+        const [input] = formulas.batches[0].filter((op) => op.kind === 'input');
+        expect(input.kind === 'input' && [input.runs?.map(([rect]) => rect), input.cells]).toEqual([
+            [[2, 0, 9, 0]],
+            undefined,
+        ]);
+        expect(formulas.sheet().formula(9, 0)).toBe('=B10*2');
+        const mixed = grid({ id: 'S', cells: { A1: 'x', A2: 'x', A3: 'y' } });
+        fill(mixed.ctx, mixed.apply, [0, 0, 2, 0], [0, 0, 8, 0]);
+        const [landed] = mixed.batches[0].filter((op) => op.kind === 'input');
+        expect(
+            landed.kind === 'input' && [landed.runs?.map(([rect]) => rect), landed.cells?.map(([row]) => row)],
+        ).toEqual([
+            [
+                [3, 0, 4, 0],
+                [6, 0, 7, 0],
+            ],
+            [5, 8],
+        ]);
+        const values = grid({ id: 'S', cells: { A1: 1, A2: 2 } });
+        fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        expect([2, 3, 4, 5].map((row) => values.sheet().value(row, 0))).toEqual([1, 2, 1, 2]);
+        // A repeat that wraps from the source's last cell to its first: y, y ends where the next x lands.
+        const wrapping = grid({ id: 'S', cells: { A1: 'x', A2: 'y', A3: 'y' } });
+        fill(wrapping.ctx, wrapping.apply, [0, 0, 2, 0], [0, 0, 9, 0]);
+        expect([3, 4, 5, 6, 7, 8, 9].map((row) => wrapping.sheet().value(row, 0)).join('')).toBe('xyyxyyx');
+    });
+
     test('a read-only grid fills nothing', () => {
         const { ctx, apply, batches } = grid(source);
         ctx.allowEdit = false;
@@ -446,6 +546,78 @@ describe('fill', () => {
 
 describe('the fill handle', () => {
     const row: SheetSpec = { id: 'S', cells: { A1: 1, B1: 'x', D4: 'far' } };
+
+    // The preview and the drop pick the same axis, rows on a tie, so a drop fills what the preview showed.
+    test('a drag as far below the selection as beside it previews and fills down', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { C3: 5 } });
+        ctx.visibledatarow = Array.from({ length: 10 }, (_, i) => (i + 1) * 20);
+        ctx.visibledatacolumn = Array.from({ length: 10 }, (_, i) => (i + 1) * 100);
+        ctx.selections = [
+            {
+                row: [2, 2],
+                column: [2, 2],
+                row_focus: 2,
+                column_focus: 2,
+                top_move: 40,
+                left_move: 200,
+                height_move: 19,
+                width_move: 99,
+            },
+        ];
+        const { container, scrollEl } = gridElements();
+        const preview = document.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        const at = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 4 * 100 + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        onDropCellSelect(ctx, at, scrollEl, container);
+        expect([preview.style.top, preview.style.height, preview.style.left, preview.style.width]).toEqual([
+            '40px',
+            '59px',
+            '200px',
+            '99px',
+        ]);
+        onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
+        expect([sheet().value(3, 2), sheet().value(4, 2), sheet().value(2, 3)]).toEqual([5, 5, null]);
+    });
+
+    test('a drag beside a tall selection, within its rows, previews and fills across', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 1 } });
+        ctx.visibledatarow = Array.from({ length: 12 }, (_, i) => (i + 1) * 20);
+        ctx.visibledatacolumn = Array.from({ length: 5 }, (_, i) => (i + 1) * 100);
+        ctx.selections = [
+            {
+                row: [0, 9],
+                column: [0, 0],
+                row_focus: 0,
+                column_focus: 0,
+                top_move: 0,
+                left_move: 0,
+                height_move: 199,
+                width_move: 99,
+            },
+        ];
+        const { container, scrollEl } = gridElements();
+        const preview = document.createElement('div');
+        preview.className = 'sheet-cell-selected-extend';
+        container.append(preview);
+        const at = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 2 * 100 + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        const inside = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        onDropCellSelect(ctx, inside, scrollEl, container);
+        expect([preview.style.height, preview.style.width]).toEqual(['199px', '99px']);
+        onDropCellSelect(ctx, at, scrollEl, container);
+        expect([preview.style.height, preview.style.width]).toEqual(['199px', '299px']);
+        onDropCellSelectEnd(ctx, apply, at, scrollEl, container);
+        expect([sheet().value(0, 2), sheet().value(9, 2)]).toEqual([1, null]);
+    });
 
     test('a drop under the selection fills its columns down to the dropped row', () => {
         const { ctx, apply, sheet } = grid(row);

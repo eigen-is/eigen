@@ -1,28 +1,31 @@
 // Data-validation runtime paths the xlsx importer relies on. The dominant
 // imported shape is a dropdown whose value1 is a live quoted cross-sheet
-// $-anchored range ref ('MASTER DATA'!$B$2:$B$4) — getDropdownList must keep
+// $-anchored range ref ('MASTER DATA'!$B$2:$B$4) — dropdownItems must keep
 // resolving it by sheet NAME. Date rules carry YYYY-MM-DD operand strings.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
+import { applyOps } from '../../../engine/book/apply-ops';
+import { cellsOf, Sheet } from '../../../engine/book/handle';
 import { dateToSerial } from '../../../engine/format';
 import {
     cellPassesRule,
+    dropdownItems,
     getCellDataValidation,
-    getDropdownList,
     getValidationHint,
     isCheckboxChecked,
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationDraft, DataValidationRule } from '../../../state/types';
-import { reader, workbookOf } from '../../book';
+import { inputOp, reader, workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, validationsByCell } from '../factories/validations';
 
-describe('getDropdownList', () => {
+describe('dropdownItems', () => {
     test('resolves a quoted cross-sheet $-anchored range ref by sheet name', () => {
         const ctx = contextFactory() as SheetsContext;
         ctx.sheets[1].name = 'MASTER DATA';
@@ -32,12 +35,55 @@ describe('getDropdownList', () => {
             [null, { v: 'Beta', m: 'Beta' }, null, null],
             [null, { v: 'Beta', m: 'Beta' }, null, null],
         ];
-        expect(getDropdownList(loaded(ctx), "'MASTER DATA'!$B$2:$B$4")).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems(loaded(ctx), listRule("'MASTER DATA'!$B$2:$B$4"))]).toEqual(['Alpha', 'Beta']);
     });
 
     test('splits a comma literal into options', () => {
         const ctx = contextFactory() as SheetsContext;
-        expect(getDropdownList(ctx, 'Red,Green,Blue')).toEqual(['Red', 'Green', 'Blue']);
+        expect([...dropdownItems(ctx, listRule('Red,Green,Blue'))]).toEqual(['Red', 'Green', 'Blue']);
+    });
+
+    test('lists a range row by row, as the list shows it', () => {
+        const ctx = bookContext(workbookOf({ cells: { B1: 'a', C1: 'b', B2: 'c', C2: 'd' } }));
+        expect([...dropdownItems(ctx, listRule('B1:C2'))]).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    // The painter checks every validated cell it paints, so a 1,000-item list over a column is read once a version.
+    test("reads a range's items once for each version of the book", () => {
+        const workbook = workbookOf({ cells: { A1: 'Red', A2: 'Blue', B1: 'Red', B2: 'Green' } });
+        const ctx = bookContext(workbook);
+        const rule = listRule('A1:A2');
+        const sheet = ctx.book.sheet('s1');
+        if (!sheet) throw new Error('no sheet');
+        const reads = spyOn(Sheet.prototype, 'values');
+        try {
+            expect([0, 1, 0, 1].map((r) => cellPassesRule(ctx, rule, sheet, r, 1, sheet.display(r, 1)))).toEqual([
+                true,
+                false,
+                true,
+                false,
+            ]);
+            expect(reads).toHaveBeenCalledTimes(1);
+            applyOps(workbook, [inputOp('s1', { cells: [[1, 0, { v: 'Green' }]] })]);
+            workbook.engine.recalc();
+            ctx.book = cellsOf(workbook, workbook.engine);
+            const next = ctx.book.sheet('s1');
+            if (!next) throw new Error('no sheet');
+            expect(cellPassesRule(ctx, rule, next, 1, 1, next.display(1, 1))).toBe(true);
+            expect(reads).toHaveBeenCalledTimes(2);
+        } finally {
+            reads.mockRestore();
+        }
+    });
+});
+
+describe('a list rule that allows several values', () => {
+    test('passes only when every picked value is on the list', () => {
+        const ctx = contextFactory() as SheetsContext;
+        const rule = listRule('Red,Green,Blue', true);
+        expect(passes(ctx, rule, 'Red,Blue')).toBe(true);
+        expect(passes(ctx, rule, 'Red,Purple')).toBe(false);
+        expect(passes(ctx, rule, 'Purple,Red')).toBe(false);
     });
 });
 
