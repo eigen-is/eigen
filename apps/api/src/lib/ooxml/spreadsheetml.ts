@@ -38,10 +38,8 @@ export const DEFAULT_ROW_HEIGHT_PT = 15;
 // Excel's default font size, Calibri 11's. Excel and LibreOffice grow a row that isn't custom for a font above it.
 export const DEFAULT_FONT_SIZE_PT = 11;
 
-// The default font's widest digit in pixels, as Excel for Windows draws it at 96 dpi. Each entry holds from its point
-// size up. These are GDI's hinted advances, not the outline's, so they are measured: EPPlus' FontSize table, which the
-// corpus's Excel-written widths agree with. Aptos Narrow draws Calibri's grid, and a metric-compatible face counts as
-// the face it stands in for.
+// The default font's widest digit in px, each from its point size up, as Excel for Windows draws it at 96 dpi: GDI's
+// hinted advances, measured in EPPlus' FontSize table, which the corpus's Excel-written widths agree with.
 const CALIBRI_DIGIT: [number, number][] = [
     [7.5, 6],
     [9.5, 7],
@@ -312,10 +310,8 @@ export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
 );
 
-// A file stores each function Excel added after 2007 as `_xlfn.NAME`, and a worksheet function such as FILTER as
-// `_xlfn._xlws.FILTER`. The engine knows a function by its name alone, so a stored formula loses its prefixes and
-// recomputes. Only a name a `(` follows is a function's; strings, quoted sheet names and a structured reference's
-// brackets are skipped.
+// A file stores each function Excel added after 2007 as `_xlfn.NAME`, a worksheet one as `_xlfn._xlws.FILTER`, and the
+// engine knows a function by its name alone. Strings, quoted sheet names and structured references are skipped.
 const PREFIXES = ['_xlfn.', '_xlws.'];
 
 export function withoutFuturePrefixes(formula: string): string {

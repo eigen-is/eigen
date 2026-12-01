@@ -83,14 +83,12 @@ export function nameInliner(
     };
 }
 
-// The lexer ends a name at a space, a parenthesis, a quote, a comma, an operator, a sheet's `!` and a range's `:`. A
-// token ends at each of them too, so every name the walk would inline is a token. A word in a string or a sheet's
-// name is a token as well, which costs only a walk that inlines nothing.
+// A token ends wherever the lexer ends a name, so every name the walk would inline is one. A word in a string is one
+// too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
 
-// Each name in a formula's text, as the engine's lexer reads it, replaced with the text `resolve` gives for it: the
-// name as written and the sheet that qualifies it, unquoted, and nothing for a name that stays. A name before a `!`
-// or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
+// Each name the engine's lexer reads replaced with what `resolve` gives for it and its sheet, unquoted. A name before a
+// `!` or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
 function inlineNames(text: string, resolve: (name: string, sheet: string | undefined) => string | undefined): string {
     const list = tokens(text);
     let result = '';

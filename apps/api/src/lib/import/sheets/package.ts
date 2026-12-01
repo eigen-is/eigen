@@ -85,19 +85,15 @@ export const BATCH_BYTES = 1024 * 1024;
 // one tree: past this it is refused. The corpus's longest is a 2.5 MB row.
 const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 
-// A node costs its parse and its memory whatever it emits, so the grids and the shared strings are charged their
-// elements before the first batch of a part is parsed, together, and a sqref its references before they are parsed: a
-// file of empty cells, rows or strings is refused before any is read. The corpus holds at most 7.3M, in a Zenodo
-// workbook of a million rows. A little over twice that keeps the cheapest flood, empty strings parsed at about 0.3 µs
-// each, near 5 s.
+// A node costs its parse and its memory whatever it emits, so a file of empty cells or strings is refused before any
+// is read. The corpus holds at most 7.3M, and the cheapest flood at this cap, empty strings, parses in about 5 s.
 export const MAX_XLSX_ELEMENTS = 16_000_000;
 
 export type ReadBudget = {
     // MAX_XLSX_ELEMENTS: charged by what is parsed, and spent by a chart, which past it is left out, not the workbook.
     elements: Budget;
-    // Called with what is about to be parsed whole: a sheet's or the shared strings' part past its batches, or a part
-    // whose cut can't be checked. These never pass through openPackage's part(), so they have a budget of its values
-    // of their own, together across the parts; the corpus's most is 1.6 MB and 50,000 tags. Throws past it.
+    // Called with a part about to be parsed whole outside openPackage's part(), such as a sheet past its grid, against
+    // the package budget's values of its own across the parts. Throws past it.
     chargeWhole(text: Uint8Array): void;
 };
 
@@ -114,10 +110,8 @@ export function readBudget(): ReadBudget {
     };
 }
 
-// Bun has no streaming XML and a tree costs about 100 times its text, so the children of the root, or of its
-// child `container`, are parsed a batch at a time behind the part's prolog and start tags, so prefixes bind and a
-// DOCTYPE is still refused. The cut is checked: the rest must parse with a marker in the children's place, and each
-// batch alone, else the part is parsed whole. The rest is parsed first, so it is read before the children.
+// The children of the root, or of its child `container`, parsed a batch at a time behind the part's prolog and start
+// tags, since Bun has no streaming XML. The rest is parsed first, a marker in the children's place.
 export function readInBatches(
     part: Uint8Array,
     container: string | undefined,
@@ -155,8 +149,8 @@ export function readInBatches(
             budget.elements.charge(wrapperElements);
             const batch = parseCut(Buffer.concat([within.wrapper, text.subarray(at, end), within.closing]));
             if (!batch) {
-                // A cut a comment, CDATA or an instruction hides breaks the batch it ends; the batches before it ended at
-                // a child, so the part is read whole past the children they held.
+                // A cut a comment, CDATA or an instruction hides breaks the batch it ends; the batches before it ended
+                // at a child, so the part is read whole past the children they held.
                 budget.chargeWhole(text);
                 yield* childrenOf(parseOoxml(part) ?? undefined).slice(read);
                 return;

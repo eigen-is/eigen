@@ -77,9 +77,8 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     return worksheet;
 }
 
-// Always set, so an Excel sheet keeps Excel's pitch: a file without sheetFormatPr has Excel's own defaults. defaultColWidth
-// counts its padding already; without it Excel pads baseColWidth's digits with 4 px of margin and 1 px of gridline
-// (ECMA-376 Part 1 § 18.3.1.81) and rounds up to a multiple of 8 px (support.microsoft.com/kb/214123).
+// Always set, so a sheet keeps Excel's pitch. Without defaultColWidth, Excel pads baseColWidth's digits with 5 px of
+// margin and gridline and rounds up to 8 px (ECMA-376 Part 1 § 18.3.1.81).
 function readDefaults(format: XmlElement | undefined, digitWidth: number): Worksheet['fields'] {
     const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
     const width = number('defaultColWidth');
@@ -143,9 +142,8 @@ function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
     return merges;
 }
 
-// A link lands on its ref's first cell, whether the grid holds a cell there or not, and of two on one cell the later
-// wins: Excel writes a range's new link after the stale one for its first cell alone. A location is a place in the
-// workbook; with an external relationship it is the target's fragment.
+// A link lands on its ref's first cell, and of two on one cell the later wins, as Excel writes a range's new link after
+// the stale one. A location is a place in the workbook, or with an external relationship the target's fragment.
 function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Worksheet['links']): void {
     const hyperlinks = xmlChild(rest, SML_NS, 'hyperlinks');
     for (const element of hyperlinks ? xmlChildren(hyperlinks, SML_NS, 'hyperlink') : []) {

@@ -43,7 +43,7 @@ export type Grid = {
     cells: GridCell[];
     // In points, as written.
     heights: Map<number, number>;
-    // The rows of a height the file marks customHeight, which Excel draws at that height and never fits to their content.
+    // The rows the file marks customHeight, which Excel draws at their height and never fits to their content.
     custom: Set<number>;
     hidden: Set<number>;
     // The rows the file marks customFormat, each with its look, which every cell of the row without its own wears.
@@ -78,8 +78,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         }
         return low < columns.length && columns[low][0][0] <= column ? columns[low][1] : NO_LOOK;
     };
-    // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so from
-    // then on the places emitted are kept by key.
+    // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so
+    // from then on the places emitted are kept by key.
     let last = -1;
     let emitted: Set<number> | undefined;
     // A shared formula's copies name it by its si, after the anchor that holds its key. The key holds its references as

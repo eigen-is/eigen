@@ -81,9 +81,8 @@ export function readXlsx(
             read.map(({ name }) => name),
             options.reserved,
         );
-        // The file's formulas and a chart's refs name sheets as the file writes them, so a repaired name is read under
-        // the name it had, and two of one name mean the first. A stored key, a cell's or a conditional format's, names a
-        // sheet by its id; a list and a link by its name.
+        // The file's formulas and charts name a sheet as the file writes it, the first of two alike, so a repaired
+        // sheet is found by its old name. A stored key names a sheet by its id, and a list or a link by its name.
         const byKey = new Map<string, { id: string }>();
         for (const [index, { name }] of read.entries())
             if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
@@ -191,9 +190,8 @@ export function readXlsx(
     }
 }
 
-// The grid's places in column order, each wearing its look over the looks of its column and of the custom-format rows,
-// which cross every column. A look is listed once per sheet. The columns are cut where a column's look changes and
-// around each column the grid holds, so the work grows with the cuts times the rows' runs, which are charged as cells.
+// The grid's places in column order, each look listed once per sheet, over the column looks and the custom-format rows
+// that cross them. The work is the column cuts times the rows' runs, which are charged as cells.
 function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],

@@ -1,6 +1,6 @@
-// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read into
-// a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the drawings are
-// placed once every sheet has its id.
+// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read
+// into a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the
+// drawings are placed once every sheet has its id.
 
 import { exceedsChartSpecBytes, newChartSpecParts } from '@workspace/lib/charts';
 import {
@@ -77,7 +77,7 @@ type DrawingContext = {
     theme: DrawingTheme;
     // A sheet's id by the name the workbook writes.
     sheetId(name: string): string | undefined;
-    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them: one it can't is left out.
+    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
     charge(cells: number, text: number): void;
