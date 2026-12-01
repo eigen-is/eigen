@@ -6,6 +6,7 @@ import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { SheetSpec } from '../../book';
 import { stored } from '../../document';
+import { workers } from '../../workers';
 
 installHappyDom();
 
@@ -83,7 +84,7 @@ async function mountHost(props: Partial<Settings> = {}) {
             input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
             await nextFrame();
         });
-    return { container, workbook, render, press, seen, draws, overlayRenders };
+    return { container, workbook, input, render, press, seen, draws, overlayRenders };
 }
 
 test('a host render commits once, repaints nothing, skips the overlay and reports nothing again', async () => {
@@ -160,4 +161,37 @@ test('focusGrid hands the keys back to the grid', async () => {
     seen.selections.length = 0;
     await press('ArrowDown');
     expect(seen.selections.map((selection) => selection.row)).toEqual([[1, 1]]);
+});
+
+const editorOpen = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex !== '-1';
+
+// A user turned into a viewer mid-edit: the edit could never be written, so it closes and keeps nothing.
+test('a host that takes the right to edit closes an open edit and writes none of it', async () => {
+    const { container, workbook, input, render, press } = await mountHost();
+    await press('q');
+    input.textContent = 'q';
+    expect(editorOpen(container)).toBe(true);
+    await render({ allowEdit: false });
+    expect(editorOpen(container)).toBe(false);
+    expect(workbook.current?.book().sheet('s1')?.value(0, 0)).toBe('x');
+});
+
+// While the document loads again no grid edits, yet an edit open in the formula bar still closes on Escape. The arrow
+// comes first, as the bar's focus handler reads the right as of the last selection.
+test('Escape in the formula bar closes an open edit while the document loads again', async () => {
+    const { container, press } = await mountHost();
+    await press('ArrowDown');
+    const fx = container.querySelector<HTMLElement>('#sheet-functionbox-cell');
+    if (!fx) throw new Error('no formula bar');
+    await act(async () => fx.focus());
+    expect(editorOpen(container)).toBe(true);
+    workers.keep(true);
+    await act(async () => workers.started.at(-1)?.post({ t: 'reload' }));
+    await act(async () => {
+        fx.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    workers.keep(false);
+    await act(async () => workers.deliver());
+    expect(editorOpen(container)).toBe(false);
 });

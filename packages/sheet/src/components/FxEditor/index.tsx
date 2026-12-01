@@ -66,7 +66,8 @@ export function FxEditor() {
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (!context.allowEdit) return;
+            // An edit open as the grid stops editing, as while the document loads again, still closes on Escape.
+            if (!context.allowEdit && e.key !== 'Escape') return;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             const { key } = e;
             // The key arrives on the fx box itself, so its ref is unset only once the box unmounts.

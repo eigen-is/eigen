@@ -45,6 +45,7 @@ import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
 import {
     COPY_ACTION_TABLE_MARKER,
+    cancelNormalSelected,
     createFilterOptions,
     defaultContext,
     handleGlobalKeyDown,
@@ -187,13 +188,15 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
         // the grid's controls open or close and the corner mark repaints. No grid edits a document that has yet to
-        // load, and a filter shows its buttons only on a grid that may edit.
+        // load, and a filter shows its buttons only on a grid that may edit. A right taken mid-edit closes the edit,
+        // which could never be written.
         const editable = mayEdit(context, allowEdit);
         useEffect(() => {
             setContext((ctx) => {
                 ctx.commentCards = commentCards;
                 if (ctx.allowEdit === editable) return;
                 ctx.allowEdit = editable;
+                if (!editable) cancelNormalSelected(ctx);
                 createFilterOptions(ctx);
             });
         }, [editable, commentCards, setContext]);
@@ -299,7 +302,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             () => ({
                 context,
                 getContext,
-                setContext: setContext,
+                setContext,
                 aspectLocked,
                 handleUndo,
                 handleRedo,
