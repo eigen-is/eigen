@@ -6,6 +6,7 @@ import { loadBook } from '@workspace/sheet/engine';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_CELLS, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { build, deflated } from '../../fixtures/raw-zip';
+import { xlsxFixture } from '../../fixtures/xlsx';
 
 // The bounds an untrusted xlsx meets. The zip refuses an archive past its caps before anything inflates; past that the
 // reader parses only what it charges against the read budget (package.ts), and emits only what it charges against one
@@ -374,6 +375,15 @@ describe('text the import reads', () => {
         const result = measuredImport(xlsx({ after: rule }));
         expect(result).toMatchObject({ cells: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // The sheets' names were repaired before any sheet was weighed: 9,990 sheets of one name took 8.3 s and 324 MB.
+    test('more sheets than a workbook holds are too large before any is read', () => {
+        const file = xlsxFixture({ sheets: Array.from({ length: 9_990 }, () => ({ name: 'S' })) });
+        const result = measuredImport(Buffer.from(file));
+        expect(result).toMatchObject(TOO_LARGE);
+        expect(result.rssGrowth).toBeLessThan(64 * MB);
+        expect(result.cpuMs).toBeLessThan(500);
     }, 30_000);
 
     // Each sheet entry read its part's hyperlinks again: 1,000 entries naming one 190 MB part took 140 s.

@@ -16,6 +16,7 @@ import {
 } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { ApiError } from '../../core/errors';
@@ -79,6 +80,8 @@ export function readXlsx(
         const losses = lossCounter();
         const inline = nameInliner(book.definedNames, losses.lost, emitted.inlined.charge);
         const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
+        // No workbook holds more, and their names are repaired against each other before a sheet is weighed.
+        if (read.length > MAX_SHEETS) throw new ApiError(413, tooLarge);
         const ids = read.map((_, index) => options.sheetId(index));
         const names = legalSheetNames(
             read.map(({ name }) => name),

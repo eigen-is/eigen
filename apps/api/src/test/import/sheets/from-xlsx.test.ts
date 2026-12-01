@@ -3,6 +3,7 @@ import { NAME, REF } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
@@ -1204,7 +1205,12 @@ describe("the reader's output budget", () => {
     test('a sheet costs its cells, not the grid they span', () => {
         const corners = `<row r="1"><c r="A1"><v>1</v></c></row><row r="2000"><c r="ALL2000"><v>1</v></c></row>`;
         expect(importedSheets(xlsxFixture({ sheets: [1, 2, 3].map(() => ({ data: corners })) }))).toHaveLength(3);
-        expect(importedSheets(xlsxFixture({ sheets: Array.from({ length: 1_600 }, () => ({})) }))).toHaveLength(1_600);
+        const sheets = (count: number) => xlsxFixture({ sheets: Array.from({ length: count }, () => ({})) });
+        expect(importedSheets(sheets(MAX_SHEETS))).toHaveLength(MAX_SHEETS);
+        expect(refused(sheets(MAX_SHEETS + 1))).toEqual({
+            status: 413,
+            message: 'This spreadsheet is too large to import',
+        });
     });
 
     // A copy was translated per cell, at about 3M characters a second: a 0.14 MB zip translated for 100 s.
