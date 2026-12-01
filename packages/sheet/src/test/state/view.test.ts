@@ -14,8 +14,9 @@ import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
 import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
+import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
 import type { Changed } from '../../state/view';
-import { changeSheet, firstVisibleSheetId, settleView } from '../../state/view';
+import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { bookContext } from './factories/book-context';
@@ -259,6 +260,52 @@ describe('the sheet on screen', () => {
         settleView(ctx, [['b', [0, 0, 5, 5]]], false);
         expect(ctx.visibledatarow).toBe(visibledatarow);
         expect(ctx.selections).toBe(selections);
+    });
+});
+
+describe('the grid follows the selection and the scroll past its end, as Excel has no end', () => {
+    test('an arrow key past the last row or column grows the grid, and the next layout keeps the line selected', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [99, 99], column: [25, 25], row_focus: 99, column_focus: 25 }];
+        moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'right', 2, 'rangeOfSelect');
+        expect(ctx.selections?.[0]).toMatchObject({ row: [100, 100], column: [27, 27] });
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([101, 28]);
+        expect(ctx.selections?.[0].top).toBe(100 * ctx.defaultrowlen);
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([101, 28]);
+        ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([100, 26]);
+    });
+
+    test('Shift and an arrow key stretch the range past the end, and no further than the grid can', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [98, 99], column: [0, 0], row_focus: 98, column_focus: 0 }];
+        moveHighlightRange(ctx, 'down', 3, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([98, 102]);
+        expect(ctx.visibledatarow).toHaveLength(103);
+        ctx.selections = [{ row: [5, 5], column: [0, 0], row_focus: 5, column_focus: 0 }];
+        moveHighlightCell(ctx, 'down', GRID_ROWS, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([GRID_ROWS - 1, GRID_ROWS - 1]);
+        expect(ctx.visibledatarow).toHaveLength(GRID_ROWS);
+    });
+
+    test('a scroll that shows the room past the last line grows the grid a screen past it, and nothing before', () => {
+        const ctx = bookContext(workbookOf({}));
+        Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 });
+        const { visibledatarow } = ctx;
+        ctx.scrollTop = ctx.visibledatarow[99] - 400;
+        reachView(ctx);
+        expect(ctx.visibledatarow).toBe(visibledatarow);
+        ctx.scrollTop += 40;
+        reachView(ctx);
+        expect(ctx.visibledatarow.at(-1)).toBeGreaterThanOrEqual(ctx.scrollTop + 800);
+        expect(ctx.visibledatarow.at(-2)).toBeLessThan(ctx.scrollTop + 800);
+        expect(ctx.visibledatacolumn).toHaveLength(26);
+        ctx.scrollLeft = ctx.visibledatacolumn[25];
+        reachView(ctx);
+        expect(ctx.visibledatacolumn.at(-1)).toBeGreaterThanOrEqual(ctx.scrollLeft + 1600);
     });
 });
 

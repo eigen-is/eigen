@@ -19,12 +19,12 @@ import {
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
     handleSizeHandleMouseDown,
-    notYet,
     overlayRegionForCell,
     selectTitlesMap,
     selectTitlesRange,
     sheetPoint,
 } from '../../state';
+import { fitColumn } from '../../state/writers/layout';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { OverlayRegion } from './OverlayRegion';
 
@@ -99,10 +99,10 @@ export const ColumnHeader: React.FC = () => {
 
     const onColSizeHandleDoubleClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            setContext((draftCtx) => notYet(draftCtx, 'Fitting a column'));
+            setContext((draftCtx, apply) => fitColumn(draftCtx, apply, hoverLocation.col_index));
             e.stopPropagation();
         },
-        [setContext],
+        [hoverLocation.col_index, setContext],
     );
 
     const onColFreezeHandleMouseDown = useCallback(

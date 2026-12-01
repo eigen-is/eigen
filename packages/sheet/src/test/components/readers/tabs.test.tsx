@@ -104,10 +104,14 @@ test('the first scroll right from the start fades the left edge in', async () =>
     expect(document.querySelector('.bg-gradient-to-r')).not.toBeNull();
 });
 
-test('New sheet says adding a sheet is not available yet', async () => {
+test('New sheet applies one blank tab, named past the tabs there are', async () => {
     const dialog = await openTabs();
     await act(async () => document.querySelector<HTMLElement>('button[aria-label="New sheet"]')?.click());
-    expect(dialog.context().warning).toBe('Adding a sheet is not available yet.');
+    const [[op]] = dialog.applied();
+    expect(op?.kind === 'sheet' && 'add' in op && op.add.map(({ fields }) => fields.name)).toEqual([
+        `Sheet${dialog.context().book.sheets().length + 1}`,
+    ]);
+    expect(dialog.context().warning).toBeUndefined();
 });
 
 const stats = () => document.querySelector('.ml-auto')?.textContent ?? '';

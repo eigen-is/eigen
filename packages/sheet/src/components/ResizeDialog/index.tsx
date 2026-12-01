@@ -8,7 +8,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { notYet } from '../../state';
+import { resizeLines } from '../../state/writers/layout';
 
 // The engine's limits, in pixels.
 const MAX_SIZE = { row: 545, column: 2038 } as const;
@@ -46,7 +46,7 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
             setRefused(true);
             return false;
         }
-        setContext((draftCtx) => notYet(draftCtx, isRow ? 'Resizing rows' : 'Resizing columns'));
+        setContext((draftCtx, apply) => resizeLines(draftCtx, apply, isRow, size));
     };
 
     return (

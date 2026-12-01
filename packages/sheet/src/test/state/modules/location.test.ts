@@ -3,6 +3,7 @@
 // fortune-sheet's fixed bar heights, and in the frozen cases column A and rows 1 and 2 stay put over a scrolled sheet.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
+import type { FieldsOf, Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Sheet } from '../../../state';
 import {
@@ -267,6 +268,91 @@ describe('a header press', () => {
         const ctx = grid(FROZEN);
         handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', noElements(), cellAreaAt(5 * COLUMN));
         expect(ctx.colsResizeStart[1]).toBe(0);
+    });
+});
+
+describe('a release of a line drag', () => {
+    // Releases the drag at `point` over the cell area `area`, and gives the ops of the batch it applied.
+    const released = (ctx: SheetsContext, point: MouseEvent, area = cellAreaAt()) => {
+        const batches: Op[][] = [];
+        const apply = (ops: Op[]) => batches.push(ops) > 0;
+        handleOverlayMouseUp(ctx, apply, ctx.getRefs().globalCache, point, area, noElements(), null, null);
+        return batches;
+    };
+    const frozen = (set: FieldsOf<SheetFields>): Op[][] => [
+        [{ kind: 'record', sheet: 'id_1', type: 'sheet', id: 'id_1', set }],
+    ];
+    const twoColumns = { type: 'rangeColumn', range: { row_focus: 0, column_focus: 1 } } as const;
+
+    test('of a row resize stops at the bottom of the view', () => {
+        const ctx = grid();
+        ctx.rowsResizing = true;
+        ctx.rowsResizeStart = [TOP + HEIGHT - 10, 2];
+        expect(released(ctx, at(0, HEIGHT + 100))).toEqual([
+            [
+                {
+                    kind: 'format',
+                    sheet: 'id_1',
+                    lines: 'rows',
+                    spans: [[2, 2]],
+                    set: { size: ctx.defaultrowlen + 10, custom: 1 },
+                },
+            ],
+        ]);
+    });
+
+    test('of a column resize stops short of the right edge of the view, and a press with no move is none', () => {
+        const ctx = grid();
+        ctx.colsResizing = true;
+        ctx.colsResizeStart = [LEFT + WIDTH - 64, 2];
+        expect(released(ctx, at(WIDTH + 100, 0))).toEqual([
+            [
+                {
+                    kind: 'format',
+                    sheet: 'id_1',
+                    lines: 'columns',
+                    spans: [[2, 2]],
+                    set: { size: ctx.defaultcollen + 10, custom: 1 },
+                },
+            ],
+        ]);
+        ctx.colsResizing = true;
+        ctx.colsResizeStart = [LEFT + 100, 2];
+        expect(released(ctx, at(100, 0))).toEqual([]);
+    });
+
+    test('of a column freeze inside the frozen pane of a scrolled sheet ends the pane where it was dropped', () => {
+        const ctx = grid(twoColumns);
+        ctx.colsFreezeDragging = true;
+        expect(released(ctx, at(COLUMN + 5, 100), cellAreaAt(10 * COLUMN))).toEqual(frozen({ frozenColumns: 1 }));
+        expect(ctx.colsFreezeDragging).toBe(false);
+    });
+
+    test('of a column freeze at the header edge of a scrolled sheet stops freezing and keeps the rows', () => {
+        const ctx = grid({ type: 'rangeBoth', range: { row_focus: 3, column_focus: 1 } });
+        ctx.colsFreezeDragging = true;
+        expect(released(ctx, at(-20, 100), cellAreaAt(10 * COLUMN))).toEqual(frozen({ frozenColumns: null }));
+    });
+
+    test('of a column freeze past the pane on a scrolled sheet freezes up to the column in view there', () => {
+        const ctx = grid(twoColumns);
+        ctx.colsFreezeDragging = true;
+        expect(released(ctx, at(3 * COLUMN + 5, 100), cellAreaAt(10 * COLUMN))).toEqual(frozen({ frozenColumns: 13 }));
+    });
+
+    test('of a row freeze on a scrolled sheet ends the pane where it was dropped, and keeps the columns', () => {
+        const ctx = grid(FROZEN);
+        ctx.rowsFreezeDragging = true;
+        expect(released(ctx, at(-10, ROW + 5), cellAreaAt(0, 10 * ROW))).toEqual(frozen({ frozenRows: 1 }));
+    });
+
+    test('of a freeze on a sheet that is gone still ends the drags', () => {
+        const ctx = grid(FROZEN);
+        ctx.currentSheetId = 'gone';
+        ctx.colsFreezeDragging = true;
+        ctx.rowsFreezeDragging = true;
+        expect(released(ctx, at(0, 0))).toEqual([]);
+        expect([ctx.colsFreezeDragging, ctx.rowsFreezeDragging]).toEqual([false, false]);
     });
 });
 

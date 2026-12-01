@@ -1,11 +1,13 @@
-// The keyboard's walk of the selection: an arrow moves the focus cell, Shift with an arrow stretches the range from
-// it, and a jump, such as Home or a page key, puts the focus on a cell or spans the range to one. A merge counts as one
-// cell, and the view scrolls after the cell the walk ends on. The key handlers call it on the context they are
-// changing, for the selection and for the range a formula picks.
+// The keyboard's walk of the selection: an arrow moves the focus cell, Shift with an arrow stretches the range from it,
+// and a jump, such as Home or a page key, puts the focus on a cell or spans the range to one. A merge counts as one
+// cell, the view scrolls after the cell the walk ends on, and a walk past the grid's end grows it. The key handlers
+// call it on the context they are changing, for the selection and for the range a formula picks.
 
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { Selection } from '../types';
+import { reachView } from '../view';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
 import { normalizeSelection } from './selection';
@@ -55,16 +57,15 @@ export function moveHighlightCell(
         y = column;
     }
 
-    const lastRow = ctx.visibledatarow.length - 1;
-    if (row > lastRow || row < 0) {
-        row = Math.max(0, Math.min(row, lastRow));
+    if (row >= GRID_ROWS || row < 0) {
+        row = Math.max(0, Math.min(row, GRID_ROWS - 1));
         x = row;
     }
-    const lastColumn = ctx.visibledatacolumn.length - 1;
-    if (column > lastColumn || column < 0) {
-        column = Math.max(0, Math.min(column, lastColumn));
+    if (column >= GRID_COLUMNS || column < 0) {
+        column = Math.max(0, Math.min(column, GRID_COLUMNS - 1));
         y = column;
     }
+    reachView(ctx, row, column);
 
     const landed = mergeBorder(ctx, row, column);
     const toRow = picking ? x : row;
@@ -124,7 +125,7 @@ export function moveHighlightRange(
     const lines = axis === 'row' ? last.row : last.column;
     const across = axis === 'row' ? last.column : last.row;
     const focus = axis === 'row' ? last.row_focus : last.column_focus;
-    const lastLine = (axis === 'row' ? ctx.visibledatarow : ctx.visibledatacolumn).length - 1;
+    const lastLine = (axis === 'row' ? GRID_ROWS : GRID_COLUMNS) - 1;
 
     let [first, end] = lines;
     const [focusFirst, focusEnd] = mergeRun(sheet, axis, focus, across, lastLine);
@@ -143,6 +144,7 @@ export function moveHighlightRange(
 
     let rows = axis === 'row' ? [first, end] : [last.row[0], last.row[1]];
     let columns = axis === 'column' ? [first, end] : [last.column[0], last.column[1]];
+    reachView(ctx, rows[1], columns[1]);
     const box = rangeBox(ctx, rows[0], rows[1], columns[0], columns[1]);
     if (!box) return;
     let { top, height, left, width } = box;
