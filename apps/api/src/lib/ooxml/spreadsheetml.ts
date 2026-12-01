@@ -314,19 +314,11 @@ export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
 
 // A file stores each function Excel added after 2007 as `_xlfn.NAME`, and a worksheet function such as FILTER as
 // `_xlfn._xlws.FILTER`. The engine knows a function by its name alone, so a stored formula loses its prefixes and
-// recomputes.
+// recomputes. Only a name a `(` follows is a function's; strings, quoted sheet names and a structured reference's
+// brackets are skipped.
 const PREFIXES = ['_xlfn.', '_xlws.'];
 
 export function withoutFuturePrefixes(formula: string): string {
-    return renameFunctions(formula, (name) => {
-        let bare = name;
-        for (const prefix of PREFIXES) if (bare.toLowerCase().startsWith(prefix)) bare = bare.slice(prefix.length);
-        return bare;
-    });
-}
-
-// Renames each name that a `(` follows. Strings, quoted sheet names and a structured reference's brackets are skipped.
-function renameFunctions(formula: string, rename: (name: string) => string): string {
     let out = '';
     let at = 0;
     while (at < formula.length) {
@@ -352,8 +344,11 @@ function renameFunctions(formula: string, rename: (name: string) => string): str
         } else if (isNameStart(char) && (at === 0 || !isNamePart(formula[at - 1]))) {
             let end = at + 1;
             while (end < formula.length && isNamePart(formula[end])) end++;
-            const name = formula.slice(at, end);
-            out += formula[end] === '(' ? rename(name) : name;
+            let name = formula.slice(at, end);
+            if (formula[end] === '(')
+                for (const prefix of PREFIXES)
+                    if (name.toLowerCase().startsWith(prefix)) name = name.slice(prefix.length);
+            out += name;
             at = end;
         } else {
             out += char;
