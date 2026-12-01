@@ -1,3 +1,7 @@
+// The contract test for the demo-world seeder. The seeder holds module-level singletons, such as the Elysia app and
+// the auth DB, so it cannot run inside the test process. The test spawns it against a throwaway data root and reads
+// the files it leaves behind with bun:sqlite.
+
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -59,10 +63,6 @@ import {
 } from '../../scripts/demo/content';
 import { formatList } from '../fixtures/validations';
 
-// Contract test for the demo-world seeder. The seeder relies on module-level singletons
-// (the Elysia app, the auth DB, the Home map), so it cannot run in-process alongside the
-// test harness — spawn it as a subprocess against a throwaway data root and inspect the
-// produced files directly with a readonly bun:sqlite handle.
 // Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
 const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 const MAIL_DOMAIN = 'tuimel.test';
@@ -481,7 +481,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             const tryingCharts = tryingNodes.filter((node) => node.type === 'chart');
             expect(tryingCharts.length).toBe(1);
             expect(tryingCharts[0].attrs?.['roughness']).toBe(1);
-            expect(tryingCharts[0].attrs?.['fill']).toContain('cross-hatch');
+            expect(tryingCharts[0].attrs?.['seriesFillStyle']).toBe('cross-hatch');
             expect(tryingCharts[0].attrs?.['specChart']).toContain('Excalifont');
             const tryingFigures = tryingNodes.filter((node) => node.type === 'figure');
             expect(tryingFigures.length).toBe(1);
