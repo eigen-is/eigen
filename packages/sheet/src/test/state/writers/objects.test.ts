@@ -114,7 +114,7 @@ const recordOps = (batch: Op[] | undefined): RecordOp[] =>
 describe('insertImages', () => {
     test('an insert is one record above every image and chart, at the selected cell, under a new id', () => {
         const { ctx, apply, batches, sheet } = grid(at(2, 1), objects);
-        insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }]);
+        expect(insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }])).toBe(true);
         const [op, ...rest] = recordOps(batches[0]);
         expect(rest).toEqual([]);
         expect(op).toMatchObject({ type: 'image', whole: 1 });
@@ -153,12 +153,12 @@ describe('insertImages', () => {
         expect([...sheet().records('image').keys()]).toEqual(['i1']);
     });
 
-    test('none, or a viewer, writes nothing', () => {
+    test('none, or a viewer, writes nothing, and a viewer is told the images did not land', () => {
         const editor = grid(at(0, 0), objects);
-        insertImages(editor.ctx, editor.apply, []);
+        expect(insertImages(editor.ctx, editor.apply, [])).toBe(false);
         expect(editor.batches).toEqual([]);
         const { ctx, apply, batches } = grid({ ...at(0, 0), allowEdit: false }, objects);
-        insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }]);
+        expect(insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }])).toBe(false);
         expect(batches).toEqual([]);
     });
 });

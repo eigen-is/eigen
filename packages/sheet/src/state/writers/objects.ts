@@ -39,13 +39,14 @@ const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
 
 // Images land on the selected cell, each scaled down whole to the largest side an object may have, so a large image
-// keeps its aspect. A paste of several is one batch, so one undo step, its size bounded as every batch is.
-export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): void {
+// keeps its aspect. A paste of several is one batch, so one undo step, its size bounded as every batch is. It answers
+// whether they landed, so the host can say an uploaded image did not.
+export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || images.length === 0) return;
+    if (!sheet || images.length === 0) return false;
     const origin = cellOrigin(ctx, sheet);
     const keys = keysAbove(sheet, images.length);
-    apply(
+    return apply(
         images.map(({ mediaName, width, height, angle = 0 }, at) => {
             const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
             const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });

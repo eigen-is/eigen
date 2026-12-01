@@ -459,12 +459,27 @@ test('the overlay follows an insert of two images from the host, one undo step, 
     const { order, undo, workbook } = await mount({ images: {} });
     expect(order()).toEqual(['c1']);
     const dog = { mediaName: 'dog.png', width: 40, height: 40 };
-    await act(async () => workbook.current?.insertImages([dog, { ...dog, mediaName: 'cat.png' }]));
+    let landed: boolean | undefined;
+    await act(async () => {
+        landed = workbook.current?.insertImages([dog, { ...dog, mediaName: 'cat.png' }]);
+    });
+    expect(landed).toBe(true);
     expect(order()).toHaveLength(3);
     await undo();
     expect(order()).toEqual(['c1']);
     await act(async () => workbook.current?.redo());
     expect(order()).toHaveLength(3);
+});
+
+// The host tells the person an image it uploaded did not go in.
+test('an insert the grid refuses answers false and draws nothing', async () => {
+    const { order, workbook } = await mount({ images: {}, allowEdit: false });
+    let landed: boolean | undefined;
+    await act(async () => {
+        landed = workbook.current?.insertImages([{ mediaName: 'dog.png', width: 40, height: 40 }]);
+    });
+    expect(landed).toBe(false);
+    expect(order()).toEqual(['c1']);
 });
 
 test('images and charts draw in one paint order, by index', async () => {

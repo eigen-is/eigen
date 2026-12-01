@@ -16,7 +16,7 @@ You can put a picture on top of a spreadsheet. It floats over the grid rather th
 2. Open the **Insert** menu and click **Image**. Right-clicking a cell and choosing **Insert image** does the same thing.
 3. In the **Insert image** dialog, pick a picture from your Drive and click **Select**, or click **Upload from device** and choose a file from your computer. On a phone, the button shows only its icon.
 
-The image appears once it has uploaded, at the top-left corner of the cell that is selected then, scaled down if needed to fit the part of the grid you can see. If the upload fails, no image is added. Sheets keeps its own copy with the spreadsheet, so changing or deleting the original in Drive later leaves the image here untouched.
+The image appears once it has uploaded, at the top-left corner of the cell that is selected then, scaled down if needed to fit the part of the grid you can see. Until then, a card in the bottom-right corner shows the upload's progress, and its **X** cancels it. If the upload fails, no image is added. If the spreadsheet can't take the image when the upload finishes, for example while a sort is still running, the card says **Not added to the sheet**: insert it again. Sheets keeps its own copy with the spreadsheet, so changing or deleting the original in Drive later leaves the image here untouched.
 
 You can also drag an image file from your computer and drop it straight onto the grid.
 

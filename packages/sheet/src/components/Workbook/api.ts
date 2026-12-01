@@ -26,8 +26,8 @@ import {
 
 // The edits a host asks of the grid, as the host calls them.
 type HostEdits = {
-    // Images whose uploads have settled, at the selected cell, as one step.
-    insertImages: (images: readonly ImageInsert[]) => void;
+    // Images whose uploads have settled, at the selected cell, as one step, answering whether they landed.
+    insertImages: (images: readonly ImageInsert[]) => boolean;
     // A number typed in the properties panel.
     updateFloatingBox: (ref: FloatingRef, fields: Partial<Box>) => void;
     reorderFloatingObject: (ref: FloatingRef, op: ZOp) => void;
@@ -61,7 +61,13 @@ export function generateAPIs(
 ) {
     const unbuilt = (action: string) => setContext((ctx) => notYet(ctx, action));
     const edits: HostEdits = {
-        insertImages: (images) => setContext((ctx, apply) => insertImages(ctx, apply, images)),
+        insertImages: (images) => {
+            let landed = false;
+            setContext((ctx, apply) => {
+                landed = insertImages(ctx, apply, images);
+            });
+            return landed;
+        },
         updateFloatingBox: (ref, fields) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, fields)),
         reorderFloatingObject: (ref, op) => setContext((ctx, apply) => reorderFloatingObject(ctx, apply, ref, op)),
         setChartSpec: (id, change) => setContext((ctx, apply) => setChartSpec(ctx, apply, id, change)),

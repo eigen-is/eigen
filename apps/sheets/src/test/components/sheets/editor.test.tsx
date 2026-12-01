@@ -62,10 +62,16 @@ const workbook = {
     book: () => book,
     revealSearchMatch: (cell: unknown) => calls.push(['reveal', cell]),
     focusGrid: () => calls.push(['focus grid']),
-    insertImages: (images: { mediaName: string }[]) => calls.push(['insert images', images.map((i) => i.mediaName)]),
+    insertImages: (images: { mediaName: string }[]) => {
+        calls.push(['insert images', images.map((i) => i.mediaName)]);
+        return landing;
+    },
 };
 // The upload a test settles, with the file the drive stored or null for a failed one.
 let settleUpload: (stored: { name: string } | null) => void = () => {};
+// Whether the grid takes an insert, and what each upload's chip in the corner was told, in order.
+let landing = true;
+const chips: { name: string; told: unknown[] }[] = [];
 const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
 let doc = new Y.Doc();
 const sheet = {
@@ -94,6 +100,7 @@ const realThread = { ...(await import('@workspace/ui/components/comments/comment
 const realSearch = { ...(await import('@workspace/ui/components/search/doc-search-provider')) };
 const realCards = { ...(await import('@workspace/ui/components/cards')) };
 const realDropTarget = { ...(await import('@workspace/ui/hooks/use-file-drop-target')) };
+const realUploads = { ...(await import('@workspace/ui/components/upload-provider')) };
 const realUseSheet = { ...(await import('../../../components/sheets/hooks/use-sheet')) };
 const realPresence = { ...(await import('../../../components/sheets/hooks/use-presence')) };
 const realSearchController = { ...(await import('../../../components/sheets/hooks/use-search-controller')) };
@@ -105,15 +112,26 @@ mock.module('@workspace/lib/comments', () => ({ ...realComments, useCommentHover
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
-    useUploadFile: () => ({ mutateAsync: () => {} }),
-    useMediaResolver: () => ({
-        ...realDrive.useMediaResolver(),
-        startUpload: () => ({
-            pendingName: '',
-            promise: new Promise((resolve) => {
-                settleUpload = resolve;
+    useUploadFile: () => ({
+        mutateAsync: ({ onProgress }: { onProgress?: (percent: number) => void }) =>
+            new Promise((resolve, reject) => {
+                onProgress?.(50);
+                settleUpload = (stored) => (stored ? resolve(stored) : reject(new Error('Upload failed')));
             }),
-        }),
+    }),
+}));
+mock.module('@workspace/ui/components/upload-provider', () => ({
+    ...realUploads,
+    useUpload: () => ({
+        createUpload: (name: string) => {
+            const chip = { name, told: [] as unknown[] };
+            chips.push(chip);
+            return {
+                updateProgress: (percent: number) => chip.told.push(percent),
+                complete: () => chip.told.push('done'),
+                error: (message?: string) => chip.told.push(['failed', message]),
+            };
+        },
     }),
 }));
 function Grid(props: GridProps) {
@@ -199,6 +217,7 @@ afterAll(() => {
     mock.module('@workspace/ui/components/search/doc-search-provider', () => realSearch);
     mock.module('@workspace/ui/components/cards', () => realCards);
     mock.module('@workspace/ui/hooks/use-file-drop-target', () => realDropTarget);
+    mock.module('@workspace/ui/components/upload-provider', () => realUploads);
     mock.module('../../../components/sheets/hooks/use-sheet', () => realUseSheet);
     mock.module('../../../components/sheets/hooks/use-presence', () => realPresence);
     mock.module('../../../components/sheets/hooks/use-search-controller', () => realSearchController);
@@ -250,6 +269,8 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     calls.length = 0;
+    chips.length = 0;
+    landing = true;
     mounts = 0;
     hover.report.mockClear();
     doc = new Y.Doc();
@@ -568,7 +589,8 @@ test("a writer's grid edits, and what uploads or writes images and comments for 
     expect(fields.every((field) => !field.disabled)).toBe(true);
 });
 
-test('a pasted image goes in once its upload settles, under the stored name, and a failed upload inserts nothing', async () => {
+// The sheet never holds a name that is not yet a file, so the upload shows in its chip until it settles.
+test('a pasted image shows its upload in a chip and goes in once it settles, under the stored name; a failed upload inserts nothing', async () => {
     Object.defineProperty(globalThis, 'createImageBitmap', {
         configurable: true,
         value: async () => ({ width: 40, height: 30, close: () => {} }),
@@ -580,14 +602,36 @@ test('a pasted image goes in once its upload settles, under the stored name, and
         const pasted = grid.hooks.onPasteImageFile?.(file);
         await settle();
         expect(inserted()).toEqual([]);
+        expect(chips).toEqual([{ name: 'cat.png', told: [50] }]);
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
         expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
+        expect(chips[0]?.told).toEqual([50, 'done']);
         const failed = grid.hooks.onPasteImageFile?.(file);
         await settle();
         settleUpload(null);
         await act(async () => failed);
         expect(inserted()).toHaveLength(1);
+        expect(chips[1]?.told).toEqual([50, ['failed', undefined]]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+// A grid that takes no edit when the upload settles, as while a sort waits or the document loads again.
+test('an uploaded image the grid refuses says in its chip that it was not added', async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        landing = false;
+        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
+        await settle();
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
     } finally {
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
     }

@@ -1,8 +1,8 @@
-// The Sheets editor page: the Workbook grid over its collab document, with the toolbar, find, and the comments column
-// or the image and chart panel in the workbook's right slot. SheetEditor is what the sheet route renders for one open
-// workbook, and the grid it mounts loads the stored document useSheet read. The grid edits where the person may write.
-// An image goes in once its upload has settled, so the sheet never stores a name that is not yet a file. The grid has
-// no writer of replace or an import yet, so those stay unarmed, File › Import included.
+// The Sheets editor page the sheet route renders for one open workbook: the Workbook grid over its collab document,
+// with the toolbar, find, and the comments column or the image and chart panel in the workbook's right slot. The grid
+// edits where the person may write. An image goes in once its upload has settled, so the sheet never stores a name that
+// is not yet a file, and its upload chip shows it meanwhile. The grid has no writer of replace or an import yet, so
+// those stay unarmed, File › Import included.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
@@ -46,6 +46,7 @@ import { readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
+import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -106,7 +107,8 @@ export function SheetEditor({
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
-    const { resolveMediaUrlByPath, startUpload } = useMediaResolver();
+    const { resolveMediaUrlByPath } = useMediaResolver();
+    const uploads = useUpload();
     const { isMobile } = useLayout();
     const [addOpen, setAddOpen] = useState(false);
     const [addInitialTitle, setAddInitialTitle] = useState('');
@@ -166,18 +168,31 @@ export function SheetEditor({
         return fitImageSize(intrinsic, { width: rect?.width ?? 0, height: rect?.height ?? 0 });
     }, []);
 
+    // The upload shows in the corner's chip with its progress and a cancel, since the image goes in only once it
+    // settles. A grid that takes no edit by then, as while a sort waits or the document loads again, fails the chip.
     const handleImageFile = useCallback(
         async (file: File) => {
             if (!mediaFolderId || !file.type.startsWith('image/')) return;
-            const { promise } = startUpload(file);
+            const controller = new AbortController();
+            const chip = uploads.createUpload(file.name, () => controller.abort());
+            const upload = uploadFile
+                .mutateAsync({
+                    parentId: mediaFolderId,
+                    file,
+                    onProgress: chip.updateProgress,
+                    signal: controller.signal,
+                })
+                .catch(() => null);
             const bitmap = await createImageBitmap(file).catch(() => null);
             const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
             bitmap?.close();
             const { width, height } = fitToPane(intrinsic);
-            const result = await promise;
-            if (result) workbookRef.current?.insertImages([{ mediaName: result.name, width, height }]);
+            const stored = await upload;
+            if (!stored) chip.error();
+            else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }])) chip.complete();
+            else chip.error('Not added to the sheet');
         },
-        [mediaFolderId, startUpload, fitToPane],
+        [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
 
     // A copied image lands at the size and angle it had, not fitted to the pane. Those of this sheet's media folder go
