@@ -385,10 +385,10 @@ export function caretTakesRange(ctx: Context) {
         if (txt.length === 0 && anchor.parentNode.previousSibling) {
             const ahr = anchor.parentNode.previousSibling;
             txt = (ahr.textContent ?? '').trim();
-            lasttxt = txt.substring(txt.length - 1, 1);
+            lasttxt = txt.slice(-1);
             ctx.picker.rangeSetValueTo = anchor.parentNode;
         } else {
-            lasttxt = txt.substring(anchorOffset - 1, 1);
+            lasttxt = txt.charAt(anchorOffset - 1);
             ctx.picker.rangeSetValueTo = anchor.parentNode;
         }
 
@@ -409,7 +409,7 @@ export function caretTakesRange(ctx: Context) {
             ctx.picker.rangeSetValueTo = prev;
         }
 
-        return opensRange(txt.substring(txt.length - 1, 1));
+        return opensRange(txt.slice(-1));
     } else if (
         anchor.parentElement?.id === 'sheet-rich-text-editor' ||
         anchor.parentElement?.id === 'sheet-functionbox-cell' ||
@@ -422,7 +422,7 @@ export function caretTakesRange(ctx: Context) {
         if (previous?.textContent == null) return false;
         const txt = previous.textContent.trim();
         ctx.picker.rangeSetValueTo = previous;
-        return opensRange(txt.substring(txt.length - 1, 1));
+        return opensRange(txt.slice(-1));
     }
 
     return false;
