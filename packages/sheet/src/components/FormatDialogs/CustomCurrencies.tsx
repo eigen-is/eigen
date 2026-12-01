@@ -1,6 +1,5 @@
 // The Custom currencies dialog, opened from Format > Number: a currency symbol and a layout, such as symbol first
-// with two decimals, which buildCurrencyPattern turns into a number format. No writer of a format is built yet, so
-// Apply says so.
+// with two decimals, which buildCurrencyPattern turns into the number format Apply sets on the selection.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { FieldError } from '@workspace/ui/components/field';
@@ -60,6 +59,7 @@ export function CustomCurrencies() {
     return (
         <FormatDialog
             title="Custom currencies"
+            pattern={buildCurrencyPattern(symbol, variantId)}
             changed={symbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
             missing={symbol ? undefined : 'Enter a currency symbol'}
         >

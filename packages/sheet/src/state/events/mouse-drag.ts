@@ -20,6 +20,7 @@ import { cancelPaintModel } from '../modules/toolbar';
 import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
+import { paintFormat } from '../writers/looks';
 
 // A resize or freeze line stops this far before the cell area's right edge.
 const LINE_RIGHT_MARGIN = 54;
@@ -77,7 +78,7 @@ export function handleOverlayMouseUp(
     }
 
     if (ctx.selectionActive && ctx.painterSource) {
-        notYet(ctx, 'The format painter');
+        paintFormat(ctx, apply);
         cancelPaintModel(ctx);
     }
 

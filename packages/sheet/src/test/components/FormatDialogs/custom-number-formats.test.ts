@@ -4,6 +4,7 @@
 // the mouse or the keyboard.
 
 import { expect, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -47,6 +48,12 @@ const presetRow = (text: string) =>
     );
 const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
+// The number format the last batch written set.
+const written = (batches: Op[][]) => {
+    const op = batches.at(-1)?.[0];
+    return op?.kind === 'format' && 'ranges' in op ? op.set?.fa : undefined;
+};
+
 const formats = (context: SheetsContext) => context.sheets[0]?.data?.[0]?.map((c) => c?.ct?.fa);
 
 test('Custom number formats keeps the dialog contract', async () => {
@@ -62,6 +69,31 @@ test('Custom number formats keeps the dialog contract', async () => {
         invalidField: PATTERN,
         savesAtOnce: true,
     });
+});
+
+test('Apply sets the pattern on the selection and closes', async () => {
+    const dialog = await openNumberFormats();
+    expect(dialog.dialogs()).toHaveLength(1);
+    expect(dialog.title()).toBe('Custom number formats');
+    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
+    expect(dialog.button('Apply')?.dataset.size).toBe('default');
+    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
+    expect(dialog.field(PATTERN).value).toBe('#,##0.00');
+    await dialog.type(PATTERN, '0.0');
+    expect(dialog.dialogs()[0]?.textContent).toContain('Preview: 1234.5');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 1]], set: { fa: '0.0' }, clear: [] }],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('Enter in the pattern field applies it', async () => {
+    const dialog = await openNumberFormats();
+    await dialog.type(PATTERN, '0%');
+    await act(async () => pressEnter(dialog.field(PATTERN)));
+    expect(written(dialog.applied())).toBe('0%');
+    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('a pattern numfmt refuses says why as it is typed, and Apply keeps the typed text', async () => {

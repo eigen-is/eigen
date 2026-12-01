@@ -30,6 +30,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
 - **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
 - **Images in Sheets** — an inserted or pasted image appears once its upload finishes, with its progress in the corner meanwhile, and images pasted together go in as one undo step
+- **Clear formatting in Sheets** — takes the number format and the styles set on part of a cell's text too, as in Excel
+- **Row height in Sheets** — a row grows to fit a larger font, also in a cell that doesn't wrap, and shrinks back when the font gets smaller or the text shorter, as in Excel. A row you sized yourself keeps its height
+- **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
 - **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
 
 ### Fixed

@@ -1,6 +1,5 @@
 // The Custom number formats dialog, opened from Format > Number: a pattern field that opens on the anchor cell's
-// format, a live preview on its number or a sample value, and presets. No writer of a format is built yet, so Apply
-// says so.
+// format, a live preview on its number or a sample value, and presets. Apply sets the pattern on the selection.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { Input } from '@workspace/ui/components/input';
@@ -22,6 +21,7 @@ export function CustomNumberFormats() {
     return (
         <FormatDialog
             title="Custom number formats"
+            pattern={pattern}
             changed={pattern !== opened}
             error={preview.ok ? undefined : preview.error}
             missing={pattern ? undefined : 'Enter a number format'}

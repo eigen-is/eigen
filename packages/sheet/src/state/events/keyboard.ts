@@ -28,6 +28,7 @@ import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from 
 import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
+import { clearFormat, toggleLook } from '../writers/looks';
 import { commitEdit } from '../writers/typing';
 import { handleCopy, handleCut } from './copy';
 
@@ -214,13 +215,13 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.bold)) {
         // Bold comes after cut, and italic after copy. The matcher falls back to the physical key, and Dvorak types
         // x on the B key and c on the I key.
-        notYet(ctx, 'Bold');
+        toggleLook(ctx, apply, 'bl');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.italic)) {
-        notYet(ctx, 'Italic');
+        toggleLook(ctx, apply, 'it');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.underline)) {
-        notYet(ctx, 'Underline');
+        toggleLook(ctx, apply, 'un');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.clearFormatting)) {
-        notYet(ctx, 'Clearing formatting');
+        clearFormat(ctx, apply);
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.selectAll)) {
         selectAll(ctx);
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown) || matchesKeyboardEvent(e, SHEET_HOTKEYS.fillRight)) {
