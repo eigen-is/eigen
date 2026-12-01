@@ -6,7 +6,7 @@ import { Recalc } from '../../recalc/recalc';
 import { ChangeKind, Workbook } from '../../store/workbook';
 import { MAX_STORED_LENGTH, sheetEdit } from '../../text';
 import { random } from '../store/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // Engine.compile: a formula's stored text compiled once and asked at cells, each computed as if it sat there, against
 // the values the cells hold, with nothing stored. The value law: on a settled book it is the value the cell gets when
@@ -381,7 +381,7 @@ describe('compiled once, asked per cell', () => {
         engine.removeSheet('s2');
         engine.recalc();
         expect(rule(3, 1)).toBe(REF);
-        engine.addSheet(sheet('s2', 5), 1);
+        addSheet(engine, sheet('s2', 5), 1);
         engine.recalc();
         expect(rule(3, 1)).toBe(51);
     });
@@ -401,7 +401,7 @@ describe('compiled once, asked per cell', () => {
         expect(rule(4, 4)).toBe(6);
         engine.removeSheet('s2');
         expect(() => rule(4, 4)).toThrow('No sheet s2');
-        engine.addSheet({ id: 's2', name: 'Sheet2', cells: (cell) => cell(0, 0, 8, null) }, 1);
+        addSheet(engine, { id: 's2', name: 'Sheet2', cells: (cell) => cell(0, 0, 8, null) }, 1);
         engine.recalc();
         expect(rule(4, 4)).toBe(16);
     });
@@ -411,8 +411,8 @@ describe('compiled once, asked per cell', () => {
         const later = engine.compile('s1', "='Later'!R1C1+1");
         const renamed = engine.compile('s1', '=SUM(Renamed!R1C1:R2C1)');
         expect([later(0, 0), renamed(0, 0)]).toEqual([REF, REF]);
-        engine.addSheet({ id: 's2', name: 'later', cells: (cell) => cell(0, 0, 41, null) }, 1);
-        engine.addSheet({ id: 's3', name: 'Other', cells: (cell) => cell(1, 0, 6, null) }, 2);
+        addSheet(engine, { id: 's2', name: 'later', cells: (cell) => cell(0, 0, 41, null) }, 1);
+        addSheet(engine, { id: 's3', name: 'Other', cells: (cell) => cell(1, 0, 6, null) }, 2);
         engine.recalc();
         expect([later(0, 0), renamed(0, 0)]).toEqual([42, REF]);
         engine.renameSheet('s3', 'Renamed');
@@ -420,7 +420,7 @@ describe('compiled once, asked per cell', () => {
         expect([later(0, 0), renamed(0, 0)]).toEqual([42, 6]);
         // Looked up at each ask, the name follows the sheet that has it, where a cell keeps the sheet it was bound to.
         engine.renameSheet('s3', 'Moved');
-        engine.addSheet({ id: 's4', name: 'Renamed', cells: (cell) => cell(0, 0, 2, null) }, 3);
+        addSheet(engine, { id: 's4', name: 'Renamed', cells: (cell) => cell(0, 0, 2, null) }, 3);
         engine.recalc();
         expect(renamed(0, 0)).toBe(2);
         engine.removeSheet('s2');

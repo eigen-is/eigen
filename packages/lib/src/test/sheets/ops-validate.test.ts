@@ -15,7 +15,7 @@ import {
     MAX_TEXT_LENGTH,
 } from '../../sheets/limits';
 import type { Batch, CellAttrKey, Op, Rect, SheetContent } from '../../sheets/ops';
-import { LOOK_KEYS } from '../../sheets/ops';
+import { LOOK_KEYS, sheetAdd } from '../../sheets/ops';
 import { isSheetContent, readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
 import { costRatio } from '../cost-ratio';
@@ -53,7 +53,18 @@ const lines = (fields: object) => ({
     spans: [[5, 5]],
     ...fields,
 });
-const added = (fields: object) => ({ kind: 'sheet', add: [{ ...SHEET, ...fields }] });
+// A `sheet` op that adds these sheets as written, each formula text of their cells listed once in its `texts`.
+const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) => {
+    const texts: string[] = [];
+    const named = (cell: unknown) => {
+        if (!isRecord(cell) || typeof cell['f'] !== 'string') return cell;
+        const at = texts.indexOf(cell['f']);
+        return { ...cell, f: at < 0 ? texts.push(cell['f']) - 1 : at };
+    };
+    const add = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map((entry) => entry.map(named)) }));
+    return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
+};
+const added = (fields: object) => sheetsAdded({ ...SHEET, ...fields });
 
 const SHEET: SheetContent = {
     id: 's2',
@@ -212,10 +223,7 @@ const EXAMPLES: Batch[] = [
     {
         g: 3,
         ...CLOCK,
-        ops: [
-            { kind: 'sheet', add: [SHEET] },
-            { kind: 'sheet', delete: ['s1'] },
-        ],
+        ops: [sheetAdd([SHEET]), { kind: 'sheet', delete: ['s1'] }],
     },
 ];
 
@@ -510,6 +518,18 @@ describe('4. values and formulas', () => {
                 }),
             ),
         ).toBe(false);
+        // One text named twice does not stand for another named never.
+        expect(
+            accepts(
+                input({
+                    texts: ['=1', '=2'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
         expect(accepts(input({ ...filled, texts: ['=R[-1]C+1'] }))).toBe(false);
         expect(accepts(input({ ...filled, texts: undefined }))).toBe(false);
         expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: -1 }]] }))).toBe(false);
@@ -554,8 +574,78 @@ describe('4. values and formulas', () => {
         expect(accepts(input({ texts: ['1'], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
         expect(accepts(input({ texts: [`=${'1'.repeat(8192)}`], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
         expect(accepts(input({ texts: [1], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
-        // A sheet's cells keep their formula as text.
-        expect(accepts(added({ cells: [[0, 0, { f: 0, v: 1 }]] }))).toBe(false);
+    });
+
+    test('a sheet add lists each formula text of all its sheets once, and a cell names its text by index', () => {
+        const other = { ...SHEET, id: 's3', cells: [[0, 0, { f: '=A1*2' }] as const, [1, 0, { f: '=B1' }] as const] };
+        const op = sheetsAdded(SHEET, other);
+        expect(op.texts).toEqual(['=A1*2', '=B1']);
+        expect(accepts(op)).toBe(true);
+        const [first, second] = op.add;
+        const withTexts = (texts: unknown, cells = second.cells) => ({
+            ...op,
+            texts,
+            add: [first, { ...second, cells }],
+        });
+        // A text no cell names, a text twice, an index past the list or not a count: each is refused.
+        expect(accepts(withTexts(['=A1*2', '=B1', '=C1']))).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=A1*2'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(accepts(withTexts(['=A1*2', '=B1'], [[0, 0, { f: 2 }]]))).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: -1 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1.5 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(accepts(withTexts(['=A1*2'], [[0, 0, { f: 0 }]]))).toBe(true);
+        // The text is the cell's no more: a formula said in place, or with no texts to name, is no add.
+        expect(accepts({ kind: 'sheet', add: [SHEET] })).toBe(false);
+        expect(accepts({ ...op, texts: undefined })).toBe(false);
+        expect(accepts(withTexts([], [[0, 0, { v: 1 }]]))).toBe(false);
+        expect(accepts(withTexts(['1', '=B1']))).toBe(false);
+        expect(accepts(withTexts([`=${'1'.repeat(8192)}`, '=B1']))).toBe(false);
+        // A sheet with no formula needs no texts.
+        expect(accepts(sheetsAdded({ ...SHEET, cells: [[0, 0, { v: 1 }]] }))).toBe(true);
+        // A snapshot's sheet keeps its formulas as text.
+        expect(isSheetContent(SHEET)).toBe(true);
+        expect(isSheetContent(first)).toBe(false);
     });
 
     test('rich text stands with neither a value nor a formula', () => {
@@ -777,19 +867,22 @@ describe('6. format', () => {
 
 describe('7. sheet', () => {
     test('has exactly one of add and delete', () => {
-        expect(accepts({ kind: 'sheet', add: [SHEET], delete: ['s1'] })).toBe(false);
+        expect(accepts({ ...sheetsAdded(SHEET), delete: ['s1'] })).toBe(false);
         expect(accepts({ kind: 'sheet' })).toBe(false);
         expect(accepts({ kind: 'sheet', delete: ['s1'] })).toBe(true);
-        expect(accepts({ kind: 'sheet', add: [SHEET] })).toBe(true);
+        expect(accepts(sheetsAdded(SHEET))).toBe(true);
+        // Texts belong to an add alone: with no sheet to name them, or on a delete, they are refused.
+        expect(accepts({ kind: 'sheet', texts: ['=1'] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1'], texts: ['=1'] })).toBe(false);
     });
 
     test('lists its sheets: at least one, none twice, and never one sheet bare', () => {
         const other = { ...SHEET, id: 's3' };
-        expect(accepts({ kind: 'sheet', add: [SHEET, other] })).toBe(true);
-        expect(accepts({ kind: 'sheet', add: [SHEET, SHEET] })).toBe(false);
-        expect(accepts({ kind: 'sheet', add: [] })).toBe(false);
+        expect(accepts(sheetsAdded(SHEET, other))).toBe(true);
+        expect(accepts(sheetsAdded(SHEET, SHEET))).toBe(false);
+        expect(accepts(sheetsAdded())).toBe(false);
         expect(accepts({ kind: 'sheet', add: SHEET })).toBe(false);
-        expect(accepts({ kind: 'sheet', add: [SHEET, { ...other, cells: [[0, 0, {}]] }] })).toBe(false);
+        expect(accepts(sheetsAdded(SHEET, { ...other, cells: [[0, 0, {}]] }))).toBe(false);
         expect(accepts({ kind: 'sheet', delete: ['s1', 's2'] })).toBe(true);
         expect(accepts({ kind: 'sheet', delete: ['s1', 's1'] })).toBe(false);
         expect(accepts({ kind: 'sheet', delete: [] })).toBe(false);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Engine, errorOf, NA } from '../../index';
 import { Workbook } from '../../store/workbook';
 import { GRID_ROWS } from '../../text';
-import { pendingAt, stored } from '../recalc/support';
+import { addSheet, pendingAt, stored } from '../recalc/support';
 import type { TestCell } from './support';
 import { source } from './support';
 
@@ -103,7 +103,8 @@ describe('load', () => {
             0,
             true,
         );
-        engine.addSheet(
+        addSheet(
+            engine,
             source('s3', [
                 [0, 0, errorOf('#BLOCKED!')],
                 [1, 0, errorOf('#BUSY!')],
@@ -190,7 +191,7 @@ describe('load', () => {
             [2, 0, errorOf('#BLOCKED!'), '=9+9'],
         ];
         const engine = new Engine([source('s0', others), source('s1', twice)], 0, 0, false);
-        engine.addSheet(source('s2', twice), 2);
+        addSheet(engine, source('s2', twice), 2);
         for (const sheet of ['s1', 's2']) {
             const read = [0, 1, 2, 3, 4, 5, 6].map((row) => engine.valueOf(sheet, row, 0));
             expect(read.map((value) => (typeof value === 'object' ? value?.text : value))).toEqual([

@@ -4,6 +4,7 @@ import { EditRefusal, Engine, REF } from '../../index';
 import { sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
+import { addSheet } from './support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
 // passes ran to the end, the values of an engine that loads the same cells fresh and computes them
@@ -192,7 +193,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 const place = pick(tabs.length + 1);
                 tabs.splice(place, 0, added);
                 try {
-                    engine.addSheet(source(added, back !== undefined && pick(3) > 0 ? back : cellsOf(5)), place);
+                    addSheet(engine, source(added, back !== undefined && pick(3) > 0 ? back : cellsOf(5)), place);
                 } catch (thrown) {
                     tabs.splice(place, 1);
                     throw thrown;

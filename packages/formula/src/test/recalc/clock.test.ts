@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { Engine, REF } from '../../index';
 import { runClockLaw } from './clock-law';
-import { at, pendingAt, stored, valueAt } from './support';
+import { addSheet, at, pendingAt, stored, valueAt } from './support';
 
 // A long run by hand: CLOCK_LAW_SEED=7 CLOCK_LAW_COUNT=400 bun test ./src/test/recalc/clock.test.ts -t 'one log'
 const SEED = Number(process.env['CLOCK_LAW_SEED'] ?? 1);
@@ -362,7 +362,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
             (computed) => new Engine([{ id: 's1', name: 'Sheet1', cells }], 0, 0, computed),
         );
         const added = loaded({});
-        added.addSheet({ id: 's2', name: 'Sheet2', cells }, 1);
+        addSheet(added, { id: 's2', name: 'Sheet2', cells }, 1);
         const reads = () => [...opened.map((engine) => seen(engine)), seen(added, 's2')];
         const held = [
             [0, 0, REF, KEPT, true, false],

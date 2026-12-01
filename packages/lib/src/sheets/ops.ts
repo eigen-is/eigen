@@ -9,7 +9,7 @@ import type { BorderSide, CellLink, ConditionalFormatConditionName, DataValidati
 export type Scalar = number | string | boolean;
 // What an op says a cell holds: `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` with neither.
 // `v` beside `f` counts only for a formula this build cannot evaluate, whose value an import or a paste gives. An input
-// op names a formula by the index of its text in the op's `texts`.
+// or a `sheet` op names a formula by the index of its text in the op's `texts`.
 export type CellContent<F extends string | number = string> = {
     v?: Scalar;
     e?: 1;
@@ -65,7 +65,7 @@ const LOOK_KEY: { readonly [K in CellAttrKey]-?: K } = {
 export const LOOK_KEYS: readonly CellAttrKey[] = Object.values(LOOK_KEY);
 // The snapshot's cell and the cell of a `sheet` op: every formula carries its value here. `spill` stands only on a
 // value with no `f`.
-export type CellRecord = CellContent & { spill?: 1 };
+export type CellRecord<F extends string | number = string> = CellContent<F> & { spill?: 1 };
 export type Placed<T> = readonly [row: number, column: number, cell: T];
 export type Rect = readonly [top: number, left: number, bottom: number, right: number];
 export type Span = readonly [first: number, last: number];
@@ -120,12 +120,13 @@ export type Records = {
 export type RecordType = keyof Records;
 export type LineAttrs = { size?: number; custom?: 1; hidden?: 1 };
 
-// A sheet whole, as a `sheet` op adds it. `looks` stand in order of first use, bands then runs, the plain look 0 and
-// unlisted; `bands` is flat and ascending: first column, n, then n pairs of start row and look index.
-export type SheetContent = {
+// A sheet whole, as the workbook holds it and, its formulas as indexes, a `sheet` op adds it. `looks` stand in order of
+// first use, bands then runs, the plain look 0 and unlisted; `bands` is flat and ascending: first column, n, then n
+// pairs of start row and look index.
+export type SheetContent<F extends string | number = string> = {
     id: string;
     fields: SheetFields;
-    cells: Placed<CellRecord>[];
+    cells: Placed<CellRecord<F>>[];
     looks: CellAttrs[];
     bands: number[];
     rows: readonly [Span, LineAttrs][];
@@ -186,15 +187,18 @@ export type LinesOp = {
     like?: 'before' | 'after';
 };
 export type MoveOp = { kind: 'move'; sheet: string; from: Rect; toSheet: string; toRow: number; toColumn: number };
-// Sheets added whole, in list order, or the sheets of these ids deleted: an import or an undo is one op.
-export type SheetOp = { kind: 'sheet'; add: SheetContent[] } | { kind: 'sheet'; delete: string[] };
+// Sheets added whole, in list order, or the sheets of these ids deleted: an import or an undo is one op. An add lists
+// each formula text of all its sheets once, as an input op does.
+export type SheetOp =
+    | { kind: 'sheet'; texts?: string[]; add: SheetContent<number>[] }
+    | { kind: 'sheet'; delete: string[] };
 export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
-type OpReferences = { media: string[]; comments: string[] };
+export type OpReferences = { media: string[]; comments: string[] };
 
-// The index of a formula text among an input op's texts, listing it when it is new. A map keeps its keys in the order
+// The index of a formula text among an op's texts, listing it when it is new. A map keeps its keys in the order
 // they were set, so its keys are the op's `texts`.
 export function textIndex(texts: Map<string, number>, text: string): number {
     let index = texts.get(text);
@@ -203,6 +207,22 @@ export function textIndex(texts: Map<string, number>, text: string): number {
         texts.set(text, index);
     }
     return index;
+}
+
+// The `sheet` op that adds these sheets, each formula text listed once among its `texts`.
+export function sheetAdd(sheets: readonly SheetContent[]): SheetOp {
+    const texts = new Map<string, number>();
+    const add = sheets.map(
+        (sheet): SheetContent<number> => ({
+            ...sheet,
+            cells: sheet.cells.map(([row, column, { f, ...rest }]) => [
+                row,
+                column,
+                f === undefined ? rest : { ...rest, f: textIndex(texts, f) },
+            ]),
+        }),
+    );
+    return { kind: 'sheet', ...(texts.size > 0 && { texts: [...texts.keys()] }), add };
 }
 
 // The media files and comment cards an op brings in, so a sweep keeps them: media an image record is set to, a card
@@ -220,12 +240,19 @@ export function opReferences(op: Op): OpReferences {
             if (op.type === 'comment' && op.whole) names.comments.push(op.id);
             return names;
         case 'sheet':
-            for (const { records } of 'add' in op ? op.add : []) {
-                for (const image of Object.values(records.image ?? {})) names.media.push(image.mediaName);
-                names.comments.push(...Object.keys(records.comment ?? {}));
-            }
-            return names;
+            return 'add' in op ? sheetReferences(op.add) : names;
     }
+}
+
+// The media files and comment cards of sheets, read from their records alone: what an add of them brings in, and
+// what a snapshot that lists them keeps.
+export function sheetReferences(sheets: readonly Pick<SheetContent, 'records'>[]): OpReferences {
+    const names: OpReferences = { media: [], comments: [] };
+    for (const { records } of sheets) {
+        for (const image of Object.values(records.image ?? {})) names.media.push(image.mediaName);
+        names.comments.push(...Object.keys(records.comment ?? {}));
+    }
+    return names;
 }
 
 // Whether an op renumbers places or sheets, so that nothing commutes with it.

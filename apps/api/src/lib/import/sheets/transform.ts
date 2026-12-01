@@ -7,7 +7,7 @@
 import { readEntry } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { SheetContent } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -67,11 +67,13 @@ export function insertXlsxBatch(
         (last, { fields }) => (last && last > fields.order ? last : fields.order),
         null,
     );
-    const add: SheetContent[] = sheets.map((sheet) => {
-        order = generateKeyBetween(order, null);
-        return { ...sheet, fields: { ...sheet.fields, order } };
-    });
-    const text = JSON.stringify({ g, now, seed, ops: [{ kind: 'sheet', add }] });
+    const add = sheetAdd(
+        sheets.map((sheet) => {
+            order = generateKeyBetween(order, null);
+            return { ...sheet, fields: { ...sheet.fields, order } };
+        }),
+    );
+    const text = JSON.stringify({ g, now, seed, ops: [add] });
     const batch = readBatch(text);
     if (!batch) {
         const { tooLarge, invalid } = IMPORT_MESSAGES.xlsx;

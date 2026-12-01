@@ -6,7 +6,7 @@ import { DIV0, Engine, ERROR, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, parseA1, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import type { Cells } from './support';
-import { at, engineOf, pendingAt, stored, valueAt } from './support';
+import { addSheet, at, engineOf, pendingAt, stored, valueAt } from './support';
 
 // The place of a sheet among the tabs, from 0, as SHEET reads it in a cell far from the test's own.
 function placeOf(engine: Engine, sheet: string): number {
@@ -469,7 +469,7 @@ describe('sheets', () => {
         expect(() => engine.valueOf('s2', 0, 0)).toThrow('No sheet s2');
         engine.recalc();
         expect([text(engine, 'B1'), valueAt(engine, 'B1')]).toEqual(['=[s2]!RC[-1]*2', REF]);
-        engine.addSheet({ id: 's9', name: 'Sheet2', cells: (cell) => cell(0, 0, 5, null) }, 0);
+        addSheet(engine, { id: 's9', name: 'Sheet2', cells: (cell) => cell(0, 0, 5, null) }, 0);
         engine.recalc();
         expect([valueAt(engine, 'B1'), placeOf(engine, 's9'), placeOf(engine, 's1')]).toEqual([REF, 0, 1]);
     });
@@ -477,12 +477,12 @@ describe('sheets', () => {
         const engine = book();
         engine.removeSheet('s2');
         engine.setValue('s1', 0, 0, 2);
-        engine.addSheet(sheet2(5), 1);
+        addSheet(engine, sheet2(5), 1);
         expect(pendingAt(engine, 's2', 0, 0)).toBe(true);
         expect(engine.valueOf('s2', 0, 0)).toBe(5);
         engine.recalc();
         expect([engine.valueOf('s2', 0, 0), valueAt(engine, 'B1')]).toEqual([6, 12]);
-        expect(() => engine.addSheet(sheet2(null), 0)).toThrow('Sheet s2 exists');
+        expect(() => addSheet(engine, sheet2(null), 0)).toThrow('Sheet s2 exists');
     });
     test('a sheet that gets the name a formula was typed with is read by it, and the old text is reported as lost', () => {
         const engine = book();
@@ -494,7 +494,7 @@ describe('sheets', () => {
         engine.recalc();
         expect(valueAt(engine, 'C1')).toBe(5);
         const other = book();
-        const added = other.addSheet({ id: 's7', name: 'LATER', cells: (cell) => cell(0, 0, 8, null) }, 5);
+        const added = addSheet(other, { id: 's7', name: 'LATER', cells: (cell) => cell(0, 0, 8, null) }, 5);
         expect(added.rewrites).toHaveLength(1);
         other.recalc();
         expect([valueAt(other, 'C1'), placeOf(other, 's7')]).toEqual([8, 2]);
@@ -502,7 +502,8 @@ describe('sheets', () => {
     test('a sheet that comes with formulas typed with the name of a sheet that is there reads that sheet', () => {
         const engine = book();
         // As a sheet comes back that was removed before the others got their names: they are bound as they enter.
-        const added = engine.addSheet(
+        const added = addSheet(
+            engine,
             {
                 id: 's3',
                 name: 'Third',
@@ -531,7 +532,8 @@ describe('sheets', () => {
     });
     test('a sheet that comes reads a name typed in any case, its own name too', () => {
         const engine = new Engine([{ id: 'a', name: 'data', cells: (cell) => cell(0, 0, 1, null) }], 0, 0, false);
-        const added = engine.addSheet(
+        const added = addSheet(
+            engine,
             {
                 id: 'c',
                 name: 'Other',
@@ -558,7 +560,7 @@ describe('sheets', () => {
                 throw new Error('no cells');
             },
         };
-        expect(() => engine.addSheet(broken, 0)).toThrow('no cells');
+        expect(() => addSheet(engine, broken, 0)).toThrow('no cells');
         expect(text(engine, 'C1')).toBe("='Later'!RC[-2]");
         expect(() => engine.valueOf('s7', 0, 0)).toThrow('No sheet s7');
         engine.setValue('s1', 0, 0, 3);
@@ -573,7 +575,7 @@ describe('sheets', () => {
         engine.removeSheet('s2');
         engine.recalc();
         expect(valueAt(engine, 'A1')).toBe('gone');
-        engine.addSheet(sheet2(null), 0);
+        addSheet(engine, sheet2(null), 0);
         engine.recalc();
         expect([valueAt(engine, 'A1'), engine.valueOf('s2', 0, 0)]).toEqual([REF, REF]);
     });
@@ -726,7 +728,7 @@ describe('a formula handed in a spelling that is not the stored one', () => {
         engine.setFormula('a', 0, 1, SPELLINGS[0]);
         engine.setFormula('a', 1, 1, SPELLINGS[1]);
         engine.fillFormula('a', 2, 1, 2, 2, SPELLINGS[2]);
-        engine.addSheet({ id: 'b', name: 'b', cells: (cell) => cell(0, 0, null, SPELLINGS[0]) }, 1);
+        addSheet(engine, { id: 'b', name: 'b', cells: (cell) => cell(0, 0, null, SPELLINGS[0]) }, 1);
         for (const [row, column] of [0, 1, 2].flatMap((row) => [0, 1].map((column) => [row, column]))) {
             expect(engine.formulaOf('a', row, column)).toBe(KEY);
         }

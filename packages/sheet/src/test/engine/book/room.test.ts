@@ -3,7 +3,7 @@ import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { BAND_WEIGHT, fits, formatsOf, MAX_STYLE_RUNS, MAX_VALUE_SLOTS, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { CellRecord, InputOp, Op, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -33,7 +33,15 @@ import {
 } from './room-fixtures';
 
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLines', 'moveCells', 'addSheet'] as const;
+const ENGINE_WRITES = [
+    'setValue',
+    'setFormula',
+    'fillFormula',
+    'clear',
+    'editLines',
+    'moveCells',
+    'addSheets',
+] as const;
 
 function input(runs: InputParts['runs'], cells?: InputParts['cells']): InputOp {
     return inputOp('S', { ...(runs && { runs }), ...(cells && { cells }) });
@@ -74,13 +82,13 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
             const book = new Workbook(randomBookContent(random));
             expect(book.weight()).toMatchObject(walked(book));
             const over = book.over.bind(book);
-            const addSheet = book.addSheet.bind(book);
-            // A sheet being added is counted before the book lists it, so a walk does not see it yet.
+            const addSheets = book.addSheets.bind(book);
+            // Sheets being added are counted before the book lists them, so a walk does not see them yet.
             let adding = false;
-            spyOn(book, 'addSheet').mockImplementation((sheet, checked) => {
+            spyOn(book, 'addSheets').mockImplementation((sheets, checked, results) => {
                 adding = true;
                 try {
-                    return addSheet(sheet, checked);
+                    addSheets(sheets, checked, results);
                 } finally {
                     adding = false;
                 }
@@ -246,7 +254,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const content = bookOf(sheetOf('S', striped(1_000_000)), plain, ...ballast(0, MAX_STYLE_RUNS - 1_000_064));
         const added = (id: string, runs: number): Op => {
             const sheet = sheetOf(id, { fields: { name: id, order: `b${id}` }, ...striped(runs) });
-            return { kind: 'sheet', add: [sheet] };
+            return sheetAdd([sheet]);
         };
         const adds = [added('A', 1_000_000), added('B', 1_000_000), added('C', 1_000_000), added('D', 990_000)];
         const block: Op = { kind: 'move', sheet: 'S', from: [0, 0, LAST_ROW, 0], toSheet: 'P', toRow: 0, toColumn: 0 };
@@ -277,7 +285,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
                 fields: { ...sheet.fields, name: `Added ${at}` },
             }));
             return [
-                ...added.map((add): Op => ({ kind: 'sheet', add: [add] })),
+                ...added.map((add): Op => sheetAdd([add])),
                 op,
                 ...added.map(({ id }): Op => ({ kind: 'sheet', delete: [id] })),
             ];
@@ -300,10 +308,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const add = (more: number): Op[] => {
             const last: Placed<CellRecord> = [cells[3][0] + more, 13, { v: 1 }];
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells: [...cells.slice(0, 3), last] });
-            return [
-                { kind: 'sheet', add: [sheet] },
-                { kind: 'sheet', delete: ['T'] },
-            ];
+            return [sheetAdd([sheet]), { kind: 'sheet', delete: ['T'] }];
         };
         const book = full();
         applyOps(book, add(0));
@@ -314,10 +319,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             const bands = [0, runs];
             for (let row = 0; row < runs; row += 1) bands.push(row, 1 + (row % 2));
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, looks: [{ bl: 1 }, { it: 1 }], bands });
-            return [
-                { kind: 'sheet', add: [sheet] },
-                { kind: 'sheet', delete: ['T'] },
-            ];
+            return [sheetAdd([sheet]), { kind: 'sheet', delete: ['T'] }];
         };
         const light = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
         const room = MIDWAY * MAX_STYLE_RUNS - MAX_STYLE_RUNS - 32;

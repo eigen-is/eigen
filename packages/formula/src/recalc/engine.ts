@@ -2,7 +2,7 @@
 // edits, clocks and recalcs, and reads, such as a cell's value, a walk of a sheet or a formula compiled to be asked
 // at cells it is not in. A sheet is named by its id and a cell by its row and column from 0. It changes the store
 // only through the recalc. What a host can get wrong, such as a cell off the grid, is checked here once, so a call
-// that throws leaves the workbook as it was.
+// that throws leaves the workbook as it was, but for an add of several sheets, which hands back the ones it took.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
@@ -14,6 +14,7 @@ import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
 import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
 import { GRID_COLUMNS, GRID_ROWS, isLine } from '../text/a1';
+import { sheetNameKey } from '../text/sheet-name';
 import type { Scalar } from '../values/value';
 import { EditRefusal } from './edit-plan';
 import type { EditResult, RecalcResult } from './recalc';
@@ -116,12 +117,21 @@ export class Engine {
         return this.calc.edit({ kind: ChangeKind.Move, move });
     }
 
-    // Adds a sheet at a place among the tabs, from 0, read as a load that is not computed reads it. The result lists
-    // the formulas of the other sheets that were typed with its name.
-    public addSheet(source: SheetSource, place: number): EditResult {
-        this.workbook.checkId(source.id);
-        this.workbook.checkName(source.name, null);
-        return this.calc.addSheet(source, place);
+    // Adds sheets at places among the tabs from `place`, from 0, read and held as a load that is not computed takes
+    // them, so a formula of one that reads another keeps the value it came with. Each sheet's result, the formulas
+    // typed with its name, is pushed to `results` as it lands: a refusal of a later sheet leaves the ones before it,
+    // which the host takes back with their results.
+    public addSheets(sources: readonly SheetSource[], place: number, results: EditResult[]): void {
+        const ids = new Set<string>();
+        const names = new Set<string>();
+        for (const { id, name } of sources) {
+            this.workbook.checkId(id);
+            this.workbook.checkName(name, null);
+            if (ids.has(id) || names.has(sheetNameKey(name))) throw new Error(`Sheet ${id} is listed twice`);
+            ids.add(id);
+            names.add(sheetNameKey(name));
+        }
+        this.calc.addSheets(sources, place, results);
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.

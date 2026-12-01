@@ -2,8 +2,17 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { Batch, InputOp, Op, SheetContent, SheetFields, SheetOp } from '@workspace/lib/sheets/ops';
-import { opReferences } from '@workspace/lib/sheets/ops';
+import type {
+    Batch,
+    CellRecord,
+    InputOp,
+    Op,
+    Placed,
+    SheetContent,
+    SheetFields,
+    SheetOp,
+} from '@workspace/lib/sheets/ops';
+import { opReferences, sheetAdd } from '@workspace/lib/sheets/ops';
 import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -21,7 +30,11 @@ const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // An id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'c'.repeat(60);
 
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf<F extends string | number = string>(
+    id: string,
+    fields: Partial<SheetFields> = {},
+    part: Partial<SheetContent<F>> = {},
+): SheetContent<F> {
     return {
         id,
         fields: { name: id, order: 'a0', ...fields },
@@ -107,7 +120,7 @@ function fullSheet(id: string, fields: Partial<SheetFields> = {}): SheetContent 
 }
 
 function addOf(content: SheetContent): SheetOp {
-    return { kind: 'sheet', add: [content] };
+    return sheetAdd([content]);
 }
 
 // LAW 2 on one batch: the inverse passes the validators and restores the bytes, and its inverse gives the bytes after.
@@ -246,6 +259,54 @@ describe('engine/book/apply-sheet — an add', () => {
         expect([...book.sheets.keys()]).toEqual(['a']);
         expectReads(book, modelOf(base));
     });
+    test('the sheets of one add enter as a load takes them: a formula this build lacks keeps its value', () => {
+        const lacking = sheetOf('t', { order: 'a1' }, { cells: [[0, 0, { f: '=TREND([u]!R1C1)', v: 5 }]] });
+        const read = sheetOf('u', { order: 'a2' }, { cells: [[0, 0, { v: 2 }]] });
+        const base = bookOf(sheetOf('s'));
+        const book = new Workbook(base);
+        applyOps(book, [sheetAdd([lacking, read])]);
+        const loaded = new Workbook({ ...base, sheets: [...base.sheets, lacking, read] });
+        expect(bytes(book)).toBe(bytes(loaded));
+        expect(book.engine.valueOf('t', 0, 0)).toBe(5);
+    });
+
+    test('the sheets of one add are weighed together before the engine takes any', () => {
+        // Five values on row 900,001 take 4.5 million slots: each sheet alone stays within twice the limit, both do not.
+        const cells: SheetContent['cells'] = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }]);
+        const book = new Workbook(bookOf(sheetOf('a')));
+        const before = bytes(book);
+        const taken = spyOn(book.engine, 'addSheets');
+        const heavy = (id: string, order: string) => sheetOf(id, { order }, { cells });
+        expect(refusalOf(() => applyOps(book, [sheetAdd([heavy('b', 'a1'), heavy('c', 'a2')])]))).toBe(
+            'too-many-cells',
+        );
+        expect(taken).not.toHaveBeenCalled();
+        expect(bytes(book)).toBe(before);
+    });
+
+    test('a later sheet of one add the engine refuses takes back the ones before it, and the text they bound', () => {
+        const typed = "='Later'!R1C1+1";
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
+        const base = bookOf(
+            sheetOf(
+                'a',
+                {},
+                {
+                    cells: [
+                        [0, 0, { f: typed }],
+                        [0, 1, { f: long }],
+                    ],
+                },
+            ),
+        );
+        const book = new Workbook(base);
+        const before = bytes(book);
+        const bound = sheetOf('b', { name: 'Later', order: 'a1' }, { cells: [[0, 0, { v: 41 }]] });
+        const refused = sheetOf(LONG_ID, { name: 'N', order: 'a2' });
+        expect(refusalOf(() => applyOps(book, [sheetAdd([bound, refused])]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+        expect([...book.sheets.keys()]).toEqual(['a']);
+    });
 });
 
 describe('engine/book/apply-sheet — a delete', () => {
@@ -285,10 +346,69 @@ describe('engine/book/apply-sheet — a delete', () => {
         bytes(book);
         const listed = book.content().sheets[1];
         const inverse = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
-        expect(inverse).toEqual([{ kind: 'sheet', add: [listed] }]);
+        expect(inverse).toEqual([sheetAdd([listed])]);
         expect([...book.sheets.keys()]).toEqual(['a']);
         expect(opReferences(inverse[0])).toEqual({ media: ['picture.png'], comments: ['c1.b', 'c2.b'] });
         expectLaw2(content, [{ kind: 'sheet', delete: ['b'] }]);
+    });
+
+    test('the inverse of a delete lists each formula text of all its sheets once, so a filled tab undoes small', () => {
+        const filled = (id: string, order: string) =>
+            sheetOf(
+                id,
+                { order },
+                {
+                    cells: Array.from({ length: 1000 }, (_, row): Placed<CellRecord> => [row, 0, { f: '=R1C2*2' }]),
+                },
+            );
+        const tail = sheetOf(
+            'c',
+            { order: 'a2' },
+            {
+                cells: [
+                    [0, 0, { f: '=1+1' }],
+                    [1, 0, { f: '=R1C2*2' }],
+                ],
+            },
+        );
+        const content = bookOf(sheetOf('a'), filled('b', 'a1'), tail);
+        const inverse = expectLaw2(content, [{ kind: 'sheet', delete: ['b', 'c'] }]);
+        const [add] = inverse;
+        if (!('add' in add)) throw new Error('the inverse adds the sheets');
+        expect(add.texts).toEqual(['=R1C2*2', '=1+1']);
+        expect(add.add[0].cells.every(([, , cell]) => cell.f === 0)).toBe(true);
+        expect(add.add[1].cells.map(([, , cell]) => cell.f)).toEqual([1, 0]);
+        // The text stands once, not once per cell.
+        expect(JSON.stringify(inverse).split('=R1C2*2').length - 1).toBe(1);
+    });
+
+    test('an add writes each cell its formula by the index into the op texts', () => {
+        const content = bookOf(sheetOf('a', {}, { cells: [[0, 1, { v: 5 }]] }));
+        const op: SheetOp = {
+            kind: 'sheet',
+            texts: ['=[b]!R1C1+1', '=[a]!R1C2*2'],
+            add: [
+                sheetOf<number>(
+                    'b',
+                    { order: 'a1' },
+                    {
+                        cells: [
+                            [0, 0, { f: 1 }],
+                            [1, 0, { f: 0 }],
+                            [2, 0, { v: 'x' }],
+                        ],
+                    },
+                ),
+            ],
+        };
+        const book = new Workbook(content);
+        applyOps(book, [op]);
+        expect(book.content().sheets[1].cells).toEqual([
+            [0, 0, { f: '=[a]!R1C2*2' }],
+            [1, 0, { f: '=[b]!R1C1+1' }],
+            [2, 0, { v: 'x' }],
+        ]);
+        expectLaw2(content, [op]);
     });
 
     test('a formula that reads the deleted sheet reads #REF!, and the undo brings its value back', () => {
@@ -386,14 +506,14 @@ describe('engine/book/apply-sheet — the content read', () => {
 });
 
 describe('engine/book/apply-sheet — the limit on sheets', () => {
-    const add = (id: string): SheetOp => ({ kind: 'sheet', add: [sheetOf(id)] });
+    const add = (id: string): SheetOp => sheetAdd([sheetOf(id)]);
     // A book of as many sheets as a book may hold.
     const full = () => new Workbook(bookOf(...Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`))));
 
     test('a batch that would hold a sheet too many after any op is refused before one sheet is built', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const before = bytes(book);
-        const built = spyOn(book, 'addSheet');
+        const built = spyOn(book, 'addSheets');
         const typed: Op = inputOp('a', { cells: [[0, 0, { v: 1 }]] });
         const ops = [typed, ...Array.from({ length: MAX_SHEETS }, (_, at) => add(`s${at}`))];
         expect(refusalOf(() => applyOps(book, ops))).toBe('too-many-sheets');

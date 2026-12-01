@@ -5,7 +5,7 @@
 // log, and is handed back as the text the tab appends. The ring and the stacks are bounded by count and by weight.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Batch, Op } from '@workspace/lib/sheets/ops';
+import type { Batch, LinesOp, Op } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -45,9 +45,8 @@ export class Log {
     // The undo steps, then the redo steps, each the newest last, and whether a peer's batch took a step off each.
     private readonly stacks: [Step[], Step[]] = [[], []];
     private readonly cut: [boolean, boolean] = [false, false];
-    // The weights of the ring's entries and of both stacks' steps, kept as they change rather than summed each batch.
+    // The weight of the ring's entries, kept as they change rather than summed each batch.
     private ringWeight = 0;
-    private stackWeight = 0;
 
     // `book` holds the first `length` entries of the log.
     public constructor(
@@ -119,7 +118,6 @@ export class Log {
                 this.cut[side] ||= this.stacks[side].length > 0;
                 this.stacks[side].length = 0;
             }
-            this.stackWeight = 0;
         }
         if (overtaken.length > 0) {
             // The clock is that of the log's last batch that landed, whichever batch landed last here.
@@ -137,7 +135,6 @@ export class Log {
         const lost = redo ? 'redo-lost' : 'undo-lost';
         const step = this.stacks[side].pop();
         if (!step) return { wrote: [], notice: this.cut[side] ? lost : undefined };
-        this.stackWeight -= step.weight;
         const ops = stillHolding(this.book, step.apply, step.written);
         if (ops.length === 0) return { wrote: [], notice: lost };
         const batch: Batch = { g: this.book.g, now, seed, ops };
@@ -174,11 +171,10 @@ export class Log {
     }
 
     // The stacks after a batch landed on top. The tab's own is its newest undo step and ends its redo steps. Any other
-    // ends the steps that renumber places, the newest of them and every step below it, and each of its row and column
-    // edits shifts the steps left, or drops one it leaves nothing of.
+    // ends the steps that renumber places, the newest of them and every step below it, and its row and column edits
+    // shift the steps left, or drop one they leave nothing of.
     private landedOnTop(held: Held): Notice | undefined {
         if (held.own) {
-            this.stackWeight -= weigh(this.stacks[1]);
             this.stacks[1].length = 0;
             this.cut.fill(false);
             const notice = this.push(0, held);
@@ -186,21 +182,23 @@ export class Log {
             if (!notice) return undefined;
         }
         for (const side of [0, 1] as const) {
-            const stack = this.stacks[side];
-            const ended = stack.findLastIndex(({ structural }) => structural) + 1;
-            let kept = ended > 0 ? stack.slice(ended) : stack;
-            for (const op of held.batch?.ops ?? []) {
-                if (op.kind !== 'lines') continue;
-                kept = kept.flatMap((step) => {
-                    const apply = shiftOps(step.apply, op);
-                    const written = shiftOps(step.written, op);
-                    return apply && written ? [{ ...step, apply, written }] : [];
-                });
-            }
-            this.cut[side] ||= kept.length < stack.length;
-            if (kept === stack) continue;
-            this.stackWeight += weigh(kept) - weigh(stack);
-            stack.splice(0, stack.length, ...kept);
+            const ended = this.stacks[side].findLastIndex(({ structural }) => structural) + 1;
+            this.cut[side] ||= ended > 0;
+            this.stacks[side].splice(0, ended);
+        }
+        const lines = (held.batch?.ops ?? []).filter((op): op is LinesOp => op.kind === 'lines');
+        if (lines.length > 0) {
+            this.bound((step) => {
+                let { apply, written }: { apply: Op[] | null; written: Op[] | null } = step;
+                for (const op of lines) {
+                    apply = apply && shiftOps(apply, op);
+                    written = written && shiftOps(written, op);
+                }
+                if (!apply || !written) return null;
+                // Each span cuts what the step names across it, so its text grows: it weighs what it is now.
+                const weight = JSON.stringify(apply).length + JSON.stringify(written).length;
+                return { ...step, apply, written, weight };
+            });
         }
         return held.own ? 'no-undo' : undefined;
     }
@@ -212,12 +210,33 @@ export class Log {
         if (back > MAX_BATCH_JSON) return 'no-undo';
         const structural = batch.ops.some(isStructural) || inverse.some(isStructural);
         this.stacks[side].push({ apply: inverse, written: batch.ops, weight: size + back, structural });
-        this.stackWeight += size + back;
-        const [undo, redo] = this.stacks;
-        while (undo.length + redo.length > STACK_STEPS || this.stackWeight > STACK_WEIGHT) {
-            this.stackWeight -= (undo.shift() ?? redo.shift())?.weight ?? 0;
-        }
+        this.bound((step) => step);
         return undefined;
+    }
+
+    // Walks the steps in the order the bounds keep them, the redo steps newest first, then the undo steps newest first,
+    // each as `next` makes it; null takes a step off, as peers' edits left it nothing. The first step past a bound
+    // leaves with every step after it, which `next` never sees, so a step that grew is never made only to be dropped.
+    private bound(next: (step: Step) => Step | null): void {
+        let weight = 0;
+        let count = 0;
+        let full = false;
+        for (const side of [1, 0] as const) {
+            const stack = this.stacks[side];
+            const kept: Step[] = [];
+            for (let at = stack.length - 1; at >= 0 && !full; at -= 1) {
+                const step = next(stack[at]);
+                if (!step) {
+                    this.cut[side] = true;
+                    continue;
+                }
+                weight += step.weight;
+                count += 1;
+                full = count > STACK_STEPS || weight > STACK_WEIGHT;
+                if (!full) kept.push(step);
+            }
+            stack.splice(0, stack.length, ...kept.reverse());
+        }
     }
 
     // The oldest entries leave the ring past its bounds, and the clock of the last one that landed stays as the base.
@@ -232,10 +251,4 @@ export class Log {
         this.ring.splice(0, over);
         this.start += over;
     }
-}
-
-function weigh(steps: readonly Step[]): number {
-    let weight = 0;
-    for (const step of steps) weight += step.weight;
-    return weight;
 }

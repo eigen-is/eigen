@@ -4,6 +4,7 @@ import { Engine, REF } from '../../index';
 import { Sheet } from '../../store/sheet';
 import { GRID_COLUMNS, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
+import { addSheet } from './support';
 
 // The work law of the recalc: what an edit, a `settled()` and a pass cost is counted, not timed, as the columns
 // they visit through `Sheet.columns`. On a workbook of one narrow sheet and N sheets that each reach the last
@@ -108,7 +109,8 @@ function visits(wide: number): Record<string, number> {
         count('rows left out', () => engine.setRowsOut('e', [0, 0], []));
         count('the pass of rows left out', () => engine.recalc());
         count('a sheet add', () => {
-            engine.addSheet(
+            addSheet(
+                engine,
                 source('added', [
                     [0, 0, null, '=E!A1+1'],
                     [0, 1, 2, null],

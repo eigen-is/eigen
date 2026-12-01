@@ -5,6 +5,7 @@ import { StringTable } from '../../store/strings';
 import { columnLabel, parseA1, printStored, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
+import { addSheet } from './support';
 
 // The law of the string table's sweep: whatever was written, edited and recalculated, a cell that holds no formula
 // reads after a pass what it read before it, and after a full pass every cell reads what a fresh engine computes
@@ -240,7 +241,7 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                     const added = { id: `s${book}x${step}x${write}`, name: `Added${book}x${step}x${write}` };
                     const place = pick(sheets.length + 1);
                     sheets.splice(place, 0, added);
-                    engine.addSheet(source(added, some(14)), place);
+                    addSheet(engine, source(added, some(14)), place);
                     engine.fillFormula(added.id, 0, 4, ROWS - 1, 4, formula(0, 4, FAN));
                 } else pass();
             }

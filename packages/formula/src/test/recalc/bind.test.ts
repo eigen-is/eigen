@@ -3,6 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { Engine, ERROR, REF } from '../../index';
 import { MAX_STORED_LENGTH } from '../../text';
 import { runBindLaw } from './bind-law';
+import { addSheet } from './support';
 
 type Held = readonly [row: number, column: number, value: Literal | null, formula: string | null];
 
@@ -127,7 +128,8 @@ describe('a formula that enters with the name of a sheet the workbook holds is s
     });
     test('a sheet that comes is bound in what named it, reported as lost, and its own formulas as they enter', () => {
         const engine = computed([typed, sheet('c', 'M', [0, 0, 2, null])]);
-        const added = engine.addSheet(
+        const added = addSheet(
+            engine,
             sheet(
                 'b',
                 'N',
@@ -154,7 +156,7 @@ describe('a formula that enters with the name of a sheet the workbook holds is s
         engine.removeSheet('b');
         engine.setFormula('a', 1, 0, "='N'!R1C1");
         expect(engine.formulaOf('a', 1, 0)).toBe("='N'!R1C1");
-        const { rewrites } = engine.addSheet(named, 1);
+        const { rewrites } = addSheet(engine, named, 1);
         expect(rewrites.map((rewrite) => [rewrite.top, rewrite.formula, rewrite.lost])).toEqual([
             [1, '=[b]!R1C1', "='N'!R1C1"],
         ]);
@@ -189,7 +191,7 @@ describe('a reference whose sheet is held and whose bound text would not fit a c
             'a sheet that comes',
             (formula) => {
                 const engine = new Engine([long], 0, 0, false);
-                engine.addSheet(sheet('a', 'Host', [0, 0, 1, formula]), 0);
+                addSheet(engine, sheet('a', 'Host', [0, 0, 1, formula]), 0);
                 return engine;
             },
         ],
@@ -249,7 +251,7 @@ describe('a formula typed with a sheet name whose key would be too long to store
             'the sheet it names added after it',
             () => {
                 const engine = new Engine([sheet('host', 'Host', [0, 0, null, text])], 0, 0, false);
-                expect(engine.addSheet(target, 1).rewrites).toEqual([]);
+                expect(addSheet(engine, target, 1).rewrites).toEqual([]);
                 return engine;
             },
         ],
@@ -262,7 +264,7 @@ describe('a formula typed with a sheet name whose key would be too long to store
         expect(engine.renameSheet('s1', 'b').rewrites).toEqual([]);
         expect(engine.renameSheet('s1', 'a').rewrites).toEqual([]);
         engine.removeSheet('s1');
-        expect(engine.addSheet(target, 1).rewrites).toEqual([]);
+        expect(addSheet(engine, target, 1).rewrites).toEqual([]);
         engine.recalc();
         expect([engine.formulaOf('host', 0, 0) === text, engine.valueOf('host', 0, 0)]).toEqual([true, ERROR]);
     });

@@ -3,7 +3,7 @@ import { Engine } from '../../index';
 import { sheetFinder } from '../../text';
 import { random } from '../store/support';
 import { keyOf } from '../text/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // The law of the clock: whoever reads one log of batches ends with the same values, whenever its passes ran. A log is random batches over two sheets, each with a clock of its own: values, formulas
 // that draw, read the clock, read each other and the other sheet, row inserts and deletes, and the second sheet
@@ -107,7 +107,7 @@ class Reader {
                 engine.removeSheet('s2');
             } else if (op.kind === 'add') {
                 if (this.held === null) continue;
-                engine.addSheet(source('s2', this.held), op.place);
+                addSheet(engine, source('s2', this.held), op.place);
                 this.held = null;
                 this.secondFirst = op.place === 0;
             } else if (op.kind === 'move') {

@@ -27,7 +27,7 @@ import {
     textOf,
     written,
 } from './edit-model';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // Which lines a workbook uses: the first ones, or the first and the last ones of the rows or of the columns.
 export const Edge = { None: 0, Rows: 1, Columns: 2 } as const;
@@ -412,7 +412,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     // What the sheet itself holds was bound as it entered, which no rewrite reports.
                     const added = applyAdd(model, op.sheet, op.place);
                     applied = { ...added, kept: added.kept.filter((cell) => cell.sheet !== op.sheet.id) };
-                    ({ rewrites } = engine.addSheet(handed(op.sheet), op.place));
+                    ({ rewrites } = addSheet(engine, handed(op.sheet), op.place));
                     removed = removed.filter((sheet) => sheet.id !== op.sheet.id);
                     break;
                 }
@@ -533,7 +533,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 () => engine.renameSheet(gone, 'Later'),
                 () => engine.removeSheet(gone),
                 () => engine.moveSheet(gone, 0),
-                () => engine.addSheet(handed({ ...one(model), name: 'Later' }), 0),
+                () => addSheet(engine, handed({ ...one(model), name: 'Later' }), 0),
             ]);
             log.push('refused');
             let threw = false;
@@ -612,7 +612,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     break;
                 case 'remove': {
                     const place = before.findIndex((sheet) => sheet.id === op.id);
-                    engine.addSheet(handed(before[place]), place);
+                    addSheet(engine, handed(before[place]), place);
                     break;
                 }
                 case 'rename':

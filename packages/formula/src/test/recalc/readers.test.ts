@@ -3,6 +3,7 @@ import type { SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { ShapeTable } from '../../text/shapes';
+import { addSheet } from './support';
 
 // The work law of an edit: what it costs is counted, not timed, as the blocks it visits, each a read of a shape
 // out of the shape table by the plan of the edit or by the index, and as the entries the index lists again, each
@@ -117,11 +118,11 @@ function ring(sheets: number): Work {
         },
         'rows left out': () => engine.setRowsOut('e', [0, 0], []),
         'a clock': () => engine.setClock(1, 1),
-        'a sheet add': () => void engine.addSheet(source('added', [[0, 0, null, '=[e]!R1C1+[gone]!R1C1']]), 1),
+        'a sheet add': () => void addSheet(engine, source('added', [[0, 0, null, '=[e]!R1C1+[gone]!R1C1']]), 1),
         'a sheet rename': () => void engine.renameSheet('added', 'Renamed'),
         'a sheet move': () => engine.moveSheet('added', 0),
         'a sheet delete': () => engine.removeSheet('added'),
-        'a sheet that comes back': () => void engine.addSheet(source('added', [[0, 0, 2, null]]), 0),
+        'a sheet that comes back': () => void addSheet(engine, source('added', [[0, 0, 2, null]]), 0),
     });
 }
 
@@ -198,7 +199,7 @@ describe('what an edit visits and lists', () => {
                         toColumn: 4,
                     });
                 },
-                'a sheet add': () => void engine.addSheet(source('c', [[0, 0, 1, null]]), 0),
+                'a sheet add': () => void addSheet(engine, source('c', [[0, 0, 1, null]]), 0),
                 'a sheet move': () => engine.moveSheet('c', 2),
                 'a sheet rename': () => void engine.renameSheet('c', 'Sea'),
                 'a sheet delete': () => engine.removeSheet('c'),
@@ -240,7 +241,7 @@ describe('what a load and a sheet add ask of the shapes', () => {
             engine.setClock(0, 0);
             engine.recalc();
             const cells = [...Array(rows).keys()].map((row): Typed => [row, 1, null, '=R1C1*2']);
-            return asked(() => void engine.addSheet(source('b', cells), 1));
+            return asked(() => void addSheet(engine, source('b', cells), 1));
         };
         expect(add(1000, 1)).toBe(add(10, 1));
         expect(add(10, 1000)).toBe(add(10, 1));
@@ -277,7 +278,7 @@ describe('the readers of a key', () => {
         );
         engine.recalc();
         for (let k = 0; k < 1000; k += 1) {
-            engine.addSheet(source(`x${k}`, [[0, 0, null, '=[t0]!R1C1+1']]), 1);
+            addSheet(engine, source(`x${k}`, [[0, 0, null, '=[t0]!R1C1+1']]), 1);
             engine.recalc();
             engine.removeSheet(`x${k}`);
             engine.recalc();

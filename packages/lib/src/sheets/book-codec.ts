@@ -1,8 +1,8 @@
 // The stored form of a whole workbook, `eigensheets/3`: the JSON text a document's snapshot holds, which a fold writes
-// and a load reads. Readers compare their state by this text, so equal books encode to equal text on every reader:
-// the encoder fixes every key order itself. A workbook repeats a few formula texts over many cells, so `formulas`
-// keeps each once and a cell names it by index, and a column's cells stand in runs of consecutive rows with no row
-// written per cell. The decoder rebuilds each sheet and holds it to the guard a `sheet` op's content meets.
+// and a load reads. Readers compare their state by this text, so the encoder fixes every key order itself. `formulas`
+// keeps each formula text once and a cell names it by index, and a column's cells stand in runs of consecutive rows
+// with no row written per cell. The decoder rebuilds each sheet, its formulas as text, and holds it to the guard a
+// `sheet` op's content meets.
 
 import { isRecord } from '../core/guards';
 import { MAX_SHEETS } from './limits';

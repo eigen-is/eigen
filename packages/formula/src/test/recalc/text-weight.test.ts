@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { CellSink, SheetSource } from '../../index';
 import { CALC, Engine } from '../../index';
 import { MOST_TEXT } from '../../text';
+import { addSheet } from './support';
 
 // The longest text one formula makes.
 const LONGEST = 32_767;
@@ -132,7 +133,8 @@ describe('the computed text a workbook holds is bounded', () => {
         );
         settle(engine);
         expect(engine.isGiven('Sheet1', 0, 0)).toBe(true);
-        engine.addSheet(
+        addSheet(
+            engine,
             sheet('Sheet2', () => {}),
             1,
         );

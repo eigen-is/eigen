@@ -3,7 +3,7 @@ import type { SheetSource } from '../../index';
 import { Engine } from '../../index';
 import type { TestCell } from '../store/support';
 import { source } from '../store/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // The door for the rows a sheet hides or filters: what it takes, which formulas a change of them computes again,
 // when it unsettles the engine, and how a load brings them. A formula loaded with the text 'kept' shows anything
@@ -216,7 +216,7 @@ describe('the rows left out are part of what a value depends on, so a change uns
     test('an added sheet brings its rows, for its own formulas and for those that name it', () => {
         const engine = new Engine([source('t', T)], 0, 0, false);
         engine.recalc();
-        engine.addSheet(withRows(source('s', S), [0, 0], []), 0);
+        addSheet(engine, withRows(source('s', S), [0, 0], []), 0);
         engine.recalc();
         expect([engine.valueOf('s', 0, 2), engine.valueOf('t', 0, 2)]).toEqual([30, 30]);
     });
@@ -228,9 +228,9 @@ describe('the rows left out are part of what a value depends on, so a change uns
         expect(() => new Engine([withRows(source('s', S), rows, [])], 0, 0, true)).toThrow(RangeError);
         expect(() => new Engine([withRows(source('s', S), [], rows)], 0, 0, true)).toThrow(RangeError);
         const engine = new Engine([source('t', T)], 0, 0, true);
-        expect(() => engine.addSheet(withRows(source('s', S), rows, []), 0)).toThrow(RangeError);
+        expect(() => addSheet(engine, withRows(source('s', S), rows, []), 0)).toThrow(RangeError);
         expect(engine.settled()).toBe(true);
-        engine.addSheet(source('s', S), 0);
+        addSheet(engine, source('s', S), 0);
     });
 
     test('the engine moves no row of its lists: after a line edit they name the rows they named, until the host says', () => {
@@ -298,7 +298,7 @@ describe('the rows left out are part of what a value depends on, so a change uns
         engine.recalc();
         expect(engine.valueOf('t', 0, 2)).toBe(30);
         engine.removeSheet('s');
-        engine.addSheet(source('s', S), 0);
+        addSheet(engine, source('s', S), 0);
         engine.recalc();
         expect(engine.valueOf('t', 0, 2)).toBe(31);
     });

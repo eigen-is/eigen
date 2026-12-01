@@ -9,6 +9,7 @@ import { ChangeKind, Workbook } from '../../store/workbook';
 import { sheetEdit } from '../../text';
 import { oneSpan } from '../edit/support';
 import { random, spanFault } from '../store/support';
+import { addSheet } from './support';
 
 // The law of the pending spans: a pass and the read of an area walk only the spans of rows each column says may hold
 // a pending cell, so whatever makes a row pending must put it in one. After every write, fill, clear, line edit,
@@ -163,8 +164,8 @@ function runLaw(seed: number, steps: number) {
             made += 1;
             const added = once(content(`s${made}`));
             const place = pick(ids.length + 1);
-            recalc.addSheet(added, place);
-            engine.addSheet(added, place);
+            recalc.addSheets([added], place, []);
+            addSheet(engine, added, place);
             ids.push(added.id);
             what = 'an added sheet';
         } else if (drawn === 6 && ids.length > 1) {

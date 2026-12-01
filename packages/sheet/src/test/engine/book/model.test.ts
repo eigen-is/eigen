@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { LineMap } from '../../../engine/book/record-lines';
@@ -136,7 +137,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
 describe('engine/book — the model, rule by rule', () => {
     test('a sheet added with a name in use takes a suffix within the 31 characters a name may have', () => {
         const long = 'x'.repeat(31);
-        const add = (id: string, order: string): Op => ({ kind: 'sheet', add: [sheetOf(id, { name: long, order })] });
+        const add = (id: string, order: string): Op => sheetAdd([sheetOf(id, { name: long, order })]);
         const sheets = sheetsAfter([sheetOf('a', { name: long })], add('b', 'a1'), add('c', 'a2'));
         expect(sheets.map((sheet) => sheet.fields.name)).toEqual([
             long,
@@ -180,7 +181,7 @@ describe('engine/book — the model, rule by rule', () => {
         const own: SheetContent['cells'] = [...typed, [4, 0, { f: "='later'!R1C1" }]];
         const added = sheetOf('c', { name: 'Later', order: 'a3' }, { cells: own });
         const waiting = sheetOf('a', {}, { cells: [[0, 0, { f: "='Later'!R1C1" }]] });
-        const sheets = sheetsAfter([waiting, ...held], { kind: 'sheet', add: [added] });
+        const sheets = sheetsAfter([waiting, ...held], sheetAdd([added]));
         expect(sheets.map((sheet) => [sheet.id, sheet.cells])).toEqual([
             ['a', [[0, 0, { f: '=[c]!R1C1' }]]],
             ['b', []],

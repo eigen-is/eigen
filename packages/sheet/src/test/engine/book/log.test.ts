@@ -7,7 +7,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
-import type { Batch, Op } from '@workspace/lib/sheets/ops';
+import type { Batch, Op, Span } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -651,6 +651,47 @@ describe('the weights', () => {
         for (let row = fit; row < 2 * fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
     }, 60_000);
+    // One own format step down each of `count` columns, over every row a span below cuts.
+    const formatted = (count: number) => {
+        const tab = tabOf({ id: 'S' });
+        for (let column = 0; column < count; column += 1) {
+            tab.end(true, { kind: 'format', sheet: 'S', ranges: [[0, column, 399_999, column]], set: { bl: 1 } });
+        }
+        return tab;
+    };
+    // Every other row from `from`, so no two spans touch.
+    const cuts = (insert: boolean, count: number, from = 2): Op => ({
+        kind: 'lines',
+        sheet: 'S',
+        rows: true,
+        insert,
+        spans: Array.from({ length: count }, (_, at): Span => [from + 2 * at, from + 2 * at]),
+    });
+
+    test("a peer's insert of 500,000 spans weighs the steps it cuts again, and the oldest leave past the bound", () => {
+        const tab = formatted(10);
+        tab.end(false, cuts(true, 500_000));
+        const [undo, redo] = tab.log.steps();
+        expect([undo > 0, undo < 10, redo]).toEqual([true, true, 0]);
+        tab.same();
+        // The undo steps leave before any redo step, as they do when an edit pushes past the bound.
+        const pressed = formatted(10);
+        pressed.press();
+        pressed.end(false, cuts(true, 500_000));
+        expect(pressed.log.steps()).toEqual([undo - 1, 1]);
+    }, 120_000);
+
+    test("rounds of a peer's insert and delete of the same rows cut the steps finer, and the bound still holds", () => {
+        const tab = formatted(10);
+        // One round leaves the ten steps within the bound, and a second over other rows takes them past it.
+        tab.end(false, cuts(true, 65_536));
+        tab.end(false, cuts(false, 65_536));
+        expect(tab.log.steps()).toEqual([10, 0]);
+        tab.end(false, cuts(true, 65_536, 200_000));
+        tab.end(false, cuts(false, 65_536, 200_000));
+        expect(tab.log.steps()[0]).toBeLessThan(10);
+        tab.same();
+    }, 120_000);
 });
 
 describe('the cost of a press', () => {

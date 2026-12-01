@@ -9,8 +9,8 @@ import { boardCardIds, getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
 import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
 import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Op } from '@workspace/lib/sheets/ops';
-import { opReferences } from '@workspace/lib/sheets/ops';
+import type { OpReferences } from '@workspace/lib/sheets/ops';
+import { opReferences, sheetReferences } from '@workspace/lib/sheets/ops';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import { commentMapName } from '@workspace/lib/types/comments';
@@ -57,16 +57,15 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
             if (!book) throw new Error('Unreadable workbook snapshot');
             media = new Set();
             inUse = new Set();
-            const name = (op: Op) => {
-                const names = opReferences(op);
+            const name = (names: OpReferences) => {
                 for (const file of names.media) media.add(file);
                 for (const card of names.comments) inUse.add(card);
             };
             // The stored sheets name what the add of them would.
-            name({ kind: 'sheet', add: book.sheets });
+            name(sheetReferences(book.sheets));
             // One entry's batch is held at a time.
             for (const entry of batchLog(doc).toArray()) {
-                for (const op of readEntry(entry)?.ops ?? []) name(op);
+                for (const op of readEntry(entry)?.ops ?? []) name(opReferences(op));
             }
             break;
         }

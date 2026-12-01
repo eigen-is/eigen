@@ -6,7 +6,7 @@ import { Recalc } from '../../recalc/recalc';
 import type { Reference } from '../../values/value';
 import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
-import { pendingAt } from './support';
+import { addSheet, pendingAt } from './support';
 
 // An ask of a formula that aggregates a fixed range goes on from what the last ask or pass found in it, as a stored
 // formula does within a pass, but only on a settled engine. It is never stale: whatever was written or edited in
@@ -216,7 +216,7 @@ describe('an ask is never stale', () => {
         const other = engine.compile('s1', '=SUM([s2]!R1C1:R2000C1)');
         expect([ask(4, 3), other(4, 3)]).toEqual([11_000, 1_000]);
         const added: SheetSource = { id: 's0', name: 'First', cells: (cell) => cell(0, 0, 5, null) };
-        engine.addSheet(added, 0);
+        addSheet(engine, added, 0);
         expect([ask(4, 3), other(4, 3)]).toEqual([11_000, 1_000]);
         engine.moveSheet('s2', 0);
         expect([ask(4, 3), other(4, 3)]).toEqual([11_000, 1_000]);
@@ -224,7 +224,7 @@ describe('an ask is never stale', () => {
         expect([ask(4, 3), other(4, 3)]).toEqual([11_000, 1_000]);
         engine.removeSheet('s2');
         expect([ask(4, 3), shown(other(4, 3))]).toEqual([11_000, '#REF!']);
-        engine.addSheet({ id: 's2', name: 'Back', cells: (cell) => cell(0, 0, 9, null) }, 0);
+        addSheet(engine, { id: 's2', name: 'Back', cells: (cell) => cell(0, 0, 9, null) }, 0);
         expect([ask(4, 3), other(4, 3)]).toEqual([11_000, 9]);
     });
 
@@ -449,7 +449,7 @@ describe('the law of asks that carry', () => {
                     if (missing !== undefined) {
                         const place = pick(held.length + 1);
                         const added = `Added ${seed} ${step}`;
-                        engine.addSheet(lawSheet(missing, added, pick), place);
+                        addSheet(engine, lawSheet(missing, added, pick), place);
                         held.splice(place, 0, { id: missing, name: added, hidden: [] });
                     } else if (at >= 0) {
                         engine.removeSheet(held[at].id);

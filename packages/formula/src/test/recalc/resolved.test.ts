@@ -3,7 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
-import { at, pendingAt } from './support';
+import { addSheet, at, pendingAt } from './support';
 
 // A formula that works a reference out at run time, as OFFSET and INDIRECT do, is computed again when a cell of
 // the areas it last resolved is written, and not when another cell is. Two things are pinned for every way such an
@@ -160,7 +160,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         holds(book, 'the name comes back');
         expect(book.value('s', 'A1')).toBe(5);
         book.tabs = [...book.tabs, { id: 'later', name: 'Later' }];
-        book.engine.addSheet(book.source('Later', { A1: 4, A2: 6 }), 3);
+        addSheet(book.engine, book.source('Later', { A1: 4, A2: 6 }), 3);
         holds(book, 'a sheet added under the name an INDIRECT text spells');
         expect(book.value('s', 'A2')).toBe(10);
         book.set('later', 'A2', 60);

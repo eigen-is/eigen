@@ -1,10 +1,12 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { addedSheets } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -31,7 +33,7 @@ function bookOf(...sheets: SheetContent[]): Book {
 function oneByOne(op: Op): Op[] {
     if (op.kind !== 'sheet') return [op];
     return 'add' in op
-        ? op.add.map((sheet): Op => ({ kind: 'sheet', add: [sheet] }))
+        ? addedSheets(op).map((sheet) => sheetAdd([sheet]))
         : op.delete.map((id): Op => ({ kind: 'sheet', delete: [id] }));
 }
 
@@ -87,7 +89,7 @@ const south = sheetOf('s', { name: 'South', order: 'a2' }, { cells: [[0, 0, { v:
 
 describe('engine/book/apply-sheet — sheets added as one op', () => {
     test('they land in list order, bind the formulas typed with their names, and one delete of both undoes them', () => {
-        const op: Op = { kind: 'sheet', add: [north, south] };
+        const op: Op = sheetAdd([north, south]);
         const inverse = landed(WAITING(), op);
         expect(inverse[0]).toEqual({ kind: 'sheet', delete: ['n', 's'] });
         expect(inverse.filter((back) => back.kind === 'sheet')).toHaveLength(1);
@@ -105,31 +107,31 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
     test('two sheets of one name: the first of the list has it, the second takes the suffix', () => {
         const twin = sheetOf('t', { name: 'north', order: 'a3' });
         const book = new Workbook(WAITING());
-        applyOps(book, [{ kind: 'sheet', add: [north, twin] }]);
+        applyOps(book, [sheetAdd([north, twin])]);
         expect([book.records.fields('n').name, book.records.fields('t').name]).toEqual(['North', 'north (2)']);
         const other = new Workbook(WAITING());
-        applyOps(other, [{ kind: 'sheet', add: [twin, north] }]);
+        applyOps(other, [sheetAdd([twin, north])]);
         expect([other.records.fields('t').name, other.records.fields('n').name]).toEqual(['north', 'North (2)']);
-        landed(WAITING(), { kind: 'sheet', add: [north, twin] });
+        landed(WAITING(), sheetAdd([north, twin]));
     });
 
     test('a sheet the book already holds is skipped alone, and the inverse deletes only what was added', () => {
         const content = bookOf(...WAITING().sheets, north);
-        expect(landed(content, { kind: 'sheet', add: [north, south] })[0]).toEqual({ kind: 'sheet', delete: ['s'] });
+        expect(landed(content, sheetAdd([north, south]))[0]).toEqual({ kind: 'sheet', delete: ['s'] });
         const book = new Workbook(content);
         const before = bytes(book);
-        expect(applyOps(book, [{ kind: 'sheet', add: [north] }])).toEqual([]);
+        expect(applyOps(book, [sheetAdd([north])])).toEqual([]);
         expect(bytes(book)).toBe(before);
     });
 
     test('a list that would leave a sheet too many is refused before one sheet of it is built', () => {
         const book = new Workbook(WAITING());
         const before = bytes(book);
-        const built = spyOn(book, 'addSheet');
+        const built = spyOn(book, 'addSheets');
         const add = Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`));
         let key = '';
         try {
-            applyOps(book, [{ kind: 'sheet', add }]);
+            applyOps(book, [sheetAdd(add)]);
         } catch (error) {
             if (!(error instanceof Refusal)) throw error;
             key = error.key;
@@ -138,7 +140,7 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
         expect(built).toHaveBeenCalledTimes(0);
         expect(bytes(book)).toBe(before);
         // One sheet fewer fills the book to the limit and lands.
-        applyOps(book, [{ kind: 'sheet', add: add.slice(1) }]);
+        applyOps(book, [sheetAdd(add.slice(1))]);
         expect(book.sheets.size).toBe(MAX_SHEETS);
     });
 
@@ -149,18 +151,16 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
         const second = sheetOf('s', { name: 'South', order: 'a2' }, { records: { merge } });
         const book = new Workbook(WAITING());
         const before = bytes(book);
-        expect(refusalOf(() => applyOps(book, [{ kind: 'sheet', add: [first, second] }]))).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [sheetAdd([first, second])]))).toBe('id-in-use');
         expect(bytes(book)).toBe(before);
         expect(book.engine.formulaOf('a', 0, 0)).toBe("='North'!R1C1+1");
         expect(book.sheets.has('n')).toBe(false);
         // In a batch, the ops before it are taken back as well.
         const typed: Op = { kind: 'input', sheet: 'a', cells: [[5, 5, { v: 1 }]] };
-        expect(refusalOf(() => applyOps(book, [typed, { kind: 'sheet', add: [first, second] }]))).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [typed, sheetAdd([first, second])]))).toBe('id-in-use');
         expect(bytes(book)).toBe(before);
         // And the model, which adds them one by one, refuses the same way.
-        expect(
-            modelAfter(modelOf(WAITING()), { now: 1, seed: 1, ops: [{ kind: 'sheet', add: [first, second] }] }),
-        ).toBe('id-in-use');
+        expect(modelAfter(modelOf(WAITING()), { now: 1, seed: 1, ops: [sheetAdd([first, second])] })).toBe('id-in-use');
     });
 });
 

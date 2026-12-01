@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -193,7 +194,7 @@ describe('engine/book/handle — tab order', () => {
         };
         applyOps(book, record({ kind: 'record', sheet: 'c', type: 'sheet', id: 'c', set: { order: 'a0V' } }));
         holds(['a', 'c', 'b']);
-        applyOps(book, [{ kind: 'sheet', add: [at('d', 'a0')] }]);
+        applyOps(book, [sheetAdd([at('d', 'a0')])]);
         holds(['a', 'd', 'c', 'b']);
         const undo = applyOps(book, [{ kind: 'sheet', delete: ['c'] }]);
         holds(['a', 'd', 'b']);

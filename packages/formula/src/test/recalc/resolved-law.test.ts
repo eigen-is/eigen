@@ -4,6 +4,7 @@ import { EditRefusal, Engine } from '../../index';
 import { parseStored, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
+import { addSheet } from './support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
 // and SUMIF ranges sized by another, beside plain and clock formulas, under random writes, structural and sheet
@@ -303,7 +304,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                     const place = pick(tabs.length + 1);
                     const cells = typed(20);
                     tabs = [...tabs.slice(0, place), added, ...tabs.slice(place)];
-                    engine.addSheet(source(added, cells), place);
+                    addSheet(engine, source(added, cells), place);
                     unrecorded = false;
                 }
             } else if (op < 72) {

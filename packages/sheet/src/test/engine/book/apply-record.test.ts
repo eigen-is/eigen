@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { Op, RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -256,10 +257,9 @@ describe('engine/book/apply-record — the tabs are put in order once the batch 
             for (let n = 0; n < 30; n += 1) {
                 ops.push(fields(`s${below(random, 12)}`, { order: keys[below(random, keys.length)] }));
             }
-            ops.push({
-                kind: 'sheet',
-                add: [sheetOf('new', { name: 'New', order: keys[below(random, keys.length)] }, { cells: TABBED })],
-            });
+            ops.push(
+                sheetAdd([sheetOf('new', { name: 'New', order: keys[below(random, keys.length)] }, { cells: TABBED })]),
+            );
             const moves = spyOn(book.engine, 'moveSheet');
             const inverse = applyOps(book, ops);
             const moved = new Set(ops.flatMap((op) => (op.kind === 'record' ? [op.sheet] : [])));
@@ -287,7 +287,7 @@ describe('engine/book/apply-record — the tabs are put in order once the batch 
         const refused = [
             fields('s0', { order: 'a9a' }),
             { kind: 'sheet', delete: ['s3'] },
-            { kind: 'sheet', add: [sheetOf('new', { name: 'New', order: 'a1a' }, { cells: TABBED })] },
+            sheetAdd([sheetOf('new', { name: 'New', order: 'a1a' }, { cells: TABBED })]),
             fields('s5', { name: 'X' }),
             fields('s6', { name: 'x' }),
             { kind: 'sheet', delete: [...book.sheets.keys(), 'new'] },

@@ -1,6 +1,6 @@
 import type { Entry } from '../../eval/signature';
 import { FUNCTIONS } from '../../functions/library';
-import type { Literal, SheetSource } from '../../index';
+import type { EditResult, Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { SETTLED } from '../../store/column';
@@ -80,4 +80,13 @@ export function valuesWith(rows: readonly Entry[], cells: Cells, hosts: readonly
 
 export function evaluateWith(rows: readonly Entry[], formula: string, cells: Cells = {}, host = 'N1') {
     return valuesWith(rows, { ...cells, [host]: formula }, [host])[0];
+}
+
+// One sheet added through the list a host adds the sheets of one op with, and its result.
+export function addSheet(engine: Engine, source: SheetSource, place: number): EditResult {
+    const results: EditResult[] = [];
+    engine.addSheets([source], place, results);
+    const [result] = results;
+    if (!result) throw new Error('No sheet was added');
+    return result;
 }
