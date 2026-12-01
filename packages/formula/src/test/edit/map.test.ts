@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { spansFrom, spansUpTo } from '../../edit/map';
+import { spansFrom } from '../../edit/map';
 import type { Edit } from '../../text';
 import { editOf, GONE, mapIndex, mapSpan } from '../../text';
 
@@ -209,7 +209,7 @@ test('a span that is gone leaves the caller’s span as it was', () => {
 });
 
 describe('spansFrom walks on from its last answer', () => {
-    test('it answers as spansUpTo for lines that ascend by steps and by jumps', () => {
+    test('it counts the spans up to each line, for lines that ascend by steps and by jumps', () => {
         const spans: [number, number][] = [];
         for (let line = 3; line < 3000; line += 3) spans.push([line, line]);
         const edit = editOf(false, spans, 4000);
@@ -218,7 +218,7 @@ describe('spansFrom walks on from its last answer', () => {
             for (let line = 0, at = 0; at < 3; at += 1, line += step) {
                 const i = Math.min(3999, (hint === 0 ? 0 : edit.at[hint - 1]) + line);
                 hint = spansFrom(edit, i, hint);
-                expect(hint).toBe(spansUpTo(edit, i));
+                expect(hint).toBe(edit.at.filter((first) => first <= i).length);
             }
         }
     });
