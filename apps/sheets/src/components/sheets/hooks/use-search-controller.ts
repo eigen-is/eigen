@@ -21,8 +21,8 @@ export function useSheetSearchController(
         const toMatches = (results: readonly SearchResult[]): DocSearchMatch[] => results.map(toDocMatch);
 
         return {
-            search(q, opts) {
-                return toMatches(workbookRef.current?.searchAll(q, opts) ?? []);
+            search(query, opts) {
+                return toMatches(workbookRef.current?.searchAll(query, opts) ?? []);
             },
             highlightAll(found) {
                 const cells = found.flatMap((m) => cellOf(m.id) ?? []);
@@ -35,21 +35,20 @@ export function useSheetSearchController(
 
             canReplace: canWrite,
 
-            // Rewrites every occurrence in the matched cell and returns the matches the edit leaves, which the find bar
-            // takes as they are. The Workbook checks the cell against the query again, so an id of a cell that
-            // changed since writes nothing and still returns the matches.
+            // Each returns the matches the edit leaves, which the find bar takes as they are. The Workbook checks the
+            // cell against the query again and writes only where the person may edit, so a stale id writes nothing.
             replace(matchId, query, replacement, opts, preserveCase) {
                 const workbook = workbookRef.current;
                 if (!workbook) return [];
                 const cell = cellOf(matchId);
-                if (!cell || !canWrite) return toMatches(workbook.searchAll(query, opts));
+                if (!cell) return toMatches(workbook.searchAll(query, opts));
                 return toMatches(workbook.replace(cell, query, replacement, opts, preserveCase));
             },
             replaceAll(query, replacement, opts, preserveCase) {
-                const wb = workbookRef.current;
-                if (!wb || !canWrite) return { replaced: 0, matches: toMatches(wb?.searchAll(query, opts) ?? []) };
-                const { replaced, matches: results } = wb.replaceAll(query, replacement, opts, preserveCase);
-                return { replaced, matches: toMatches(results) };
+                const workbook = workbookRef.current;
+                if (!workbook) return { replaced: 0, matches: [] };
+                const { replaced, matches } = workbook.replaceAll(query, replacement, opts, preserveCase);
+                return { replaced, matches: toMatches(matches) };
             },
         };
     }, [workbookRef, book, canWrite]);

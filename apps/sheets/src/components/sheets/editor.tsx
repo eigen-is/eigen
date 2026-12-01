@@ -1,8 +1,7 @@
 // The Sheets editor page the sheet route renders for one open workbook: the Workbook grid over its collab document,
-// with the toolbar, find, and the comments column or the image and chart panel in the workbook's right slot. The grid
-// edits where the person may write. An image goes in once its upload has settled, so the sheet never stores a name that
-// is not yet a file, and its upload chip shows it meanwhile. The grid has no writer of replace or an import yet, so
-// those stay unarmed, File › Import included.
+// with the toolbar, find and replace, and the comments column or the image and chart panel in the workbook's right slot.
+// The grid edits, and replace and File › Import are offered, where the person may write. An image goes in once its
+// upload has settled, so the sheet never stores a name that is not yet a file, and its upload chip shows it meanwhile.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
@@ -74,8 +73,6 @@ export function SheetEditor({
 }: SheetEditorProps) {
     const { ownerId } = path;
     const workbookRef = useRef<WorkbookInstance>(null);
-    // Whether replace and File › Import are armed: neither is, until the grid has their writers.
-    const hostWrites = false;
     // The pane's box is the space a new image is fitted into. Sheets has no zoom, so a pixel of the pane
     // is a pixel of the sheet.
     const paneRef = useRef<HTMLDivElement>(null);
@@ -117,7 +114,7 @@ export function SheetEditor({
         setBook(next);
         setCurrentSheetId(sheetId);
     }, []);
-    const searchController = useSheetSearchController(workbookRef, book, hostWrites);
+    const searchController = useSheetSearchController(workbookRef, book, canWrite);
     const activeComments = useMemo(
         () => anchoredComments(book?.sheets() ?? [], currentSheetId),
         [book, currentSheetId],
@@ -291,15 +288,8 @@ export function SheetEditor({
     );
 
     const leftItems = useMemo(
-        () => (
-            <ToolbarLeftItems
-                path={path}
-                canWrite={canWrite}
-                allowEdit={hostWrites}
-                onAccessDialogOpen={onAccessDialogOpen}
-            />
-        ),
-        [path, canWrite, hostWrites, onAccessDialogOpen],
+        () => <ToolbarLeftItems path={path} canWrite={canWrite} onAccessDialogOpen={onAccessDialogOpen} />,
+        [path, canWrite, onAccessDialogOpen],
     );
 
     const rightItems = (
