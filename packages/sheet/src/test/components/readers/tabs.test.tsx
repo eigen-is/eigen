@@ -1,12 +1,36 @@
 // The tab strip reads the book: a tab per sheet in tab order, named and colored as the book holds it, a hidden sheet's
 // tab hidden, and All sheets listing the shown sheets with their colors. Its scroll buttons show once the tabs overflow
-// the strip, measured again whenever the strip or a tab changes size, and its count and sum read the selection.
+// the strip, measured again whenever the strip or a tab changes size, a scroll off the start fades the left edge in,
+// and its count and sum read the selection.
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
-const resizes: (() => void)[] = [];
-installHappyDom({ onResizeObserver: (resize) => resizes.push(resize) });
+installHappyDom();
+// A resize reaches only the observers watching that element, so a tab nobody observes changes nothing.
+const watchers = new Map<Element, Set<TargetResizeObserver>>();
+class TargetResizeObserver {
+    private readonly callback: ResizeObserverCallback;
+    public constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+    }
+    public observe(target: Element) {
+        watchers.set(target, (watchers.get(target) ?? new Set()).add(this));
+    }
+    public unobserve(target: Element) {
+        watchers.get(target)?.delete(this);
+    }
+    public disconnect() {
+        for (const observers of watchers.values()) observers.delete(this);
+    }
+    public fire() {
+        this.callback([], this);
+    }
+}
+globalThis.ResizeObserver = TargetResizeObserver;
+const resize = (target: Element) => {
+    for (const observer of watchers.get(target) ?? []) observer.fire();
+};
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
@@ -54,17 +78,30 @@ test('All sheets lists the shown sheets, each with its color', async () => {
     expect(rows[0].querySelector<HTMLElement>('[style]')?.style.backgroundColor).toBe('#ff0000');
 });
 
-test('the scroll buttons show once the strip measures the tabs wider than itself', async () => {
+// The strip, measured 500 wide inside 200, after its last tab grew.
+async function overflowing() {
     await openTabs();
     const strip = tabs()[0].parentElement;
     if (!strip) throw new Error('no strip');
-    expect(document.querySelector('button[aria-label="Scroll tabs right"]')).toBeNull();
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 500 });
     Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 200 });
-    await act(async () => {
-        for (const resize of resizes) resize();
-    });
+    await act(async () => resize(tabs()[2]));
+    return strip;
+}
+
+test('the scroll buttons show once a tab grows the tabs wider than the strip', async () => {
+    await openTabs();
+    expect(document.querySelector('button[aria-label="Scroll tabs right"]')).toBeNull();
+    await overflowing();
     expect(document.querySelector('button[aria-label="Scroll tabs right"]')).not.toBeNull();
+});
+
+test('the first scroll right from the start fades the left edge in', async () => {
+    const strip = await overflowing();
+    strip.scrollBy = () => {};
+    expect(document.querySelector('.bg-gradient-to-r')).toBeNull();
+    await act(async () => document.querySelector<HTMLElement>('button[aria-label="Scroll tabs right"]')?.click());
+    expect(document.querySelector('.bg-gradient-to-r')).not.toBeNull();
 });
 
 test('New sheet says adding a sheet is not available yet', async () => {

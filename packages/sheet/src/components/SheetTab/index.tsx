@@ -33,10 +33,7 @@ export const SheetTab: React.FC = () => {
         const container = tabContainerRef.current;
         if (!container) return;
 
-        const { scrollLeft } = container;
-        if (scrollLeft + amount <= 0) setAtStart(true);
-        else if (scrollLeft > 0) setAtStart(false);
-
+        setAtStart(container.scrollLeft + amount <= 0);
         container.scrollBy({
             left: amount,
             behavior: 'smooth',
