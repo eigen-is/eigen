@@ -7,7 +7,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
-import type { Batch, Op } from '@workspace/lib/sheets/ops';
+import type { Batch, Op, Span } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -79,6 +79,7 @@ const RING_BATCHES = 200;
 const RING_WEIGHT = 16 * 1024 * 1024;
 const STACK_STEPS = 200;
 const STACK_WEIGHT = 32 * 1024 * 1024;
+const SHIFT_SPANS = 65_536;
 
 const spec: SheetSpec = { id: 'S', cells: { A1: 'old', B1: '=NOW()', C1: '=RAND()' } };
 
@@ -378,6 +379,42 @@ describe('undo and redo', () => {
         expect(tab.log.steps()).toEqual([0, 3]);
         expect(tab.press().notice).toBeUndefined();
         tab.same();
+    });
+
+    test(`a peer's insert of more than ${SHIFT_SPANS} spans ends both stacks; one of that many, or a delete, shifts them`, () => {
+        // Every other row from row 2, so no two spans touch.
+        const spans = (count: number): Span[] => Array.from({ length: count }, (_, at) => [2 + 2 * at, 2 + 2 * at]);
+        const lines = (insert: boolean, count: number): Op => ({
+            kind: 'lines',
+            sheet: 'S',
+            rows: true,
+            insert,
+            spans: spans(count),
+        });
+        const stacked = () => {
+            const tab = tabOf(spec);
+            tab.end(true, typed([0, 3], 'kept'));
+            tab.end(true, typed([0, 4], 'redo me'));
+            tab.press();
+            expect(tab.log.steps()).toEqual([1, 1]);
+            return tab;
+        };
+        const many = stacked();
+        // Two ops of the batch count together.
+        many.end(false, lines(true, SHIFT_SPANS / 2), lines(true, SHIFT_SPANS / 2 + 1));
+        expect(many.log.steps()).toEqual([0, 0]);
+        expect(many.press().notice).toBe('undo-lost');
+        expect(many.press(true).notice).toBe('redo-lost');
+        many.same();
+        const bound = stacked();
+        bound.end(false, lines(true, SHIFT_SPANS));
+        expect(bound.log.steps()).toEqual([1, 1]);
+        const deleted = stacked();
+        deleted.end(false, lines(false, SHIFT_SPANS + 1));
+        expect(deleted.log.steps()).toEqual([1, 1]);
+        deleted.press();
+        expect(deleted.value(0, 3)).toBeNull();
+        deleted.same();
     });
 
     test("of two structural steps a peer's batch ends the newer one and every step below it", () => {

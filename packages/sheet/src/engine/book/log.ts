@@ -36,6 +36,10 @@ const RING_BATCHES = 200;
 const RING_WEIGHT = 16 * 1024 * 1024;
 const STACK_STEPS = 200;
 const STACK_WEIGHT = 32 * 1024 * 1024;
+// Each line span a batch inserts cuts every step across it in two, so a batch that inserts more spans ends the steps
+// instead. An insert of one gesture has one span and an undo of a filtered delete one per run of shown rows, at most
+// this many over 131,072 rows; a delete leaves what a step names in one piece, so its spans count nothing.
+const SHIFT_SPANS = 65_536;
 
 export class Log {
     // `ring[i]` is the entry at log index `start + i`, and `base` the clock the book had before them.
@@ -174,8 +178,9 @@ export class Log {
     }
 
     // The stacks after a batch landed on top. The tab's own is its newest undo step and ends its redo steps. Any other
-    // ends the steps that renumber places, the newest of them and every step below it, and each of its row and column
-    // edits shifts the steps left, or drops one it leaves nothing of.
+    // ends the steps that renumber places, the newest of them and every step below it, or every step when it inserts
+    // more than SHIFT_SPANS spans, and each of its row and column edits shifts the steps left, or drops one it leaves
+    // nothing of.
     private landedOnTop(held: Held): Notice | undefined {
         if (held.own) {
             this.stackWeight -= weigh(this.stacks[1]);
@@ -185,9 +190,12 @@ export class Log {
             // An own edit too large to undo is no step, but its lines still move the older steps, as a peer's do.
             if (!notice) return undefined;
         }
+        let inserted = 0;
+        for (const op of held.batch?.ops ?? []) if (op.kind === 'lines' && op.insert) inserted += op.spans.length;
         for (const side of [0, 1] as const) {
             const stack = this.stacks[side];
-            const ended = stack.findLastIndex(({ structural }) => structural) + 1;
+            const ended =
+                inserted > SHIFT_SPANS ? stack.length : stack.findLastIndex(({ structural }) => structural) + 1;
             let kept = ended > 0 ? stack.slice(ended) : stack;
             for (const op of held.batch?.ops ?? []) {
                 if (op.kind !== 'lines') continue;
