@@ -8,7 +8,7 @@ import type * as Y from 'yjs';
 // write and releases it on commit or blur, and ⌘Z reverts the whole edit rather than one digit of it.
 // The host supplies it on PropertyGestureContext because only the host knows the undo stack; the
 // control just spans the edit.
-export type BeginGesture = () => () => void;
+type BeginGesture = () => () => void;
 
 // Default: no host gesture, so every write stands alone — the behaviour of a panel over an undo stack
 // that has no hold to offer (docs' ProseMirror history).
