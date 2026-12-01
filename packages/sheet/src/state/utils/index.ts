@@ -4,7 +4,7 @@
 import { parseRgb } from '@workspace/lib/constants/colors';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
-import { isNumber, kebabCase, map } from 'es-toolkit/compat';
+import { kebabCase } from 'es-toolkit';
 import type { Context } from '../context';
 import type { Selection } from '../types';
 
@@ -13,10 +13,12 @@ export function rgbToHex(color: string): string {
     return parseRgb(color)?.hex ?? color;
 }
 
-// A cell style object as an inline CSS declaration list, with numbers as pixels. A caller escapes the result, because
-// its values come from the cell, and a color can hold a quote that closes the style attribute.
+// A cell style object as an inline CSS declaration list. A caller escapes the result, because its values come from the
+// cell, and a color can hold a quote that closes the style attribute.
 export function styleObjectToCss(style: Record<string, string>): string {
-    return map(style, (v, key) => `${kebabCase(key)}:${isNumber(v) ? `${v}px` : v};`).join('');
+    return Object.entries(style)
+        .map(([key, value]) => `${kebabCase(key)}:${value};`)
+        .join('');
 }
 
 // Fills ${name} slots in a template, and leaves a slot it has no value for as it is.
