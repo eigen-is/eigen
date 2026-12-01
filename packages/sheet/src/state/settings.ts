@@ -10,7 +10,7 @@ import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
 import type { BookDocument } from './session';
 import type { Selection } from './types';
 
-export type CommentInfo = {
+type CommentInfo = {
     card: CommentCard;
     entry: CommentEntry | undefined;
 };

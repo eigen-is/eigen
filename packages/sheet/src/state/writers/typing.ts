@@ -1,9 +1,8 @@
 // The writer of typing: what a person typed into one cell becomes one batch. A text that starts with = is stored as
-// a formula, any other is read as a number, a date, a boolean, an error or a text, as the old grid read it, and a
-// number typed in a format, such as a percent, gives its cell that format where it has none. Typed text that wraps
-// grows its row to show it whole, measured here and written in the same batch, so undo takes both back. Typing what
-// the cell holds already writes nothing. `commitEdit` types the open editor's text into its cell, and keeps the editor
-// open on a text that is refused.
+// a formula, any other is read as a number, a date, a boolean, an error or a text, and a number typed in a format,
+// such as a percent, gives its cell that format where it has none. Typed text that wraps grows its row in the same
+// batch, so undo takes both back. `commitEdit` types the open editor's text into its cell, and keeps the editor open
+// on a text that is refused.
 
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { FormatOp, InputContent, InputOp } from '@workspace/lib/sheets/ops';
@@ -56,7 +55,7 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         else if (t === 's' || typeof value === 'string') content = { v: typed };
         else {
             content = { v: value };
-            // A plain number stays in the general format, as in Excel: the old grid gave 3.5 the format 0.0.
+            // A plain number such as 3.5 stays in the general format, as in Excel.
             if (fa && !/^(General|0(\.0+)?)$/.test(fa) && (look.fa ?? 'General') === 'General') {
                 formats.push({ kind: 'format', sheet: sheet.id, ranges: [[row, column, row, column]], set: { fa } });
             }
