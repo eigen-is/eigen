@@ -1,21 +1,4 @@
-// The checks of what kind of value a cell holds: an error's text, empty, a number, a date and time a person typed.
-
-const ERROR_TEXTS: readonly string[] = [
-    '#VALUE!',
-    '#NAME?',
-    '#N/A',
-    '#REF!',
-    '#DIV/0!',
-    '#NUM!',
-    '#NULL!',
-    '#SPILL!',
-    '#ERROR!',
-    '#CALC!',
-];
-
-export function valueIsError(value: string): boolean {
-    return ERROR_TEXTS.includes(value);
-}
+// The checks of what kind of value a cell holds: empty, a number, a date and time a person typed.
 
 // White space alone counts as empty.
 export function isRealNull(val: unknown): boolean {
@@ -54,10 +37,8 @@ export function isdatetime(s: unknown, format: '12' | '24' = '24'): boolean {
     const match = dashed.exec(str) ?? slashed.exec(str);
     if (!match) return false;
 
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (year < 1900 || month > 12 || day > 31) return false;
-    const leap = new Date(year, 1, 29).getDate() === 29;
-    return month !== 2 || day <= (leap ? 29 : 28);
+    const [year, month, day, hour, minute, second] = [1, 2, 3, 5, 6, 8].map((group) => Number(match[group] ?? 0));
+    if (year < 1900 || month < 1 || month > 12 || day < 1 || minute > 59 || second > 59) return false;
+    // A 12-hour clock's AM or PM is the last capture. Day 0 of the next month is the last day of this one.
+    return hour <= (match[9] ? 12 : 23) && day <= new Date(year, month, 0).getDate();
 }

@@ -3,11 +3,12 @@
 // number format itself is the formula package's numberDisplay, which a chart's ticks share.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
+import { ERROR_LITERALS } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
 import type { Cell, CellType } from './types';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum, valueIsError } from './validation';
+import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
 
 const DAY_MS = 86_400_000;
 // Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
@@ -74,6 +75,18 @@ export function cellValue(cell: Cell | null | undefined): Cell['v'] {
     return cell ? (richText(cell) ?? cell.v) : undefined;
 }
 
+// A decimal as a person types one, such as "-1,000.50" or ".5": a sign, digits that commas group by threes, a point
+// and its fraction. The groups are its first capture and the fraction its second.
+const DECIMAL = /^\s*[+-]?(?=\.?\d)(?:\d+((?:,\d{3})+)|\d*)(?:\.(\d*))?\s*$/;
+
+// A time of day on its own, such as 13:45 or 1:45:30 PM, which a cell holds as the fraction of a day it is.
+const TIME = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s?([AP]M))?$/i;
+
+// The format a typed decimal asks for: grouped where it is, with its decimals, up to nine.
+function decimalFormat([, groups, fraction]: RegExpExecArray): string {
+    return `${groups ? '#,##0' : '0'}${fraction ? `.${'0'.repeat(Math.min(fraction.length, 9))}` : ''}`;
+}
+
 // The display text, type and value a person's typed input infers, such as "1,000.50" read as 1000.5 in #,##0.00.
 export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
     const text = String(value);
@@ -81,13 +94,11 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
     let m = '';
     let ct: CellType = {};
     let v: string | number | boolean = value;
+    const percent = text.endsWith('%');
+    const decimal = DECIMAL.exec(percent ? text.slice(0, -1) : text);
+    const time = TIME.exec(text);
 
-    if (/^-?[0-9]{1,}[,][0-9]{3}(\.[0-9]{1,2})?$/.test(text)) {
-        const fraction = text.split('.')[1];
-        m = text;
-        v = Number(text.replace(',', ''));
-        ct = { fa: fraction ? `#,##0.${'0'.repeat(fraction.length)}` : '#,##0', t: 'n' };
-    } else if (text.startsWith("'")) {
+    if (text.startsWith("'")) {
         m = text.substring(1);
         ct = { fa: '@', t: 's' };
     } else if (text.toUpperCase() === 'TRUE') {
@@ -98,7 +109,7 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         m = booleanDisplay(false);
         ct = { fa: 'General', t: 'b' };
         v = false;
-    } else if (valueIsError(text)) {
+    } else if (ERROR_LITERALS.includes(text)) {
         m = text;
         ct = { fa: 'General', t: 'e' };
     } else if (ID_CARD_NUMBER.test(text)) {
@@ -116,20 +127,8 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         ct = { fa, t: 'n' };
         m = numberDisplay(v, fa);
     } else if (text.includes('%')) {
-        const number = text.slice(0, -1);
-        const [whole, fraction] = number.split('.');
-        const grouped = whole.includes(',');
-        if (
-            text.indexOf('%') === text.length - 1 &&
-            isRealNum(number.replace(/,/g, '')) &&
-            (!grouped ||
-                whole
-                    .split(',')
-                    .slice(1)
-                    .every((group) => group.length >= 3))
-        ) {
-            const decimals = fraction === undefined ? '' : `.${'0'.repeat(Math.min(fraction.length, 9))}`;
-            const fa = `${grouped ? '#,##0' : '0'}${decimals}%`;
+        if (percent && decimal) {
+            const fa = `${decimalFormat(decimal)}%`;
             ct = { fa, t: 'n' };
             v = numeral(value).value() ?? 0;
             m = numberDisplay(v, fa);
@@ -137,24 +136,11 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
             m = text;
             ct = { fa: '@', t: 's' };
         }
-    } else if (text.includes('.')) {
-        const [whole, fraction, extra] = text.split('.');
-        const grouped = whole.includes(',');
-        const numeric = grouped
-            ? whole
-                  .split(',')
-                  .slice(1)
-                  .every((group) => isRealNum(group) && group.length >= 3)
-            : isRealNum(whole) && isRealNum(fraction);
-        if (extra === undefined && numeric) {
-            const fa = `${grouped ? '#,##0' : '0'}.${'0'.repeat(Math.min(fraction.length, 9))}`;
-            ct = { fa, t: 'n' };
-            v = numeral(value).value() ?? 0;
-            m = numberDisplay(v, fa);
-        } else {
-            m = text;
-            ct = { fa: '@', t: 's' };
-        }
+    } else if (decimal && /[.,]/.test(text)) {
+        const fa = decimalFormat(decimal);
+        ct = { fa, t: 'n' };
+        v = Number(text.replace(/,/g, ''));
+        m = numberDisplay(v, fa);
     } else if (isPlainNumber(value)) {
         v = parseFloat(text);
         m = numberDisplay(v);
@@ -200,6 +186,13 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
             fa = 'yyyy-MM-dd';
         }
 
+        ct = { fa, t: 'd' };
+        m = numberDisplay(v, fa);
+    } else if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
+        const [, hour, minute, second = '0', half] = time;
+        const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
+        v = (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400;
+        const fa = `hh:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
     } else {
