@@ -61,6 +61,39 @@ describe("a sheet's grid", () => {
         expect(xml).toContain('<c r="C9"><f>B5*2</f><v>26</v></c>');
     });
 
+    // Excel 365 writes a formula that may return an array so, else it reads a plain <f> with implicit intersection and
+    // opens it as =@SORT(A1:A3). The engine has no spill, so the array's range is the cell alone.
+    test('a formula that may return an array is a dynamic array formula, a legacy one stays plain', () => {
+        const { xml } = gridOf({
+            cells: {
+                A1: 3,
+                A2: 1,
+                A3: 2,
+                B1: '=SORT(A1:A3)',
+                C1: '=SEQUENCE(5)',
+                D1: '=CHOOSECOLS(A1:B3,1)',
+                E1: '=SUM(A1:A3)',
+                F1: '=A1:A3',
+                G1: '=SUM(',
+                H1: '=UPPER(I1:I2)',
+                I1: 'a',
+            },
+        });
+        expect(xml).toBe(
+            [
+                '<row r="1"><c r="A1"><v>3</v></c>',
+                '<c r="B1" t="e" cm="1"><f t="array" ref="B1">_xlfn._xlws.SORT(A1:A3)</f><v>#NAME?</v></c>',
+                '<c r="C1" t="e" cm="1"><f t="array" ref="C1">_xlfn.SEQUENCE(5)</f><v>#NAME?</v></c>',
+                '<c r="D1" cm="1"><f t="array" ref="D1">_xlfn.CHOOSECOLS(A1:B3,1)</f><v>3</v></c>',
+                '<c r="E1"><f>SUM(A1:A3)</f><v>6</v></c>',
+                '<c r="F1" cm="1"><f t="array" ref="F1">A1:A3</f><v>3</v></c>',
+                '<c r="G1" t="e"><f>SUM(</f><v>#ERROR!</v></c>',
+                '<c r="H1" t="str" cm="1"><f t="array" ref="H1">UPPER(I1:I2)</f><v>A</v></c><c r="I1" t="s"><v>0</v></c></row>',
+                '<row r="2"><c r="A2"><v>1</v></c></row><row r="3"><c r="A3"><v>2</v></c></row>',
+            ].join(''),
+        );
+    });
+
     test('text that never parsed as a formula is written as it was typed', () => {
         const { xml } = gridOf({ cells: { A1: '=SUM(' } });
         expect(xml).toBe('<row r="1"><c r="A1" t="e"><f>SUM(</f><v>#ERROR!</v></c></row>');

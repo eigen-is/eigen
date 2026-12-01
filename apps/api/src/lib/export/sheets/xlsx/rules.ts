@@ -128,7 +128,7 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): 
         return fits({
             type: 'expression',
             look,
-            formulas: [formulaText(String(values[0]), row, column, names.sheetName)],
+            formulas: [formulaText(String(values[0]), row, column, names.sheetName).text],
         });
     }
     const top = TOP10_CONDITION.get(name);

@@ -162,7 +162,7 @@ describe("Excel's future functions", () => {
         const buffer = exportXlsx(bookOf({ cells: { A1: '=IFNA(B1,0)', B1: '=SORT(C1:C2)+SUM(C1:C2)' } }));
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('<f>_xlfn.IFNA(B1,0)</f>');
-        expect(xml).toContain('<f>_xlfn._xlws.SORT(C1:C2)+SUM(C1:C2)</f>');
+        expect(xml).toContain('<f t="array" ref="B1">_xlfn._xlws.SORT(C1:C2)+SUM(C1:C2)</f>');
         const [sheet] = importedSheets(buffer);
         expect([formulaAt(sheet, 'A1'), formulaAt(sheet, 'B1')]).toEqual(['=IFNA(B1,0)', '=SORT(C1:C2)+SUM(C1:C2)']);
     });

@@ -289,7 +289,32 @@ describe('an xlsx export read back by the import', () => {
         const bytes = exportXlsx(bookOf({ cells: { A1: 1, A2: 2, B1: '=SUM(@A1:A2)', C1: '=A1:A2+@B1:B2' } }));
         expect(sheetXml(bytes, 1)).toContain('<f>SUM(_xlfn.SINGLE(A1:A2))</f>');
         // A dynamic formula keeps its @ as SINGLE, where a legacy one would leave it to Excel's implicit intersection.
-        expect(sheetXml(bytes, 1)).toContain('<f>A1:A2+_xlfn.SINGLE(B1:B2)</f>');
+        expect(sheetXml(bytes, 1)).toContain('<f t="array" ref="C1">A1:A2+_xlfn.SINGLE(B1:B2)</f>');
+    });
+
+    // The import reads a plain <f> as an Excel without dynamic arrays did, with an @ where one value is read, so only
+    // the dynamic-array mark keeps these formulas' arrays.
+    test('a formula that may return an array comes back without an @', () => {
+        const book = bookOf({
+            cells: {
+                A1: 3,
+                A2: 1,
+                B1: 'x',
+                C1: '=CHOOSECOLS(A1:B2,2)',
+                D1: '=SORT(A1:A2)',
+                E1: '=A1:A2*2',
+                F1: '=SUM(A1:A2)',
+            },
+        });
+        const [sheet] = importedSheets(exportXlsx(book));
+        expect(['C1', 'D1', 'E1', 'F1'].map((ref) => formulaAt(sheet, ref))).toEqual([
+            '=CHOOSECOLS(A1:B2,2)',
+            '=SORT(A1:A2)',
+            '=A1:A2*2',
+            '=SUM(A1:A2)',
+        ]);
+        const [computedSheet] = computed([sheet]);
+        expect(cellAt(computedSheet, 'C1')?.v).toBe('x');
     });
 
     test("a legacy formula's top-level @ is written bare, as Excel's implicit intersection reads it", () => {
@@ -485,6 +510,33 @@ describe('the package', () => {
             '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
         );
         expect(entry(bytes, 'docProps/core.xml')).toContain('<dc:title>Budget</dc:title>');
+    });
+
+    // Every cm="1" points at the one cell metadata record, Excel's dynamic-array property, as Excel writes it.
+    test('a book with a dynamic array formula on any sheet carries the cell metadata part', () => {
+        const bytes = exportXlsx(bookOf({ cells: { A1: '=SUM(B1:B2)' } }, { cells: { A1: '=SEQUENCE(2)' } }));
+        expect(openZip(bytes).names()).toContain('xl/metadata.xml');
+        expect(entry(bytes, 'xl/metadata.xml')).toBe(
+            [
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',
+                '<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray">',
+                '<metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes>',
+                '<futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata>',
+                '<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>',
+            ].join(''),
+        );
+        expect(entry(bytes, '[Content_Types].xml')).toContain(
+            '<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>',
+        );
+        expect(entry(bytes, 'xl/_rels/workbook.xml.rels')).toContain(
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>',
+        );
+    });
+
+    test('a book of legacy formulas has no cell metadata part', () => {
+        const bytes = exportXlsx(bookOf({ cells: { A1: '=SUM(B1:B2)', A2: '=@B1:B2' } }));
+        expect(openZip(bytes).names()).not.toContain('xl/metadata.xml');
+        expect(entry(bytes, 'xl/_rels/workbook.xml.rels')).not.toContain('sheetMetadata');
     });
 });
 
