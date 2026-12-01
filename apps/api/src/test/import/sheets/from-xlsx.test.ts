@@ -608,8 +608,15 @@ describe("the reader's row heights against the Normal font", () => {
         expect(book('<sz val="1e308"/>', '').fields.defaultRowHeight).toBe(744);
     });
 
-    // Eigen's writer sets 15 pt rows by hand under its 10 pt Inter, so a font fits Excel's own row for it there.
-    test('a default row set by hand fits a font as Excel fits it, not in proportion to the Normal font', () => {
+    // A default taller than Excel's row for the Normal font is room the author added, as Eigen's writer sets 15 pt rows
+    // under its 10 pt Inter and a zenodo survey 49.8 pt under 9.5 pt Arial: a font there fits Excel's own row for it.
+    test('a default row taller than the Normal font needs fits a font as Excel fits it', () => {
+        const roomy = book('<sz val="9.5"/><name val="Arial"/>', rowsXml([['A1', 'title', 1]]), {
+            before: '<sheetFormatPr defaultRowHeight="49.8"/>',
+            font: '<b/><sz val="36"/><name val="Roboto"/>',
+        });
+        expect(roomy.fields.defaultRowHeight).toBe(66);
+        expect(roomy.rows).toEqual([]);
         const before = '<sheetFormatPr defaultRowHeight="15" customHeight="1"/>';
         const inter = '<sz val="10"/><name val="Inter"/>';
         expect(book(inter, rowsXml([['A1', 'eleven', 1]]), { before, font: CALIBRI_11 }).rows).toEqual([]);

@@ -88,8 +88,8 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
 
 // Always set, so a sheet keeps Excel's pitch. Without defaultColWidth, Excel pads baseColWidth's digits with 5 px of
 // margin and gridline and rounds up to 8 px (ECMA-376 Part 1 § 18.3.1.81). Excel's row follows the Normal font, its
-// 15 pt at Calibri 11 in proportion to the size, and a default row the file names is the Normal font's fit unless the
-// file set it by hand (customHeight), as Eigen's writer does.
+// 15 pt at Calibri 11 in proportion to the size. A default row the file names fits the Normal font, unless it is
+// taller than Excel's for that font: then the author added room, as Eigen's writer does over its 10 pt Inter.
 function readDefaults(
     format: XmlElement | undefined,
     { digitWidth, normalSize }: Pick<WorksheetContext, 'digitWidth' | 'normalSize'>,
@@ -99,16 +99,16 @@ function readDefaults(
     const base = number('baseColWidth');
     const points = number('defaultRowHeight');
     const fitted = (DEFAULT_ROW_HEIGHT_PT * normalSize) / DEFAULT_FONT_SIZE_PT;
-    const custom = format !== undefined && isOn(xmlAttr(format, '', 'customHeight')) === true;
+    const row = points > 0 ? points : fitted;
     return {
         fields: {
             defaultColWidth:
                 width > 0
                     ? columnWidthToPx(width, digitWidth)
                     : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
-            defaultRowHeight: Math.round(ptToPx(points > 0 ? points : fitted)),
+            defaultRowHeight: Math.round(ptToPx(row)),
         },
-        rowPerPoint: ptToPx(points > 0 && !custom ? points : fitted) / normalSize,
+        rowPerPoint: ptToPx(Math.min(row, fitted)) / normalSize,
     };
 }
 
