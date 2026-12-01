@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
-import { MAX_RULE_RANGES, MAX_VALIDATIONS } from '@workspace/lib/sheets';
+import { MAX_CONDITIONAL_FORMATS, MAX_RULE_RANGES, MAX_VALIDATIONS } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
 import { cellKey } from '../../../lib/import/sheets/cells';
@@ -101,6 +101,27 @@ describe('a dxf', () => {
 
 describe('a conditional format', () => {
     // A priority Excel requires and a file left out sorted as no number, which leaves the order to the sort.
+    test('a sheet holds as many formats as it may, and past them the ones Excel ranks lowest are counted and left out', () => {
+        const rule = (priority: number) =>
+            `<cfRule type="cellIs" dxfId="0" priority="${priority}" operator="equal"><formula>${priority}</formula></cfRule>`;
+        const formats = (count: number) => {
+            const lost: CountedWarningCode[] = [];
+            const rules = Array.from({ length: count }, (_, i) => rule(i + 1));
+            const { conditionalFormat } = read(cf('A1', ...rules), { lost: (code) => lost.push(code) });
+            return {
+                lost,
+                kept: ruleList(conditionalFormat).map((kept) => 'conditionValue' in kept && kept.conditionValue),
+            };
+        };
+        const full = formats(MAX_CONDITIONAL_FORMATS);
+        expect(full.lost).toEqual([]);
+        expect(full.kept).toHaveLength(MAX_CONDITIONAL_FORMATS);
+        const past = formats(MAX_CONDITIONAL_FORMATS + 1);
+        expect(past.lost).toEqual(['conditional-formats-dropped']);
+        expect(past.kept).toHaveLength(MAX_CONDITIONAL_FORMATS);
+        expect(past.kept[0]).toEqual([String(MAX_CONDITIONAL_FORMATS)]);
+    });
+
     test('a rule without a priority ranks as priority 0, before every rule that has one', () => {
         const { conditionalFormat } = read(
             cf(

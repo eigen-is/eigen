@@ -296,6 +296,17 @@ describe('the reader', () => {
         expect(sheet.rows).toEqual([[[1, 1], { size: 20 }]]);
     });
 
+    // Excel fits a row to its wrapped text only where the file leaves its height to Excel.
+    test('a custom height is kept over wrapped text that would fit the row taller', () => {
+        const text = `<is><t>${'A long wrapped sentence. '.repeat(20)}</t></is>`;
+        const data = [
+            `<row r="1" ht="15" customHeight="1"><c r="A1" s="11" t="inlineStr">${text}</c></row>`,
+            `<row r="2" ht="15"><c r="A2" s="11" t="inlineStr">${text}</c></row>`,
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
+        expect(sheet.rows.map(([span]) => span)).toEqual([[1, 1]]);
+    });
+
     test('a row whose estimated height rounds to the default stores none', () => {
         // One wrapped line in 10.2 pt is estimated at 24.4 px, which rounds to the 18 pt default's 24 px.
         const styles = styleSheet({
