@@ -125,6 +125,31 @@ describe('typeCell', () => {
         expect(batches).toEqual([]);
     });
 
+    test('a rich cell closed with its text as it was keeps its runs, and one typed over becomes plain', () => {
+        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: { s: runs } } });
+        typeCell(ctx, apply, 0, 0, 'rich text');
+        expect(batches).toEqual([]);
+        typeCell(ctx, apply, 0, 0, 'plain');
+        expect(sheet().content(0, 0)).toEqual({ v: 'plain' });
+    });
+
+    test('a cell typed over keeps its link, a formula too, and an emptied cell loses it', () => {
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A1: { v: 'go', link }, A2: { v: 'go', link } },
+        });
+        typeCell(ctx, apply, 0, 0, 'go');
+        expect(batches).toEqual([]);
+        typeCell(ctx, apply, 0, 0, 'there');
+        expect(sheet().content(0, 0)).toEqual({ v: 'there', link });
+        typeCell(ctx, apply, 0, 0, '=1+1');
+        expect(sheet().links([0, 0, 0, 0])).toEqual([{ row: 0, column: 0, link }]);
+        typeCell(ctx, apply, 1, 0, '');
+        expect(sheet().content(1, 0)).toBeNull();
+    });
+
     test('typing nothing into a cell that holds something empties it', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 5 } });
         typeCell(ctx, apply, 0, 0, '');

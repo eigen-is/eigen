@@ -7,6 +7,7 @@
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { FormatOp, InputContent, InputOp } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
+import { textOf } from '../../engine/book/extras';
 import { parseCellInput, wrapsText } from '../../engine/format';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
@@ -58,6 +59,9 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         }
     }
     const held = sheet.content(row, column);
+    // A rich cell opened and closed with its text as it was keeps its runs, and a cell typed over keeps its link.
+    if (held?.s && textOf(held.s) === typed) return;
+    if (content && held?.link) content.link = held.link;
     if (content?.f === undefined && isEqual(content, held)) return;
     // Text that wraps grows its row to show it whole, laid out as the painter does, 2 px in from a box 2 px smaller
     // each way. A row sized by hand or tall enough stays, and a merge, which one column does not measure, grows none.
