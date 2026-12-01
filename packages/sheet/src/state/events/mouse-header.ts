@@ -1,7 +1,7 @@
 // A press on the row or column header strip. A plain click selects the whole row or column, Shift extends
 // the last selection and Ctrl or Cmd adds one; while a formula is being edited the press inserts a row or
-// column reference into it instead. The header components call handleHeaderMouseDown with their axis, and
-// the drag that follows runs through the overlay's mouse-move handler.
+// column reference into it instead, and any other open edit is typed into its cell first. The header components
+// call handleHeaderMouseDown with their axis, and the drag that follows runs through the overlay's mouse-move handler.
 
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules';

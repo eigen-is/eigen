@@ -63,7 +63,7 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
 }
 
 // The drop of a fill: the selection repeats toward the dropped cell, along the axis the drop is further out on, as
-// the preview showed it.
+// the preview showed it, and the selection grows over what it covers with its active cell kept, as in Excel.
 export function onDropCellSelectEnd(
     ctx: Context,
     apply: Apply,

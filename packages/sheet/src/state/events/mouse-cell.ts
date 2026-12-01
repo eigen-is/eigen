@@ -232,8 +232,8 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     openCellEditor(ctx, row_index, col_index, { caret: 'end' });
 }
 
-// True when a selection holds the cell at (row, column). A null row asks about a whole column, and a null column about a
-// whole row, which a selection of whole rows or whole columns across it doesn't hold.
+// True when a selection holds the cell at (row, column). A null row asks about a whole column, and a null column about
+// a whole row, which a selection of whole rows or whole columns across it doesn't hold.
 function inSelection(ctx: Context, row: number | null, column: number | null): boolean {
     return (
         ctx.selections?.some(

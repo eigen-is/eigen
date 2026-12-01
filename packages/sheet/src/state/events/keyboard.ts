@@ -1,8 +1,8 @@
 // The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, types an
-// open edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only grid opens
-// none, and its Enter moves on. While a cell is open, the in-cell editor handles every other key, and a key during an
-// IME composition is the IME's. SHEET_HOTKEYS defines every shortcut once: the key handlers match against it through
-// TanStack's hotkey matcher, as the other apps' shortcuts do, and the menus show it.
+// open edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only
+// grid opens none, and its Enter moves on. While a cell is open, the in-cell editor handles every other key, and a key
+// during an IME composition is the IME's. SHEET_HOTKEYS defines every shortcut once: the key handlers match against it
+// through TanStack's hotkey matcher, as the other apps' shortcuts do, and the menus show it.
 
 import type { Hotkey } from '@tanstack/react-hotkeys';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
