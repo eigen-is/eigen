@@ -178,3 +178,15 @@ test("the Edit menu's Undo and Redo are on only while there is a step to take", 
     await key('z', { code: 'KeyZ', ctrlKey: true });
     expect(await steps()).toEqual([false, true]);
 });
+
+// An open cell editor leaves the undo keys to the browser, which undoes the typing: the book keeps its last edit and the
+// worker is asked for no step.
+test('Mod+Z in an open cell editor undoes no edit of the book', async () => {
+    const { container, input, key, a1 } = await typedOver();
+    await key('q');
+    input.textContent = 'q';
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('y');
+    expect(workers.started.at(-1)?.taken.filter((message) => message.t === 'undo')).toEqual([]);
+    expect(container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex).toBe('19');
+});
