@@ -256,6 +256,24 @@ describe('a filter', () => {
         ]);
     });
 
+    test('on the column a line insert or delete moved another column onto keeps both columns', () => {
+        const columns = (sheet: Sheet) => [...sheet.records('filterColumn').values()].map(({ column }) => column);
+        const inserted = grid(TABLE);
+        select(inserted.ctx, [2, 2], [1, 1]);
+        createFilter(inserted.ctx, inserted.apply);
+        filterColumn(inserted.ctx, inserted.apply, 2, [2]);
+        inserted.apply([{ kind: 'lines', sheet: inserted.sheet().id, rows: false, insert: true, spans: [[2, 2]] }]);
+        filterColumn(inserted.ctx, inserted.apply, 2, [3]);
+        expect(columns(inserted.sheet()).sort()).toEqual([2, 3]);
+        const deleted = grid(TABLE);
+        select(deleted.ctx, [2, 2], [1, 1]);
+        createFilter(deleted.ctx, deleted.apply);
+        filterColumn(deleted.ctx, deleted.apply, 2, [2]);
+        deleted.apply([{ kind: 'lines', sheet: deleted.sheet().id, rows: false, insert: false, spans: [[1, 1]] }]);
+        filterColumn(deleted.ctx, deleted.apply, 2, [3]);
+        expect(columns(deleted.sheet()).sort()).toEqual([1, 2]);
+    });
+
     test('lists each hidden row once, in runs', () => {
         const { ctx, apply, sheet } = grid(TABLE);
         select(ctx, [2, 2], [1, 1]);

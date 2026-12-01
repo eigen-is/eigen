@@ -270,9 +270,16 @@ export class BookRecords {
                     this.replace('filter', held, op.id, op.set);
                     return restore.length > 0 ? restore : [MADE_OP.filter({ sheet: op.sheet, id: op.id })];
                 }
-                case 'filterColumn':
-                    if (!stored.filter.has(op.set.filter)) return [];
-                    return this.swap(held, 'filterColumn', op.id, op.set);
+                case 'filterColumn': {
+                    const { filter, column } = op.set;
+                    if (!stored.filter.has(filter)) return [];
+                    // A column holds one record: two tabs that filter it at once end with the one the log has last.
+                    const others = [...stored.filterColumn].filter(
+                        ([id, record]) => id !== op.id && record.filter === filter && record.column === column,
+                    );
+                    const restore = others.flatMap(([id]) => this.swap(held, 'filterColumn', id));
+                    return [...this.swap(held, 'filterColumn', op.id, op.set), ...restore];
+                }
                 default:
                     return this.swap(held, op.type, op.id, op.set);
             }

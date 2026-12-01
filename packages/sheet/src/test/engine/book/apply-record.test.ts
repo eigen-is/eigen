@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
-import type { Op, RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { Op, RecordOp, Records, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { sheetAdd } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -234,6 +234,23 @@ describe('engine/book/apply-record — the records of a sheet', () => {
         ]);
         applyOps(book, inverse);
         expect(bytes(book)).toBe(before);
+    });
+
+    test('a filter column made over the one on its column, and its redo, return the bytes', () => {
+        const records: SheetContent['records'] = {
+            filter: { f: { rect: [0, 0, 9, 3] } },
+            filterColumn: { k: { filter: 'f', column: 1, rows: [[2, 3]] } },
+        };
+        const book = bookOf(sheetOf('a', {}, { records }));
+        const before = bytes(book);
+        const set = { filter: 'f', column: 1, rows: [[4, 4]] } satisfies Records['filterColumn'];
+        const step = applyOps(book, [{ kind: 'record', sheet: 'a', type: 'filterColumn', id: 'j', set, whole: 1 }]);
+        const after = bytes(book);
+        expect(book.content().sheets[0].records.filterColumn).toEqual({ j: set });
+        const redo = applyOps(book, step);
+        expect(bytes(book)).toBe(before);
+        applyOps(book, redo);
+        expect(bytes(book)).toBe(after);
     });
 });
 

@@ -509,7 +509,14 @@ function applyRecord(model: Model, op: RecordOp): RefusalKey | null {
         [...sheet.records.merge].some(([id, merge]) => id !== op.id && meets(merge.rect, rect));
     if (op.whole) {
         if (op.type === 'merge' && overlaps(op.set.rect)) return 'merge-overlap';
-        if (op.type === 'filterColumn' && !sheet.records.filter.has(op.set.filter)) return null;
+        if (op.type === 'filterColumn') {
+            const { filter, column } = op.set;
+            if (!sheet.records.filter.has(filter)) return null;
+            // A column holds one record: a new one takes the place of another on its filter and column.
+            for (const [id, other] of sheet.records.filterColumn) {
+                if (other.filter === filter && other.column === column) sheet.records.filterColumn.delete(id);
+            }
+        }
         // A new filter takes the place of the live one, whose columns go with it.
         if (op.type === 'filter') for (const id of [...sheet.records.filter.keys()]) removeFilter(sheet, id);
         return put(sheet, op.type, op.id, op.set);
