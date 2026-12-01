@@ -90,17 +90,17 @@ export class Texts {
     public readonly texts: string[] = [];
     public readonly counts: number[] = [];
 
-    public clear(): void {
-        this.texts.length = 0;
-        this.counts.length = 0;
+    public static clear(texts: Texts): void {
+        texts.texts.length = 0;
+        texts.counts.length = 0;
     }
 
-    public add(text: string, count: number): void {
-        const last = this.texts.length - 1;
-        if (text === '' && last >= 0 && this.texts[last] === '') this.counts[last] += count;
+    public static add(texts: Texts, text: string, count: number): void {
+        const last = texts.texts.length - 1;
+        if (text === '' && last >= 0 && texts.texts[last] === '') texts.counts[last] += count;
         else {
-            this.texts.push(text);
-            this.counts.push(count);
+            texts.texts.push(text);
+            texts.counts.push(count);
         }
     }
 }

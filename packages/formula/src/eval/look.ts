@@ -13,8 +13,8 @@ import { isLazy } from './call';
 import type { Evaluator } from './evaluator';
 import type { Family } from './families';
 import { Families, OnError } from './families';
-import type { Frame, Texts } from './readers';
-import { Numbers, Pairs, Table } from './readers';
+import type { Frame } from './readers';
+import { Numbers, Pairs, Table, Texts } from './readers';
 import type { Entry, Held } from './signature';
 import { ERRORS, Prepare, Read } from './signature';
 import { firstError } from './views';
@@ -196,7 +196,7 @@ function spell(
     wholes: number[] | null,
 ): FormulaError | null {
     const { workbook, recalc } = ctx;
-    texts.clear();
+    Texts.clear(texts);
     if (wholes !== null) wholes.length = 0;
     for (let i = from; i < to; i += 1) {
         const value = held[i];
@@ -217,7 +217,7 @@ function spell(
                     error = wholes === null ? spelled(texts, cell) : whole(wholes, cell);
                 }
             }
-            if (wholes === null && end <= area.bottom) texts.add('', (area.bottom + 1 - end) * width);
+            if (wholes === null && end <= area.bottom) Texts.add(texts, '', (area.bottom + 1 - end) * width);
         }
         if (isArray(value)) {
             recalc.room(value.rows * value.columns);
@@ -240,7 +240,7 @@ function spell(
 function spelled(texts: Texts, value: Value): FormulaError | null {
     const text = toText(value);
     if (typeof text !== 'string') return text;
-    texts.add(text, 1);
+    Texts.add(texts, text, 1);
     return null;
 }
 

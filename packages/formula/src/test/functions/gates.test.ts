@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Book } from '../../eval/book';
 import { Fact, shapeFacts } from '../../eval/facts';
 import { Families } from '../../eval/families';
-import type { Matches, Room } from '../../eval/readers';
+import type { Matches, Room, Texts } from '../../eval/readers';
 import type { Vector } from '../../eval/search';
 import type { Entry } from '../../eval/signature';
 import { Read, TOKENS } from '../../eval/signature';
@@ -140,13 +140,14 @@ describe('a body reaches no cell, column or stored array', () => {
         };
         const pairs: Record<keyof Pairs, true> = { xs: true, ys: true };
         const matches: Record<keyof Matches, true> = { count: true };
+        const texts: Record<keyof Texts, true> = { texts: true, counts: true };
         const room: Record<keyof Room, true> = { series: true, pick: true, spend: true };
         const book: Record<keyof Book, true> = {
             ...{ formula: true, value: true, elsewhere: true, sheets: true, refer: true },
         };
-        expect([table, numbers, pairs, matches, room, book].map((members) => Object.keys(members).length)).toEqual([
-            10, 8, 2, 1, 3, 5,
-        ]);
+        expect(
+            [table, numbers, pairs, matches, texts, room, book].map((members) => Object.keys(members).length),
+        ).toEqual([10, 8, 2, 1, 2, 3, 5]);
     });
 
     // Checked when the tests are compiled: a book is asked about the cell its row names, and about no other.
