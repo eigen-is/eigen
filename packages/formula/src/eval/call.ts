@@ -32,8 +32,7 @@ export function call(ctx: Evaluator, node: FormulaNode, sheet: Sheet, row: numbe
     if (entry === undefined) return NAME;
     const given = node.children;
     const count = given.length;
-    const { fixed } = entry;
-    const { slots } = entry;
+    const { fixed, slots } = entry;
     // The arguments that repeat come in whole groups, with one more only where the row takes one after them: so a
     // row with none that repeat takes none past its last.
     if (count < entry.min) return VALUE;

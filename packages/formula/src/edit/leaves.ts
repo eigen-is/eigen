@@ -37,8 +37,8 @@ export function mapLeaves(node: FormulaNode, map: (leaf: FormulaNode) => Formula
     return mapped ? branch(node.kind, node.op, node.text, mapped, node.space, node.spaceOpen, node.spaceEnd) : node;
 }
 
-// mapLeaves for a map that changes only references, given the tree's reference leaves as its shape lists them, which
-// is the order the walk meets them in: the map is asked once per reference, and the tree is walked only when one changed.
+// mapLeaves for a map that changes only references, given the tree's reference leaves in the order the walk meets
+// them: the map is asked once per reference, and the tree is walked only when one changed.
 export function mapReferences(
     tree: FormulaNode,
     references: readonly FormulaNode[],

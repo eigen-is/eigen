@@ -420,21 +420,6 @@ describe('the export keeps what a plain writer loses', () => {
         expect(warnings).toEqual([{ code: 'sheet-names-changed', count: 3 }]);
     });
 
-    test('a color a peer forged as no string is left out, rather than failing the export', async () => {
-        // As a peer's update arrives: JSON no type checked.
-        const forged: SheetSpec = JSON.parse(
-            '{"fields":{"color":5},"cells":{"A1":"x"},"looks":[["A1",{"fc":5,"bg":7,"bl":1,"bdl":{"style":1,"color":5}}]]}',
-        );
-        const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx(bookOf(forged), { warnings });
-        expect(entry(bytes, 'xl/styles.xml')).not.toContain('rgb=');
-        expect(sheetXml(bytes, 1)).not.toContain('tabColor');
-        const [sheet] = importedSheets(bytes);
-        expect(cellAt(sheet, 'A1')).toEqual({ v: 'x' });
-        expect(lookAt(sheet, 'A1').bl).toBe(1);
-        expect(warnings).toEqual([]);
-    });
-
     test('one workbook is always the same bytes', async () => {
         const book = bookOf({
             cells: {

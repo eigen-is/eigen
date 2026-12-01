@@ -5,6 +5,7 @@
 // point, since half a pair has no case.
 
 import { upperCase } from './letter-case';
+import type { Budget } from './wildcard';
 import { patternStart } from './wildcard';
 
 export function countCharacters(text: string): number {
@@ -27,8 +28,8 @@ export function findLastCharacters(sought: string, text: string, start: number):
 }
 
 // As findCharacters, with wildcards in `sought` and no regard to case.
-export function searchCharacters(sought: string, text: string, start: number): number {
-    return patternStart(upperCase(sought), upperCase(text), start - 1) + 1;
+export function searchCharacters(sought: string, text: string, start: number, budget: Budget): number {
+    return patternStart(upperCase(sought), upperCase(text), start - 1, budget) + 1;
 }
 
 // The Unicode code point the text starts with, and undefined for an empty text. Both halves of a pair are read

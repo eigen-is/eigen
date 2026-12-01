@@ -17,7 +17,7 @@ import { compare15, equal15 } from '../values/precision';
 import { compareText, textKey } from '../values/text-order';
 import type { Reference } from '../values/value';
 import { isError } from '../values/value';
-import type { Pattern } from '../values/wildcard';
+import type { Budget, Pattern } from '../values/wildcard';
 import { patternMatches, patternOf } from '../values/wildcard';
 import type { Evaluator } from './evaluator';
 import type { Held } from './signature';
@@ -77,7 +77,7 @@ export class Tally {
         let open = true;
         for (let i = 0; i < pairs; i += 1) {
             read[i] = criterionOf(strings, criteria[i]);
-            blanks[i] = meets(read[i], strings, CellKind.Empty, 0, 0);
+            blanks[i] = meets(read[i], strings, ctx.recalc, CellKind.Empty, 0, 0);
             open &&= blanks[i];
         }
         this.count = 0;
@@ -106,7 +106,7 @@ export class Tally {
             last = Math.max(last, stops[across]);
             if (open) this.count += rows - stops[across];
         }
-        if (pairs === 1 && values === null && this.placed(strings, rows, width)) return;
+        if (pairs === 1 && values === null && this.placed(strings, ctx.recalc, rows, width)) return;
         // Of one column an equality criterion can list its rows, and the shortest list is the one walked.
         let driver = -1;
         let listed: readonly number[] | null = null;
@@ -172,7 +172,14 @@ export class Tally {
                             if (column === undefined || offset >= used[base + i]) {
                                 if (!blanks[i]) break;
                             } else if (
-                                !meets(read[i], strings, column.kind[row] & KIND_MASK, column.num[row], column.ref[row])
+                                !meets(
+                                    read[i],
+                                    strings,
+                                    ctx.recalc,
+                                    column.kind[row] & KIND_MASK,
+                                    column.num[row],
+                                    column.ref[row],
+                                )
                             )
                                 break;
                         }
@@ -202,7 +209,7 @@ export class Tally {
 
     // One criterion that orders, with no number kept beside it, counted as a place in the order of each column.
     // False where an order has no answer: the cells are walked.
-    private placed(strings: StringTable, rows: number, width: number): boolean {
+    private placed(strings: StringTable, budget: Budget, rows: number, width: number): boolean {
         const { ranges, columns, used } = this;
         const only = this.read[0];
         const ordered = only.kind === CellKind.Number || (only.kind === CellKind.Text && only.pattern === null);
@@ -213,7 +220,7 @@ export class Tally {
             const column = columns[across];
             const cells = used[across];
             const inRange =
-                column === undefined || cells === 0 ? 0 : place(strings, only, column, ranges[0].top, cells);
+                column === undefined || cells === 0 ? 0 : place(strings, budget, only, column, ranges[0].top, cells);
             known &&= inRange >= 0;
             met += only.op === Op.NotEqual ? rows - inRange : inRange;
         }
@@ -224,7 +231,14 @@ export class Tally {
 
 // How many of the `held` cells from the row `top` meet a criterion that orders, or for `<>` equal its operand: a place
 // in the column's order, less the cells outside those rows. -1 where those are most of the column, or at a first ask.
-function place(strings: StringTable, criterion: Criterion, column: Column, top: number, held: number): number {
+function place(
+    strings: StringTable,
+    budget: Budget,
+    criterion: Criterion,
+    column: Column,
+    top: number,
+    held: number,
+): number {
     const { op } = criterion;
     const { kind, num, ref, length } = column;
     if (length - held > held) return -1;
@@ -247,10 +261,10 @@ function place(strings: StringTable, criterion: Criterion, column: Column, top: 
     }
     let met = unequal ? upTo - before : op >= Op.Greater ? all - before : before;
     for (let row = 0; row < top; row += 1) {
-        if (meets(criterion, strings, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
+        if (meets(criterion, strings, budget, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
     }
     for (let row = top + held; row < length; row += 1) {
-        if (meets(criterion, strings, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
+        if (meets(criterion, strings, budget, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
     }
     return met;
 }
@@ -311,7 +325,14 @@ function criterionOf(strings: StringTable, value: Held): Criterion {
 }
 
 // Whether a cell, given as what its column holds for it, meets the criterion.
-function meets(criterion: Criterion, strings: StringTable, kind: number, num: number, ref: number): boolean {
+function meets(
+    criterion: Criterion,
+    strings: StringTable,
+    budget: Budget,
+    kind: number,
+    num: number,
+    ref: number,
+): boolean {
     const { op } = criterion;
     let order = 0;
     switch (criterion.kind) {
@@ -325,7 +346,9 @@ function meets(criterion: Criterion, strings: StringTable, kind: number, num: nu
         case CellKind.Text:
             if (kind !== CellKind.Text) return op === Op.NotEqual || (criterion.orBlank && kind === CellKind.Empty);
             if (criterion.pattern !== null) {
-                return patternMatches(criterion.pattern, strings.text(strings.upper(ref))) === (op === Op.Equal);
+                return (
+                    patternMatches(criterion.pattern, strings.text(strings.upper(ref)), budget) === (op === Op.Equal)
+                );
             }
             if (op <= Op.NotEqual) return (strings.upper(ref) === criterion.ref) === (op === Op.Equal);
             order = compareText(strings.text(strings.upper(ref)), criterion.key);

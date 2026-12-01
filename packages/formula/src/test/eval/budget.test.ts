@@ -16,6 +16,7 @@ const long: Record<string, Literal> = {};
 for (let i = 0; i < 2048; i += 1) long[`A${i + 1}`] = 'a'.repeat(31000);
 
 afterEach(() => {
+    spyOn(Recalc.prototype, 'room').mockRestore();
     spyOn(Recalc.prototype, 'spend').mockRestore();
     spyOn(Evaluator.prototype, 'evaluate').mockRestore();
 });
@@ -113,5 +114,36 @@ describe('a formula past its work stops', () => {
         engine.setValue('s1', 0, 0, 5);
         engine.recalc();
         expect(valueAt(engine, 'B1')).toBe(6);
+    });
+
+    test('a whole column read as texts or whole numbers costs the rows its columns store, not its million', () => {
+        const room = Recalc.prototype.room;
+        let asked = 0;
+        spyOn(Recalc.prototype, 'room').mockImplementation(function (this: Recalc, elements: number) {
+            asked += elements;
+            room.call(this, elements);
+        });
+        const engine = engineOf({
+            s1: { A1: 'a', A2: 'b', B3: 4, C1: '=TEXTJOIN(",",TRUE,A:B)', C2: '=CONCAT(A:A)', C3: '=GCD(B:B)' },
+        });
+        engine.recalc();
+        expect(['C1', 'C2', 'C3'].map((label) => valueAt(engine, label))).toEqual(['a,b,4', 'ab', 4]);
+        expect(asked).toBe(3 * 2 + 2 + 3);
+    });
+
+    test('a pattern that walks a long text again and again spends the work of its formula', () => {
+        const engine = engineOf({
+            s1: {
+                A1: 'A'.repeat(32767),
+                B1: `*${'A'.repeat(16000)}B`,
+                B2: `${'A'.repeat(16000)}?B`,
+                C1: '=COUNTIF(A1,B1)',
+                C2: '=MATCH(B1,A1:A2,0)',
+                C3: '=SEARCH(B2,A1)',
+                C4: '=COUNTIF(A1,"*A*B")',
+            },
+        });
+        engine.recalc();
+        expect(['C1', 'C2', 'C3', 'C4'].map((label) => valueAt(engine, label))).toEqual([CALC, CALC, CALC, 0]);
     });
 });

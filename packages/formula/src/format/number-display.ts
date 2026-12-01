@@ -7,6 +7,8 @@
 import { format } from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
+export { isDateFormat } from 'numfmt';
+
 type Shown = number | string | boolean | FormulaError | null | undefined;
 
 // The day line is Google's: day 0 is 30 December 1899, a negative number is a day before it, and 1900 has no
@@ -96,5 +98,3 @@ function formatted(value: Shown, fa: string): string {
 function shown(fa: string, value: Shown): string {
     return format(fa, typeof value === 'object' && value !== null ? value.text : value, DAYS);
 }
-
-export { isDateFormat } from 'numfmt';
