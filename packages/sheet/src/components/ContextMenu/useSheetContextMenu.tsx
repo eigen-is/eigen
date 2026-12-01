@@ -44,6 +44,7 @@ import {
     pasteFromClipboard,
 } from '../../state';
 import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
+import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
@@ -264,9 +265,7 @@ function ClearItem({ label }: { label: string }) {
 function HideItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Hiding rows' : 'Hiding columns'))}
-        >
+        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, type === 'row'))}>
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -276,9 +275,7 @@ function HideItem({ type, label }: { type: RowColType; label: string }) {
 function ShowHiddenItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Showing rows' : 'Showing columns'))}
-        >
+        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, type === 'row'))}>
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>

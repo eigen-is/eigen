@@ -103,10 +103,9 @@ test('the page around the grid is not the cell at the same place', async () => {
     expect(await moveOn(document.body, COMMENTED)).toBeNull();
 });
 
-test('the cell area outside the grid is not the cell, such as its scrollbars or the add-rows row', async () => {
+test('the cell area outside the grid is not the cell, such as its scrollbars', async () => {
     const { find, moveOn } = await mount();
     expect(await moveOn(find('.sheet-cell-area'), COMMENTED)).toBeNull();
-    expect(await moveOn(find('.sheet-bottom-controll-row button'), COMMENTED)).toBeNull();
 });
 
 test('a floating object hides the cell under it', async () => {

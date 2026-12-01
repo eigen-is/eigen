@@ -90,6 +90,11 @@ export class ValueView {
         }
     }
 
+    // A sheet the tab added ahead of the worker, which holds no cell yet, for the tab's writes on it to show.
+    public addSheet(sheet: string): void {
+        if (!this.sheets.has(sheet)) this.sheets.set(sheet, []);
+    }
+
     // The tab's own write of a rectangle of cells, shown until the worker's post of it lands: a value, or a formula's
     // stored text with no value yet, or neither for cells emptied, which grows no column.
     public write(sheet: string, [top, left, bottom, right]: Rect, value: Literal | null, formula: string | null): void {

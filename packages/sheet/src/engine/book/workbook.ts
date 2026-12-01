@@ -164,21 +164,11 @@ export class Workbook extends Dress {
         }
     }
 
-    // Puts these sheets where their order says among the tabs, here and in the engine, which reads a sheet by its
-    // place: the frame calls it once a batch has set orders and added sheets. The other sheets kept their order, so
-    // each of these, in tab order, goes right after the sheet before it, in one move.
-    public orderSheets(moved: ReadonlySet<string>): void {
-        const order = (id: string) => this.records.fields(id).order;
-        const sorted = [...this.parts.keys()].sort((a, b) => compareRules(order(a), a, order(b), b));
-        for (const [at, id] of sorted.entries()) {
-            const part = this.parts.get(id);
-            if (!part || !moved.has(id)) continue;
-            const others = [...this.parts].filter(([other]) => other !== id);
-            const place = at === 0 ? 0 : others.findIndex(([other]) => other === sorted[at - 1]) + 1;
-            if ([...this.parts.keys()].indexOf(id) === place) continue;
-            this.engine.moveSheet(id, place);
-            this.parts = new Map([...others.slice(0, place), [id, part], ...others.slice(place)]);
-        }
+    // The engine reads a sheet by its place, so it moves each sheet the dress moves, in turn.
+    public override orderSheets(moved: ReadonlySet<string>): [id: string, place: number][] {
+        const moves = super.orderSheets(moved);
+        for (const [id, place] of moves) this.engine.moveSheet(id, place);
+        return moves;
     }
 
     // Its looks stay in the table until the next sweep.

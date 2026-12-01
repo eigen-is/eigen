@@ -10,8 +10,11 @@ import { join } from 'node:path';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import { generateKeyBetween } from '@workspace/lib/vector';
 import type { ToWorker } from '../../../engine/book/book-worker';
 import type { Intent } from '../../../engine/book/derive';
 import type { Book } from '../../../engine/book/handle';
@@ -23,8 +26,9 @@ import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
+import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
-import { duplicateSheet } from '../../../state/writers/layout';
+import { addSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
@@ -309,14 +313,35 @@ describe('Session.load', () => {
             told += 1;
         });
         session.step((ctx) => {
-            ctx.scrollTop = 40;
+            ctx.warning = 'told';
         });
         expect(told).toBe(1);
-        expect(session.context().scrollTop).toBe(40);
+        expect(session.context().warning).toBe('told');
         expect(session.context().book).toBe(before.book);
-        expect(before.scrollTop).toBe(0);
+        expect(before.warning).toBeUndefined();
         session.step(() => {});
         expect(told).toBe(1);
+    });
+
+    test("every step and version lays the view out on the cell area's scroll, which no scroll tick steps for", () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const stop = session.run(kept);
+        frames.run();
+        const scroll = session.context().getRefs().globalCache;
+        session.step((ctx) => Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 }));
+        // Scrolled to the end, where the grid grows a screen past it.
+        scroll.scrollTop = (session.context().visibledatarow.at(-1) ?? 0) - 200;
+        session.step((ctx) => reachView(ctx));
+        expect(session.context().scrollTop).toBe(scroll.scrollTop);
+        // On to the end of the room it grew, with no step, then a peer's row height lays the view out a screen past it.
+        scroll.scrollTop = (session.context().visibledatarow.at(-1) ?? 0) - 400;
+        const format: Op = { kind: 'format', sheet: 'S', lines: 'rows', spans: [[0, 0]], set: { size: 30, custom: 1 } };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [format] });
+        frames.run();
+        stop();
+        expect(session.context().visibledatarow.at(-1) ?? 0).toBeGreaterThanOrEqual(scroll.scrollTop + 800);
     });
 
     test('a version names the runs of cells the recalc changed, after the load that changed all', () => {
@@ -483,9 +508,8 @@ describe('a worker that fails', () => {
     test('the Session that loads the document again shows what the last one showed until its load lands', () => {
         const { document, session: first, next, stop } = running();
         frames.run();
-        first.step((ctx) => {
-            ctx.scrollTop = 40;
-        });
+        first.context().getRefs().globalCache.scrollTop = 40;
+        first.step(() => {});
         workers.started.at(-1)?.fail();
         stop();
         document.log.push(
@@ -1319,6 +1343,12 @@ function door(specs: SheetSpec[], entries: Batch[] = []) {
     };
 }
 
+const ids = (session: Session) =>
+    session
+        .context()
+        .book.sheets()
+        .map(({ id }) => id);
+
 const cell = (row: number, column: number, content: CellRecord | null, sheet = 'S') =>
     inputOp(sheet, { cells: [[row, column, content]] });
 
@@ -1640,14 +1670,25 @@ describe('the door: an edit shows at once', () => {
         end();
     });
 
-    test("a sheet's new tab place waits for the worker, and the rest of its fields show at once", () => {
-        const { apply, sheet, land, end } = door([{ id: 'S' }, { id: 'T' }]);
+    test("a sheet's new tab place shows at once, with the rest of its fields", () => {
+        const { apply, sheet, land, session, end } = door([{ id: 'S' }, { id: 'T' }]);
         const order = sheet('T').fields.order;
         apply({ kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { order: `${order}V`, color: '#ff0000' } });
         expect(sheet().fields.color).toBe('#ff0000');
-        expect(sheet().fields.order).not.toBe(`${order}V`);
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['T', 'S']);
         land();
         expect(sheet().fields.order).toBe(`${order}V`);
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['T', 'S']);
         end();
     });
 
@@ -1661,6 +1702,117 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().comments(9, 0)).toEqual(['c']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
+        end();
+    });
+});
+
+describe('the door: a tab added or moved shows at once', () => {
+    const names = (session: Session) =>
+        session
+            .context()
+            .book.sheets()
+            .map(({ fields }) => fields.name);
+
+    test('L2 row: an added tab shows and is on screen before the worker has taken it, and stays once it has', () => {
+        const { session, settle, end } = door([{ id: 'S' }]);
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        const added = session.context().book.sheets()[1]?.id;
+        expect(names(session)).toEqual(['Sheet1', 'Sheet2']);
+        expect(session.context().currentSheetId).toBe(added);
+        expect(session.context().visibledatarow).toHaveLength(100);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect(session.context().currentSheetId).toBe(added);
+        end();
+    });
+
+    test('L2 row: a tab moved shows in its new place before the worker has taken it', () => {
+        const { session, settle, end } = door([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+        session.step((ctx, apply) => placeSheet(ctx, apply, 'c', 'a'));
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['c', 'a', 'b']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('an add past the most sheets is refused before it shows, with the reason, and the tab on screen stays', () => {
+        const full = Array.from({ length: MAX_SHEETS }, (): SheetSpec => ({}));
+        const { session, document, end } = door(full);
+        session.step((ctx) => view.changeSheet(ctx, 's2'));
+        const before = session.context().book;
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        expect(session.context().book).toBe(before);
+        expect(session.context().currentSheetId).toBe('s2');
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
+        expect(document.log).toHaveLength(0);
+        end();
+    });
+
+    test("L2 row: an add the worker refuses after a peer's add filled the book leaves, with the reason", () => {
+        const full = Array.from({ length: MAX_SHEETS - 1 }, (): SheetSpec => ({}));
+        const { session, document, land, end } = door(full);
+        const peer = sheetOf('P', { fields: { name: 'Peer', order: 'a0' } });
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [sheetAdd([peer])] });
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS);
+        land();
+        expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS);
+        expect(session.context().book.sheet('P')).toBeDefined();
+        expect(session.context().currentSheetId).toBe(ids(session)[0]);
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
+        end();
+    });
+
+    test('a value typed on a tab only written ahead shows at once, and stays through a post that does not hold it', () => {
+        const { session, apply, land, settle, end } = door([{ id: 'S' }]);
+        apply(cell(0, 0, { v: 'first' }));
+        session.step((ctx, a) => addSheet(ctx, a));
+        const added = session.context().currentSheetId;
+        apply(cell(1, 1, { v: 'typed' }, added));
+        expect(session.context().book.sheet(added)?.value(1, 1)).toBe('typed');
+        // The post of the first edit only: the worker has yet to take the add.
+        land(1);
+        expect(ids(session)).toEqual(['S', added]);
+        expect(session.context().currentSheetId).toBe(added);
+        expect(session.context().book.sheet(added)?.value(1, 1)).toBe('typed');
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('an added sheet whose key comes first shows first before the worker has taken it', () => {
+        const { session, apply, settle, end } = door([{ id: 'S' }, { id: 'T' }]);
+        apply(sheetAdd([sheetOf('N', { fields: { name: 'New', order: generateKeyBetween(null, 'a0') } })]));
+        expect(ids(session)).toEqual(['N', 'S', 'T']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test("L2 row: a peer's add of the same name first: the tab shows the name it asked for until the post names it", () => {
+        const { session, document, settle, end } = door([{ id: 'S' }]);
+        // The peer drew the key the tab draws too: after the last tab.
+        const peer = { id: 'P', fields: { name: 'Sheet2', order: 'a1' }, cells: [], looks: [], bands: [] };
+        document.peers(0, {
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            ops: [sheetAdd([{ ...peer, rows: [], columns: [], records: {} }])],
+        });
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        const mine = session.context().currentSheetId;
+        expect(names(session)).toEqual(['Sheet1', 'Sheet2']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        // The two tabs share a key, which their ids then sort.
+        expect(names(session).toSorted()).toEqual(['Sheet1', 'Sheet2', 'Sheet2 (2)']);
+        expect(session.context().currentSheetId).toBe(mine);
+        expect(session.context().book.sheet(mine)?.fields.name).toBe('Sheet2 (2)');
         end();
     });
 });

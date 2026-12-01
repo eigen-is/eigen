@@ -1,5 +1,4 @@
-// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again. No writer
-// of either is built yet, so each row says so.
+// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again.
 
 import {
     DropdownMenuItem,
@@ -11,12 +10,13 @@ import {
 import { EyeOff, Snowflake } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import { notYet } from '../../state';
+import { freezeAtFocus, showSheet } from '../../state/writers/layout';
 
 export function ViewMenu() {
     const { context, setContext } = useContext(WorkbookContext);
 
-    const freeze = () => setContext((ctx) => notYet(ctx, 'Freezing'));
+    const freeze = (rows: boolean, columns: boolean) => () =>
+        setContext((ctx, apply) => freezeAtFocus(ctx, apply, rows, columns));
 
     const hidden = context.book.sheets().filter(({ fields }) => fields.hide === 1);
 
@@ -27,11 +27,11 @@ export function ViewMenu() {
                     <Snowflake className="h-4 w-4" /> Freeze
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem onClick={freeze}>Cancel freezing</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze(false, false)}>Cancel freezing</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={freeze}>Freeze to current row</DropdownMenuItem>
-                    <DropdownMenuItem onClick={freeze}>Freeze to current column</DropdownMenuItem>
-                    <DropdownMenuItem onClick={freeze}>Freeze to current cell</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze(true, false)}>Freeze to current row</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze(false, true)}>Freeze to current column</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze(true, true)}>Freeze to current cell</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
@@ -46,7 +46,9 @@ export function ViewMenu() {
                             {hidden.map((sheet) => (
                                 <DropdownMenuItem
                                     key={sheet.id}
-                                    onClick={() => setContext((draftCtx) => notYet(draftCtx, 'Showing a sheet'))}
+                                    onClick={() =>
+                                        setContext((draftCtx, apply) => showSheet(draftCtx, apply, sheet.id))
+                                    }
                                 >
                                     {sheet.fields.name}
                                 </DropdownMenuItem>

@@ -33,6 +33,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Clear formatting in Sheets** — takes the number format and the styles set on part of a cell's text too, as in Excel
 - **Row height in Sheets** — a row grows to fit a larger font, also in a cell that doesn't wrap, and shrinks back when the font gets smaller or the text shorter, as in Excel. A row you sized yourself keeps its height
 - **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
+- **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its last row or column, so the Add rows box at the bottom is gone. Hide works on several selected ranges at once
 - **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
 
 ### Fixed

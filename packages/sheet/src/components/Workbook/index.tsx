@@ -55,7 +55,6 @@ import {
     sheetChartClipboardItem,
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
-import type { Recipe } from '../../state/session';
 import { mayEdit, Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
@@ -178,18 +177,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const context = useSyncExternalStore(session.subscribe, session.context);
         const getContext = session.context;
 
-        const setContext = useCallback(
-            (recipe: Recipe) => {
-                // The scroll position lives in globalCache, so a scroll tick doesn't render every reader of the
-                // context. A recipe that reads it, such as a click on a cell, gets it copied in here.
-                session.step((ctx, apply, derive) => {
-                    ctx.scrollLeft = globalCache.current.scrollLeft;
-                    ctx.scrollTop = globalCache.current.scrollTop;
-                    recipe(ctx, apply, derive);
-                });
-            },
-            [session],
-        );
+        const setContext = session.step;
         const handleUndo = useCallback(() => session.undo(false), [session]);
         const handleRedo = useCallback(() => session.undo(true), [session]);
 

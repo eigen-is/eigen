@@ -26,6 +26,7 @@ import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment, notYet } from '../../state';
 import { insertTickBox } from '../../state/writers/data';
+import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
@@ -85,7 +86,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Adding a sheet'))}>
+            <DropdownMenuItem onClick={() => setContext(addSheet)}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 

@@ -12,7 +12,8 @@ import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import type React from 'react';
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject, notYet } from '../../state';
+import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
+import { addSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
 
 const SCROLL_DELTA = 150;
@@ -52,8 +53,6 @@ export const SheetTab: React.FC = () => {
         return () => observer.disconnect();
     }, [context.book]);
 
-    const onAddSheetClick = () => setContext((draftCtx) => notYet(draftCtx, 'Adding a sheet'));
-
     const stats = [
         selectionInfo.count ? `Count: ${selectionInfo.count}` : null,
         selectionInfo.numberC && selectionInfo.sum ? `Sum: ${selectionInfo.sum}` : null,
@@ -68,7 +67,12 @@ export const SheetTab: React.FC = () => {
             onContextMenu={(e) => e.preventDefault()}
         >
             {context.allowEdit && (
-                <button type="button" className={iconButtonClass} onClick={onAddSheetClick} aria-label="New sheet">
+                <button
+                    type="button"
+                    className={iconButtonClass}
+                    onClick={() => setContext(addSheet)}
+                    aria-label="New sheet"
+                >
                     <Plus width={16} height={16} aria-hidden="true" />
                 </button>
             )}
