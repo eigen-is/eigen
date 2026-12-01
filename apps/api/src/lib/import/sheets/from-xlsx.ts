@@ -25,7 +25,7 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { DEFAULT_FONT_SIZE_PT, legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
+import { legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -39,7 +39,7 @@ import { readBudget, readInBatches, readXlsxPackage } from './package';
 import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import type { Look } from './styles';
-import { defaultFontDigitWidth, NO_LOOK, readDxfs, readLooks, themePalette } from './styles';
+import { defaultFontDigitWidth, NO_LOOK, normalFontSize, readDxfs, readLooks, themePalette } from './styles';
 import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
@@ -63,9 +63,10 @@ export function readXlsx(
         const reads = readBudget();
         const palette = themePalette(book.theme);
         const looks = readLooks(book.styles, palette);
-        // Style 0, the Normal style: what the cells the file leaves plain wear, and the font the default row fits.
+        // Style 0, the Normal style, is what the cells the file leaves plain wear; its font's size is what the default
+        // row fits.
         const normal = looks[0] ?? NO_LOOK;
-        const normalSize = cellFontSize(normal.font.fs ?? DEFAULT_FONT_SIZE_PT);
+        const normalSize = normalFontSize(book.styles);
         const strings = readSharedStrings(book.sharedStrings, palette, reads);
         const dxfs = readDxfs(book.styles, palette);
         const digitWidth = defaultFontDigitWidth(book.styles);
@@ -314,7 +315,7 @@ function rowLines(
     };
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
-        // A height without customHeight is the one Excel fitted the row to when it saved, so only a row without one fits.
+        // A height without customHeight is the one Excel fitted the row to when it saved: only a row without one fits.
         if (grid.heights.has(row)) continue;
         // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
         const size = cellFontSize(

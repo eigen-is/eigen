@@ -6,7 +6,7 @@ import { isDateFormat } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { bundledFont } from '@workspace/lib/constants/fonts';
 import type { BorderSide } from '@workspace/lib/sheets';
-import { BORDER_STYLES, SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import { BORDER_STYLES, cellFontSize, SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, DefaultRuleRecord, RunStyle } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
@@ -16,6 +16,7 @@ import { isOn, SML_NS } from '../../ooxml/ooxml';
 import {
     BUILTIN_NUMBER_FORMATS,
     DATE_FORMAT,
+    DEFAULT_FONT_SIZE_PT,
     MAX_NUMBER_FORMAT_LENGTH,
     maxDigitWidth,
     NUMBER_FORMAT_LITERAL,
@@ -102,23 +103,35 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
         const id = (name: string) => Number(xmlAttr(xf, '', name));
         const alignment = xmlChild(xf, SML_NS, 'alignment');
         const bg = fills[id('fillId')];
-        const font = fonts[id('fontId')] ?? {};
+        const named = fonts[id('fontId')] ?? {};
+        // Style 0, the Normal style, is what every cell the file leaves plain wears, and a rich string's plain run in
+        // it, so its font keeps only what differs from the font Eigen draws a plain cell in.
+        const { ff, fs, fc, ...rest } = named;
+        const font =
+            index > 0
+                ? named
+                : {
+                      ...rest,
+                      ...(ff !== undefined && ff !== SHEET_DEFAULT_FONT.name && { ff }),
+                      ...(fs !== undefined && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
+                      ...(fc !== undefined && fc !== PLAIN_TEXT_COLOR && { fc }),
+                  };
         const { fa, isDate } = resolved.get(id('numFmtId')) ?? resolve(id('numFmtId'));
         const attrs: CellAttrs = { ...font, ...(bg && { bg }), ...(alignment && alignmentLook(alignment)) };
         if (fa) attrs.fa = fa;
-        const look = { attrs: { ...attrs, ...borders[id('borderId')] }, font, isDate };
-        if (index > 0) return look;
-        // Style 0, the Normal style, is what every cell the file leaves plain wears, so its attrs keep only what differs
-        // from the look Eigen draws a plain cell with. Its font stays whole: the default row fits its size.
-        const { ff, fs, fc, ...rest } = look.attrs;
-        const normal: CellAttrs = {
-            ...rest,
-            ...(ff !== undefined && ff !== SHEET_DEFAULT_FONT.name && { ff }),
-            ...(fs !== undefined && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
-            ...(fc !== undefined && fc !== PLAIN_TEXT_COLOR && { fc }),
-        };
-        return { ...look, attrs: normal };
+        return { attrs: { ...attrs, ...borders[id('borderId')] }, font, isDate };
     });
+}
+
+// The Normal font's size in points, xf 0's font's, which the default row fits: Excel's 11 pt when it names none.
+export function normalFontSize(styleSheet: XmlElement | undefined): number {
+    const first = (parent: XmlElement | undefined, name: string) => parent && xmlChild(parent, SML_NS, name);
+    const fonts = first(styleSheet, 'fonts');
+    const xf = first(first(styleSheet, 'cellXfs'), 'xf');
+    const font = fonts && xf && xmlChildren(fonts, SML_NS, 'font')[Number(xmlAttr(xf, '', 'fontId'))];
+    const size = first(font, 'sz');
+    const points = size ? Number.parseFloat(xmlAttr(size, '', 'val') ?? '') : Number.NaN;
+    return cellFontSize(Number.isFinite(points) && points > 0 ? points : DEFAULT_FONT_SIZE_PT);
 }
 
 // The workbook's default font, the first, whose digit a column width counts.

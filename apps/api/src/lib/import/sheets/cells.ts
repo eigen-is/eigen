@@ -121,8 +121,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             if (key <= last) emitted ??= new Set(grid.cells.map((entry) => cellKey(entry.row, entry.column)));
             last = Math.max(last, key);
             if (emitted?.has(key)) continue;
-            // A cell the file writes wears its own style, style 0 when it names none, as Excel shows it; the row's look,
-            // else the column's, is what the cells the file leaves out wear.
+            // A cell the file writes wears its own style, style 0 when it names none, as Excel shows it; the row's
+            // look, else the column's, is what the cells the file leaves out wear.
             const under = rowLook ?? columnLook(c);
             const look = styleOf(element);
             const read = readCell(

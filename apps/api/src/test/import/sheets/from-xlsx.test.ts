@@ -679,6 +679,27 @@ describe("the reader's row heights against the Normal font", () => {
         expect(sheet.rows).toEqual([[[0, 0], { size: 164 }]]);
     });
 
+    // Eigen's writer names its own Inter 10 in black as the Normal font, so a rich string's plain run, which wears its
+    // cell's font, carries none it didn't write; the default row still fits the 10 pt the file names.
+    test("a rich string's plain run in a plain cell carries only what the Normal font changes", () => {
+        const strings = ['<r><t xml:space="preserve">plain </t></r><r><rPr><b/></rPr><t>bold</t></r>'];
+        const data = '<row r="1"><c r="A1" t="s"><v>0</v></c></row>';
+        const read = (normal: string) => {
+            const styles = [
+                `<fonts count="1"><font>${normal}</font></fonts>`,
+                '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>',
+                '<borders count="1"><border/></borders>',
+                '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs>',
+            ].join('');
+            const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles, strings }));
+            return sheet;
+        };
+        const eigen = read('<sz val="10"/><color rgb="FF000000"/><name val="Inter"/>');
+        expect(cellsOf(eigen)['0_0'].s).toEqual([{ v: 'plain ' }, { v: 'bold', bl: 1 }]);
+        expect(eigen.fields.defaultRowHeight).toBe(18);
+        expect(cellsOf(read(CALIBRI_12))['0_0'].s?.[0]).toEqual({ v: 'plain ', fs: 12 });
+    });
+
     // An untrusted file may name a Normal font it doesn't hold among more fonts than any Excel writes.
     test("a Normal font out of range among 64,000 fonts is Excel's 11 pt", () => {
         const fonts = '<font><sz val="30"/><name val="Arial"/></font>'.repeat(64_000);

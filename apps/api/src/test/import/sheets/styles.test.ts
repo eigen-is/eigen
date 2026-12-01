@@ -229,8 +229,8 @@ describe('the cell formats', () => {
         const [plain] = looks(
             `${font('<sz val="10"/><color rgb="FF000000"/><name val="Inter"/>')}${xfs('<xf fontId="1"/>')}`,
         );
-        // Its font stays whole, which the default row height fits.
-        expect(plain).toEqual({ attrs: {}, font: { fs: 10, ff: 'Inter', fc: '#000000' }, isDate: false });
+        // Its font too, which a rich string's plain run wears.
+        expect(plain).toEqual({ attrs: {}, font: {}, isDate: false });
     });
 
     test('an index past its list takes nothing from it', () => {
