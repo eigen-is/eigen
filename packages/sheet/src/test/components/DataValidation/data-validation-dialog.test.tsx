@@ -228,3 +228,39 @@ test('each label names its control', async () => {
         expect(target(text)?.getAttribute('role')).toBe('checkbox');
     }
 });
+
+test('over a column header, Apply puts the rule on the whole column B:B and closes', async () => {
+    const dialog = await openDialog({ ...B3, row: [0, 999], column_select: true });
+    expect(dialog.field('Cell range').value).toBe('B:B');
+    await dialog.type('Options', 'Yes,No');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toMatchObject([
+        [{ kind: 'record', type: 'validation', set: { ranges: [[0, 1, LAST, 1]], rule: { type: 'dropdown' } } }],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test("opening on a rule's cell reads the rule, and Remove validation takes its range out of the rule", async () => {
+    const dialog = await openDialog(B3, {
+        v: { ranges: [{ row: [0, 9], column: [1, 1] }], order: 'a0', rule: NUMBER },
+    });
+    expect(dialog.field('Value 2').value).toBe('10');
+    await dialog.click('Remove validation');
+    expect(dialog.applied()).toEqual([
+        [
+            {
+                kind: 'record',
+                sheet: 'id_1',
+                type: 'validation',
+                id: expect.any(String),
+                set: {
+                    ranges: [
+                        [0, 1, 1, 1],
+                        [3, 1, 9, 1],
+                    ],
+                },
+            },
+        ],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});

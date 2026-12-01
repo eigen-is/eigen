@@ -496,8 +496,7 @@ describe('an intent', () => {
         kind: 'sort',
         sheet: 's',
         rect: [0, 0, 2, 1],
-        column: 0,
-        ascending,
+        keys: [{ column: 0, ascending }],
     });
 
     test('is built over the computed book: the recalc posts first, then the made batch counts the message taken', () => {

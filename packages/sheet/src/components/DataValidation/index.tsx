@@ -3,6 +3,7 @@
 // range. A refused range or value keeps it open with the reason under the field. A grid button hands its place to the
 // cell-range picker, which opens this dialog again with the draft and the picked range or list source.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -22,10 +23,10 @@ import {
     CHECKBOX_UNCHECKED_VALUE,
     getCellDataValidation,
     getRangetxt,
-    notYet,
     validationRange,
     validationValueProblem,
 } from '../../state';
+import { removeValidation, setValidation } from '../../state/writers/data';
 import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
 
 // Each rule type with the condition a new rule of it starts on. A list and a tick box have none.
@@ -124,10 +125,10 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
         );
     };
 
-    const rangeOrRefuse = () => {
+    const rangeOrRefuse = (): Rect | undefined => {
         const target = validationRange(context, draft.rangeTxt);
         if (!target) setProblem({ field: 'range', message: NO_RANGE_MESSAGE });
-        return target;
+        return target && [target.row[0], target.column[0], target.row[1], target.column[1]];
     };
 
     const apply = () => {
@@ -138,13 +139,14 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
             setProblem({ field: 'value', message });
             return false;
         }
-        setContext((ctx) => notYet(ctx, 'Data validation'));
+        const { rangeTxt: _, ...rule } = draft;
+        setContext((ctx, apply) => setValidation(ctx, apply, target, rule));
     };
 
-    const removeValidation = () => {
+    const remove = () => {
         const target = rangeOrRefuse();
         if (!target) return;
-        setContext((ctx) => notYet(ctx, 'Removing data validation'));
+        setContext((ctx, apply) => removeValidation(ctx, apply, target));
         dialogProps.onOpenChange(false);
     };
 
@@ -154,7 +156,7 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                 submitLabel="Apply"
                 changed={!isEqual(draft, opened)}
                 onSubmit={apply}
-                footerStart={<TooltipButton icon={Trash2} tooltipText="Remove validation" onClick={removeValidation} />}
+                footerStart={<TooltipButton icon={Trash2} tooltipText="Remove validation" onClick={remove} />}
             >
                 <Field>
                     <FieldLabel htmlFor={`${id}-range`}>Cell range</FieldLabel>

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import type { ChartRecord, FieldsOf, RecordOp, Rect } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, FieldsOf, RecordOp, Records, Rect } from '@workspace/lib/sheets/ops';
 import { LineMap } from '../../../engine/book/record-lines';
 import { contentOf, storeOf } from './records-fixtures';
 
@@ -275,6 +275,43 @@ describe('record writes and what their inverse needs', () => {
             store.write({ kind: 'record', sheet: 'S', type: 'filterColumn', id: 'k1', set: { filter: 'old' } }),
         ).toEqual([]);
         expect(contentOf(store).records.filterColumn).toEqual({ k1: { filter: 'f', column: 1, rows: [] } });
+    });
+
+    test('a filter column made whole takes the place of the one on its column, which its inverse brings back', () => {
+        const store = storeOf({
+            filter: { f: { rect: [0, 0, 9, 3] } },
+            filterColumn: {
+                k1: { filter: 'f', column: 1, rows: [[2, 3]] },
+                k2: { filter: 'f', column: 2, rows: [[4, 4]] },
+            },
+        });
+        const set = { filter: 'f', column: 1, rows: [[5, 5]] } satisfies Records['filterColumn'];
+        expect(store.write({ kind: 'record', sheet: 'S', type: 'filterColumn', id: 'k3', set, whole: 1 })).toEqual([
+            { kind: 'record', type: 'filterColumn', sheet: 'S', id: 'k3' },
+            {
+                kind: 'record',
+                type: 'filterColumn',
+                sheet: 'S',
+                id: 'k1',
+                set: { filter: 'f', column: 1, rows: [[2, 3]] },
+                whole: 1,
+            },
+        ]);
+        expect(contentOf(store).records.filterColumn).toEqual({
+            k2: { filter: 'f', column: 2, rows: [[4, 4]] },
+            k3: set,
+        });
+        // A record made again under its own id replaces itself only.
+        expect(
+            store.write({
+                kind: 'record',
+                sheet: 'S',
+                type: 'filterColumn',
+                id: 'k3',
+                set: { ...set, rows: [] },
+                whole: 1,
+            }),
+        ).toEqual([{ kind: 'record', type: 'filterColumn', sheet: 'S', id: 'k3', set, whole: 1 }]);
     });
 });
 

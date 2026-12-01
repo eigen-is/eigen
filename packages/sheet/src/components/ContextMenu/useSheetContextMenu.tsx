@@ -43,6 +43,7 @@ import {
     ONE_AREA_ONLY,
     pasteFromClipboard,
 } from '../../state';
+import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
@@ -298,7 +299,7 @@ function ResizeItem({ type, label }: { type: RowColType; label: string }) {
 function CreateFilterItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Creating a filter'))}>
+        <DropdownMenuItem onClick={() => setContext(createFilter)}>
             <Filter className="size-4" />
             Create a filter
         </DropdownMenuItem>
@@ -309,7 +310,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Sorting'))}>
+        <DropdownMenuItem onClick={() => setContext((d, _, derive) => sortSelection(d, derive, ascending))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -343,10 +344,7 @@ function ImageItem() {
 function TickBoxItem() {
     const { context, setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            disabled={context.selections?.[0] == null}
-            onClick={() => setContext((d) => notYet(d, 'Inserting a tick box'))}
-        >
+        <DropdownMenuItem disabled={context.selections?.[0] == null} onClick={() => setContext(insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>

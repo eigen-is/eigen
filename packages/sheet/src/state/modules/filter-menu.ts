@@ -1,11 +1,14 @@
 // What the filter menu of one column shows: the conditions it offers, the column's values and its date tree with
 // the ones a filter has unchecked, and the cell and text colors to filter by. The menu calls these each time it
-// opens, on the rows the other columns' filters leave in view.
+// opens, on the rows the other columns' filters leave in view, and on Apply reads the rows a condition hides.
 
 import { numberDisplay } from '@workspace/formula/format';
+import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
+import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { parseCellInput } from '../../engine/format';
 import type { Cell } from '../../engine/types';
-import { isRealNull } from '../../engine/validation';
+import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import type { FilterConditionName } from '../types';
 import { rgbToHex } from '../utils';
@@ -41,6 +44,102 @@ export const FILTER_CONDITION_ITEMS: {
 
 export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
+}
+
+// The rows under the header of the filter's range that a condition on one column hides. A row another column's filter
+// hides already stays out, as the by-values list offers only the rows in view.
+export function conditionHiddenRows(
+    sheet: Sheet,
+    col: number,
+    startRow: number,
+    endRow: number,
+    condition: NonNullable<FilterColumnRecord['condition']>,
+): number[] {
+    const matches = conditionMatcher(condition);
+    const hidden: number[] = [];
+    for (const [first, last] of runsOutside(startRow + 1, endRow, othersHide(sheet, col))) {
+        for (let r = first; r <= last; r += 1) if (!matches(sheet, r, col)) hidden.push(r);
+    }
+    return hidden;
+}
+
+// Numeric when both sides read as numbers, a text compare that ignores case otherwise.
+function compareFilterValues(cellValue: string, input: string): number {
+    if (isRealNum(cellValue) && isRealNum(input)) {
+        const a = Number(cellValue);
+        const b = Number(input);
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+    const a = cellValue.toLowerCase();
+    const b = input.toLowerCase();
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+// A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement. A
+// condition with an operand missing or a date that does not read, and a name this build does not know, hide nothing.
+function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['condition']>) {
+    const known = FILTER_CONDITION_ITEMS.find((item) => item.name === name);
+    if (!known) return () => true;
+    for (let i = 0; i < known.arity; i += 1) {
+        if (isRealNull(values[i])) return () => true;
+    }
+    const needle = known.arity > 0 ? values[0].toLowerCase() : '';
+
+    if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
+        const [, typed, serial] = parseCellInput(values[0]);
+        if (typed.t !== 'd') return () => true;
+        const day = numberDisplay(serial, 'YYYY-MM-DD');
+        return (sheet: Sheet, r: number, c: number) => {
+            const value = sheet.date(r, c);
+            if (value == null) return false;
+            const cellDay = numberDisplay(value, 'YYYY-MM-DD');
+            if (name === 'dateEqual') return cellDay === day;
+            if (name === 'dateBefore') return cellDay < day;
+            return cellDay > day;
+        };
+    }
+
+    return (sheet: Sheet, r: number, c: number) => {
+        const raw = scalarText(sheet, r, c);
+        const blank = isRealNull(raw);
+        const display = blank ? '' : sheet.display(r, c).toLowerCase();
+        switch (known.name) {
+            case 'isEmpty':
+                return blank;
+            case 'isNotEmpty':
+                return !blank;
+            case 'textContains':
+                return !blank && display.includes(needle);
+            case 'textNotContains':
+                return blank || !display.includes(needle);
+            case 'textStartsWith':
+                return !blank && display.startsWith(needle);
+            case 'textEndsWith':
+                return !blank && display.endsWith(needle);
+            case 'textEquals':
+                return !blank && display === needle;
+            case 'greaterThan':
+                return !blank && compareFilterValues(raw, values[0]) > 0;
+            case 'greaterThanOrEqual':
+                return !blank && compareFilterValues(raw, values[0]) >= 0;
+            case 'lessThan':
+                return !blank && compareFilterValues(raw, values[0]) < 0;
+            case 'lessThanOrEqual':
+                return !blank && compareFilterValues(raw, values[0]) <= 0;
+            case 'equal':
+                return !blank && compareFilterValues(raw, values[0]) === 0;
+            case 'notEqual':
+                return blank || compareFilterValues(raw, values[0]) !== 0;
+            default: {
+                if (blank) return name === 'notBetween';
+                // Both ways round, so reversed bounds work without a min and max over numbers and texts.
+                const lo = compareFilterValues(raw, values[0]);
+                const hi = compareFilterValues(raw, values[1]);
+                const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
+                return name === 'between' ? within : !within;
+            }
+        }
+    };
 }
 
 export type FilterDate = {
@@ -86,10 +185,17 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
         };
     }
 
-    const { otherHiddenRows, hiddenRows } = getFilterHiddenRows(sheet, col);
-    for (let r = startRow + 1; r <= endRow; r += 1) {
-        if (otherHiddenRows.has(r)) continue;
+    // The rows the other columns' filters hide are walked past as runs, and this column's own spans, ascending, are
+    // walked beside the rows, so a forged span of a million rows costs no more than one of a row.
+    const own = [...sheet.records('filterColumn').values()].find(({ column }) => column === col)?.rows ?? [];
+    let at = 0;
+    const rows = runsOutside(startRow + 1, endRow, othersHide(sheet, col)).flatMap(([first, last]) =>
+        Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
+    );
+    for (const r of rows) {
         visibleRows.push(r);
+        while (at < own.length && own[at][1] < r) at += 1;
+        const hidden = at < own.length && own[at][0] <= r;
 
         const date = sheet.date(r, col);
         if (date != null) {
@@ -148,7 +254,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             dayValue.dateValues.push(dateStr);
             (dateRowMap[dateStr] ||= []).push(r);
 
-            if (hiddenRows.has(r)) datesUncheck.add(dateStr);
+            if (hidden) datesUncheck.add(dateStr);
         } else {
             const blank = isRealNull(scalarText(sheet, r, col));
             const value = blank ? null : sheet.scalar(r, col);
@@ -167,7 +273,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                 flattenValues.push(text);
             }
 
-            if (hiddenRows.has(r)) valuesUncheck.add(key);
+            if (hidden) valuesUncheck.add(key);
             (valueRowMap[key] ||= []).push(r);
         }
     }
@@ -183,17 +289,9 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
     };
 }
 
-// The rows the other columns' filters hide, and the rows this column's filter hides.
-function getFilterHiddenRows(sheet: Sheet, col: number) {
-    const otherHiddenRows = new Set<number>();
-    const hiddenRows = new Set<number>();
-    for (const { column, rows } of sheet.records('filterColumn').values()) {
-        const hidden = column === col ? hiddenRows : otherHiddenRows;
-        for (const [first, last] of rows) {
-            for (let r = first; r <= last; r += 1) hidden.add(r);
-        }
-    }
-    return { otherHiddenRows, hiddenRows };
+// The spans the other columns' filters hide, in no order.
+function othersHide(sheet: Sheet, col: number): Span[] {
+    return [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) => (column === col ? [] : rows));
 }
 
 export type FilterColor = {

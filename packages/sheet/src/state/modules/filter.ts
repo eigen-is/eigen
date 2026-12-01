@@ -1,7 +1,9 @@
 // A sheet's autofilter on the grid: one range whose header row has a button on every column. The view builds the
 // range's border and button rects with createFilterOptions, the canvas paints them, and the mousedown and hover
-// hit tests read them through getFilterButtonAtPosition.
+// hit tests read them through getFilterButtonAtPosition. The filter menu reads the range through shownFilterRect.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import type { Context } from '../context';
 import type { FilterOptions } from '../types';
 
@@ -13,16 +15,10 @@ const FILTER_BUTTON_HEIGHT = 15;
 // mouse move reads them, so the view builds them once, when the range or the grid geometry changes.
 export function createFilterOptions(ctx: Context) {
     delete ctx.filterOptions;
-    if (!ctx.allowEdit) return;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const [filter] = sheet?.records('filter').values() ?? [];
-    if (!sheet || !filter) return;
-
-    // An imported range can reach past the shown grid, which the buttons and the scans stop at.
-    const [r1, c1, bottomRow, rightColumn] = filter.rect;
-    const r2 = Math.min(bottomRow, ctx.visibledatarow.length - 1);
-    const c2 = Math.min(rightColumn, ctx.visibledatacolumn.length - 1);
-    if (r1 > r2 || c1 > c2) return;
+    const rect = shownFilterRect(ctx);
+    if (!ctx.allowEdit || !sheet || !rect) return;
+    const [r1, c1, r2, c2] = rect;
 
     const bottom = ctx.visibledatarow[r2] ?? 0;
     const top = r1 === 0 ? 0 : (ctx.visibledatarow[r1 - 1] ?? 0);
@@ -51,6 +47,14 @@ export function createFilterOptions(ctx: Context) {
     }
 
     ctx.filterOptions = options;
+}
+
+// The current sheet's filter range as the grid shows it, now. An imported range can reach past the shown grid, which
+// the buttons and the menu's scans stop at.
+export function shownFilterRect(ctx: Context): Rect | null {
+    const [filter] = ctx.book.sheet(ctx.currentSheetId)?.records('filter').values() ?? [];
+    const grid: Rect = [0, 0, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1];
+    return filter ? intersect(filter.rect, grid) : null;
 }
 
 // x and y are freeze-corrected sheet coordinates, as the mouse handlers produce them.

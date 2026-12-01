@@ -10,18 +10,17 @@ const sort = (rect: Rect, ascending = true, column = rect[1]): Intent => ({
     kind: 'sort',
     sheet: 's1',
     rect,
-    column,
-    ascending,
+    keys: [{ column, ascending }],
 });
 
-// The column's values down the rectangle once the sort's ops landed.
-function sorted(spec: SheetSpec, intent: Intent): unknown[] {
+// A column's values down the rectangle once the sort's ops landed: the first key's, unless named.
+function sorted(spec: SheetSpec, intent: Intent, column = intent.keys[0].column): unknown[] {
     const book = workbookOf(spec);
     applyOps(book, deriveOps(reader(book), intent));
     book.engine.recalc();
     const sheet = reader(book).sheet('s1');
     const [top, , bottom] = intent.rect;
-    return Array.from({ length: bottom - top + 1 }, (_, at) => sheet?.display(top + at, intent.column));
+    return Array.from({ length: bottom - top + 1 }, (_, at) => sheet?.display(top + at, column));
 }
 
 describe('engine/book/derive — a sort', () => {
@@ -64,6 +63,32 @@ describe('engine/book/derive — a sort', () => {
             },
         };
         expect(sorted(spec, sort([0, 0, 4, 0]))).toEqual(['0', '9', '1', '5', '3']);
+    });
+
+    test('leaves a row hidden by hand at the top and at the bottom edge of its range in place', () => {
+        const spec: SheetSpec = {
+            cells: { A1: 5, A2: 3, A3: 9, A4: 1, A5: 7, A6: 2 },
+            rows: [
+                [[0, 0], { hidden: 1 }],
+                [[5, 5], { hidden: 1 }],
+            ],
+        };
+        expect(sorted(spec, sort([0, 0, 5, 0]))).toEqual(['5', '1', '3', '7', '9', '2']);
+        expect(sorted(spec, sort([0, 0, 5, 0], false))).toEqual(['5', '9', '7', '3', '1', '2']);
+    });
+
+    test('orders by a later key only the rows the keys before it tie, each key its own way', () => {
+        const cells = { A1: 'b', B1: 1, A2: 'a', B2: 2, A3: 'b', B3: 3, A4: 'a', B4: 1, B5: 9 };
+        const keys = (second: boolean) => [
+            { column: 0, ascending: true },
+            { column: 1, ascending: second },
+        ];
+        const by = (second: boolean): Intent => ({ ...sort([0, 0, 4, 1]), keys: keys(second) });
+        expect(sorted({ cells }, by(true), 1)).toEqual(['1', '2', '1', '3', '9']);
+        expect(sorted({ cells }, by(false), 1)).toEqual(['2', '1', '3', '1', '9']);
+        // A blank in a later key goes last among the rows it ties with.
+        const blanks = { A1: 1, A2: 1, B2: 'x', A3: 0, B3: 'y' };
+        expect(sorted({ cells: blanks }, { ...sort([0, 0, 2, 1]), keys: keys(false) }, 1)).toEqual(['y', 'x', '']);
     });
 
     test('makes no op for a range already in order, or on a sheet the book does not hold', () => {

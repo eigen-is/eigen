@@ -13,7 +13,8 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { ConditionRuleType } from '../../state';
-import { CF_PRESETS, notYet } from '../../state';
+import { CF_PRESETS } from '../../state';
+import { addPresetRule, deleteRules } from '../../state/writers/data';
 import { ConditionRules, RULE_COPY } from '../ConditionFormat/ConditionRules';
 import { ManageRules } from '../ConditionFormat/ManageRules';
 
@@ -120,7 +121,7 @@ export function ConditionalFormattingSubmenu() {
                             {presets.map(({ key, label }) => (
                                 <DropdownMenuItem
                                     key={key}
-                                    onClick={() => setContext((ctx) => notYet(ctx, 'Conditional formatting'))}
+                                    onClick={() => setContext((ctx, apply) => addPresetRule(ctx, apply, key))}
                                 >
                                     <PresetSwatch presetKey={key} />
                                     <span>{label}</span>
@@ -139,7 +140,12 @@ export function ConditionalFormattingSubmenu() {
                     <DropdownMenuSubContent className="sheet-mousedown-cancel">
                         <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => setContext((ctx) => notYet(ctx, 'Deleting rules'))}
+                            onClick={() =>
+                                setContext((ctx, apply) => {
+                                    const rules = ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat');
+                                    deleteRules(ctx, apply, [...(rules?.keys() ?? [])]);
+                                })
+                            }
                         >
                             Delete sheet rules
                         </DropdownMenuItem>

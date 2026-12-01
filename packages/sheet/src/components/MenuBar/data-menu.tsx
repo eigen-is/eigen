@@ -1,5 +1,5 @@
 // The menu bar's Data menu: sorting the selection, a filter, data validation and splitting text into columns. Each
-// item opens its dialog or says that its action is not available yet.
+// item opens its dialog or calls its writer.
 
 import {
     DropdownMenuItem,
@@ -12,7 +12,7 @@ import { ArrowDownAZ, Columns2, Funnel, FunnelX, ShieldCheck } from 'lucide-reac
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import { notYet } from '../../state';
+import { clearFilter, createFilter, sortSelection } from '../../state/writers/data';
 import { CustomSort } from '../CustomSort';
 import { DataValidation } from '../DataValidation';
 import { SplitColumn } from '../SplitColumn';
@@ -32,10 +32,10 @@ export function DataMenu() {
                     <ArrowDownAZ className="h-4 w-4" /> Sort range
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Sorting'))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, true))}>
                         Ascending
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Sorting'))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, false))}>
                         Descending
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -47,11 +47,7 @@ export function DataMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem
-                onClick={() =>
-                    setContext((ctx) => notYet(ctx, filterActive ? 'Clearing a filter' : 'Creating a filter'))
-                }
-            >
+            <DropdownMenuItem onClick={() => setContext(filterActive ? clearFilter : createFilter)}>
                 {filterActive ? (
                     <>
                         <FunnelX className="h-4 w-4" /> Clear filter

@@ -1670,8 +1670,7 @@ describe('the door: an intent', () => {
         kind: 'sort',
         sheet: 'S',
         rect: [0, 0, 2, 0],
-        column: 0,
-        ascending,
+        keys: [{ column: 0, ascending }],
     });
 
     test('is built in the worker over computed values, lands in the log after the edits before it, and is one undo step', () => {
@@ -1781,6 +1780,20 @@ describe('the door: an intent', () => {
         session.step((_, _apply, derive) => derive(sort(true)));
         expect(workers.started.at(-1)?.taken.filter(({ t }) => t === 'derive')).toEqual([]);
         expect(document.log).toHaveLength(1);
+        end();
+    });
+
+    test('an apply on a read-only grid answers false and logs nothing', () => {
+        const { session, document, end } = door([{ id: 'S', cells: { A1: 3 } }]);
+        session.step((ctx) => {
+            ctx.allowEdit = false;
+        });
+        let taken: boolean | undefined;
+        session.step((_, apply) => {
+            taken = apply([cell(5, 5, { v: 1 })]);
+        });
+        expect(taken).toBe(false);
+        expect(document.log).toHaveLength(0);
         end();
     });
 });
@@ -2054,8 +2067,7 @@ describe('the pending law with the writers (L2)', () => {
                             kind: 'sort',
                             sheet: 'S',
                             rect: [top, below(3), top + 1 + below(4), 3 + below(2)],
-                            column: below(3),
-                            ascending: random() < 0.5,
+                            keys: [{ column: below(3), ascending: random() < 0.5 }],
                         }),
                     );
                 } else if (pick < 0.78) {
