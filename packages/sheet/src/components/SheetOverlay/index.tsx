@@ -1,7 +1,7 @@
 // The DOM layer over the grid canvas: the headers and the scrolling cell area with its overlays, such as the cell
-// editor, the selections and the cards. It turns the pointer's presses and moves on the cell area into
-// the state handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer
-// is on. A press that closes an app-bar menu is marked first, so it puts no reference into a formula.
+// editor, the selections and the cards. It turns the pointer's presses and moves on the cell area into the state
+// handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer is on. A
+// press that closes an app-bar menu is marked first, so it puts no reference into a formula.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
@@ -104,18 +104,19 @@ export const SheetOverlay: React.FC = () => {
         [refs.cellArea, setContext],
     );
 
-    // No setContext on a scroll tick, which would re-render every context consumer, but at the end of the scroll, where
-    // the grid grows a screen past it.
+    // No setContext on a scroll tick, which would re-render every context consumer, but where the tick reaches the end
+    // of the axis it moved on, so the grid grows a screen past it: an axis that stands at its end grows nothing.
     const onCellAreaScroll = useCallback(() => {
         const el = refs.cellArea.current;
         if (!el) return;
-        refs.globalCache.scrollLeft = el.scrollLeft;
-        refs.globalCache.scrollTop = el.scrollTop;
-        for (const follow of refs.globalCache.scrollListeners) follow();
-        const atEnd =
-            el.scrollTop + el.clientHeight >= el.scrollHeight - 1 ||
-            el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-        if (atEnd) setContext((ctx) => reachView(ctx));
+        const cache = refs.globalCache;
+        const grows =
+            (el.scrollTop > cache.scrollTop && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) ||
+            (el.scrollLeft > cache.scrollLeft && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+        cache.scrollLeft = el.scrollLeft;
+        cache.scrollTop = el.scrollTop;
+        for (const follow of cache.scrollListeners) follow();
+        if (grows) setContext((ctx) => reachView(ctx));
     }, [refs.cellArea, refs.globalCache, setContext]);
 
     const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
@@ -229,8 +230,8 @@ export const SheetOverlay: React.FC = () => {
         });
     }, [context.warning, setContext]);
 
-    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: syncScroll updates that on every recipe,
-    // which would rewind a scroll in progress.
+    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
+    // version, which would rewind a scroll in progress.
     useEffect(() => {
         const req = context.scrollRequest;
         const el = refs.cellArea.current;
