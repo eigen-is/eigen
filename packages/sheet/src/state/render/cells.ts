@@ -96,7 +96,7 @@ export function cellRender(
     const checksCF = checkCF(r, c, cfCompute);
     fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
 
-    const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
+    const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
     if (invalid) {
         drawCellIndicator(
             renderCtx,

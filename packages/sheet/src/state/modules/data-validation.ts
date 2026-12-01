@@ -1,11 +1,11 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
 // module checks a value against its rule, reads a list rule's items, writes the hint a selected cell shows, and
-// checks the draft the data-validation dialog edits. The painter, the pointer and key handlers and the dialog call
-// it. Which rule covers a cell is the book's to say.
+// checks the draft the data-validation dialog edits. Its callers include the painter, the typing writer, which
+// refuses a value a rule prohibits, and the dialog. Which rule covers a cell is the book's to say.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import dayjs from 'dayjs';
-import type { Book, Sheet } from '../../engine/book/handle';
+import type { Book } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import { isdatetime, isRealNull, isRealNum } from '../../engine/validation';
@@ -46,28 +46,15 @@ export function dropdownItems(ctx: Context, rule: DataValidationRule): ReadonlyS
     return items;
 }
 
-// A cell against its rule: a list rule checks `display`, the text the cell shows, any other rule its value.
-export function cellPassesRule(
-    ctx: Context,
-    rule: DataValidationRule,
-    sheet: Sheet,
-    r: number,
-    c: number,
-    display: string,
-) {
+// A cell's value against its rule, held or typed: a list rule checks `display`, the text the cell shows, any other rule
+// the value.
+export function cellPassesRule(ctx: Context, rule: DataValidationRule, value: CellValueForValidation, display: string) {
     const { type, type2, value1, value2 } = rule;
-    const value: CellValueForValidation = type === 'dropdown' ? display : sheet.scalar(r, c);
     if (type === 'dropdown') {
         const list = dropdownItems(ctx, rule);
 
         // A rule that allows several values stores them comma-separated, and each one must be on the list.
-        if (type2 && value != null && value !== '') {
-            return String(value)
-                .split(',')
-                .every((picked) => list.has(picked));
-        }
-
-        return value != null && list.has(String(value));
+        return type2 ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
     }
     if (type === 'checkbox') {
         if (isRealNull(value)) return true;
@@ -152,7 +139,7 @@ export function holdsTickBox(ctx: Context, r: number, c: number) {
     const rule = getCellDataValidation(ctx, r, c);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (rule?.type !== 'checkbox' || !sheet || sheet.hasFormula(r, c)) return false;
-    return cellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c));
+    return cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c));
 }
 
 // The range the dialog's text names. A whole column such as B:B runs to the grid's last row, as Excel stores it, so the
@@ -224,7 +211,7 @@ const HINT_FRAMES = {
 };
 // biome-ignore-end lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
 
-function describeValidationRule(rule: DataValidationRule, kind: ValidationHint['kind']) {
+export function describeValidationRule(rule: DataValidationRule, kind: ValidationHint['kind']) {
     const invalid = kind === 'invalid';
     const { type, type2 } = rule;
 
@@ -267,7 +254,7 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
-    if (!isRealNull(scalarText(sheet, r, c)) && !cellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c))) {
+    if (!isRealNull(scalarText(sheet, r, c)) && !cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) {
         kind = 'invalid';
         text = describeValidationRule(rule, 'invalid');
     } else if (rule.hintShow) {

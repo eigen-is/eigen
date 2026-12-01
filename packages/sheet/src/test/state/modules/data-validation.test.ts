@@ -57,19 +57,16 @@ describe('dropdownItems', () => {
         if (!sheet) throw new Error('no sheet');
         const reads = spyOn(Sheet.prototype, 'values');
         try {
-            expect([0, 1, 0, 1].map((r) => cellPassesRule(ctx, rule, sheet, r, 1, sheet.display(r, 1)))).toEqual([
-                true,
-                false,
-                true,
-                false,
-            ]);
+            expect([0, 1, 0, 1].map((r) => cellPassesRule(ctx, rule, sheet.scalar(r, 1), sheet.display(r, 1)))).toEqual(
+                [true, false, true, false],
+            );
             expect(reads).toHaveBeenCalledTimes(1);
             applyOps(workbook, [inputOp('s1', { cells: [[1, 0, { v: 'Green' }]] })]);
             workbook.engine.recalc();
             ctx.book = cellsOf(workbook, workbook.engine);
             const next = ctx.book.sheet('s1');
             if (!next) throw new Error('no sheet');
-            expect(cellPassesRule(ctx, rule, next, 1, 1, next.display(1, 1))).toBe(true);
+            expect(cellPassesRule(ctx, rule, next.scalar(1, 1), next.display(1, 1))).toBe(true);
             expect(reads).toHaveBeenCalledTimes(2);
         } finally {
             reads.mockRestore();
@@ -91,7 +88,7 @@ describe('a list rule that allows several values', () => {
 function passes(ctx: SheetsContext, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
     const sheet = reader(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet('s1');
     if (!sheet) throw new Error('no sheet');
-    return cellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
+    return cellPassesRule(ctx, rule, sheet.scalar(0, 0), sheet.display(0, 0));
 }
 
 describe('a value against its rule', () => {
