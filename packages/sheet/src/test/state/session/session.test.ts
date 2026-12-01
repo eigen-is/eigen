@@ -10,7 +10,9 @@ import { join } from 'node:path';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { ToWorker } from '../../../engine/book/book-worker';
 import type { Intent } from '../../../engine/book/derive';
@@ -25,7 +27,7 @@ import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
-import { duplicateSheet } from '../../../state/writers/layout';
+import { addSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
@@ -1661,14 +1663,25 @@ describe('the door: an edit shows at once', () => {
         end();
     });
 
-    test("a sheet's new tab place waits for the worker, and the rest of its fields show at once", () => {
-        const { apply, sheet, land, end } = door([{ id: 'S' }, { id: 'T' }]);
+    test("a sheet's new tab place shows at once, with the rest of its fields", () => {
+        const { apply, sheet, land, session, end } = door([{ id: 'S' }, { id: 'T' }]);
         const order = sheet('T').fields.order;
         apply({ kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { order: `${order}V`, color: '#ff0000' } });
         expect(sheet().fields.color).toBe('#ff0000');
-        expect(sheet().fields.order).not.toBe(`${order}V`);
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['T', 'S']);
         land();
         expect(sheet().fields.order).toBe(`${order}V`);
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['T', 'S']);
         end();
     });
 
@@ -1682,6 +1695,75 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().comments(9, 0)).toEqual(['c']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
+        end();
+    });
+});
+
+describe('the door: a tab added or moved shows at once', () => {
+    const names = (session: Session) =>
+        session
+            .context()
+            .book.sheets()
+            .map(({ fields }) => fields.name);
+
+    test('L2 row: an added tab shows and is on screen before the worker has taken it, and stays once it has', () => {
+        const { session, settle, end } = door([{ id: 'S' }]);
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        const added = session.context().book.sheets()[1]?.id;
+        expect(names(session)).toEqual(['Sheet1', 'Sheet2']);
+        expect(session.context().currentSheetId).toBe(added);
+        expect(session.context().visibledatarow).toHaveLength(100);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect(session.context().currentSheetId).toBe(added);
+        end();
+    });
+
+    test('L2 row: a tab moved shows in its new place before the worker has taken it', () => {
+        const { session, settle, end } = door([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+        session.step((ctx, apply) => placeSheet(ctx, apply, 'c', 'a'));
+        expect(
+            session
+                .context()
+                .book.sheets()
+                .map(({ id }) => id),
+        ).toEqual(['c', 'a', 'b']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('L2 row: an added tab the worker refuses leaves, and the tab before shows again with the reason', () => {
+        const full = Array.from({ length: MAX_SHEETS }, (): SheetSpec => ({}));
+        const { session, land, end } = door(full);
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS + 1);
+        land();
+        expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS);
+        expect(session.context().currentSheetId).toBe('s1');
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
+        end();
+    });
+
+    test("L2 row: a peer's add of the same name first: the tab shows the name it asked for until the post names it", () => {
+        const { session, document, settle, end } = door([{ id: 'S' }]);
+        // The peer drew the key the tab draws too: after the last tab.
+        const peer = { id: 'P', fields: { name: 'Sheet2', order: 'a1' }, cells: [], looks: [], bands: [] };
+        document.peers(0, {
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            ops: [sheetAdd([{ ...peer, rows: [], columns: [], records: {} }])],
+        });
+        session.step((ctx, apply) => addSheet(ctx, apply));
+        const mine = session.context().currentSheetId;
+        expect(names(session)).toEqual(['Sheet1', 'Sheet2']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        // The two tabs share a key, which their ids then sort.
+        expect(names(session).toSorted()).toEqual(['Sheet1', 'Sheet2', 'Sheet2 (2)']);
+        expect(session.context().currentSheetId).toBe(mine);
+        expect(session.context().book.sheet(mine)?.fields.name).toBe('Sheet2 (2)');
         end();
     });
 });

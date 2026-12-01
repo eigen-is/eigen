@@ -243,8 +243,9 @@ describe('the sheet list', () => {
         addSheet(ctx, apply);
         expect(tabs().at(-1)).toBe('Sheet9');
         expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['sheet'], ['sheet']]);
-        const [, , sheet2, sheet8] = ctx.book.sheets();
+        const [, , sheet2, sheet8, sheet9] = ctx.book.sheets();
         expect(sheet8.fields.order > sheet2.fields.order).toBe(true);
+        expect(ctx.currentSheetId).toBe(sheet9.id);
     });
 
     test('a new tab in a workbook with no Sheet name counts the tabs', () => {

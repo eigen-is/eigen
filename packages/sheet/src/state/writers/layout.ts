@@ -15,6 +15,7 @@ import { normalizeSelection } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply } from '../session';
 import type { Selection } from '../types';
+import { changeSheet } from '../view';
 
 // The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
@@ -123,14 +124,16 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
 }
 
 // A new blank tab after the last one, named Sheet with the next number past the count of tabs and every Sheet name in
-// any case. It shows once the worker has added it, and the tab on screen stays.
+// any case, which goes on screen at once, as in Excel.
 export function addSheet(ctx: Context, apply: Apply): void {
     const sheets = ctx.book.sheets();
     let number = sheets.length;
     for (const { fields } of sheets) number = Math.max(number, Number(/^sheet(\d+)$/i.exec(fields.name)?.[1] ?? 0));
     const fields = { name: `Sheet${number + 1}`, order: generateKeyBetween(sheets.at(-1)?.fields.order ?? null, null) };
     const id = crypto.randomUUID();
-    apply([sheetAdd([{ id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} }])]);
+    if (apply([sheetAdd([{ id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} }])])) {
+        changeSheet(ctx, id);
+    }
 }
 
 // A copy right after its tab in tab order, under the tab's name with the first free count, as Excel names one.
