@@ -186,6 +186,15 @@ export class Workbook extends Dress {
         this.parts.delete(id);
     }
 
+    // Takes the sheet's records and what its parts weigh out of the book: it leaves the workbook, or never entered it.
+    private forget(id: string, { bands, extras }: BookSheet): void {
+        this.records.remove(id);
+        const looks = bands.weight();
+        this.held.runs -= looks.runs;
+        this.held.bands -= looks.bands;
+        this.held.extras -= extras.weight();
+    }
+
     // The clock the book has now, which a host that takes batches back sets again.
     public clock(): { now: number; seed: number } {
         return { now: this.now, seed: this.seed };
