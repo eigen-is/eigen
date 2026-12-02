@@ -88,8 +88,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         const at = firstAtOrPast(columns, ({ last }) => last, c);
         return at < columns.length && columns[at].first <= c ? context.styles.xf(columns[at].look) : 0;
     };
-    // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. ECMA reads a cell
-    // without `s` as style 0, as Excel and our import do, LibreOffice as its row's or column's, so s="0" goes only where
+    // Excel reads a cell without `s` as style 0 but LibreOffice as its row's or column's, so `s` is left out only where
     // both are 0.
     const cellXml = (
         r: number,
@@ -113,9 +112,8 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         if (wrapsText(look.tb, value) && sheet.display(r, c) !== '') return true;
         return largeFont(look) || (content?.s?.some((run) => cellFontSize(run.fs) > DEFAULT_FONT_SIZE_PT) ?? false);
     };
-    // The editor draws a row without a height of its own at the default. Excel and LibreOffice fit a row that isn't
-    // custom to its content on open, so a row whose content they would grow, or a custom one, is written custom at the
-    // default.
+    // Excel and LibreOffice refit a row that isn't custom on open, so a row they would grow, or a custom one, is written
+    // custom at the default height the editor draws it at.
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
     const rowAttributes = (
         { size, custom, hidden }: Readonly<LineAttrs>,
@@ -224,9 +222,8 @@ export function splitAtSheet(address: string): { prefix?: string; quoted: boolea
     return { prefix: address.slice(0, bang), quoted: false, ref: address.slice(bang + 1) };
 }
 
-// A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked, and whether
-// Excel writes it as a dynamic array formula: one isLegacy calls dynamic. Text that never parsed is written plain, as
-// it was typed.
+// A stored key as Excel reads it at a cell, in the file's spellings, and whether it is a dynamic array formula. Text
+// that never parsed is written as it was typed.
 export function formulaText(
     stored: string,
     row: number,
@@ -242,7 +239,7 @@ export function formulaText(
 // Whether a sheet holds a dynamic array formula, whose cell points at the workbook's cell metadata part. The parts are
 // declared before a sheet is written, so this walk comes first and stops at the first.
 export function holdsDynamic(sheet: Sheet): boolean {
-    // Equal keys are one shape, so each is parsed once: a corpus book of 71,145 formulas walks in 12 ms, not 194.
+    // Equal keys are one shape, so each is parsed once.
     const seen = new Set<string>();
     for (const { r, c } of sheet.values()) {
         if (!sheet.hasFormula(r, c)) continue;
@@ -263,9 +260,8 @@ export const CELL_METADATA_XML = [
     '<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>',
 ].join('');
 
-// A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a
-// shared string, a formula's result inline, as Excel writes them. The engine has no spill, so a dynamic array
-// formula's range is its own cell.
+// Text a cell shows is a shared string and a formula's text result inline, as Excel writes them. The engine has no
+// spill, so a dynamic array formula's range is its own cell.
 function valueXml(
     content: CellContent | null,
     value: Literal | null,

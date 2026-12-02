@@ -64,7 +64,7 @@ export const NO_LOOK: Look = { attrs: {}, font: {}, isDate: false };
 const PLAIN_TEXT_COLOR = '#000000';
 
 // Four times the 250 formats of its own Excel allows a workbook: a format's date test and canonical form cost per
-// character, so cell formats that name more are refused. The corpus's most is 126.
+// character, so cell formats that name more are refused.
 const MAX_NUMBER_FORMATS = 1000;
 
 export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): Look[] {

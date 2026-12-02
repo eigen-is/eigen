@@ -128,9 +128,8 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
-            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A
-            // plain cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range, once its
-            // tables are the ranges they are; at Excel's deepest nesting the @ is one level too deep, and it goes.
+            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A plain
+            // cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range.
             const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
                 const typed = `=${inline(formula, written)}`;
@@ -308,11 +307,8 @@ function cellsAndBands(
     return { cells, looks, bands };
 }
 
-// The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other
-// is as tall as its tallest text, when that is taller than the default. An empty cell counts for nothing, as in the editor's
-// row fit, where Google Sheets grows a row to an empty cell's font.
-// A merge one row tall is measured across its columns; one over several rows, and a cell a merge covers, count for
-// nothing, as the editor's row fit counts them.
+// The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file doesn't size is as tall as its
+// tallest text when that is taller than the default, counted as the editor's row fit counts it.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
@@ -332,7 +328,7 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
         for (let at = column; at <= (merge?.[3] ?? column); at++) width += widthOf(at);
         // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
         const size = cellFontSize(
-            (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
+            (cell.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
         );
         const lines = look.attrs.tb === '2' ? wrappedLines(cell, look.attrs, width - TEXT_INSET) : 1;
         const height = fittedRowHeight(lines, size);
@@ -367,10 +363,9 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
 const TEXT_INSET = 4;
 
 // The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks it, in the advances of the face
-// each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
-// number, a date or a boolean never wraps, and an empty cell draws one line.
-function wrappedLines(cell: CellContent | undefined, look: CellAttrs, room: number): number {
-    const runs = cell?.s ?? (typeof cell?.v === 'string' ? [{ ...look, v: cell.v }] : []);
+// each run paints in.
+function wrappedLines(cell: CellContent, look: CellAttrs, room: number): number {
+    const runs = cell.s ?? (typeof cell.v === 'string' ? [{ ...look, v: cell.v }] : []);
     let lines = 0;
     // The line being filled: its px, those after its last break, whether it holds a glyph, before that break too, and
     // whether the text's start or a line break opened it.

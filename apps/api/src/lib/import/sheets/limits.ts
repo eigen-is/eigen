@@ -4,7 +4,7 @@
 // against the workbook's own bound, `MOST_TEXT`; the workbook's other limits, such as its value slots, are weighed when
 // the book loads.
 
-// A cell costs about 480 B as the reader builds it, and the book and the snapshot copy it.
+// A cell is held three times as the import runs: as the reader builds it, and as the book and the snapshot copy it.
 export const MAX_CELLS = 4_000_000;
 
 // The snapshot spells a cell's text out per cell. The value text has the workbook's bound; this one bounds what
