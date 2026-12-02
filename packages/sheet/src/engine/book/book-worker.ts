@@ -5,7 +5,6 @@
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -34,7 +33,7 @@ export type ToWorker =
     | ({ t: 'ask' } & RuleAsk);
 
 // What the copy must now hold, one post per `log`, `undo` or `derive` message, which `taken` counts. A `fresh` post
-// starts the copy over; `weight` is the book's by the limits, which the tab adds its unanswered batches to.
+// starts the copy over.
 type BookPost = {
     t: 'book';
     taken: number;
@@ -44,7 +43,6 @@ type BookPost = {
     notice?: Notice;
     made?: string;
     steps: [undo: number, redo: number];
-    weight: WorkbookWeight;
     dress?: DressPost;
     values: ValuePost;
     settled: boolean;
@@ -98,7 +96,7 @@ export class BookWorker {
         for (let at = 0; at < changed.length; at += 4) {
             this.give(runs, ids[changed[at]], changed[at + 1], changed[at + 2], changed[at + 3]);
         }
-        this.send({ ...this.state(), fresh: false, values: { runs, news: this.telling.take() } });
+        this.send({ ...this.state(), fresh: false, values: this.values(runs) });
     }
 
     private load(snapshot: string | undefined, entries: readonly (string | null)[]): void {
@@ -117,17 +115,10 @@ export class BookWorker {
     }
 
     // What every post says of the book as it is now.
-    private state(): Pick<BookPost, 't' | 'taken' | 'g' | 'steps' | 'weight' | 'settled'> {
+    private state(): Pick<BookPost, 't' | 'taken' | 'g' | 'steps' | 'settled'> {
         const { book, log, taken } = this;
         this.due = !book.engine.settled();
-        return {
-            t: 'book',
-            taken,
-            g: book.g,
-            steps: log?.steps() ?? [0, 0],
-            weight: book.weight(),
-            settled: !this.due,
-        };
+        return { t: 'book', taken, g: book.g, steps: log?.steps() ?? [0, 0], settled: !this.due };
     }
 
     // The post after entries of the log or a press. A refused batch too can leave a formula to compute and give a text
@@ -187,7 +178,7 @@ export class BookWorker {
             notice,
             made,
             dress: whole ? this.dress(null) : parts.size > 0 ? this.dress(parts) : undefined,
-            values: whole ? this.everything() : { runs, news: this.telling.take() },
+            values: whole ? this.everything() : this.values(runs),
         });
     }
 
@@ -228,7 +219,12 @@ export class BookWorker {
                 if (book.engine.columnLength(id, column) > 0) this.give(runs, id, column, 0, GRID_ROWS - 1);
             }
         }
-        return { all, runs, news: this.telling.take() };
+        return { all, ...this.values(runs) };
+    }
+
+    // The runs with the texts they name that the copy has yet to hear of, and the text the book now holds.
+    private values(runs: Run[]): ValuePost {
+        return { runs, news: this.telling.take(), text: this.book.engine.hostText() };
     }
 
     private give(runs: Run[], sheet: string, column: number, top: number, bottom: number): void {

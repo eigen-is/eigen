@@ -4,9 +4,9 @@
 // post takes a sheet away. An own batch shows at once, written into the copy until the worker has taken it, and the
 // edits of a held gesture undo as one step. A worker that fails or falls behind hands the grid a Session that reloads.
 
-import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
+import { isStructural } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -47,10 +47,9 @@ export type Derive = (intent: Intent) => void;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
 export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 
-// A press of undo or redo, or an intent, sent under what `sent` was with it and not yet answered by a post.
-type Waiting = { n: number; kind: 'undo' | Intent['kind'] };
-
-const NO_WEIGHT: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
+// A press of undo or redo, an intent, or an own batch that renumbers rows, columns or cells, sent under what `sent` was
+// with it and not yet answered by a post.
+type Waiting = { n: number; kind: 'undo' | 'lines' | Intent['kind'] };
 
 // What the person is told of a notice of the worker, or of an edit too large for the log.
 export const NOTICES: Record<Notice, string> = {
@@ -62,8 +61,12 @@ export const NOTICES: Record<Notice, string> = {
     'too-large': 'This edit is too large.',
 };
 
-// What an own edit made while a press or an intent waits for its post is told: it would land on what that one moves.
-const BUSY: Record<Waiting['kind'], string> = { undo: 'Undoing, one moment.', sort: 'Sorting, one moment.' };
+// What an own edit made while one waits for its post is told: it would land on what that one moves.
+const BUSY: Record<Waiting['kind'], string> = {
+    undo: 'Undoing, one moment.',
+    sort: 'Sorting, one moment.',
+    lines: 'Updating rows and columns, one moment.',
+};
 
 // Why the workbook refused the tab's own edit, as the person is told.
 export const REFUSED: Record<RefusalKey, string> = {
@@ -89,18 +92,6 @@ function stamp(): Pick<Batch, 'now' | 'seed'> {
     return {
         now: 25_569 + (date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000,
         seed: (Math.random() * 2 ** 32) | 0,
-    };
-}
-
-function plus(a: WorkbookWeight, b: WorkbookWeight): WorkbookWeight {
-    return {
-        slots: a.slots + b.slots,
-        runs: a.runs + b.runs,
-        bands: a.bands + b.bands,
-        extras: a.extras + b.extras,
-        text: a.text + b.text,
-        records: a.records + b.records,
-        sheets: a.sheets + b.sheets,
     };
 }
 
@@ -145,11 +136,8 @@ export class Session {
     // The `log`, `undo` and `derive` messages sent to the worker, and how many of them its posts have answered.
     private sent = 0;
     private taken = 0;
-    // The tab's own batches the worker has not answered, each under `sent` at its message and with its growth, weighed
-    // once as the door took it: written again after a post, it would weigh nothing against a copy that holds it.
-    private pending: { n: number; ops: Op[]; growth: WorkbookWeight }[] = [];
-    // What the book weighs by the limits as the last post said, with the most the batches it has yet to take can add.
-    private weight: WorkbookWeight = NO_WEIGHT;
+    // The tab's own batches the worker has not answered, each under `sent` at its message.
+    private pending: { n: number; ops: Op[] }[] = [];
     // While one waits the tab's own edits are refused, and a press or an intent is ignored.
     private waiting: Waiting | undefined;
     // The gesture held now, if any, and the number of gestures begun.
@@ -273,8 +261,9 @@ export class Session {
         ctx.computing = true;
     }
 
-    // The step's edit, one batch at the end of the log, shown at once. A batch the worker would refuse midway is
-    // refused here, before the copy holds gigabytes, and so is one no reader of the log would read as it reads it.
+    // The step's edit, one batch at the end of the log, shown at once. A batch that would leave the copy past what a
+    // book may weigh midway is refused here, before the copy holds gigabytes, and so is one no reader of the log
+    // would read as it reads it.
     private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
@@ -283,9 +272,10 @@ export class Session {
             ctx.warning = BUSY[this.waiting.kind];
             return false;
         }
-        const growth = heaviest(this.dress, NO_WEIGHT, ops, this.view);
-        const weight = plus(this.weight, growth);
-        const over = fits(weight, MIDWAY);
+        const over = fits(
+            heaviest(this.dress, { ...this.dress.weight(), ...this.view.weight() }, ops, this.view),
+            MIDWAY,
+        );
         if (over) {
             ctx.warning = REFUSED[over];
             return false;
@@ -303,8 +293,10 @@ export class Session {
         }
         // The copy is written with the ops as the log holds them, where JSON turned a -0 into 0, as every peer reads it.
         this.log(this.document.append(text), [text], true, this.gesture);
-        this.pending.push({ n: this.sent, ops: read.ops, growth });
-        this.weight = weight;
+        this.pending.push({ n: this.sent, ops: read.ops });
+        // The next own edit would be built on the places as they were before these ops moved them.
+        if (read.ops.some((op) => isStructural(op) && op.kind !== 'sheet'))
+            this.waiting = { n: this.sent, kind: 'lines' };
         const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
         const { changed, laysOut: laidOut } = this.cut();
@@ -399,10 +391,8 @@ export class Session {
         if (this.waiting && this.taken >= this.waiting.n) this.waiting = undefined;
         // The post wrote over what the tab wrote ahead, so the batches the worker has yet to take are written again.
         this.pending = this.pending.filter(({ n }) => n > this.taken);
-        this.weight = message.weight;
         let laysOut = moved || dress !== undefined;
-        for (const { ops, growth } of this.pending) {
-            this.weight = plus(this.weight, growth);
+        for (const { ops } of this.pending) {
             const ahead: Ahead = writeAhead(this.dress, this.view, ops);
             cells.push(...ahead.cells);
             laysOut ||= ahead.laysOut;
