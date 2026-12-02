@@ -16,7 +16,7 @@ import type { Intent } from './derive';
 import { deriveOps } from './derive';
 import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
-import { engineBook } from './handle';
+import { engineBook, ruleHolds } from './handle';
 import { blankBook, loadBook } from './load-book';
 import type { Notice, Outcome } from './log';
 import { Log } from './log';
@@ -199,8 +199,7 @@ export class BookWorker {
         });
     }
 
-    // An ask reads settled values, so what is left to compute is computed first. A rule's formula colors a cell where
-    // its answer is TRUE or a number other than 0, as the styler of a formula rule reads an answer.
+    // An ask reads settled values, so what is left to compute is computed first.
     private answer({ id, sheet, formula, rect: [top, left, bottom, right] }: RuleAsk): void {
         this.recalc();
         const ask = this.book.ask(sheet, formula);
@@ -208,8 +207,7 @@ export class BookWorker {
         let at = 0;
         for (let r = top; r <= bottom; r += 1) {
             for (let c = left; c <= right; c += 1) {
-                const raw = ask(r, c);
-                bytes[at] = (typeof raw === 'boolean' ? raw : !!Number(raw)) ? 1 : 0;
+                bytes[at] = ruleHolds(ask(r, c)) ? 1 : 0;
                 at += 1;
             }
         }
