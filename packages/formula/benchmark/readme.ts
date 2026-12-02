@@ -1,7 +1,7 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
 // comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
 // mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
-// render. It also writes the speed chart's key and the whole-app table into the Sheets About page and copies the
+// render. It also writes the speed chart's key and a shorter whole-app table into the Sheets About page and copies the
 // speed chart beside that page's media. A quick run prints some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
@@ -339,23 +339,52 @@ function middleFirst(windows: readonly (readonly [number, number])[]): (readonly
     return [...windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
 }
 
-// The README's table, or the About page's: one label column for the row, its file and its unit, and medians alone,
-// so it fits a phone.
+// The README's table, a row per measure and file, or the About page's, short enough for a phone: one label column
+// and a row per measure and unit, averaged over the files.
 function appTable(found: AppResults, narrow: boolean): string {
-    const rows = found.measures.flatMap((measure) =>
-        measure.rows.map((row) => {
-            const label = narrow
-                ? `${measure.name}: ${row.file}, ${row.unit}`
-                : `${measure.name} | ${row.file} | ${row.unit}`;
-            return `| ${label} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], narrow))).join(' | ')} |`;
-        }),
-    );
+    const rows = narrow
+        ? [...averaged(found)].map(
+              ([label, rows]) => `| ${label} | ${PRODUCTS.map((product) => cell(mean(rows, product))).join(' | ')} |`,
+          )
+        : found.measures.flatMap((measure) =>
+              measure.rows.map(
+                  (row) =>
+                      `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], false))).join(' | ')} |`,
+              ),
+          );
     const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
     return [
         `| ${narrow ? 'Measure' : 'row | file | unit'} | ${products.join(' | ')} |`,
         `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
         ...rows,
     ].join('\n');
+}
+
+type AppRow = AppResults['measures'][number]['rows'][number];
+
+// The About page's rows by label, the measure's name up to its comma and the unit, so "Open, cold" and "Open, warm"
+// on every file share one.
+function averaged(found: AppResults): Map<string, AppRow[]> {
+    const groups = new Map<string, AppRow[]>();
+    for (const measure of found.measures) {
+        for (const row of measure.rows) {
+            const label = `${measure.name.split(',')[0]}, ${row.unit}`;
+            groups.set(label, [...(groups.get(label) ?? []), row]);
+        }
+    }
+    return groups;
+}
+
+// The mean of a product's medians over the rows, or, when a row has no runs, that row's figure.
+function mean(rows: readonly AppRow[], product: Product): string {
+    const medians: number[] = [];
+    for (const row of rows) {
+        const found = row.figures[product];
+        if (!('runs' in found)) return figure(found, true);
+        medians.push(median([...found.runs].sort((a, b) => a - b)));
+    }
+    const decimals = rows[0].unit === 'frames per second' ? 1 : 0;
+    return reading(medians.reduce((sum, value) => sum + value, 0) / medians.length, decimals);
 }
 
 // One number per figure to compare products by: the median, or the middle of the middle window.
@@ -367,8 +396,11 @@ function typical(found: AppFigure): number | undefined {
     return (from + to) / 2;
 }
 
-// The rows where Google Sheets or Excel for the web did better than Eigen, so the About page's words hide none.
+// Under the About page's table: which rows average the files, then every row of the README's table where Google
+// Sheets or Excel for the web did better than Eigen, so the averages hide no loss.
 function appLosses(found: AppResults): string {
+    const families = [...averaged(found)].filter(([, rows]) => rows.length > 1).map(([label]) => label.split(',')[0]);
+    const averages = `The ${and([...new Set(families)])} rows average the files, and [the benchmark's README](${README_APP}) has a row for each.`;
     const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
     const parts = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
         const lost = rows.filter(({ row }) => {
@@ -380,10 +412,12 @@ function appLosses(found: AppResults): string {
         if (lost.length === 0) return [];
         const named = lost.map(({ measure, row }) => `${measure.name} on ${row.file}`);
         return [
-            `${PRODUCT_NAMES[product]} did better than Eigen in ${lost.length} of the ${rows.length} rows: ${named.join('; ')}.`,
+            `In ${lost.length} of its ${rows.length} rows, ${PRODUCT_NAMES[product]} did better than Eigen: ${named.join('; ')}.`,
         ];
     });
-    return parts.length === 0 ? `Eigen did as well or better in all ${rows.length} rows.` : parts.join(' ');
+    const losses =
+        parts.length === 0 ? `Eigen did as well or better in all ${rows.length} of its rows.` : parts.join(' ');
+    return `${averages} ${losses}`;
 }
 
 function app(results: Results): Readonly<Record<string, string>> {
@@ -457,6 +491,8 @@ export function marks(results: Results): Record<string, string> {
 const ABOUT_BEGIN =
     "<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->";
 const ABOUT_END = '<!-- End of what readme.ts writes. -->';
+const README_APP =
+    'https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web';
 
 // For the About page's narrow column: the names of the chart's bar groups, folded away until the reader opens them,
 // then the whole-app table with the rows where another product did better under it.
