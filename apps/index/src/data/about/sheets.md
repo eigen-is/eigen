@@ -10,11 +10,15 @@ eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. 
 
 ## The fastest sheets app online*
 
-Eigen ships with the fastest sheets app online. Its formulas run on our own formula engine. We compared that engine with three open source engines that run in JavaScript: HyperFormula, IronCalc and Univer. HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs in the browser as WebAssembly. The chart shows how many times longer each engine took than ours for the same job. Lower is better.
+Eigen ships with the fastest sheets app online. That starts with its formula engine. We wrote our own.
 
-![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
+The engine stores a formula once for all the cells that share it. Fill a formula down 100,000 rows and it is one text, parsed once. Cells live in typed arrays, one set per column, so most arithmetic creates no objects. A column keeps an index for lookups, so a lookup doesn't scan the column again. After an edit, the engine computes only the cells that edit reaches.
 
 <!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->
+
+We compared it with three open source engines that run in JavaScript. HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better. 2,000 exact VLOOKUPs over 100,000 rows took us 24 ms. HyperFormula took 14 s and IronCalc 72 s. Univer has no bar at T3, T7, T8 and T11: one run there took more than two minutes, so it was timed at a tenth of the size.
+
+![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
 
 <details>
 <summary>What T1 to T17 are</summary>
@@ -39,23 +43,25 @@ Eigen ships with the fastest sheets app online. Its formulas run on our own form
 
 </details>
 
-The real standard is of course Google Sheets and Microsoft Excel. So we also timed [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, on the same files, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens.
+A fast engine is not enough. In the editor the engine runs in a web worker, off the thread that paints the grid. The grid paints from its own copy of the cells, so scrolling never waits for a recalculation. What you type shows at once, and the formulas it changes follow a moment later.
+
+The real standard is of course Google Sheets and Microsoft Excel. So we timed [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, on the same files, in one Chrome on one machine. A workbook with 125,000 formulas opens in 334 ms in Eigen, 456 ms in Google Sheets and 7.9 s in Excel. Pasting 10,000 rows of ten numbers and recalculating takes Eigen 251 ms, Google Sheets 1,064 ms and Excel about 2.2 s.
 
 | Measure | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|
 | Open, ms | 289 | 440 | 5,472 |
-| Scroll, frames per second | 120.1 | 119.9 | not measurable |
-| Scroll, longest frame, ms | 12 | 12 | not measurable |
+| Scroll, average frame, ms | 8.3 | 8.4 | not measurable |
+| Scroll, longest frame, ms | 13 | 26 | not measurable |
 | Type, ms | 54 | 134 | at most 283 |
 | Fill, ms | 39 | 70 | at most 221 |
 | Row insert, ms | 39 | 46 | 303–499 |
 | Paste and recalc, ms | 251 | 1,064 | 2,081–2,309 |
 
-Open and Scroll are averages over the files. The full table is in the benchmark README. There, Google Sheets did better than Eigen on plain100k (Open, cold).
+Open is the average over the files. Scroll is over every run of both files. The full table is in the benchmark README. There, Google Sheets did better than Eigen on plain100k (Open, cold).
 
 <!-- End of what readme.ts writes. -->
 
-\*[according to our own benchmarks](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
+\*[According to our own benchmarks.](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
 
 ## Working together
 
