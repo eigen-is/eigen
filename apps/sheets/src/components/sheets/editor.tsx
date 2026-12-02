@@ -264,9 +264,12 @@ export function SheetEditor({
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
+            let anchored = false;
             await createCard({ title: addInitialTitle, ...patch, attachments, assignee }, (created) => {
-                workbookRef.current?.anchorComment(cell.r, cell.c, created.id);
+                anchored = workbookRef.current?.anchorComment(cell.r, cell.c, created.id) ?? false;
             });
+            // A grid that took no anchor, as while an undo or a sort waits, keeps the dialog open with what was typed.
+            if (!anchored) return;
             setAddTargetCell(null);
             setAddOpen(false);
         },

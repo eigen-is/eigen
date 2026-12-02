@@ -196,9 +196,12 @@ export function setChartDataRange(ctx: Context, apply: Apply, id: string, ref: C
     if (typeof setup !== 'string') setChartSpec(ctx, apply, id, chartRangeChange(setup.data));
 }
 
-// A comment card on a cell of the current sheet, its record under the card's id.
-export function anchorComment(ctx: Context, apply: Apply, row: number, column: number, cardId: string): void {
-    apply([{ kind: 'record', sheet: ctx.currentSheetId, type: 'comment', id: cardId, set: { row, column }, whole: 1 }]);
+// A comment card on a cell of the current sheet, its record under the card's id. It answers whether the card landed,
+// so the host keeps what was typed when it did not.
+export function anchorComment(ctx: Context, apply: Apply, row: number, column: number, cardId: string): boolean {
+    return apply([
+        { kind: 'record', sheet: ctx.currentSheetId, type: 'comment', id: cardId, set: { row, column }, whole: 1 },
+    ]);
 }
 
 // A card is on one cell of one sheet, whichever tab is open.
