@@ -12,14 +12,14 @@ import type {
     Placed,
     RecordOp,
     Rect,
-    SheetContent,
     SheetOp,
 } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -67,7 +67,7 @@ function batch(...ops: Op[]): Batch {
     return { g: 1, now: 46_000.25, seed: 99, ops };
 }
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
@@ -99,7 +99,7 @@ function twoSheets(): Book {
         },
     });
     const b = sheetOf(B, { fields: { name: 'Second', order: 'a1', hide: 1 }, cells: [[0, 0, { v: 21 }]] });
-    return { g: 3, now: 45_000.5, seed: 7, computed: false, sheets: [a, b] };
+    return bookFrom({ g: 3, now: 45_000.5, seed: 7, computed: false, sheets: [a, b] });
 }
 
 // Ops that land on `twoSheets`, each of which changes its bytes, and the later ones what the earlier ones wrote.
@@ -141,22 +141,22 @@ const PAST_FORMATS = Array.from({ length: 4 }, (_, band) => [
 const PAST_RECORDS = Object.fromEntries(
     Array.from({ length: MAX_RECORDS_PER_TYPE + 1 }, (_, at) => [`c${at}`, { row: at, column: 0 }]),
 );
-const addOf = (id: string, part: Partial<SheetContent> = {}, name = id): SheetOp =>
+const addOf = (id: string, part: Partial<ListedSheet> = {}, name = id): SheetOp =>
     sheetAdd([sheetOf(id, { fields: { name, order: 'a2' }, ...part })]);
 // `twoSheets` with a cell of sheet a, a record of sheet a or a record of the second sheet more.
 function twoSheetsWith(
     cell?: Placed<CellContent>,
-    onA: SheetContent['records'] = {},
-    onB: SheetContent['records'] = {},
+    onA: ListedSheet['records'] = {},
+    onB: ListedSheet['records'] = {},
 ): Book {
-    const book = twoSheets();
+    const book = listedBook(twoSheets());
     const [a, b] = book.sheets;
     const cells = cell ? [...a.cells, cell].sort((x, y) => x[1] - y[1] || x[0] - y[0]) : a.cells;
     const sheets = [
         { ...a, cells, records: { ...a.records, ...onA } },
         { ...b, records: { ...b.records, ...onB } },
     ];
-    return { ...book, sheets };
+    return bookFrom({ ...book, sheets });
 }
 // A formula a cell stores as long as it may be, but for the id of the second sheet, which a move of R1C1 there adds.
 const NEAR_BOUND = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
@@ -188,7 +188,7 @@ const REFUSED: readonly [RefusalKey, Op, Book?][] = [
             const more = Array.from({ length: MAX_SHEETS - 2 }, (_, at) =>
                 sheetOf(`x${at}`, { fields: { name: `x${at}`, order: 'b' } }),
             );
-            return { ...book, sheets: [...book.sheets, ...more] };
+            return withSheets(book, ...more);
         })(),
     ],
     ['merge-cut', moveOf([5, 5, 5, 6], 30, 30)],
@@ -223,15 +223,15 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
 
     // The store refuses the chart for what an earlier op of the batch wrote to it, so the frame takes that op back.
     test('key-too-long by a chart change that an earlier op of the batch took near the bound', () => {
-        const [a, b] = twoSheets().sheets;
+        const [a, b] = listedBook(twoSheets()).sheets;
         const chart = { index: 'a0', x: 0, y: 0, width: 1, height: 1, ...PARTS };
-        const content: Book = {
+        const content: Book = bookFrom({
             g: 3,
             now: 45_000.5,
             seed: 7,
             computed: false,
             sheets: [{ ...a, records: { chart: { g: chart } } }, b],
-        };
+        });
         const ops = [
             chartChange({ specLegend: padded(PARTS.specLegend) }),
             chartChange({ specTitle: padded(PARTS.specTitle) }),
@@ -338,11 +338,10 @@ describe('engine/book/apply-ops — LAW 1: a format past the format limit is ref
     const near = (() => {
         const content = twoSheets();
         const full = Array.from({ length: 7 }, (_, at) => filler(`f${at}`, GRID_COLUMNS));
-        const left =
-            MAX_STYLE_RUNS - formatsOf(new Workbook({ ...content, sheets: [...content.sheets, ...full] }).weight());
+        const left = MAX_STYLE_RUNS - formatsOf(new Workbook(withSheets(content, ...full)).weight());
         // A filler band weighs its run and itself.
         const columns = Math.floor((left - MARGIN) / (1 + BAND_WEIGHT));
-        return { ...content, sheets: [...content.sheets, ...full, filler('f7', columns)] };
+        return withSheets(content, ...full, filler('f7', columns));
     })();
     // Forty whole columns apart, each two bands more; a link on a hundred cells, each an entry with a link.
     const PAST: readonly [string, FormatOp][] = [
@@ -611,7 +610,7 @@ function lawRun(seeds: number, make: (random: () => number, model: Model) => Op,
 
 describe('engine/book/apply-ops — the laws over random books and random batches of every kind built', () => {
     test('a rename of a sheet a formula names but does not read keeps LAW 1, LAW 2 and LAW 7', () => {
-        const content: Book = {
+        const content: Book = bookFrom({
             g: 1,
             now: 1,
             seed: 1,
@@ -623,7 +622,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
                 }),
                 sheetOf('b', { fields: { name: 'N', order: 'a1' }, cells: [[0, 0, { v: 5 }]] }),
             ],
-        };
+        });
         const rename: RecordOp = { kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Y' } };
         const before = bytes(new Workbook(content));
 

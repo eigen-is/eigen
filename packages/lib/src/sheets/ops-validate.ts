@@ -38,7 +38,6 @@ import type {
     LinesOp,
     MoveOp,
     Op,
-    Placed,
     RecordOp,
     Records,
     Rect,
@@ -83,10 +82,21 @@ export function readBatch(text: string): Batch | null {
     return value.ops.length === 1 || !value.ops.some((op) => op.kind === 'sheet' && 'copy' in op) ? value : null;
 }
 
-// A sheet whole, as a snapshot holds it, its formulas as text. Its caller hands it a value built from `JSON.parse`, so
-// no getter, hole or `undefined` can stand in it.
-export function isSheetContent(value: unknown): value is SheetContent {
-    return isOf(value, STORED_SHEET) && isBands(value.bands, value.looks.length);
+// Sheets whole, as a snapshot lists them and a `sheet` op adds them: at least one, no id twice, and every formula names
+// one of the texts beside them by index, which it marks in `named`. Its caller hands it a value built from
+// `JSON.parse`, so no getter, hole or `undefined` can stand in it.
+export function isSheetList(value: unknown, named: Uint8Array): value is SheetContent[] {
+    if (!Array.isArray(value) || value.length === 0) return false;
+    for (const sheet of value) {
+        if (!isOf(sheet, SHEET_CONTENT) || !isBands(sheet.bands, sheet.looks.length) || !isCellRuns(sheet.cells, named))
+            return false;
+    }
+    return new Set(value.map(({ id }) => id)).size === value.length;
+}
+
+// Formula texts as an op or a snapshot lists them: each a stored key, and none twice.
+export function isTexts(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every(isStoredKey) && new Set(value).size === value.length;
 }
 
 // The generation and the clock as a batch carries them, and a snapshot its last batch's.
@@ -115,7 +125,7 @@ function isOp(value: unknown): value is Op {
             return (
                 isOf(value, INPUT) &&
                 (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0 &&
-                namesTexts(value.texts, value.runs, [value.cells ?? []])
+                namesAll(value.texts, (named) => namesInputs(named, value.runs, value.cells))
             );
         case 'format':
             if (!('lines' in value)) return isOf(value, CELL_FORMAT) && namesKeys(value.set, value.clear);
@@ -146,14 +156,8 @@ function isOp(value: unknown): value is Op {
         case 'sheet':
             if ('copy' in value) return isOf(value, SHEET_COPY) && value.copy !== value.id;
             if (!('add' in value)) return isOf(value, SHEET_DELETE);
-            return (
-                isOf(value, SHEET_ADD) &&
-                namesTexts(
-                    value.texts,
-                    [],
-                    value.add.map(({ cells }) => cells),
-                )
-            );
+            if (!isOf(value, SHEET_ADD)) return false;
+            return namesAll(value.texts, (named) => isSheetList(value.add, named));
         default:
             return false;
     }
@@ -179,35 +183,34 @@ function namesKeys(set: object | undefined, clear: readonly string[] = []): bool
     return clear.length > 0 || (set !== undefined && Object.keys(set).length > 0);
 }
 
-// Every formula of an input or a sheet add names one of its texts, and every text is named: with no text twice, an op
+// Every formula of an op names one of its texts, which `read` marks, and every text is named: with no text twice, an op
 // has one form.
-function namesTexts(
-    texts: readonly string[] = [],
-    runs: readonly (readonly [Rect, InputContent | null])[] = [],
-    cellLists: readonly (readonly Placed<CellContent<number> | null>[])[],
-): boolean {
+function namesAll(texts: readonly string[] = [], read: (named: Uint8Array) => boolean): boolean {
     const named = new Uint8Array(texts.length);
-    let count = 0;
-    const name = (content: CellContent<number> | null) => {
-        if (content?.f === undefined) return true;
-        if (content.f >= texts.length) return false;
-        if (named[content.f] === 0) count += 1;
-        named[content.f] = 1;
-        return true;
-    };
-    for (const [, content] of runs) if (!name(content)) return false;
-    for (const cells of cellLists) for (const [, , content] of cells) if (!name(content)) return false;
-    return count === texts.length;
+    return read(named) && named.every(isOne);
 }
 
-// The texts of an op: at least one, each a stored key, and none twice.
+// The runs and cells of an input, each formula marked in `named`.
+function namesInputs(named: Uint8Array, runs: InputOp['runs'] = [], cells: InputOp['cells'] = []): boolean {
+    const name = (content: InputContent | null) => content?.f === undefined || names(content.f, named);
+    return runs.every(([, content]) => name(content)) && cells.every(([, , content]) => name(content));
+}
+
+// Whether a formula's index names one of the texts, marking it named.
+function names(index: unknown, named: Uint8Array): boolean {
+    if (!isCount(index, named.length - 1)) return false;
+    named[index] = 1;
+    return true;
+}
+
+// The texts of an op: at least one.
 function isTextList(value: unknown): boolean {
-    return Array.isArray(value) && value.length > 0 && value.every(isStoredKey) && new Set(value).size === value.length;
+    return isTexts(value) && value.length > 0;
 }
 
 // `v` with `e` is an error literal, `s` stands with neither `v` nor `f`, and `spill` stands on a value with no `f`. An
 // empty cell is null in an input and absent from a sheet's cells, so a cell names a key.
-function isCell<T extends CellContent<string | number> & { spill?: 1 }>(value: unknown, fields: Table<T>): boolean {
+function isCell<T extends CellContent<string | number> & { spill?: 1 }>(value: unknown, fields: Table<T>): value is T {
     if (!isOf(value, fields)) return false;
     const { v, e, f, s, link, qp, spill } = value;
     if (v === undefined && f === undefined && s === undefined && link === undefined && qp === undefined) return false;
@@ -241,19 +244,47 @@ function isRichText(value: unknown): boolean {
 }
 
 // A list of placed cells, sorted by column then row with no place twice.
-function isCellList(value: unknown, isCellAt: Check): boolean {
+function isCellList(value: unknown): boolean {
     if (!Array.isArray(value)) return false;
     let lastRow = -1;
     let lastColumn = -1;
     for (const entry of value) {
         if (!Array.isArray(entry) || entry.length !== 3) return false;
         const [row, column, cell] = entry;
-        if (!isRow(row) || !isColumn(column) || !isCellAt(cell)) return false;
+        if (!isRow(row) || !isColumn(column) || !isInputContent(cell)) return false;
         if (column < lastColumn || (column === lastColumn && row <= lastRow)) return false;
         lastRow = row;
         lastColumn = column;
     }
     return true;
+}
+
+// A sheet's cells as runs down its columns, each inside the grid, ascending with no cell twice. Two runs that touch
+// are one cell list too: a reader takes them, and a workbook writes the one longest run back.
+function isCellRuns(value: unknown, named: Uint8Array): boolean {
+    if (!Array.isArray(value)) return false;
+    let lastColumn = -1;
+    let free = 0;
+    for (const run of value) {
+        if (!Array.isArray(run) || run.length < 3) return false;
+        const column = run[0];
+        const top = run[1];
+        if (!isColumn(column) || !isRow(top) || !isRow(top + run.length - 3)) return false;
+        if (column < lastColumn || (column === lastColumn && top < free)) return false;
+        for (let at = 2; at < run.length; at += 1) if (!isRunCell(run[at], named)) return false;
+        lastColumn = column;
+        free = top + run.length - 2;
+    }
+    return true;
+}
+
+// A cell of a run: a value, a formula as `[index, value?, 1?]` with an error value beside the 1, or a record.
+function isRunCell(cell: unknown, named: Uint8Array): boolean {
+    if (typeof cell !== 'object' || cell === null) return isScalar(cell);
+    if (!Array.isArray(cell)) return isCell(cell, CELL_RECORD) && (cell.f === undefined || names(cell.f, named));
+    const [f, v, e] = cell;
+    if (cell.length > 3 || !names(f, named) || (cell.length > 1 && !isScalar(v))) return false;
+    return cell.length < 3 || (e === 1 && typeof v === 'string' && ERRORS.has(v));
 }
 
 function isRuns(value: unknown): boolean {
@@ -313,13 +344,6 @@ function isLineSpans(value: unknown): boolean {
 // Every span of a line op is held to the rows, the longer line, so columns hold the last one to theirs here.
 function endsOn(spans: readonly (readonly number[])[], rows: boolean): boolean {
     return rows || spans[spans.length - 1][1] < GRID_COLUMNS;
-}
-
-// Sheets a `sheet` op adds, each formula an index into the op's texts: at least one, and no id twice.
-function isSheetList(value: unknown): boolean {
-    if (!Array.isArray(value) || value.length === 0) return false;
-    if (!value.every((sheet) => isOf(sheet, ADDED_SHEET) && isBands(sheet.bands, sheet.looks.length))) return false;
-    return new Set(value.map(({ id }) => id)).size === value.length;
 }
 
 // The ids a `sheet` op deletes: at least one, and none twice.
@@ -532,8 +556,7 @@ const INPUT_CONTENT_FIELDS: Fields<InputContent> = {
     f: [(value) => isCount(value, Number.MAX_SAFE_INTEGER), false],
 };
 const INPUT_CONTENT = table(INPUT_CONTENT_FIELDS);
-const CELL_RECORD = table<CellRecord>({ ...CONTENT_FIELDS, spill: [isOne, false] });
-const ADDED_CELL = table<CellRecord<number>>({ ...INPUT_CONTENT_FIELDS, spill: [isOne, false] });
+const CELL_RECORD = table<CellRecord>({ ...INPUT_CONTENT_FIELDS, spill: [isOne, false] });
 
 type CellFormatOp = Extract<FormatOp, { ranges: unknown }>;
 type LineFormatOp = Extract<FormatOp, { lines: unknown }>;
@@ -552,7 +575,7 @@ const INPUT = table<InputOp>({
     sheet: [isSheetId, true],
     texts: [isTextList, false],
     runs: [isRuns, false],
-    cells: [(value) => isCellList(value, isInputContent), false],
+    cells: [isCellList, false],
 });
 const CELL_FORMAT = table<CellFormatOp>({
     kind: [(value) => value === 'format', true],
@@ -612,7 +635,8 @@ const SHEET_COPY = table<Extract<SheetOp, { copy: unknown }>>({
 const SHEET_ADD = table<Extract<SheetOp, { add: unknown }>>({
     kind: [(value) => value === 'sheet', true],
     texts: [isTextList, false],
-    add: [isSheetList, true],
+    // Its sheets are read against its texts once the rest holds.
+    add: [Array.isArray, true],
 });
 const SHEET_DELETE = table<Extract<SheetOp, { delete: unknown }>>({
     kind: [(value) => value === 'sheet', true],
@@ -631,7 +655,7 @@ const SHEET_FIELDS: Fields<SheetFields> = {
     frozenColumns: [(value) => isCount(value, GRID_COLUMNS), false],
 };
 const SHEET = table(SHEET_FIELDS);
-const SHEET_PARTS: Fields<Omit<SheetContent, 'cells'>> = {
+const SHEET_CONTENT = table<SheetContent>({
     id: [isSheetId, true],
     fields: [(value) => isOf(value, SHEET), true],
     looks: [
@@ -643,14 +667,8 @@ const SHEET_PARTS: Fields<Omit<SheetContent, 'cells'>> = {
     rows: [(value) => isAscending(value, GRID_ROWS, lineRunSpan), true],
     columns: [(value) => isAscending(value, GRID_COLUMNS, lineRunSpan), true],
     records: [isSheetRecords, true],
-};
-const STORED_SHEET = table<SheetContent>({
-    ...SHEET_PARTS,
-    cells: [(value) => isCellList(value, (cell) => isCell(cell, CELL_RECORD)), true],
-});
-const ADDED_SHEET = table<SheetContent<number>>({
-    ...SHEET_PARTS,
-    cells: [(value) => isCellList(value, (cell) => isCell(cell, ADDED_CELL)), true],
+    // Its formula indexes are read against the texts beside it once the rest holds.
+    cells: [Array.isArray, true],
 });
 
 const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {

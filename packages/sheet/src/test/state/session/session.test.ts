@@ -11,9 +11,10 @@ import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { Batch, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { ToWorker } from '../../../engine/book/book-worker';
 import type { Intent } from '../../../engine/book/derive';
@@ -1317,7 +1318,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
 
 describe('a refused load', () => {
     // Five values on row 900,001 hold more slots than the limit, as each column then holds every row above.
-    const pastSlots = [0, 1, 2, 3, 4].map((column): Placed<CellRecord> => [900_000, column, { v: 1 }]);
+    const pastSlots = [0, 1, 2, 3, 4].map((column): Placed<ListedCell> => [900_000, column, { v: 1 }]);
     const cases: [name: string, text: string, key: Context['refusal']][] = [
         ['five values on row 900,001', encodeBook(bookOf(sheetOf('S', { cells: pastSlots }))), 'too-many-cells'],
         ['a text that is no JSON', '{"f":"eigensheets/3"', 'unreadable'],
@@ -1447,7 +1448,7 @@ const ids = (session: Session) =>
         .book.sheets()
         .map(({ id }) => id);
 
-const cell = (row: number, column: number, content: CellRecord | null, sheet = 'S') =>
+const cell = (row: number, column: number, content: ListedCell | null, sheet = 'S') =>
     inputOp(sheet, { cells: [[row, column, content]] });
 
 describe('the door: a step', () => {
@@ -1536,7 +1537,7 @@ describe('the door: a step', () => {
 describe('the door: a batch past the limits', () => {
     // A batch that would leave the book past twice a limit, as no batch may be midway, is refused before the copy holds
     // it: a fill of whole columns would hold gigabytes on the painting thread before the worker refused it.
-    const whole = (left: number, right: number, content: CellRecord): Op =>
+    const whole = (left: number, right: number, content: ListedCell): Op =>
         inputOp('S', { runs: [[[0, left, GRID_ROWS - 1, right], content]] });
     // A run of one long text: 700 of them are more text than a book may hold, and 1,400 more than twice that.
     const long = (top: number, cells: number): Op =>

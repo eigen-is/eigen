@@ -7,16 +7,16 @@ import { parseA1Range, sheetFinder, storedText } from '@workspace/formula/text';
 import type {
     CellAttrs,
     CellContent,
-    CellRecord,
     InputOp,
     Placed,
     Rect,
     Scalar,
     SheetContent,
     SheetFields,
-    SheetOp,
 } from '@workspace/lib/sheets/ops';
 import { textIndex } from '@workspace/lib/sheets/ops';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Book } from '../engine/book/handle';
 import { cellsOf } from '../engine/book/handle';
@@ -61,21 +61,6 @@ export function inputOp(sheet: string, { runs = [], cells = [] }: InputParts): I
     };
 }
 
-// The sheets a `sheet` op adds, each formula said by its text again.
-export function addedSheets(op: Extract<SheetOp, { add: unknown }>): SheetContent[] {
-    const { texts = [] } = op;
-    return op.add.map((sheet) => ({
-        ...sheet,
-        cells: sheet.cells.map(
-            ([row, column, { f, ...rest }]): Placed<CellRecord> => [
-                row,
-                column,
-                f === undefined ? rest : { ...rest, f: texts[f] },
-            ],
-        ),
-    }));
-}
-
 // A workbook as a reader holds it, its values read from its engine.
 export function reader(book: Workbook): Book {
     return cellsOf(book, book.engine);
@@ -85,10 +70,10 @@ export function workbookOf(...specs: SheetSpec[]): Workbook {
     const named = specs.map((spec, at) => ({ id: spec.id ?? `s${at + 1}`, name: spec.name ?? `Sheet${at + 1}` }));
     const findSheet = sheetFinder(named);
     let order: string | null = null;
-    const sheets = specs.map((spec, at): SheetContent => {
+    const sheets = specs.map((spec, at): ListedSheet => {
         const { id, name } = named[at];
         order = generateKeyBetween(order, null);
-        const cells = Object.entries(spec.cells ?? {}).map(([address, held]): Placed<CellRecord> => {
+        const cells = Object.entries(spec.cells ?? {}).map(([address, held]): Placed<CellContent> => {
             const [row, column] = rectOf(address);
             const typed = typeof held === 'string' && held.startsWith('=');
             const cell: CellContent = typeof held === 'object' ? held : typed ? { f: held } : { v: held };
@@ -123,7 +108,7 @@ export function workbookOf(...specs: SheetSpec[]): Workbook {
             records: { merge, ...spec.records },
         };
     });
-    const workbook = new Workbook({ g: 0, now: 45_000, seed: 1, computed: false, sheets });
+    const workbook = new Workbook(bookFrom({ g: 0, now: 45_000, seed: 1, computed: false, sheets }));
     workbook.engine.recalc();
     return workbook;
 }

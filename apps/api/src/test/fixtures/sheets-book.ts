@@ -5,7 +5,9 @@
 import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellRecord, Op, Placed } from '@workspace/lib/sheets/ops';
+import type { Batch, Op, Placed } from '@workspace/lib/sheets/ops';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import type { EngineBook } from '@workspace/sheet/engine';
 import { engineBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
@@ -23,13 +25,14 @@ export function bookOf(...specs: SheetSpec[]): EngineBook {
 export function contentOf(specs: readonly SheetSpec[], { uncomputed = false } = {}): BookContent {
     const content = workbookOf(...specs).content();
     if (!uncomputed) return content;
-    const formulasOnly = ([r, c, cell]: Placed<CellRecord>): Placed<CellRecord> => {
+    const formulasOnly = ([r, c, cell]: Placed<ListedCell>): Placed<ListedCell> => {
         if (cell.f === undefined) return [r, c, cell];
         const { v: _v, e: _e, ...rest } = cell;
         return [r, c, rest];
     };
-    const sheets = content.sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(formulasOnly) }));
-    return { ...content, computed: false, sheets };
+    const listed = listedBook(content);
+    const sheets = listed.sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(formulasOnly) }));
+    return bookFrom({ ...listed, computed: false, sheets });
 }
 
 // One batch of ops as the log stores it, on the factory's generation and clock.

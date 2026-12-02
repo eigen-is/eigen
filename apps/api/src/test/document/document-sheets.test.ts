@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home/get-home';
 import { importIntoDocument } from '../../lib/import/import-document';
@@ -55,7 +56,9 @@ describe('document/sheets', () => {
 
         const book = decodeBook(readSheetsSnapshotJson(await readPersistedDoc(mount, path)) ?? '');
         expect(book?.computed).toBe(true);
-        const cells = new Map(book?.sheets[0].cells.map(([row, column, cell]) => [`${row}_${column}`, cell]));
+        const cells = new Map(
+            book && listedBook(book).sheets[0].cells.map(([row, column, cell]) => [`${row}_${column}`, cell]),
+        );
         expect(cells.get('0_1')).toEqual({ f: '=RC[-1]+R[1]C[-1]', v: 42 });
         expect(cells.get('1_1')).toEqual({ f: '=SUM(R[-1]C[-1]:RC[-1])*2', v: 84 });
         const now = cells.get('0_2')?.v;

@@ -14,11 +14,13 @@ import {
     MAX_STYLE_RUNS,
     MAX_TEXT_LENGTH,
 } from '../../sheets/limits';
-import type { Batch, CellAttrKey, Op, Rect, SheetContent } from '../../sheets/ops';
-import { LOOK_KEYS, sheetAdd } from '../../sheets/ops';
-import { isSheetContent, readBatch } from '../../sheets/ops-validate';
+import type { Batch, CellAttrKey, Op, Rect } from '../../sheets/ops';
+import { LOOK_KEYS } from '../../sheets/ops';
+import { readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
 import { costRatio } from '../cost-ratio';
+import type { ListedSheet } from '../sheet-runs';
+import { sheetAdd } from '../sheet-runs';
 
 const CLOCK = { now: 46000.5, seed: -7 };
 const batchOf = (...ops: unknown[]) => ({ g: 0, ...CLOCK, ops });
@@ -53,7 +55,10 @@ const lines = (fields: object) => ({
     spans: [[5, 5]],
     ...fields,
 });
-// A `sheet` op that adds these sheets as written, each formula text of their cells listed once in its `texts`.
+// A cell listed by its place as a run of its own, as written.
+const ownRun = ([row, column, cell]: readonly unknown[]) => [column, row, cell];
+// A `sheet` op that adds these sheets as written, each cell a run of its own, each formula text of their cells listed
+// once in its `texts`.
 const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) => {
     const texts: string[] = [];
     const named = (cell: unknown) => {
@@ -61,12 +66,17 @@ const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) =>
         const at = texts.indexOf(cell['f']);
         return { ...cell, f: at < 0 ? texts.push(cell['f']) - 1 : at };
     };
-    const add = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map((entry) => entry.map(named)) }));
+    const add = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map((entry) => ownRun(entry.map(named))) }));
     return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
 };
 const added = (fields: object) => sheetsAdded({ ...SHEET, ...fields });
+// Whether a sheet, its cells listed one by one, is one an add holds, as a snapshot does.
+const isSheetContent = (value: unknown) => {
+    if (!isRecord(value) || !Array.isArray(value['cells'])) return accepts({ kind: 'sheet', add: [value] });
+    return accepts(sheetsAdded({ ...value, cells: value['cells'] }));
+};
 
-const SHEET: SheetContent = {
+const SHEET: ListedSheet = {
     id: 's2',
     fields: { name: 'Sheet2', order: 'a1', frozenRows: 1, grid: 0, defaultColWidth: 80 },
     cells: [
@@ -591,10 +601,10 @@ describe('4. values and formulas', () => {
         expect(op.texts).toEqual(['=A1*2', '=B1']);
         expect(accepts(op)).toBe(true);
         const [first, second] = op.add;
-        const withTexts = (texts: unknown, cells = second.cells) => ({
+        const withTexts = (texts: unknown, cells?: readonly (readonly unknown[])[]) => ({
             ...op,
             texts,
-            add: [first, { ...second, cells }],
+            add: [first, { ...second, cells: cells?.map(ownRun) ?? second.cells }],
         });
         // A text no cell names, a text twice, an index past the list or not a count: each is refused.
         expect(accepts(withTexts(['=A1*2', '=B1', '=C1']))).toBe(false);
@@ -652,9 +662,6 @@ describe('4. values and formulas', () => {
         expect(accepts(withTexts([`=${'1'.repeat(8192)}`, '=B1']))).toBe(false);
         // A sheet with no formula needs no texts.
         expect(accepts(sheetsAdded({ ...SHEET, cells: [[0, 0, { v: 1 }]] }))).toBe(true);
-        // A snapshot's sheet keeps its formulas as text.
-        expect(isSheetContent(SHEET)).toBe(true);
-        expect(isSheetContent(first)).toBe(false);
     });
 
     test('rich text stands with neither a value nor a formula', () => {
@@ -1434,6 +1441,79 @@ describe('12. a reorder and a copy', () => {
 });
 
 describe('the sheet content', () => {
+    test('has its cells in runs down the columns, ascending, inside the grid, no cell twice', () => {
+        const runs = (cells: unknown[], texts?: string[]) =>
+            accepts({ kind: 'sheet', ...(texts && { texts }), add: [{ ...SHEET, records: {}, cells }] });
+        expect(
+            runs([
+                [0, 0, 1, 'a', true],
+                [0, 5, 2],
+                [3, LAST_ROW, 3],
+            ]),
+        ).toBe(true);
+        // Two runs that touch are taken as written: a workbook writes them back as one.
+        expect(
+            runs([
+                [0, 0, 1],
+                [0, 1, 2],
+            ]),
+        ).toBe(true);
+        expect(
+            runs([
+                [0, 0, 1, 2],
+                [0, 1, 3],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [0, 5, 1],
+                [0, 0, 2],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [1, 0, 1],
+                [0, 0, 2],
+            ]),
+        ).toBe(false);
+        expect(runs([[0, LAST_ROW, 1, 2]])).toBe(false);
+        expect(runs([[LAST_COLUMN + 1, 0, 1]])).toBe(false);
+        for (const run of [[0, 0], [0], [], [0, 0.5, 1], [-1, 0, 1], [0, '0', 1], 7, { 0: 0, 1: 0, 2: 1 }]) {
+            expect(runs([run])).toBe(false);
+        }
+    });
+
+    test('has each cell of a run a value, a formula by index with its value, or a record', () => {
+        const cell = (held: unknown, texts = ['=1']) =>
+            accepts({
+                kind: 'sheet',
+                texts,
+                add: [
+                    {
+                        ...SHEET,
+                        records: {},
+                        cells: [
+                            [0, 0, held],
+                            [1, 0, [0]],
+                        ],
+                    },
+                ],
+            });
+        expect(cell(0)).toBe(true);
+        expect(cell([0, 2])).toBe(true);
+        expect(cell([0, '#N/A', 1])).toBe(true);
+        expect(cell({ v: 1, link: { type: 'sheet', address: 's1' } })).toBe(true);
+        expect(cell({ f: 0, v: 2, qp: 1 })).toBe(true);
+        for (const held of [null, [], [1], [0.5], [0, null], [0, 2, 1], [0, '#N/A', 2], [0, '#N/A', 1, 1], [0, {}]]) {
+            expect(cell(held)).toBe(false);
+        }
+        expect(cell('x'.repeat(MAX_TEXT_LENGTH))).toBe(true);
+        expect(cell('x'.repeat(MAX_TEXT_LENGTH + 1))).toBe(false);
+        expect(cell({ f: 1, v: 2 })).toBe(false);
+        expect(cell({ f: '=1', v: 2 })).toBe(false);
+        expect(cell({ v: 1, x: 1 })).toBe(false);
+    });
+
     test('is valid whole', () => {
         expect(isSheetContent(SHEET)).toBe(true);
         expect(isSheetContent(JSON.parse(JSON.stringify(SHEET)))).toBe(true);
@@ -1527,7 +1607,7 @@ describe('the sheet content', () => {
     });
 
     test('has at most one filter, and every filter column names it', () => {
-        const records = (list: SheetContent['records']) => isSheetContent({ ...SHEET, records: list });
+        const records = (list: ListedSheet['records']) => isSheetContent({ ...SHEET, records: list });
         const filter = { rect: [0, 0, 20, 4] satisfies Rect };
         const column = (name: string) => ({ filter: name, column: 2, rows: [] });
         expect(records({ filter: { f1: filter }, filterColumn: { c1: column('f1'), c2: column('f1') } })).toBe(true);

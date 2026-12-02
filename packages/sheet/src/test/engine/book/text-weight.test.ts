@@ -2,8 +2,9 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { CALC } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellContent, CellRecord, InputOp, Placed } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { Batch, CellContent, InputOp, Placed } from '@workspace/lib/sheets/ops';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { Workbook } from '../../../engine/book/workbook';
@@ -118,7 +119,7 @@ describe('a batch whose value text would take the workbook past the bound is ref
     test('a sheet added with more text than the bound leaves is refused', () => {
         const book = new Workbook(blank());
         applyOps(book, [down(TYPED_FIT, typed)]);
-        const cells: Placed<CellRecord>[] = [[0, 0, { v: 'y'.repeat(ROOM + 1) }]];
+        const cells: Placed<ListedCell>[] = [[0, 0, { v: 'y'.repeat(ROOM + 1) }]];
         const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells });
         expect(refusalOf(() => applyOps(book, [sheetAdd([sheet])]))).toBe('too-much-text');
         expect([...book.sheets.keys()]).toEqual(['S']);
@@ -133,7 +134,7 @@ describe('a batch whose value text would take the workbook past the bound is ref
     });
 
     test('a snapshot that holds more text than the bound does not load', () => {
-        const cells: Placed<CellRecord>[] = Array.from({ length: TYPED_FIT + 1 }, (_, row) => [row, 0, typed]);
+        const cells: Placed<ListedCell>[] = Array.from({ length: TYPED_FIT + 1 }, (_, row) => [row, 0, typed]);
         expect(refusalOf(() => new Workbook(bookOf(sheetOf('S', { cells }))))).toBe('too-much-text');
     });
 });
@@ -176,7 +177,7 @@ describe('whether a batch lands is the same on every reader, whatever it compute
                 { g: 1, now: 45_000, seed: 7, ops: [op] },
             ];
             const folded = decoded(fold(encodeBook(seeded()), batches));
-            expect(folded.sheets[0].cells.some(([, column]) => column === 1)).toBe(refused === undefined);
+            expect(folded.sheets[0].cells.some(([column]) => column === 1)).toBe(refused === undefined);
         });
     }
 

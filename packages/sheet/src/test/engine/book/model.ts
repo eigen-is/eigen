@@ -29,7 +29,6 @@ import type {
     Batch,
     CellAttrs,
     CellContent,
-    CellRecord,
     FieldsOf,
     FormatOp,
     InputContent,
@@ -54,9 +53,10 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { outsideOf } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
-import { addedSheets } from '../../book';
 import type { Book } from './book-fixtures';
 import { LooksGrid } from './looks-grid';
 
@@ -89,7 +89,7 @@ const LAST_COLUMN = GRID_COLUMNS - 1;
 export function modelOf(content: Book): Model {
     const model: Model = { g: content.g, now: content.now, seed: content.seed, looks: [{}], sheets: new Map() };
     const sheets = content.sheets.map(({ id, fields }) => ({ id, name: fields.name }));
-    for (const sheet of content.sheets) model.sheets.set(sheet.id, sheetOf(model, sheet, sheets));
+    for (const sheet of listedBook(content).sheets) model.sheets.set(sheet.id, sheetOf(model, sheet, sheets));
     return model;
 }
 
@@ -120,13 +120,13 @@ export function modelAfter(model: Model, batch: Pick<Batch, 'now' | 'seed' | 'op
 // but those this build cannot evaluate, as the model computes none.
 export function contentOfModel(model: Model): Book {
     const sheets = [...model.sheets.values()].sort((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
-    return {
+    return bookFrom({
         g: model.g,
         now: model.now,
         seed: model.seed,
         computed: !sheets.some(({ cells }) => [...cells.values()].some(({ f }) => f !== undefined && !isKept(f))),
         sheets: sheets.map((sheet) => {
-            const cells = [...sheet.cells].map(([place, cell]): Placed<CellRecord> => [...placeOf(place), cell]);
+            const cells = [...sheet.cells].map(([place, cell]): Placed<ListedCell> => [...placeOf(place), cell]);
             cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
             sheet.looks.tidy();
             const flat = sheet.looks.flat(true);
@@ -151,7 +151,7 @@ export function contentOfModel(model: Model): Book {
                 records: listed(sheet.records),
             };
         }),
-    };
+    });
 }
 
 // Every place of the workbook reads as the model does: content, look, line keys, records, fields, tab order and the
@@ -159,20 +159,20 @@ export function contentOfModel(model: Model): Book {
 // reads as given once every formula is computed.
 export function expectReads(book: Workbook, model: Model): void {
     book.engine.recalc();
-    const content = book.content();
+    const content = listedBook(book.content());
     const read = {
         ...content,
         sheets: content.sheets.map((sheet) => ({
             ...sheet,
-            cells: sheet.cells.map(([row, column, cell]): Placed<CellRecord> => [row, column, held(cell)]),
+            cells: sheet.cells.map(([row, column, cell]): Placed<ListedCell> => [row, column, held(cell)]),
         })),
     };
-    const expected = contentOfModel(model);
+    const expected = listedBook(contentOfModel(model));
     expect(read).toEqual({ ...expected, computed: true });
 }
 
 // A sheet as it enters, its formulas bound to `sheets`.
-function sheetOf(model: Model, content: SheetContent, sheets: readonly Named[]): ModelSheet {
+function sheetOf(model: Model, content: ListedSheet, sheets: readonly Named[]): ModelSheet {
     const sheet: ModelSheet = {
         id: content.id,
         fields: content.fields,
@@ -1016,10 +1016,10 @@ function applySheet(model: Model, op: SheetOp): RefusalKey | null {
 // are listed, but its comments, which stay; a filter's columns name the new filter, and a chart reads the copy where
 // it read the sheet copied, as does a formula or a formula rule. A sheet that is gone copies nothing.
 function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): RefusalKey | null {
-    const source = contentOfModel(model).sheets.find(({ id }) => id === op.copy);
+    const source = listedBook(contentOfModel(model)).sheets.find(({ id }) => id === op.copy);
     if (!source) return null;
     const repoint = (tree: FormulaNode) => repointSheet(tree, op.copy, op.id);
-    const cells: Placed<CellRecord>[] = [];
+    const cells: Placed<ListedCell>[] = [];
     for (const [row, column, cell] of source.cells) {
         const tree = cell.f === undefined ? null : parseStored(cell.f);
         const next = tree && !('reason' in tree) ? repoint(tree) : tree;
@@ -1067,7 +1067,7 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
     return addSheet(model, { ...source, id: op.id, fields, cells, records: copied }, true);
 }
 
-function addSheet(model: Model, add: SheetContent, copy = false): RefusalKey | null {
+function addSheet(model: Model, add: ListedSheet, copy = false): RefusalKey | null {
     // A sheet whose id the workbook holds is skipped alone.
     if (model.sheets.has(add.id)) return null;
     // One whose records bring an id the book holds for their type is refused.

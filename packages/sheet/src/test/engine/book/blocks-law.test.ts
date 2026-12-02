@@ -6,6 +6,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { CellContent, InputOp, Op, Rect } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
@@ -211,8 +212,8 @@ function land(book: Workbook, model: Model, op: Op, now: number): [Model, Op[] |
 test('engine/book — the law of blocks: inputs over disjoint rectangle sets land as the model says', () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed += 1) {
         const random = randomOf(seed * 7919 + 13);
-        const content = randomBookContent(random);
-        const first = content.sheets[0];
+        const listed = listedBook(randomBookContent(random));
+        const first = listed.sheets[0];
         const row0 = 60 + below(random, 10);
         if (random() < 0.5) {
             const links = Array.from({ length: GRID_COLUMNS }, (_, c): [number, number, CellContent] => [
@@ -223,9 +224,10 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             const cells = [...first.cells.filter(([r]) => r !== row0), ...links].sort(
                 (a, b) => a[1] - b[1] || a[0] - b[0],
             );
-            content.sheets[0] = { ...first, cells };
+            listed.sheets[0] = { ...first, cells };
             bump(stat, 'books with a link row');
         }
+        const content = bookFrom(listed);
         const book = new Workbook(content);
         let model = modelOf(content);
         expectReads(book, model);

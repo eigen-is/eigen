@@ -24,7 +24,8 @@ import {
     SHEET_DEFAULT_FONT,
 } from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, CellContent, CellRun, LineAttrs, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import { pushCell, runCell } from '@workspace/lib/sheets/ops';
 import { advanceOf, generateKeyBetween, textFace } from '@workspace/lib/vector';
 import { breaksLineAfter } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
@@ -65,7 +66,7 @@ type XlsxOptions = {
 export function readXlsx(
     bytes: Uint8Array,
     options: XlsxOptions,
-): { sheets: SheetContent[]; media: ImportedMedia[]; warnings: TransformWarning[] } {
+): { sheets: SheetContent[]; formulas: string[]; media: ImportedMedia[]; warnings: TransformWarning[] } {
     try {
         const book = readXlsxPackage(bytes);
         const reads = readBudget();
@@ -119,6 +120,8 @@ export function readXlsx(
             ids.map((id, index) => ({ id, rels: relsOf[index] })),
         );
         const sheets: SheetContent[] = [];
+        // Every sheet's formulas name their texts in this one list.
+        const texts = new Map<string, number>();
         const drawings: Drawing[] = [];
         let order: string | null = null;
         for (const [index, { name: written, path, hidden, chartSheet }] of read.entries()) {
@@ -171,7 +174,7 @@ export function readXlsx(
             const sheet: SheetContent = {
                 id,
                 fields: { name: names[index], order, ...(hidden && { hide: 1 }), ...worksheet.fields },
-                ...cellsAndBands(grid, worksheet.looks, normal, charge),
+                ...cellsAndBands(grid, worksheet.looks, normal, charge, texts),
                 rows: rowLines(grid, worksheet, normalSize),
                 columns: worksheet.columns,
                 records: {
@@ -212,19 +215,20 @@ export function readXlsx(
         });
         // Excel refuses to hide every sheet, and the editor opens on one it shows.
         if (sheets.every(({ fields }) => fields.hide === 1)) delete sheets[0].fields.hide;
-        return { sheets, media: files.media, warnings: losses.warnings() };
+        return { sheets, formulas: [...texts.keys()], media: files.media, warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'xlsx');
     }
 }
 
-// The grid's places in column order, each look listed once per sheet, over the column looks and the custom-format rows
-// that cross them. The work is the column cuts times the rows' runs, which are charged as cells.
+// The grid's places in column order, its cells in runs and each look listed once per sheet, over the column looks and
+// the custom-format rows that cross them. The work is the column cuts times the rows' runs, which are charged as cells.
 function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],
     plain: Look,
     charge: (cells: number, text: number) => void,
+    texts: Map<string, number>,
 ): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
     const byColumn = new Map<number, GridCell[]>();
     for (const place of grid.cells) {
@@ -232,7 +236,7 @@ function cellsAndBands(
         if (column) column.push(place);
         else byColumn.set(place.column, [place]);
     }
-    const cells: Placed<CellRecord>[] = [];
+    const cells: CellRun[] = [];
     const looks: CellAttrs[] = [];
     // A look is interned by its keys once per format: two formats of one look wear one id.
     const ids = new Map<Look, number>();
@@ -293,7 +297,7 @@ function cellsAndBands(
             fill(next, row);
             push(row, lookId(look));
             next = row + 1;
-            if (cell) cells.push([row, first, cell]);
+            if (cell) pushCell(cells, row, first, runCell(cell, texts));
         }
         fill(next, REFERENCE_ROW_COUNT);
         if (runs.length === previous.length && runs.every((value, index) => value === previous[index])) continue;
@@ -365,7 +369,7 @@ const TEXT_INSET = 4;
 // The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks it, in the advances of the face
 // each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
 // number, a date or a boolean never wraps, and an empty cell draws one line.
-function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: number): number {
+function wrappedLines(cell: CellContent | undefined, look: CellAttrs, room: number): number {
     const runs = cell?.s ?? (typeof cell?.v === 'string' ? [{ ...look, v: cell.v }] : []);
     let lines = 0;
     // The line being filled: its px, those after its last break, whether it holds a glyph, before that break too, and

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Op, ReorderOp, SheetContent } from '@workspace/lib/sheets/ops';
+import type { Op, ReorderOp } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import { Workbook as Book } from '../../../engine/book/workbook';
@@ -144,7 +146,7 @@ describe('engine/book/apply-reorder — the bound', () => {
     const banded = (lines: number) => {
         const bands = Array.from({ length: GRID_COLUMNS }, (_, column) => [column, 2, 0, 1, 1 + (column % lines), 0]);
         const fields = { name: 'Sheet1', order: 'a0' };
-        const sheet: SheetContent = {
+        const sheet: ListedSheet = {
             id: 's1',
             fields,
             cells: [],
@@ -154,7 +156,7 @@ describe('engine/book/apply-reorder — the bound', () => {
             columns: [],
             records: {},
         };
-        return new Book({ g: 0, now: 45_000, seed: 1, computed: true, sheets: [sheet] });
+        return new Book(bookFrom({ g: 0, now: 45_000, seed: 1, computed: true, sheets: [sheet] }));
     };
 
     test('a reorder whose looks could pass twice the format limit is refused before its first write', () => {

@@ -23,14 +23,15 @@ import type {
     Rect,
     ReorderOp,
     Run,
-    SheetContent,
     SheetFields,
     SheetOp,
     Span,
 } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { inputOp } from '../../book';
 import type { Book, Random } from './book-fixtures';
 import { below, FORMULAS, randomBook, randomSheet } from './book-fixtures';
@@ -86,8 +87,8 @@ export function randomBookContent(random: Random): Book {
 }
 
 function uncomputedBook(random: Random): Book {
-    const book = randomBook(random);
-    return {
+    const book = listedBook(randomBook(random));
+    return bookFrom({
         ...book,
         sheets: book.sheets.map((sheet) => {
             const cells = sheet.cells.map(([row, column, cell]): (typeof sheet.cells)[number] => {
@@ -108,7 +109,7 @@ function uncomputedBook(random: Random): Book {
             ]);
             return { ...sheet, cells, records: { ...sheet.records, filter: { [filter]: { rect } } } };
         }),
-    };
+    });
 }
 
 // A batch of one to `most` ops, each drawn by `make` against the model as it is before the batch.
@@ -735,7 +736,7 @@ export function chartRefsOn(model: Model, sheet: string): Rect[] {
 
 // A sheet copied whole under a new id, as a writer copies one: its records take ids of their own, as an id names one
 // record of its type in the whole book, and a filter's columns the new id of their filter.
-export function copyOf(sheet: SheetContent, id: string): SheetContent {
+export function copyOf(sheet: ListedSheet, id: string): ListedSheet {
     let made = 0;
     const fresh = () => `${id}.${made++}`;
     const { records } = sheet;
@@ -803,7 +804,7 @@ export function randomSheetOp(random: Random, model: Model): SheetOp {
     return sheetAdd(add);
 }
 
-function addedSheet(random: Random, model: Model): SheetContent {
+function addedSheet(random: Random, model: Model): ListedSheet {
     const id = random() < 0.05 ? someSheet(random, model).id : `n${below(random, 1_000_000)}`;
     // A writer that copies a sheet mints new ids for its records; now and then one keeps the ids of a sheet the book
     // holds.

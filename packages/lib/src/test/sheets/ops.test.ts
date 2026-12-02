@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, Records, RecordType, SheetContent } from '../../sheets/ops';
-import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS, sheetAdd } from '../../sheets/ops';
+import type { Op, Records, RecordType } from '../../sheets/ops';
+import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS } from '../../sheets/ops';
 import { Refusal } from '../../sheets/refusal';
+import type { ListedSheet } from '../sheet-runs';
+import { sheetAdd } from '../sheet-runs';
 
 const NONE = { media: [], comments: [] };
 
@@ -36,7 +38,7 @@ const MAKES: Op[] = [
     { kind: 'record', sheet: 's1', type: 'chart', id: 'chart', whole: 1, set: WHOLE.chart },
 ];
 
-const ADDED: SheetContent = {
+const ADDED: ListedSheet = {
     id: 's2',
     fields: { name: 'Two', order: 'b' },
     cells: [[0, 0, { v: 1 }]],

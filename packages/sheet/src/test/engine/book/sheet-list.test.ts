@@ -1,17 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, bookFrom, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
-import { addedSheets } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: 'a0', ...fields },
@@ -25,8 +25,8 @@ function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<Sh
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 // The sheets of a list op as so many ops, in list order.
@@ -116,7 +116,7 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
     });
 
     test('a sheet the book already holds is skipped alone, and the inverse deletes only what was added', () => {
-        const content = bookOf(...WAITING().sheets, north);
+        const content = withSheets(WAITING(), north);
         expect(landed(content, sheetAdd([north, south]))[0]).toEqual({ kind: 'sheet', delete: ['s'] });
         const book = new Workbook(content);
         const before = bytes(book);

@@ -7,8 +7,7 @@
 import type { EditResult } from '@workspace/formula';
 import { repointSheet, sheetNameKey } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import type { CellRecord, InputOp, Placed, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { InputOp, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { mapChartRefs } from '../chart-data';
@@ -19,20 +18,22 @@ import type { Workbook } from './workbook';
 export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (SheetOp | InputOp)[] {
     if ('delete' in op) {
         // A peer may have deleted a sheet first: every reader skips that sheet alone.
+        const texts = new Map<string, number>();
         const sheets = op.delete.flatMap((id) => {
             const part = book.sheets.get(id);
-            return part ? [book.sheetContent(id, part)] : [];
+            return part ? [book.sheetContent(id, part, texts)] : [];
         });
         if (sheets.length === 0) return [];
         const gone = new Set(sheets.map(({ id }) => id));
         if (!book.records.shownBeside(gone)) throw new Refusal('last-sheet');
         for (const id of gone) book.removeSheet(id);
-        return [sheetAdd(sheets)];
+        return [{ kind: 'sheet', ...(texts.size > 0 && { texts: [...texts.keys()] }), add: sheets }];
     }
     const sheets: SheetContent[] = [];
     const taken = new Set([...book.sheets.keys()].map((id) => sheetNameKey(book.records.fields(id).name)));
     const copy = 'copy' in op;
-    for (const sheet of copy ? copied(book, op) : added(op)) {
+    const [texts, listed] = copy ? copied(book, op) : [op.texts ?? [], op.add];
+    for (const sheet of listed) {
         // Two peers may add one sheet, as two undos of one delete do: the second is skipped alone.
         if (book.sheets.has(sheet.id)) continue;
         // A copy takes a count as Excel's does, in place of the one its source's name ends in.
@@ -50,7 +51,7 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
     // The texts each sheet's name bound, the last sheet's first: undo writes them back in that order.
     const lost = () => results.toReversed().flatMap((result) => lostInputs(book, result));
     try {
-        book.addSheets(sheets, checked, results);
+        book.addSheets(sheets, texts, checked, results);
     } catch (error) {
         // A sheet the engine refused leaves the ones before it, taken back here, so the op lands whole or not at all.
         const back = lost();
@@ -62,44 +63,24 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
     return [{ kind: 'sheet', delete: sheets.map(({ id }) => id) }, ...lost()];
 }
 
-// The sheets of an add, each formula as its text.
-function added({ texts = [], add }: Extract<SheetOp, { add: unknown }>): SheetContent[] {
-    return add.map((sheet) => ({
-        ...sheet,
-        cells: sheet.cells.map(
-            ([row, column, { f, ...rest }]): Placed<CellRecord> => [
-                row,
-                column,
-                f === undefined ? rest : { ...rest, f: texts[f] },
-            ],
-        ),
-    }));
-}
-
 // The copy as this book builds it, none when the sheet it copies is gone. Its records take ids from the copy's, counted
 // in the order the snapshot lists them, so every reader mints the same; a filter's columns name the new filter, a
 // formula, a formula rule or a range chart reads the copy where it read the sheet copied, and comments stay with the
 // cells they were put on.
-function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: unknown }>): SheetContent[] {
+function copied(
+    book: Workbook,
+    { copy, id, order }: Extract<SheetOp, { copy: unknown }>,
+): [texts: string[], sheets: SheetContent[]] {
     const part = book.sheets.get(copy);
-    if (!part) return [];
-    const sheet = book.sheetContent(copy, part);
-    // Each distinct text is parsed once: a fill names one text on a whole column.
-    const keys = new Map<string, string>();
+    if (!part) return [[], []];
+    const named = new Map<string, number>();
+    const sheet = book.sheetContent(copy, part, named);
+    // The sheet lists each text once, so each is parsed once however many cells name it.
     const repointed = (text: string): string => {
-        let key = keys.get(text);
-        if (key === undefined) {
-            const next = keyThrough(text, (tree) => repointSheet(tree, copy, id));
-            if (next === null) throw new Refusal('key-too-long');
-            key = next;
-            keys.set(text, key);
-        }
+        const key = keyThrough(text, (tree) => repointSheet(tree, copy, id));
+        if (key === null) throw new Refusal('key-too-long');
         return key;
     };
-    const cells = sheet.cells.map((placed): Placed<CellRecord> => {
-        const [row, column, cell] = placed;
-        return cell.f?.includes(`[${copy}]!`) ? [row, column, { ...cell, f: repointed(cell.f) }] : placed;
-    });
     let made = 0;
     const filters = new Map<string, string>();
     const minted = <R>(records: { [id: string]: R }, change = (record: R) => record) =>
@@ -134,5 +115,6 @@ function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: un
         // A longer id can make a spec past the bound any reader takes.
         if (Object.values(records.chart).some(exceedsChartSpecBytes)) throw new Refusal('key-too-long');
     }
-    return [{ ...sheet, id, fields: { ...sheet.fields, order }, cells, records }];
+    const texts = [...named.keys()].map((text) => (text.includes(`[${copy}]!`) ? repointed(text) : text));
+    return [texts, [{ ...sheet, id, fields: { ...sheet.fields, order }, records }]];
 }

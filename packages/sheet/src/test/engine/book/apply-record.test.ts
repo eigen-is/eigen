@@ -1,16 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
-import type { Op, RecordOp, Records, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { Op, RecordOp, Records, SheetFields } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { below, engineTabs, randomOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: 'a0', ...fields },
@@ -24,8 +25,8 @@ function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<Sh
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Workbook {
-    return new Workbook({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
+function bookOf(...sheets: ListedSheet[]): Workbook {
+    return new Workbook(bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets }));
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -48,7 +49,7 @@ function tabs(book: Workbook): string[] {
 
 describe('engine/book/apply-record — a sheet’s fields', () => {
     test('content() lists the sheets in tab order after an op changes a sheet’s order', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: TAB_PLACE }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: TAB_PLACE }]];
         const book = bookOf(
             sheetOf('a', { order: 'a0' }, { cells }),
             sheetOf('b', { order: 'a1' }, { cells }),
@@ -118,7 +119,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
     });
 
     test('the engine learns a sheet’s new name: a formula typed with it reads the sheet', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
         const book = bookOf(sheetOf('a', {}, { cells }), sheetOf('b', { order: 'a1' }, { cells: [[0, 0, { v: 5 }]] }));
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toMatchObject({ text: '#REF!' });
@@ -131,7 +132,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
     });
 
     test('the inverse of a rename that bound a formula puts the formula’s old text back', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
         const book = bookOf(sheetOf('a', {}, { cells }), sheetOf('b', { order: 'a1' }));
         const before = bytes(book);
         applyOps(book, applyOps(book, [fields('b', { name: 'Later' })]));
@@ -140,7 +141,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
 
     test('a rename that would make a formula too long to store is refused before anything is written', () => {
         const id = 'b'.repeat(60);
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { f: TAB_PLACE }],
             [1, 0, { f: `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1` }],
         ];
@@ -193,7 +194,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
     });
 
     test('a make under an id another sheet holds for its type is refused; on its own sheet it replaces', () => {
-        const records: SheetContent['records'] = { comment: { x: { row: 1, column: 1 } } };
+        const records: ListedSheet['records'] = { comment: { x: { row: 1, column: 1 } } };
         const book = bookOf(sheetOf('a', {}, { records }), sheetOf('b', { order: 'a1' }));
         const before = bytes(book);
         const comment = (sheet: string): RecordOp => ({
@@ -218,7 +219,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
     });
 
     test('a new filter takes the place of the live one, and the inverse brings it back before its columns', () => {
-        const records: SheetContent['records'] = {
+        const records: ListedSheet['records'] = {
             filter: { f: { rect: [0, 0, 9, 3] } },
             filterColumn: { k: { filter: 'f', column: 1, rows: [[2, 3]] } },
         };
@@ -237,7 +238,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
     });
 
     test('a filter column made over the one on its column, and its redo, return the bytes', () => {
-        const records: SheetContent['records'] = {
+        const records: ListedSheet['records'] = {
             filter: { f: { rect: [0, 0, 9, 3] } },
             filterColumn: { k: { filter: 'f', column: 1, rows: [[2, 3]] } },
         };
@@ -256,7 +257,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
 
 describe('engine/book/apply-record — the tabs are put in order once the batch ends', () => {
     // Twelve sheets, each reading its place among the tabs.
-    const TABBED: SheetContent['cells'] = [[0, 0, { f: TAB_PLACE }]];
+    const TABBED: ListedSheet['cells'] = [[0, 0, { f: TAB_PLACE }]];
     const twelve = () =>
         Array.from({ length: 12 }, (_, at) => sheetOf(`s${at}`, { order: `a${at}` }, { cells: TABBED }));
     const sortedTabs = (book: Workbook) =>

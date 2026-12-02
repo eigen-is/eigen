@@ -8,21 +8,12 @@ import {
     MAX_STYLE_RUNS,
     MAX_VALUE_SLOTS,
 } from '@workspace/lib/sheets/limits';
-import type {
-    Batch,
-    CellContent,
-    FormatOp,
-    InputOp,
-    Op,
-    Placed,
-    RecordOp,
-    Rect,
-    Run,
-    SheetContent,
-} from '@workspace/lib/sheets/ops';
-import { isStructural, LOOK_KEYS, RUN_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
+import type { Batch, CellContent, FormatOp, InputOp, Op, Placed, RecordOp, Rect, Run } from '@workspace/lib/sheets/ops';
+import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { names } from '../../../engine/book/apply-format';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
@@ -50,13 +41,13 @@ const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
-function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
 // Two sheets; the first holds a linked cell at (4, 4), a rich cell at (5, 5), a filter with a column, a merge and a comment.
-function twoSheets(part: Partial<SheetContent> = {}): Book {
+function twoSheets(part: Partial<ListedSheet> = {}): Book {
     const a = sheetOf('a', 'a0', {
         cells: [
             [0, 0, { v: 1 }],
@@ -71,7 +62,7 @@ function twoSheets(part: Partial<SheetContent> = {}): Book {
         },
         ...part,
     });
-    return { g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] };
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
 }
 
 function landed(book: Workbook, ops: readonly Op[]): Op[] | string {
@@ -486,11 +477,11 @@ describe('engine/book/commutes — commutes', () => {
     });
 
     describe('the limits', () => {
-        const tall = (rows: number): SheetContent['cells'] => [[rows - 1, 0, { v: 1 }]];
+        const tall = (rows: number): ListedSheet['cells'] => [[rows - 1, 0, { v: 1 }]];
 
         test('a late input that may pass the cell limit does not commute, at the exact slot', () => {
             // Three full columns and one that is `room` short of the limit.
-            const full: SheetContent['cells'] = [1, 2, 3].map((column) => [LAST_ROW, column, { v: 1 }]);
+            const full: ListedSheet['cells'] = [1, 2, 3].map((column) => [LAST_ROW, column, { v: 1 }]);
             const short = MAX_VALUE_SLOTS - 3 * GRID_ROWS - 10;
             const book = new Workbook(twoSheets({ cells: [...tall(short), ...full] }));
             expect(book.weight().slots).toBe(MAX_VALUE_SLOTS - 10);
@@ -641,8 +632,8 @@ describe('engine/book/commutes — commutes', () => {
         test('the bound never counts less than the ops add, in any part of them: one unit less room is a no', () => {
             // A sheet no op names, of `slots` value slots and `formats` format weight with its own band: full columns,
             // links of five units a cell from column 100 on, and stripes of one run each for the rest.
-            const pad = (slots: number, formats: number): SheetContent => {
-                const cells: SheetContent['cells'] = [];
+            const pad = (slots: number, formats: number): ListedSheet => {
+                const cells: ListedSheet['cells'] = [];
                 for (let column = 0, left = slots; left > 0; column += 1, left -= GRID_ROWS) {
                     cells.push([Math.min(left, GRID_ROWS) - 1, column, { v: 1 }]);
                 }
@@ -676,10 +667,7 @@ describe('engine/book/commutes — commutes', () => {
                     const slots = part === 'slots' ? MAX_VALUE_SLOTS - before.slots - room.slots : 0;
                     const formats =
                         part === 'formats' ? MAX_STYLE_RUNS - formatsOf(before) - room.formats : BAND_WEIGHT;
-                    const padded = new Workbook({
-                        ...structuredClone(content),
-                        sheets: [...content.sheets, pad(slots, formats)],
-                    });
+                    const padded = new Workbook(withSheets(structuredClone(content), pad(slots, formats)));
                     const weight = padded.weight();
                     const left = part === 'slots' ? MAX_VALUE_SLOTS - weight.slots : MAX_STYLE_RUNS - formatsOf(weight);
                     expect(left, `seed ${seed} ${part}`).toBe(room[part]);

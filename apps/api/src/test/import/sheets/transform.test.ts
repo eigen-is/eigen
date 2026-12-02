@@ -1,8 +1,9 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { ListedBook } from '@workspace/lib/test/sheet-runs';
+import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
 import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/transform/protocol';
@@ -23,7 +24,10 @@ const JOB: SheetsImportJob = {
 };
 const later = () => Date.now() + 60_000;
 const file = (data: string, name = 'Sheet1') => toTransferableBuffer(xlsxFixture({ sheets: [{ name, data }] }));
-const bookOf = (snapshot: ArrayBuffer) => decodeBook(new TextDecoder().decode(snapshot));
+function bookOf(snapshot: ArrayBuffer): ListedBook | null {
+    const book = decodeBook(new TextDecoder().decode(snapshot));
+    return book && listedBook(book);
+}
 
 function thrownBy(read: () => unknown): unknown {
     try {
@@ -195,12 +199,12 @@ describe('an inserting import', () => {
         const op = addOf(insert(xlsx, open({ id: 's1', name: 'DATA' })));
         const [data, uses] = op.add;
         expect(data.fields.name).toBe('Data (2)');
-        // The formula's text stands once in the op, and its cell names it by index.
+        // The formula's text stands once in the op, and its cell names it by index: a run per column from row 1.
         expect(op.texts).toEqual([`=[${data.id}]!RC*2`]);
         expect(uses.cells).toEqual([
-            [0, 0, { f: 0 }],
-            [0, 1, { link: { type: 'cellrange', address: "'Data (2)'!A1" } }],
-            [0, 2, { link: { type: 'sheet', address: 'Data (2)' } }],
+            [0, 0, [0]],
+            [1, 0, { link: { type: 'cellrange', address: "'Data (2)'!A1" } }],
+            [2, 0, { link: { type: 'sheet', address: 'Data (2)' } }],
         ]);
         expect(Object.values(uses.records.conditionalFormat ?? {})).toMatchObject([
             { conditionValue: [`=[${data.id}]!RC>0`] },
@@ -214,7 +218,7 @@ describe('an inserting import', () => {
 
     test('a tab the log added keeps its name from the tabs', () => {
         const workbook = open({ id: 's1', name: 'Data' });
-        const notes = workbookOf({ id: 's2', name: 'Notes' }).content().sheets;
+        const notes = listedBook(workbookOf({ id: 's2', name: 'Notes' }).content()).sheets;
         const entries = [JSON.stringify({ g: 3, now: 0, seed: 0, ops: [sheetAdd(notes)] })];
         const [sheet] = added(insert(file(rowsXml([['A1', 1]]), 'Notes'), { ...workbook, entries }));
         expect(sheet.fields.name).toBe('Notes (2)');

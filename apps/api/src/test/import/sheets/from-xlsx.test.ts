@@ -4,15 +4,17 @@ import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
-import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_FORMULA_LENGTH } from '../../../lib/ooxml/spreadsheetml';
-import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
+import { openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
+    importedBook,
     importedSheets,
     linksOf,
     lookAt,
@@ -27,20 +29,20 @@ import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
 // looks, borders, row heights, hidden rows, the sheets, columns, merges, views, the filter, hyperlinks and the rules.
 
 // Each place a sheet holds, keyed "r_c".
-function cellsOf(sheet: SheetContent): Record<string, CellAttrs & CellRecord> {
+function cellsOf(sheet: ListedSheet): Record<string, CellAttrs & ListedCell> {
     return Object.fromEntries([...placesOf(sheet)].map(([key, place]) => [key.replace(':', '_'), place]));
 }
 
 // The validation rule over one cell, the last in order winning where rules overlap, as the editor reads it.
-function rulesByCellAt(sheet: SheetContent, row: number, column: number) {
+function rulesByCellAt(sheet: ListedSheet, row: number, column: number) {
     return ruleList(sheet.records.validation).findLast(({ ranges }) =>
         ranges.some(([top, left, bottom, right]) => row >= top && row <= bottom && column >= left && column <= right),
     )?.rule;
 }
 
 // The book a file's sheets make, every formula computed.
-function computed(sheets: SheetContent[]) {
-    const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+function computed(sheets: ListedSheet[]) {
+    const book = loadBook(encodeBook(bookFrom({ g: 0, now: 0, seed: 0, computed: false, sheets })), []);
     if (typeof book === 'string') throw new Error(book);
     book.engine.recalc();
     return book;
@@ -1162,7 +1164,7 @@ describe("the reader's rules", () => {
 // The engine has no names, so the reader inlines each into the formulas and the list sources that use it.
 describe("the reader's defined names", () => {
     const book = () =>
-        readXlsx(
+        importedBook(
             xlsxFixture({
                 sheets: [
                     {
@@ -1191,7 +1193,6 @@ describe("the reader's defined names", () => {
                     '<definedName name="Colours">Lists!$A$1:$A$2</definedName>' +
                     '<definedName name="External">[1]Prices!$B$1</definedName>',
             }),
-            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
         );
 
     test("a formula computes from the name's cells after an edit, and a list reads them", () => {
@@ -1244,7 +1245,7 @@ describe("the reader's defined names", () => {
 describe("the reader's tables", () => {
     const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const book = () =>
-        readXlsx(
+        importedBook(
             xlsxFixture({
                 sheets: [
                     {
@@ -1294,7 +1295,6 @@ describe("the reader's tables", () => {
                     },
                 ],
             }),
-            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
         );
 
     test('each item and column computes the range Excel read, on its own sheet and another', () => {
@@ -1326,7 +1326,7 @@ describe("the reader's tables", () => {
         `<Relationship Id="rId${id}" Type="${R}/table" Target="${target}"${mode}/>`;
     const columns = (count: number) => Array.from({ length: count }, (_, index) => `c${index}`);
     const forged = () =>
-        readXlsx(
+        importedBook(
             xlsxFixture({
                 sheets: [
                     {
@@ -1356,7 +1356,6 @@ describe("the reader's tables", () => {
                     { name: 'xl/tables/table4.xml', data: table('Edge', 'Edge', 'XFC1:XFD5', columns(8)) },
                 ],
             }),
-            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
         ).sheets;
 
     test('a headerless table reads from its top row, by its name or its display name, the first of equal names', () => {
@@ -1522,11 +1521,7 @@ describe("the reader's formulas", () => {
             .map((text, column) => `<c r="${'ABCD'[column]}1"><f>${text}</f><v>${column}</v></c>`)
             .join('')}</row>`;
         const definedNames = `<definedName name="${name}">1</definedName>`;
-        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ data }], definedNames }), {
-            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            reserved: [],
-            sheetId: (index) => `sheet-${index}`,
-        });
+        const { sheets, warnings } = importedBook(xlsxFixture({ sheets: [{ data }], definedNames }));
         expect(formulaAt(sheets[0], 'A1')).toBe(`=${formula(MAX_FORMULA_LENGTH - 1)}`);
         expect(formulaAt(sheets[0], 'C1')).toStartWith('=1+1+');
         expect([cellsOf(sheets[0])['0_1'], cellsOf(sheets[0])['0_3']]).toEqual([{ v: 1 }, { v: 3 }]);
@@ -1540,11 +1535,7 @@ describe("the reader's formulas", () => {
         const format = (length: number, row: number) =>
             `<conditionalFormatting sqref="A${row}"><cfRule type="expression" priority="${row}"><formula>LEN("${'a'.repeat(length - 7)}")</formula></cfRule></conditionalFormatting>`;
         const after = `${format(MAX_FORMULA_LENGTH - 1, 1)}${format(MAX_FORMULA_LENGTH, 2)}<dataValidations>${list(MAX_FORMULA_LENGTH, 1)}${list(MAX_FORMULA_LENGTH + 1, 2)}</dataValidations>`;
-        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ after }] }), {
-            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            reserved: [],
-            sheetId: (index) => `sheet-${index}`,
-        });
+        const { sheets, warnings } = importedBook(xlsxFixture({ sheets: [{ after }] }));
         const { conditionalFormat, validation } = sheets[0].records;
         expect(ruleList(conditionalFormat).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);
         expect(ruleList(validation).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);

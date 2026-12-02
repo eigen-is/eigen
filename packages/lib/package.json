@@ -103,6 +103,7 @@
     "./charts": "./src/charts/index.ts",
     "./test/cost-ratio": "./src/test/cost-ratio.ts",
     "./test/count-calls": "./src/test/count-calls.ts",
+    "./test/sheet-runs": "./src/test/sheet-runs.ts",
     "./test/wait-until": "./src/test/wait-until.ts"
   },
   "peerDependencies": {

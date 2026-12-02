@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { chartSeriesStyle, defaultChartSpec, newChartSpecParts } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { sheetsOf } from '@workspace/lib/test/sheet-runs';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 import type { Feature } from '../../scripts/xlsx-audit';
@@ -61,7 +63,7 @@ const counts = (tally: Map<Feature, number>, features: Feature[]) =>
     Object.fromEntries(features.map((feature) => [feature, tally.get(feature) ?? 0]));
 
 // A sheet named S holding the parts given and nothing else.
-function sheetOf(parts: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(parts: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id: 's',
         fields: { name: 'S', order: 'a0' },
@@ -73,6 +75,12 @@ function sheetOf(parts: Partial<SheetContent> = {}): SheetContent {
         records: {},
         ...parts,
     };
+}
+
+// Sheets listed cell by cell, as the reader hands them on: their cells in runs beside the texts their formulas name.
+function importedOf(listed: readonly ListedSheet[]): { sheets: SheetContent[]; formulas: string[] } {
+    const { texts, sheets } = sheetsOf(listed);
+    return { sheets, formulas: texts };
 }
 
 // Validation rules from a list, the last in the list winning where they overlap: the ids validation-1 and on, each
@@ -122,7 +130,7 @@ describe('tallies', () => {
     });
 
     test('the imported side counts the same features in the sheets the reader makes', async () => {
-        const { counts: tally } = tallySheets(importedSheets(workbook()));
+        const { counts: tally } = tallySheets(importedOf(importedSheets(workbook())));
         expect(
             counts(tally, [
                 'sheets',
@@ -156,24 +164,28 @@ describe('tallies', () => {
                 looks: bold ? [{ bl: 1 }] : [],
                 bands: bold ? [0, 1, 0, 1] : [],
             });
-        const one = tallySheets([
-            sheet(
-                [
-                    ['0_0', 0],
-                    ['1_0', 1],
-                ],
-                true,
-            ),
-        ]);
-        const other = tallySheets([
-            sheet(
-                [
-                    ['1_0', 1],
-                    ['0_0', 0],
-                ],
-                false,
-            ),
-        ]);
+        const one = tallySheets(
+            importedOf([
+                sheet(
+                    [
+                        ['0_0', 0],
+                        ['1_0', 1],
+                    ],
+                    true,
+                ),
+            ]),
+        );
+        const other = tallySheets(
+            importedOf([
+                sheet(
+                    [
+                        ['1_0', 1],
+                        ['0_0', 0],
+                    ],
+                    false,
+                ),
+            ]),
+        );
         expect(one.sheets[0]?.hashes['merge']).toBe(other.sheets[0]?.hashes['merge']);
         const [a, b] = [one.cells.prints[0]?.[1] ?? [], other.cells.prints[0]?.[1] ?? []];
         expect([a[2] === b[2], a[3] === b[3], a[4] === b[4]]).toEqual([true, true, false]);
@@ -219,7 +231,7 @@ describe('runs', () => {
                 const [data] = result.sheets;
                 data.looks = [{ bl: 1 }];
                 data.bands = [0, 2, 0, 1, 1, 0, 1, 1, 0, 0];
-                data.cells.find(([r, c]) => r === 0 && c === 1)[2].v = 41;
+                data.cells.find(([column, row]) => column === 1 && row === 0)[2] = 41;
                 delete data.records.merge;
                 return result;
             }`,
@@ -409,7 +421,7 @@ describe('round trip', () => {
     }, 60_000);
 
     test('a difference the writer explains is listed under its kind, any other under its feature', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 'a' }],
             [0, 1, { v: 1 }],
         ];
@@ -417,8 +429,8 @@ describe('round trip', () => {
         const groups = classifyDifferences({
             warnings: new Map(),
             media: { a: new Map(), b: new Map() },
-            a: [sheetOf({ cells, looks: [{ fs: 10 }], bands: [0, 1, 0, 1, 1, 1, 0, 0] })],
-            b: [sheetOf({ cells, looks: [{ ff: 'Inter' }, { fs: 11 }], bands: [0, 1, 0, 1, 1, 1, 0, 2] })],
+            a: importedOf([sheetOf({ cells, looks: [{ fs: 10 }], bands: [0, 1, 0, 1, 1, 1, 0, 0] })]),
+            b: importedOf([sheetOf({ cells, looks: [{ ff: 'Inter' }, { fs: 11 }], bands: [0, 1, 0, 1, 1, 1, 0, 2] })]),
         });
         expect(groups.map(({ kind, listed, count }) => [kind, listed, count])).toEqual([
             ['default font keys', true, 2],
@@ -429,11 +441,11 @@ describe('round trip', () => {
     test('a sheet name is listed as repaired only as the writer repairs it', () => {
         const names = (...names: string[]) =>
             names.map((name, i) => sheetOf({ id: `s${i}`, fields: { name, order: 'a0' } }));
-        const classify = (b: SheetContent[]) =>
+        const classify = (b: ListedSheet[]) =>
             classifyDifferences({
                 warnings: new Map([['sheet-names-changed', 1]]),
-                a: names('History', 'Data'),
-                b,
+                a: importedOf(names('History', 'Data')),
+                b: importedOf(b),
                 media: { a: new Map(), b: new Map() },
             }).map(({ kind, listed, count }) => [kind, listed, count]);
         expect(classify(names('History (2)', 'Data'))).toEqual([['sheet names repaired', true, 1]]);
@@ -454,14 +466,16 @@ describe('round trip', () => {
                 records: { validation: numbered(entries.map(({ ranges, value }) => ({ ranges, rule: list(value) }))) },
             }),
         ];
-        const classify = (b: SheetContent[]) =>
+        const classify = (b: ListedSheet[]) =>
             classifyDifferences({
                 warnings: new Map(),
-                a: rules(
-                    { ranges: [cell(54, 2), column], value: 'yes,no' },
-                    { ranges: [cell(50, 4), cell(54, 2)], value: 'wall' },
+                a: importedOf(
+                    rules(
+                        { ranges: [cell(54, 2), column], value: 'yes,no' },
+                        { ranges: [cell(50, 4), cell(54, 2)], value: 'wall' },
+                    ),
                 ),
-                b,
+                b: importedOf(b),
                 media: { a: new Map(), b: new Map() },
             }).map(({ kind, listed, count }) => [kind, listed, count]);
         expect(
@@ -481,12 +495,12 @@ describe('round trip', () => {
     test("a cut that gives a cell to the wrong rule, or drops a rule the cap didn't count, differs", () => {
         const list = (value1: string) => ({ type: 'dropdown', type2: '', value1, value2: '' });
         const range = (row: number[], column: number[]): Rect => [row[0], column[0], row[1], column[1]];
-        type Validations = SheetContent['records']['validation'];
+        type Validations = ListedSheet['records']['validation'];
         const classify = (warnings: Map<string, number>, a: Validations, b: Validations) =>
             classifyDifferences({
                 warnings,
-                a: [sheetOf({ records: { validation: a } })],
-                b: [sheetOf({ records: { validation: b } })],
+                a: importedOf([sheetOf({ records: { validation: a } })]),
+                b: importedOf([sheetOf({ records: { validation: b } })]),
                 media: { a: new Map(), b: new Map() },
             }).map(({ kind, listed, count }) => [kind, listed, count]);
         // A cut that lets the lower rule keep the cell the higher one holds.
@@ -531,8 +545,8 @@ describe('round trip', () => {
         const started = performance.now();
         const groups = classifyDifferences({
             warnings: new Map(),
-            a: sheet('a'),
-            b: sheet('c'),
+            a: importedOf(sheet('a')),
+            b: importedOf(sheet('c')),
             media: { a: new Map(), b: new Map() },
         });
         expect(performance.now() - started).toBeLessThan(3000);
@@ -563,8 +577,8 @@ describe('round trip', () => {
         const classify = (warnings: Map<string, number>, b: string) =>
             classifyDifferences({
                 warnings,
-                a: prompt('p'.repeat(300)),
-                b: prompt(b),
+                a: importedOf(prompt('p'.repeat(300))),
+                b: importedOf(prompt(b)),
                 media: { a: new Map(), b: new Map() },
             }).map(({ kind, listed, count }) => [kind, listed, count]);
         const counted = new Map([['validation-prompts-cut', 1]]);
@@ -580,8 +594,8 @@ describe('round trip', () => {
         const classify = (b: { contentType: string; width: number; height: number }) =>
             classifyDifferences({
                 warnings: new Map(),
-                a: image('one.png'),
-                b: image('two.png'),
+                a: importedOf(image('one.png')),
+                b: importedOf(image('two.png')),
                 media: {
                     a: new Map([['one.png', { contentType: 'image/png', width: 4, height: 4 }]]),
                     b: new Map([['two.png', b]]),
@@ -617,8 +631,8 @@ describe('round trip', () => {
         const classify = (b: ChartSpec) =>
             classifyDifferences({
                 warnings: new Map(),
-                a: chart(bars(['4F2A9C1E-0001', '4F2A9C1E-0002'])),
-                b: chart(b),
+                a: importedOf(chart(bars(['4F2A9C1E-0001', '4F2A9C1E-0002']))),
+                b: importedOf(chart(b)),
                 media: { a: new Map(), b: new Map() },
             }).map(({ kind, listed, count }) => [kind, listed, count]);
         expect(classify(bars(['x-0', 'x-1']))).toEqual([]);

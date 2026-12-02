@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
-import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
@@ -22,13 +23,13 @@ const LAST_COLUMN = GRID_COLUMNS - 1;
 // A formula into another workbook, which this build cannot evaluate: its value is given with it.
 const KEPT = "='[b.xlsx]S'!R1C1";
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function only(book: Workbook, id = 'a'): Sheet {
@@ -523,7 +524,7 @@ describe('engine/book/handle — display follows Excel', () => {
 
 describe('engine/book/handle — extent', () => {
     test('joins the styled part with the cells', () => {
-        const styled = { looks: [{ bl: 1 }], bands: [0, 0, 3, 1, 9, 1, 4, 0] } satisfies Partial<SheetContent>;
+        const styled = { looks: [{ bl: 1 }], bands: [0, 0, 3, 1, 9, 1, 4, 0] } satisfies Partial<ListedSheet>;
         const cells: Placed<CellContent>[] = [[20, 1, { v: 1 }]];
         expect(only(new Workbook(bookOf(sheetOf('a', styled)))).extent()).toEqual({ lastRow: 9, lastColumn: 3 });
         expect(only(new Workbook(bookOf(sheetOf('a', { cells })))).extent()).toEqual({ lastRow: 20, lastColumn: 1 });

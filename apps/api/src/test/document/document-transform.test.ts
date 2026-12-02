@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, PAGE_ROOT, pageRecord, STYLE_ROOT } from '@workspace/lib/docs/eigendoc';
 import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -53,7 +54,6 @@ import { docxToPmJson } from '../../lib/import/doc/from-docx';
 import type { ImportedMedia } from '../../lib/import/image-types';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { IMPORT_MESSAGES } from '../../lib/import/messages';
-import { readXlsx } from '../../lib/import/sheets/from-xlsx';
 import { importXlsxBook } from '../../lib/import/sheets/transform';
 import type { Mount } from '../../lib/mount';
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../lib/ooxml/zip';
@@ -79,6 +79,7 @@ import {
 } from '../fixtures/golden-documents';
 import { buildGoldenDocx, GOLDEN_DOCX_IMAGE_NAME, unprefixed } from '../fixtures/golden-docx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import { importedSheets } from '../fixtures/imported-sheets';
 import { sheetsDocOf } from '../fixtures/sheets-book';
 import {
     exportBytes,
@@ -498,11 +499,7 @@ describe('document transform (eigensheets export)', () => {
 
     test('xlsx export through the Worker returns a parseable workbook', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'xlsx', 'foreground');
-        const { sheets } = readXlsx(new Uint8Array(result.data), {
-            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            reserved: [],
-            sheetId: (index) => `sheet-${index}`,
-        });
+        const sheets = importedSheets(new Uint8Array(result.data));
         expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
         const cell = (r: number, c: number) => sheets[0].cells.find(([row, column]) => row === r && column === c)?.[2];
         expect(cell(1, 1)).toMatchObject({ v: 48 });
@@ -731,7 +728,9 @@ describe('document transform (xlsx import)', () => {
         expect(worker && { ...worker, now: 0, seed: 0 }).toEqual(direct && { ...direct, now: 0, seed: 0 });
         // The cached SUM(B2:B3)=999 is stale: the engine computes every formula it can evaluate once.
         expect(worker?.computed).toBe(true);
-        expect(worker?.sheets[0].cells.find(([row, column]) => row === 3 && column === 1)?.[2]).toEqual({
+        expect(
+            (worker && listedBook(worker))?.sheets[0].cells.find(([row, column]) => row === 3 && column === 1)?.[2],
+        ).toEqual({
             f: '=SUM(R[-2]C:R[-1]C)',
             v: 49,
         });

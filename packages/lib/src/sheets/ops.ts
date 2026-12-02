@@ -63,9 +63,13 @@ const LOOK_KEY: { readonly [K in CellAttrKey]-?: K } = {
     bdd: 'bdd',
 };
 export const LOOK_KEYS: readonly CellAttrKey[] = Object.values(LOOK_KEY);
-// The snapshot's cell and the cell of a `sheet` op: every formula carries its value here. `spill` stands only on a
-// value with no `f`.
-export type CellRecord<F extends string | number = string> = CellContent<F> & { spill?: 1 };
+// A cell of a sheet whole, as a snapshot and a `sheet` op list it in a column's run: a value alone stands bare, a
+// formula is `[index]`, `[index, value]` or, with an error value, `[index, value, 1]`, and any other cell is its
+// record, `spill` only on a value with no `f`. Every formula carries its value here, and names its text by index.
+export type CellRecord = CellContent<number> & { spill?: 1 };
+export type RunCell = Scalar | [f: number] | [f: number, v: Scalar] | [f: number, v: Scalar, e: 1] | CellRecord;
+// A column's cells on consecutive rows from `row`.
+export type CellRun = [column: number, row: number, ...cells: RunCell[]];
 export type Placed<T> = readonly [row: number, column: number, cell: T];
 export type Rect = readonly [top: number, left: number, bottom: number, right: number];
 export type Span = readonly [first: number, last: number];
@@ -120,13 +124,13 @@ export type Records = {
 export type RecordType = keyof Records;
 export type LineAttrs = { size?: number; custom?: 1; hidden?: 1 };
 
-// A sheet whole, as the workbook holds it and, its formulas as indexes, a `sheet` op adds it. `looks` stand in order of
-// first use, bands then runs, the plain look 0 and unlisted; `bands` is flat and ascending: first column, n, then n
-// pairs of start row and look index.
-export type SheetContent<F extends string | number = string> = {
+// A sheet whole, as a snapshot lists it and a `sheet` op adds it: cells in runs by column then row, formulas indexes
+// into the texts beside it. `looks` stand in order of first use, bands then runs, the plain look 0 and unlisted;
+// `bands` is flat and ascending: first column, n, then n pairs of start row and look index.
+export type SheetContent = {
     id: string;
     fields: SheetFields;
-    cells: Placed<CellRecord<F>>[];
+    cells: CellRun[];
     looks: CellAttrs[];
     bands: number[];
     rows: readonly [Span, LineAttrs][];
@@ -194,7 +198,7 @@ export type ReorderOp = { kind: 'reorder'; sheet: string; rect: Rect; rows: bool
 // each formula text of all its sheets once, as an input op does. A copy names the sheet it copies, and every reader
 // builds the copy from its own book, under the sheet's name with the first free suffix.
 export type SheetOp =
-    | { kind: 'sheet'; texts?: string[]; add: SheetContent<number>[] }
+    | { kind: 'sheet'; texts?: string[]; add: SheetContent[] }
     | { kind: 'sheet'; delete: string[] }
     | { kind: 'sheet'; copy: string; id: string; order: string };
 export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | ReorderOp | SheetOp;
@@ -214,20 +218,23 @@ export function textIndex(texts: Map<string, number>, text: string): number {
     return index;
 }
 
-// The `sheet` op that adds these sheets, each formula text listed once among its `texts`.
-export function sheetAdd(sheets: readonly SheetContent[]): SheetOp {
-    const texts = new Map<string, number>();
-    const add = sheets.map(
-        (sheet): SheetContent<number> => ({
-            ...sheet,
-            cells: sheet.cells.map(([row, column, { f, ...rest }]) => [
-                row,
-                column,
-                f === undefined ? rest : { ...rest, f: textIndex(texts, f) },
-            ]),
-        }),
-    );
-    return { kind: 'sheet', ...(texts.size > 0 && { texts: [...texts.keys()] }), add };
+// Puts a cell after the last of a sheet's runs, in that run while its column and rows go on, so the runs are longest.
+export function pushCell(cells: CellRun[], row: number, column: number, cell: RunCell): void {
+    const run = cells.at(-1);
+    if (run?.[0] === column && run[1] + run.length - 2 === row) run.push(cell);
+    else cells.push([column, row, cell]);
+}
+
+// A cell in its shortest form for a run, its formula's text listed among `texts` when it is new.
+export function runCell({ f, ...rest }: CellContent, texts: Map<string, number>): RunCell {
+    const { v, e, s, link, qp } = rest;
+    if (s === undefined && link === undefined && qp === undefined) {
+        if (f === undefined && e === undefined && v !== undefined) return v;
+        if (f !== undefined && v === undefined) return [textIndex(texts, f)];
+        if (f !== undefined && v !== undefined)
+            return e === undefined ? [textIndex(texts, f), v] : [textIndex(texts, f), v, e];
+    }
+    return f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
 }
 
 // The media files and comment cards an op brings in, so a sweep keeps them: media an image record is set to, a card
