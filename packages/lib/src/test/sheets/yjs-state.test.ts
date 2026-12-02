@@ -164,6 +164,15 @@ describe('the book snapshot', () => {
         expect(readSheetsSnapshotJson(doc)).toBe('folded two');
     });
 
+    test('a fold drops an entry that is no batch, a NaN a peer stored among them too', () => {
+        const peer = logOf(batch(1));
+        batchLog(peer).push([Number.NaN, 42, null]);
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer));
+        expect(writeBookSnapshot(doc, 'folded', undefined, batchLog(doc).toArray())).toBe(true);
+        expect(batchLog(doc).length).toBe(0);
+    });
+
     test('a fold compares the entries by their text, so an equal copy of them is folded alike', () => {
         const doc = logOf(batch(1), batch(2));
         const copies = [batch(1), batch(2)].map((each) => JSON.stringify(each));
