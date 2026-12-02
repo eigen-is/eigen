@@ -207,7 +207,7 @@ export class Workbook extends Dress {
     }
 
     // Says to the engine the rows every sheet hides and filters now. It moves none with an edit and takes an added
-    // sheet with none, so the frame calls this at the end of a batch that can have changed them.
+    // sheet with none, so it is told at the end of every batch that can have changed them.
     public setRowsOut(): void {
         for (const id of this.parts.keys()) {
             const { hidden, filtered } = this.rowsOut(id);

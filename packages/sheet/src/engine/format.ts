@@ -1,7 +1,6 @@
 // A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
-// format that typed input infers, such as "25%" read as 0.25 in a percent format. Its callers include the grid, the
-// clipboard and the xlsx export. The number format itself is the formula package's numberDisplay, which a chart's
-// ticks share.
+// format that typed input infers, such as "25%" read as 0.25 in a percent format. The number format itself is the
+// formula package's numberDisplay.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS } from '@workspace/formula/text';

@@ -13,7 +13,7 @@ export function rgbToHex(color: string): string {
     return parseRgb(color)?.hex ?? color;
 }
 
-// A cell style object as an inline CSS declaration list. A caller escapes the result, because its values come from the
+// A cell style object as an inline CSS declaration list, to be escaped before use: its values come from the
 // cell, and a color can hold a quote that closes the style attribute.
 export function styleObjectToCss(style: Record<string, string>): string {
     return Object.entries(style)
