@@ -55,7 +55,14 @@ export function buildWorkbook(specs: readonly SheetSpec[]): Workbook {
         const columns = specs[i].columns.map(({ width }, c): [Span, LineAttrs] => [[c, c], { size: width }]);
         return { id, fields: { name, order }, cells: [], looks: [], bands: [], rows: [], columns, records: {} };
     });
-    const ops = specs.flatMap((spec, i) => sheetOpsOf(spec, named[i].id, findSheet));
+    // Chart ids count across the workbook, as the importer's do: an export draws every tab in one document, with SVG
+    // defs scoped by chart id.
+    let charts = 0;
+    const ops = specs.flatMap((spec, i) => {
+        const sheetOps = sheetOpsOf(spec, named[i].id, findSheet, charts);
+        charts += spec.charts?.length ?? 0;
+        return sheetOps;
+    });
     const snapshot = encodeBook({ g: 0, now: 0, seed: 0, computed: false, formulas: [], sheets });
     const book = loadBook(snapshot, [{ g: 0, now: 0, seed: 0, ops }]);
     if (typeof book === 'string') throw new Error(`The demo workbook does not load (${book})`);
@@ -68,7 +75,7 @@ export function buildWorkbookDoc(doc: Y.Doc, specs: readonly SheetSpec[]): void 
     writeBookSnapshot(doc, encodeBook(buildWorkbook(specs).content()), undefined, null);
 }
 
-function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet): Op[] {
+function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
     const cells: Placed<InputContent>[] = [];
     const texts = new Map<string, number>();
     const looks: Op[] = [];
@@ -96,7 +103,7 @@ function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet): Op[] 
         { kind: 'input', sheet, ...(texts.size > 0 && { texts: [...texts.keys()] }), cells },
         ...looks,
         ...rulesOf(spec, sheet),
-        ...chartsOf(spec, sheet, findSheet),
+        ...chartsOf(spec, sheet, findSheet, chartsBefore),
     ];
 }
 
@@ -145,7 +152,7 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
 
 // Each chart is a one-series range chart, at Insert's default size unless its spec gives one, stacked above the
 // ones before it as a second Insert would put it. One series needs no legend, and a pie names its own slices.
-function chartsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet): Op[] {
+function chartsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
     let index: string | null = null;
     return (spec.charts ?? []).map((chart, i): Op => {
         index = generateKeyBetween(index, null);
@@ -159,9 +166,7 @@ function chartsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet): Op[] {
             ...sheetFloatingBox({ x: chart.x, y: chart.y, ...(chart.size ?? CHART_DEFAULT_SIZE) }),
             ...newChartSpecParts({ ...defaults, title: { text: chart.title }, legend: { position: 'none' } }),
         };
-        // The sheet scopes the id, as the importer's: an export draws every tab in one document, with SVG defs scoped
-        // by chart id.
-        return { kind: 'record', sheet, type: 'chart', id: `${sheet}/chart-${i + 1}`, set, whole: 1 };
+        return { kind: 'record', sheet, type: 'chart', id: `chart-${chartsBefore + i + 1}`, set, whole: 1 };
     });
 }
 
