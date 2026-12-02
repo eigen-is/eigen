@@ -82,11 +82,7 @@ export function evaluateWith(rows: readonly Entry[], formula: string, cells: Cel
     return valuesWith(rows, { ...cells, [host]: formula }, [host])[0];
 }
 
-// One sheet added through the list a host adds the sheets of one op with, and its result.
+// One sheet added as an add of one, and its result.
 export function addSheet(engine: Engine, source: SheetSource, place: number): EditResult {
-    const results: EditResult[] = [];
-    engine.addSheets([source], place, results);
-    const [result] = results;
-    if (!result) throw new Error('No sheet was added');
-    return result;
+    return engine.addSheets([source], place);
 }

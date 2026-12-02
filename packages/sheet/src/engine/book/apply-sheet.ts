@@ -4,7 +4,6 @@
 // names. A delete reads each sheet whole first, as its inverse adds them back with their ids; formulas that read a
 // sheet keep its id, so the add restores their reads.
 
-import type { EditResult } from '@workspace/formula';
 import { repointSheet, sheetNameKey } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { InputOp, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
@@ -12,7 +11,7 @@ import { sheetAddOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { mapChartRefs } from '../chart-data';
-import { applyInput, lostInputs } from './apply-input';
+import { lostInputs } from './apply-input';
 import { keyThrough, namesSheet } from './record-lines';
 import type { Workbook } from './workbook';
 
@@ -48,20 +47,9 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
         sheets.push({ ...sheet, fields: { ...sheet.fields, name } });
     }
     if (sheets.length === 0) return [];
-    const results: EditResult[] = [];
-    // The texts each sheet's name bound, the last sheet's first: undo writes them back in that order.
-    const lost = () => results.toReversed().flatMap((result) => lostInputs(book, result));
-    try {
-        book.addSheets(sheets, texts, checked, results);
-    } catch (error) {
-        // A sheet the engine refused leaves the ones before it, taken back here, so the op lands whole or not at all.
-        const back = lost();
-        for (const { id } of sheets.slice(0, results.length).reverse()) book.removeSheet(id);
-        for (const input of back) applyInput(book, input, false);
-        throw error;
-    }
+    const result = book.addSheets(sheets, texts, checked);
     // The delete frees the names first, so the texts they bound stay as typed when they are written back.
-    return [{ kind: 'sheet', delete: sheets.map(({ id }) => id) }, ...lost()];
+    return [{ kind: 'sheet', delete: sheets.map(({ id }) => id) }, ...lostInputs(book, result)];
 }
 
 // The copy as this book builds it, none when the sheet it copies is gone. Its records take ids from the copy's, counted

@@ -87,10 +87,10 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
             const addSheets = book.addSheets.bind(book);
             // Sheets being added are counted before the book lists them, so a walk does not see them yet.
             let adding = false;
-            spyOn(book, 'addSheets').mockImplementation((sheets, texts, checked, results) => {
+            spyOn(book, 'addSheets').mockImplementation((sheets, texts, checked) => {
                 adding = true;
                 try {
-                    addSheets(sheets, texts, checked, results);
+                    return addSheets(sheets, texts, checked);
                 } finally {
                     adding = false;
                 }

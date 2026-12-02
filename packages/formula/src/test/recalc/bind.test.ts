@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { EditResult, Literal, SheetSource } from '../../index';
+import type { Literal, SheetSource } from '../../index';
 import { Engine, ERROR, REF } from '../../index';
 import { MAX_STORED_LENGTH } from '../../text';
 import { runBindLaw } from './bind-law';
@@ -159,19 +159,15 @@ describe('a formula that enters with the name of a sheet the workbook holds is s
         engine.removeSheet('c');
         engine.recalc();
         expect(engine.valueOf('a', 1, 0)).toBe(REF);
-        const results: EditResult[] = [];
-        engine.addSheets(
+        const result = engine.addSheets(
             [
                 sheet('b', 'N', [0, 0, 5, null], [1, 0, null, "='M'!R1C1"], [2, 0, null, '=SHEET()']),
                 sheet('m', 'M', [0, 0, 2, null], [2, 0, null, '=SHEET()']),
                 sheet('c', 'X', [0, 0, 4, null]),
             ],
             1,
-            results,
         );
-        expect(results.map(({ rewrites }) => rewrites.map(({ sheet, formula }) => [sheet, formula]))).toEqual([
-            [['a', '=[b]!R1C1+[m]!R1C1']],
-        ]);
+        expect(result.rewrites.map(({ sheet, formula }) => [sheet, formula])).toEqual([['a', '=[b]!R1C1+[m]!R1C1']]);
         expect(engine.formulaOf('b', 1, 0)).toBe('=[m]!R1C1');
         engine.recalc();
         const cells: [string, number][] = [
@@ -257,10 +253,8 @@ describe('a reference whose sheet is held and whose bound text would not fit a c
     });
     test('an add whose later sheet would bind it is refused whole, the sheets before that one too', () => {
         const engine = new Engine([sheet('a', 'Host', [0, 0, 1, text])], 0, 0, false);
-        const results: EditResult[] = [];
         const first = sheet('b', 'First', [0, 0, 7, null]);
-        expect(() => engine.addSheets([first, long], 1, results)).toThrow('too-long');
-        expect(results).toEqual([]);
+        expect(() => engine.addSheets([first, long], 1)).toThrow('too-long');
         expect(() => engine.valueOf('b', 0, 0)).toThrow('No sheet b');
         expect(engine.formulaOf('a', 0, 0)).toBe(text);
         expect(addSheet(engine, first, 1).rewrites).toEqual([]);
