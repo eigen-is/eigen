@@ -3,8 +3,9 @@
 // cells then hold, show and wear, and what the batch said.
 
 import { describe, expect, test } from 'bun:test';
+import { parseA1Range } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import type { Op } from '@workspace/lib/sheets/ops';
+import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -17,6 +18,7 @@ import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { commitEdit, typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import { bytes } from '../../engine/book/bytes';
 import { bookContext } from '../factories/book-context';
 import { dragFill, gridElements } from '../factories/grid-dom';
 
@@ -467,7 +469,7 @@ describe('fill', () => {
                 },
             },
         });
-        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0], false);
         // A1 and A2 hold nothing, so only their rules tell them apart: the tiling keeps them apart too.
         expect(sheet().records('validation').get('v')?.ranges).toEqual([
             [0, 0, 0, 0],
@@ -484,20 +486,20 @@ describe('fill', () => {
             cells: { A1: 1 },
             records: { validation: { v: { ranges: [[5, 0, 5, 0]], order: 'a0', rule } } },
         });
-        fill(down.ctx, down.apply, [0, 0, 0, 0], [0, 0, 9, 0]);
+        fill(down.ctx, down.apply, [0, 0, 0, 0], [0, 0, 9, 0], false);
         expect(down.sheet().records('validation').has('v')).toBe(false);
         const right = grid({
             id: 'S',
             cells: { A1: 1 },
             records: { validation: { v: { ranges: [[0, 3, 4, 3]], order: 'a0', rule } } },
         });
-        fill(right.ctx, right.apply, [0, 0, 0, 0], [0, 0, 0, 3]);
+        fill(right.ctx, right.apply, [0, 0, 0, 0], [0, 0, 0, 3], false);
         expect(right.sheet().records('validation').get('v')?.ranges).toEqual([[1, 3, 4, 3]]);
     });
 
     test('down: each cell of the row lands on the rows under it, formulas reading the cells beside them', () => {
         const { ctx, apply, sheet } = grid(source);
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], false);
         expect([1, 2].map((row) => [sheet().value(row, 0), sheet().value(row, 1), sheet().value(row, 2)])).toEqual([
             [1, 2, 'x'],
             [1, 2, 'x'],
@@ -508,7 +510,7 @@ describe('fill', () => {
 
     test('a landing wears the look of its source whole: its keys set, the rest cleared', () => {
         const { ctx, apply, sheet } = grid(source);
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], false);
         expect(sheet().look(1, 0)).toEqual({ bl: 1 });
         expect(sheet().look(2, 0)).toEqual({ bl: 1 });
         expect(sheet().look(1, 1)).toEqual({});
@@ -516,7 +518,7 @@ describe('fill', () => {
 
     test('the batch lists its formats first, one for each look, and one input of a run a column', () => {
         const { ctx, apply, batches } = grid(source);
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], false);
         expect(batches).toHaveLength(1);
         expect(batches[0].map((op) => op.kind)).toEqual(['format', 'format', 'input']);
         const input = batches[0][2];
@@ -530,7 +532,7 @@ describe('fill', () => {
 
     test('right: each cell of the column lands on the columns beside it', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 1, A2: '=A1+1' } });
-        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 1, 2]);
+        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 1, 2], false);
         expect([1, 2].map((at) => [sheet().value(0, at), sheet().value(1, at)])).toEqual([
             [1, 2],
             [1, 2],
@@ -540,17 +542,17 @@ describe('fill', () => {
 
     test('up and left land on the cells before the source', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { C3: 9 } });
-        fill(ctx, apply, [2, 2, 2, 2], [0, 2, 2, 2]);
+        fill(ctx, apply, [2, 2, 2, 2], [0, 2, 2, 2], false);
         expect([0, 1].map((row) => sheet().value(row, 2))).toEqual([9, 9]);
-        fill(ctx, apply, [2, 2, 2, 2], [2, 0, 2, 2]);
+        fill(ctx, apply, [2, 2, 2, 2], [2, 0, 2, 2], false);
         expect([0, 1].map((at) => sheet().value(2, at))).toEqual([9, 9]);
     });
 
     test('a source of more lines repeats tile by tile, also upward', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A3: 'a', A4: 'b' } });
-        fill(ctx, apply, [2, 0, 3, 0], [2, 0, 6, 0]);
+        fill(ctx, apply, [2, 0, 3, 0], [2, 0, 6, 0], false);
         expect([4, 5, 6].map((row) => sheet().value(row, 0))).toEqual(['a', 'b', 'a']);
-        fill(ctx, apply, [2, 0, 3, 0], [0, 0, 3, 0]);
+        fill(ctx, apply, [2, 0, 3, 0], [0, 0, 3, 0], false);
         expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(['a', 'b']);
     });
 
@@ -562,30 +564,30 @@ describe('fill', () => {
                 ['A2', { it: 1 }],
             ],
         });
-        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0], false);
         expect([2, 3, 4, 5].map((row) => sheet().look(row, 0))).toEqual([{ bl: 1 }, { it: 1 }, { bl: 1 }, { it: 1 }]);
     });
 
     test('a tile before the source counts back from its corner', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A4: 'a', A5: 'b', A6: 'c', D2: 1, E2: 2, F2: 3 } });
-        fill(ctx, apply, [3, 0, 5, 0], [1, 0, 5, 0]);
+        fill(ctx, apply, [3, 0, 5, 0], [1, 0, 5, 0], false);
         expect([1, 2].map((row) => sheet().value(row, 0))).toEqual(['b', 'c']);
-        fill(ctx, apply, [1, 3, 2, 5], [1, 1, 2, 5]);
+        fill(ctx, apply, [1, 3, 2, 5], [1, 1, 2, 5], false);
         expect([1, 2].map((at) => sheet().value(1, at))).toEqual([2, 3]);
     });
 
     test('an empty source cell empties its landings', () => {
         const { ctx, apply, sheet } = grid(source);
-        fill(ctx, apply, [3, 0, 3, 0], [1, 0, 3, 0]);
+        fill(ctx, apply, [3, 0, 3, 0], [1, 0, 3, 0], false);
         expect(sheet().content(1, 0)).toBeNull();
     });
 
     test('a target that is the source fills nothing, and a fill leaves the selection as it was', () => {
         const { ctx, apply, batches } = grid(source);
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 0, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 0, 2], false);
         expect(batches).toEqual([]);
         ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], false);
         expect(ctx.selections).toEqual([{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }]);
     });
 
@@ -605,47 +607,26 @@ describe('fill', () => {
             [0, 1, 2, 3, 4, 5].map((row) => sheet().value(row, at));
 
         const down = grid(spec({ A1: 'a', B1: 'b', C1: 'c', A3: 'hid', A5: 'out' }));
-        fill(down.ctx, down.apply, [0, 0, 0, 2], [0, 0, 5, 2]);
+        fill(down.ctx, down.apply, [0, 0, 0, 2], [0, 0, 5, 2], false);
         expect(column(down.sheet, 0)).toEqual(['a', 'a', 'a', 'a', 'out', 'a']);
         expect(column(down.sheet, 1)).toEqual(['b', 'b', 'b', 'b', null, 'b']);
         expect(column(down.sheet, 2)).toEqual(['c', 'c', 'c', 'c', null, 'c']);
 
         const right = grid(spec({ A2: 'r', B2: 'hid', A3: 'h', A5: 'f', C5: 'out' }));
-        fill(right.ctx, right.apply, [1, 0, 4, 0], [1, 0, 4, 3]);
+        fill(right.ctx, right.apply, [1, 0, 4, 0], [1, 0, 4, 3], false);
         expect([0, 1, 2, 3].map((at) => right.sheet().value(1, at))).toEqual(['r', 'r', 'r', 'r']);
         expect([0, 1, 2, 3].map((at) => right.sheet().value(2, at))).toEqual(['h', 'h', 'h', 'h']);
         expect([0, 1, 2, 3].map((at) => right.sheet().value(4, at))).toEqual(['f', null, 'out', null]);
 
         const tiles = grid(spec({ A1: 1, A2: 2, B1: 'x' }));
-        fill(tiles.ctx, tiles.apply, [0, 0, 1, 1], [0, 0, 5, 1]);
+        fill(tiles.ctx, tiles.apply, [0, 0, 1, 1], [0, 0, 5, 1], false);
         expect(column(tiles.sheet, 0)).toEqual([1, 2, 1, 2, null, 2]);
         expect(column(tiles.sheet, 1)).toEqual(['x', null, 'x', null, null, null]);
     });
 
-    // As in Excel, a merge's corner takes its landing and the cells it covers take none.
-    test('lands nothing in the cells a merge covers past its corner', () => {
-        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a', B1: 'b' }, merges: ['A3:B4'] });
-        fill(ctx, apply, [0, 0, 0, 1], [0, 0, 4, 1]);
-        expect([1, 2, 3, 4].map((row) => [sheet().content(row, 0), sheet().content(row, 1)])).toEqual([
-            [{ v: 'a' }, { v: 'b' }],
-            [{ v: 'a' }, null],
-            [null, null],
-            [{ v: 'a' }, { v: 'b' }],
-        ]);
-        const across = grid({ id: 'S', cells: { A1: 'a' }, merges: ['C1:D2'] });
-        fill(across.ctx, across.apply, [0, 0, 1, 0], [0, 0, 1, 4]);
-        expect([1, 2, 3, 4].map((at) => across.sheet().content(0, at))).toEqual([
-            { v: 'a' },
-            { v: 'a' },
-            null,
-            { v: 'a' },
-        ]);
-        expect(across.sheet().content(1, 2)).toBeNull();
-    });
-
     test('a source of more lines lands as runs where its cells repeat, and cell by cell where they differ', () => {
         const formulas = grid({ id: 'S', cells: { B1: 1, B2: 2, A1: '=B1*2', A2: '=B2*2' } });
-        fill(formulas.ctx, formulas.apply, [0, 0, 1, 0], [0, 0, 9, 0]);
+        fill(formulas.ctx, formulas.apply, [0, 0, 1, 0], [0, 0, 9, 0], false);
         const [input] = formulas.batches[0].filter((op) => op.kind === 'input');
         expect(input.kind === 'input' && [input.runs?.map(([rect]) => rect), input.cells]).toEqual([
             [[2, 0, 9, 0]],
@@ -653,7 +634,7 @@ describe('fill', () => {
         ]);
         expect(formulas.sheet().formula(9, 0)).toBe('=B10*2');
         const mixed = grid({ id: 'S', cells: { A1: 'x', A2: 'x', A3: 'y' } });
-        fill(mixed.ctx, mixed.apply, [0, 0, 2, 0], [0, 0, 8, 0]);
+        fill(mixed.ctx, mixed.apply, [0, 0, 2, 0], [0, 0, 8, 0], false);
         const [landed] = mixed.batches[0].filter((op) => op.kind === 'input');
         expect(
             landed.kind === 'input' && [landed.runs?.map(([rect]) => rect), landed.cells?.map(([row]) => row)],
@@ -665,19 +646,257 @@ describe('fill', () => {
             [5, 8],
         ]);
         const values = grid({ id: 'S', cells: { A1: 1, A2: 2 } });
-        fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0], false);
         expect([2, 3, 4, 5].map((row) => values.sheet().value(row, 0))).toEqual([1, 2, 1, 2]);
         // A repeat that wraps from the source's last cell to its first: y, y ends where the next x lands.
         const wrapping = grid({ id: 'S', cells: { A1: 'x', A2: 'y', A3: 'y' } });
-        fill(wrapping.ctx, wrapping.apply, [0, 0, 2, 0], [0, 0, 9, 0]);
+        fill(wrapping.ctx, wrapping.apply, [0, 0, 2, 0], [0, 0, 9, 0], false);
         expect([3, 4, 5, 6, 7, 8, 9].map((row) => wrapping.sheet().value(row, 0)).join('')).toBe('xyyxyyx');
     });
 
     test('a read-only grid fills nothing', () => {
         const { ctx, apply, batches } = grid(source);
         ctx.allowEdit = false;
-        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], false);
         expect(batches).toEqual([]);
+    });
+});
+
+describe('a fill that continues a series', () => {
+    // What a fill handle drag of `source` over `target` leaves shown in the column or row it walks, from `from` to `to`.
+    function continued(spec: SheetSpec, source: string, target: string) {
+        const { ctx, apply, sheet } = grid({ id: 'S', ...spec });
+        const [rect, over] = [source, target].map((range): Rect => {
+            const parsed = parseA1Range(range);
+            if (!parsed) throw new Error(range);
+            return [parsed.start.row, parsed.start.column, parsed.end.row, parsed.end.column];
+        });
+        fill(ctx, apply, rect, over, true);
+        const down = rect[1] === over[1] && rect[3] === over[3];
+        const shown: string[] = [];
+        for (let at = down ? over[0] : over[1]; at <= (down ? over[2] : over[3]); at += 1) {
+            shown.push(down ? sheet().display(at, over[1]) : sheet().display(over[0], at));
+        }
+        return shown;
+    }
+
+    test('numbers go on along their trend, and a lone number repeats, as in Excel', () => {
+        expect(continued({ cells: { A1: 1, A2: 2 } }, 'A1:A2', 'A1:A6')).toEqual(['1', '2', '3', '4', '5', '6']);
+        expect(continued({ cells: { A1: 1, A2: 3 } }, 'A1:A2', 'A1:A4')).toEqual(['1', '3', '5', '7']);
+        // The least-squares line through 1, 2 and 4 rises by 1.5 a cell and passes 2 1/3 in the middle.
+        expect(continued({ cells: { A1: 1, A2: 2, A3: 4 } }, 'A1:A3', 'A1:A5').slice(3)).toEqual([
+            '5.333333333',
+            '6.833333333',
+        ]);
+        expect(continued({ cells: { A1: 0.1, A2: 0.2 } }, 'A1:A2', 'A1:A4')).toEqual(['0.1', '0.2', '0.3', '0.4']);
+        expect(continued({ cells: { A1: 7 } }, 'A1', 'A1:A3')).toEqual(['7', '7', '7']);
+    });
+
+    test('a date goes on by a day, dates by their step in days, and by months where they lie months apart', () => {
+        const dated = (cells: SheetSpec['cells'], range: string): SheetSpec => ({
+            cells,
+            looks: [[range, { fa: 'yyyy-mm-dd' }]],
+        });
+        expect(continued(dated({ A1: 45322 }, 'A1'), 'A1', 'A1:A3')).toEqual([
+            '2024-01-31',
+            '2024-02-01',
+            '2024-02-02',
+        ]);
+        expect(continued(dated({ A1: 45306, A2: 45313 }, 'A1:A2'), 'A1:A2', 'A1:A3')[2]).toBe('2024-01-29');
+        expect(continued(dated({ A1: 45306, A2: 45337 }, 'A1:A2'), 'A1:A2', 'A1:A4')).toEqual([
+            '2024-01-15',
+            '2024-02-15',
+            '2024-03-15',
+            '2024-04-15',
+        ]);
+        // The month's end holds where a month is shorter, as in Excel: 31 January, 29 February, 31 March, 30 April.
+        expect(continued(dated({ A1: 45322, A2: 45351 }, 'A1:A2'), 'A1:A2', 'A1:A5')).toEqual([
+            '2024-01-31',
+            '2024-02-29',
+            '2024-03-31',
+            '2024-04-30',
+            '2024-05-31',
+        ]);
+        expect(continued(dated({ A1: 45306, A2: 45672 }, 'A1:A2'), 'A1:A2', 'A1:A3')[2]).toBe('2026-01-15');
+    });
+
+    test('a time goes on by an hour, times by their step, and a date with a time by a day', () => {
+        const timed = { looks: [['A1:A9', { fa: 'h:mm' }]] } as const;
+        expect(continued({ ...timed, cells: { A1: 0.375 } }, 'A1', 'A1:A3')).toEqual(['9:00', '10:00', '11:00']);
+        expect(continued({ ...timed, cells: { A1: 0.375, A2: 0.395833333333333 } }, 'A1:A2', 'A1:A4')).toEqual([
+            '9:00',
+            '9:30',
+            '10:00',
+            '10:30',
+        ]);
+        const stamped = { cells: { A1: 45292.375 }, looks: [['A1:A9', { fa: 'yyyy-mm-dd h:mm' }]] } as const;
+        expect(continued(stamped, 'A1', 'A1:A2')).toEqual(['2024-01-01 9:00', '2024-01-02 9:00']);
+    });
+
+    test('a text counts by the number it ends with, or else starts with, keeping its zeros and an ordinal', () => {
+        expect(continued({ cells: { A1: 'Item 1' } }, 'A1', 'A1:A3')).toEqual(['Item 1', 'Item 2', 'Item 3']);
+        expect(continued({ cells: { A1: 'Item 1', A2: 'Item 3' } }, 'A1:A2', 'A1:A4')).toEqual([
+            'Item 1',
+            'Item 3',
+            'Item 5',
+            'Item 7',
+        ]);
+        expect(continued({ cells: { A1: 'Item 09' } }, 'A1', 'A1:A3')).toEqual(['Item 09', 'Item 10', 'Item 11']);
+        expect(continued({ cells: { A1: 'Item 001' } }, 'A1', 'A1:A2')).toEqual(['Item 001', 'Item 002']);
+        expect(continued({ cells: { A1: 'x2y3' } }, 'A1', 'A1:A2')).toEqual(['x2y3', 'x2y4']);
+        expect(continued({ cells: { A1: '1 apple' } }, 'A1', 'A1:A2')).toEqual(['1 apple', '2 apple']);
+        expect(continued({ cells: { A1: 'a1b' } }, 'A1', 'A1:A2')).toEqual(['a1b', 'a1b']);
+        expect(continued({ cells: { A1: '1st' } }, 'A1', 'A1:A4')).toEqual(['1st', '2nd', '3rd', '4th']);
+        expect(continued({ cells: { A1: '10th' } }, 'A1', 'A1:A5')).toEqual(['10th', '11th', '12th', '13th', '14th']);
+        expect(continued({ cells: { A1: '20th' } }, 'A1', 'A1:A4')).toEqual(['20th', '21st', '22nd', '23rd']);
+    });
+
+    test('weekday and month names go on by their list in the case they are written, short or long', () => {
+        expect(continued({ cells: { A1: 'Mon' } }, 'A1', 'A1:A3')).toEqual(['Mon', 'Tue', 'Wed']);
+        expect(continued({ cells: { A1: 'MON' } }, 'A1', 'A1:A2')).toEqual(['MON', 'TUE']);
+        expect(continued({ cells: { A1: 'friday' } }, 'A1', 'A1:A3')).toEqual(['friday', 'saturday', 'sunday']);
+        expect(continued({ cells: { A1: 'Mon', A2: 'Wed' } }, 'A1:A2', 'A1:A5')).toEqual([
+            'Mon',
+            'Wed',
+            'Fri',
+            'Sun',
+            'Tue',
+        ]);
+        expect(continued({ cells: { A1: 'Nov' } }, 'A1', 'A1:A3')).toEqual(['Nov', 'Dec', 'Jan']);
+        expect(continued({ cells: { A1: 'January' } }, 'A1', 'A1:A2')).toEqual(['January', 'February']);
+    });
+
+    test('in a source of mixed cells each run of one kind counts over its own places, as in Excel', () => {
+        expect(continued({ cells: { A1: 1, A2: 'x' } }, 'A1:A2', 'A1:A6')).toEqual(['1', 'x', '1', 'x', '1', 'x']);
+        expect(continued({ cells: { A1: 'Item 1', A2: 'x' } }, 'A1:A2', 'A1:A6')).toEqual([
+            'Item 1',
+            'x',
+            'Item 2',
+            'x',
+            'Item 3',
+            'x',
+        ]);
+        expect(continued({ cells: { A1: 1, A2: 2, A3: 'x' } }, 'A1:A3', 'A1:A6')).toEqual([
+            '1',
+            '2',
+            'x',
+            '3',
+            '4',
+            'x',
+        ]);
+        expect(continued({ cells: { A1: true, A2: 'Mon', A3: 'Item 1' } }, 'A1:A3', 'A1:A4')[3]).toBe('TRUE');
+        expect(continued({ cells: { A1: 'Mon', A2: 'Item 1' } }, 'A1:A2', 'A1:A4')).toEqual([
+            'Mon',
+            'Item 1',
+            'Tue',
+            'Item 2',
+        ]);
+        // A date beside the same number in no date format: the date counts on and the number beside it repeats.
+        const dated = { cells: { A1: 45_000, A2: 45_000 }, looks: [['A1', { fa: 'yyyy-mm-dd' }]] } as const;
+        expect(continued(dated, 'A1:A2', 'A1:A4').slice(2)).toEqual(['2023-03-16', '45000']);
+    });
+
+    test('a fill up or left counts down, a numbered text by its size', () => {
+        expect(continued({ cells: { A5: 1, A6: 2 } }, 'A5:A6', 'A1:A6')).toEqual(['-3', '-2', '-1', '0', '1', '2']);
+        expect(continued({ cells: { A3: 'Item 1' } }, 'A3', 'A1:A3')).toEqual(['Item 1', 'Item 0', 'Item 1']);
+        expect(continued({ cells: { C1: 'Mon', D1: 'Tue' } }, 'C1:D1', 'A1:D1')).toEqual(['Sat', 'Sun', 'Mon', 'Tue']);
+        expect(continued({ cells: { A1: 'Mon', B1: 'Tue' } }, 'A1:B1', 'A1:D1')).toEqual(['Mon', 'Tue', 'Wed', 'Thu']);
+    });
+
+    test('each lane goes on alone, and a formula still names the cells beside where it lands', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: 1, B1: 'Item 1', C1: '=A1*2', A2: 5, B2: 'Item 2' },
+        });
+        fill(ctx, apply, [0, 0, 1, 2], [0, 0, 3, 2], true);
+        expect([2, 3].map((row) => [0, 1].map((column) => sheet().display(row, column)))).toEqual([
+            ['9', 'Item 3'],
+            ['13', 'Item 4'],
+        ]);
+        expect([sheet().formula(2, 2), sheet().value(2, 2), sheet().content(3, 2)]).toEqual(['=A3*2', 18, null]);
+    });
+
+    test('Ctrl+D and Ctrl+R copy, as in Excel', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'Item 1', A2: 'Mon', B1: 1, B2: 2 } });
+        fill(ctx, apply, [0, 0, 1, 1], [0, 0, 3, 1], false);
+        expect([2, 3].map((row) => [sheet().value(row, 0), sheet().value(row, 1)])).toEqual([
+            ['Item 1', 1],
+            ['Mon', 2],
+        ]);
+    });
+
+    test('a series keeps the looks and rules of the cells it repeats, and lands its looks as runs', () => {
+        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A1: 1, A2: 2, B1: { v: 'q', qp: 1 } },
+            looks: [['A1:A2', { bl: 1, fa: '0.0' }]],
+            records: { validation: { v: { ranges: [[0, 0, 1, 0]], order: 'a0', rule } } },
+        });
+        fill(ctx, apply, [0, 0, 1, 1], [0, 0, 99, 1], true);
+        expect([sheet().display(99, 0), sheet().look(99, 0)]).toEqual(['100.0', { bl: 1, fa: '0.0' }]);
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([[0, 0, 99, 0]]);
+        expect(batches).toHaveLength(1);
+        const formats = batches[0].filter((op) => op.kind === 'format');
+        expect(formats.map((op) => op.kind === 'format' && 'ranges' in op && op.ranges)).toEqual([
+            [[2, 0, 99, 0]],
+            [[2, 1, 99, 1]],
+        ]);
+        expect([sheet().content(4, 1), sheet().content(5, 1)]).toEqual([{ v: 'q', qp: 1 }, null]);
+    });
+
+    test('a series lands as one batch whose inverse puts back the bytes, and whose redo lands them again', () => {
+        const book = workbookOf({ id: 'S', cells: { A1: 1, A2: 2, B1: 'Mon', C3: 'kept' }, merges: ['C4:C5'] });
+        const ctx = bookContext(book, { allowEdit: true });
+        const before = bytes(book);
+        const made: Op[][] = [];
+        fill(ctx, (ops) => made.push(ops) > 0, [0, 0, 1, 2], [0, 0, 9, 2], true);
+        expect(made).toHaveLength(1);
+        const batch = readEntry(JSON.stringify({ g: book.g, now: 45_000, seed: 1, ops: made[0] }));
+        if (!batch) throw new Error('the fill wrote no batch the wire reads');
+        const inverse = applyOps(book, batch.ops);
+        const after = bytes(book);
+        const redo = applyOps(book, inverse);
+        expect(bytes(book)).toBe(before);
+        applyOps(book, redo);
+        expect(bytes(book)).toBe(after);
+    });
+});
+
+describe('a fill over merged cells', () => {
+    const merged = (sheet: ReturnType<typeof grid>['sheet']) =>
+        [...sheet().records('merge').values()].map(({ rect }) => rect).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+    // As in Excel, a merge the fill covers is replaced by what lands; one it would cut in two refuses it with a notice.
+    test('a merge inside the target is taken out and its cells take their landings', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a' }, merges: ['A3:A4'] });
+        fill(ctx, apply, [0, 0, 0, 0], [0, 0, 4, 0], true);
+        expect([1, 2, 3, 4].map((row) => sheet().value(row, 0))).toEqual(['a', 'a', 'a', 'a']);
+        expect(merged(sheet)).toEqual([]);
+    });
+
+    test('a merge the target would cut in two refuses the fill with a notice', () => {
+        const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: 'a', B1: 'b' }, merges: ['A3:B4'] });
+        fill(ctx, apply, [0, 0, 0, 0], [0, 0, 4, 0], true);
+        expect(batches).toEqual([]);
+        expect(ctx.warning).toBe('This edit would cut merged cells in two.');
+    });
+
+    test('a merge in the source is made again on every tile it fits whole, as in Excel', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'm', A2: 'n' }, merges: ['A1:B1'] });
+        fill(ctx, apply, [0, 0, 1, 1], [0, 0, 4, 1], true);
+        expect(merged(sheet)).toEqual([
+            [0, 0, 0, 1],
+            [2, 0, 2, 1],
+            [4, 0, 4, 1],
+        ]);
+        expect([2, 3, 4].map((row) => sheet().value(row, 0))).toEqual(['m', 'n', 'm']);
+        const tall = grid({ id: 'S', cells: { A1: 'm' }, merges: ['A1:A2'] });
+        fill(tall.ctx, tall.apply, [0, 0, 1, 0], [0, 0, 4, 0], true);
+        expect(merged(tall.sheet)).toEqual([
+            [0, 0, 1, 0],
+            [2, 0, 3, 0],
+        ]);
     });
 });
 
@@ -765,6 +984,20 @@ describe('the fill handle', () => {
         ]);
         expect(ctx.selections).toMatchObject([{ row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 }]);
         expect(ctx.cellSelectExtending).toBe(false);
+    });
+
+    test('a drop continues the series its selection starts, up as well as down', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A3: 1, A4: 2, B3: 'Mon', B4: 'Tue' } });
+        dragFill(ctx, apply, { row: [2, 3], column: [0, 1] }, { row: [4, 5], column: [0, 1] }, 'down');
+        expect([4, 5].map((at) => [sheet().value(at, 0), sheet().value(at, 1)])).toEqual([
+            [3, 'Wed'],
+            [4, 'Thu'],
+        ]);
+        dragFill(ctx, apply, { row: [2, 3], column: [0, 1] }, { row: [0, 1], column: [0, 1] }, 'up');
+        expect([0, 1].map((at) => [sheet().value(at, 0), sheet().value(at, 1)])).toEqual([
+            [-1, 'Sat'],
+            [0, 'Sun'],
+        ]);
     });
 
     test('a drop selects what it filled and keeps the active cell where it was', () => {

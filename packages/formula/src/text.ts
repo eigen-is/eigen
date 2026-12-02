@@ -1,6 +1,7 @@
 // The engine's light entry, for hosts and the lib's validators that read or write a formula's text without the
-// engine: the parser and printers, line-edit and move transforms, cell labels, and the bounds of the grid and of the
-// text a workbook holds. A bundle takes only what it names, so this costs nothing it does not use.
+// engine: the parser and printers, line-edit and move transforms, cell labels, the bounds of the grid and of the text a
+// workbook holds, and the calendar a date's serial counts in. A bundle takes only what it names, so this costs nothing
+// it does not use.
 
 export type { Edit, Span } from './edit/map';
 export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
@@ -30,4 +31,4 @@ export type { FormulaNode } from './text/tree';
 export { NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
 export { intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
-export { LAST_SERIAL } from './values/dates';
+export { dateSerial, daysInMonth, LAST_SERIAL, serialDate } from './values/dates';

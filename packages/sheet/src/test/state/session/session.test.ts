@@ -2279,7 +2279,11 @@ describe('the pending law with the writers (L2)', () => {
             const random = randomOf(seed);
             const below = (n: number) => Math.floor(random() * n);
             const { session, document, settle, end } = door([
-                { id: 'S', cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3 }, looks: [['A1:B2', { bl: 1 }]] },
+                {
+                    id: 'S',
+                    cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3, C1: 'Item 1', D1: 'Mon' },
+                    looks: [['A1:B2', { bl: 1 }]],
+                },
             ]);
             for (let turn = 0; turn < 30; turn += 1) {
                 const pick = random();
@@ -2293,7 +2297,7 @@ describe('the pending law with the writers (L2)', () => {
                     const target: Rect = down
                         ? [source[0], left, source[2] + 1 + below(3), source[3]]
                         : [top, source[1], source[2], source[3] + 1 + below(3)];
-                    session.step((ctx, apply) => fill(ctx, apply, source, target));
+                    session.step((ctx, apply) => fill(ctx, apply, source, target, random() < 0.5));
                 } else if (pick < 0.7) {
                     const first = below(5);
                     session.step((ctx, apply) => {

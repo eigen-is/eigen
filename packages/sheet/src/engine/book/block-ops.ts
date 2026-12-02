@@ -6,6 +6,7 @@
 import { MAX_RULE_RANGES, nextRuleOrder, rangesAfter } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
+    CellContent,
     FormatOp,
     InputContent,
     InputOp,
@@ -23,8 +24,9 @@ import type { RuleKind } from './records';
 
 type Cell = readonly [row: number, column: number];
 
-// A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under.
-export type Landing = { rect: Rect; from: Cell };
+// A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under, or what
+// `content` holds where they continue a series.
+export type Landing = { rect: Rect; from: Cell; content?: CellContent };
 
 const TOO_MANY_RANGES = 'This would split a rule into too many ranges.';
 
@@ -62,8 +64,9 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     const input: InputOp = { kind: 'input', sheet: sheet.id };
     const runs: [Rect, InputContent | null][] = [];
     const cells: Placed<InputContent | null>[] = [];
-    for (const { rect, from } of landings) {
-        const held = sheet.content(from[0], from[1]);
+    for (const landing of landings) {
+        const { rect, from } = landing;
+        const held = landing.content ?? sheet.content(from[0], from[1]);
         let content: InputContent | null = null;
         if (held) {
             const { f, ...rest } = held;

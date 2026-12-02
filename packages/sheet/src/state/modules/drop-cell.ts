@@ -1,5 +1,5 @@
 // The fill handle: dragging the selection's corner shows the range a fill would cover, and the drop fills it from
-// the selection. The canvas overlay's mouse handlers call in.
+// the selection, continuing the series its cells start. The canvas overlay's mouse handlers call in.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
@@ -56,7 +56,7 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
     showDropCellSelection({ left, width, top, height }, container);
 }
 
-// The drop of a fill: the selection repeats toward the dropped cell, as the preview showed it, and the selection grows
+// The drop of a fill: the selection continues toward the dropped cell, as the preview showed it, and the selection grows
 // over what it covers with its active cell kept, as in Excel.
 export function onDropCellSelectEnd(
     ctx: Context,
@@ -80,7 +80,7 @@ export function onDropCellSelectEnd(
         rowsOut >= columnsOut
             ? [Math.min(top, row), left, Math.max(bottom, row), right]
             : [top, Math.min(left, column), bottom, Math.max(right, column)];
-    fill(ctx, apply, [top, left, bottom, right], target);
+    fill(ctx, apply, [top, left, bottom, right], target, true);
     ctx.selections = normalizeSelection(ctx, [
         {
             row: [target[0], target[2]],
