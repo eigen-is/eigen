@@ -503,6 +503,39 @@ describe('insertLines and deleteLines', () => {
         expect(sheet().value(0, 0)).toBeNull();
     });
 
+    test('a delete leaves the rows the filter leaves out, and deletes the rows hidden by hand', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: 'h', A2: 'keep', A3: 'filtered', A4: 'by hand', A5: 'shown', A6: 'below' },
+            rows: [[[3, 3], { hidden: 1 }]],
+            records: {
+                filter: { F: { rect: [0, 0, 5, 0] } },
+                filterColumn: { FC: { filter: 'F', column: 0, rows: [[2, 2]] } },
+            },
+        });
+        ctx.selections = [{ row: [1, 4], column: [0, 0] }];
+        deleteLines(ctx, apply, true);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual(['h', 'filtered', 'below']);
+    });
+
+    test('every selection takes its lines: a delete of each, an insert beside each', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 0, A2: 1, A3: 2, A4: 3, A5: 4 } });
+        ctx.selections = [
+            { row: [3, 3], column: [0, 0] },
+            { row: [1, 1], column: [0, 0] },
+        ];
+        deleteLines(ctx, apply, true);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([0, 2, 4]);
+        ctx.selections = [
+            { row: [0, 0], column: [0, 0] },
+            { row: [2, 2], column: [0, 0] },
+        ];
+        insertLines(ctx, apply, true, false);
+        expect([0, 1, 2, 3, 4].map((row) => sheet().value(row, 0))).toEqual([0, null, 2, 4, null]);
+        insertLines(ctx, apply, true, true);
+        expect([0, 1, 2, 3, 4, 5, 6].map((row) => sheet().value(row, 0))).toEqual([null, 0, null, null, 2, 4, null]);
+    });
+
     test('no selection, no line', () => {
         const { ctx, apply, batches } = grid(column);
         ctx.selections = undefined;

@@ -8,24 +8,18 @@ import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } fr
 import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { joinedSpans } from '../../engine/book/line-runs';
 import type { Context } from '../context';
 import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply } from '../session';
 import { REFUSED } from '../session';
-import type { Selection } from '../types';
 import { changeSheet } from '../view';
+import { spansOf } from './lines';
 
 // The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
 const FIT_PADDING = 14;
-
-// The lines of these selections on one axis, in the one form a line op lists them.
-function spansOf(selections: readonly Selection[], rows: boolean): Span[] {
-    return joinedSpans(selections.map(({ row, column }): Span => (rows ? [row[0], row[1]] : [column[0], column[1]])));
-}
 
 // The Row height and Column width dialog: every selected row or column takes `size` pixels, sized by hand.
 export function resizeLines(ctx: Context, apply: Apply, rows: boolean, size: number): void {
