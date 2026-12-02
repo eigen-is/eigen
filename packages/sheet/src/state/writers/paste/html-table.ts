@@ -1,7 +1,8 @@
 // The reader of a table another program puts on the clipboard, such as Excel, Google Sheets or a web page: each
-// cell's text, look and span, read from the cell and the table's <style> block as such a program writes them, and the
-// rows' heights. The HTML is untrusted: it is parsed into an inert document, a look key the workbook could refuse is
-// left out, and the style text is read in one pass, as a pattern that backtracks would hold the tab on a forged one.
+// cell's text, look and span, read from the cell, the tags in it such as <b>, and the table's <style> block as such a
+// program writes them, and the rows' heights. The HTML is untrusted: it is parsed into an inert document, a look key
+// the workbook could refuse is left out, and the style text is read in one pass, as a pattern that backtracks would
+// hold the tab on a forged one.
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { isHexColor, parseRgb } from '@workspace/lib/constants/colors';
@@ -88,11 +89,12 @@ function cellLook(td: HTMLTableCellElement, rules: ReadonlyMap<string, Record<st
         if (!style.getPropertyValue(property)) style.setProperty(property, value);
     }
     const look: CellAttrs = {};
-    const weight = style.fontWeight;
-    if (weight === 'bold' || weight === 'bolder' || Number(weight) >= 600) look.bl = 1;
-    if (style.fontStyle === 'italic') look.it = 1;
+    // A tag inside the cell, such as a bare <b>, wears its look over the cell's style, as a page shows it.
+    const weight = style.fontWeight || (td.tagName === 'TH' ? 'bold' : '');
+    if (weight === 'bold' || weight === 'bolder' || Number(weight) >= 600 || td.querySelector('b, strong')) look.bl = 1;
+    if (style.fontStyle === 'italic' || td.querySelector('i, em')) look.it = 1;
     const decoration = style.textDecoration || style.getPropertyValue('text-decoration-line');
-    if (decoration.includes('underline')) look.un = 1;
+    if (decoration.includes('underline') || td.querySelector('u')) look.un = 1;
     if (decoration.includes('line-through') || td.querySelector('s, strike')) look.cl = 1;
     const font = bundledFontOfStack(style.fontFamily);
     if (font) look.ff = font;
