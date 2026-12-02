@@ -1811,8 +1811,8 @@ describe('the door: an edit shows at once', () => {
 // A checklist as the import fits it: each row as tall as the two wrapped lines of its description, a merge across two
 // columns with links in its text, and no row sized by hand, as Google Sheets writes such a sheet.
 describe('the door: a tick box beside a merged description', () => {
-    // Two lines of the canvas below, as the painter lays them out.
-    const FITTED = 27;
+    // Two lines of 10 pt, as the import and the row fit both fit them.
+    const FITTED = 33;
     // A canvas whose every character is 7 px wide, 8 px above the baseline and 3 px below, in place of the grid's own.
     const measuring = (ctx: Context) => {
         const context = {

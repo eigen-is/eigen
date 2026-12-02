@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cellFontName, cellFontSize, SHEET_DEFAULT_DIGIT_WIDTH } from '../../sheets/fonts';
+import { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_DIGIT_WIDTH } from '../../sheets/fonts';
 
 describe('cellFontName', () => {
     test('an index names the bundled font at it', () => {
@@ -60,4 +60,13 @@ describe('cellFontSize', () => {
 
 test("the column unit is Inter's widest digit at 10pt, in whole pixels", () => {
     expect(SHEET_DEFAULT_DIGIT_WIDTH).toBe(9);
+});
+
+// Google Sheets' rows for an xlsx with no heights, read off its canvas (1 and 2 Dec 2026).
+test('a fitted row is as tall as Google Sheets draws 1, 2, 3 and 5 lines of 10 and 14 pt and a line of 25, and never past 409 pt', () => {
+    expect([1, 2, 3, 5].map((lines) => fittedRowHeight(lines, 10))).toEqual([17, 33, 49, 81]);
+    expect([1, 2, 3, 5].map((lines) => fittedRowHeight(lines, 14))).toEqual([23, 45, 67, 111]);
+    // 25 pt is 33 whole px, so its line is 38: 1.13 times its unrounded 33.3 px would be 39.
+    expect(fittedRowHeight(1, 25)).toBe(39);
+    expect(fittedRowHeight(100, 20)).toBe(545);
 });

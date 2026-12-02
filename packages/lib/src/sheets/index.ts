@@ -26,7 +26,7 @@ export {
     type SheetFloatingKind,
     sheetFloatingBox,
 } from './floating';
-export { cellFontName, cellFontSize, SHEET_DEFAULT_DIGIT_WIDTH, SHEET_DEFAULT_FONT } from './fonts';
+export { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_DIGIT_WIDTH, SHEET_DEFAULT_FONT } from './fonts';
 export { columnIndexToLabel, columnLabelToIndex } from './labels';
 export { isMediaName } from './ops-validate';
 export {

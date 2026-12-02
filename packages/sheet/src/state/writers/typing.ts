@@ -5,6 +5,7 @@
 // as a paste of text, type them through `typedCells`.
 
 import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
+import { cellFontSize, fittedRowHeight } from '@workspace/lib/sheets';
 import { MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
     CellContent,
@@ -31,9 +32,6 @@ import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
-
-// What a line that does not wrap is measured by: a capital and a descender in the cell's font.
-const LINE = 'Hg';
 
 // Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
 // refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then.
@@ -172,9 +170,10 @@ export function valueContent(typed: string): {
 
 // The format of a row's height a writer puts in the same batch, once the batch leaves the cells given as `written`
 // (column, then its text in its new look), as Excel fits a row no one sized by hand: grown to its tallest cell, and
-// back down to it, never below the default. Text is laid out as the painter does, 2 px in from a box 2 px smaller each
-// way. None for a row sized by hand or hidden. A merge one row tall is measured across its columns, as Google Sheets
-// and the import fit it; one over several rows counts for nothing, as no one row holds its text.
+// back down to it, never below the default. A cell's lines are laid out as the painter breaks them, 2 px in from each
+// side, and fit as the import fits them; rotated or stacked text is as tall as the painter lays it out. None for a row
+// sized by hand or hidden. A merge one row tall is measured across its columns, as Google Sheets and the import fit
+// it; one over several rows, and a cell a merge covers, count for nothing, as no one row holds their text.
 export function rowFit(
     ctx: Context,
     sheet: Sheet,
@@ -190,15 +189,19 @@ export function rowFit(
         const merge = sheet.merge(row, column);
         if (merge && (merge[0] !== merge[2] || merge[1] !== column)) return 0;
         const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
-        const right = ctx.visibledatacolumn[merge?.[3] ?? column];
-        // A line that does not wrap is as tall as its font, whatever its characters, as in Excel: an accent or a
-        // bracket typed at the default size grows no row.
-        const line =
-            wrapsText(parts.look.tb, parts.value) || parts.look.rt !== undefined
-                ? parts
-                : { ...parts, display: LINE, runs: parts.runs?.map((run) => ({ ...run, v: LINE })) };
-        const info = getCellTextInfo(line, measure, { cellWidth: right - left - 2 });
-        return info ? Math.ceil(info.textHeightAll ?? 0) + 4 : 0;
+        const cellWidth = ctx.visibledatacolumn[merge?.[3] ?? column] - left - 2;
+        if (parts.look.rt) {
+            const info = getCellTextInfo(parts, measure, { cellWidth });
+            return info ? Math.ceil(info.textHeightAll ?? 0) + 4 : 0;
+        }
+        // A line is as tall as the cell's largest run, and text that does not wrap is one line, as in Google Sheets.
+        const points = Math.max(
+            ...[parts.look, ...(parts.runs ?? [])].map(({ fs }) => cellFontSize(fs ?? parts.look.fs)),
+        );
+        const lines = wrapsText(parts.look.tb, parts.value)
+            ? (getCellTextInfo(parts, measure, { cellWidth })?.values.at(-1)?.splitIndex ?? 0) + 1
+            : 1;
+        return fittedRowHeight(lines, points);
     };
     measure.save();
     let height = Math.max(0, ...written.map(([column, parts]) => heightOf(column, parts)));

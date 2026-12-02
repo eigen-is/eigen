@@ -269,15 +269,15 @@ describe('formatCells', () => {
                         [0, 1],
                         [4, 4],
                     ],
-                    set: { size: 47 },
+                    set: { size: 56 },
                 },
             ]);
-            expect([0, 1, 2, 3, 4].map((row) => sheet().row(row).size)).toEqual([47, 47, undefined, 20, 47]);
+            expect([0, 1, 2, 3, 4].map((row) => sheet().row(row).size)).toEqual([56, 56, undefined, 20, 56]);
             select([0, 0, 0, 0]);
             formatCells(ctx, apply, { fs: 18 });
             select([1, 0, 1, 0]);
             clearFormat(ctx, apply);
-            expect([sheet().row(0).size, sheet().row(1).size]).toEqual([26, undefined]);
+            expect([sheet().row(0).size, sheet().row(1).size]).toEqual([29, undefined]);
         });
 
         test('Wrap turned off takes a row it grew back down', () => {
