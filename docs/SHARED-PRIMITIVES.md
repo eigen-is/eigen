@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2537 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2540 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1228,7 +1228,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1345)
+## Utilities & constants (1348)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1256,6 +1256,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `bindSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `columnIndex` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `columnLabel` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `dateSerial` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
+| `daysInMonth` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `editOf` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
@@ -1291,6 +1293,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `repointSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `resolveTables` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
+| `serialDate` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `sheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `SheetKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
