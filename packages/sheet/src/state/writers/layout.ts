@@ -207,7 +207,7 @@ export function renameSheet(ctx: Context, apply: Apply, id: string, typed: strin
 }
 
 // Puts tab `id` before tab `next`, or after every tab with none, as a drop on a tab does, under a key between its new
-// neighbours'. Where a peer left two tabs on one key, which their ids then sort, the key goes past both.
+// neighbors'. Where a peer left two tabs on one key, which their ids then sort, the key goes past both.
 export function placeSheet(ctx: Context, apply: Apply, id: string, next: string | undefined): void {
     const sheets = ctx.book.sheets();
     const others = sheets.filter((sheet) => sheet.id !== id);
@@ -223,8 +223,8 @@ export function placeSheet(ctx: Context, apply: Apply, id: string, next: string 
 export function moveSheet(ctx: Context, apply: Apply, id: string, right: boolean): void {
     const sheets = ctx.book.sheets();
     const shown = sheets.filter((sheet) => sheet.id === id || sheet.fields.hide !== 1);
-    const neighbour = shown[shown.findIndex((sheet) => sheet.id === id) + (right ? 1 : -1)];
-    if (!neighbour) return;
+    const neighbor = shown[shown.findIndex((sheet) => sheet.id === id) + (right ? 1 : -1)];
+    if (!neighbor) return;
     const others = sheets.filter((sheet) => sheet.id !== id);
-    placeSheet(ctx, apply, id, right ? others[others.indexOf(neighbour) + 1]?.id : neighbour.id);
+    placeSheet(ctx, apply, id, right ? others[others.indexOf(neighbor) + 1]?.id : neighbor.id);
 }

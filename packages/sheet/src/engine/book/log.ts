@@ -1,10 +1,7 @@
-// The tab's log as its worker follows it: a ring of the newest entries by their place in the log, each with the
-// inverse the book returned, and the tab's stacks of undo and redo steps. Entries at the log's end land on top. Ones a
-// peer got in earlier do too when they commute with those they overtook; otherwise the overtaken ones are taken back
-// and all land again in the log's order. A press of undo or redo, or an edit the worker built for the tab, lands here
-// at once, as a batch at the end of the log, and is handed back as the text the tab appends. The ring and the stacks
-// are bounded by count and by weight. The own changes of record fields made in a gesture the tab holds, such as a
-// slider's drag, join into one step while nothing else lands between them.
+// The tab's log as its worker follows it: a ring of the newest entries, each with the inverse the book returned, and
+// the tab's undo and redo stacks, bounded by count and by weight. An entry a peer got in earlier lands on top when it
+// commutes with those it overtook; otherwise they are taken back and all land again in the log's order. A press of
+// undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
@@ -18,14 +15,11 @@ import { shiftOps } from './shift-ops';
 import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
 
-// Why the tab's person is told something: an own edit the log's order refused in the end, an edit too large to
-// undo, a step too large to send, a press on a stack or a step that peers' edits emptied, and an edit the worker built
-// whose batch no reader would read.
+// Why the tab's person is told something about an own edit or a press, each key worded once by the Session.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
-// What a message did to the book. `wrote` holds the ops whose targets may now read differently, or is null when any
-// part of the book may. `refusal` is why an own batch did not land, and `made` the text of the batch a press or an
-// edit the worker built made.
+// What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
+// the text of the batch a press or a derive built.
 export type Outcome = { wrote: Op[] | null; refusal?: RefusalKey; notice?: Notice; made?: string };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
@@ -35,7 +29,7 @@ type Held = { batch: Batch | null; inverse: Op[] | null; own: boolean; size: num
 type Step = { apply: Op[]; written: Op[]; weight: number; structural: boolean };
 
 // The ring holds the inverses of peers' batches too, the stacks only the tab's own edits. A weight counts the code
-// units of JSON text, of which the worker's heap holds two to six times as many bytes.
+// units of JSON text.
 const RING_BATCHES = 200;
 const RING_WEIGHT = 16 * 1024 * 1024;
 const STACK_STEPS = 200;
@@ -236,10 +230,8 @@ export class Log {
         return held.own ? 'no-undo' : undefined;
     }
 
-    // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds, or folded into the
-    // step on top when it is the next change of fields of the gesture that made that step: a press cuts a step as one
-    // batch, so a change joined to the delete of its record would come back. An inverse past the batch bound could never
-    // be sent, so its edit stays without a step; an edit with no inverse changed nothing, and ends no gesture.
+    // A landed own batch as the newest step of a stack, or folded into the step on top when it changes fields of the
+    // gesture that made that step. An inverse past the batch bound could never be sent, so its edit gets no step.
     private push(side: 0 | 1, { batch, inverse, size, back }: Held, join?: number): Notice | undefined {
         if (!batch || !inverse || inverse.length === 0) return undefined;
         const fields = batch.ops.every((op) => op.kind === 'record' && op.set !== undefined && !op.whole);

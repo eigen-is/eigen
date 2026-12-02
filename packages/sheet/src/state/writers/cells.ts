@@ -1,9 +1,7 @@
-// The writers of what cells hold, each one batch: Delete and Clear empty the selection, or delete its image or chart,
-// a tick box toggles, a block of cells moves, as a drag or a cut does, Autosum sums the numbers beside a selection,
-// Split text writes a column's pieces across its rows, and Replace rewrites the matching cells of every sheet. A text
-// they write is read as typed, a formula included. Over a range they skip the rows the filter leaves out and write the
-// rows hidden by hand, and a block that would pass the grid's end or cut a merge in two is refused before it is
-// written.
+// The writers of what cells hold, each one batch: Delete and Clear, a tick box's toggle, a block moved by a drag or a
+// cut, Autosum, Split text and Replace. A text they write is read as typed, a formula included. Over a range they
+// skip the rows the filter leaves out and write the rows hidden by hand, and a block that would pass the grid's end
+// or cut a merge in two is refused before it is written.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
@@ -13,7 +11,7 @@ import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { getRangetxt, scalarText } from '../modules/cell';
+import { rangeLabel, scalarText } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
@@ -191,7 +189,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
     };
     const write = (r: number, c: number, range: Rect) => {
         const [top, left, bottom, right] = range;
-        const reference = getRangetxt(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
+        const reference = rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
         sums.set(`${r}_${c}`, [r, c, `=${call}(${reference})`]);
     };
     const open = (r: number, c: number, range?: Rect) => {
@@ -200,13 +198,13 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
             return;
         }
         const [top, left, bottom, right] = range;
-        const reference = getRangetxt(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
+        const reference = rangeLabel(ctx, sheet.id, { row: [top, bottom], column: [left, right] });
         const html = `${functionCallHtml(call)}<span class="sheet-formula-functionrange-cell" rangeindex="0" dir="auto" style="color:${rangeColor(0)};">${escapeHtml(reference)}</span>${CLOSE_HTML}`;
         openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length });
         createRangeHighlight(ctx, html);
         // A press on the grid then replaces the range, as a pick does.
-        ctx.picker.rangestart = true;
-        ctx.picker.rangechangeindex = 0;
+        ctx.picker.started = true;
+        ctx.picker.changeIndex = 0;
     };
     // One line of cells, `fix` a column when `down`, summed over [first, last]: a blank line sums what lies before
     // each of its cells, a line of numbers sums itself into the first free cell past it.

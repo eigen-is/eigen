@@ -1,9 +1,7 @@
 // The body of the worker that holds an editor's one workbook, a plain class so a test drives it with no worker. It
-// loads the document, follows the tab's log through the entries the tab posts, runs its undo and redo, and builds the
-// edits that read computed values, such as a sort. After each message it posts what the painting thread's copy must
-// now hold: the dress parts and value rows a batch changed, as typed arrays the post transfers, or the whole book. A
-// recalc runs whole, one tick after the messages that wait, and a formula rule is asked here, over a rectangle,
-// against settled values.
+// loads the document, follows the tab's log, runs its undo and redo and builds the edits that read computed values,
+// such as a sort. After each message it posts what the painting thread's copy must now hold. A recalc runs whole, one
+// tick after the waiting messages, and a formula rule is asked here, over a rectangle, against settled values.
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
@@ -26,9 +24,8 @@ import type { Workbook } from './workbook';
 // A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
 export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
-// `load` carries the document as stored, each entry of its log as its text or null for one that is no text. `log`
-// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, and `join` the gesture it
-// held while it wrote them. `undo` is one press, and `derive` an edit the worker builds over the computed book.
+// What the tab sends: the stored document, the entries its log gained at `at`, one press of undo or redo, an edit
+// the worker builds over the computed book, or a rule to ask over a rectangle.
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; entries: readonly (string | null)[] }
     | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean; join?: number }
@@ -36,12 +33,8 @@ export type ToWorker =
     | { t: 'derive'; intent: Intent; now: number; seed: number }
     | ({ t: 'ask' } & RuleAsk);
 
-// What the copy must now hold. `fresh` is a load: the copy starts over, and `refusal` is why it shows the blank book.
-// `taken` counts the `log`, `undo` and `derive` messages answered so far, each by one post. After an own batch
-// `refusal` is why it did not land, and after a press or a derive `made` is the text of the batch it made, for the tab
-// to append to its log.
-// `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc. `weight`
-// is what the book weighs by the limits, for the tab to weigh its own batches on before it writes them ahead.
+// What the copy must now hold, one post per `log`, `undo` or `derive` message, which `taken` counts. A `fresh` post
+// starts the copy over; `weight` is the book's by the limits, which the tab adds its unanswered batches to.
 type BookPost = {
     t: 'book';
     taken: number;

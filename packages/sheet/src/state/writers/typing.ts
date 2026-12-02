@@ -171,12 +171,8 @@ export function valueContent(typed: string): {
     return { content: { v: value }, fa: brought, display };
 }
 
-// The format of a row's height a writer puts in the same batch, once the batch leaves the cells given as `written`
-// (column, then its text in its new look), as Excel fits a row no one sized by hand: grown to its tallest cell, and
-// back down to it, never below the default. A cell's lines are laid out as the painter breaks them, 2 px in from each
-// side, and fit as the import fits them; rotated or stacked text is as tall as the painter lays it out. None for a row
-// sized by hand or hidden. A merge one row tall is measured across its columns, as Google Sheets and the import fit
-// it; one over several rows, and a cell a merge covers, count for nothing, as no one row holds their text.
+// The row height a writer puts in the same batch once the cells in `written` hold their new text, as Excel fits a row
+// no one sized by hand or hid: its tallest cell laid out as the painter lays it out, never below the default.
 export function rowFit(
     ctx: Context,
     sheet: Sheet,

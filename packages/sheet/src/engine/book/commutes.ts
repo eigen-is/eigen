@@ -34,7 +34,7 @@ export function commutes(
 
 // The most a workbook of weight `now` can weigh once these ops land, in any order and when only some do: per sheet the
 // rows each written column may come to hold past the length `columns` gives it now, and the columns each cell format
-// writes. What an op frees is not counted, nor what a structural op moves. The editor's door weighs its batches here.
+// writes. What an op frees is not counted, nor what a structural op moves.
 export function heaviest(
     dress: Dress,
     now: WorkbookWeight,

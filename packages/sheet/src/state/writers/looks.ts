@@ -90,7 +90,7 @@ export function clearFormat(ctx: Context, apply: Apply): void {
 }
 
 // A layout of borders drawn over each selected range in one side. A side on a range's outer edge also replaces the
-// facing side a neighbour holds, which the painter would otherwise draw over it; `border-none` clears those instead.
+// facing side a neighbor holds, which the painter would otherwise draw over it; `border-none` clears those instead.
 export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: BorderSide): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -108,7 +108,7 @@ export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: 
                 bdb: [bottom + 1, left, bottom + 1, right],
             };
             const line = lines[key];
-            // Only a side on the range's outer edge faces a neighbour.
+            // Only a side on the range's outer edge faces a neighbor.
             if (!meets(line, range) && within(line, WHOLE_GRID)) listed(facing, FACING[key]).push(line);
         }
     }
@@ -118,7 +118,7 @@ export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: 
         const ranges = landed(sheet, rects);
         if (ranges.length > 0) formats.push({ kind: 'format', sheet: sheet.id, ranges, ...named(key) });
     }
-    // A cleared side clears the facing one; a drawn side replaces only a facing one a neighbour holds.
+    // A cleared side clears the facing one; a drawn side replaces only a facing one a neighbor holds.
     for (const [key, rects] of facing) {
         const ranges = landed(sheet, rects).flatMap((rect) =>
             type === 'border-none'

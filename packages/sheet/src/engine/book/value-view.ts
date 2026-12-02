@@ -58,7 +58,7 @@ export class ValueView {
     // The texts, errors and formulas the tab wrote ahead of the worker: the one at index i is named by the id -1 - i.
     private ahead: (string | FormulaError)[] = [];
 
-    // A post forgets what was written ahead: the Session writes again what the worker has not taken yet.
+    // A post forgets what was written ahead, so what the worker has yet to take must be written again after it.
     public land({ all, runs, news }: ValuePost): void {
         this.ahead = [];
         for (const tell of news.texts) this.texts.land(tell);

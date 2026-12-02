@@ -1,4 +1,5 @@
 // The currencies the Custom currencies dialog offers, each with its symbol and the side of the number it sits on.
+// The dialog builds the number format from the pick; nothing else reads the list.
 
 export const CURRENCIES = [
     { name: 'EUR', pos: 'before', value: '€' },

@@ -137,7 +137,7 @@ export type GlobalCache = {
     recentTextColor?: string;
     recentBackgroundColor?: string;
 
-    // Kept outside React and immer, so a scroll tick doesn't render every reader of the context.
+    // Kept outside React's state, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;
     scrollTop: number;
     scrollListeners: Set<() => void>;

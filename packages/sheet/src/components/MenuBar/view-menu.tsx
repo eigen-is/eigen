@@ -1,4 +1,5 @@
-// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again.
+// The menu bar's View menu: freezing rows and columns at the selection, and showing a hidden sheet again. Each item
+// is one writer's batch through the session door.
 
 import {
     DropdownMenuItem,

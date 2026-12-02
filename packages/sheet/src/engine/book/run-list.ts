@@ -143,8 +143,8 @@ export class RunList {
         }
     }
 
-    // The new rows of each span wear the look of the row `like` names, or plain with none. The caller refused an insert
-    // that pushes a run off the grid, and runs and spans both ascend, so one walk takes every run through the spans.
+    // The new rows of each span wear the look of the row `like` names, or plain with none. An insert that pushes a run
+    // off the grid was refused before, and runs and spans both ascend, so one walk takes every run through the spans.
     public insertRows({ at, before }: Edit, like: 'before' | 'after' | undefined): void {
         const { pairs } = this;
         // A run that starts on a pushed row stays for `after`, so it reaches up over the new rows.

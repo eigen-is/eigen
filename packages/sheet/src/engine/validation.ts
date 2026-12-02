@@ -1,4 +1,5 @@
-// The checks of what kind of value a cell holds: empty, a number, a date and time a person typed.
+// The checks of what kind of value a cell holds: empty, a number, a date and time a person typed. They read a raw
+// value of any type, so a pasted or imported cell is checked as a typed one.
 
 // White space alone counts as empty.
 export function isRealNull(val: unknown): boolean {

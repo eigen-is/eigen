@@ -97,8 +97,7 @@ export type Context = {
     // position, so a fresh object here is what tells the effect to scroll.
     scrollRequest?: { left?: number; top?: number };
 
-    // What this tab had on each sheet when it left it, which a switch back restores. A peer's row or column op moves
-    // the selection kept here too.
+    // What this tab had on each sheet when it left it, which a switch back restores.
     sheetViewRecord: Record<
         string,
         {

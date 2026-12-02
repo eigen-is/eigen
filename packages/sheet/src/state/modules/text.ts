@@ -65,7 +65,7 @@ export type CellTextInfo = {
 };
 
 // What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
-// The layout reads lib's style keys, which a book's look and an old cell both hold; the painter reads the whole look.
+// The layout reads lib's style keys of a book's look; the painter reads the whole look.
 type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt' | 'fa'>>;
 export type CellTextParts<Look extends TextLook = TextLook> = {
     value: Literal | null;
