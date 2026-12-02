@@ -261,20 +261,19 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             const mask = blank ? null : sheet.display(r, col);
 
             const text = mask ?? '(Null)';
-            const key = JSON.stringify([value, mask]);
             const sameValue = valuesMap.get(`${value}`);
             const shown = sameValue?.find((entry) => entry.mask === mask);
-            if (shown) {
-                shown.rows.push(r);
-            } else {
-                const entry = { key, value, text, mask, rows: [r] };
+            // A row files under the entry it joins, so the number 1 and the text "1" uncheck together.
+            const entry = shown ?? { key: JSON.stringify([value, mask]), value, text, mask, rows: [] };
+            if (!shown) {
                 if (sameValue) sameValue.push(entry);
                 else valuesMap.set(`${value}`, [entry]);
                 flattenValues.push(text);
             }
+            entry.rows.push(r);
 
-            if (hidden) valuesUncheck.add(key);
-            (valueRowMap[key] ||= []).push(r);
+            if (hidden) valuesUncheck.add(entry.key);
+            (valueRowMap[entry.key] ||= []).push(r);
         }
     }
     return {
