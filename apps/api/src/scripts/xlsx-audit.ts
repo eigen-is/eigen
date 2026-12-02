@@ -18,7 +18,8 @@ import {
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
-import type { CellAttrs, CellRecord, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import { isTexts } from '@workspace/lib/sheets/ops-validate';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { rangeToA1, toA1, unquoteSheetName } from '@workspace/sheet/engine';
 import { peakRss } from '../lib/document/transform/peak-rss';
@@ -235,7 +236,21 @@ function lookIn(
     return id === 0 ? {} : (sheet.looks[id - 1] ?? {});
 }
 
-function facetsOf(cell: CellRecord, look: CellAttrs): [string, string, string] {
+// An import's sheets, their formulas naming its texts.
+type Imported = { sheets: readonly SheetContent[]; formulas: readonly string[] };
+
+// A sheet's cells one by one, each with what it holds, its formula as text, as the audit compares them field by field.
+function cellsOf(sheet: SheetContent, formulas: readonly string[]): [row: number, column: number, cell: CellContent][] {
+    return sheet.cells.flatMap(([column, top, ...run]) =>
+        run.map((cell, at): [number, number, CellContent] => {
+            if (typeof cell !== 'object') return [top + at, column, { v: cell }];
+            if (Array.isArray(cell)) return [top + at, column, { f: formulas[cell[0]], v: cell[1], e: cell[2] }];
+            return [top + at, column, { ...cell, f: cell.f === undefined ? undefined : formulas[cell.f] }];
+        }),
+    );
+}
+
+function facetsOf(cell: CellContent, look: CellAttrs): [string, string, string] {
     return [canonical({ v: cell.v, e: cell.e, s: cell.s }), cell.f ?? '', canonical(look)];
 }
 
@@ -245,7 +260,7 @@ const linesWith = (lines: SheetContent['rows'], has: (attrs: LineAttrs) => boole
 
 // ── Imported: what the sheets hold ──────────────────────────────────────────────────────────────────────────────
 
-export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
+export function tallySheets({ sheets, formulas }: Imported): Snapshot {
     const counts = new Map<Feature, number>();
     const summaries: SheetSummary[] = [];
     const cells: Cells = { prints: [], sample: {} };
@@ -258,7 +273,7 @@ export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
         if (fields.color) bump(counts, 'tabColors');
         const prints: number[] = [];
         const corner: Record<string, string[]> = {};
-        for (const [r, c, cell] of sheet.cells) {
+        for (const [r, c, cell] of cellsOf(sheet, formulas)) {
             const look = lookIn(sheet, blocks, firsts, r, c);
             const facets = facetsOf(cell, look);
             prints.push(r, c, ...facets.map((facet) => Bun.hash.crc32(facet)));
@@ -470,7 +485,8 @@ const OUTCOMES: Outcome[] = ['ok', 'refused', 'crash', 'timeout', 'memory'];
 const DEFAULT_WRITER = path.join(import.meta.dir, '../lib/export/sheets/xlsx/to-xlsx.ts');
 
 // Another importer may answer synchronously.
-type Importer = (...args: Parameters<typeof readXlsx>) => { sheets: unknown } | Promise<{ sheets: unknown }>;
+type Read = { sheets: unknown; formulas: unknown };
+type Importer = (...args: Parameters<typeof readXlsx>) => Read | Promise<Read>;
 
 // Every import reads a workbook of its own, each sheet under its place's id.
 const READ_OPTIONS: Parameters<typeof readXlsx>[1] = {
@@ -597,7 +613,7 @@ async function child(file: string, options: { importer: string; cells: string; r
     const outcome = await Promise.resolve()
         .then(() => importer(data, READ_OPTIONS))
         .then(
-            ({ sheets }) => ({ sheets }),
+            ({ sheets, formulas }) => ({ sheets, formulas }),
             (error: unknown) => ({ error }),
         );
     const used = process.cpuUsage(cpu);
@@ -614,11 +630,11 @@ async function child(file: string, options: { importer: string; cells: string; r
                 ? { kind: 'import', outcome: 'refused', status, error: message(error), ...measured }
                 : { kind: 'import', outcome: 'crash', error: message(error), ...measured },
         );
-    } else if (!isSheets(outcome.sheets)) {
+    } else if (!isSheets(outcome.sheets) || !isTexts(outcome.formulas)) {
         report({ kind: 'import', outcome: 'crash', error: 'malformed result', ...measured });
     } else {
         report({ kind: 'import', outcome: 'ok', ...measured });
-        const snapshot = tallySheets(outcome.sheets);
+        const snapshot = tallySheets({ sheets: outcome.sheets, formulas: outcome.formulas });
         fs.writeFileSync(options.cells, Bun.gzipSync(JSON.stringify(snapshot.cells)));
         report({ kind: 'snapshot', imported: Object.fromEntries(snapshot.counts), sheets: snapshot.sheets });
     }
@@ -989,7 +1005,7 @@ export function compareRuns(
 // ── Round trip: the import, our export and its import again ─────────────────────────────────────────────────────
 
 // One thing the two imports hold differently: a sheet's feature at a place, or a cell's key at its cell.
-export type RoundtripDifference = BaseDifference & { sheet: string; cells?: { a?: CellRecord; b?: CellRecord } };
+export type RoundtripDifference = BaseDifference & { sheet: string; cells?: { a?: CellContent; b?: CellContent } };
 
 // A picture's media as a reader draws it, by its media name: its type and its pixels.
 export type MediaFacts = ReadonlyMap<string, { contentType: string; width: number; height: number }>;
@@ -998,8 +1014,8 @@ export type MediaFacts = ReadonlyMap<string, { contentType: string; width: numbe
 // beside the media the second import read.
 export type RoundtripContext = {
     warnings: ReadonlyMap<string, number>;
-    a: readonly SheetContent[];
-    b: readonly SheetContent[];
+    a: Imported;
+    b: Imported;
     media: { a: MediaFacts; b: MediaFacts };
 };
 
@@ -1049,11 +1065,7 @@ function diffLooks(sheet: string, a: SheetContent, b: SheetContent, note: Note) 
 }
 
 // A sheet's parts compared one by one, its records by what they hold, never by the ids each import gave them.
-function diffWorkbooks(
-    a: readonly SheetContent[],
-    b: readonly SheetContent[],
-    media: RoundtripContext['media'],
-): RoundtripDifference[] {
+function diffWorkbooks(a: Imported, b: Imported, media: RoundtripContext['media']): RoundtripDifference[] {
     const differences: RoundtripDifference[] = [];
     const note = (
         feature: string,
@@ -1061,7 +1073,7 @@ function diffWorkbooks(
         at: string,
         x: unknown,
         y: unknown,
-        cells?: { a?: CellRecord; b?: CellRecord },
+        cells?: { a?: CellContent; b?: CellContent },
     ) => {
         if (canonical(x) !== canonical(y))
             differences.push({ feature, sheet, at, a: x, b: y, ...(cells && { cells }) });
@@ -1077,9 +1089,9 @@ function diffWorkbooks(
         for (const item of x) if (!right.delete(canonical(item))) note(feature, sheet, placeOf(item), item, undefined);
         for (const item of right.values()) note(feature, sheet, placeOf(item), undefined, item);
     };
-    note('sheet count', '', '', a.length, b.length);
-    for (const [index, sheetA] of a.entries()) {
-        const sheetB = b[index];
+    note('sheet count', '', '', a.sheets.length, b.sheets.length);
+    for (const [index, sheetA] of a.sheets.entries()) {
+        const sheetB = b.sheets[index];
         if (!sheetB) continue;
         const sheet = sheetA.fields.name;
         note('sheet name', sheet, String(index), sheetA.fields.name, sheetB.fields.name);
@@ -1106,8 +1118,8 @@ function diffWorkbooks(
         listed('image', sheet, picturesOf(sheetA, media.a), picturesOf(sheetB, media.b));
         for (const type of ['merge', 'filter', 'filterColumn', 'comment'] as const)
             unordered(type, sheet, Object.values(recordsA[type] ?? {}), Object.values(recordsB[type] ?? {}));
-        const cellsA = new Map(sheetA.cells.map((placed) => [`${placed[0]}_${placed[1]}`, placed]));
-        for (const [r, c, cellB] of sheetB.cells) {
+        const cellsA = new Map(cellsOf(sheetA, a.formulas).map((placed) => [`${placed[0]}_${placed[1]}`, placed]));
+        for (const [r, c, cellB] of cellsOf(sheetB, b.formulas)) {
             const key = `${r}_${c}`;
             const cells = { a: cellsA.get(key)?.[2], b: cellB };
             cellsA.delete(key);
@@ -1368,7 +1380,7 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
     {
         kind: 'sheet names repaired',
         why: 'A name Excel refuses (History, a forbidden character, past 31 characters, a duplicate in any case) is repaired and counted (sheet-names-changed)',
-        matches: ({ feature, at, b }, { a: sheets }) =>
+        matches: ({ feature, at, b }, { a: { sheets } }) =>
             feature === 'sheet name' &&
             b ===
                 sheetNames(
@@ -1451,7 +1463,7 @@ async function xlsxRoundtripChild(
         const groups = await step('compare', async () => {
             // The first import's pictures as the writer was given them, under the names its sheets use.
             const media = { a: await mediaFacts(await officeMedia(a.media)), b: await mediaFacts(b.media) };
-            return classifyDifferences({ warnings, a: a.sheets, b: b.sheets, media });
+            return classifyDifferences({ warnings, a, b, media });
         });
         return { warnings, groups, charts: chartsNotImported(a.warnings, a.sheets) };
     });

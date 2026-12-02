@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { CellRun } from '@workspace/lib/sheets/ops';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import {
@@ -43,7 +45,7 @@ function bookText(value: string, g = 1): string {
 function storedBook(doc: Y.Doc): { a1: unknown; g: number } {
     const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
     if (!book) throw new Error('no book snapshot');
-    return { a1: book.sheets[0].cells[0]?.[2].v, g: book.g };
+    return { a1: listedBook(book).sheets[0].cells[0]?.[2].v, g: book.g };
 }
 
 // The version besides `saved`: the pre-restore snapshot.
@@ -150,7 +152,7 @@ describe('a sheet version no book loads from', () => {
                 sheets: [
                     {
                         ...workbookOf({ id: 'sheet-1' }).content().sheets[0],
-                        cells: [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }] as const),
+                        cells: [0, 1, 2, 3, 4].map((column): CellRun => [column, 900_000, 1]),
                     },
                 ],
             }),

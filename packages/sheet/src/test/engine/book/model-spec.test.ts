@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
@@ -12,8 +14,8 @@ import { chartData, chartOf, formulaRule, keyOfRule, LAST_COLUMN, LAST_ROW, ref 
 // SPEC-W § 1b and § 1d alone, with its amendments over them, and run against the model and the workbook both, so an
 // error the two share cannot pass.
 
-type Read = Pick<SheetContent, 'fields' | 'records'>;
-type Part = { fields?: Partial<SheetFields>; records?: SheetContent['records'] };
+type Read = Pick<ListedSheet, 'fields' | 'records'>;
+type Part = { fields?: Partial<SheetFields>; records?: ListedSheet['records'] };
 type Case = {
     name: string;
     sheets: { S?: Part; T?: Part };
@@ -26,11 +28,11 @@ const FILTER = { rect: [2, 0, 20, 4] } as const;
 const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
 
 function bookOf({ S, T }: Case['sheets']): Book {
-    const sheet = (id: string, order: string, part: Part = {}): SheetContent => {
+    const sheet = (id: string, order: string, part: Part = {}): ListedSheet => {
         const fields: SheetFields = { name: id, order, ...part.fields };
         return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: part.records ?? {} };
     };
-    return { g: 1, now: 1, seed: 1, computed: false, sheets: [sheet('S', 'a0', S), sheet('T', 'a1', T)] };
+    return bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet('S', 'a0', S), sheet('T', 'a1', T)] });
 }
 
 function product({ sheets, ops, read }: Case): unknown {

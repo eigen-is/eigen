@@ -2,7 +2,7 @@
 // it names, both as text by index, so a test pins that every cell a ref points at holds what the cache does.
 
 import { parseA1Range } from '@workspace/formula/text';
-import type { SheetContent } from '@workspace/lib/sheets/ops';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import type { XmlElement } from '../../lib/core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText, xmlTrimmedText } from '../../lib/core/xml';
 import { C_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
@@ -15,7 +15,7 @@ import { importedSheets } from './imported-sheets';
 export function embeddedWorkbookOf(
     zip: ZipReader,
     chartPath: string,
-): { chart: XmlElement; sheet: SheetContent; path: string } {
+): { chart: XmlElement; sheet: ListedSheet; path: string } {
     const parse = (path: string) => {
         const bytes = zip.read(path);
         const root = bytes && parseOoxml(bytes);
@@ -35,7 +35,7 @@ export function embeddedWorkbookOf(
 
 export type RefAgainstCells = { formula: string; cache: (string | undefined)[]; cells: (string | undefined)[] };
 
-export function refsAgainstCells(chart: XmlElement, sheet: SheetContent): RefAgainstCells[] {
+export function refsAgainstCells(chart: XmlElement, sheet: ListedSheet): RefAgainstCells[] {
     return refsAgainst(chart, (r, c) => {
         const value = sheet.cells.find(([row, column]) => row === r && column === c)?.[2].v;
         return value === undefined ? undefined : String(value);

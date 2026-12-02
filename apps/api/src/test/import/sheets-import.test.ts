@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
 import { batchLog, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
 import type { ImportResult } from '@workspace/lib/types/drive-convert';
@@ -144,7 +146,7 @@ function externalLinks(refs: string[]): string {
     return `<hyperlinks>${refs.map((ref, index) => `<hyperlink ref="${ref}" r:id="rId${index + 1}"/>`).join('')}</hyperlinks>`;
 }
 
-async function readSnapshot(ownerId: string, mountId: string, pathId: string): Promise<SheetContent[]> {
+async function readSnapshot(ownerId: string, mountId: string, pathId: string): Promise<ListedSheet[]> {
     const home = await getHome(ownerId);
     const dataDbPath = await home.drive.getChildByName(mountId, pathId, 'data.db');
     if (!dataDbPath) throw new Error('data.db not found');
@@ -156,12 +158,12 @@ async function readSnapshot(ownerId: string, mountId: string, pathId: string): P
     doc.destroy();
     const book = typeof snapshot === 'string' ? decodeBook(snapshot) : null;
     if (!book) throw new Error('Snapshot missing');
-    return book.sheets;
+    return listedBook(book).sheets;
 }
 
 // /convert and /import commit the transform's snapshot verbatim, so decoding it here yields the sheets a route
 // round-trip would read back, computed — without a transform process.
-function parseXlsx(xlsx: ArrayBuffer | Uint8Array): SheetContent[] {
+function parseXlsx(xlsx: ArrayBuffer | Uint8Array): ListedSheet[] {
     const data = xlsx instanceof Uint8Array ? toTransferableBuffer(xlsx) : xlsx;
     const job = {
         kind: 'import',
@@ -172,14 +174,14 @@ function parseXlsx(xlsx: ArrayBuffer | Uint8Array): SheetContent[] {
     } as const;
     const book = decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson));
     if (!book) throw new Error('no book');
-    return book.sheets;
+    return listedBook(book).sheets;
 }
 
 // The places of a sheet keyed "r:c", each its look's keys and its content's.
-const byCoordOf = (sheet: SheetContent) => placesOf(sheet);
+const byCoordOf = (sheet: ListedSheet) => placesOf(sheet);
 
 // What a cell shows: its value through its look's number format.
-function shown(cell: (CellAttrs & CellRecord) | undefined): string | undefined {
+function shown(cell: (CellAttrs & ListedCell) | undefined): string | undefined {
     if (cell?.s) return cell.s.map((run) => run.v).join('');
     return cell?.v === undefined ? undefined : numberDisplay(cell.v, cell.fa);
 }
@@ -316,16 +318,16 @@ describe('Sheets xlsx import/convert', () => {
     }
 
     // The live workbook as every reader loads it, its log landed and its formulas computed.
-    async function readLive(pathId: string): Promise<SheetContent[]> {
+    async function readLive(pathId: string): Promise<ListedSheet[]> {
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, pathId);
         const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
         if (typeof book === 'string') throw new Error(book);
         book.engine.recalc();
-        return book.content().sheets;
+        return listedBook(book.content()).sheets;
     }
 
-    const names = (sheets: SheetContent[]) => sheets.map(({ fields }) => fields.name);
+    const names = (sheets: ListedSheet[]) => sheets.map(({ fields }) => fields.name);
 
     // "Data" holds 5, and "Summary" doubles it across sheets.
     function dataAndSummary(): ArrayBuffer {
@@ -1518,7 +1520,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
         expect(sheets).toHaveLength(3);
         expect(sheets.map(({ fields }) => fields.name)).toEqual(['Sheet A', 'Sheet B', 'Sheet C']);
-        const getVal = (sheet: SheetContent) => cellAt(sheet, 'A1')?.v;
+        const getVal = (sheet: ListedSheet) => cellAt(sheet, 'A1')?.v;
         expect(getVal(sheets[0])).toBe('Alpha');
         expect(getVal(sheets[1])).toBe('Beta');
         expect(getVal(sheets[2])).toBe('Gamma');

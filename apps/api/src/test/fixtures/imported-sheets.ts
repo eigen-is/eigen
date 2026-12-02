@@ -3,23 +3,25 @@
 
 import { columnLabel, parseStored, printA1 } from '@workspace/formula/text';
 import type { CellLink, DataValidationRule } from '@workspace/lib/sheets';
-import type {
-    CellAttrs,
-    CellRecord,
-    ConditionalFormatRecord,
-    LineAttrs,
-    SheetContent,
-    ValidationRecord,
-} from '@workspace/lib/sheets/ops';
+import type { CellAttrs, ConditionalFormatRecord, LineAttrs, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { listedOf } from '@workspace/lib/test/sheet-runs';
+import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { readXlsx } from '../../lib/import/sheets/from-xlsx';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 
-export function importedSheets(bytes: Uint8Array): SheetContent[] {
-    return readXlsx(bytes, {
+export function importedSheets(bytes: Uint8Array): ListedSheet[] {
+    return importedBook(bytes).sheets;
+}
+
+// What the reader made of a file, its sheets listed cell by cell.
+export function importedBook(bytes: Uint8Array): { sheets: ListedSheet[]; warnings: TransformWarning[] } {
+    const { sheets, formulas, warnings } = readXlsx(bytes, {
         maxMediaBytes: MAX_DECOMPRESSED_BYTES,
         reserved: [],
         sheetId: (index) => `sheet-${index}`,
-    }).sheets;
+    });
+    return { sheets: listedOf(sheets, formulas), warnings };
 }
 
 // The place of an A1 reference, row and column from 0.
@@ -30,13 +32,13 @@ export function placeOf(ref: string): [row: number, column: number] {
     return [Number(digits) - 1, column - 1];
 }
 
-export function cellAt(sheet: SheetContent, ref: string): CellRecord | undefined {
+export function cellAt(sheet: ListedSheet, ref: string): ListedCell | undefined {
     const [row, column] = placeOf(ref);
     return sheet.cells.find((cell) => cell[0] === row && cell[1] === column)?.[2];
 }
 
 // Each band covers its columns up to the next band's first, and each run its rows up to the next run's start.
-export function lookAt(sheet: SheetContent, ref: string): CellAttrs {
+export function lookAt(sheet: ListedSheet, ref: string): CellAttrs {
     const [row, column] = placeOf(ref);
     let id = 0;
     for (let at = 0; at < sheet.bands.length; ) {
@@ -51,11 +53,7 @@ export function lookAt(sheet: SheetContent, ref: string): CellAttrs {
 }
 
 // Other sheets a formula names are read by their names in `book`.
-export function formulaAt(
-    sheet: SheetContent,
-    ref: string,
-    book: readonly SheetContent[] = [sheet],
-): string | undefined {
+export function formulaAt(sheet: ListedSheet, ref: string, book: readonly ListedSheet[] = [sheet]): string | undefined {
     const [row, column] = placeOf(ref);
     const stored = cellAt(sheet, ref)?.f;
     const tree = stored === undefined ? undefined : parseStored(stored);
@@ -64,7 +62,7 @@ export function formulaAt(
     return printA1(tree, row, column, (id) => names.get(id) ?? id);
 }
 
-export function lineAt(lines: SheetContent['rows'], line: number): LineAttrs | undefined {
+export function lineAt(lines: ListedSheet['rows'], line: number): LineAttrs | undefined {
     return lines.find(([[first, last]]) => line >= first && line <= last)?.[1];
 }
 
@@ -98,8 +96,8 @@ export function rulesByCell(
 }
 
 // Each place a sheet holds, a cell or a look alone, as its look's keys and its content's, keyed "r:c".
-export function placesOf(sheet: SheetContent): Map<string, CellAttrs & CellRecord> {
-    const places = new Map(sheet.cells.map(([row, column, cell]): [string, CellRecord] => [`${row}:${column}`, cell]));
+export function placesOf(sheet: ListedSheet): Map<string, CellAttrs & ListedCell> {
+    const places = new Map(sheet.cells.map(([row, column, cell]): [string, ListedCell] => [`${row}:${column}`, cell]));
     for (let at = 0; at < sheet.bands.length; at += 2 + 2 * sheet.bands[at + 1])
         for (let pair = 0; pair < sheet.bands[at + 1]; pair += 1) {
             const key = `${sheet.bands[at + 2 + 2 * pair]}:${sheet.bands[at]}`;
@@ -114,7 +112,7 @@ export function placesOf(sheet: SheetContent): Map<string, CellAttrs & CellRecor
 }
 
 // A sheet's links, keyed "r_c".
-export function linksOf(sheet: SheetContent): Record<string, CellLink> {
+export function linksOf(sheet: ListedSheet): Record<string, CellLink> {
     return Object.fromEntries(
         sheet.cells.flatMap(([row, column, { link }]) => (link ? [[`${row}_${column}`, link]] : [])),
     );

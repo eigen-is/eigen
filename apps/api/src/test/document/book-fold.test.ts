@@ -2,9 +2,10 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { batchLog, readBatches, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Batch, Op } from '@workspace/lib/sheets/ops';
+import type { Batch, CellRun, Op } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { Workbook } from '@workspace/sheet/engine';
 import { loadBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
@@ -36,7 +37,7 @@ const PAST_SLOTS = encodeBook({
     sheets: [
         {
             ...workbookOf({ id: 'S' }).content().sheets[0],
-            cells: [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }] as const),
+            cells: [0, 1, 2, 3, 4].map((column): CellRun => [column, 900_000, 1]),
         },
     ],
 });
@@ -79,7 +80,7 @@ function docOf(snapshot: string | undefined, entries: readonly unknown[]): Y.Doc
 function cells(text: string): [number, number, unknown][] {
     const book = decodeBook(text);
     if (!book) throw new Error('no book');
-    return book.sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
+    return listedBook(book).sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
 }
 
 // Until the returned restore, the clock stands still and jumps `by` at its `at`-th reading. A fold reads it once at
@@ -226,23 +227,10 @@ describe('compactBook', () => {
         const copied = entry(45_002, { kind: 'sheet', copy: 'S', id: 'K', order: 'a1' });
         const fold = folded(START, [sorted, copied]);
         const book = decodeBook(fold.snapshot);
+        // Column A from row 1: 3 then 1, on the sheet and on its copy.
         expect(book?.sheets.map(({ id, fields, cells }) => [id, fields.name, cells])).toEqual([
-            [
-                'S',
-                'Sheet1',
-                [
-                    [0, 0, { v: 3 }],
-                    [1, 0, { v: 1 }],
-                ],
-            ],
-            [
-                'K',
-                'Sheet1 (2)',
-                [
-                    [0, 0, { v: 3 }],
-                    [1, 0, { v: 1 }],
-                ],
-            ],
+            ['S', 'Sheet1', [[0, 0, 3, 1]]],
+            ['K', 'Sheet1 (2)', [[0, 0, 3, 1]]],
         ]);
         expect(fold.snapshot).toBe(bytes(loaded(START, [sorted, copied])));
     });

@@ -14,7 +14,7 @@ import { Workbook } from './workbook';
 
 // The book of a document with no snapshot yet: one empty sheet, Sheet1.
 export function blankBook(): Workbook {
-    return new Workbook({ g: 0, now: 0, seed: 0, computed: true, sheets: [blankSheet()] });
+    return new Workbook({ g: 0, now: 0, seed: 0, computed: true, formulas: [], sheets: [blankSheet()] });
 }
 
 // `batches` is the log from its first entry, null where an entry is no batch, each taken as the one before has landed;

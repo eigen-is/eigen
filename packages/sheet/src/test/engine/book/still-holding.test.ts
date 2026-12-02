@@ -10,11 +10,12 @@ import type {
     RecordOp,
     Rect,
     Run,
-    SheetContent,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { countCalls } from '@workspace/lib/test/count-calls';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { names } from '../../../engine/book/apply-format';
 import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -33,7 +34,7 @@ const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // Runs that disagree on bold, so a format of bold cannot say them back.
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
-function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
@@ -52,7 +53,7 @@ function twoSheets(): Book {
             image: { i: { index: 'a0', x: 1, y: 2, width: 30, height: 40, mediaName: 'i.png' } },
         },
     });
-    return { g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] };
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
 }
 
 // A book after `written`, with its inverse, then after the peers' ops.
@@ -295,13 +296,14 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('a formula a rename bound goes back while it holds what the rename left, and a peer’s typing stays', () => {
             const typed = "='Later'!R1C1+1";
-            const book = (): Book => ({
-                g: 1,
-                now: 45_000,
-                seed: 3,
-                computed: false,
-                sheets: [sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }), sheetOf('b', 'a1')],
-            });
+            const book = (): Book =>
+                bookFrom({
+                    g: 1,
+                    now: 45_000,
+                    seed: 3,
+                    computed: false,
+                    sheets: [sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }), sheetOf('b', 'a1')],
+                });
             const written: Op[] = [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Later' } }];
             const whole = new Workbook(book());
             const before = bytes(whole);
@@ -334,17 +336,19 @@ describe('engine/book/still-holding — stillHolding', () => {
                 set: { name },
             });
             for (const peers of [[rename('b', 'Away'), rename('c', 'Later')], [rename('b', 'LATER')]]) {
-                const book = new Workbook({
-                    g: 1,
-                    now: 45_000,
-                    seed: 3,
-                    computed: false,
-                    sheets: [
-                        sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }),
-                        sheetOf('b', 'a1'),
-                        sheetOf('c', 'a2'),
-                    ],
-                });
+                const book = new Workbook(
+                    bookFrom({
+                        g: 1,
+                        now: 45_000,
+                        seed: 3,
+                        computed: false,
+                        sheets: [
+                            sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }),
+                            sheetOf('b', 'a1'),
+                            sheetOf('c', 'a2'),
+                        ],
+                    }),
+                );
                 const written = [rename('b', 'Later')];
                 const apply = applyOps(book, written);
                 for (const op of peers) applyOps(book, [op]);

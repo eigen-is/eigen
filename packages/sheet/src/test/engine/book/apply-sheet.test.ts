@@ -1,21 +1,15 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type {
-    Batch,
-    CellRecord,
-    InputOp,
-    Op,
-    Placed,
-    SheetContent,
-    SheetFields,
-    SheetOp,
-} from '@workspace/lib/sheets/ops';
-import { opReferences, sheetAdd } from '@workspace/lib/sheets/ops';
-import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { Batch, InputOp, Op, Placed, SheetFields, SheetOp } from '@workspace/lib/sheets/ops';
+import { opReferences } from '@workspace/lib/sheets/ops';
+import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -30,11 +24,7 @@ const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // An id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'c'.repeat(60);
 
-function sheetOf<F extends string | number = string>(
-    id: string,
-    fields: Partial<SheetFields> = {},
-    part: Partial<SheetContent<F>> = {},
-): SheetContent<F> {
+function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: 'a0', ...fields },
@@ -48,8 +38,8 @@ function sheetOf<F extends string | number = string>(
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -63,12 +53,12 @@ function refusalOf(run: () => unknown): RefusalKey | undefined {
 }
 
 function names(book: Workbook): string[] {
-    return book.content().sheets.map((sheet) => sheet.fields.name);
+    return listedBook(book.content()).sheets.map((sheet) => sheet.fields.name);
 }
 
 // A sheet that holds something of every part: cells of every kind, a spill mark, looks said the long way round, line
 // keys in pieces and a record of every type, under ids tagged with its own, as ids are unique in the whole book.
-function fullSheet(id: string, fields: Partial<SheetFields> = {}): SheetContent {
+function fullSheet(id: string, fields: Partial<SheetFields> = {}): ListedSheet {
     const own = (name: string) => `${name}.${id}`;
     return sheetOf(id, fields, {
         cells: [
@@ -119,7 +109,7 @@ function fullSheet(id: string, fields: Partial<SheetFields> = {}): SheetContent 
     });
 }
 
-function addOf(content: SheetContent): SheetOp {
+function addOf(content: ListedSheet): SheetOp {
     return sheetAdd([content]);
 }
 
@@ -149,21 +139,21 @@ function expectModel(content: Book, book: Workbook, ops: Op[]): void {
 
 describe('engine/book/apply-sheet — an add', () => {
     test('a sheet lands as a load of it does, in its place among the tabs, and its inverse is its delete', () => {
-        const tab: SheetContent['cells'] = [[0, 0, { f: TAB_PLACE }]];
+        const tab: ListedSheet['cells'] = [[0, 0, { f: TAB_PLACE }]];
         const base = bookOf(sheetOf('a', {}, { cells: tab }), sheetOf('z', { order: 'a2' }, { cells: tab }));
         const full = fullSheet('b', { order: 'a1', name: 'Added' });
-        const added: SheetContent = { ...full, cells: [...full.cells, [0, 2, { f: TAB_PLACE }]] };
+        const added: ListedSheet = { ...full, cells: [...full.cells, [0, 2, { f: TAB_PLACE }]] };
         const book = new Workbook(base);
         expect(applyOps(book, [addOf(added)])).toEqual([{ kind: 'sheet', delete: ['b'] }]);
-        const loaded = new Workbook({ ...base, sheets: [...base.sheets, added] });
+        const loaded = new Workbook(withSheets(base, added));
         expect(bytes(book)).toBe(bytes(loaded));
         expect(engineTabs(book)).toEqual(['a', 'b', 'z']);
         expectModel(base, book, [addOf(added)]);
         // The bands are the canonical ones, and the spill mark is dropped.
-        const [, read] = book.content().sheets;
+        const [, read] = listedBook(book.content()).sheets;
         const { spill: _, ...spilled } = added.cells[9][2];
         expect(read.cells[9]).toEqual([9, 0, spilled]);
-        const shown = canonical({ ...base, sheets: [added] }).sheets[0];
+        const shown = listedBook(canonical(bookOf(added))).sheets[0];
         expect({ looks: read.looks, bands: read.bands }).toEqual({ looks: shown.looks, bands: shown.bands });
     });
 
@@ -178,7 +168,7 @@ describe('engine/book/apply-sheet — an add', () => {
         const base = bookOf(sheetOf('a'), fullSheet('b', { order: 'a1' }));
         const book = new Workbook(base);
         const before = bytes(book);
-        const twin = (records: SheetContent['records']) => addOf(sheetOf('n', { order: 'a2' }, { records }));
+        const twin = (records: ListedSheet['records']) => addOf(sheetOf('n', { order: 'a2' }, { records }));
         expect(refusalOf(() => applyOps(book, [twin({ comment: { 'c2.b': { row: 5, column: 5 } } })]))).toBe(
             'id-in-use',
         );
@@ -194,7 +184,7 @@ describe('engine/book/apply-sheet — an add', () => {
         // An id is its type's own, so a merge may take a comment's id.
         expectLaw2(base, [twin({ merge: { 'c2.b': { rect: [5, 5, 6, 6] } } })]);
         // A delete takes the sheet's ids out of the book, so the add that undoes it lands, in its batch or after.
-        const listed = book.content().sheets[1];
+        const listed = listedBook(book.content()).sheets[1];
         expectLaw2(base, [
             { kind: 'sheet', delete: ['b'] },
             addOf({ ...listed, fields: { ...listed.fields, name: 'B' } }),
@@ -223,7 +213,7 @@ describe('engine/book/apply-sheet — an add', () => {
             `${'x'.repeat(27)} (3)`,
             'Free',
         ]);
-        for (const sheet of book.content().sheets) expect(isSheetContent(JSON.parse(JSON.stringify(sheet)))).toBe(true);
+        expect(decodeBook(encodeBook(book.content()))).not.toBeNull();
         // A cut name whose suffix is free of the cut name's sheets takes the first suffix free.
         const near = new Workbook(bookOf(sheetOf('a', { name: 'N (2)' }), sheetOf('b', { name: 'N', order: 'a1' })));
         applyOps(near, [addOf(sheetOf('c', { name: 'n', order: 'a2' }))]);
@@ -265,14 +255,14 @@ describe('engine/book/apply-sheet — an add', () => {
         const base = bookOf(sheetOf('s'));
         const book = new Workbook(base);
         applyOps(book, [sheetAdd([lacking, read])]);
-        const loaded = new Workbook({ ...base, sheets: [...base.sheets, lacking, read] });
+        const loaded = new Workbook(withSheets(base, lacking, read));
         expect(bytes(book)).toBe(bytes(loaded));
         expect(book.engine.valueOf('t', 0, 0)).toBe(5);
     });
 
     test('the sheets of one add are weighed together before the engine takes any', () => {
         // Five values on row 900,001 take 4.5 million slots: each sheet alone stays within twice the limit, both do not.
-        const cells: SheetContent['cells'] = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }]);
+        const cells: ListedSheet['cells'] = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }]);
         const book = new Workbook(bookOf(sheetOf('a')));
         const before = bytes(book);
         const taken = spyOn(book.engine, 'addSheets');
@@ -346,8 +336,8 @@ describe('engine/book/apply-sheet — a copy', () => {
     test('every reader builds the copy from its own book: cells, looks, lines and fields, under a free name and its order', () => {
         const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
         applyOps(book, [copy()]);
-        const [, copied] = book.content().sheets;
-        const [original] = book.content().sheets;
+        const [, copied] = listedBook(book.content()).sheets;
+        const [original] = listedBook(book.content()).sheets;
         expect(copied.id).toBe('k');
         expect(copied.fields).toEqual({ ...original.fields, name: 'Data (2)', order: 'a5' });
         expect([copied.cells, copied.looks, copied.bands, copied.rows]).toEqual([
@@ -364,7 +354,7 @@ describe('engine/book/apply-sheet — a copy', () => {
                 bookOf(...sheets.map(([id, name], at) => sheetOf(id, { name, order: `a${at}` }))),
             );
             applyOps(book, [copy()]);
-            return book.content().sheets.find(({ id }) => id === 'k')?.fields.name;
+            return listedBook(book.content()).sheets.find(({ id }) => id === 'k')?.fields.name;
         };
         expect(names(['s1', 'Data (2)'])).toBe('Data (3)');
         expect(names(['s1', 'Data'], ['s2', 'Data (2)'])).toBe('Data (3)');
@@ -375,7 +365,7 @@ describe('engine/book/apply-sheet — a copy', () => {
     test('its records take ids minted from the copy, its filter columns the new filter, its chart the copy; comments stay', () => {
         const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
         applyOps(book, [copy()]);
-        const { records } = book.content().sheets[1];
+        const { records } = listedBook(book.content()).sheets[1];
         expect(Object.keys(records).sort()).toEqual(['chart', 'filter', 'filterColumn', 'merge']);
         expect(records.merge).toEqual({ 'k.0': { rect: [6, 0, 6, 2] } });
         expect(records.filter).toEqual({ 'k.1': { rect: [0, 0, 5, 1] } });
@@ -384,7 +374,7 @@ describe('engine/book/apply-sheet — a copy', () => {
         expect(data?.categories?.sheetId).toBe('k');
         expect(data?.series[0].values?.sheetId).toBe('s2');
         // The sheet copied keeps its own.
-        expect(Object.keys(book.content().sheets[0].records.comment ?? {})).toEqual(['card']);
+        expect(Object.keys(listedBook(book.content()).sheets[0].records.comment ?? {})).toEqual(['card']);
     });
 
     test('its inverse deletes the copy, and the copy, its undo and its redo return the bytes', () => {
@@ -403,13 +393,13 @@ describe('engine/book/apply-sheet — a copy', () => {
         const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
         expect(applyOps(book, [copy({ copy: 'gone' })])).toEqual([]);
         expect(applyOps(book, [copy({ id: 's2' })])).toEqual([]);
-        expect(book.content().sheets.map(({ id }) => id)).toEqual(['s1', 's2']);
+        expect(listedBook(book.content()).sheets.map(({ id }) => id)).toEqual(['s1', 's2']);
     });
 
     test('a copy of a sheet added in the same batch is built from it, and the sheets are counted with it', () => {
         const book = new Workbook(bookOf(source));
         applyOps(book, [sheetAdd([sheetOf('n', { order: 'b0' }, { cells: [[0, 0, { v: 7 }]] })]), copy({ copy: 'n' })]);
-        expect(book.content().sheets.map(({ id, cells }) => [id, cells])).toEqual([
+        expect(listedBook(book.content()).sheets.map(({ id, cells }) => [id, cells])).toEqual([
             ['s1', source.cells.map(([r, c, cell]) => [r, c, cell])],
             ['k', [[0, 0, { v: 7 }]]],
             ['n', [[0, 0, { v: 7 }]]],
@@ -435,7 +425,7 @@ describe('engine/book/apply-sheet — a copy', () => {
         applyOps(book, [copy()]);
         applyOps(book, [inputOp('k', { cells: [[0, 0, { v: 5 }]] })]);
         book.engine.recalc();
-        const [source, copied, kept] = book.content().sheets;
+        const [source, copied, kept] = listedBook(book.content()).sheets;
         expect(copied.cells.map(([, , { f }]) => f)).toEqual([
             undefined,
             '=[k]!R1C1*10',
@@ -516,7 +506,7 @@ describe('engine/book/apply-sheet — a delete', () => {
         const content = bookOf(sheetOf('a'), fullSheet('b', { order: 'a1', hide: 1, color: '#123456' }));
         const book = new Workbook(content);
         bytes(book);
-        const listed = book.content().sheets[1];
+        const listed = listedBook(book.content()).sheets[1];
         const inverse = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         expect(inverse).toEqual([sheetAdd([listed])]);
         expect([...book.sheets.keys()]).toEqual(['a']);
@@ -530,7 +520,7 @@ describe('engine/book/apply-sheet — a delete', () => {
                 id,
                 { order },
                 {
-                    cells: Array.from({ length: 1000 }, (_, row): Placed<CellRecord> => [row, 0, { f: '=R1C2*2' }]),
+                    cells: Array.from({ length: 1000 }, (_, row): Placed<ListedCell> => [row, 0, { f: '=R1C2*2' }]),
                 },
             );
         const tail = sheetOf(
@@ -548,8 +538,9 @@ describe('engine/book/apply-sheet — a delete', () => {
         const [add] = inverse;
         if (!('add' in add)) throw new Error('the inverse adds the sheets');
         expect(add.texts).toEqual(['=R1C2*2', '=1+1']);
-        expect(add.add[0].cells.every(([, , cell]) => cell.f === 0)).toBe(true);
-        expect(add.add[1].cells.map(([, , cell]) => cell.f)).toEqual([1, 0]);
+        const [b, c] = addedSheets(add);
+        expect(b.cells.every(([, , cell]) => cell.f === '=R1C2*2')).toBe(true);
+        expect(c.cells.map(([, , cell]) => cell.f)).toEqual(['=1+1', '=R1C2*2']);
         // The text stands once, not once per cell.
         expect(JSON.stringify(inverse).split('=R1C2*2').length - 1).toBe(1);
     });
@@ -559,23 +550,11 @@ describe('engine/book/apply-sheet — a delete', () => {
         const op: SheetOp = {
             kind: 'sheet',
             texts: ['=[b]!R1C1+1', '=[a]!R1C2*2'],
-            add: [
-                sheetOf<number>(
-                    'b',
-                    { order: 'a1' },
-                    {
-                        cells: [
-                            [0, 0, { f: 1 }],
-                            [1, 0, { f: 0 }],
-                            [2, 0, { v: 'x' }],
-                        ],
-                    },
-                ),
-            ],
+            add: [{ ...sheetOf('b', { order: 'a1' }), cells: [[0, 0, [1], [0], 'x']] }],
         };
         const book = new Workbook(content);
         applyOps(book, [op]);
-        expect(book.content().sheets[1].cells).toEqual([
+        expect(listedBook(book.content()).sheets[1].cells).toEqual([
             [0, 0, { f: '=[a]!R1C2*2' }],
             [1, 0, { f: '=[b]!R1C1+1' }],
             [2, 0, { v: 'x' }],
@@ -624,7 +603,7 @@ describe('engine/book/apply-sheet — LAW 2 within one batch', () => {
         // The delete leaves the formula the add bound reading the id, and the inverse writes back its typed text.
         expectLaw2(content, [addOf(added), { kind: 'sheet', delete: ['n'] }]);
 
-        const listed = new Workbook(content).content().sheets[1];
+        const listed = listedBook(new Workbook(content).content()).sheets[1];
         const back = { ...listed, fields: { ...listed.fields, name: 'Back', order: 'a3' } };
         expectLaw2(content, [{ kind: 'sheet', delete: ['b'] }, addOf(back)]);
         expectLaw2(content, [
@@ -643,7 +622,7 @@ describe('engine/book/apply-sheet — the look table', () => {
         applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         expect(book.looks.size).toBe(1);
         const added = fullSheet('n', { order: 'a2' });
-        const loaded = new Workbook({ ...content, sheets: [sheetOf('a'), added] });
+        const loaded = new Workbook(bookOf(sheetOf('a'), added));
         applyOps(book, [addOf(added)]);
         expect(book.looks.size).toBe(3);
         expect(bytes(book)).toBe(bytes(loaded));
@@ -656,7 +635,7 @@ describe('engine/book/apply-sheet — the content read', () => {
         const book = new Workbook(content);
         const [inverse] = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         if (inverse.kind !== 'sheet' || !('add' in inverse)) throw new Error('no add');
-        const [add] = inverse.add;
+        const [add] = addedSheets(inverse);
         expect(add.cells).toHaveLength(11);
         expect(add.looks).toHaveLength(2);
         expect(add.bands.length).toBeGreaterThan(0);

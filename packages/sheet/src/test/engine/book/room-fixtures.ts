@@ -4,10 +4,12 @@
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { BAND_WEIGHT } from '@workspace/lib/sheets/limits';
-import type { CellRecord, FormatOp, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { FormatOp, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 
@@ -17,13 +19,13 @@ export const WHOLE: Rect = [0, 0, LAST_ROW, LAST_COLUMN];
 
 export type CellFormat = Extract<FormatOp, { ranges: unknown }>;
 
-export function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+export function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-export function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000, seed: 7, computed: true, sheets };
+export function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000, seed: 7, computed: true, sheets });
 }
 
 export function format(ranges: Rect[], set?: CellFormat['set'], clear?: CellFormat['clear'], sheet = 'S'): CellFormat {
@@ -77,13 +79,13 @@ export function striped(stripes: number, height = 1): Pick<SheetContent, 'looks'
 
 // Hidden sheets that hold `slots` slots and weigh `formats` in formats, to bring a book to a level: a cell at the
 // end of each column, and bands of one run each, no two neighbours alike, the last band with the runs left over.
-export function ballast(slots: number, formats: number): SheetContent[] {
-    const cells: Placed<CellRecord>[] = [];
+export function ballast(slots: number, formats: number): ListedSheet[] {
+    const cells: Placed<ListedCell>[] = [];
     for (let column = 0; column * GRID_ROWS < slots; column += 1) {
         cells.push([Math.min(GRID_ROWS, slots - column * GRID_ROWS) - 1, column, { v: 1 }]);
     }
     const band = 1 + BAND_WEIGHT;
-    const sheets: SheetContent[] = [];
+    const sheets: ListedSheet[] = [];
     for (let left = formats; left > 0 || sheets.length === 0; ) {
         // The last sheet takes what is left, which is at least a band.
         const last = left < (GRID_COLUMNS + 1) * band;

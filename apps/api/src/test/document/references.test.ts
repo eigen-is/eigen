@@ -1,10 +1,10 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { ImageRecord, Op } from '@workspace/lib/sheets/ops';
-import * as ops from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { ImageRecord, Op, Placed } from '@workspace/lib/sheets/ops';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { VectorScene } from '@workspace/lib/vector';
@@ -150,11 +150,12 @@ function buildSheets(): Y.Doc {
             records: { image: { i2: image('tab-two.png') }, comment: { 'c-tab-two': { row: 1, column: 1 } } },
         },
     );
-    const [added] = workbookOf({
+    const three = workbookOf({
         id: 's3',
         name: 'Three',
         records: { image: { i4: image('added-sheet.png') }, comment: { 'c-added-sheet': { row: 0, column: 0 } } },
-    }).content().sheets;
+    });
+    const [added] = listedBook(three.content()).sheets;
     // The batches a tab sent since the last fold: a new image, a renamed upload, a comment made, an image deleted and
     // a whole new tab.
     const entries = [
@@ -276,28 +277,19 @@ describe('documentReferences', () => {
     });
 
     test('a book over a limit, which no reader loads, still names its parts', () => {
-        const [sheet] = workbookOf({ id: 's1', records: { image: { i1: image('heavy.png') } } }).content().sheets;
+        const [sheet] = listedBook(
+            workbookOf({ id: 's1', records: { image: { i1: image('heavy.png') } } }).content(),
+        ).sheets;
         // Five values on row 900,001 hold more slots than a book may.
-        const cells = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }] as const);
+        const cells = [0, 1, 2, 3, 4].map((column): Placed<ListedCell> => [900_000, column, { v: 1 }]);
         const doc = new Y.Doc();
         writeBookSnapshot(
             doc,
-            encodeBook({ g: 1, now: 45_000, seed: 1, computed: true, sheets: [{ ...sheet, cells }] }),
+            encodeBook(bookFrom({ g: 1, now: 45_000, seed: 1, computed: true, sheets: [{ ...sheet, cells }] })),
             undefined,
             null,
         );
         expect(documentReferences('sheets', doc).media).toEqual(['heavy.png']);
-    });
-
-    test('the stored sheets are named from their records, with none of their cells copied into an add', () => {
-        const doc = buildSheets();
-        const added = spyOn(ops, 'sheetAdd');
-        try {
-            expect(documentReferences('sheets', doc).media.length).toBeGreaterThan(0);
-            expect(added).not.toHaveBeenCalled();
-        } finally {
-            added.mockRestore();
-        }
     });
 
     test('a card whose id is a property of every object is still a card', () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:t
 import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { loadBook } from '@workspace/sheet/engine';
 import type { ServerWebSocket } from 'elysia/ws/bun';
@@ -122,7 +122,7 @@ function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
 function snapshotValues(doc: Y.Doc): [number, number, unknown][] {
     const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
     if (!book) throw new Error('no book snapshot');
-    return book.sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
+    return listedBook(book).sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
 }
 
 // The workbook as a tab opening the doc shows it: the snapshot with every batch left in the log landed and every
@@ -145,7 +145,7 @@ function structuralLog(count: number): string[] {
                 entry({ kind: 'record', sheet: 'sheet-1', type: 'sheet', id: 'sheet-1', set: { name: `Renamed${i}` } }),
             );
         } else if (i % 5 === 4) {
-            const add = workbookOf({ id: `sheet-x${i}`, name: `Added${i}` }).content().sheets[0];
+            const add = listedBook(workbookOf({ id: `sheet-x${i}`, name: `Added${i}` }).content()).sheets[0];
             log.push(entry(sheetAdd([add])));
         } else {
             log.push(entry({ kind: 'lines', sheet: 'sheet-1', rows: true, insert: i % 2 === 0, spans: [[1, 1]] }));

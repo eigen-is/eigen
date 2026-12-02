@@ -1,11 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { formatsOf, MAX_STYLE_RUNS, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { CellContent, CellRecord, InputOp, Op, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { LOOK_KEYS, sheetAdd } from '@workspace/lib/sheets/ops';
+import type { CellContent, InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { filled } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Bands } from '../../../engine/book/bands';
@@ -153,7 +155,7 @@ describe('engine/book/room — the six old attacks: a small batch that would fil
     });
 
     test('a sheet added with a cell on the last row of every column', () => {
-        const cells = EVERY_COLUMN.map((column): Placed<CellRecord> => [LAST_ROW, column, { v: 1 }]);
+        const cells = EVERY_COLUMN.map((column): Placed<ListedCell> => [LAST_ROW, column, { v: 1 }]);
         const add = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells });
         expectRefusedUnwritten(bookOf(sheetOf('S')), [sheetAdd([add])], 'too-many-cells');
     });
@@ -375,7 +377,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
     }, 60_000);
 
     test('a link cleared over 1,000 full-width rows moves the 10,000 links between them once, not once a row', () => {
-        const cells = Array.from({ length: 10_000 }, (_, row): Placed<CellRecord> => [row, 50, { v: 1, link: LINK }]);
+        const cells = Array.from({ length: 10_000 }, (_, row): Placed<ListedCell> => [row, 50, { v: 1, link: LINK }]);
         const book = new Workbook(bookOf(sheetOf('S', { cells })));
         const rows = Array.from({ length: 1000 }, (_, k): Rect => [20_000 + k, 0, 20_000 + k, LAST_COLUMN]);
         let moved = 0;
@@ -397,11 +399,11 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         // A linked value on each row, and one cell far right, so the clear empties cells and links alike; or a link in
         // every column above the rows, so each row would search the entries of every column.
         const shapes = [
-            (count: number): Placed<CellRecord>[] => [
-                ...Array.from({ length: count }, (_, row): Placed<CellRecord> => [row, 3, { v: row, link: LINK }]),
+            (count: number): Placed<ListedCell>[] => [
+                ...Array.from({ length: count }, (_, row): Placed<ListedCell> => [row, 3, { v: row, link: LINK }]),
                 [count >> 1, 9000, { v: 1 }],
             ],
-            (): Placed<CellRecord>[] => EVERY_COLUMN.map((column) => [0, column, { link: LINK }]),
+            (): Placed<ListedCell>[] => EVERY_COLUMN.map((column) => [0, column, { link: LINK }]),
         ];
         for (const [shape, cellsOf] of shapes.entries()) {
             for (const count of [1000, 10_000]) {
@@ -498,7 +500,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
         return { work, inverse };
     };
     // The work of one op on a fresh book, and its undo back to the bytes before it.
-    const measuredRead = (cells: Placed<CellRecord>[], op: Op) => {
+    const measuredRead = (cells: Placed<ListedCell>[], op: Op) => {
         const book = new Workbook(bookOf(sheetOf('S', { cells })));
         const before = bytes(book);
         const { work, inverse } = readWork(book, op);
@@ -506,8 +508,8 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
         expect(bytes(book)).toBe(before);
         return work;
     };
-    const column = (length: number, at: number, content: CellRecord) =>
-        Array.from({ length }, (_, row): Placed<CellRecord> => [row, at, content]);
+    const column = (length: number, at: number, content: ListedCell) =>
+        Array.from({ length }, (_, row): Placed<ListedCell> => [row, at, content]);
 
     test('two 2-cell runs at the top and the bottom of a column of 200,000 values read their four cells', () => {
         const op = input([
@@ -546,12 +548,12 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
 
     test('a format over 500 full-width rows under a link or a rich text in every column searches each column once', () => {
         const rows = Array.from({ length: 500 }, (_, k): Rect => [k + 1, 0, k + 1, LAST_COLUMN]);
-        const cases: [CellRecord, Op][] = [
+        const cases: [ListedCell, Op][] = [
             [{ link: LINK }, format(rows, undefined, ['link'])],
             [{ s: [{ v: 'a', it: 1 }] }, format(rows, { bl: 1 })],
         ];
         for (const [cell, op] of cases) {
-            const cells = EVERY_COLUMN.map((at): Placed<CellRecord> => [0, at, cell]);
+            const cells = EVERY_COLUMN.map((at): Placed<ListedCell> => [0, at, cell]);
             expect(measuredRead(cells, op)).toBeLessThanOrEqual(8 * (GRID_COLUMNS + rows.length));
         }
     }, 60_000);
@@ -571,7 +573,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
     }, 120_000);
 
     test('a staircase under a link in every column, its links cleared or its cells cleared', () => {
-        const cells = EVERY_COLUMN.map((at): Placed<CellRecord> => [0, at, { link: LINK }]);
+        const cells = EVERY_COLUMN.map((at): Placed<ListedCell> => [0, at, { link: LINK }]);
         const rects = stairs((step) => step + 1);
         for (const op of [format(rects, undefined, ['link']), input(rects.map((rect): [Rect, null] => [rect, null]))]) {
             expect(measuredRead(cells, op)).toBeLessThanOrEqual(sweepBound(0));
@@ -589,7 +591,7 @@ describe('engine/book/room — a refused batch is taken back within four limits,
     const refusedLater: Op = { kind: 'sheet', delete: ['S'] };
     // The way back of the columns eaten out of a band is a staircase over tall lists: each of its steps moves the
     // runs after the row it writes, in every band it crosses. It is held to eight times, not three: the law is open.
-    const cases: [string, () => SheetContent, Op, number?][] = [
+    const cases: [string, () => ListedSheet, Op, number?][] = [
         ['a staircase of 2,000 on a plain sheet', () => sheetOf('S'), format(staircase(2000), { it: 1 })],
         [
             'OPEN, at eight times: forty columns eaten out of a band of 100,000 stripes',

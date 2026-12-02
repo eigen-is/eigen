@@ -63,7 +63,7 @@ export function buildWorkbook(specs: readonly SheetSpec[]): Workbook {
         charts += spec.charts?.length ?? 0;
         return sheetOps;
     });
-    const snapshot = encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets });
+    const snapshot = encodeBook({ g: 0, now: 0, seed: 0, computed: false, formulas: [], sheets });
     const book = loadBook(snapshot, [{ g: 0, now: 0, seed: 0, ops }]);
     if (typeof book === 'string') throw new Error(`The demo workbook does not load (${book})`);
     book.engine.recalc();

@@ -260,6 +260,7 @@ const held = new Workbook({
     now: 0,
     seed: 0,
     computed: false,
+    formulas: [],
     sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
 });
 const book = cellsOf(held, held.engine);

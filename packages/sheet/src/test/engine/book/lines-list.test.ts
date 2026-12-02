@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { CellAttrs, LinesOp, Op, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, LinesOp, Op, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
@@ -15,7 +17,7 @@ const LAST_ROW = GRID_ROWS - 1;
 const BOLD: CellAttrs = { bl: 1 };
 const RED: CellAttrs = { fc: '#ff0000' };
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: id },
@@ -29,8 +31,8 @@ function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, spans: Span[], like?: 'before' | 'after', sheet = 'a'): LinesOp {

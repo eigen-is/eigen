@@ -10,7 +10,6 @@ import type {
     Op,
     RecordOp,
     Rect,
-    SheetContent,
     SheetFields,
     Span,
 } from '@workspace/lib/sheets/ops';
@@ -18,6 +17,8 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -50,7 +51,7 @@ const KEPT = "='[b.xlsx]S'!R1C1";
 const BOLD: CellAttrs = { bl: 1 };
 const ITALIC: CellAttrs = { it: 1, fc: '#ff0000' };
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}, fields: Partial<SheetFields> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}, fields: Partial<SheetFields> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: id, ...fields },
@@ -64,8 +65,8 @@ function sheetOf(id: string, part: Partial<SheetContent> = {}, fields: Partial<S
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
@@ -610,7 +611,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
 });
 
 // A book with something of every part near the top, on which the landing ops land whatever stands on its last lines.
-function base(part: Partial<SheetContent> = {}, other: Partial<SheetContent> = {}): Book {
+function base(part: Partial<ListedSheet> = {}, other: Partial<ListedSheet> = {}): Book {
     return bookOf(
         sheetOf('a', {
             cells: [
@@ -841,7 +842,7 @@ describe('engine/book/apply-lines — LAW 1: a refused insert leaves the bytes a
         }
     }
 
-    const OPEN: readonly [string, Partial<SheetContent>, LinesOp][] = [
+    const OPEN: readonly [string, Partial<ListedSheet>, LinesOp][] = [
         [
             'a look that the last row that stays wears to the grid’s end',
             { looks: [BOLD], bands: [2, 1, 9, 1, 3, 0] },

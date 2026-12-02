@@ -120,8 +120,13 @@ export class Dress {
     // A sheet's parts, its looks interned into the table and its bands rebuilt in the one form whatever it said.
     protected partsOf({ id, fields, cells, looks, bands, rows, columns, records }: SheetContent): BookSheet {
         const extras = new Extras(this.held);
-        for (const [row, column, { s, link, qp }] of cells) {
-            if (s || link || qp) extras.write(row, column, { s, link, qp });
+        for (const run of cells) {
+            for (let at = 2; at < run.length; at += 1) {
+                const cell = run[at];
+                if (typeof cell !== 'object' || Array.isArray(cell)) continue;
+                const { s, link, qp } = cell;
+                if (s || link || qp) extras.write(run[1] + at - 2, run[0], { s, link, qp });
+            }
         }
         this.records.add(id, fields, records);
         return {

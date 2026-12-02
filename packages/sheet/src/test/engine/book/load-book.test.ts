@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Batch, CellRecord, Op, Placed } from '@workspace/lib/sheets/ops';
+import type { Batch, Op, Placed } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '../../../engine/book/load-book';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -31,7 +32,7 @@ const merge = (id: string, row: number): Op => ({
 // A snapshot as a book writes it.
 const START = encodeBook(new Workbook(bookOf(sheetOf('S', { cells: [[0, 0, { v: 1 }]] }))).content());
 // Five values on row 900,001 hold more slots than the limit, as each column then holds every row above.
-const PAST_SLOTS = [0, 1, 2, 3, 4].map((column): Placed<CellRecord> => [900_000, column, { v: 1 }]);
+const PAST_SLOTS = [0, 1, 2, 3, 4].map((column): Placed<ListedCell> => [900_000, column, { v: 1 }]);
 
 // The book the load gives, or a throw that names the key it answered with.
 function loaded(snapshot: string | undefined, batches: readonly (Batch | null)[]): Workbook {
@@ -56,6 +57,7 @@ describe('the load', () => {
             now: 0,
             seed: 0,
             computed: true,
+            formulas: [],
             sheets: [
                 {
                     id: 'sheet-1',

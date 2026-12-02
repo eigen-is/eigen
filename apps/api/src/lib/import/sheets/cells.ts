@@ -6,7 +6,7 @@ import { ERROR_LITERALS } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import type { CellRecord, Run, RunStyle, Scalar, Span } from '@workspace/lib/sheets/ops';
+import type { CellContent, Run, RunStyle, Scalar, Span } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
@@ -38,7 +38,7 @@ type GridContext = {
 };
 
 // A place the grid holds: a cell, or a look alone, which a fill, a font color or a border shows on an empty cell.
-export type GridCell = { row: number; column: number; look: Look; cell?: CellRecord };
+export type GridCell = { row: number; column: number; look: Look; cell?: CellContent };
 
 export type Grid = {
     cells: GridCell[];
@@ -178,7 +178,7 @@ function readCell(
     look: Look,
     context: GridContext,
     formula: string | undefined,
-): { cell: CellRecord; date: boolean } | undefined {
+): { cell: CellContent; date: boolean } | undefined {
     const type = xmlAttr(element, '', 't');
     const v = xmlChild(element, SML_NS, 'v');
     const raw = v ? xmlText(v) : '';
@@ -216,7 +216,7 @@ function readCell(
             : undefined;
     if (runs) return { cell: { s: runs }, date };
     if (value === undefined && formula === undefined) return undefined;
-    const cell: CellRecord = {};
+    const cell: CellContent = {};
     if (value !== undefined) cell.v = value;
     // An error keeps its type, so a formula reading the cell sees an error, not text that reads as one.
     if (type === 'e' && typeof value === 'string' && ERRORS.has(value)) cell.e = 1;
@@ -298,6 +298,6 @@ function textLength(value: unknown): number {
 
 // The characters of a cell's value text: a rich string's runs, or its value. A formula's cached text counts too,
 // though only a kept formula holds it once the book computes, and an error's few characters do.
-function valueLength({ v, s }: CellRecord): number {
+function valueLength({ v, s }: CellContent): number {
     return s ? s.reduce((text, run) => text + run.v.length, 0) : textLength(v);
 }

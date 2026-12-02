@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
-import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
+import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, isSheetContent, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
@@ -18,21 +20,25 @@ import { chartOf, ref } from './records-fixtures';
 
 const SEEDS = Array.from({ length: 400 }, (_, at) => at + 1);
 
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     const all = { name: id, order: 'a0', ...fields };
     return { id, fields: all, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
 // The book after the ops as the model applies them, or the key of the refusal.
-function after(sheets: SheetContent[], ...ops: Op[]): Book | RefusalKey {
-    const model = modelAfter(modelOf({ g: 1, now: 1, seed: 1, computed: false, sheets }), { now: 1, seed: 1, ops });
+function after(sheets: ListedSheet[], ...ops: Op[]): Book | RefusalKey {
+    const model = modelAfter(modelOf(bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets })), {
+        now: 1,
+        seed: 1,
+        ops,
+    });
     return typeof model === 'string' ? model : contentOfModel(model);
 }
 
-function sheetsAfter(sheets: SheetContent[], ...ops: Op[]): SheetContent[] {
+function sheetsAfter(sheets: ListedSheet[], ...ops: Op[]): ListedSheet[] {
     const book = after(sheets, ...ops);
     if (typeof book === 'string') throw new Error(`refused: ${book}`);
-    return book.sheets;
+    return listedBook(book).sheets;
 }
 
 describe('engine/book — the model and the batches the appliers are held to', () => {
@@ -74,9 +80,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
                 }
                 applied += 1;
                 model = after;
-                for (const sheet of contentOfModel(model).sheets) {
-                    expect(isSheetContent(JSON.parse(JSON.stringify(sheet)))).toBe(true);
-                }
+                expect(decodeBook(encodeBook(contentOfModel(model)))).not.toBeNull();
                 // A book of the model's content opens and reads as the model.
                 expectReads(new Workbook(contentOfModel(model)), model);
             }
@@ -144,41 +148,41 @@ describe('engine/book — the model, rule by rule', () => {
             `${'x'.repeat(27)} (2)`,
             `${'x'.repeat(27)} (3)`,
         ]);
-        for (const sheet of sheets) expect(isSheetContent(JSON.parse(JSON.stringify(sheet)))).toBe(true);
+        for (const sheet of sheets) expect(isSheetContent(sheet)).toBe(true);
     });
 
     test('a formula typed with a held sheet’s name enters bound, or with #REF! where bound it is too long', () => {
         const id = 'b'.repeat(60);
         const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
         const broken = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&#REF!`;
-        const typed: SheetContent['cells'] = [
+        const typed: ListedSheet['cells'] = [
             [0, 0, { f: "='Data'!R1C1+1" }],
             [1, 0, { f: "='DATA'!R1C1:R2C2" }],
             [2, 0, { f: long }],
             [3, 0, { f: "='Later'!R1C1" }],
         ];
         const held = [sheetOf('b', { name: 'Data', order: 'a1' }), sheetOf(id, { name: 'N', order: 'a2' })];
-        const expected: SheetContent['cells'] = [
+        const expected: ListedSheet['cells'] = [
             [0, 0, { f: '=[b]!R1C1+1' }],
             [1, 0, { f: '=[b]!R1C1:R2C2' }],
             [2, 0, { f: broken }],
             [3, 0, { f: "='Later'!R1C1" }],
         ];
         // On load, as the engine binds it.
-        const content = {
+        const content = bookFrom({
             g: 1,
             now: 1,
             seed: 1,
             computed: false,
             sheets: [sheetOf('a', {}, { cells: typed }), ...held],
-        };
-        expect(contentOfModel(modelOf(content)).sheets[0].cells).toEqual(expected);
+        });
+        expect(listedBook(contentOfModel(modelOf(content))).sheets[0].cells).toEqual(expected);
         expectReads(new Workbook(content), modelOf(content));
         // On input.
         const [input] = sheetsAfter([sheetOf('a'), ...held], inputOp('a', { cells: typed }));
         expect(input.cells).toEqual(expected);
         // On an add, the added sheet's own name included, and the formulas of the book that waited for its name.
-        const own: SheetContent['cells'] = [...typed, [4, 0, { f: "='later'!R1C1" }]];
+        const own: ListedSheet['cells'] = [...typed, [4, 0, { f: "='later'!R1C1" }]];
         const added = sheetOf('c', { name: 'Later', order: 'a3' }, { cells: own });
         const waiting = sheetOf('a', {}, { cells: [[0, 0, { f: "='Later'!R1C1" }]] });
         const sheets = sheetsAfter([waiting, ...held], sheetAdd([added]));
@@ -191,15 +195,15 @@ describe('engine/book — the model, rule by rule', () => {
     });
 
     test('a value beside a formula is held only for one this build cannot evaluate, which holds #REF! given none', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { f: "='[1]N'!R1C1", v: 4 }],
             [1, 0, { f: "=SUM('N:M'!R1C1)", v: '#N/A', e: 1 }],
             [2, 0, { f: "='[1]N'!R1C1", v: '#REF!', e: 1 }],
             [3, 0, { f: "='[1]N'!R1C1" }],
             [4, 0, { f: '=R1C1+1', v: 5 }],
         ];
-        const content = { g: 1, now: 1, seed: 1, computed: false, sheets: [sheetOf('a', {}, { cells })] };
-        expect(contentOfModel(modelOf(content)).sheets[0].cells).toEqual([
+        const content = bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheetOf('a', {}, { cells })] });
+        expect(listedBook(contentOfModel(modelOf(content))).sheets[0].cells).toEqual([
             ...cells.slice(0, 3),
             [3, 0, { f: "='[1]N'!R1C1", v: '#REF!', e: 1 }],
             [4, 0, { f: '=R1C1+1' }],
@@ -232,12 +236,12 @@ describe('engine/book — the model, rule by rule', () => {
             spans: [[3, 4]],
         });
         expect(columns.fields.frozenColumns).toBe(GRID_COLUMNS);
-        for (const sheet of [rows, columns]) expect(isSheetContent(JSON.parse(JSON.stringify(sheet)))).toBe(true);
+        for (const sheet of [rows, columns]) expect(isSheetContent(sheet)).toBe(true);
     });
 
     test('a format restyles the runs of a rich cell in its ranges, key by key', () => {
         const rich = { s: [{ v: 'red ', fc: '#ff0000' }, { v: 'plain' }] };
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, rich],
             [1, 0, rich],
         ];
@@ -265,7 +269,7 @@ describe('engine/book — the model, rule by rule', () => {
 
     test('a link format sets every cell’s link, keeping its runs, mark and value, and a clear keeps the rest', () => {
         const link = { type: 'webpage', address: 'https://eigen.is' } as const;
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { s: [{ v: 'a', bl: 1 }] }],
             [1, 0, { v: 'typed', qp: 1 }],
             [2, 0, { v: 3, link: { type: 'sheet', address: 's1' } }],
@@ -354,7 +358,7 @@ describe('engine/book — the model, rule by rule', () => {
                                 const span = lines && open && start === 0 ? ([0, last] as const) : lines;
                                 const rect = (a: number, b: number) =>
                                     rows ? ([a, 2, b, 3] as const) : ([2, a, 3, b] as const);
-                                const records: SheetContent['records'] = {
+                                const records: ListedSheet['records'] = {
                                     validation: { v: { ranges: [rect(start, stop)], order: 'a', rule } },
                                     comment: { c: rows ? { row: start, column: 1 } : { row: 1, column: start } },
                                     filter: { f: { rect: rows ? [0, 0, last, 4] : [0, 0, 20, last] } },

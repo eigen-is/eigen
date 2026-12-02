@@ -10,7 +10,6 @@ import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, isMerge, parseCellKey } 
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type {
     CellAttrs,
-    CellRecord,
     LineAttrs,
     Placed,
     Records,
@@ -22,6 +21,8 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets/types';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
@@ -70,7 +71,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         return free;
     };
     let order: string | null = null;
-    const content = tabs.map((sheet): SheetContent => {
+    const content = tabs.map((sheet): ListedSheet => {
         order = generateKeyBetween(order, null);
         const config: ExtendedSheetConfig = sheet.config ?? {};
         const data = sheet.data ?? [];
@@ -92,7 +93,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             for (let column = 0; column < width; column += 1) if (stored[column]) (placed[column] ??= []).push(row);
             for (const column of borders.get(row)?.keys() ?? []) (placed[column] ??= []).push(row);
         }
-        const cells: Placed<CellRecord>[] = [];
+        const cells: Placed<ListedCell>[] = [];
         const looks: CellAttrs[] = [];
         const lookIds = new Map<string, number>();
         const bands: number[] = [];
@@ -136,7 +137,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
 
                 // A rich cell's runs stand in place of its value, and a formula is the engine's stored text
                 // beside the old engine's value. A run or a value a peer stored as no object or no scalar is none.
-                const record: CellRecord = {};
+                const record: ListedCell = {};
                 const { v, f, ct, link, qp } = cell;
                 const segments = (ct?.t === 'inlineStr' && Array.isArray(ct.s) ? ct.s : []).filter(isRecord);
                 if (segments.length > 0) {
@@ -265,7 +266,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             },
         };
     });
-    return { g: 0, now: 0, seed: 0, computed: true, sheets: content };
+    return bookFrom({ g: 0, now: 0, seed: 0, computed: true, sheets: content });
 }
 
 // An id the book holds once for the whole book, where the old state keeps it per sheet. A sheet id holds no slash.

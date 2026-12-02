@@ -131,7 +131,7 @@ function measuredImport(file: Buffer): Measured {
         try {
             const { sheets } = readXlsx(data, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => 'sheet-' + index });
             result = {
-                cells: sheets.map((sheet) => sheet.cells.length),
+                cells: sheets.map((sheet) => sheet.cells.reduce((count, run) => count + run.length - 2, 0)),
                 bands: sheets.map((sheet) => sheet.bands.length),
                 merges: sheets.map((sheet) => Object.keys(sheet.records.merge ?? {}).length),
             };
@@ -314,8 +314,13 @@ describe('each cap', () => {
             );
         const at = file(MOST_TEXT - full * longest.length);
         expect(measuredImport(at)).toMatchObject({ cells: [full / 2, full / 2 + 1] });
-        const { sheets } = readXlsx(at, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => `sheet-${index}` });
-        expect(typeof loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), [])).toBe('object');
+        const { sheets, formulas } = readXlsx(at, {
+            maxMediaBytes: 1e9,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const content = { g: 0, now: 0, seed: 0, computed: false, formulas, sheets };
+        expect(typeof loadBook(encodeBook(content), [])).toBe('object');
         expect(measuredImport(file(MOST_TEXT - full * longest.length + 1))).toMatchObject(TOO_MUCH_TEXT);
     }, 60_000);
 

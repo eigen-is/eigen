@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import type { Batch, CellContent, InputOp, Op, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { Batch, CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
@@ -28,13 +30,13 @@ const SPAN = "=SUM('N:M'!R1C1)";
 // A sheet id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'b'.repeat(60);
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function input(part: InputParts, sheet = 'a'): InputOp {
@@ -71,9 +73,9 @@ function expectLaw2(content: Book, ops: readonly Op[]): Op[] {
     return inverse;
 }
 
-function cellsOf(book: Workbook, sheet = 'a'): SheetContent['cells'] {
+function cellsOf(book: Workbook, sheet = 'a'): ListedSheet['cells'] {
     bytes(book);
-    return book.content().sheets.find(({ id }) => id === sheet)?.cells ?? [];
+    return listedBook(book.content()).sheets.find(({ id }) => id === sheet)?.cells ?? [];
 }
 
 describe('engine/book/apply-input — what an input writes', () => {
@@ -163,7 +165,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a run of null empties its rectangle, links and marks included, and leaves the rest', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1 }],
             [1, 0, { f: '=R[-1]C+1' }],
             [2, 0, { link: LINK }],
@@ -184,7 +186,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a run of only a link or only a mark empties the values under it, and each run lays its own entry', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1, qp: 1 }],
             [1, 0, { f: '=R[-1]C+1' }],
             [0, 1, { v: 'x', link: LINK }],
@@ -210,7 +212,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a cell with only a link or a mark is read with its own run, when a later run in its column reads a value', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { link: LINK }],
             [2, 0, { qp: 1 }],
             [5, 0, { v: 1 }],
@@ -353,7 +355,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
 });
 
 describe('engine/book/apply-input — the inverse groups the old content into runs', () => {
-    const grouped = (cells: SheetContent['cells'], runs: InputParts['runs'], list?: InputParts['cells']) => {
+    const grouped = (cells: ListedSheet['cells'], runs: InputParts['runs'], list?: InputParts['cells']) => {
         const content = bookOf(sheetOf('a', { cells }));
         return expectLaw2(content, [input({ runs, cells: list })]);
     };
@@ -365,7 +367,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('a rectangle of one stored key, or of one value, is one run', () => {
-        const filled = (content: CellContent): SheetContent['cells'] =>
+        const filled = (content: CellContent): ListedSheet['cells'] =>
             [0, 1].flatMap((column) => [0, 1, 2].map((row) => [row, column, content] as const));
         expect(grouped(filled({ f: '=R1C3+1' }), [[[0, 0, 2, 1], null]])).toEqual([
             input({ runs: [[[0, 0, 2, 1], { f: '=R1C3+1' }]] }),
@@ -382,7 +384,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('runs of equal content down a column join across columns that hold them on the same rows', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 7 }],
             [1, 0, { v: 7 }],
             [3, 0, { v: 8 }],
@@ -409,7 +411,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('a run of null names no cell it leaves empty, a listed cell inside it included', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 7 }],
             [1, 0, { v: 7 }],
             [3, 1, { v: 9 }],
@@ -428,7 +430,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
 
     test('content that differs only by its link, its mark, its runs or its given value is not joined', () => {
         const other = { type: 'cellrange', address: 'A1:B2' } as const;
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 'x' }],
             [1, 0, { v: 'x', link: LINK }],
             [2, 0, { v: 'x', link: other }],
@@ -461,7 +463,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('the cells of the op outside its runs are listed in column order with the cells of the runs', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1 }],
             [5, 0, { v: 2 }],
             [0, 4, { v: 3 }],

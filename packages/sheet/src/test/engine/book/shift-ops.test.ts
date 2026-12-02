@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { InputOp, LinesOp, Op, RecordOp, SheetContent } from '@workspace/lib/sheets/ops';
+import type { InputOp, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
@@ -30,21 +32,21 @@ function lines(rows: boolean, insert: boolean, index: number, count = 1, sheet =
     return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
-function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
 function twoSheets(): Book {
-    const cells: SheetContent['cells'] = [];
+    const cells: ListedSheet['cells'] = [];
     for (let row = 0; row < 12; row += 1) cells.push([row, 0, { v: row }]);
-    return {
+    return bookFrom({
         g: 1,
         now: 45_000,
         seed: 3,
         computed: false,
         sheets: [sheetOf('a', 'a0', { cells }), sheetOf('b', 'a1', { cells })],
-    };
+    });
 }
 
 // Whether the ops landed: a refusal leaves the book as it was.

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
-import { opReferences, sheetAdd } from '@workspace/lib/sheets/ops';
+import { opReferences } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { listedOf, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { batchOf, copyOf, randomAnyOp, randomBookContent, randomMoveOp, randomSheetOp, someSheet } from './batches';
@@ -74,7 +75,9 @@ function referenceOp(random: Random, model: Model, book: Workbook): Op {
         () => {
             const part = book.sheets.get(sheet);
             if (!part) return randomSheetOp(random, model);
-            const add = copyOf(book.sheetContent(sheet, part), `copy${below(random, 1_000_000)}`);
+            const texts = new Map<string, number>();
+            const [listed] = listedOf([book.sheetContent(sheet, part, texts)], [...texts.keys()]);
+            const add = copyOf(listed, `copy${below(random, 1_000_000)}`);
             return sheetAdd([{ ...add, fields: { ...add.fields, name: `Copy ${below(random, 1000)}` } }]);
         },
         () => randomMoveOp(random, model),

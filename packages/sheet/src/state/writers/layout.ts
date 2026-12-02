@@ -7,7 +7,6 @@ import { sheetNameKey } from '@workspace/formula/text';
 import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { joinedSpans } from '../../engine/book/line-runs';
 import type { Context } from '../context';
@@ -137,7 +136,8 @@ export function addSheet(ctx: Context, apply: Apply): void {
     for (const { fields } of sheets) number = Math.max(number, Number(/^sheet(\d+)$/i.exec(fields.name)?.[1] ?? 0));
     const fields = { name: `Sheet${number + 1}`, order: generateKeyBetween(sheets.at(-1)?.fields.order ?? null, null) };
     const id = crypto.randomUUID();
-    if (apply([sheetAdd([{ id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} }])])) {
+    const sheet = { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} };
+    if (apply([{ kind: 'sheet', add: [sheet] }])) {
         changeSheet(ctx, id);
     }
 }

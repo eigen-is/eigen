@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { ConditionalFormatRecord, Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
@@ -44,12 +46,12 @@ function readZipEntry(bytes: Uint8Array, path: string): string {
 
 // The committed regression net: every export feature must close the full loop back through the importer onto the
 // engine encoding.
-function roundTrip(book: Book): SheetContent[] {
+function roundTrip(book: Book): ListedSheet[] {
     return importedSheets(exportXlsx(book));
 }
 
 // The border sides each place of a sheet wears, keyed "r:c", the places without one left out.
-function bordersOf(sheet: SheetContent): Record<string, object> {
+function bordersOf(sheet: ListedSheet): Record<string, object> {
     return Object.fromEntries(
         [...placesOf(sheet)].flatMap(([key, { bdt, bdb, bdl, bdr, bdd }]) => {
             const sides = Object.fromEntries(
@@ -61,7 +63,7 @@ function bordersOf(sheet: SheetContent): Record<string, object> {
 }
 
 // The rows a sheet gives a height of their own.
-function sizedRows(sheet: SheetContent): SheetContent['rows'] {
+function sizedRows(sheet: ListedSheet): ListedSheet['rows'] {
     return sheet.rows.filter(([, { size }]) => size !== undefined);
 }
 
@@ -416,7 +418,7 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
 
     // The writer pins every height the editor draws, so a sized row that isn't custom comes back custom.
     test('a custom row keeps customHeight through our writer, at the default height too', () => {
-        const rows: SheetContent['rows'] = [
+        const rows: ListedSheet['rows'] = [
             [[0, 0], { custom: 1 }],
             [[1, 1], { size: 40, custom: 1 }],
             [[3, 3], { custom: 1, hidden: 1 }],
@@ -655,14 +657,14 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 { name: 'Other', data: rowsXml([['A2', 3]]) },
             ],
         });
-        const loaded = (sheets: SheetContent[]) => {
-            const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+        const loaded = (sheets: ListedSheet[]) => {
+            const book = loadBook(encodeBook(bookFrom({ g: 0, now: 0, seed: 0, computed: false, sheets })), []);
             if (typeof book === 'string') throw new Error(book);
             book.engine.recalc();
             return book;
         };
         // Each rule's key and the cells of its ranges, one column each, where it holds.
-        const lit = (sheets: SheetContent[]) => {
+        const lit = (sheets: ListedSheet[]) => {
             const book = loaded(sheets);
             return ruleList(sheets[0].records.conditionalFormat).map((rule) => {
                 const key = rule.type === 'default' ? String(rule.conditionValue[0]) : '';

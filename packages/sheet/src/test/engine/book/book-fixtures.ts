@@ -6,7 +6,6 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type {
     CellAttrs,
-    CellRecord,
     LineAttrs,
     LinesOp,
     MoveOp,
@@ -18,6 +17,8 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { Workbook } from '../../../engine/book/workbook';
 import { chartOf, formulaRule, ref } from './records-fixtures';
@@ -128,9 +129,9 @@ const RUNS: readonly Run[][] = [
     [{ v: '' }, { v: 'x', it: 1, un: 1, cl: 1, ff: 'Inter' }, { v: 'y' }],
 ];
 
-function randomCell(random: Random): CellRecord {
+function randomCell(random: Random): ListedCell {
     const f = pick(random, FORMULAS);
-    const cell: CellRecord = pick<() => CellRecord>(random, [
+    const cell: ListedCell = pick<() => ListedCell>(random, [
         () => ({ v: below(random, 2000) / 8 - 100 }),
         () => ({ v: pick(random, ['text', '', '#N/A', '=not a formula']) }),
         () => ({ v: random() < 0.5 }),
@@ -160,8 +161,8 @@ function randomLines(random: Random): [Span, LineAttrs][] {
 }
 
 // A sheet whose records' ids start with its id, so they are unique in a book of such sheets.
-export function randomSheet(random: Random, at: number, id = `s${at}`): SheetContent {
-    const cells: Placed<CellRecord>[] = [];
+export function randomSheet(random: Random, at: number, id = `s${at}`): ListedSheet {
+    const cells: Placed<ListedCell>[] = [];
     for (const column of someOf(random, [0, 1, 2, 3, 7, 40, GRID_COLUMNS - 1], 5)) {
         const far = random() < 0.05 ? [100_000] : [];
         for (const row of [...someOf(random, [0, 1, 2, 3, 4, 5, 8, 13, 60], 6), ...far]) {
@@ -218,7 +219,7 @@ export function randomBook(random: Random): Book {
         [sheets[at], sheets[other]] = [sheets[other], sheets[at]];
     }
     const now = 40_000 + below(random, 9000) / 7;
-    return { g: below(random, 9), now, seed: below(random, 2 ** 31), computed: false, sheets };
+    return bookFrom({ g: below(random, 9), now, seed: below(random, 2 ** 31), computed: false, sheets });
 }
 
 // A border side is one look whatever the order its keys come in, as a decoded snapshot sorts them.
@@ -233,7 +234,7 @@ function lookKey(look: CellAttrs): string {
 
 // The bands column by column from the looks the flat form names: each band as its first column and its runs of
 // (start row, look), the looks by their keys, with nothing said twice.
-function canonicalBands(sheet: SheetContent): { looks: CellAttrs[]; bands: number[] } {
+function canonicalBands(sheet: Pick<SheetContent, 'looks' | 'bands'>): { looks: CellAttrs[]; bands: number[] } {
     const named = [{}, ...sheet.looks];
     const bands: { first: number; runs: [number, CellAttrs][] }[] = [{ first: 0, runs: [] }];
     for (let at = 0; at < sheet.bands.length; at += 2 + 2 * sheet.bands[at + 1]) {
@@ -282,19 +283,20 @@ function canonicalLines(runs: SheetContent['rows']): [Span, LineAttrs][] {
 // is computed while no formula waits: a load that is not computed computes every formula, and one that is computes a
 // formula that holds #REF!. The kept formula holds #REF! from the load when it came with no value, and waits only
 // then in a computed load, for its readers.
-export function canonical(book: Book): Book {
+export function canonical(content: Book): Book {
+    const book = listedBook(content);
     const sheets = book.sheets.toSorted((a, b) =>
         a.fields.order !== b.fields.order ? (a.fields.order < b.fields.order ? -1 : 1) : a.id < b.id ? -1 : 1,
     );
-    const waits = ({ f, v, e }: CellRecord) =>
+    const waits = ({ f, v, e }: ListedCell) =>
         f !== undefined &&
         (f === KEPT ? book.computed && v === undefined : !book.computed || (e === 1 && v === '#REF!'));
-    return {
+    return bookFrom({
         ...book,
         computed: !sheets.some(({ cells }) => cells.some(([, , cell]) => waits(cell))),
         sheets: sheets.map((sheet) => ({
             ...sheet,
-            cells: sheet.cells.map(([row, column, cell]): Placed<CellRecord> => {
+            cells: sheet.cells.map(([row, column, cell]): Placed<ListedCell> => {
                 return [row, column, cell.f === KEPT && cell.v === undefined ? { ...cell, v: '#REF!', e: 1 } : cell];
             }),
             ...canonicalBands(sheet),
@@ -302,7 +304,7 @@ export function canonical(book: Book): Book {
             columns: canonicalLines(sheet.columns),
             records: Object.fromEntries(Object.entries(sheet.records).filter(([, of]) => Object.keys(of).length > 0)),
         })),
-    };
+    });
 }
 
 // The same document said another way: the sheets, the records and the listed looks in reverse.

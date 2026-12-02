@@ -7,7 +7,7 @@
 import { readEntry } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import { sheetAdd } from '@workspace/lib/sheets/ops';
+import type { SheetOp } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -34,14 +34,14 @@ export function importXlsxBook(
     job: SheetsImportJob,
     deadlineAt: number,
 ): SheetsImportTransformResult & { warnings: TransformWarning[] } {
-    const { sheets, media, warnings } = readXlsx(new Uint8Array(data), {
+    const { sheets, formulas, media, warnings } = readXlsx(new Uint8Array(data), {
         maxMediaBytes: job.maxMediaBytes,
         reserved: [],
         sheetId: (index) => `sheet-${index}`,
     });
     const now = (Date.now() - EXCEL_EPOCH_MS) / DAY_MS;
     const [seed] = crypto.getRandomValues(new Int32Array(1));
-    const text = encodeBook({ g: 0, now, seed, computed: false, sheets });
+    const text = encodeBook({ g: 0, now, seed, computed: false, formulas, sheets });
     const book = replaceBook(job.current, text, [], deadlineAt);
     if (typeof book === 'string') throw refused(book);
     return { snapshotJson: toTransferableText(book.snapshot), images: toTransferableMedia(media), warnings };
@@ -58,7 +58,7 @@ export function insertXlsxBatch(
     if (typeof book === 'string')
         throw new ApiError(409, 'This spreadsheet does not open, so nothing can be imported into it');
     const { g, now, seed, sheets: tabs } = book.content();
-    const { sheets, media, warnings } = readXlsx(new Uint8Array(data), {
+    const { sheets, formulas, media, warnings } = readXlsx(new Uint8Array(data), {
         maxMediaBytes: job.maxMediaBytes,
         reserved: tabs.map(({ fields }) => fields.name),
         sheetId: () => crypto.randomUUID(),
@@ -67,13 +67,12 @@ export function insertXlsxBatch(
         (last, { fields }) => (last && last > fields.order ? last : fields.order),
         null,
     );
-    const add = sheetAdd(
-        sheets.map((sheet) => {
-            order = generateKeyBetween(order, null);
-            return { ...sheet, fields: { ...sheet.fields, order } };
-        }),
-    );
-    const text = JSON.stringify({ g, now, seed, ops: [add] });
+    const add = sheets.map((sheet) => {
+        order = generateKeyBetween(order, null);
+        return { ...sheet, fields: { ...sheet.fields, order } };
+    });
+    const op: SheetOp = { kind: 'sheet', ...(formulas.length > 0 && { texts: formulas }), add };
+    const text = JSON.stringify({ g, now, seed, ops: [op] });
     const batch = readBatch(text);
     if (!batch) {
         const { tooLarge, invalid } = IMPORT_MESSAGES.xlsx;

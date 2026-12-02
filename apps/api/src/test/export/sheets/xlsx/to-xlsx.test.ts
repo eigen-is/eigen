@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Run, SheetContent } from '@workspace/lib/sheets/ops';
+import type { Run } from '@workspace/lib/sheets/ops';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '@workspace/sheet/engine';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
 import { openZip } from '../../../../lib/ooxml/zip';
@@ -26,11 +28,11 @@ function entry(bytes: Uint8Array, path: string): string {
 }
 
 // The sheets a file's import makes, every formula computed.
-function computed(sheets: SheetContent[]): SheetContent[] {
-    const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+function computed(sheets: ListedSheet[]): ListedSheet[] {
+    const book = loadBook(encodeBook(bookFrom({ g: 0, now: 0, seed: 0, computed: false, sheets })), []);
     if (typeof book === 'string') throw new Error(book);
     book.engine.recalc();
-    return book.content().sheets;
+    return listedBook(book.content()).sheets;
 }
 
 const rects = (records: Readonly<Record<string, { rect: readonly number[] }>> | undefined) =>

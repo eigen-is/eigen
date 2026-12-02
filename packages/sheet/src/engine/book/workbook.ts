@@ -10,7 +10,8 @@ import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { CellContent, CellRecord, Placed, SheetContent } from '@workspace/lib/sheets/ops';
+import type { CellContent, CellRun, RunCell, SheetContent } from '@workspace/lib/sheets/ops';
+import { pushCell, runCell } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -31,7 +32,7 @@ export class Workbook extends Dress {
 
     // Loads a snapshot, weighing the bands as rebuilt, the extras as held and the cells as listed before the engine
     // allocates, and the host's text once it holds them: a document over a limit throws its refusal.
-    public constructor({ g, now, seed, computed, sheets }: Readonly<BookContent>) {
+    public constructor({ g, now, seed, computed, formulas, sheets }: Readonly<BookContent>) {
         const ordered = sheets.toSorted((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
         super(ordered);
         let slots = 0;
@@ -41,7 +42,7 @@ export class Workbook extends Dress {
 
         // The rows a sheet hides and filters come with its cells, as the values of a computed load were computed
         // with them.
-        const sources = ordered.map((sheet) => ({ ...sourceOf(sheet), ...this.rowsOut(sheet.id) }));
+        const sources = ordered.map((sheet) => ({ ...sourceOf(sheet, formulas), ...this.rowsOut(sheet.id) }));
         this.engine = new Engine(sources, now, seed, computed);
         // The host's text is weighed here, as only the engine knows which formulas keep their value.
         const text = fits(this.weight());
@@ -54,21 +55,23 @@ export class Workbook extends Dress {
     // The document as a snapshot holds it. It says it is computed exactly when the engine's values are those of a
     // finished pass, so a host writes what this gives and a snapshot cannot say more than is true.
     public content(): BookContent {
-        return {
-            g: this.g,
-            now: this.now,
-            seed: this.seed,
-            computed: this.engine.settled(),
-            sheets: [...this.parts].map(([id, sheet]) => this.sheetContent(id, sheet)),
-        };
+        const texts = new Map<string, number>();
+        const sheets = [...this.parts].map(([id, sheet]) => this.sheetContent(id, sheet, texts));
+        const { g, now, seed } = this;
+        return { g, now, seed, computed: this.engine.settled(), formulas: [...texts.keys()], sheets };
     }
 
-    // One sheet whole, as the snapshot lists it and a `sheet` op adds it.
-    public sheetContent(id: string, { bands, rows, columns, extras }: BookSheet): SheetContent {
-        const cells: Placed<CellRecord>[] = [];
+    // One sheet whole, as the snapshot lists it and a `sheet` op adds it, each formula's text listed among `texts`. Its
+    // runs are the longest, so equal sheets give equal runs whatever runs they were given.
+    public sheetContent(
+        id: string,
+        { bands, rows, columns, extras }: BookSheet,
+        texts: Map<string, number>,
+    ): SheetContent {
+        const cells: CellRun[] = [];
         this.cellsIn(id, extras, new ColumnSweep([WHOLE_GRID]), (row, column, value, formula, extra) => {
             const cell = contentOf(value, formula, true, extra);
-            if (cell) cells.push([row, column, cell]);
+            if (cell) pushCell(cells, row, column, runCell(cell, texts));
         });
         const look = bands.content();
         return {
@@ -144,7 +147,7 @@ export class Workbook extends Dress {
     // formulas its name bound, pushed to `results` as the engine takes it. `checked`, their parts and cells are weighed
     // before the engine takes any. A refusal leaves no part, and the sheets the engine took before it, which the
     // caller takes back with their results.
-    public addSheets(sheets: readonly SheetContent[], checked: boolean, results: EditResult[]): void {
+    public addSheets(sheets: readonly SheetContent[], texts: string[], checked: boolean, results: EditResult[]): void {
         const parts: BookSheet[] = [];
         try {
             let slots = 0;
@@ -156,7 +159,11 @@ export class Workbook extends Dress {
             }
             const over = checked ? this.over({ slots }) : null;
             if (over) throw new Refusal(over);
-            this.engine.addSheets(sheets.map(sourceOf), this.parts.size, results);
+            this.engine.addSheets(
+                sheets.map((sheet) => sourceOf(sheet, texts)),
+                this.parts.size,
+                results,
+            );
             for (const [at, sheet] of sheets.entries()) this.parts.set(sheet.id, parts[at]);
         } catch (error) {
             for (const [at, part] of parts.entries()) this.forget(sheets[at].id, part);
@@ -243,32 +250,47 @@ export class Workbook extends Dress {
 }
 
 // A cell with a value, a formula or a rich text is the engine's; one with only a link or a mark is not.
-export function reachesEngine({ v, f, s }: CellContent<string | number>): boolean {
-    return v !== undefined || f !== undefined || s !== undefined;
+export function reachesEngine(cell: RunCell | CellContent<string | number>): boolean {
+    if (typeof cell !== 'object' || Array.isArray(cell)) return true;
+    return cell.v !== undefined || cell.f !== undefined || cell.s !== undefined;
 }
 
-// The slots the engine gives a sheet's cells: they come in column order, so a column's last cell says its length.
+// The slots the engine gives a sheet's cells: runs come in column order, and a column is as long as the last of its
+// cells that reaches the engine.
 function slotsOf({ cells }: SheetContent): number {
     let slots = 0;
     let column = -1;
     let length = 0;
-    for (const [row, at, cell] of cells) {
-        if (!reachesEngine(cell)) continue;
-        if (at !== column) slots += length;
-        column = at;
-        length = row + 1;
+    for (const run of cells) {
+        if (run[0] !== column) {
+            slots += length;
+            length = 0;
+            column = run[0];
+        }
+        let at = run.length - 1;
+        while (at >= 2 && !reachesEngine(run[at])) at -= 1;
+        if (at >= 2) length = run[1] + at - 1;
     }
     return slots + length;
 }
 
-// A sheet's cells as the engine reads them: only a value, a formula or a rich text reaches it.
-function sourceOf({ id, fields, cells }: SheetContent): SheetSource {
+// A sheet's cells as the engine reads them, straight off its runs: only a value, a formula or a rich text reaches it.
+function sourceOf({ id, fields, cells }: SheetContent, texts: readonly string[]): SheetSource {
     return {
         id,
         name: fields.name,
         cells: (cell) => {
-            for (const [row, column, record] of cells) {
-                if (reachesEngine(record)) cell(row, column, literalOf(record), record.f ?? null);
+            for (const run of cells) {
+                const column = run[0];
+                for (let at = 2; at < run.length; at += 1) {
+                    const held = run[at];
+                    const row = run[1] + at - 2;
+                    if (typeof held !== 'object') cell(row, column, held, null);
+                    else if (Array.isArray(held))
+                        cell(row, column, literalOf({ v: held[1], e: held[2] }), texts[held[0]]);
+                    else if (reachesEngine(held))
+                        cell(row, column, literalOf(held), held.f === undefined ? null : texts[held.f]);
+                }
             }
         },
     };
