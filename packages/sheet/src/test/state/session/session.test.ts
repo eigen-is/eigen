@@ -4,7 +4,7 @@
 // edit enters the log and reaches the worker with its index, a peer's entries too, and a press of undo holds the
 // tab's edits until its post. A worker that fails, or falls behind the log, asks the host to load the document again.
 
-import { describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GRID_ROWS } from '@workspace/formula/text';
@@ -30,7 +30,7 @@ import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
-import { typeCell } from '../../../state/writers/typing';
+import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
@@ -1388,6 +1388,13 @@ describe('the load law', () => {
     );
 });
 
+// The stop of the door a test opened, run after the test even when it threw, so its kept posts reach no later test.
+let opened: (() => void) | undefined;
+afterEach(() => {
+    opened?.();
+    opened = undefined;
+});
+
 // A grid that may edit over a document of these sheets, loaded and settled, with the posts of its worker kept until
 // the test delivers them, as a real post lands in a later task.
 function door(specs: SheetSpec[], entries: Batch[] = []) {
@@ -1395,6 +1402,11 @@ function door(specs: SheetSpec[], entries: Batch[] = []) {
     const document = documentOf(text, entries);
     const session = Session.load(blankView(), document.stored);
     const stop = session.run(kept);
+    opened = () => {
+        workers.deliver();
+        workers.keep(false);
+        stop();
+    };
     frames.run();
     allow(session);
     workers.keep(true);
@@ -1424,11 +1436,6 @@ function door(specs: SheetSpec[], entries: Batch[] = []) {
             const batches = document.log.map(readEntry);
             return { shown: read(session.context().book), whole: read(computed(text, batches)) };
         },
-        end: () => {
-            workers.deliver();
-            workers.keep(false);
-            stop();
-        },
     };
 }
 
@@ -1443,7 +1450,7 @@ const cell = (row: number, column: number, content: CellRecord | null, sheet = '
 
 describe('the door: a step', () => {
     test('writes its own copy of the Context: the version before stays as it was, and the readers are told once', () => {
-        const { session, end } = door([{ id: 'S' }]);
+        const { session } = door([{ id: 'S' }]);
         const before = session.context();
         let told = 0;
         const quiet = session.subscribe(() => {
@@ -1459,11 +1466,10 @@ describe('the door: a step', () => {
         expect(session.context()).not.toBe(before);
         expect(session.context().scrollTop).toBe(40);
         expect(session.context().book).toBe(before.book);
-        end();
     });
 
     test('that assigns no field a new value is no version, and tells no reader', () => {
-        const { session, end } = door([{ id: 'S' }]);
+        const { session } = door([{ id: 'S' }]);
         const before = session.context();
         let told = 0;
         const quiet = session.subscribe(() => {
@@ -1476,11 +1482,10 @@ describe('the door: a step', () => {
         quiet();
         expect(told).toBe(0);
         expect(session.context()).toBe(before);
-        end();
     });
 
     test('applies once: a second apply throws, and the first is in the log', () => {
-        const { session, document, end } = door([{ id: 'S' }]);
+        const { session, document } = door([{ id: 'S' }]);
         expect(() =>
             session.step((_, apply) => {
                 apply([cell(0, 0, { v: 1 })]);
@@ -1488,11 +1493,10 @@ describe('the door: a step', () => {
             }),
         ).toThrow('A step applies once');
         expect(document.log).toHaveLength(1);
-        end();
     });
 
     test("a viewer's apply returns: no log entry, no message, nothing shown", () => {
-        const { session, document, sheet, end } = door([{ id: 'S' }]);
+        const { session, document, sheet } = door([{ id: 'S' }]);
         const sent = workers.started.at(-1)?.taken.length;
         session.step((ctx, apply) => {
             ctx.allowEdit = false;
@@ -1503,19 +1507,17 @@ describe('the door: a step', () => {
         expect(workers.started.at(-1)?.taken.length).toBe(sent);
         expect(sheet().value(0, 0)).toBeNull();
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('an apply of no ops is no edit', () => {
-        const { apply, document, session, end } = door([{ id: 'S' }]);
+        const { apply, document, session } = door([{ id: 'S' }]);
         apply();
         expect(document.log).toEqual([]);
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('an edit past the batch bound enters no log and says so in the step', () => {
-        const { document, session, sheet, end } = door([{ id: 'S' }]);
+        const { document, session, sheet } = door([{ id: 'S' }]);
         const long = 'x'.repeat(131_000);
         const cells = Array.from({ length: 130 }, (_, row): [number, number, { v: string }] => [row, 0, { v: long }]);
         let took: boolean | undefined;
@@ -1526,7 +1528,6 @@ describe('the door: a step', () => {
         expect(document.log).toEqual([]);
         expect(session.context().warning).toBe('This edit is too large.');
         expect(sheet().value(0, 0)).toBeNull();
-        end();
     });
 });
 
@@ -1541,7 +1542,7 @@ describe('the door: a batch past the limits', () => {
     const logs = (taken: readonly ToWorker[]) => taken.filter(({ t }) => t === 'log').length;
 
     test('is refused at the author: no log entry, nothing written ahead, and the notice', () => {
-        const { apply, document, session, sheet, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const { apply, document, session, sheet } = door([{ id: 'S', cells: { A1: 1 } }]);
         let took: boolean | undefined;
         session.step((_, refused) => {
             took = refused([whole(1, 8, { v: 7 })]);
@@ -1559,19 +1560,17 @@ describe('the door: a batch past the limits', () => {
             'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
         );
         expect(sheet().links([0, 0, 0, 0])).toEqual([]);
-        end();
     });
 
     test('weighs the book as its last post says', () => {
-        const { apply, document, session, end } = door([{ id: 'S', cells: { A1048576: 1, B1048576: 1, C1048576: 1 } }]);
+        const { apply, document, session } = door([{ id: 'S', cells: { A1048576: 1, B1048576: 1, C1048576: 1 } }]);
         apply(whole(3, 7, { v: 7 }));
         expect(document.log).toEqual([]);
         expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
-        end();
     });
 
     test('counts the batches the worker has yet to take until a post takes them, and lets one in past a limit once', () => {
-        const { apply, land, document, session, end } = door([{ id: 'S' }]);
+        const { apply, land, document, session } = door([{ id: 'S' }]);
         apply(inputOp('S', { cells: [[0, 1, { v: 1 }]] }));
         // Past one limit, not twice: the worker refuses it, after the copy wrote it.
         apply(long(0, 700));
@@ -1587,7 +1586,6 @@ describe('the door: a batch past the limits', () => {
         // Its post took the batch the worker refused, which no longer counts.
         apply(long(1_000, 700));
         expect(document.log).toHaveLength(3);
-        end();
     });
 });
 
@@ -1607,7 +1605,7 @@ describe('the door: the document that has yet to load', () => {
     });
 
     test('a Session that loads the document again is read-only and loading until its own load lands', () => {
-        const { session, document, end } = door([{ id: 'S', cells: { A1: 'kept' } }]);
+        const { session, document } = door([{ id: 'S', cells: { A1: 'kept' } }]);
         let next: Session | undefined;
         const stop = session.run((made) => {
             next = made;
@@ -1624,7 +1622,6 @@ describe('the door: the document that has yet to load', () => {
         expect(next.context().loading).toBe(false);
         stopNext();
         stop();
-        end();
     });
 
     test('a refused document is not loading', () => {
@@ -1634,7 +1631,7 @@ describe('the door: the document that has yet to load', () => {
 
 describe('the door: an edit shows at once', () => {
     test('a typed value of each kind reads back before the worker has posted', () => {
-        const { apply, sheet, session, end } = door([{ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } }]);
+        const { apply, sheet, session } = door([{ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } }]);
         const before = session.context().book;
         apply(
             inputOp('S', {
@@ -1658,11 +1655,10 @@ describe('the door: an edit shows at once', () => {
         // The formula beside it still shows what the worker last computed.
         expect(sheet().value(0, 1)).toBe('old!');
         expect(session.context().computing).toBe(true);
-        end();
     });
 
     test("a typed formula's text reads back at once, its value blank until the worker has computed it", () => {
-        const { apply, sheet, land, session, end } = door([{ id: 'S', cells: { A1: 2, A2: 'was' } }]);
+        const { apply, sheet, land, session } = door([{ id: 'S', cells: { A1: 2, A2: 'was' } }]);
         apply(inputOp('S', { cells: [[1, 0, { f: '=R[-1]C*3' }]] }));
         expect(sheet().formula(1, 0)).toBe('=A1*3');
         expect(sheet().hasFormula(1, 0)).toBe(true);
@@ -1672,19 +1668,17 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().value(1, 0)).toBe(6);
         expect(sheet().formula(1, 0)).toBe('=A1*3');
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('a cleared cell reads empty at once, and a clear below the column is nothing', () => {
-        const { apply, sheet, end } = door([{ id: 'S', cells: { A1: 1, A2: '=A1' } }]);
+        const { apply, sheet } = door([{ id: 'S', cells: { A1: 1, A2: '=A1' } }]);
         apply(inputOp('S', { runs: [[[0, 0, 900, 0], null]] }));
         expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([null, null]);
         expect(sheet().extent().lastRow).toBeLessThan(900);
-        end();
     });
 
     test('a run fills its rectangle, and rich text, a link and the quote mark read back', () => {
-        const { apply, sheet, end } = door([{ id: 'S' }]);
+        const { apply, sheet } = door([{ id: 'S' }]);
         const link = { type: 'webpage', address: 'https://eigen.is' } as const;
         apply(
             inputOp('S', {
@@ -1708,11 +1702,10 @@ describe('the door: an edit shows at once', () => {
             { v: '1', qp: 1 },
             { v: '1', qp: 1 },
         ]);
-        end();
     });
 
     test('a format shows at once, and a row height lays the view out in the same step', () => {
-        const { apply, sheet, session, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const { apply, sheet, session } = door([{ id: 'S', cells: { A1: 1 } }]);
         const before = session.context().visibledatarow[0];
         session.step((ctx, apply) => {
             apply([
@@ -1726,22 +1719,20 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().look(0, 0).bl).toBe(1);
         expect(session.context().visibledatarow[0]).not.toBe(before);
         apply();
-        end();
     });
 
     test('a batch that renumbers places waits whole for the worker, with the chip', () => {
-        const { apply, sheet, land, session, end } = door([{ id: 'S', cells: { A1: 1, A2: 2 } }]);
+        const { apply, sheet, land, session } = door([{ id: 'S', cells: { A1: 1, A2: 2 } }]);
         apply({ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }, cell(5, 0, { v: 'with it' }));
         expect([sheet().value(0, 0), sheet().value(5, 0)]).toEqual([1, null]);
         expect(session.context().computing).toBe(true);
         land();
         expect([sheet().value(0, 0), sheet().value(1, 0), sheet().value(5, 0)]).toEqual([null, 1, 'with it']);
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('a record shows at once, with the cells of its batch, as a merge, a comment and a rename do', () => {
-        const { apply, sheet, land, session, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { apply, sheet, land, session } = door([{ id: 'S' }, { id: 'T' }]);
         apply(
             { kind: 'record', sheet: 'S', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
             { kind: 'record', sheet: 'S', type: 'comment', id: 'c', set: { row: 3, column: 3 }, whole: 1 },
@@ -1756,11 +1747,10 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().merge(0, 0)).toEqual([0, 0, 1, 1]);
         expect(sheet().fields).toMatchObject({ name: 'Renamed', frozenRows: 2 });
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test("a sheet's new tab place shows at once, with the rest of its fields", () => {
-        const { apply, sheet, land, session, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { apply, sheet, land, session } = door([{ id: 'S' }, { id: 'T' }]);
         const order = sheet('T').fields.order;
         apply({ kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { order: `${order}V`, color: '#ff0000' } });
         expect(sheet().fields.color).toBe('#ff0000');
@@ -1778,11 +1768,10 @@ describe('the door: an edit shows at once', () => {
                 .book.sheets()
                 .map(({ id }) => id),
         ).toEqual(['T', 'S']);
-        end();
     });
 
     test('a record the book refuses is shown until the post takes it back whole', () => {
-        const { apply, sheet, land, settle, end } = door([{ id: 'S', merges: ['A1:B2'] }]);
+        const { apply, sheet, land, settle } = door([{ id: 'S', merges: ['A1:B2'] }]);
         apply({ kind: 'record', sheet: 'S', type: 'comment', id: 'c', set: { row: 9, column: 0 }, whole: 1 });
         apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'over', set: { rect: [1, 1, 3, 3] }, whole: 1 });
         expect(sheet().comments(9, 0)).toEqual(['c']);
@@ -1791,7 +1780,29 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().comments(9, 0)).toEqual(['c']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
+    });
+
+    test('a typed or pasted -0 shows as the 0 the log holds, before its post and behind a press', () => {
+        const { session, sheet, land } = door([{ id: 'S' }]);
+        const zeros = () => [sheet().value(0, 0), sheet().value(1, 0), sheet().value(1, 1)].map((v) => Object.is(v, 0));
+        session.step((ctx, apply) => typeCell(ctx, apply, 9, 0, '1'));
+        session.step((ctx, apply) => typeCell(ctx, apply, 0, 0, '-0'));
+        expect(zeros()[0]).toBe(true);
+        // The first post lands: the -0 the worker has yet to take is written again.
+        land(1);
+        expect(zeros()[0]).toBe(true);
+        session.undo(false);
+        session.step((ctx, apply) => {
+            const ops = typedCells(ctx.book, sheet(), [
+                [1, 0, '-0.0'],
+                [1, 1, '-0%'],
+            ]);
+            if (typeof ops !== 'string') apply(ops);
+        });
+        expect(zeros()).toEqual([true, true, true]);
+        // The typed -0's post lands while the press still holds the paste back.
+        land(1);
+        expect(zeros()).toEqual([true, true, true]);
     });
 });
 
@@ -1803,7 +1814,7 @@ describe('the door: a tab added or moved shows at once', () => {
             .map(({ fields }) => fields.name);
 
     test('L2 row: an added tab shows and is on screen before the worker has taken it, and stays once it has', () => {
-        const { session, settle, end } = door([{ id: 'S' }]);
+        const { session, settle } = door([{ id: 'S' }]);
         session.step((ctx, apply) => addSheet(ctx, apply));
         const added = session.context().book.sheets()[1]?.id;
         expect(names(session)).toEqual(['Sheet1', 'Sheet2']);
@@ -1812,11 +1823,10 @@ describe('the door: a tab added or moved shows at once', () => {
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
         expect(session.context().currentSheetId).toBe(added);
-        end();
     });
 
     test('L2 row: a tab moved shows in its new place before the worker has taken it', () => {
-        const { session, settle, end } = door([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+        const { session, settle } = door([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
         session.step((ctx, apply) => placeSheet(ctx, apply, 'c', 'a'));
         expect(
             session
@@ -1826,12 +1836,11 @@ describe('the door: a tab added or moved shows at once', () => {
         ).toEqual(['c', 'a', 'b']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test('an add past the most sheets is refused before it shows, with the reason, and the tab on screen stays', () => {
         const full = Array.from({ length: MAX_SHEETS }, (): SheetSpec => ({}));
-        const { session, document, end } = door(full);
+        const { session, document } = door(full);
         session.step((ctx) => view.changeSheet(ctx, 's2'));
         const before = session.context().book;
         session.step((ctx, apply) => addSheet(ctx, apply));
@@ -1839,12 +1848,11 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(session.context().currentSheetId).toBe('s2');
         expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
         expect(document.log).toHaveLength(0);
-        end();
     });
 
     test("L2 row: an add the worker refuses after a peer's add filled the book leaves, with the reason", () => {
         const full = Array.from({ length: MAX_SHEETS - 1 }, (): SheetSpec => ({}));
-        const { session, document, land, end } = door(full);
+        const { session, document, land } = door(full);
         const peer = sheetOf('P', { fields: { name: 'Peer', order: 'a0' } });
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [sheetAdd([peer])] });
         session.step((ctx, apply) => addSheet(ctx, apply));
@@ -1854,11 +1862,10 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(session.context().book.sheet('P')).toBeDefined();
         expect(session.context().currentSheetId).toBe(ids(session)[0]);
         expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
-        end();
     });
 
     test('a value typed on a tab only written ahead shows at once, and stays through a post that does not hold it', () => {
-        const { session, apply, land, settle, end } = door([{ id: 'S' }]);
+        const { session, apply, land, settle } = door([{ id: 'S' }]);
         apply(cell(0, 0, { v: 'first' }));
         session.step((ctx, a) => addSheet(ctx, a));
         const added = session.context().currentSheetId;
@@ -1871,20 +1878,18 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(session.context().book.sheet(added)?.value(1, 1)).toBe('typed');
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test('an added sheet whose key comes first shows first before the worker has taken it', () => {
-        const { session, apply, settle, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { session, apply, settle } = door([{ id: 'S' }, { id: 'T' }]);
         apply(sheetAdd([sheetOf('N', { fields: { name: 'New', order: generateKeyBetween(null, 'a0') } })]));
         expect(ids(session)).toEqual(['N', 'S', 'T']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test("L2 row: a peer's add of the same name first: the tab shows the name it asked for until the post names it", () => {
-        const { session, document, settle, end } = door([{ id: 'S' }]);
+        const { session, document, settle } = door([{ id: 'S' }]);
         // The peer drew the key the tab draws too: after the last tab.
         const peer = { id: 'P', fields: { name: 'Sheet2', order: 'a1' }, cells: [], looks: [], bands: [] };
         document.peers(0, {
@@ -1902,7 +1907,6 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(names(session).toSorted()).toEqual(['Sheet1', 'Sheet2', 'Sheet2 (2)']);
         expect(session.context().currentSheetId).toBe(mine);
         expect(session.context().book.sheet(mine)?.fields.name).toBe('Sheet2 (2)');
-        end();
     });
 });
 
@@ -1919,7 +1923,7 @@ describe('the door: a sheet that leaves the copy', () => {
     };
 
     test('the tab on screen deleted shows the next tab as its post lands, before the frame', () => {
-        const { session, settle, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { session, settle } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
         expect(ids(session)).toEqual(['S', 'T']);
@@ -1930,29 +1934,35 @@ describe('the door: a sheet that leaves the copy', () => {
         expect(frames.run()).toBe(0);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
+    });
+
+    test('the first tab, on screen, deleted shows the next tab as its post lands, before the frame', () => {
+        const { session } = door([{ id: 'S' }, { id: 'T' }]);
+        session.step((ctx, apply) => deleteSheet(ctx, apply, 'S'));
+        workers.deliver(1);
+        expectReadable(session, 'T');
+        expect(ids(session)).toEqual(['T']);
+        expect(frames.run()).toBe(0);
     });
 
     test('a tab not on screen deleted leaves the tab list as its post lands', () => {
-        const { session, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { session } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
         workers.deliver();
         expectReadable(session, 'S');
         expect(ids(session)).toEqual(['S']);
-        end();
     });
 
     test("a peer's delete of the tab on screen shows the next tab as its post lands", () => {
-        const { session, document, end } = door([{ id: 'S' }, { id: 'T' }]);
+        const { session, document } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'sheet', delete: ['T'] }] });
         workers.deliver();
         expectReadable(session, 'S');
-        end();
     });
 
     test('undo brings a deleted tab back, and redo takes it again from the screen', () => {
-        const { session, land, settle, end } = door([{ id: 'S' }, { id: 'T', cells: { A1: 'kept' } }]);
+        const { session, land, settle } = door([{ id: 'S' }, { id: 'T', cells: { A1: 'kept' } }]);
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
         land();
@@ -1967,7 +1977,6 @@ describe('the door: a sheet that leaves the copy', () => {
         expect(ids(session)).toEqual(['S']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 });
 
@@ -1980,7 +1989,7 @@ describe('the door: an intent', () => {
     });
 
     test('is built in the worker over computed values, lands in the log after the edits before it, and is one undo step', () => {
-        const { session, sheet, land, document, settle, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        const { session, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
         session.step((_, apply) => apply([cell(2, 0, { f: '=1+1' })]));
         session.step((_, _apply, derive) => derive(sort(true)));
         expect(session.context().computing).toBe(true);
@@ -1993,11 +2002,10 @@ describe('the door: an intent', () => {
         expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([3, 1, 2]);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test('while it waits, the tab’s own edits are refused with a notice, and a press and a second intent are ignored', () => {
-        const { session, sheet, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1, A3: 2 } }]);
+        const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 3, A2: 1, A3: 2 } }]);
         session.step((_, _apply, derive) => derive(sort(true)));
         session.step((_, apply) => apply([cell(0, 1, { v: 'typed' })]));
         expect(session.context().warning).toBe('Sorting, one moment.');
@@ -2011,11 +2019,10 @@ describe('the door: an intent', () => {
         session.step((_, apply) => apply([cell(0, 1, { v: 'typed' })]));
         expect(sheet().value(0, 1)).toBe('typed');
         expect(document.log).toHaveLength(2);
-        end();
     });
 
     test('while it waits, a typed text is refused: typeCell answers false, so the editor keeps it', () => {
-        const { session, document, land, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        const { session, document, land } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
         session.step((_, _apply, derive) => derive(sort(true)));
         let typed: boolean | undefined;
         session.step((ctx, apply) => {
@@ -2030,11 +2037,10 @@ describe('the door: an intent', () => {
         });
         expect(typed).toBe(true);
         expect(document.log).toHaveLength(2);
-        end();
     });
 
     test('a recalc post that lands before its own post leaves it waiting', () => {
-        const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        const { session, land, document } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
         workers.hold(true);
         session.step((_, apply) => apply([cell(2, 0, { f: '=1+1' })]));
         session.step((_, _apply, derive) => derive(sort(true)));
@@ -2046,11 +2052,10 @@ describe('the door: an intent', () => {
         land();
         workers.hold(false);
         expect(document.log).toHaveLength(2);
-        end();
     });
 
     test('a sort while a press of undo waits is ignored', () => {
-        const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        const { session, land, document } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
         session.step((_, apply) => apply([cell(5, 5, { v: 1 })]));
         land();
         session.undo(false);
@@ -2058,22 +2063,20 @@ describe('the door: an intent', () => {
         expect(workers.started.at(-1)?.taken.filter(({ t }) => t === 'derive')).toEqual([]);
         land();
         expect(document.log).toHaveLength(2);
-        end();
     });
 
     test('that the book refuses says why, and leaves the tab free to edit', () => {
-        const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 }, merges: ['A2:B2'] }]);
+        const { session, land, document } = door([{ id: 'S', cells: { A1: 3, A2: 1 }, merges: ['A2:B2'] }]);
         session.step((_, _apply, derive) => derive(sort(true)));
         land();
         expect(session.context().warning).toBe('This edit would cut merged cells in two.');
         expect(document.log).toHaveLength(0);
         session.step((_, apply) => apply([cell(5, 5, { v: 1 })]));
         expect(document.log).toHaveLength(1);
-        end();
     });
 
     test('on a read-only grid does nothing, and a step derives or applies once', () => {
-        const { session, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        const { session, document } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
         expect(() =>
             session.step((_, apply, derive) => {
                 apply([cell(5, 5, { v: 1 })]);
@@ -2086,11 +2089,10 @@ describe('the door: an intent', () => {
         session.step((_, _apply, derive) => derive(sort(true)));
         expect(workers.started.at(-1)?.taken.filter(({ t }) => t === 'derive')).toEqual([]);
         expect(document.log).toHaveLength(1);
-        end();
     });
 
     test('an apply on a read-only grid answers false and logs nothing', () => {
-        const { session, document, end } = door([{ id: 'S', cells: { A1: 3 } }]);
+        const { session, document } = door([{ id: 'S', cells: { A1: 3 } }]);
         session.step((ctx) => {
             ctx.allowEdit = false;
         });
@@ -2100,13 +2102,12 @@ describe('the door: an intent', () => {
         });
         expect(taken).toBe(false);
         expect(document.log).toHaveLength(0);
-        end();
     });
 });
 
 describe('the door: what the worker has not taken is written again after each post', () => {
     test("a post that takes every value anew, of a peer's edit before the tab's own, keeps the own edit on screen", () => {
-        const { apply, sheet, land, document, settle, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        const { apply, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 'old' } }]);
         document.peers(0, {
             g: 0,
             now: 45_000,
@@ -2127,11 +2128,10 @@ describe('the door: what the worker has not taken is written again after each po
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
         expect(sheet().value(1, 0)).toBe('mine!');
-        end();
     });
 
     test('is the chip: computing from the edit until the worker has answered every message and settled', () => {
-        const { apply, land, session, end } = door([{ id: 'S', cells: { A1: 1, B1: '=A1+1' } }]);
+        const { apply, land, session } = door([{ id: 'S', cells: { A1: 1, B1: '=A1+1' } }]);
         expect(session.context().computing).toBe(false);
         apply(cell(0, 0, { v: 5 }));
         apply(cell(1, 0, { v: 6 }));
@@ -2141,11 +2141,10 @@ describe('the door: what the worker has not taken is written again after each po
         expect(session.context().computing).toBe(true);
         land();
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('L2 row: a peer deleted the sheet under an edit the worker has not taken: the edit is skipped, never thrown', () => {
-        const { apply, sheet, land, document, session, settle, end } = door([
+        const { apply, sheet, land, document, session, settle } = door([
             { id: 'S', cells: { A1: 1 } },
             { id: 'T', cells: { A1: 'gone' } },
         ]);
@@ -2162,11 +2161,10 @@ describe('the door: what the worker has not taken is written again after each po
         expect(sheet().value(0, 1)).toBe('on S');
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test('L2 row: an own batch no reader would read is refused, so nothing of it is written ahead', () => {
-        const { apply, sheet, document, settle, end } = door([{ id: 'S', cells: { A1: 'held' } }]);
+        const { apply, sheet, document, settle } = door([{ id: 'S', cells: { A1: 'held' } }]);
         // Cells out of column order: no reader takes the batch.
         apply(
             inputOp('S', {
@@ -2182,11 +2180,10 @@ describe('the door: what the worker has not taken is written again after each po
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
         expect(sheet().value(2, 2)).toBe('after');
-        end();
     });
 
     test('an own batch the book refuses says why, shows the book whole, and the edit after it stays', () => {
-        const { apply, sheet, land, session, settle, end } = door([{ id: 'S', merges: ['A1:B2'] }]);
+        const { apply, sheet, land, session, settle } = door([{ id: 'S', merges: ['A1:B2'] }]);
         apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'over', set: { rect: [1, 1, 3, 3] }, whole: 1 });
         apply(cell(5, 0, { v: 'after' }));
         land(1);
@@ -2195,11 +2192,10 @@ describe('the door: what the worker has not taken is written again after each po
         expect(sheet().merge(3, 3)).toBeUndefined();
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        end();
     });
 
     test('a press the book refuses shows no notice, and drops no edit of the tab', () => {
-        const { apply, sheet, land, document, session, end } = door([{ id: 'S', merges: ['A1:B2'] }]);
+        const { apply, sheet, land, document, session } = door([{ id: 'S', merges: ['A1:B2'] }]);
         apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'S/A1:B2' });
         land();
         document.peers(1, {
@@ -2218,11 +2214,10 @@ describe('the door: what the worker has not taken is written again after each po
         expect(sheet().merge(0, 0)).toEqual([0, 0, 2, 2]);
         expect(sheet().value(5, 0)).toBe('held behind the press');
         expect(document.log).toHaveLength(3);
-        end();
     });
 
     test('an edit held behind a press shows at once, and through the post of the press', () => {
-        const { apply, sheet, land, session, document, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        const { apply, sheet, land, session, document } = door([{ id: 'S', cells: { A1: 'old' } }]);
         apply(cell(0, 0, { v: 'typo' }));
         session.undo(false);
         apply(cell(1, 0, { v: 'held' }));
@@ -2238,11 +2233,10 @@ describe('the door: what the worker has not taken is written again after each po
         expect(session.context().computing).toBe(true);
         land();
         expect(session.context().computing).toBe(false);
-        end();
     });
 
     test('an edit held behind a press is written after the pending edit on the same cell', () => {
-        const { apply, sheet, land, session, document, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        const { apply, sheet, land, session, document } = door([{ id: 'S', cells: { A1: 'old' } }]);
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(5, 5, { v: 'peer' })] });
         apply(cell(0, 0, { v: 'typo' }));
         session.undo(false);
@@ -2250,11 +2244,10 @@ describe('the door: what the worker has not taken is written again after each po
         // The peer's post: the typo is pending and the retype held, both written again over it.
         land(1);
         expect(sheet().value(0, 0)).toBe('right');
-        end();
     });
 
     test("a peer's run that carries a link shows the link, as the document computed whole does", () => {
-        const { settle, sheet, document, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const { settle, sheet, document } = door([{ id: 'S', cells: { A1: 1 } }]);
         const link = { type: 'webpage', address: 'https://x.test' } as const;
         document.peers(0, {
             g: 0,
@@ -2265,11 +2258,10 @@ describe('the door: what the worker has not taken is written again after each po
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
         expect([2, 3, 4].map((row) => sheet().content(row, 0)?.link)).toEqual([link, link, link]);
-        end();
     });
 
     test('the steps left to undo and redo follow the posts', () => {
-        const { apply, land, session, end } = door([{ id: 'S' }]);
+        const { apply, land, session } = door([{ id: 'S' }]);
         expect(session.context().steps).toEqual([0, 0]);
         apply(cell(0, 0, { v: 1 }));
         apply(cell(1, 0, { v: 2 }));
@@ -2281,7 +2273,6 @@ describe('the door: what the worker has not taken is written again after each po
         expect(session.context().computing).toBe(true);
         land();
         expect(session.context().steps).toEqual([1, 1]);
-        end();
     });
 });
 
@@ -2343,7 +2334,7 @@ describe('the pending law with the writers (L2)', () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const random = randomOf(seed);
             const below = (n: number) => Math.floor(random() * n);
-            const { session, document, settle, end } = door([
+            const { session, document, settle } = door([
                 {
                     id: 'S',
                     cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3, C1: 'Item 1', D1: 'Mon' },
@@ -2420,7 +2411,6 @@ describe('the pending law with the writers (L2)', () => {
             }
             const { shown, whole } = settle();
             expect(shown).toEqual(whole);
-            end();
         }
     }, 300_000);
 });
