@@ -112,9 +112,10 @@ export const Column = memo(function Column({
                 )}
             </div>
 
+            {/* The extra top room fits a peer's name chip above the top card, inside the scroll container. */}
             <div
                 ref={contentRef}
-                className="flex-grow overflow-y-auto overflow-x-hidden flex flex-col p-3 rounded-lg bg-background"
+                className="flex-grow overflow-y-auto overflow-x-hidden flex flex-col px-3 pt-6 pb-3 rounded-lg bg-background"
             >
                 {cards.length === 0 ? (
                     <div
