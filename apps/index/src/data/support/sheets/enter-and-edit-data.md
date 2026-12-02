@@ -72,7 +72,7 @@ Merged cells in the source are merged again in each copy, and merged cells insid
 Drag the small square at the bottom-right corner of a selection down, up, left, or right. Sheets continues the series the selected cells start:
 
 - Two or more numbers continue their step, so 1 and 2 go on as 3, 4, 5. A single number is copied.
-- Dates continue by their step, or by month when they are months apart. A single date counts on by a day, and a single time by an hour.
+- Dates continue by their step, or by month when they are months apart. Dates at the end of a month stay there, so 31 January and 28 February go on as 31 March and 30 April. A single date counts on by a day, and a single time by an hour.
 - Text that ends or starts with a number counts on, so Item 1 goes on as Item 2 and 1st as 2nd.
 - Day and month names continue as you wrote them, so Mon goes on as Tue and JAN as FEB.
 
