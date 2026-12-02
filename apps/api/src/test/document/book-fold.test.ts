@@ -41,6 +41,15 @@ const PAST_SLOTS = encodeBook({
         },
     ],
 });
+// Two sheets a formula reads by one name, as a peer may write the snapshot.
+const ONE_NAME = encodeBook({
+    ...workbookOf({ id: 'S' }).content(),
+    sheets: ['Data', 'DATA'].map((name, at) => ({
+        ...workbookOf({ id: 'S' }).content().sheets[0],
+        id: `s${at}`,
+        fields: { name, order: `a${at}` },
+    })),
+});
 
 // Stored texts no book loads from, with the key the load answers.
 const UNLOADABLE: readonly (readonly [name: string, text: string, key: RefusalKey])[] = [
@@ -48,6 +57,7 @@ const UNLOADABLE: readonly (readonly [name: string, text: string, key: RefusalKe
     ['a snapshot that is no JSON', '{"f":"eigensheets/3",', 'unreadable'],
     ['an empty snapshot', '', 'unreadable'],
     ['a book over a limit', PAST_SLOTS, 'too-many-cells'],
+    ['a book with two sheets of one name', ONE_NAME, 'unreadable'],
 ];
 
 // What "the same bytes" means: the snapshot text of a book once every formula is computed.
