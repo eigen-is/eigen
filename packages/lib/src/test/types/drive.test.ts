@@ -132,7 +132,7 @@ describe('EIGEN_DOC_TYPE_INFO declares roots the scan above cannot see', () => {
     // The scan only finds a root that is missing. A restore replaces every declared root, so this pin keeps the list
     // to the roots a workbook has now.
     test('sheets declares the workbook roots and no others', () => {
-        expect(EIGEN_DOC_TYPE_INFO.sheets.yjsRoots).toEqual({ state: 'map', batches: 'array', ops: 'array' });
+        expect(EIGEN_DOC_TYPE_INFO.sheets.yjsRoots).toEqual({ state: 'map', batches: 'array' });
     });
 });
 

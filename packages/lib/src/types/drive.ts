@@ -130,8 +130,7 @@ export const EIGEN_DOC_TYPE_INFO = {
         colorVar: '--app-sheets-color',
         softColorVar: '--app-sheets-color-soft',
         appName: 'sheets',
-        // `ops` is the old state's log, beside the new `batches` while readers of the old state remain.
-        yjsRoots: { state: 'map', batches: 'array', ops: 'array' },
+        yjsRoots: { state: 'map', batches: 'array' },
         exportFormats: ['xlsx', 'pdf', 'html'],
     },
     chat: {

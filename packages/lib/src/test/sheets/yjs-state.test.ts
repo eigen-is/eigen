@@ -43,15 +43,6 @@ describe('the batch log', () => {
         expect(readBatches(doc, 3)).toEqual([]);
     });
 
-    test('never reads the old `ops` key', () => {
-        const doc = logOf(batch(1));
-        doc.getArray('ops').push([
-            JSON.stringify(batch(9)),
-            [{ op: 'replace', id: 's', path: ['color'], value: 'red' }],
-        ]);
-        expect(readBatches(doc)).toEqual([batch(1)]);
-    });
-
     // Texts a cell may hold, each valid, together past the batch budget, and the same batch one cell short of it.
     const filled = (cells: number): string =>
         JSON.stringify({
@@ -298,12 +289,5 @@ describe('the book snapshot', () => {
         expect(writeBookSnapshot(doc, 'folded', 'never read', batchLog(doc).toArray())).toBe(false);
         expect(writeBookSnapshot(doc, 'replaced', 'never read', null)).toBe(false);
         expect(updates).toBe(0);
-    });
-
-    test('leaves the old `ops` key as it is', () => {
-        const doc = logOf(batch(1));
-        doc.getArray('ops').push([[], []]);
-        writeBookSnapshot(doc, 'replaced', undefined, null);
-        expect(doc.getArray('ops').length).toBe(2);
     });
 });
