@@ -258,11 +258,11 @@ describe('typeCell', () => {
             expect(sheet().row(0).custom).toBeUndefined();
         });
 
-        test('a short text, a number, a row sized by hand and a merged cell grow no row', () => {
+        test('a short text, a number, a row sized by hand and a merge over two rows grow no row', () => {
             const { ctx, apply, batches } = grid({
                 ...wrapped,
                 rows: [[[1, 1], { size: 20, custom: 1 }]],
-                merges: ['A3:B3'],
+                merges: ['A3:A4'],
             });
             measuring(ctx);
             typeCell(ctx, apply, 0, 0, 'one');
@@ -275,6 +275,35 @@ describe('typeCell', () => {
                 ['input'],
                 ['input'],
             ]);
+        });
+
+        // As Google Sheets fits it, and the import: the text wraps across the merge's columns, not its first.
+        test('a merge one row tall grows its row to its text laid across all its columns', () => {
+            const { ctx, apply, sheet } = grid({
+                ...wrapped,
+                looks: [['A1:B2', { tb: '2' }]],
+                columns: [[[0, 1], { size: 73 }]],
+                merges: ['A1:B1'],
+            });
+            measuring(ctx);
+            typeCell(ctx, apply, 0, 0, long);
+            typeCell(ctx, apply, 1, 0, long);
+            const [merged, alone] = [sheet().row(0).size ?? 0, sheet().row(1).size ?? 0];
+            expect(merged).toBeGreaterThan(ctx.defaultrowlen);
+            expect(merged).toBeLessThan(alone);
+        });
+
+        test('a cell a merge covers counts for nothing, whatever it holds', () => {
+            const { ctx, apply, sheet } = grid({
+                ...wrapped,
+                cells: { B1: long },
+                looks: [['A1:B1', { tb: '2' }]],
+                rows: [[[0, 0], { size: 80 }]],
+                merges: ['A1:B1'],
+            });
+            measuring(ctx);
+            typeCell(ctx, apply, 0, 2, 'a');
+            expect(sheet().row(0).size).toBeUndefined();
         });
 
         // As Excel, Google Sheets and the old grid grow a row for a larger font.
