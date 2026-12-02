@@ -5,6 +5,7 @@
 // came from. `apply` is the one way cells move and sheets come and go.
 
 import type { Move } from '../edit/move';
+import type { SheetNamed } from '../edit/sheets';
 import type { SheetEdit } from '../edit/transform';
 import { GRID_COLUMNS, GRID_ROWS, isLine } from '../text/a1';
 import { ShapeTable } from '../text/shapes';
@@ -34,14 +35,14 @@ export type SheetSource = {
     readonly filtered?: readonly number[];
 };
 
-// A structural edit. A sheet is added as `read` made it, at a place among the tabs, and moved to one; both count
-// from 0.
+// A structural edit. Sheets are added as `read` made them, at places among the tabs from `place` on, and a sheet is
+// moved to one; both count from 0.
 export const ChangeKind = { Lines: 0, Move: 1, AddSheet: 2, RemoveSheet: 3, RenameSheet: 4, MoveSheet: 5 } as const;
 
 export type Change =
     | { readonly kind: typeof ChangeKind.Lines; readonly edit: SheetEdit }
     | { readonly kind: typeof ChangeKind.Move; readonly move: Move }
-    | { readonly kind: typeof ChangeKind.AddSheet; readonly sheet: Sheet; readonly place: number }
+    | { readonly kind: typeof ChangeKind.AddSheet; readonly sheets: readonly Sheet[]; readonly place: number }
     | { readonly kind: typeof ChangeKind.RemoveSheet; readonly sheet: string }
     | { readonly kind: typeof ChangeKind.RenameSheet; readonly sheet: string; readonly name: string }
     | { readonly kind: typeof ChangeKind.MoveSheet; readonly sheet: string; readonly place: number };
@@ -105,7 +106,8 @@ export class Workbook {
             this.insert(sheet, this.held.length);
             return sheet;
         });
-        for (let s = 0; s < sources.length; s += 1) this.fill(sheets[s], sources[s], computed);
+        const named = (name: string) => this.named(name)?.id;
+        for (let s = 0; s < sources.length; s += 1) this.fill(sheets[s], sources[s], computed, named);
         this.limit = Math.max(SWEEP_FLOOR, 2 * this.strings.weight);
     }
 
@@ -159,12 +161,15 @@ export class Workbook {
         if (named !== undefined && named !== holder) throw new Error(`Sheet name ${name} is in use`);
     }
 
-    // Reads a sheet to add from its description, its texts and formulas interned and its formulas to compute.
-    // Nothing may forget a text or a shape before `apply` adds the sheet, as no cell of the workbook holds them yet.
-    public read(source: SheetSource): Sheet {
-        const sheet = sized(source, this.strings, this.shapes, { host: 0, computed: 0 });
-        this.fill(sheet, source, false);
-        return sheet;
+    // Reads sheets to add from their descriptions, their texts and formulas interned and their formulas to compute,
+    // a name of one of them bound as a load binds it. Nothing may forget a text or a shape before `apply` adds the
+    // sheets, as no cell of the workbook holds them yet.
+    public read(sources: readonly SheetSource[]): Sheet[] {
+        const sheets = sources.map((source) => sized(source, this.strings, this.shapes, { host: 0, computed: 0 }));
+        const added = new Map(sheets.map((sheet) => [sheetNameKey(sheet.name), sheet.id]));
+        const named = (name: string) => added.get(sheetNameKey(name)) ?? this.named(name)?.id;
+        for (let s = 0; s < sources.length; s += 1) this.fill(sheets[s], sources[s], false, named);
+        return sheets;
     }
 
     // Writes the new shape of each block of formulas an edit rewrites, in the places before the edit, then performs
@@ -189,11 +194,12 @@ export class Workbook {
                 this.known(change.move.toSheet).moveFrom(this.known(change.move.fromSheet), change.move);
                 return;
             case ChangeKind.AddSheet: {
-                const { sheet } = change;
-                this.totals.host += sheet.totals.host;
-                this.totals.computed += sheet.totals.computed;
-                sheet.totals = this.totals;
-                this.insert(sheet, change.place);
+                for (const [at, sheet] of change.sheets.entries()) {
+                    this.totals.host += sheet.totals.host;
+                    this.totals.computed += sheet.totals.computed;
+                    sheet.totals = this.totals;
+                    this.insert(sheet, change.place + at);
+                }
                 return;
             }
             case ChangeKind.RemoveSheet: {
@@ -306,12 +312,9 @@ export class Workbook {
         sheet.trim(column);
     }
 
-    // Fills a sheet that was sized from the same source. A formula may name its own sheet, which the workbook does
-    // not hold yet when it is added.
-    private fill(sheet: Sheet, source: SheetSource, computed: boolean): void {
-        const own = sheetNameKey(sheet.name);
-        const named = (name: string): string | undefined =>
-            sheetNameKey(name) === own ? sheet.id : this.named(name)?.id;
+    // Fills a sheet that was sized from the same source, each name a formula is typed with bound to the id `named`
+    // gives it.
+    private fill(sheet: Sheet, source: SheetSource, computed: boolean, named: SheetNamed): void {
         walk(source, (row, column, value, formula) => {
             const held = sheet.columns[column];
             if (formula !== null) held.setShape(row, this.shapes.intern(formula, named));

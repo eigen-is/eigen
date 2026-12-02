@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Literal, SheetSource } from '../../index';
+import type { EditResult, Literal, SheetSource } from '../../index';
 import { Engine, ERROR, REF } from '../../index';
 import { MAX_STORED_LENGTH } from '../../text';
 import { runBindLaw } from './bind-law';
@@ -222,6 +222,17 @@ describe('a reference whose sheet is held and whose bound text would not fit a c
         expect(engine.formulaOf('a', 0, 0)).toBe(text);
         expect(() => engine.renameSheet('a-long-id-of-a-sheet', 'N')).toThrow('too-long');
         expect(engine.formulaOf('a', 0, 0)).toBe(text);
+    });
+    test('an add whose later sheet would bind it is refused whole, the sheets before that one too', () => {
+        const engine = new Engine([sheet('a', 'Host', [0, 0, 1, text])], 0, 0, false);
+        const results: EditResult[] = [];
+        const first = sheet('b', 'First', [0, 0, 7, null]);
+        expect(() => engine.addSheets([first, long], 1, results)).toThrow('too-long');
+        expect(results).toEqual([]);
+        expect(() => engine.valueOf('b', 0, 0)).toThrow('No sheet b');
+        expect(engine.formulaOf('a', 0, 0)).toBe(text);
+        expect(addSheet(engine, first, 1).rewrites).toEqual([]);
+        expect(engine.valueOf('b', 0, 0)).toBe(7);
     });
 });
 

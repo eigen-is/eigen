@@ -187,17 +187,15 @@ export class Recalc {
     }
 
     // Adds sheets read from their descriptions, whose values were computed against another workbook, at places from
-    // `place` on, each result pushed as its sheet lands. Each is read and added before the next, the index brought up
-    // to date first: a rebuild between a read and its edit would forget the sheet's shapes. They hold their values
-    // once all are in, as a load holds them, since an add flags the formulas that name its sheet.
-    public addSheets(sources: readonly SheetSource[], place: number, results: EditResult[]): void {
-        const sheets = sources.map((source, at) => {
-            this.reach();
-            const sheet = this.workbook.read(source);
-            results.push(this.edit({ kind: ChangeKind.AddSheet, sheet, place: place + at }));
-            return sheet;
-        });
+    // `place` on, in one edit. They are read with the index brought up to date first: a rebuild between the read and
+    // the edit would forget their shapes. They hold their values once in, as a load holds them, since an add flags
+    // the formulas that name its sheets.
+    public addSheets(sources: readonly SheetSource[], place: number): EditResult {
+        this.reach();
+        const sheets = this.workbook.read(sources);
+        const result = this.edit({ kind: ChangeKind.AddSheet, sheets, place });
         for (const sheet of sheets) this.hold(sheet, false);
+        return result;
     }
 
     // Performs a structural edit. What it can change is flagged, with the cells written since the last pass, while
@@ -218,7 +216,7 @@ export class Recalc {
                 : change.kind === ChangeKind.Lines
                   ? [workbook.known(change.edit.sheet)]
                   : change.kind === ChangeKind.AddSheet
-                    ? [change.sheet]
+                    ? change.sheets
                     : change.kind === ChangeKind.RemoveSheet
                       ? [workbook.known(change.sheet)]
                       : [];

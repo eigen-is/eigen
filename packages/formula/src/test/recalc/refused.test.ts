@@ -103,6 +103,10 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         'two sheets of one add under one name',
         (engine) => engine.addSheets([none, { ...none, id: 's8', name: 'LATER' }], 0, []),
     ],
+    [
+        'a good sheet added with one that holds a cell off the grid',
+        (engine) => engine.addSheets([none, { ...sheetWith(GRID_ROWS, 0, 1, null), id: 's8', name: 'Other' }], 0, []),
+    ],
     ['a sheet renamed to the name of another', (engine) => engine.renameSheet('s1', 'Sheet2')],
     ['a sheet renamed to the name of another in another case', (engine) => engine.renameSheet('s2', 'SHEET1')],
     ['a sheet that is gone removed', (engine) => engine.removeSheet('nope')],

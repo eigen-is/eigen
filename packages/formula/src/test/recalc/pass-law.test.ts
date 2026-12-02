@@ -164,7 +164,7 @@ function runLaw(seed: number, steps: number) {
             made += 1;
             const added = once(content(`s${made}`));
             const place = pick(ids.length + 1);
-            recalc.addSheets([added], place, []);
+            recalc.addSheets([added], place);
             addSheet(engine, added, place);
             ids.push(added.id);
             what = 'an added sheet';
