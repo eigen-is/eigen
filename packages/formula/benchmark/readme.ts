@@ -550,13 +550,14 @@ function lookups(run: SpeedRun): string[] {
         const sized = /^exact VLOOKUP, ([\d,]+) over ([\d,]+) rows$/.exec(row.workload);
         const ours = row.engines.ours.median;
         if (sized === null || row.smallerFor !== undefined || ours === undefined) return [];
+        // An engine too slow to time again at this size still has its one run, which its note gives in seconds.
         const theirs = PARTNERS.flatMap((engine) => {
-            const took = row.engines[engine].median;
-            return took === undefined ? [] : [{ engine, took }];
+            const found = row.engines[engine];
+            if (found.median !== undefined) return [{ engine, said: spoken(found.median, 0) }];
+            const once = found.status === 'too slow' ? /took ([\d.]+) s/.exec(found.note ?? '') : null;
+            return once === null ? [] : [{ engine, said: `${once[1]} s for one run` }];
         });
-        const named = theirs.map(
-            ({ engine, took }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${spoken(took, 0)}`,
-        );
+        const named = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
         const ourTime = `${sized[1]} exact VLOOKUPs over ${sized[2]} rows took us ${spoken(ours, 0)}.`;
         return named.length === 0 ? [ourTime] : [ourTime, `${and(named)}.`];
     });
@@ -603,7 +604,7 @@ function aboutSheets(results: Results): string {
     return [
         ABOUT_BEGIN,
         [
-            'We compared it with three open source engines that run in JavaScript. HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better.',
+            'We compared it with three open source engines that run in JavaScript. [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) are written in TypeScript. [IronCalc](https://www.ironcalc.com/) is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better.',
             ...lookups(bun),
             ...gaps,
         ].join(' '),

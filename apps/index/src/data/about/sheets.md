@@ -16,7 +16,7 @@ The engine stores a formula once for all the cells that share it. Fill a formula
 
 <!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->
 
-We compared it with three open source engines that run in JavaScript. HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better. 2,000 exact VLOOKUPs over 100,000 rows took us 24 ms. HyperFormula took 14 s and IronCalc 72 s. Univer has no bar at T3, T7, T8 and T11: one run there took more than two minutes, so it was timed at a tenth of the size.
+We compared it with three open source engines that run in JavaScript. [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) are written in TypeScript. [IronCalc](https://www.ironcalc.com/) is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better. 2,000 exact VLOOKUPs over 100,000 rows took us 24 ms. HyperFormula took 14 s, IronCalc 72 s and Univer 172 s for one run. Univer has no bar at T3, T7, T8 and T11: one run there took more than two minutes, so it was timed at a tenth of the size.
 
 ![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
 
