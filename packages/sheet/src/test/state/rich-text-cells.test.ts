@@ -1,11 +1,9 @@
-// A rich-text cell keeps its text in its runs alone, no `v` or `m` (engine/format.ts). Every reader of a cell's
-// text reads it through richText or cellValue, so a rich cell, imported or typed, is never read as empty. Every
-// writer that writes plain text drops the runs, which would otherwise outrank what it wrote.
+// A rich-text cell keeps its text in its runs alone, no `v` or `m`, so a rich cell, imported or typed, is never read
+// as empty by a reader of its text, such as a dropdown, a rule, the status bar and the link card.
 
 import { describe, expect, test } from 'bun:test';
+import type { Cell, CellMatrix } from '@workspace/lib/sheets';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
-import { cellValue } from '../../engine/format';
-import type { Cell, CellMatrix } from '../../engine/types';
 import { dropdownItems } from '../../state/modules/data-validation';
 import { showLinkCard } from '../../state/modules/hyperlink';
 import { calcSelectionInfo } from '../../state/modules/selection';
@@ -28,14 +26,6 @@ function sheetContext(data: CellMatrix, selection = selectionFactory([0, 0], [0,
         sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data, row: data.length, column: data[0].length }],
     }) as SheetsContext;
 }
-
-describe('cellValue', () => {
-    test('reads a rich cell from its runs and any other from v', () => {
-        expect(cellValue(rich('Hello'))).toBe('Hello');
-        expect(cellValue(plain(3))).toBe(3);
-        expect(cellValue(null)).toBeUndefined();
-    });
-});
 
 describe('readers of a rich cell', () => {
     test('a dropdown sourced from a range lists the rich cells', () => {
