@@ -115,7 +115,7 @@ A cell shows the median, then every run in brackets. A figure read off screensho
 
 {{app-table}}
 
-Where Eigen opens slower than Google Sheets, part of the time goes into Eigen's worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+Eigen opened slower than Google Sheets in one of the six open rows, the cold open of plain100k, by about 8%. Part of Eigen's time goes into its worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
 
 How each row was timed:
 

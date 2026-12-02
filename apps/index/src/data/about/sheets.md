@@ -41,7 +41,7 @@ The chart puts our formula engine against three other engines that run in JavaSc
 
 | Measure | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|
-| Open, ms | 420 | 440 | 5,472 |
+| Open, ms | 289 | 440 | 5,472 |
 | Scroll, frames per second | 120.1 | 119.9 | not measurable |
 | Scroll, longest frame, ms | 12 | 12 | not measurable |
 | Type, ms | 54 | 134 | at most 283 |
@@ -49,7 +49,7 @@ The chart puts our formula engine against three other engines that run in JavaSc
 | Row insert, ms | 39 | 46 | 303–499 |
 | Paste and recalc, ms | 251 | 1,064 | 2,081–2,309 |
 
-The Open and Scroll rows average the files, and [the benchmark's README](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) has a row for each. In 3 of its 14 rows, Google Sheets did better than Eigen: Open, cold on smolskulls by Mark Knol; Open, cold on plain100k; Open, warm on plain100k.
+The Open and Scroll rows average the files, and [the benchmark's README](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) has a row for each. In 1 of its 14 rows, Google Sheets did better than Eigen: Open, cold on plain100k.
 
 <!-- End of what readme.ts writes. -->
 

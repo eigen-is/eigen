@@ -2743,8 +2743,8 @@
     "head": "c281e8ee0b",
     "browser": "Chrome 158.0.8127.38",
     "machine": "an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2",
-    "load": "The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's timed cold opens on the first head; the re-measured cold opens of test and plain100k ran at 2.1 to 4.1.",
-    "eigen": "Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode.",
+    "load": "The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's other timed rows. Eigen's six open rows were measured later, on a quiet machine: the 1-minute load was 2.9 when the cold opens began, 2.2 when they ended and 3.3 when the warm opens ended, and a first pass that began at 5.8 was thrown away.",
+    "eigen": "Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Its six open rows, cold and warm, were measured on commit 8154b3370e, with timing marks added to the build and no probe; every other row of this block comes from c281e8ee0b.",
     "files": [
       {
         "name": "test",
@@ -2764,7 +2764,7 @@
         "name": "Open, cold",
         "what": "From navigation start, coming from another site, to the first grid painted with values.",
         "how": {
-          "eigen": "For test and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. These two rows were measured again on commit fb1041044d, after a sheet's cells changed to column runs; every other row of this block comes from c281e8ee0b. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.",
+          "eigen": "Marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit. No probe is on the page: a canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. Five runs per file, after one pass that warmed the server.",
           "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
           "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
         },
@@ -2774,7 +2774,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [330, 327, 336, 343, 330]
+                "runs": [325, 337, 344, 333, 334]
               },
               "google": {
                 "runs": [462, 440, 456]
@@ -2789,7 +2789,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [527, 462, 446]
+                "runs": [276, 285, 282, 308, 286]
               },
               "google": {
                 "runs": [522, 419, 385]
@@ -2804,7 +2804,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [446, 440, 437, 446, 449]
+                "runs": [451, 430, 443, 439, 442]
               },
               "google": {
                 "runs": [476, 366, 408]
@@ -2820,7 +2820,7 @@
         "name": "Open, warm",
         "what": "The same, opening the same address again in the same tab.",
         "how": {
-          "eigen": "A script injected right after navigation samples every canvas every 100 ms and takes the first sample that reaches 90% of the dark pixels the grid settles at, in ms from navigation start. It reads up to 100 ms late, and its own work runs on the page it times, so it is on the slow side.",
+          "eigen": "The same marks as the cold open, in one headless Chrome profile per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times, each time timed from navigation start to the first painted frame with values. No probe is on the page. What differs from the cold open is only the browser's cache, which holds the app's files, as for a person who opens the file again.",
           "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
           "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
         },
@@ -2830,7 +2830,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [374, 361, 376]
+                "runs": [204, 212, 207, 215, 195]
               },
               "google": {
                 "runs": [440, 587, 547]
@@ -2845,7 +2845,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [246, 251, 270]
+                "runs": [160, 155, 154, 161, 169]
               },
               "google": {
                 "runs": [425, 445, 387]
@@ -2860,7 +2860,7 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [658, 585, 662]
+                "runs": [315, 316, 303, 305, 300]
               },
               "google": {
                 "runs": [387, 420, 380]
