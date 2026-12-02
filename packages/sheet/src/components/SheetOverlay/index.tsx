@@ -361,7 +361,7 @@ export const SheetOverlay: React.FC = () => {
                         </OverlayRegion>
                         {regions.map(({ pane, ...rect }) => (
                             <OverlayRegion key={pane} {...rect}>
-                                <OverlayVisuals containerRef={containerRef} />
+                                <OverlayVisuals containerRef={containerRef} pane={pane} />
                                 {pane === 'main' && <FloatingObjects />}
                             </OverlayRegion>
                         ))}

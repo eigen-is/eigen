@@ -132,20 +132,24 @@ export function computeRowHeaderRegions(
     }));
 }
 
+// The pane a cell shows in. boundary is the first index outside the frozen pane.
+export function paneOfCell(freeze: Freeze | undefined, r: number, c: number): OverlayRegionSpec['pane'] {
+    const rows = freeze?.rows;
+    const cols = freeze?.columns;
+    const inRows = rows != null && r < rows.boundary;
+    const inCols = cols != null && c < cols.boundary;
+    return inRows && inCols ? 'corner' : inRows ? 'rows' : inCols ? 'cols' : 'main';
+}
+
 // The one region holding a cell, where an overlay that must exist once renders, such as the cell editor.
-// boundary is the first index outside the frozen pane.
 export function overlayRegionForCell(
     regions: OverlayRegionSpec[],
     freeze: Freeze | undefined,
     r: number,
     c: number,
 ): OverlayRegionSpec {
-    const rows = freeze?.rows;
-    const cols = freeze?.columns;
-    const inRows = rows != null && r < rows.boundary;
-    const inCols = cols != null && c < cols.boundary;
-    const key = inRows && inCols ? 'corner' : inRows ? 'rows' : inCols ? 'cols' : 'main';
-    return regions.find((region) => region.pane === key) ?? regions[0];
+    const pane = paneOfCell(freeze, r, c);
+    return regions.find((region) => region.pane === pane) ?? regions[0];
 }
 
 // A selection drag whose far end has gone behind a frozen band scrolls back to the start, so the cells it reaches show.

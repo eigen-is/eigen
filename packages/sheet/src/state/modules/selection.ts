@@ -1,6 +1,6 @@
-// The grid's cell selection: normalizing a range around its merges into the pixel boxes the overlay draws, select
-// all, the headers a selection lights and the status bar's sum and count. The keyboard and mouse handlers call it on
-// the context they are changing.
+// The grid's cell selection: normalizing a range around its merges into the pixel boxes the overlay draws, the
+// selection of one cell or merge, select all, the headers a selection lights and the status bar's sum and count. The
+// keyboard and mouse handlers call it on the context they are changing, and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import type { Context } from '../context';
@@ -58,12 +58,21 @@ export function normalizeSelection(ctx: Context, selection: readonly Selection[]
     return normalized.every((next, at) => next === selection[at]) ? selection : normalized;
 }
 
+// The selection a press on one cell makes: the cell, or the whole merge it lies in with the merge's first cell the
+// focus, laid out as the view is now. A peer's ring is placed by it too, so it sits where your own selection would.
+export function cellSelection(ctx: Context, r: number, c: number): Selection {
+    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
+    const [selection] = normalizeSelection(ctx, [
+        { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
+    ]);
+    return selection;
+}
+
 export function selectAll(ctx: Context) {
     if (!ctx.book.sheet(ctx.currentSheetId)) return;
 
     ctx.selectionActive = false;
-
-    ctx.selections = [
+    ctx.selections = normalizeSelection(ctx, [
         {
             row: [0, ctx.visibledatarow.length - 1],
             column: [0, ctx.visibledatacolumn.length - 1],
@@ -72,9 +81,7 @@ export function selectAll(ctx: Context) {
             row_select: true,
             column_select: true,
         },
-    ];
-
-    ctx.selections = normalizeSelection(ctx, ctx.selections);
+    ]);
 }
 
 export function selectTitlesMap(rangeMap: Record<string, number>, range1: number, range2: number) {
