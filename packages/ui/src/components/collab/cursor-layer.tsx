@@ -1,3 +1,8 @@
+// Draws the collaborators over an object canvas, such as a drawing or a slide: a name-tagged pointer at each peer's
+// cursor and a ring around each object they selected. A peer's ring is placed by the code that places your own
+// selection, here the host's boxToStyle, and styled only by the shared ring class and label. No host computes a
+// peer's box on a path of its own; the sheet grid places its peers' rings with its own selection code the same way.
+
 import type { Box } from '@workspace/lib/vector';
 import { memo, useMemo, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
@@ -5,13 +10,8 @@ import { CollabPointer } from './collab-pointer';
 import { RemoteSelectionRing } from './remote-selection-ring';
 import { useAwarenessPeers } from './use-awareness-peers';
 
-// The awareness state a collaborating client publishes (see use-canvas-presence / use-stickies-presence).
-// One documented convention shape — every host writes a subset. This is NOT a shared union imported
-// everywhere: it is the concrete shape the shared cursor layer projects, and the generic
-// useAwarenessPeers hook stays projection-free. Each host validates what it writes. Exactly the fields
-// the shared layer reads — nothing more. Host-private awareness fields extend this per host — the
-// canvas' `CanvasPeerState = CursorPeerState & { frameId?: string }` scopes a peer to one frame,
-// inferred through the generic `isPeerVisible` — never added here.
+// The awareness fields this layer reads, of which each host writes a subset. A host's own fields, such as the frame a
+// canvas peer is on, live in its own type that extends this one.
 export type CursorPeerState = {
     user?: { name: string; color: string; userId?: string };
     cursor?: { x: number; y: number } | null;
@@ -28,34 +28,16 @@ type Peer = {
 
 type CursorLayerProps<S extends CursorPeerState> = {
     provider: WebsocketProvider | null;
-    // Object boxes by id — the source for remote selection rings. The host builds it (memoized) from
-    // its scene so cursor ticks don't rebuild it. Vector's already-memoized `boxById` reduced to
-    // exactly this; slides hands over the active slide's objects.
-    boxes: Map<string, Box>;
-    // Scene box → container-relative px (position + size only); the same seam ObjectTransform / the
-    // host's selection chrome draws on.
+    // Memoized by the host, so a cursor tick doesn't rebuild it.
+    boxes: ReadonlyMap<string, Box>;
+    // A scene box in container pixels: the seam the host's own selection chrome is placed by.
     boxToStyle: (box: Box) => React.CSSProperties;
-    // Optional host filter: return false to hide a peer entirely (cursor + rings). Slides hides peers
-    // whose active slide differs; the layer stays scope-agnostic — the host owns what "visible" means,
-    // and `S` carries the host's private awareness fields into the predicate.
+    // Hides a peer's cursor and rings, such as a peer on another slide.
     isPeerVisible?: (state: S) => boolean;
 };
 
-function peerEqual(a: Peer, b: Peer): boolean {
-    if (a.name !== b.name || a.color !== b.color) return false;
-    if ((a.cursor?.x ?? null) !== (b.cursor?.x ?? null) || (a.cursor?.y ?? null) !== (b.cursor?.y ?? null))
-        return false;
-    if (a.selection.length !== b.selection.length) return false;
-    for (let i = 0; i < a.selection.length; i++) if (a.selection[i] !== b.selection[i]) return false;
-    return true;
-}
-
-// Renders remote collaborators only: a name-tagged cursor at each peer's scene position and a thin
-// ring around each of their selected objects. Screen-space, mounted OUTSIDE the host's zoom/scale
-// group like the selection chrome. useAwarenessPeers holds the awareness subscription, so a peer
-// cursor tick re-renders this layer alone — never the host's scene (element/object rendering is
-// untouched). The box seam is app-agnostic: any host that maps a `Map<id, Box>` + a `boxToStyle`
-// mounts it (vector's elements, slides' active-slide objects).
+// Mounted outside the host's zoom group, like its selection chrome. The awareness subscription lives here, so a peer's
+// cursor tick re-renders this layer alone, never the host's scene.
 export function CursorLayer<S extends CursorPeerState = CursorPeerState>({
     provider,
     boxes,
@@ -64,10 +46,7 @@ export function CursorLayer<S extends CursorPeerState = CursorPeerState>({
 }: CursorLayerProps<S>) {
     const states = useAwarenessPeers<S>(provider);
 
-    // Project the raw awareness states into render-ready peers, preserving object identity for
-    // unchanged peers (peerEqual) so the memoized PeerView skips them — only the peer that actually
-    // moved / reselected re-renders on a tick. `states` is already reference-stable per peer, so this
-    // recomputes only when a peer's state changed, a peer joined / left, or the host filter changed.
+    // An unchanged peer keeps its object, so the memoized PeerView skips it on another peer's tick.
     const prevPeers = useRef<Peer[]>([]);
     const peers = useMemo(() => {
         const prevById = new Map(prevPeers.current.map((p) => [p.clientId, p]));
@@ -106,7 +85,7 @@ const PeerView = memo(function PeerView({
     boxToStyle,
 }: {
     peer: Peer;
-    boxes: Map<string, Box>;
+    boxes: ReadonlyMap<string, Box>;
     boxToStyle: (box: Box) => React.CSSProperties;
 }) {
     const cursorStyle = peer.cursor
@@ -127,3 +106,12 @@ const PeerView = memo(function PeerView({
         </>
     );
 });
+
+function peerEqual(a: Peer, b: Peer): boolean {
+    if (a.name !== b.name || a.color !== b.color) return false;
+    if ((a.cursor?.x ?? null) !== (b.cursor?.x ?? null) || (a.cursor?.y ?? null) !== (b.cursor?.y ?? null))
+        return false;
+    if (a.selection.length !== b.selection.length) return false;
+    for (let i = 0; i < a.selection.length; i++) if (a.selection[i] !== b.selection[i]) return false;
+    return true;
+}

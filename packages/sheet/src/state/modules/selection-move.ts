@@ -10,18 +10,16 @@ import type { Selection } from '../types';
 import { reachView } from '../view';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
-import { normalizeSelection } from './selection';
+import { cellSelection, normalizeSelection } from './selection';
 import { cellRange, rangeBox } from './selection-geometry';
 
 type Axis = 'row' | 'column';
 
 // Selects one cell, or the whole merge it lies in with the merge's first cell the focus, and scrolls it into view.
 export function focusCell(ctx: Context, r: number, c: number) {
-    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
-    ctx.selections = normalizeSelection(ctx, [
-        { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
-    ]);
-    scrollToHighlightCell(ctx, top, left);
+    const selection = cellSelection(ctx, r, c);
+    ctx.selections = [selection];
+    scrollToHighlightCell(ctx, selection.row[0], selection.column[0]);
 }
 
 // An arrow key: moves the selection, or the range a formula picks, by `index` cells down or right from its focus. A
