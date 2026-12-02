@@ -1,6 +1,6 @@
 # {{ours}} compared with HyperFormula, IronCalc and Univer
 
-This folder compares {{ours}}, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's {{excel-functions}} functions. {{run-dates}} A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand. The whole-app figures were timed by hand in a browser and written into the `app` block of `results.json`, and they come into this README from there like the rest.
+This folder compares {{ours}}, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's {{excel-functions}} functions. {{run-dates}} A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`, and the whole-app table and the chart on the Sheets About page. Apart from that one count, no number here is typed by hand. The whole-app figures were timed by hand in a browser and written into the `app` block of `results.json`, and they come into this README from there like the rest.
 
 ```sh
 cd packages/formula/benchmark
@@ -115,7 +115,7 @@ A cell shows the median, then every run in brackets. A figure read off screensho
 
 {{app-table}}
 
-Where Eigen opens slower than Google Sheets, part of the time goes into Eigen's worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+Eigen opened slower than Google Sheets in one of the six open rows, the cold open of plain100k, by about 8%. Part of Eigen's time goes into its worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
 
 How each row was timed:
 

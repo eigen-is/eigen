@@ -1,14 +1,16 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
 // comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
 // mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
-// render. A quick run prints some of the same marks to the terminal.
+// render. It also writes most of the Sheets About page's speed section, with a shorter whole-app table, and copies
+// the speed chart beside that page's media. A quick run prints some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
+import { ABOUT_MEDIA } from '../../../apps/index/src/content/about-media';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
-import type { AppFigure, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
+import type { AppFigure, AppResults, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
 import type { EngineName } from './speed';
 import { ENGINES, LONG_RUN, median } from './speed';
 
@@ -101,34 +103,47 @@ function speedTable(run: SpeedRun): string {
     return lines.join('\n');
 }
 
-// The key under the speed chart, which draws the Bun run: a label per full-size workload, as the chart names its
-// bars, and every engine's ratio. run.ts appends the rows at a tenth of the size in the order of the rows they repeat.
+// The speed chart draws the Bun run, a bar group per full-size workload, and names the groups so.
+function bars(run: SpeedRun): { readonly name: string; readonly row: SpeedRow }[] {
+    return run.rows.filter((row) => row.smallerFor === undefined).map((row, i) => ({ name: `T${i + 1}`, row }));
+}
+
+// The README's key under the speed chart: every engine's ratio per bar group. run.ts appends the rows at a tenth of
+// the size in the order of the rows they repeat.
 function chartKey(run: SpeedRun): { readonly table: string; readonly gaps: string } {
-    const full = run.rows.filter((row) => row.smallerFor === undefined);
     const smaller = run.rows.filter((row) => row.smallerFor !== undefined);
-    const repeated = full.filter((row) => PARTNERS.some((engine) => row.engines[engine].status === 'too slow'));
-    const gaps = new Map<Partner, string[]>();
-    const lines = full.map((row, i) => {
+    const keyed = bars(run);
+    const repeated = keyed.filter(({ row }) => PARTNERS.some((engine) => row.engines[engine].status === 'too slow'));
+    const lines = keyed.map(({ name, row }) => {
         const cells = PARTNERS.map((engine) => {
             const found = row.engines[engine];
             if (found.status === 'measured') return ratioCell(row, engine);
             if (found.status !== 'too slow') return found.status;
-            gaps.set(engine, [...(gaps.get(engine) ?? []), `T${i + 1}`]);
-            const again = smaller[repeated.indexOf(row)];
+            const again = smaller[repeated.findIndex((bar) => bar.row === row)];
             return `${ratioCell(again, engine)} at 1/10 size`;
         });
-        return `| T${i + 1} | ${row.workload} | ${ratio(1, 1)} | ${cells.join(' | ')} |`;
+        return `| ${name} | ${row.workload} | ${ratio(1, 1)} | ${cells.join(' | ')} |`;
     });
     const table = [
         `| | workload | ${cell(OURS)} | ${PARTNERS.map((engine) => LABELS[engine]).join(' | ')} |`,
         `|---|---|---:|${PARTNERS.map(() => '---:|').join('')}`,
         ...lines,
     ].join('\n');
-    const missing = [...gaps].map(
+    const missing = [...tooSlow(run)].map(
         ([engine, labels]) =>
             `${LABELS[engine]} has no bar at ${and(labels)}: one of its runs took more than two minutes at the full size, so it ran again at a tenth of the size, and the key gives its ratio there.`,
     );
     return { table, gaps: missing.join(' ') };
+}
+
+// Per engine, the bar groups it has no bar in, since a run of it took too long at the full size.
+function tooSlow(run: SpeedRun): Map<Partner, string[]> {
+    const gaps = new Map<Partner, string[]>();
+    for (const { name, row } of bars(run)) {
+        for (const engine of PARTNERS)
+            if (row.engines[engine].status === 'too slow') gaps.set(engine, [...(gaps.get(engine) ?? []), name]);
+    }
+    return gaps;
 }
 
 // Per engine, the median time in the load or the edit itself out of the median time of the whole run.
@@ -312,29 +327,143 @@ function windowText([from, to]: readonly [number, number]): string {
     return from === 0 ? `at most ${number(to)}` : `${number(from)}–${number(to)}`;
 }
 
-// The median and every run; for screenshot timing, the run whose window lies in the middle and every window.
-function figure(found: AppFigure): string {
+// The median and every run; for screenshot timing, the run whose window lies in the middle and every window. The
+// About page's narrow column shows the first part alone.
+function figure(found: AppFigure, narrow: boolean): string {
     if ('missing' in found) return found.missing;
     if ('runs' in found) {
         const sorted = [...found.runs].sort((a, b) => a - b);
         const decimals = sorted.some((run) => !Number.isInteger(run)) ? 1 : 0;
         const shown = (value: number) => reading(value, decimals);
-        return `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
+        return narrow ? shown(median(sorted)) : `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
     }
-    const sorted = [...found.windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    const sorted = middleFirst(found.windows);
     const middle = windowText(sorted[(sorted.length - 1) >> 1]);
+    if (narrow) return middle;
     return sorted.length === 1 ? `${middle} (one run)` : `${middle} (${sorted.map(windowText).join(', ')})`;
 }
 
-function app(results: Results): Readonly<Record<string, string>> {
-    const found = results.app;
-    if (found === undefined) throw new Error('No app results: results.json lost its app block');
-    const table = found.measures.flatMap((measure) =>
-        measure.rows.map(
-            (row) =>
-                `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product]))).join(' | ')} |`,
-        ),
+function middleFirst(windows: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+    return [...windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+}
+
+// The README's table, a row per measure and file, or the About page's, short enough for a phone: one label column
+// and a row per measure and unit over all its files.
+function appTable(found: AppResults, narrow: boolean): string {
+    const rows = narrow
+        ? [...aboutRows(found)].map(
+              ([label, rows]) =>
+                  `| ${label} | ${PRODUCTS.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
+          )
+        : found.measures.flatMap((measure) =>
+              measure.rows.map(
+                  (row) =>
+                      `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], false))).join(' | ')} |`,
+              ),
+          );
+    const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
+    return [
+        `| ${narrow ? 'Measure' : 'row | file | unit'} | ${products.join(' | ')} |`,
+        `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
+        ...rows,
+    ].join('\n');
+}
+
+type AppRow = AppResults['measures'][number]['rows'][number];
+
+// The About page shows these units over every run of every file rather than as the mean of the medians: the longest
+// frame of all, and frames per second as the mean time of a frame.
+const OVER_RUNS: ReadonlyMap<
+    string,
+    { readonly label: string; readonly decimals: number; of(runs: number[]): number }
+> = new Map([
+    [
+        'frames per second',
+        {
+            label: 'average frame, ms',
+            decimals: 1,
+            of: (runs: number[]) => runs.reduce((sum, fps) => sum + 1000 / fps, 0) / runs.length,
+        },
+    ],
+    ['longest frame, ms', { label: 'longest frame, ms', decimals: 0, of: (runs: number[]) => Math.max(...runs) }],
+]);
+
+// The About page's rows by label, the measure's name up to its comma and the unit, so "Open, cold" and "Open, warm"
+// on every file share one.
+function aboutRows(found: AppResults): Map<string, AppRow[]> {
+    const groups = new Map<string, AppRow[]>();
+    for (const measure of found.measures) {
+        for (const row of measure.rows) {
+            const label = `${measure.name.split(',')[0]}, ${OVER_RUNS.get(row.unit)?.label ?? row.unit}`;
+            groups.set(label, [...(groups.get(label) ?? []), row]);
+        }
+    }
+    return groups;
+}
+
+// A product's figure over the rows: the mean of its medians, or a figure over every run, or, when a row has no runs,
+// that row's figure.
+function overFiles(rows: readonly AppRow[], product: Product): string {
+    const runs: (readonly number[])[] = [];
+    for (const row of rows) {
+        const found = row.figures[product];
+        if (!('runs' in found)) return figure(found, true);
+        runs.push(found.runs);
+    }
+    const over = OVER_RUNS.get(rows[0].unit);
+    if (over !== undefined) return reading(over.of(runs.flat()), over.decimals);
+    const medians = runs.map((each) => median([...each].sort((a, b) => a - b)));
+    return reading(medians.reduce((sum, value) => sum + value, 0) / medians.length, 0);
+}
+
+// One number per figure to compare products by: the median, or the middle of the middle window.
+function typical(found: AppFigure): number | undefined {
+    if ('missing' in found) return undefined;
+    if ('runs' in found) return median([...found.runs].sort((a, b) => a - b));
+    const windows = middleFirst(found.windows);
+    const [from, to] = windows[(windows.length - 1) >> 1];
+    return (from + to) / 2;
+}
+
+// Under the About page's table: how its rows sum up their files, then every row of the README's table where Google
+// Sheets or Excel for the web did better than Eigen, so the summing up hides no loss.
+function appSummary(found: AppResults): string {
+    const averages = new Set<string>();
+    const overRuns = new Map<string, number>();
+    for (const [label, rows] of aboutRows(found)) {
+        const family = label.split(',')[0];
+        if (OVER_RUNS.has(rows[0].unit)) overRuns.set(family, new Set(rows.map((row) => row.file)).size);
+        else if (rows.length > 1) averages.add(family);
+    }
+    const over = [...overRuns].map(
+        ([family, files]) => `${family} is over every run of ${files === 2 ? 'both files' : `all ${files} files`}.`,
     );
+    const summed = [
+        ...(averages.size === 0
+            ? []
+            : [`${and([...averages])} ${averages.size === 1 ? 'is' : 'are'} the average over the files.`]),
+        ...over,
+        'The full table is in the benchmark README.',
+    ];
+    const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
+    const parts = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
+        const lost = rows.filter(({ row }) => {
+            const ours = typical(row.figures.eigen);
+            const theirs = typical(row.figures[product]);
+            if (ours === undefined || theirs === undefined) return false;
+            return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
+        });
+        if (lost.length === 0) return [];
+        const named = lost.map(({ measure, row }) => `${row.file} (${measure.name})`);
+        return [`There, ${PRODUCT_NAMES[product]} did better than Eigen on ${and(named)}.`];
+    });
+    return [...summed, ...(parts.length === 0 ? ['There, Eigen did as well or better in every row.'] : parts)].join(
+        ' ',
+    );
+}
+
+function app(results: Results): Readonly<Record<string, string>> {
+    const found = appResults(results);
     // Products timed the same way in a row share one line.
     const how = found.measures.map((measure) => {
         const ways = new Map<string, string[]>();
@@ -346,13 +475,14 @@ function app(results: Results): Readonly<Record<string, string>> {
     return {
         'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
-        'app-table': [
-            `| row | file | unit | ${PRODUCTS.map((product) => PRODUCT_NAMES[product]).join(' | ')} |`,
-            `|---|---|---|${PRODUCTS.map(() => '---').join('|')}|`,
-            ...table,
-        ].join('\n'),
+        'app-table': appTable(found, false),
         'app-how': how.join('\n'),
     };
+}
+
+function appResults(results: Results): AppResults {
+    if (results.app === undefined) throw new Error('No app results: results.json lost its app block');
+    return results.app;
 }
 
 export function marks(results: Results): Record<string, string> {
@@ -398,6 +528,99 @@ export function marks(results: Results): Record<string, string> {
     };
 }
 
+// The Sheets About page holds most of its speed section between these two lines, and the speed chart beside its
+// other media.
+const ABOUT_BEGIN =
+    "<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->";
+const ABOUT_END = '<!-- End of what readme.ts writes. -->';
+const README_APP =
+    'https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web';
+
+// The About page's names, shorter than the README's.
+const SAID: Readonly<Record<Product, string>> = { eigen: 'Eigen', google: 'Google Sheets', excel: 'Excel' };
+
+// A time in words: milliseconds below a second, else seconds.
+function spoken(ms: number, decimals: number): string {
+    return ms < 1000 ? `${number(Math.round(ms))} ms` : `${(ms / 1000).toFixed(decimals)} s`;
+}
+
+// The About page's example from the speed run: the full-size exact lookups, ours and every engine that finished them.
+function lookups(run: SpeedRun): string[] {
+    return run.rows.flatMap((row) => {
+        const sized = /^exact VLOOKUP, ([\d,]+) over ([\d,]+) rows$/.exec(row.workload);
+        const ours = row.engines.ours.median;
+        if (sized === null || row.smallerFor !== undefined || ours === undefined) return [];
+        // An engine too slow to time again at this size still has its one run, which its note gives in seconds.
+        const theirs = PARTNERS.flatMap((engine) => {
+            const found = row.engines[engine];
+            if (found.median !== undefined) return [{ engine, said: spoken(found.median, 0) }];
+            const once = found.status === 'too slow' ? /took ([\d.]+) s/.exec(found.note ?? '') : null;
+            return once === null ? [] : [{ engine, said: `${once[1]} s for one run` }];
+        });
+        const named = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
+        const ourTime = `${sized[1]} exact VLOOKUPs over ${sized[2]} rows took us ${spoken(ours, 0)}.`;
+        return named.length === 0 ? [ourTime] : [ourTime, `${and(named)}.`];
+    });
+}
+
+// The About page's two examples from the whole-app table: the test workbook's cold open, and the paste.
+function appExamples(found: AppResults): string[] {
+    const open = found.measures
+        .find((measure) => measure.name === 'Open, cold')
+        ?.rows.find((row) => row.file === 'test');
+    const paste = found.measures.find((measure) => measure.name === 'Paste and recalc');
+    const pasted = paste === undefined ? null : /^Paste (.+?) into /.exec(paste.what);
+    if (open === undefined || paste === undefined || pasted === null)
+        throw new Error("The app block lost test's cold open or the paste the About page quotes");
+    const counted = /([\d,]+) of them formulas/.exec(found.files.find((file) => file.name === 'test')?.what ?? '');
+    const opens = PRODUCTS.flatMap((product) => {
+        const value = typical(open.figures[product]);
+        return value === undefined ? [] : [`${spoken(value, 1)} in ${SAID[product]}`];
+    });
+    const takes = PRODUCTS.flatMap((product) => {
+        const found = paste.rows[0].figures[product];
+        const value = typical(found);
+        if (value === undefined) return [];
+        const time = 'windows' in found ? `about ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`;
+        return [`${SAID[product]} ${time}`];
+    });
+    return [
+        `${counted === null ? 'Our test workbook' : `A workbook with ${counted[1]} formulas`} opens in ${and(opens)}.`,
+        `Pasting ${pasted[1]} and recalculating takes ${and(takes)}.`,
+    ];
+}
+
+// The Sheets About page's speed section from its third paragraph on: the engines and the chart, the names of the
+// chart's bar groups folded away until the reader opens them, then the whole app against Google Sheets and Excel.
+function aboutSheets(results: Results): string {
+    const bun = results.speed.bun;
+    if (bun === undefined) throw new Error('No Bun speed results: the speed chart draws the Bun run');
+    const named = bars(bun);
+    const found = appResults(results);
+    const gaps = [...tooSlow(bun)].map(
+        ([engine, labels]) =>
+            `${LABELS[engine]} has no bar at ${and(labels)}: one run there took more than two minutes, so it was timed at a tenth of the size.`,
+    );
+    return [
+        ABOUT_BEGIN,
+        [
+            'We compared it with three open source engines that run in JavaScript. [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) are written in TypeScript. [IronCalc](https://www.ironcalc.com/) is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better.',
+            ...lookups(bun),
+            ...gaps,
+        ].join(' '),
+        `![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](${ABOUT_MEDIA}/sheets-speed.svg)`,
+        `<details>\n<summary>What ${named[0].name} to ${named.at(-1)?.name} are</summary>\n\n${named.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n')}\n\n</details>`,
+        'A fast engine is not enough. In the editor the engine runs in a web worker, off the thread that paints the grid. The grid paints from its own copy of the cells, so scrolling never waits for a recalculation. What you type shows at once, and the formulas it changes follow a moment later.',
+        [
+            `The real standard is of course Google Sheets and Microsoft Excel. So we timed [the whole app](${README_APP}) against Google Sheets and Excel for the web, on the same files, in one Chrome on one machine.`,
+            ...appExamples(found),
+        ].join(' '),
+        appTable(found, true),
+        appSummary(found),
+        ABOUT_END,
+    ].join('\n\n');
+}
+
 if (import.meta.main) {
     const results: Results = JSON.parse(fs.readFileSync(path.join(HERE, 'results.json'), 'utf8'));
     const notes = fs.readFileSync(path.join(HERE, 'notes.md'), 'utf8');
@@ -409,4 +632,15 @@ if (import.meta.main) {
     });
     fs.writeFileSync(path.join(HERE, 'README.md'), readme);
     console.log(`wrote ${path.join(HERE, 'README.md')}`);
+
+    const index = path.join(HERE, '../../../apps/index');
+    const about = path.join(index, 'src/data/about/sheets.md');
+    const page = fs.readFileSync(about, 'utf8');
+    const begin = page.indexOf(ABOUT_BEGIN);
+    const end = page.indexOf(ABOUT_END);
+    if (begin === -1 || end < begin) throw new Error(`${about} lost the lines that mark the benchmark's table`);
+    fs.writeFileSync(about, `${page.slice(0, begin)}${aboutSheets(results)}${page.slice(end + ABOUT_END.length)}`);
+    const chart = path.join(index, 'public', ABOUT_MEDIA, 'sheets-speed.svg');
+    fs.copyFileSync(path.join(HERE, 'speed.svg'), chart);
+    console.log(`wrote ${about} and ${chart}`);
 }
