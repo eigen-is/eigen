@@ -4,7 +4,6 @@
 // the part's shape and text properties, at the sizes Eigen gives the chart's box. A docx's or pptx's inline numbers go
 // as refs into a workbook embedded beside the part, laid out as desktop Office lays one out, for its Edit Data.
 
-import { quoteSheetName } from '@workspace/formula/text';
 import { gradientStops } from '@workspace/lib/background';
 import {
     BAR_GROUP_WIDTH,
@@ -30,7 +29,7 @@ import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@wo
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
-import { rangeToA1 } from '@workspace/sheet/engine/a1-notation';
+import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
 import { LEGEND_BY_POSITION, STACKING_BY_GROUPING } from './ooxml-chart';
@@ -179,7 +178,7 @@ function embeddedSource(
 ): Source {
     const column = seriesColumn(index);
     const cells = (row: [number, number], at: number) =>
-        `${quoteSheetName(EMBEDDED_SHEET)}!${rangeToA1({ row, column: [at, at] }, true)}`;
+        `${sheetRefName(EMBEDDED_SHEET)}!${rangeToA1({ row, column: [at, at] }, true)}`;
     return {
         name: `<c:tx>${strRef(cells([0, 0], column), [name])}</c:tx>`,
         data: [
@@ -281,7 +280,7 @@ function pointsXml(points: readonly (string | number | null)[]): string {
 // A ref such as Sheet!$A$2:$A$9, by the name the workbook writes the sheet under.
 function refFormula(ref: CellRangeRef, ranges: Ranges): string {
     const name = ranges(ref.sheetId);
-    return name === undefined ? '#REF!' : `${quoteSheetName(name)}!${rangeToA1(ref, true)}`;
+    return name === undefined ? '#REF!' : `${sheetRefName(name)}!${rangeToA1(ref, true)}`;
 }
 
 // ── Groups, axes and titles ─────────────────────────────────────────────────────────────────────────────────────
