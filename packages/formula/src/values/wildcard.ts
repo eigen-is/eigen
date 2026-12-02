@@ -62,11 +62,7 @@ export function patternMatches(pattern: Pattern, key: string, budget: Budget): b
             p += 1;
             at += 1;
         } else if (star >= 0) {
-            free -= at - resume;
-            if (free < 0) {
-                budget.spend(key.length - free);
-                free = key.length;
-            }
+            free = spent(free, at - resume, key.length, budget);
             p = star + 1;
             resume += 1;
             at = resume;
@@ -91,11 +87,7 @@ export function patternStart(sought: string, key: string, from: number, budget: 
     const fits = (p: number, end: number, at: number) => {
         const matched = fitting(codes, p, end, key, at);
         if (matched === end - p) return true;
-        free -= matched;
-        if (free < 0) {
-            budget.spend(key.length - free);
-            free = key.length;
-        }
+        free = spent(free, matched, key.length, budget);
         return false;
     };
     for (let start = from; start + first <= key.length; start += 1) {
@@ -115,6 +107,14 @@ export function patternStart(sought: string, key: string, from: number, budget: 
         return start;
     }
     return -1;
+}
+
+// What is free to walk again after `walked` more: past the free walk, the overrun and a key's length more are spent.
+function spent(free: number, walked: number, length: number, budget: Budget): number {
+    const left = free - walked;
+    if (left >= 0) return left;
+    budget.spend(length - left);
+    return length;
 }
 
 // How many of the codes from `p` up to `end`, which hold no *, match the key from `at` on, up to the first that does
