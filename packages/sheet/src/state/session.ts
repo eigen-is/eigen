@@ -289,14 +289,16 @@ export class Session {
             ctx.warning = NOTICES['too-large'];
             return false;
         }
-        if (readBatch(text) === null) {
+        const read = readBatch(text);
+        if (read === null) {
             ctx.warning = REFUSED.unreadable;
             return false;
         }
-        if (this.pressed !== 0) this.held.push({ text, ops, join: this.gesture });
-        else this.append(text, ops, this.gesture);
+        // The copy is written with the ops as the log holds them, where JSON turned a -0 into 0, as every peer reads it.
+        if (this.pressed !== 0) this.held.push({ text, ops: read.ops, join: this.gesture });
+        else this.append(text, read.ops, this.gesture);
         this.weight = weight;
-        const { cells, laysOut } = writeAhead(this.dress, this.view, ops);
+        const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
         const { changed, laysOut: laidOut } = this.cut();
         ctx.book = cellsOf(this.dress, this.view);

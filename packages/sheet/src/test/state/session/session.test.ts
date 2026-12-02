@@ -30,7 +30,7 @@ import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
-import { typeCell } from '../../../state/writers/typing';
+import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
@@ -1791,6 +1791,30 @@ describe('the door: an edit shows at once', () => {
         expect(sheet().comments(9, 0)).toEqual(['c']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('a typed or pasted -0 shows as the 0 the log holds, before its post and behind a press', () => {
+        const { session, sheet, land, end } = door([{ id: 'S' }]);
+        const zeros = () => [sheet().value(0, 0), sheet().value(1, 0), sheet().value(1, 1)].map((v) => Object.is(v, 0));
+        session.step((ctx, apply) => typeCell(ctx, apply, 9, 0, '1'));
+        session.step((ctx, apply) => typeCell(ctx, apply, 0, 0, '-0'));
+        expect(zeros()[0]).toBe(true);
+        // The first post lands: the -0 the worker has yet to take is written again.
+        land(1);
+        expect(zeros()[0]).toBe(true);
+        session.undo(false);
+        session.step((ctx, apply) => {
+            const ops = typedCells(ctx.book, sheet(), [
+                [1, 0, '-0.0'],
+                [1, 1, '-0%'],
+            ]);
+            if (typeof ops !== 'string') apply(ops);
+        });
+        expect(zeros()).toEqual([true, true, true]);
+        // The typed -0's post lands while the press still holds the paste back.
+        land(1);
+        expect(zeros()).toEqual([true, true, true]);
         end();
     });
 });
