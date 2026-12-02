@@ -592,8 +592,8 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             expect(chartsOf(budgetSheet).map((spec) => spec?.chart.type)).toEqual(['column']);
             expect(chartsOf(chartsSheet).map((spec) => spec?.chart.type)).toEqual(['pie']);
             expect([budgetSheet, chartsSheet].flatMap((sheet) => [...sheet.records('chart').keys()])).toEqual([
-                'chart-1',
-                'chart-2',
+                `${budgetSheet.id}/chart-1`,
+                `${chartsSheet.id}/chart-1`,
             ]);
             const charts = [...chartsOf(budgetSheet), ...chartsOf(chartsSheet)];
             for (const spec of charts) {
