@@ -197,18 +197,19 @@ function nameRefusal(ctx: Context, id: string, name: string): string | undefined
 }
 
 // A tab's new name, on one line, which every formula naming the tab follows, as a stored formula names a sheet by its
-// id. False when the name or its batch is refused, the reason in `ctx.warning`, or the grid may not edit.
-export function renameSheet(ctx: Context, apply: Apply, id: string, typed: string): boolean {
+// id. It returns the name the tab holds then, or undefined when the name or its batch is refused, the reason in
+// `ctx.warning`, or the grid may not edit.
+export function renameSheet(ctx: Context, apply: Apply, id: string, typed: string): string | undefined {
     const name = typed.replace(/[\r\n]/g, '');
     const sheet = ctx.book.sheet(id);
-    if (!sheet || !ctx.allowEdit) return false;
-    if (name === sheet.fields.name) return true;
+    if (!sheet || !ctx.allowEdit) return undefined;
+    if (name === sheet.fields.name) return name;
     const refusal = nameRefusal(ctx, id, name);
     if (refusal) {
         ctx.warning = refusal;
-        return false;
+        return undefined;
     }
-    return apply([{ kind: 'record', sheet: id, type: 'sheet', id, set: { name } }]);
+    return apply([{ kind: 'record', sheet: id, type: 'sheet', id, set: { name } }]) ? name : undefined;
 }
 
 // Puts tab `id` before tab `next`, or after every tab with none, as a drop on a tab does, under a key between its new

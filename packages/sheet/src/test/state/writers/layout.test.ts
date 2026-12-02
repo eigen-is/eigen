@@ -302,7 +302,7 @@ describe('the sheet list', () => {
         addSheet(ctx, apply);
         deleteSheet(ctx, apply, 's1');
         hideSheet(ctx, apply, 's1');
-        expect(renameSheet(ctx, apply, 's1', '')).toBe(false);
+        expect(renameSheet(ctx, apply, 's1', '')).toBeUndefined();
         expect([batches, ctx.warning]).toEqual([[], undefined]);
     });
 });
@@ -313,7 +313,7 @@ describe('a tab rename', () => {
             { name: 'One', cells: { A1: 4 } },
             { name: 'Two', cells: { A1: '=One!A1*2' } },
         );
-        const taken = renameSheet(ctx, apply, 's1', name);
+        const taken = renameSheet(ctx, apply, 's1', name) !== undefined;
         return { taken, name: sheet('s1').fields.name, warning: ctx.warning, formula: sheet('s2').formula(0, 0) };
     };
 
@@ -355,8 +355,13 @@ describe('a tab rename', () => {
 
     test('the name it holds is no batch, and the tab keeps it', () => {
         const { ctx, apply, batches } = grid({ name: 'One' });
-        expect(renameSheet(ctx, apply, 's1', 'One')).toBe(true);
+        expect(renameSheet(ctx, apply, 's1', 'One')).toBe('One');
         expect(batches).toEqual([]);
+    });
+
+    test('a batch the session refuses leaves the tab no new name', () => {
+        const { ctx } = grid({ name: 'One' });
+        expect(renameSheet(ctx, () => false, 's1', 'Two')).toBeUndefined();
     });
 });
 

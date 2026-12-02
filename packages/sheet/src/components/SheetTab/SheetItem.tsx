@@ -66,12 +66,13 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         [refocusGrid],
     );
 
-    // A name the rename refuses says why, and the tab shows its old name again.
+    // The tab shows the name the rename stores, such as a pasted name on one line, or its old name when the rename
+    // refuses and says why.
     const onBlur = useCallback(() => {
         const input = editable.current;
         if (input) {
             setContext((ctx, apply) => {
-                if (!renameSheet(ctx, apply, id, input.innerText)) input.innerText = sheet.fields.name;
+                input.innerText = renameSheet(ctx, apply, id, input.innerText) ?? sheet.fields.name;
             });
         }
         setEditing(false);

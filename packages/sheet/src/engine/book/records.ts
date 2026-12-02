@@ -40,7 +40,7 @@ import { RectIndex } from './rect-index';
 
 type Kind = Exclude<RecordType, 'sheet'>;
 type ChangedKind = Exclude<Kind, 'conditionalFormat'>;
-type RuleKind = 'conditionalFormat' | 'validation';
+export type RuleKind = 'conditionalFormat' | 'validation';
 type Cell = readonly [row: number, column: number];
 // A cell a rule's formula is read at, on its sheet.
 type Host = readonly [sheet: string, row: number, column: number];

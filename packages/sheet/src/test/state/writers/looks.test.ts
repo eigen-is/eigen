@@ -543,6 +543,33 @@ describe('paintFormat', () => {
         expect(made.map(([, rule]) => rule.ranges)).toEqual([[[5, 5, 5, 5]]]);
     });
 
+    test('carries a rule that lies under only the last row of its source', () => {
+        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const { ctx, apply, select, sheet } = grid({
+            id: 'S',
+            records: { validation: { v: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: list } } },
+        });
+        ctx.painterSource = { sheetId: 'S', range: { row: [0, 1], column: [0, 0] } };
+        select([0, 2, 0, 2]);
+        paintFormat(ctx, apply);
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([
+            [1, 0, 1, 0],
+            [1, 2, 1, 2],
+        ]);
+    });
+
+    test('takes the painted cells out of a rule met only at the last of them', () => {
+        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const { ctx, apply, select, sheet } = grid({
+            id: 'S',
+            records: { validation: { v: { ranges: [[4, 4, 4, 4]], order: 'a0', rule: list } } },
+        });
+        ctx.painterSource = { sheetId: 'S', range: { row: [0, 0], column: [0, 0] } };
+        select([2, 2, 4, 4]);
+        paintFormat(ctx, apply);
+        expect(sheet().records('validation').has('v')).toBe(false);
+    });
+
     test('lands its rules on the rows it paints, past the rows the filter leaves out', () => {
         const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
         const { ctx, apply, select, sheet } = grid({

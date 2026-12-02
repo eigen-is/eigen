@@ -477,6 +477,24 @@ describe('fill', () => {
         expect(sheet().records('validation').has('w')).toBe(false);
     });
 
+    test('takes the landed cells out of a rule its source is not under, met only where it lands', () => {
+        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const down = grid({
+            id: 'S',
+            cells: { A1: 1 },
+            records: { validation: { v: { ranges: [[5, 0, 5, 0]], order: 'a0', rule } } },
+        });
+        fill(down.ctx, down.apply, [0, 0, 0, 0], [0, 0, 9, 0]);
+        expect(down.sheet().records('validation').has('v')).toBe(false);
+        const right = grid({
+            id: 'S',
+            cells: { A1: 1 },
+            records: { validation: { v: { ranges: [[0, 3, 4, 3]], order: 'a0', rule } } },
+        });
+        fill(right.ctx, right.apply, [0, 0, 0, 0], [0, 0, 0, 3]);
+        expect(right.sheet().records('validation').get('v')?.ranges).toEqual([[1, 3, 4, 3]]);
+    });
+
     test('down: each cell of the row lands on the rows under it, formulas reading the cells beside them', () => {
         const { ctx, apply, sheet } = grid(source);
         fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);

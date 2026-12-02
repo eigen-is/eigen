@@ -25,6 +25,7 @@ import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LookSpan } from './bands';
 import type { BookSheet, Dress } from './dress';
 import { contentOf, textOf } from './extras';
+import type { RuleKind } from './records';
 import type { Workbook } from './workbook';
 
 // What a cell holds, for a reader outside the engine's folder, which cannot import the engine.
@@ -230,7 +231,7 @@ export class Sheet {
     }
 
     // The rules of a type with a range in the rectangle, in rule order, each with those ranges: read once a paint.
-    public rulesIn<T extends 'conditionalFormat' | 'validation'>(
+    public rulesIn<T extends RuleKind>(
         type: T,
         rect: Rect,
     ): readonly { id: string; rule: Readonly<Records[T]>; ranges: readonly Rect[] }[] {
@@ -238,7 +239,7 @@ export class Sheet {
     }
 
     // Every rule of a type with its id, first to last: the last rule over a cell wins it.
-    public rules<T extends 'conditionalFormat' | 'validation'>(type: T): readonly [string, Readonly<Records[T]>][] {
+    public rules<T extends RuleKind>(type: T): readonly [string, Readonly<Records[T]>][] {
         return [...this.records(type)].sort(([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB));
     }
 

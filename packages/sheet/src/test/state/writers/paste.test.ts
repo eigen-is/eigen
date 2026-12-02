@@ -305,6 +305,15 @@ describe("the rules a paste of this tab's copy carries", () => {
         ]);
     });
 
+    test('a copy tiled over a larger range takes its last cell out of a rule met only there', () => {
+        const { sheet, paste, copy } = pasting({
+            cells: { A1: 1 },
+            records: { validation: { v: validation([[9, 2, 9, 2]]) } },
+        });
+        paste('C1:C10', { html: copy(false, 'A1') });
+        expect(sheet().records('validation').has('v')).toBe(false);
+    });
+
     test('two copied cells that hold and wear the same but lie under other rules tile apart', () => {
         const { sheet, paste, copy } = pasting({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
         paste('C1:C4', { html: copy(false, 'A1:A2') });
