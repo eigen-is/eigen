@@ -63,6 +63,15 @@ describe('the selection reads the book', () => {
         expect(calcSelectionInfo(ctx).sum).toBe('5.00');
     });
 
+    test('Down onto a merge selects the whole merge with its first cell the focus, and Down again leaves it', () => {
+        const ctx = bookContext(workbookOf({ merges: ['A2:B3'] }));
+        select(ctx, [0, 0], [0, 0]);
+        moveHighlightCell(ctx, 'down', 1);
+        expect(ctx.selections?.[0]).toMatchObject({ row: [1, 2], column: [0, 1], row_focus: 1, column_focus: 0 });
+        moveHighlightCell(ctx, 'down', 1);
+        expect(ctx.selections?.[0]).toMatchObject({ row: [3, 3], column: [0, 0] });
+    });
+
     test('Shift+Down onto a merge takes the whole merge, and on past it', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:B3'] }));
         select(ctx, [0, 0], [0, 0]);
