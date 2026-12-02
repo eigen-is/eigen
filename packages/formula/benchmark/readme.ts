@@ -400,7 +400,7 @@ function typical(found: AppFigure): number | undefined {
 // Sheets or Excel for the web did better than Eigen, so the averages hide no loss.
 function appLosses(found: AppResults): string {
     const families = [...averaged(found)].filter(([, rows]) => rows.length > 1).map(([label]) => label.split(',')[0]);
-    const averages = `The ${and([...new Set(families)])} rows average the files, and [the benchmark's README](${README_APP}) has a row for each.`;
+    const averages = `${and([...new Set(families)])} are averages over the files. The full table is in the benchmark README.`;
     const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
     const parts = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
         const lost = rows.filter(({ row }) => {
@@ -410,14 +410,10 @@ function appLosses(found: AppResults): string {
             return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
         });
         if (lost.length === 0) return [];
-        const named = lost.map(({ measure, row }) => `${measure.name} on ${row.file}`);
-        return [
-            `In ${lost.length} of its ${rows.length} rows, ${PRODUCT_NAMES[product]} did better than Eigen: ${named.join('; ')}.`,
-        ];
+        const named = lost.map(({ measure, row }) => `${row.file} (${measure.name})`);
+        return [`There, ${PRODUCT_NAMES[product]} did better than Eigen on ${and(named)}.`];
     });
-    const losses =
-        parts.length === 0 ? `Eigen did as well or better in all ${rows.length} of its rows.` : parts.join(' ');
-    return `${averages} ${losses}`;
+    return `${averages} ${parts.length === 0 ? 'There, Eigen did as well or better in every row.' : parts.join(' ')}`;
 }
 
 function app(results: Results): Readonly<Record<string, string>> {
@@ -495,13 +491,14 @@ const README_APP =
     'https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web';
 
 // For the About page's narrow column: the names of the chart's bar groups, folded away until the reader opens them,
-// then the whole-app table with the rows where another product did better under it.
+// then the whole-app table between a few words on how it was timed and the rows where another product did better.
 function aboutSheets(results: Results): string {
     if (results.speed.bun === undefined) throw new Error('No Bun speed results: the speed chart draws the Bun run');
     const named = bars(results.speed.bun);
     const key = `<details>\n<summary>What ${named[0].name} to ${named.at(-1)?.name} are</summary>\n\n${named.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n')}\n\n</details>`;
     const found = appResults(results);
-    return `${ABOUT_BEGIN}\n\n${key}\n\n${appTable(found, true)}\n\n${appLosses(found)}\n\n${ABOUT_END}`;
+    const timed = `The real standard is of course Google Sheets and Microsoft Excel. So we also timed [the whole app](${README_APP}) against Google Sheets and Excel for the web, on the same files, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens.`;
+    return `${ABOUT_BEGIN}\n\n${key}\n\n${timed}\n\n${appTable(found, true)}\n\n${appLosses(found)}\n\n${ABOUT_END}`;
 }
 
 if (import.meta.main) {

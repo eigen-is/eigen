@@ -10,7 +10,7 @@ eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. 
 
 ## The fastest sheets app online*
 
-The chart puts our formula engine against three other engines that run in JavaScript: HyperFormula, IronCalc and Univer. Each bar is the time another engine took for the same work, with ours as 1×. The table times [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens. A cell is the middle of a few runs, and lower is better, apart from frames per second.
+Eigen ships with the fastest sheets app online. Its formulas run on our own formula engine. We compared that engine with three open source engines that run in JavaScript: HyperFormula, IronCalc and Univer. HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs in the browser as WebAssembly. The chart shows how many times longer each engine took than ours for the same job. Lower is better.
 
 ![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
 
@@ -39,6 +39,8 @@ The chart puts our formula engine against three other engines that run in JavaSc
 
 </details>
 
+The real standard is of course Google Sheets and Microsoft Excel. So we also timed [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, on the same files, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens.
+
 | Measure | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|
 | Open, ms | 289 | 440 | 5,472 |
@@ -49,7 +51,7 @@ The chart puts our formula engine against three other engines that run in JavaSc
 | Row insert, ms | 39 | 46 | 303–499 |
 | Paste and recalc, ms | 251 | 1,064 | 2,081–2,309 |
 
-The Open and Scroll rows average the files, and [the benchmark's README](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) has a row for each. In 1 of its 14 rows, Google Sheets did better than Eigen: Open, cold on plain100k.
+Open and Scroll are averages over the files. The full table is in the benchmark README. There, Google Sheets did better than Eigen on plain100k (Open, cold).
 
 <!-- End of what readme.ts writes. -->
 
