@@ -118,9 +118,8 @@ export class Engine {
     }
 
     // Adds sheets at places among the tabs from `place`, from 0, read and held as a load that is not computed takes
-    // them, so a formula of one that reads another keeps the value it came with. The add's one result, the formulas
-    // typed with their names, is pushed to `results`.
-    public addSheets(sources: readonly SheetSource[], place: number, results: EditResult[]): void {
+    // them, so a formula of one that reads another keeps the value it came with.
+    public addSheets(sources: readonly SheetSource[], place: number): EditResult {
         const ids = new Set<string>();
         const names = new Set<string>();
         for (const { id, name } of sources) {
@@ -130,7 +129,7 @@ export class Engine {
             ids.add(id);
             names.add(sheetNameKey(name));
         }
-        results.push(this.calc.addSheets(sources, place));
+        return this.calc.addSheets(sources, place);
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.

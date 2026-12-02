@@ -203,7 +203,7 @@ describe('the open', () => {
         const engine = opened([[0, 0, 1]], true);
         const lacking = source('t', [[0, 0, 5, '=NOSUCH([u]!R1C1)']]);
         // The sheets take the places from the one given on, in list order.
-        engine.addSheets([lacking, source('u', [[0, 0, 2, '=SHEET()']])], 1, []);
+        engine.addSheets([lacking, source('u', [[0, 0, 2, '=SHEET()']])], 1);
         engine.recalc();
         expect([engine.valueOf('t', 0, 0), engine.valueOf('u', 0, 0)]).toEqual([5, 3]);
     });

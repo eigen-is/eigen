@@ -143,9 +143,8 @@ export class Workbook extends Dress {
         return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
-    // Adds sheets after the last tab, each one's result pushed to `results` as the engine takes it; `checked` weighs
-    // their parts and cells first. A refusal leaves the sheets the engine took before it, for the caller to take back.
-    public addSheets(sheets: readonly SheetContent[], texts: string[], checked: boolean, results: EditResult[]): void {
+    // Adds sheets after the last tab, all or none; `checked` weighs their parts and cells first.
+    public addSheets(sheets: readonly SheetContent[], texts: string[], checked: boolean): EditResult {
         const parts: BookSheet[] = [];
         try {
             let slots = 0;
@@ -157,12 +156,12 @@ export class Workbook extends Dress {
             }
             const over = checked ? this.over({ slots }) : null;
             if (over) throw new Refusal(over);
-            this.engine.addSheets(
+            const result = this.engine.addSheets(
                 sheets.map((sheet) => sourceOf(sheet, texts)),
                 this.parts.size,
-                results,
             );
             for (const [at, sheet] of sheets.entries()) this.parts.set(sheet.id, parts[at]);
+            return result;
         } catch (error) {
             for (const [at, part] of parts.entries()) this.forget(sheets[at].id, part);
             throw error;

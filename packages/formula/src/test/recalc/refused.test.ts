@@ -98,14 +98,14 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
     ['a sheet added under an id in use', (engine) => addSheet(engine, { ...none, id: 's2' }, 0)],
     ['a sheet added under a name in use', (engine) => addSheet(engine, { ...none, name: 'Sheet2' }, 0)],
     ['a sheet added under a name in use in another case', (engine) => addSheet(engine, { ...none, name: 'sHEET1' }, 0)],
-    ['two sheets of one add under one id', (engine) => engine.addSheets([none, { ...none, name: 'Other' }], 0, [])],
+    ['two sheets of one add under one id', (engine) => engine.addSheets([none, { ...none, name: 'Other' }], 0)],
     [
         'two sheets of one add under one name',
-        (engine) => engine.addSheets([none, { ...none, id: 's8', name: 'LATER' }], 0, []),
+        (engine) => engine.addSheets([none, { ...none, id: 's8', name: 'LATER' }], 0),
     ],
     [
         'a good sheet added with one that holds a cell off the grid',
-        (engine) => engine.addSheets([none, { ...sheetWith(GRID_ROWS, 0, 1, null), id: 's8', name: 'Other' }], 0, []),
+        (engine) => engine.addSheets([none, { ...sheetWith(GRID_ROWS, 0, 1, null), id: 's8', name: 'Other' }], 0),
     ],
     ['a sheet renamed to the name of another', (engine) => engine.renameSheet('s1', 'Sheet2')],
     ['a sheet renamed to the name of another in another case', (engine) => engine.renameSheet('s2', 'SHEET1')],
