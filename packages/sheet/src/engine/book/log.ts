@@ -3,8 +3,8 @@
 // peer got in earlier do too when they commute with those they overtook; otherwise the overtaken ones are taken back
 // and all land again in the log's order. A press of undo or redo, or an edit the worker built for the tab, lands here
 // at once, as a batch at the end of the log, and is handed back as the text the tab appends. The ring and the stacks
-// are bounded by count and by weight. The own edits of a gesture the tab holds, such as a slider's drag, join into one
-// step while nothing else lands between them.
+// are bounded by count and by weight. The own changes of record fields made in a gesture the tab holds, such as a
+// slider's drag, join into one step while nothing else lands between them.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
@@ -234,12 +234,13 @@ export class Log {
     }
 
     // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds, or folded into the
-    // step on top when it is the next edit of the gesture that made that step. An inverse past the batch bound could
-    // never be sent, so its edit stays without a step; an edit with no inverse changed nothing, and ends no gesture.
+    // step on top when it is the next change of fields of the gesture that made that step: a press cuts a step as one
+    // batch, so a change joined to the delete of its record would come back. An inverse past the batch bound could never
+    // be sent, so its edit stays without a step; an edit with no inverse changed nothing, and ends no gesture.
     private push(side: 0 | 1, { batch, inverse, size, back }: Held, join?: number): Notice | undefined {
-        const joins = join !== undefined && join === this.joining;
-        this.joining = joins ? join : undefined;
         if (!batch || !inverse || inverse.length === 0) return undefined;
+        const fields = batch.ops.every((op) => op.kind === 'record' && op.set !== undefined && !op.whole);
+        const joins = fields && join !== undefined && join === this.joining;
         if (back > MAX_BATCH_JSON) {
             this.joining = undefined;
             return 'no-undo';
@@ -252,9 +253,9 @@ export class Log {
             const apply = joined(inverse, top.apply);
             const written = joined(top.written, batch.ops);
             const weight = JSON.stringify(apply).length + JSON.stringify(written).length;
-            stack.push({ apply, written, weight, structural: structural || top.structural });
+            stack.push({ apply, written, weight, structural });
         } else stack.push({ apply: inverse, written: batch.ops, weight: size + back, structural });
-        this.joining = join;
+        this.joining = fields ? join : undefined;
         this.bound((step) => step);
         return undefined;
     }
@@ -309,8 +310,6 @@ function joined(first: readonly Op[], then: readonly Op[]): Op[] {
             op.kind === 'record' &&
             last.set &&
             op.set &&
-            !last.whole &&
-            !op.whole &&
             last.type !== 'sheet' &&
             last.type === op.type &&
             last.sheet === op.sheet &&

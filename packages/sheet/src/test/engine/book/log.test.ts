@@ -10,6 +10,7 @@ import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Span } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { countCalls } from '@workspace/lib/test/count-calls';
+import { generateNKeysBetween } from '@workspace/lib/vector';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { loadBook } from '../../../engine/book/load-book';
 import { Log } from '../../../engine/book/log';
@@ -87,6 +88,25 @@ const STACK_STEPS = 200;
 const STACK_WEIGHT = 32 * 1024 * 1024;
 
 const spec: SheetSpec = { id: 'S', cells: { A1: 'old', B1: '=NOW()', C1: '=RAND()' } };
+
+// A sheet of `count` dropdown rules, one a row, each listing what `list` gives its row, and the change of rule `row`
+// to one whose list is `value1`.
+const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+function rulesOf(count: number, list = (_row: number) => RULE.value1): SheetSpec {
+    const keys = generateNKeysBetween(null, null, count);
+    const rules = keys.map((order, row) => [
+        `v${row}`,
+        { ranges: [[row, 5, row, 5]], order, rule: { ...RULE, value1: list(row) } },
+    ]);
+    return { id: 'S', records: { validation: Object.fromEntries(rules) } };
+}
+const ruleSet = (row: number, value1: string): Op => ({
+    kind: 'record',
+    sheet: 'S',
+    type: 'validation',
+    id: `v${row}`,
+    set: { rule: { ...RULE, value1 } },
+});
 
 describe('entries the log gained', () => {
     test('at its end land in order, each with its clock', () => {
@@ -645,18 +665,17 @@ describe('a held gesture', () => {
         id,
         set: { x, y },
     });
-    const image = (tab: ReturnType<typeof tabOf>) => reader(tab.book).sheet('S')?.records('image').get('i1');
+    const image = (tab: ReturnType<typeof tabOf>, id = 'i1') => reader(tab.book).sheet('S')?.records('image').get(id);
+    // The clock is the last press's, so the bytes are compared on the sheets.
+    const sheets = (text: string) => JSON.stringify(JSON.parse(text).sheets);
 
     test('its writes are one undo step and one redo step, which return the bytes before and after it', () => {
         const tab = tabOf(pictured);
         const before = bytes(tab.fresh());
         for (let x = 1; x <= 30; x += 1) tab.joins(1, moved(x * 10, x));
-        tab.joins(1, typed([3, 0], 'beside'));
         const after = bytes(tab.fresh());
         expect(tab.log.steps()).toEqual([1, 0]);
         const undone = tab.press();
-        // The clock is the press's, so the bytes are compared on the sheets.
-        const sheets = (text: string) => JSON.stringify(JSON.parse(text).sheets);
         expect(sheets(bytes(tab.book))).toBe(sheets(before));
         tab.same();
         expect(tab.log.steps()).toEqual([0, 1]);
@@ -665,8 +684,7 @@ describe('a held gesture', () => {
         tab.same();
         expect(tab.log.steps()).toEqual([1, 0]);
         // A field set again and again goes back once, to the value it had first.
-        const ops: Op[] = JSON.parse(undone.made ?? '{}').ops;
-        expect(ops.filter((op) => op.kind === 'record')).toEqual([
+        expect(JSON.parse(undone.made ?? '{}').ops).toEqual([
             { kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { x: 0, y: 0 } },
         ]);
     });
@@ -704,12 +722,64 @@ describe('a held gesture', () => {
         expect(image(tab)?.x).toBe(10);
     });
 
-    test('a write that changes nothing keeps the join', () => {
+    test('an own write that changes nothing, of the gesture or not, keeps the join', () => {
         const tab = tabOf(pictured);
         tab.joins(1, moved(10));
         tab.joins(1, moved(10));
+        tab.end(true, moved(10));
+        tab.end(true, { kind: 'input', sheet: 'S', runs: [[[5, 5, 9, 9], null]] });
         tab.joins(1, moved(20));
         expect(tab.log.steps()).toEqual([1, 0]);
+    });
+
+    // Each op of a step is cut against the book as one batch, so a field change joined to the delete of its record
+    // would find the record gone and leave it back with the fields the gesture wrote.
+    test('only writes that change fields of records join: a delete, a make or a cell is a step of its own and ends the join', () => {
+        const tab = tabOf(pictured);
+        const before = sheets(bytes(tab.fresh()));
+        tab.joins(1, { kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { x: 13, angle: 26 } });
+        tab.joins(1, { kind: 'record', sheet: 'S', type: 'image', id: 'i1' });
+        tab.joins(1, { kind: 'record', sheet: 'S', type: 'image', id: 'i2', set: { ...box, index: 'a1' }, whole: 1 });
+        tab.joins(1, moved(20, 0, 'i2'));
+        tab.joins(1, moved(30, 0, 'i2'));
+        tab.joins(1, typed([3, 0], 'beside'));
+        tab.joins(1, moved(40, 0, 'i2'));
+        expect(tab.log.steps()).toEqual([6, 0]);
+        tab.press();
+        tab.press();
+        expect([image(tab, 'i2')?.x, tab.value(3, 0)]).toEqual([30, null]);
+        tab.press();
+        expect(image(tab, 'i2')?.x).toBe(0);
+        tab.press();
+        expect(image(tab, 'i2')).toBeUndefined();
+        tab.press();
+        expect(image(tab)).toEqual({ ...box, x: 13, angle: 26 });
+        tab.press();
+        expect(sheets(bytes(tab.book))).toBe(before);
+        tab.same();
+    });
+
+    test('a make of the record it changes goes back alone, to the fields the gesture left', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.joins(1, { kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { ...box, x: 50 }, whole: 1 });
+        tab.joins(1, moved(60));
+        expect(tab.log.steps()).toEqual([3, 0]);
+        tab.press();
+        tab.press();
+        expect(image(tab)).toEqual({ ...box, x: 10 });
+        tab.same();
+    });
+
+    test("its joined step is no step that renumbers places, so a peer's batch leaves it", () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(20));
+        tab.end(false, typed([5, 0], 'peer'));
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.press();
+        expect([image(tab)?.x, tab.value(5, 0)]).toEqual([0, 'peer']);
+        tab.same();
     });
 
     // A peer's batch between: the joined inverse would put back what the gesture found, over the peer's write.
@@ -728,28 +798,40 @@ describe('a held gesture', () => {
 
     test('a press between two of its writes ends the join', () => {
         const tab = tabOf(pictured);
+        tab.end(true, typed([0, 3], 'older'));
         tab.joins(1, moved(10));
         tab.joins(1, moved(20));
         tab.press();
         tab.joins(1, moved(30));
         tab.joins(1, moved(40));
-        expect(tab.log.steps()).toEqual([1, 0]);
+        expect(tab.log.steps()).toEqual([2, 0]);
         tab.press();
-        expect(image(tab)?.x).toBe(0);
+        expect([image(tab)?.x, tab.value(0, 3)]).toEqual([0, 'older']);
         tab.same();
     });
 
-    test('a press that drops its step as too large ends the join, so the next write joins no older step', () => {
+    test('a press that drops its joined step as too large to send ends the join, so the next write joins no older step', () => {
+        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+        const tab = tabOf(rulesOf(130, (row) => `${row}${long}`));
+        tab.end(true, typed([0, 3], 'older'));
+        // Each write's inverse names one long list; the joined step's names them all.
+        for (let row = 0; row < 130; row += 1) tab.joins(1, ruleSet(row, 'c,d'));
+        expect(tab.press().notice).toBe('step-too-large');
+        tab.joins(1, ruleSet(0, 'e,f'));
+        expect(tab.log.steps()).toEqual([2, 0]);
+    }, 60_000);
+
+    test('its clears of cells are a step each, so no two of them make a step too large to send', () => {
         const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
         const cells = Object.fromEntries(Array.from({ length: 130 }, (_, row) => [`A${row + 1}`, `${row}${long}`]));
         const tab = tabOf({ ...pictured, cells });
-        tab.end(true, typed([0, 3], 'older'));
-        // Each half's inverse is within the batch bound; the joined step's is not.
+        // Each half's inverse is within the batch bound; the two together are not.
         tab.joins(1, { kind: 'input', sheet: 'S', runs: [[[0, 0, 64, 0], null]] });
         tab.joins(1, { kind: 'input', sheet: 'S', runs: [[[65, 0, 129, 0], null]] });
-        expect(tab.press().notice).toBe('step-too-large');
-        tab.joins(1, moved(10));
         expect(tab.log.steps()).toEqual([2, 0]);
+        expect(tab.press().notice).toBeUndefined();
+        expect(tab.press().notice).toBeUndefined();
+        tab.same();
     });
 
     test('an edit the worker built between two of its writes ends the join', () => {
@@ -811,6 +893,57 @@ describe('a held gesture', () => {
         tab.joins(1, moved(20));
         expect(tab.log.steps()).toEqual([2, 0]);
     });
+
+    // Each mix of a gesture's writes, from changes of fields alone to deletes, makes and cells among them.
+    test.each(['', 'n', 'd', 'm', 'c', 'dm', 'ndmc'])(
+        'its presses return the sheets before it whenever a step a write does, of writes of the kinds "%s"',
+        (kinds) => {
+            const twin: SheetSpec = {
+                ...pictured,
+                records: { image: { i1: box, i2: { ...box, index: 'a1', angle: 15 } } },
+            };
+            const play = (writes: Op[][], join: boolean) => {
+                const tab = tabOf(twin);
+                const before = sheets(bytes(tab.fresh()));
+                for (const ops of writes) {
+                    if (join) tab.joins(1, ...ops);
+                    else tab.end(true, ...ops);
+                }
+                const [presses] = tab.log.steps();
+                for (let press = 0; press < presses; press += 1) tab.press();
+                return sheets(bytes(tab.book)) === before;
+            };
+            const failed: number[] = [];
+            for (let run = 1; run <= 200; run += 1) {
+                const random = randomOf(run);
+                const pick = (count: number) => Math.floor(random() * count);
+                const writes = Array.from({ length: 2 + pick(5) }, (_, write) =>
+                    Array.from({ length: 1 + pick(2) }, (): Op => {
+                        const id = random() < 0.5 ? 'i1' : 'i2';
+                        const roll = random();
+                        if (kinds.includes('d') && roll < 0.08)
+                            return { kind: 'record', sheet: 'S', type: 'image', id };
+                        if (kinds.includes('m') && roll < 0.16)
+                            return {
+                                kind: 'record',
+                                sheet: 'S',
+                                type: 'image',
+                                id,
+                                set: { ...box, x: pick(50) },
+                                whole: 1,
+                            };
+                        if (kinds.includes('c') && roll < 0.22) return typed([pick(2), pick(2)], `w${write}`);
+                        const set: Record<string, number | null> = { x: pick(90) };
+                        if (random() < 0.5) set.y = pick(90);
+                        if (random() < 0.5) set.angle = kinds.includes('n') && random() < 0.4 ? null : pick(90);
+                        return { kind: 'record', sheet: 'S', type: 'image', id, set };
+                    }),
+                );
+                if (play(writes, false) && !play(writes, true)) failed.push(run);
+            }
+            expect(failed).toEqual([]);
+        },
+    );
 
     test('ends the redo steps at its first write', () => {
         const tab = tabOf(pictured);
@@ -879,6 +1012,24 @@ describe('the weights', () => {
         const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
         for (let row = 0; row <= fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
+    }, 60_000);
+
+    test("a held gesture's step weighs what its joined text is, so it pushes the oldest steps out as it grows", () => {
+        const tab = tabOf(rulesOf(62));
+        const fill = (row: number): Op => ({
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 100 }, (_, column) => [row, column, { v: `${column}${long}` }]),
+        });
+        const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
+        for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
+        // Each write weighs one long text, and the gesture's step all of them: more than the room the fills left.
+        for (let row = 0; row < 62; row += 1) tab.joins(1, ruleSet(row, `${row}${long}`));
+        expect(tab.log.steps()).toEqual([fit, 0]);
+        const last = () => reader(tab.book).sheet('S')?.records('validation').get('v61')?.rule.value1;
+        expect(last()).toBe(`61${long}`);
+        tab.press();
+        expect(last()).toBe('a,b');
     }, 60_000);
 
     test('a step a press took and the redo steps an edit ended weigh nothing more', () => {

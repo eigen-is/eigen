@@ -3,8 +3,8 @@
 // and its engine live in a worker, so the Session keeps a copy the worker's posts land in and cuts one version of the
 // Context a frame. An applied batch enters the log, goes to the worker as a peer's entries do, and shows at once,
 // written into the copy until the worker has taken it. The edits made while a gesture is held, such as a slider's
-// drag, carry its mark, and the worker joins them into one undo step. When the worker fails or falls behind the log,
-// the Session hands the grid a new one that loads the document again.
+// drag, carry its mark, and the worker joins their changes of record fields into one undo step. When the worker fails
+// or falls behind the log, the Session hands the grid a new one that loads the document again.
 
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
@@ -248,8 +248,10 @@ export class Session {
     };
 
     // Holds a new gesture until the release it returns, which ends only that one: the tab's edits until then join one
-    // undo step, while nothing else lands between them.
+    // undo step, while nothing else lands between them. One begun while another is held leaves that one in charge, as
+    // a nested hold of a canvas' undo does, so its release ends nothing.
     public readonly beginGesture = (): (() => void) => {
+        if (this.gesture !== undefined) return () => {};
         this.gestures += 1;
         const gesture = this.gestures;
         this.gesture = gesture;

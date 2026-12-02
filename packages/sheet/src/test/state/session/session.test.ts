@@ -726,8 +726,13 @@ describe('the document changed under the grid', () => {
 });
 
 describe('the log', () => {
-    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } }).content());
+    const box = { index: 'a0', x: 0, y: 0, width: 100, height: 50, mediaName: 'a.png' };
+    const text = encodeBook(
+        workbookOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' }, records: { image: { i1: box } } }).content(),
+    );
     const typed = (row: number, v: string): Op => inputOp('S', { cells: [[row, 0, { v }]] });
+    // A change of the image's place, as a field of the object panel writes it.
+    const moved = (x: number): Op => ({ kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { x } });
     const batch = (row: number, v: string): Batch => ({ g: 0, now: 45_001, seed: 1, ops: [typed(row, v)] });
     const open = (entries: Batch[] = []) => {
         const document = documentOf(text, entries);
@@ -834,10 +839,11 @@ describe('the log', () => {
     });
 
     test('the edits made while a gesture is held reach the worker with its mark, undo as one step, and one after its release stands alone', () => {
-        const { session, stop, value, worker } = open();
+        const { session, stop, worker } = open();
+        const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
         edit(session, [typed(0, 'before')]);
         const release = session.beginGesture();
-        for (const v of ['S', 'Sc', 'Sco']) edit(session, [typed(0, v)]);
+        for (const at of [10, 20, 30]) edit(session, [moved(at)]);
         release();
         edit(session, [typed(1, 'after')]);
         frames.run();
@@ -851,27 +857,45 @@ describe('the log', () => {
         frames.run();
         session.undo(false);
         frames.run();
-        expect([value(0), value(1)]).toEqual(['before', null]);
+        expect([x(), session.context().steps]).toEqual([0, [1, 2]]);
         // A release after the next gesture began leaves that one held.
         const next = session.beginGesture();
         release();
-        edit(session, [typed(2, 'a')]);
-        edit(session, [typed(2, 'b')]);
+        edit(session, [moved(40)]);
+        edit(session, [moved(50)]);
         next();
         frames.run();
         stop();
         expect(session.context().steps).toEqual([2, 0]);
     });
 
+    test('a gesture begun while one is held leaves the outer one in charge: its release ends no join', () => {
+        const { session, stop, worker } = open();
+        const outer = session.beginGesture();
+        edit(session, [moved(10)]);
+        const inner = session.beginGesture();
+        edit(session, [moved(20)]);
+        inner();
+        edit(session, [moved(30)]);
+        outer();
+        frames.run();
+        stop();
+        const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+        expect(joins[0]).toBeNumber();
+        expect(joins).toEqual([joins[0], joins[0], joins[0]]);
+        expect(session.context().steps).toEqual([1, 0]);
+    });
+
     test('an edit of a gesture held behind a press keeps its mark, and starts a step of its own after the press', () => {
-        const { session, stop, value, worker } = open();
+        const { session, stop, worker } = open();
+        const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
         const release = session.beginGesture();
-        edit(session, [typed(0, 'a')]);
+        edit(session, [moved(10)]);
         workers.keep(true);
         try {
             session.undo(false);
-            edit(session, [typed(0, 'b')]);
-            edit(session, [typed(0, 'c')]);
+            edit(session, [moved(20)]);
+            edit(session, [moved(30)]);
             workers.keep(false);
             workers.deliver();
             frames.run();
@@ -879,10 +903,10 @@ describe('the log', () => {
             const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
             expect(new Set(joins).size).toBe(1);
             expect(joins[0]).toBeNumber();
-            expect(value(0)).toBe('c');
+            expect(x()).toBe(30);
             session.undo(false);
             frames.run();
-            expect(value(0)).toBe('old');
+            expect(x()).toBe(0);
         } finally {
             workers.keep(false);
             stop();
