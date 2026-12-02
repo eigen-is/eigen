@@ -65,6 +65,8 @@ function Opener({ harness }: { harness: Harness }) {
 
 function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
+    // One function for the life of the workbook, as the editor's is.
+    const [getContext] = useState(() => () => harness.context);
     harness.setContext = (recipe: Recipe) => {
         const next = { ...harness.context };
         recipe(
@@ -80,7 +82,7 @@ function Workbook({ harness }: { harness: Harness }) {
     };
     const value = {
         context: rendered,
-        getContext: () => harness.context,
+        getContext,
         setContext: harness.write ?? harness.setContext,
         aspectLocked: false,
         refs: harness.refs,
