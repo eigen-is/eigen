@@ -43,12 +43,12 @@ The chart puts our formula engine against three other engines that run in JavaSc
 
 | Measure | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|
-| Open, cold: test, ms | 330 | 456 | 7,930 |
-| Open, cold: smolskulls by Mark Knol, ms | 462 | 419 | 1,997 |
-| Open, cold: plain100k, ms | 446 | 408 | 7,420 |
-| Open, warm: test, ms | 374 | 547 | 8,983 |
-| Open, warm: smolskulls by Mark Knol, ms | 251 | 425 | 1,456 |
-| Open, warm: plain100k, ms | 658 | 387 | 5,044 |
+| Open, cold: test, ms | 334 | 456 | 7,930 |
+| Open, cold: smolskulls by Mark Knol, ms | 285 | 419 | 1,997 |
+| Open, cold: plain100k, ms | 442 | 408 | 7,420 |
+| Open, warm: test, ms | 207 | 547 | 8,983 |
+| Open, warm: smolskulls by Mark Knol, ms | 160 | 425 | 1,456 |
+| Open, warm: plain100k, ms | 305 | 387 | 5,044 |
 | Scroll: smolskulls by Mark Knol, frames per second | 120.1 | 119.9 | not measurable |
 | Scroll: smolskulls by Mark Knol, longest frame, ms | 13 | 14 | not measurable |
 | Scroll: plain100k, frames per second | 120 | 119.9 | not measurable |
@@ -58,7 +58,7 @@ The chart puts our formula engine against three other engines that run in JavaSc
 | Row insert: test, ms | 39 | 46 | 303–499 |
 | Paste and recalc: plain100k, ms | 251 | 1,064 | 2,081–2,309 |
 
-Google Sheets did better than Eigen in 3 of the 14 rows: Open, cold on smolskulls by Mark Knol; Open, cold on plain100k; Open, warm on plain100k.
+Google Sheets did better than Eigen in 1 of the 14 rows: Open, cold on plain100k.
 
 <!-- End of what readme.ts writes. -->
 
