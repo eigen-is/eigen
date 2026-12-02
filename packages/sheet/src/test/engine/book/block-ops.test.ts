@@ -3,7 +3,7 @@ import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
-import type { Landing, RuleKind } from '../../../engine/book/block-ops';
+import type { Landing } from '../../../engine/book/block-ops';
 import {
     blockInput,
     blockLooks,
@@ -17,7 +17,7 @@ import {
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 
-const KINDS: RuleKind[] = ['conditionalFormat', 'validation'];
+const KINDS = ['conditionalFormat', 'validation'] as const;
 const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
 const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: RULE });
 const colored = (ranges: Rect[], order = 'a0'): NonNullable<SheetContent['records']['conditionalFormat']>[string] => ({

@@ -19,9 +19,9 @@ import type {
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
 import { sameRect, within } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './handle';
+import type { RuleKind } from './records';
 
 type Cell = readonly [row: number, column: number];
-export type RuleKind = 'conditionalFormat' | 'validation';
 
 // A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under.
 export type Landing = { rect: Rect; from: Cell };
