@@ -11,7 +11,6 @@ import { reachView } from '../view';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
 import { cellSelection, normalizeSelection } from './selection';
-import { cellRange, rangeBox } from './selection-geometry';
 
 type Axis = 'row' | 'column';
 
@@ -22,16 +21,10 @@ export function focusCell(ctx: Context, r: number, c: number) {
     scrollToHighlightCell(ctx, selection.row[0], selection.column[0]);
 }
 
-// An arrow key: moves the selection, or the range a formula picks, by `index` cells down or right from its focus. A
-// merge counts as one cell, and the walk remembers its line across one.
-export function moveHighlightCell(
-    ctx: Context,
-    position: 'down' | 'right',
-    index: number,
-    type: 'rangeOfSelect' | 'rangeOfFormula',
-) {
-    const picking = type === 'rangeOfFormula';
-    const last = picking ? ctx.picker.func_selectedrange : ctx.selections?.at(-1);
+// An arrow key: moves the selection by `index` cells down or right from its focus. A merge counts as one cell, and the
+// walk remembers its line across one.
+export function moveHighlightCell(ctx: Context, position: 'down' | 'right', index: number) {
+    const last = ctx.selections?.at(-1);
     if (!last) return;
 
     let row = last.row_focus ?? last.row[0];
@@ -65,29 +58,20 @@ export function moveHighlightCell(
     }
     reachView(ctx, row, column);
 
-    const landed = mergeBorder(ctx, row, column);
-    const toRow = picking ? x : row;
-    const toColumn = picking ? y : column;
-    const rows = landed?.row ?? [x === 0 ? 0 : ctx.visibledatarow[x - 1], ctx.visibledatarow[x], toRow, toRow];
-    const columns = landed?.column ?? [
-        y === 0 ? 0 : ctx.visibledatacolumn[y - 1],
-        ctx.visibledatacolumn[y],
-        toColumn,
-        toColumn,
+    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [
+        row,
+        column,
+        row,
+        column,
     ];
-
-    if (picking) {
-        ctx.picker.func_selectedrange = { ...cellRange(rows, columns), moveXY: { x, y } };
-        return;
-    }
     changeLast(ctx, {
-        row: [rows[2], rows[3]],
-        column: [columns[2], columns[3]],
-        row_focus: rows[2],
-        column_focus: columns[2],
+        row: [top, bottom],
+        column: [left, right],
+        row_focus: top,
+        column_focus: left,
         moveXY: { x, y },
     });
-    scrollToHighlightCell(ctx, rows[2], columns[2]);
+    scrollToHighlightCell(ctx, top, left);
 }
 
 // Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
@@ -106,16 +90,10 @@ export function extendFocusTo(ctx: Context, to: { row?: number; column?: number 
     scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
 }
 
-// Shift and an arrow key: moves the end away from the focus, of the selection or of the range a formula picks, by
-// `index` lines down or right, passing a merge at that end whole. The range then grows over every merge it meets.
-export function moveHighlightRange(
-    ctx: Context,
-    position: 'down' | 'right',
-    index: number,
-    type: 'rangeOfSelect' | 'rangeOfFormula',
-) {
-    const picking = type === 'rangeOfFormula';
-    const last = picking ? ctx.picker.func_selectedrange : ctx.selections?.at(-1);
+// Shift and an arrow key: moves the end of the selection away from its focus by `index` lines down or right, passing a
+// merge at that end whole. The range then grows over every merge it meets.
+export function moveHighlightRange(ctx: Context, position: 'down' | 'right', index: number) {
+    const last = ctx.selections?.at(-1);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !last || last.row_focus == null || last.column_focus == null) return;
 
@@ -143,29 +121,9 @@ export function moveHighlightRange(
     let rows = axis === 'row' ? [first, end] : [last.row[0], last.row[1]];
     let columns = axis === 'column' ? [first, end] : [last.column[0], last.column[1]];
     reachView(ctx, rows[1], columns[1]);
-    const box = rangeBox(ctx, rows[0], rows[1], columns[0], columns[1]);
-    if (!box) return;
-    let { top, height, left, width } = box;
-    const grown = mergeMoveMain(ctx, columns, rows, top, height, left, width);
-    if (grown) [columns, rows, top, height, left, width] = grown;
-
-    if (picking) {
-        ctx.picker.func_selectedrange = {
-            left,
-            width,
-            top,
-            height,
-            left_move: left,
-            width_move: width,
-            top_move: top,
-            height_move: height,
-            row: rows,
-            column: columns,
-            row_focus: last.row_focus,
-            column_focus: last.column_focus,
-        };
-        return;
-    }
+    // Only the lines matter here: normalizeSelection sets the pixels again.
+    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
+    if (grown) [columns, rows] = grown;
     changeLast(ctx, { row: rows, column: columns });
     const [from, to] = axis === 'row' ? rows : columns;
     const far = focus === from ? to : from;

@@ -66,24 +66,24 @@ describe('the selection reads the book', () => {
     test('Shift+Down onto a merge takes the whole merge, and on past it', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:B3'] }));
         select(ctx, [0, 0], [0, 0]);
-        moveHighlightRange(ctx, 'down', 1, 'rangeOfSelect');
+        moveHighlightRange(ctx, 'down', 1);
         expect([ctx.selections?.[0].row, ctx.selections?.[0].column]).toEqual([
             [0, 2],
             [0, 1],
         ]);
-        moveHighlightRange(ctx, 'down', 1, 'rangeOfSelect');
+        moveHighlightRange(ctx, 'down', 1);
         expect(ctx.selections?.[0].row).toEqual([0, 3]);
     });
 
     test('Shift+Up from below a merge runs over it whole, and Shift+Right takes a merge across', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:A3'] }));
         ctx.selections = [{ row: [3, 3], column: [0, 0], row_focus: 3, column_focus: 0 }];
-        moveHighlightRange(ctx, 'down', -1, 'rangeOfSelect');
+        moveHighlightRange(ctx, 'down', -1);
         expect(ctx.selections?.[0].row).toEqual([1, 3]);
 
         const across = bookContext(workbookOf({ merges: ['B1:C2'] }));
         select(across, [0, 0], [0, 0]);
-        moveHighlightRange(across, 'right', 1, 'rangeOfSelect');
+        moveHighlightRange(across, 'right', 1);
         expect([across.selections?.[0].row, across.selections?.[0].column]).toEqual([
             [0, 1],
             [0, 2],
@@ -93,16 +93,16 @@ describe('the selection reads the book', () => {
     test('Shift+Up runs to the highest first row of the merges a row meets, and Shift+Right to the last column', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:A3', 'B1:B3'] }));
         ctx.selections = [{ row: [2, 3], column: [0, 1], row_focus: 3, column_focus: 0 }];
-        moveHighlightRange(ctx, 'down', -1, 'rangeOfSelect');
+        moveHighlightRange(ctx, 'down', -1);
         expect(ctx.selections?.[0].row).toEqual([0, 3]);
 
         const wide = bookContext(workbookOf({ merges: ['I1:J1'] }));
         select(wide, [0, 0], [7, 7]);
-        moveHighlightRange(wide, 'right', 1, 'rangeOfSelect');
+        moveHighlightRange(wide, 'right', 1);
         expect(wide.selections?.[0].column).toEqual([7, 9]);
         // From the merge's last column, Shift+Left grows the range over the column before it.
         wide.selections = [{ row: [0, 0], column: [8, 9], row_focus: 0, column_focus: 9 }];
-        moveHighlightRange(wide, 'right', -1, 'rangeOfSelect');
+        moveHighlightRange(wide, 'right', -1);
         expect(wide.selections?.[0].column).toEqual([7, 9]);
     });
 
@@ -110,41 +110,37 @@ describe('the selection reads the book', () => {
     test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', () => {
         const ctx = bookContext(workbookOf({ merges: ['A1:A3', 'B3:B4'] }));
         ctx.selections = [{ row: [0, 3], column: [0, 1], row_focus: 2, column_focus: 1 }];
-        moveHighlightRange(ctx, 'down', 1, 'rangeOfSelect');
+        moveHighlightRange(ctx, 'down', 1);
         expect(ctx.selections?.[0].row).toEqual([0, 4]);
     }, 2000);
 
     test('Shift+Up from a merged focus stops above the merge at the far row, as Shift+Left does', () => {
         const down = bookContext(workbookOf({ merges: ['A1:A2', 'A5:A6'] }));
         down.selections = [{ row: [0, 5], column: [0, 0], row_focus: 0, column_focus: 0 }];
-        moveHighlightRange(down, 'down', -1, 'rangeOfSelect');
+        moveHighlightRange(down, 'down', -1);
         expect(down.selections?.[0].row).toEqual([0, 3]);
 
         const across = bookContext(workbookOf({ merges: ['A1:B1', 'E1:F1'] }));
         across.selections = [{ row: [0, 0], column: [0, 5], row_focus: 0, column_focus: 0 }];
-        moveHighlightRange(across, 'right', -1, 'rangeOfSelect');
+        moveHighlightRange(across, 'right', -1);
         expect(across.selections?.[0].column).toEqual([0, 3]);
     });
 
-    test("a formula's range with a merged focus stretches down, as it stretches right", () => {
-        const picked = (row: number[], column: number[]) => ({
-            ...{ left: 0, width: 0, top: 0, height: 0, left_move: 0, width_move: 0, top_move: 0, height_move: 0 },
-            ...{ row, column, row_focus: 0, column_focus: 0 },
-        });
+    test('a range with a merged focus stretches down, as it stretches right', () => {
         const down = bookContext(workbookOf({ merges: ['A1:A2'] }));
-        down.picker.func_selectedrange = picked([0, 3], [0, 0]);
-        moveHighlightRange(down, 'down', 1, 'rangeOfFormula');
-        expect(down.picker.func_selectedrange?.row).toEqual([0, 4]);
+        down.selections = [{ row: [0, 3], column: [0, 0], row_focus: 0, column_focus: 0 }];
+        moveHighlightRange(down, 'down', 1);
+        expect(down.selections?.[0].row).toEqual([0, 4]);
 
         const across = bookContext(workbookOf({ merges: ['A1:B1'] }));
-        across.picker.func_selectedrange = picked([0, 0], [0, 3]);
-        moveHighlightRange(across, 'right', 1, 'rangeOfFormula');
-        expect(across.picker.func_selectedrange?.column).toEqual([0, 4]);
-        // The picked range's box follows its lines: five default columns less the grid line.
-        expect(across.picker.func_selectedrange?.width_move).toBe(across.visibledatacolumn[4] - 1);
+        across.selections = [{ row: [0, 0], column: [0, 3], row_focus: 0, column_focus: 0 }];
+        moveHighlightRange(across, 'right', 1);
+        expect(across.selections?.[0].column).toEqual([0, 4]);
+        // The range's box follows its lines: five default columns less the grid line.
+        expect(across.selections?.[0].width_move).toBe(across.visibledatacolumn[4] - 1);
     });
 
-    // Rows and columns walk alike: a book and its mirror image give mirrored ranges, for a selection and a formula.
+    // Rows and columns walk alike: a book and its mirror image give mirrored ranges.
     test('Shift and an arrow treat rows as they treat columns', () => {
         const flip = (range: string) =>
             range
@@ -174,8 +170,8 @@ describe('the selection reads the book', () => {
                         },
                     ];
                     for (const step of steps) {
-                        moveHighlightRange(down, 'down', step, 'rangeOfSelect');
-                        moveHighlightRange(right, 'right', step, 'rangeOfSelect');
+                        moveHighlightRange(down, 'down', step);
+                        moveHighlightRange(right, 'right', step);
                     }
                     expect([right.selections?.[0].column, right.selections?.[0].row]).toEqual([
                         down.selections?.[0].row,
@@ -224,13 +220,13 @@ describe('the selection reads the book', () => {
         ctx.cellmainWidth = 500;
         ctx.scrollTop = 200;
         select(ctx, [12, 12], [0, 0]);
-        moveHighlightCell(ctx, 'down', -1, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'down', -1);
         // Row 11 starts at 220, under the 40 px band, so the view scrolls to show it below the band.
         expect(ctx.scrollRequest).toEqual({ top: 180 });
         // The first row below the band scrolls the same way.
         ctx.scrollTop = 40;
         select(ctx, [3, 3], [0, 0]);
-        moveHighlightCell(ctx, 'down', -1, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'down', -1);
         expect(ctx.scrollRequest).toEqual({ top: 0 });
     });
 });

@@ -135,7 +135,7 @@ describe('state/modules/selection — shift and arrow', () => {
         ctx.visibledatarow = [20, 40];
         ctx.visibledatacolumn = [100, 200, 300, 400, 500, 600];
         ctx.selections = [{ row: [0, 0], column: [0, 3], row_focus: 0, column_focus: 3 }];
-        moveHighlightRange(loaded(ctx), 'right', 1, 'rangeOfSelect');
+        moveHighlightRange(loaded(ctx), 'right', 1);
         expect(ctx.selections[0].column).toEqual([2, 3]);
     });
 });

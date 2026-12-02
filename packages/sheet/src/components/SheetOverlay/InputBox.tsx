@@ -125,7 +125,7 @@ export const InputBox: React.FC = () => {
             if (e.key === 'Escape' && editing) {
                 setContext((draftCtx) => {
                     cancelNormalSelected(draftCtx);
-                    moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
+                    moveHighlightCell(draftCtx, 'down', 0);
                 });
                 e.preventDefault();
             } else if (e.key === 'F4' && editing) {

@@ -98,7 +98,7 @@ export function FxEditor() {
                         }
                         case 'Escape': {
                             cancelNormalSelected(draftCtx);
-                            moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
+                            moveHighlightCell(draftCtx, 'down', 0);
                             e.preventDefault();
                             e.stopPropagation();
                             break;
