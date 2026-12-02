@@ -59,6 +59,8 @@ export type SpeedCell = {
     // Set when the figure has fewer rounds than its run, as a long run gets.
     readonly rounds?: number;
     readonly note?: string;
+    // A too slow engine's one run, in whole seconds, when it finished.
+    readonly seconds?: number;
 };
 export type SpeedRow = {
     readonly workload: string;
@@ -194,7 +196,7 @@ function speedRun(
         const times = new Map<string, Measured[]>();
         const values = new Map<string, readonly string[]>();
         const failures = new Map<string, string>();
-        const slow = new Map<string, string>();
+        const slow = new Map<string, Pick<SpeedCell, 'note' | 'seconds'>>();
         const long = new Set<string>();
         for (let round = 0; round < rounds; round += 1) {
             for (const [w, workload] of chosen.entries()) {
@@ -237,7 +239,7 @@ function speedRun(
                     highest = Math.max(highest, os.loadavg()[0]);
                     const last = child.stdout.trim().split('\n').pop() ?? '';
                     if (child.error) {
-                        slow.set(key, `one run took over ${CHILD_MS / 1000} s`);
+                        slow.set(key, { note: `one run took over ${CHILD_MS / 1000} s` });
                         continue;
                     }
                     if (child.status !== 0 || !last.startsWith('{')) {
@@ -247,7 +249,8 @@ function speedRun(
                     const measured: Measured = JSON.parse(last);
                     process.stderr.write(`${runtime} round ${round + 1}: ${key} ${measured.ms.toFixed(1)}\n`);
                     if (measured.ms > TOO_SLOW_MS && !workload.memory) {
-                        slow.set(key, `one run took ${Math.round(measured.ms / 1000)} s`);
+                        const seconds = Math.round(measured.ms / 1000);
+                        slow.set(key, { note: `one run took ${seconds} s`, seconds });
                         continue;
                     }
                     times.set(key, [...(times.get(key) ?? []), measured]);
@@ -265,7 +268,7 @@ function speedRun(
                 const failed = failures.get(key);
                 if (failed !== undefined) return { status: 'failed', note: failed };
                 const tooSlow = slow.get(key);
-                if (tooSlow !== undefined) return { status: 'too slow', note: tooSlow };
+                if (tooSlow !== undefined) return { status: 'too slow', ...tooSlow };
                 const runs = times.get(key) ?? [];
                 const measured = runs.map((run) => run.ms).sort((a, b) => a - b);
                 if (measured.length === 0) return { status: 'not supported' };

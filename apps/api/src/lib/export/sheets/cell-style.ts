@@ -1,7 +1,6 @@
-// What both writers of a workbook read, the HTML renderer and the xlsx writer: the alignment codes, the test for a
-// real rotation, a sheet's rows or columns laid out as pixels by one rule with the walk that finds the track under
-// one, and the search over sorted runs. They live apart from the HTML renderer so the xlsx writer, which loads alone,
-// never pulls in the sanitizer behind it.
+// What both writers of a workbook read, the HTML renderer and the xlsx writer, such as the alignment codes and a
+// sheet's rows or columns laid out as pixels by one rule. It lives apart from the HTML renderer so the xlsx writer,
+// which loads alone, never pulls in the sanitizer behind it.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
@@ -33,9 +32,7 @@ export type Axis = {
     fallback: number;
 };
 
-// The editor and the import write whole pixels, and Excel's widest column is under 2,000 px, so a length shorter than
-// a pixel or longer than the largest PDF page, 200 inches, is no length a sheet has: a peer can store one. A length
-// like 1e-300 would take a walk to a track no count reaches.
+// A peer can store any length, but one under a pixel or past the largest PDF page is none a sheet has.
 const MIN_TRACK_PX = 1;
 
 // The one rule from a stored length to pixels: the stored length when a sheet can have it, else the sheet's default,
@@ -59,7 +56,7 @@ export function trackLength(length: number | undefined): number | undefined {
 }
 
 // The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one
-// length, so the walk divides, never steps over the lines. A hidden line holds no pixel unless the pixel lies before it.
+// length, so the walk divides, never steps over the lines. A hidden line is passed unless the pixel lies before it.
 export function trackAt({ runs, length, fallback }: Axis, px: number, last: number): { index: number; start: number } {
     let index = 0;
     let start = 0;

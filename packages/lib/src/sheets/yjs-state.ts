@@ -36,7 +36,8 @@ export function writeBookSnapshot(
         const log = batchLog(doc);
         if (folded) {
             const head = log.slice(0, folded.length);
-            if (head.length < folded.length || head.some((entry, at) => entry !== folded[at])) return false;
+            // By Object.is, as a NaN a peer stored is no `===` of itself.
+            if (head.length < folded.length || head.some((entry, at) => !Object.is(entry, folded[at]))) return false;
         }
         sheetsStateMap(doc).set('snapshot', text);
         log.delete(0, folded?.length ?? log.length);

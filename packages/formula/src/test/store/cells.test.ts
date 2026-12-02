@@ -144,7 +144,7 @@ describe('load', () => {
             [far, 4, 'far'],
         ];
         const workbook = new Workbook([source('s0', [[0, 0, 'other', '=1+1']])], false);
-        const sheet = workbook.read(source('s1', cells));
+        const [sheet] = workbook.read([source('s1', cells)]);
         const held = sheet.columns.map((column) => workbook.value(column, far));
         expect(held.map((value) => (typeof value === 'object' ? (value?.text ?? 'blank') : value))).toEqual([
             'far',

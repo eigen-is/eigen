@@ -4,6 +4,7 @@
 // with no row written per cell: the shape a sheet has everywhere, so the decoder only holds the text to the guard a
 // `sheet` op's content meets.
 
+import { sheetNameKey } from '@workspace/formula/text';
 import { isRecord } from '../core/guards';
 import { MAX_SHEETS } from './limits';
 import type { SheetContent } from './ops';
@@ -49,6 +50,8 @@ export function decodeBook(text: string): BookContent | null {
     if (f !== FORMAT || !isGeneration(g) || !isNow(now) || !isSeed(seed) || typeof computed !== 'boolean') return null;
     if (!Array.isArray(sheets) || sheets.length > MAX_SHEETS) return null;
     if (!isTexts(formulas) || !isSheetList(sheets, new Uint8Array(formulas.length))) return null;
+    // The engine holds no two sheets a formula would read by one name.
+    if (new Set(sheets.map(({ fields }) => sheetNameKey(fields.name))).size !== sheets.length) return null;
     // A type's name holds no space, so the first one ends it.
     const records = new Set<string>();
     for (const sheet of sheets) {

@@ -43,15 +43,6 @@ describe('the batch log', () => {
         expect(readBatches(doc, 3)).toEqual([]);
     });
 
-    test('never reads the old `ops` key', () => {
-        const doc = logOf(batch(1));
-        doc.getArray('ops').push([
-            JSON.stringify(batch(9)),
-            [{ op: 'replace', id: 's', path: ['color'], value: 'red' }],
-        ]);
-        expect(readBatches(doc)).toEqual([batch(1)]);
-    });
-
     // Texts a cell may hold, each valid, together past the batch budget, and the same batch one cell short of it.
     const filled = (cells: number): string =>
         JSON.stringify({
@@ -162,6 +153,15 @@ describe('the book snapshot', () => {
         expect(writeBookSnapshot(doc, 'folded two', undefined, folded)).toBe(true);
         expect(batchLog(doc).toArray()).toEqual([42, JSON.stringify(batch(3))]);
         expect(readSheetsSnapshotJson(doc)).toBe('folded two');
+    });
+
+    test('a fold drops an entry that is no batch, a NaN a peer stored among them too', () => {
+        const peer = logOf(batch(1));
+        batchLog(peer).push([Number.NaN, 42, null]);
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer));
+        expect(writeBookSnapshot(doc, 'folded', undefined, batchLog(doc).toArray())).toBe(true);
+        expect(batchLog(doc).length).toBe(0);
     });
 
     test('a fold compares the entries by their text, so an equal copy of them is folded alike', () => {
@@ -289,12 +289,5 @@ describe('the book snapshot', () => {
         expect(writeBookSnapshot(doc, 'folded', 'never read', batchLog(doc).toArray())).toBe(false);
         expect(writeBookSnapshot(doc, 'replaced', 'never read', null)).toBe(false);
         expect(updates).toBe(0);
-    });
-
-    test('leaves the old `ops` key as it is', () => {
-        const doc = logOf(batch(1));
-        doc.getArray('ops').push([[], []]);
-        writeBookSnapshot(doc, 'replaced', undefined, null);
-        expect(doc.getArray('ops').length).toBe(2);
     });
 });

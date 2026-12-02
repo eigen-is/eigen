@@ -98,9 +98,8 @@ export function lookLayout(sheet: Sheet): LookLayout {
                 for (; started < starts.length && starts[started].first === row; started += 1) hold(starts[started], 1);
                 const next = started < starts.length ? starts[started].first : REFERENCE_ROW_COUNT;
                 const last = Math.min(next - 1, ends[ended].last);
-                // The style that leaves the fewest cells to write: the rows' most worn look, or the columns' own. Only a
-                // held look can be worn by more columns than the bands that hold none, which a style must be; a tie goes
-                // to the look held first.
+                // The rows' style is the most worn held look when it leaves fewer cells to write than the columns' own
+                // styles do; a tie goes to the look held first.
                 let worn: Look | undefined;
                 for (const look of heldWidths.keys()) {
                     if (worn === undefined || (widths.get(look) ?? 0) > (widths.get(worn) ?? 0)) worn = look;

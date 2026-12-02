@@ -1957,7 +1957,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `columnLabelToIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `compareRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `fittedRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
-| `floatingItems` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1971,7 +1970,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_SHEET_NAME_LENGTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `MAX_VALIDATIONS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `mergeEdgeSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `nextFloatingIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `nextRuleOrder` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `parseCellKey` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |

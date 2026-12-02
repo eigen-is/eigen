@@ -2,7 +2,7 @@
 // edits, clocks and recalcs, and reads, such as a cell's value, a walk of a sheet or a formula compiled to be asked
 // at cells it is not in. A sheet is named by its id and a cell by its row and column from 0. It changes the store
 // only through the recalc. What a host can get wrong, such as a cell off the grid, is checked here once, so a call
-// that throws leaves the workbook as it was, but for an add of several sheets, which hands back the ones it took.
+// that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
@@ -118,9 +118,8 @@ export class Engine {
     }
 
     // Adds sheets at places among the tabs from `place`, from 0, read and held as a load that is not computed takes
-    // them, so a formula of one that reads another keeps the value it came with. Each sheet's result, the formulas
-    // typed with its name, is pushed to `results` as it lands: a refusal of a later sheet leaves the ones before it,
-    // which the host takes back with their results.
+    // them, so a formula of one that reads another keeps the value it came with. The add's one result, the formulas
+    // typed with their names, is pushed to `results`.
     public addSheets(sources: readonly SheetSource[], place: number, results: EditResult[]): void {
         const ids = new Set<string>();
         const names = new Set<string>();
@@ -131,7 +130,7 @@ export class Engine {
             ids.add(id);
             names.add(sheetNameKey(name));
         }
-        this.calc.addSheets(sources, place, results);
+        results.push(this.calc.addSheets(sources, place));
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.
@@ -221,10 +220,8 @@ export class Engine {
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
     }
 
-    // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load
-    // takes them. The sink must not write to the engine: after a write, what the walk reports is not defined. A formula
-    // that uses a function or a name this build lacks and is still to compute comes with no value, so a load does not
-    // keep the old.
+    // Reports a block's cells that hold a value or a formula, column by column, as a load takes them; the sink must not
+    // write to the engine. A formula still to compute with a function this build lacks comes with no value to keep.
     public cells(
         sheet: string,
         cell: CellSink,

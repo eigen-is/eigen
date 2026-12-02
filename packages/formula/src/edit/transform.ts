@@ -1,9 +1,7 @@
 // What a formula's stored text becomes when rows or columns are inserted or deleted, as many spans of lines at once:
 // each reference keeps naming the cells it named, wherever they went. An absolute index goes through the edit's map on
-// the target's sheet, and an offset becomes the distance between the mapped target and the mapped host. A formula
-// depends on its host only through the host's line on the edited axis, so hostClasses cuts its host lines into
-// stretches with one outcome each, and works an outcome out as numbers: a tree and a text are made once per distinct
-// outcome, not per cell.
+// the target's sheet, and an offset becomes the distance between the mapped target and the mapped host. hostClasses
+// cuts a formula's host lines into stretches with one outcome each, so a tree and a text are made once per outcome.
 
 import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import { referencesOf } from '../text/shapes';

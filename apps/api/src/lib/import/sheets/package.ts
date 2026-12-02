@@ -27,7 +27,6 @@ type XlsxPackage = {
     date1904: boolean;
     styles?: XmlElement;
     theme?: XmlElement;
-    // Bytes, as readInBatches reads them.
     sharedStrings?: Uint8Array;
 };
 
@@ -82,11 +81,11 @@ export function readXlsxPackage(bytes: Uint8Array): XlsxPackage {
 export const BATCH_BYTES = 1024 * 1024;
 
 // A batch ends at the first child past BATCH_BYTES, so one long row or shared string is a batch of its own, parsed as
-// one tree: past this it is refused. The corpus's longest is a 2.5 MB row.
+// one tree: past this it is refused.
 const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 
 // A node costs its parse and its memory whatever it emits, so a file of empty cells or strings is refused before any
-// is read. The corpus holds at most 7.3M, and the cheapest flood at this cap, empty strings, parses in about 5 s.
+// is read.
 export const MAX_XLSX_ELEMENTS = 16_000_000;
 
 export type ReadBudget = {
@@ -216,7 +215,7 @@ const NAME_ENDS = new Set([...SPACES, SLASH, GREATER_THAN]);
 // A '<' that opens an element, a comment or an instruction; an end tag adds no node.
 function elementsIn(text: Uint8Array): number {
     let elements = 0;
-    // A plain walk: indexOf's call per '<' is ten times slower on a part of empty elements.
+    // A plain walk: a call to indexOf per '<' costs more than it saves on a part of empty elements.
     for (let at = 0; at < text.length; at++) if (text[at] === LESS_THAN && text[at + 1] !== SLASH) elements++;
     return elements;
 }

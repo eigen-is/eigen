@@ -186,18 +186,15 @@ export class Recalc {
         }
     }
 
-    // Adds sheets read from their descriptions, whose values were computed against another workbook, at places from
-    // `place` on, each result pushed as its sheet lands. Each is read and added before the next, the index brought up
-    // to date first: a rebuild between a read and its edit would forget the sheet's shapes. They hold their values
-    // once all are in, as a load holds them, since an add flags the formulas that name its sheet.
-    public addSheets(sources: readonly SheetSource[], place: number, results: EditResult[]): void {
-        const sheets = sources.map((source, at) => {
-            this.reach();
-            const sheet = this.workbook.read(source);
-            results.push(this.edit({ kind: ChangeKind.AddSheet, sheet, place: place + at }));
-            return sheet;
-        });
+    // Adds sheets read from their descriptions at places from `place` on, in one edit, so a refusal leaves none. The
+    // index is brought up to date before the read: a rebuild between the read and the edit would forget their shapes.
+    public addSheets(sources: readonly SheetSource[], place: number): EditResult {
+        this.reach();
+        const sheets = this.workbook.read(sources);
+        const result = this.edit({ kind: ChangeKind.AddSheet, sheets, place });
+        // They keep the values they came with, as a load keeps them, though the add flagged the formulas naming them.
         for (const sheet of sheets) this.hold(sheet, false);
+        return result;
     }
 
     // Performs a structural edit. What it can change is flagged, with the cells written since the last pass, while
@@ -218,7 +215,7 @@ export class Recalc {
                 : change.kind === ChangeKind.Lines
                   ? [workbook.known(change.edit.sheet)]
                   : change.kind === ChangeKind.AddSheet
-                    ? [change.sheet]
+                    ? change.sheets
                     : change.kind === ChangeKind.RemoveSheet
                       ? [workbook.known(change.sheet)]
                       : [];
@@ -451,9 +448,8 @@ export class Recalc {
         return facts;
     }
 
-    // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load, and settles one that uses a function or a name it lacks and came with a value: no pass computes it until
-    // a marking flags it.
+    // Holds a sheet's formulas this build cannot evaluate, a seed where that changed a computed load, and settles one
+    // that came with a value: no pass computes it until a marking flags it.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];

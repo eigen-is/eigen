@@ -83,6 +83,13 @@ export function nameInliner(
     };
 }
 
+// Whether a text is one reference, such as Data!$A:$A, as the engine's lexer reads it. A word shaped like a cell past
+// Excel's grid, such as UkRegion2, is a name.
+export function isReferenceText(text: string): boolean {
+    const [only, more] = tokens(text);
+    return only?.kind === Token.Reference && more === undefined;
+}
+
 // A token ends wherever the lexer ends a name, so every name the walk would inline is one. A word in a string is one
 // too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
@@ -115,13 +122,6 @@ function inlineNames(text: string, resolve: (name: string, sheet: string | undef
     return result + text.slice(copied);
 }
 
-// Whether a text is one reference, such as Data!$A:$A, as the engine's lexer reads it. A word shaped like a cell past
-// Excel's grid, such as UkRegion2, is a name.
-export function isReference(text: string): boolean {
-    const [only, more] = tokens(text);
-    return only?.kind === Token.Reference && more === undefined;
-}
-
 function nameKey(name: string, sheet: string | undefined): string {
     return `${sheet === undefined ? '' : sheetNameKey(sheet)}!${name.toLowerCase()}`;
 }
@@ -133,7 +133,7 @@ const LITERAL = /^(?:\d+(?:\.\d+)?(?:E[+-]?\d+)?|"(?:[^"]|"")*")$/i;
 // a name whose range was deleted, and so does a formula that uses it.
 function operand(text: string): string {
     if (REF_ERROR.test(text)) return '#REF!';
-    return isReference(text) || LITERAL.test(text) ? text : `(${text})`;
+    return isReferenceText(text) || LITERAL.test(text) ? text : `(${text})`;
 }
 
 // A name into another workbook (`[1]Prices!$A$1`), over several areas, or relative to the cell that uses it can't be

@@ -163,16 +163,17 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
                 // A formula typed with the name of a sheet that was not there reads the sheet that now has it. One
                 // that names the changed sheet by its id, or reads a span of sheets, reads other cells than it did.
                 let bound = tree;
-                let named = '';
+                let named: readonly string[] = [];
                 if (change.kind === ChangeKind.AddSheet) {
-                    named = change.sheet.id;
-                    if (shape.namesSheet) bound = bindSheet(tree, change.sheet.name, named);
+                    named = change.sheets.map(({ id }) => id);
+                    if (shape.namesSheet) for (const { name, id } of change.sheets) bound = bindSheet(bound, name, id);
                 } else if (change.kind === ChangeKind.RenameSheet) {
                     if (shape.namesSheet) bound = bindSheet(tree, change.name, change.sheet);
-                } else if (change.kind === ChangeKind.RemoveSheet) named = change.sheet;
+                } else if (change.kind === ChangeKind.RemoveSheet) named = [change.sheet];
                 const reads = refs.some(
                     (ref) =>
-                        ref.sheetKind === SheetKind.Span || (ref.sheetKind === SheetKind.Id && ref.sheet === named),
+                        ref.sheetKind === SheetKind.Span ||
+                        (ref.sheetKind === SheetKind.Id && named.includes(ref.sheet)),
                 );
                 const block: Block = [top, left, bottom, right];
                 const shaped = shapeAfter(shapes, held, bound);

@@ -453,6 +453,13 @@ describe('refusal', () => {
         expect(decodeBook(encodeBook({ ...BOOK, sheets: [...BOOK.sheets, { ...twin, id: 's3' }] }))).not.toBeNull();
     });
 
+    test('of two sheets whose names a formula reads as one, in another case too', () => {
+        const third = (name: string) => ({ ...BOOK.sheets[1], id: 's3', fields: { name, order: 'a2' } });
+        const named = (name: string) => decodeBook(encodeBook({ ...BOOK, sheets: [...BOOK.sheets, third(name)] }));
+        for (const name of ['Sheet1', 'SHEET2', 'sheet1']) expect(named(name)).toBeNull();
+        expect(named('Sheet3')).not.toBeNull();
+    });
+
     test('of two sheets that hold a record of one type under one id', () => {
         const twin = (records: SheetContent['records']) => ({ ...BOOK.sheets[1], records });
         const book = (records: SheetContent['records']) =>
