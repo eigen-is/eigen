@@ -28,7 +28,7 @@ To see all sheets at once, click the grid icon (next to the **+** button) to ope
 
 ## Rename a sheet
 
-Double-click a tab to edit its name inline. Type the new name, then press **Enter** or click anywhere else to save. Press **Esc** to keep the old name.
+Double-click a tab to edit its name inline. Type the new name, then press **Enter** or click anywhere else to save. Press **Esc** to keep the old name. A name is one line: if you paste text with line breaks, each break becomes a space, as in Excel.
 
 A name has 1 to 31 characters, and spaces alone don't count as a name. It can't contain `\ / ? * [ ] :`, and it can't start or end with an apostrophe (`'`). The fullwidth `：` and `？` are fine. If a name breaks these rules, Sheets keeps the old name and tells you why.
 

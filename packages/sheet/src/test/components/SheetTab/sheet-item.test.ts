@@ -123,18 +123,20 @@ test('an empty name says why and keeps the old name', async () => {
     expect(name.innerText).toBe('First');
 });
 
-test('a pasted line break leaves the tab showing the name on one line, as the rename stores it', async () => {
+test('a pasted line break leaves the tab showing the name on one line, a space between, as the rename stores it', async () => {
     const dialog = await renderTabs([sheet('a', 'First')]);
     const name = document.querySelector<HTMLElement>('[role="button"] span');
     if (!name) throw new Error('no tab name');
     await act(async () => name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     await act(async () => {
         // A paste lays its lines out as blocks, which read back with a line break between them.
-        name.innerHTML = '<div>Fi</div><div>rst</div>';
+        name.innerHTML = '<div>Line one</div><div>Line two</div>';
         name.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     });
-    expect(dialog.applied()).toEqual([]);
-    expect(name.innerHTML).toBe('First');
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { name: 'Line one Line two' } }],
+    ]);
+    expect(name.innerHTML).toBe('Line one Line two');
 });
 
 test('Enter on a name the rename refuses gives the keys back to the grid', async () => {
