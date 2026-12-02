@@ -28,6 +28,8 @@ import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
+import { toggleTickBox } from '../../../state/writers/cells';
+import { insertTickBox } from '../../../state/writers/data';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { typeCell, typedCells } from '../../../state/writers/typing';
@@ -1803,6 +1805,76 @@ describe('the door: an edit shows at once', () => {
         // The typed -0's post lands while the press still holds the paste back.
         land(1);
         expect(zeros()).toEqual([true, true, true]);
+    });
+});
+
+// A checklist as the import fits it: each row as tall as the two wrapped lines of its description, a merge across two
+// columns with links in its text, and no row sized by hand, as Google Sheets writes such a sheet.
+describe('the door: a tick box beside a merged description', () => {
+    // Two lines of the canvas below, as the painter lays them out.
+    const FITTED = 27;
+    // A canvas whose every character is 7 px wide, 8 px above the baseline and 3 px below, in place of the grid's own.
+    const measuring = (ctx: Context) => {
+        const context = {
+            font: '',
+            save: () => {},
+            restore: () => {},
+            measureText: (text: string) => ({
+                width: text.length * 7,
+                actualBoundingBoxAscent: 8,
+                actualBoundingBoxDescent: 3,
+            }),
+        };
+        Object.assign(ctx.getRefs().canvas, { current: { getContext: () => context } });
+    };
+    const description = [
+        { v: "Using your project's Quote sheet, add what was sold into the " },
+        { v: 'Budget & Hours', fc: '#1155cc', un: 1 as const },
+        { v: ' tab of this document.' },
+    ];
+    const checklist: SheetSpec = {
+        id: 'S',
+        cells: {
+            B1: 'Who is responsible',
+            C1: 'Status',
+            D1: 'Description',
+            B2: 'Producer/PM',
+            B3: 'Producer/PM',
+            B4: 'OPS',
+            C2: false,
+            C3: false,
+            C4: false,
+            D2: { s: description },
+            D3: {
+                v: 'To inform decision-making throughout the project, we need to define our internal goal for the project.',
+            },
+            D4: { s: description },
+        },
+        looks: [['D2:E4', { tb: '2' }]],
+        columns: [
+            [[0, 0], { size: 30 }],
+            [[1, 1], { size: 140 }],
+            [[2, 2], { size: 80 }],
+            [[3, 3], { size: 300 }],
+            [[4, 4], { size: 100 }],
+        ],
+        rows: [[[1, 3], { size: FITTED }]],
+        merges: ['D2:E2', 'D3:E3', 'D4:E4'],
+    };
+
+    test('inserting tick boxes and clicking them leaves every row its two lines', () => {
+        const { session, sheet, land, settle } = door([checklist]);
+        session.step((ctx) => {
+            measuring(ctx);
+            ctx.selections = [{ row: [1, 3], column: [2, 2] }];
+        });
+        session.step((ctx, apply) => insertTickBox(ctx, apply));
+        for (const row of [1, 3, 1, 2]) session.step((ctx, apply) => toggleTickBox(ctx, apply, row, 2));
+        land();
+        expect([1, 2, 3].map((row) => sheet().value(row, 2))).toEqual([false, true, true]);
+        expect([1, 2, 3].map((row) => sheet().row(row).size)).toEqual([FITTED, FITTED, FITTED]);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
     });
 });
 

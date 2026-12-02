@@ -173,7 +173,8 @@ export function valueContent(typed: string): {
 // The format of a row's height a writer puts in the same batch, once the batch leaves the cells given as `written`
 // (column, then its text in its new look), as Excel fits a row no one sized by hand: grown to its tallest cell, and
 // back down to it, never below the default. Text is laid out as the painter does, 2 px in from a box 2 px smaller each
-// way. None for a row sized by hand or hidden; a merge, which one column does not measure, counts for nothing.
+// way. None for a row sized by hand or hidden. A merge one row tall is measured across its columns, as Google Sheets
+// and the import fit it; one over several rows counts for nothing, as no one row holds its text.
 export function rowFit(
     ctx: Context,
     sheet: Sheet,
@@ -186,15 +187,17 @@ export function rowFit(
     if (custom || hidden || !measure) return undefined;
     const now = size ?? ctx.defaultrowlen;
     const heightOf = (column: number, parts: CellTextParts) => {
-        if (sheet.merge(row, column)) return 0;
+        const merge = sheet.merge(row, column);
+        if (merge && (merge[0] !== merge[2] || merge[1] !== column)) return 0;
         const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
+        const right = ctx.visibledatacolumn[merge?.[3] ?? column];
         // A line that does not wrap is as tall as its font, whatever its characters, as in Excel: an accent or a
         // bracket typed at the default size grows no row.
         const line =
             wrapsText(parts.look.tb, parts.value) || parts.look.rt !== undefined
                 ? parts
                 : { ...parts, display: LINE, runs: parts.runs?.map((run) => ({ ...run, v: LINE })) };
-        const info = getCellTextInfo(line, measure, { cellWidth: ctx.visibledatacolumn[column] - left - 2 });
+        const info = getCellTextInfo(line, measure, { cellWidth: right - left - 2 });
         return info ? Math.ceil(info.textHeightAll ?? 0) + 4 : 0;
     };
     measure.save();
