@@ -1,37 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { rangeToA1, rowIndexToLabel, sheetRefName, toA1 } from '../../engine/a1-notation';
-
-// Excel's own files quote every sheet named like a cell or starting with a digit: 93 and 961 refs in the xlsx corpus,
-// none bare. The R1C1 forms and the booleans follow the same reading, and quotes are always legal.
-describe('engine/a1-notation — sheetRefName', () => {
-    test.each([
-        'Q1',
-        'q1',
-        'AB12',
-        'XFD1048576',
-        'R1C1',
-        'r1c1',
-        'RC',
-        'R',
-        'C',
-        'R2',
-        'C3',
-        'R2D2',
-        'RC1',
-        '2024',
-        '1a',
-    ])('%s reads as something else, so it is quoted', (name) => expect(sheetRefName(name)).toBe(`'${name}'`));
-    test.each(['TRUE', 'false'])('%s reads as a boolean, so it is quoted', (name) => {
-        expect(sheetRefName(name)).toBe(`'${name}'`);
-    });
-    test.each(['Sheet1', 'Data', 'Q1_2024', 'Übersicht', 'Rates', 'Costs', 'TRUE1X', '_1'])('%s stays bare', (name) => {
-        expect(sheetRefName(name)).toBe(name);
-    });
-    test('a name with a space or a quote is quoted, its quotes doubled', () => {
-        expect(sheetRefName('My Sheet')).toBe("'My Sheet'");
-        expect(sheetRefName("It's")).toBe("'It''s'");
-    });
-});
+import { rangeToA1, rowIndexToLabel, toA1 } from '../../engine/a1-notation';
 
 describe('engine/a1-notation — rowIndexToLabel', () => {
     test('0 → "1"', () => expect(rowIndexToLabel(0)).toBe('1'));

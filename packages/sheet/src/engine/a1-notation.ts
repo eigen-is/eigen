@@ -21,15 +21,6 @@ export function quoteSheetName(name: string): string {
     return `'${name.replace(/'/g, "''")}'`;
 }
 
-const SIMPLE_NAME = new RegExp(`^${SIMPLE_SHEET_NAME}$`);
-// A name Excel would read as something else when bare: a number, an A1 or R1C1 cell, a boolean.
-const MISREAD_BARE = /^\d|^[A-Z]{1,3}\d+$|^R\d|^R?C\d|^(?:R|C|RC|TRUE|FALSE)$/i;
-
-// The name as a ref's sheet prefix spells it: bare when Excel reads it as one, quoted otherwise, which is always legal.
-export function sheetRefName(name: string): string {
-    return SIMPLE_NAME.test(name) && !MISREAD_BARE.test(name) ? name : quoteSheetName(name);
-}
-
 export function toA1(row: number, col: number): string {
     return columnIndexToLabel(col) + rowIndexToLabel(row);
 }
