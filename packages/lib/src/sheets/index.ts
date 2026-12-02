@@ -20,9 +20,7 @@ export {
 } from './defaults';
 export {
     type FloatingRecordItem,
-    floatingItems,
     floatingOf,
-    nextFloatingIndex,
     type SheetFloatingKind,
     sheetFloatingBox,
 } from './floating';

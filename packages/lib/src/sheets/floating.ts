@@ -1,9 +1,8 @@
-// A sheet's floating images and charts: one paint order for both, the box every painter draws and the index an insert
-// takes. The editor's overlay and the exports read them, so every reader orders, draws and bounds the objects alike.
+// A sheet's floating images and charts: one paint order for both and the box every painter draws. The editor's
+// overlay and the exports read them, so every reader orders, draws and bounds the objects alike.
 
 import { CHART_MAX_SIDE } from '../charts/limits';
-import { isRecord } from '../core/guards';
-import { generateKeyBetween, orderByFractionalIndex, syncInvalidIndices } from '../vector/fractional-index';
+import { orderByFractionalIndex } from '../vector/fractional-index';
 import type { Box } from '../vector/geometry';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -12,33 +11,16 @@ import {
     SHEET_DEFAULT_ROW_HEIGHT,
 } from './defaults';
 import type { ChartRecord, ImageRecord } from './ops';
-import type { Sheet, SheetChart, SheetFloatingObject, SheetImage } from './types';
+import type { SheetFloatingObject } from './types';
 
-type SheetFloatingItem = { kind: 'image'; object: SheetImage } | { kind: 'chart'; object: SheetChart };
-export type SheetFloatingKind = SheetFloatingItem['kind'];
 // A book's image or chart under the id its record is stored by, which the record itself does not hold.
 export type FloatingRecordItem =
     | { kind: 'image'; id: string; object: Readonly<ImageRecord> }
     | { kind: 'chart'; id: string; object: Readonly<ChartRecord> };
+export type SheetFloatingKind = FloatingRecordItem['kind'];
 
-// A sheet's images and charts in one paint order, bottom first, which readers such as the editor's overlay and a
-// z-order move share.
-// A peer can store anything under an id, so an entry that is no object is no image or chart.
-export function floatingItems(sheet: Sheet): SheetFloatingItem[] {
-    const items: SheetFloatingItem[] = [
-        ...Object.values(sheet.images ?? {})
-            .filter((object) => isRecord(object))
-            .map((object) => ({ kind: 'image' as const, object })),
-        ...Object.values(sheet.charts ?? {})
-            .filter((object) => isRecord(object))
-            .map((object) => ({ kind: 'chart' as const, object })),
-    ];
-    return orderByFractionalIndex(items.map((item) => ({ id: item.object.id, index: item.object.index, item }))).map(
-        ({ item }) => item,
-    );
-}
-
-// A book sheet's images and charts in the same paint order as floatingItems gives the old sheet's.
+// A sheet's images and charts in one paint order, bottom first, ties broken by id, which readers such as the editor's
+// overlay and a z-order move share.
 export function floatingOf(
     images: ReadonlyMap<string, Readonly<ImageRecord>>,
     charts: ReadonlyMap<string, Readonly<ChartRecord>>,
@@ -50,13 +32,6 @@ export function floatingOf(
     return orderByFractionalIndex(items.map((item) => ({ id: item.id, index: item.object.index, item }))).map(
         ({ item }) => item,
     );
-}
-
-// The index of an object inserted above every image and chart. It repairs tied and malformed keys on the sheet's own
-// records first, for the caller to write with its insert: generateKeyBetween throws on them.
-export function nextFloatingIndex(sheet: Sheet): string {
-    const objects = syncInvalidIndices(floatingItems(sheet).map(({ object }) => object));
-    return generateKeyBetween(objects.at(-1)?.index ?? null, null);
 }
 
 // Excel's grid at the default track sizes: an object's corner lies on it.
