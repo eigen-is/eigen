@@ -3,7 +3,7 @@
 
 import type { BookContent } from '../sheets/book-codec';
 import type { CellContent, CellRun, Placed, SheetContent, SheetOp } from '../sheets/ops';
-import { pushCell, runCell, textIndex } from '../sheets/ops';
+import { pushCell, runCell, sheetAddOp, textIndex } from '../sheets/ops';
 import { isSheetList } from '../sheets/ops-validate';
 
 export type ListedCell = CellContent & { spill?: 1 };
@@ -37,7 +37,7 @@ export function bookFrom({ sheets, ...rest }: ListedBook): BookContent {
 // The `sheet` op that adds sheets listed cell by cell, each formula text listed once among its `texts`.
 export function sheetAdd(sheets: readonly ListedSheet[]): SheetOp {
     const { texts, sheets: add } = sheetsOf(sheets);
-    return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
+    return sheetAddOp(texts, add);
 }
 
 // A sheet's cells one by one again, each formula as its text.
