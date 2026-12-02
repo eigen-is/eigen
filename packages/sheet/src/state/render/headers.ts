@@ -1,5 +1,5 @@
 // The row and column header strips of the sheet canvas: each header's background, its number or letter and its
-// separator lines, doubled beside a hidden row or column. The frame paints them over every pane after the cells.
+// separator lines, doubled beside a hidden row or column, a row the filter leaves out included. The frame paints them over every pane after the cells.
 
 import { columnIndexToLabel, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Context } from '../context';
@@ -32,7 +32,7 @@ export function drawRowHeader(
     renderCtx.clip();
 
     const sheet = sheetCtx.book.sheet(sheetCtx.currentSheetId);
-    const hidden = (r: number) => r >= 0 && sheet?.row(r).hidden === 1;
+    const hidden = (r: number) => r >= 0 && sheet !== undefined && sheet.isRowOut(r);
     let prevEndY: number | undefined;
     for (let r = rowStart; r <= rowEnd; r += 1) {
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);

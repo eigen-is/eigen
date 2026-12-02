@@ -543,6 +543,24 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
         expect([sheet().look(0, 0).bl, sheet().look(0, 1).vt]).toEqual([1, 2]);
     });
 
+    test('a <b>, <strong> or <th> is bold, an <i> or <em> italic and a <u> underlined, unless a style says otherwise', () => {
+        const { sheet, paste } = pasting({});
+        paste('A1', {
+            html: table(
+                '<tr><th>h</th><td><b>b</b></td><td>x <strong>s</strong></td><th style="font-weight:normal">n</th></tr>' +
+                    '<tr><td><i>i</i></td><td><em>e</em></td><td><u>u</u></td><td>plain</td></tr>',
+            ),
+        });
+        expect([0, 1, 2, 3].map((column) => sheet().look(0, column).bl)).toEqual([1, 1, 1, undefined]);
+        const second = [0, 1, 2, 3].map((column) => sheet().look(1, column));
+        expect(second.map(({ it, un }) => [it, un])).toEqual([
+            [1, undefined],
+            [1, undefined],
+            [undefined, 1],
+            [undefined, undefined],
+        ]);
+    });
+
     test('an at-rule that ends at its semicolon leaves the rule after it to be read', () => {
         const { sheet, paste } = pasting({});
         paste('A1', { html: table('<tr><td class=c>a</td></tr>', '@import url(x.css); .c {color:#ff0000}') });
