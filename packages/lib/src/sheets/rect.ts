@@ -58,10 +58,8 @@ export function apart(a: readonly Rect[], b: readonly Rect[]): boolean {
     return sweep([...a, ...b], a.length);
 }
 
-// A sweep across the columns keeps, per side, how many rectangles on the column start and end at or above each row.
-// One that starts at or above a newcomer's bottom and does not end above its top meets it, so the rectangles on the
-// column that meet it are the first count less the second, two prefix sums in n log n. Those before `split` meet
-// those from it on, or with none after it, each other.
+// A sweep across the columns counts, per side in Fenwick trees, the rectangles on the column that start and end at or
+// above each row, so those meeting a newcomer are two prefix sums. Those before `split` meet the rest, or each other.
 function sweep(rects: readonly Rect[], split: number): boolean {
     const n = rects.length;
     const count = n * 2;
