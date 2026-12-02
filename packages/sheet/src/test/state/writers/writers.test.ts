@@ -692,18 +692,79 @@ describe('a fill that continues a series', () => {
         expect(continued({ cells: { A1: 7 } }, 'A1', 'A1:A3')).toEqual(['7', '7', '7']);
     });
 
-    test('a number goes on to 15 significant digits, as Excel holds it, so it equals the number typed', () => {
+    test('an even source goes on to its own decimals, so each value equals the number typed', () => {
         const { ctx, apply, sheet } = grid({
             id: 'S',
-            cells: { A1: 1, A2: 0.7, B1: 0.1, B2: 0.2, C1: '=MATCH(0.1,A1:A8,0)', C2: '=A5=-0.2' },
+            cells: { A1: 1, A2: 0.7, B1: 0.1, B2: 0.2, C1: 0.95, C2: 0.9, D1: '=MATCH(0.1,A1:A8,0)', D2: '=C8=0.6' },
         });
-        fill(ctx, apply, [0, 0, 1, 1], [0, 0, 7, 1], true);
+        fill(ctx, apply, [0, 0, 1, 2], [0, 0, 7, 2], true);
         expect([3, 4].map((row) => sheet().value(row, 0))).toEqual([0.1, -0.2]);
         expect([2, 6].map((row) => sheet().value(row, 1))).toEqual([0.3, 0.7]);
-        expect([sheet().value(0, 2), sheet().value(1, 2)]).toEqual([4, true]);
+        expect(sheet().value(7, 2)).toBe(0.6);
+        expect([sheet().value(0, 3), sheet().value(1, 3)]).toEqual([4, true]);
+        // Below zero, through zero, and three source values whose differences differ in their last bits.
+        const along = (cells: SheetSpec['cells'], source: number, rows: number) => {
+            const filled = grid({ id: 'S', cells });
+            fill(filled.ctx, filled.apply, [0, 0, source - 1, 0], [0, 0, rows - 1, 0], true);
+            return Array.from({ length: rows - source }, (_, at) => filled.sheet().value(source + at, 0));
+        };
+        expect(along({ A1: -1, A2: -0.7 }, 2, 6)).toEqual([-0.4, -0.1, 0.2, 0.5]);
+        expect(along({ A1: 100.1, A2: 100.2, A3: 100.3 }, 3, 5)).toEqual([100.4, 100.5]);
+        expect(along({ A1: 1e-9, A2: 2e-9 }, 2, 8)).toEqual([3e-9, 4e-9, 5e-9, 6e-9, 7e-9, 8e-9]);
+        expect(along({ A1: 1.5e-12, A2: 3e-12 }, 2, 4)).toEqual([4.5e-12, 6e-12]);
+        expect(along({ A1: 9.5e-12, A2: 9e-12 }, 2, 40)).toEqual(
+            Array.from({ length: 38 }, (_, at) => (85 - 5 * at) / 1e13),
+        );
+        expect(along({ A1: 2 ** 53, A2: 2 ** 53 + 2 }, 2, 4)).toEqual([2 ** 53 + 4, 2 ** 53 + 6]);
+    });
+
+    test('a long even run holds its decimals to the end, rising or falling, and never lands a negative zero', () => {
+        const runs = [
+            [0.95, 0.9, 30],
+            [-3, -2.95, 60],
+            [1, 1.1, 1_000],
+            [100, 99.95, 2_000],
+            [1_000, 999.99, 1_000],
+            [10, 9.9, 100],
+        ];
+        for (let first = -3; first <= 3; first += 0.07) {
+            for (const step of [-0.35, -0.1, 0.05, 0.15, 1.7, -2.45]) {
+                const start = Math.round(first * 100) / 100;
+                runs.push([start, Math.round((start + step) * 100) / 100, 40]);
+            }
+        }
+        const drifted: string[] = [];
+        for (const [first, second, rows] of runs) {
+            const { ctx, apply, batches, sheet } = grid({ id: 'S', cells: { A1: first, A2: second } });
+            fill(ctx, apply, [0, 0, 1, 0], [0, 0, rows - 1, 0], true);
+            // The run counted in whole hundredths or tenths, where a number holds every step exactly.
+            const scale = 10 ** Math.max(...[first, second].map((value) => String(value).split('.')[1]?.length ?? 0));
+            const [from, to] = [first, second].map((value) => Math.round(value * scale));
+            for (let row = 2; row < rows; row += 1) {
+                const held = sheet().value(row, 0);
+                if (held !== (from + (to - from) * row) / scale) drifted.push(`${first}, ${second}: ${held}`);
+            }
+            const sent = JSON.stringify(batches, (_, value) => (Object.is(value, -0) ? '-0' : value));
+            if (sent.includes('"-0"')) drifted.push(`${first}, ${second}: a negative zero`);
+        }
+        expect(drifted).toEqual([]);
+    });
+
+    test('an uneven source goes on along its trend to 15 significant digits, as Excel holds it', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 1, A2: 2, A3: 4, B1: -1, B2: -2, B3: -4 } });
+        fill(ctx, apply, [0, 0, 2, 1], [0, 0, 5, 1], true);
+        expect([3, 4, 5].map((row) => sheet().value(row, 0))).toEqual([
+            5.33333333333333, 6.83333333333333, 8.33333333333333,
+        ]);
+        expect([3, 4, 5].map((row) => sheet().value(row, 1))).toEqual([
+            -5.33333333333333, -6.83333333333333, -8.33333333333333,
+        ]);
+        // Steps of 2 and 1 average 1.5, which lands on whole numbers at a whole number's decimals: still uneven.
+        expect(continued({ cells: { A1: 1, A2: 3, A3: 4 } }, 'A1:A3', 'A1:A4')[3]).toBe('5.666666667');
+        expect(continued({ cells: { A1: 'Item 1', A2: 'Item 3', A3: 'Item 4' } }, 'A1:A3', 'A1:A4')[3]).toBe('Item 1');
         const tiny = grid({ id: 'S', cells: { A1: 1e-300, A2: 2e-300 } });
         fill(tiny.ctx, tiny.apply, [0, 0, 1, 0], [0, 0, 2, 0], true);
-        expect(Number(tiny.sheet().value(2, 0)) / 3e-300).toBeCloseTo(1, 12);
+        expect(tiny.sheet().value(2, 0)).toBe(3e-300);
     });
 
     test('a date goes on by a day, dates by their step in days, and by months where they lie months apart', () => {
@@ -754,6 +815,10 @@ describe('a fill that continues a series', () => {
             '10:00',
             '10:30',
         ]);
+        // An hour is no whole number of 15-digit steps, so each is held to 15 digits, as Excel holds a typed time.
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 0.375 }, looks: [['A1:A25', { fa: 'h:mm' }]] });
+        fill(ctx, apply, [0, 0, 0, 0], [0, 0, 24, 0], true);
+        expect([1, 24].map((row) => sheet().value(row, 0))).toEqual([0.416666666666667, 1.375]);
         const stamped = { cells: { A1: 45292.375 }, looks: [['A1:A9', { fa: 'yyyy-mm-dd h:mm' }]] } as const;
         expect(continued(stamped, 'A1', 'A1:A2')).toEqual(['2024-01-01 9:00', '2024-01-02 9:00']);
     });

@@ -1,8 +1,9 @@
 // The series a drag of the fill handle continues, one lane at a time, as Excel's does: along a lane, neighbouring
-// source cells of one kind count on past the source, numbers along their trend, dates by days or by months, times by
-// their step, a text by the number it ends or starts with, and weekday and month names by their list in the case they
-// are written. A lone number repeats, and a lone date, time, numbered text or name counts by one. The fill calls in;
-// a formula, a rich text, a link and anything else repeat as the fill copies them.
+// source cells of one kind count on past the source, numbers by an even step at their own decimals or else along
+// their trend, dates by days or by months, times by their step, a text by the number it ends or starts with, and
+// weekday and month names by their list in the case they are written. A lone number repeats, and a lone date, time,
+// numbered text or name counts by one. The fill calls in; a formula, a rich text, a link and anything else repeat as
+// the fill copies them.
 
 import { dateSerial, daysInMonth, serialDate } from '@workspace/formula/text';
 import type { CellContent } from '@workspace/lib/sheets/ops';
@@ -39,8 +40,8 @@ const NAMES = [
 ];
 // A JavaScript number holds every whole number of up to 15 digits exactly, and Excel holds a number to 15 digits.
 const MOST_DIGITS = 15;
-// The largest power of ten a JavaScript number holds exactly.
-const MOST_DECIMALS = 22;
+// The most decimal places toFixed writes; a source finer than that goes on along its trend.
+const MOST_PLACES = 100;
 const SECOND = 1 / 86_400;
 
 // The series of each source cell of a lane, `cells` in the sheet's order, or null where the cell repeats. A fill up or
@@ -69,20 +70,8 @@ export function laneSeries(sheet: Sheet, cells: readonly Cell[], backward: boole
             continue;
         }
         const step = counting(run, backward ? -1 : 1);
-        const largest = run.reduce((most, { at }) => Math.max(most, Math.abs(at)), 0);
         for (const [index, { held }] of run.entries()) {
-            series.push(
-                step &&
-                    ((round) => {
-                        const at = step(round * run.length + index);
-                        // Excel holds 15 digits of the run's largest number, so 1, 0.7 goes on to 0.1, where the
-                        // trend's float arithmetic gives 0.09999999999999987.
-                        const decimals = MOST_DIGITS - 1 - Math.floor(Math.log10(Math.max(largest, Math.abs(at))));
-                        if (decimals < 0 || decimals > MOST_DECIMALS) return held(at);
-                        const scale = 10 ** decimals;
-                        return held(Math.round(at * scale) / scale);
-                    }),
-            );
+            series.push(step && ((round) => held(step(round * run.length + index))));
         }
         start += run.length;
     }
@@ -139,12 +128,13 @@ function readings(sheet: Sheet, row: number, column: number): Counter[] {
 function counting(run: readonly Counter[], direction: number): ((nth: number) => number) | null {
     const values = run.map(({ at }) => at);
     const { kind } = run[0];
-    const last = values[values.length - 1];
+    const [first, last] = [values[0], values[values.length - 1]];
+    const significant = (at: number) => Number(at.toPrecision(MOST_DIGITS));
     if (values.length === 1) {
         if (kind === 'number') return null;
         // A time alone goes on by an hour; a date, with a time or not, by a day.
         const step = kind === 'date' && last >= 0 && last < 1 ? direction / 24 : direction;
-        return (nth) => last + step * (nth + 1);
+        return (nth) => significant(last + step * (nth + 1));
     }
     if (kind === 'date') {
         // Months count from the first date in the sheet's order, whose day they hold, so up mirrors down.
@@ -154,22 +144,35 @@ function counting(run: readonly Counter[], direction: number): ((nth: number) =>
             return (nth) => addMonths(ordered[0], months * (direction < 0 ? -1 - nth : values.length + nth));
         }
     }
-    if (kind === 'number' || kind === 'date') {
-        // The least-squares line through the values, as Excel's fill handle draws it.
-        const meanX = (values.length - 1) / 2;
-        const meanY = values.reduce((sum, value) => sum + value, 0) / values.length;
-        let covariance = 0;
-        let variance = 0;
-        for (const [x, y] of values.entries()) {
-            covariance += (x - meanX) * (y - meanY);
-            variance += (x - meanX) ** 2;
-        }
-        const slope = covariance / variance;
-        return (nth) => meanY + slope * (values.length + nth - meanX);
+    // A source stepped evenly at the decimals of its own text goes on at those decimals, so 0.95, 0.9 holds 0.6
+    // where float arithmetic gives 0.6000000000000005, and 1e-9, 2e-9 holds 3e-9.
+    const step = (last - first) / (values.length - 1);
+    const places = Math.max(
+        ...values.map((value) => {
+            const [digits, exponent = '0'] = String(value).split('e');
+            return Math.max(0, (digits.split('.')[1]?.length ?? 0) - Number(exponent));
+        }),
+    );
+    // Adding zero turns the negative zero that -0.0 reads as, which a stored cell may not hold, into zero.
+    const fixed = (at: number) => Number(at.toFixed(places)) + 0;
+    if (
+        places <= MOST_PLACES &&
+        values.every((value, at) => at === 0 || fixed(value - values[at - 1]) === fixed(step))
+    ) {
+        return (nth) => fixed(first + step * (values.length + nth));
     }
-    const step = values[1] - values[0];
-    if (values.some((value, at) => at > 0 && value - values[at - 1] !== step)) return null;
-    return (nth) => last + step * (nth + 1);
+    if (kind !== 'number' && kind !== 'date') return null;
+    // The least-squares line through the values, as Excel's fill handle draws it, held to 15 digits as Excel holds it.
+    const meanX = (values.length - 1) / 2;
+    const meanY = values.reduce((sum, value) => sum + value, 0) / values.length;
+    let covariance = 0;
+    let variance = 0;
+    for (const [x, y] of values.entries()) {
+        covariance += (x - meanX) * (y - meanY);
+        variance += (x - meanX) ** 2;
+    }
+    const slope = covariance / variance;
+    return (nth) => significant(meanY + slope * (values.length + nth - meanX));
 }
 
 // How many months apart dates lie when each is the first moved on by that many, its day held to the month's end.
