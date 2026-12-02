@@ -58,7 +58,7 @@
   },
   "devDependencies": {
     "@elysiajs/eden": "^1.4.9",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "@types/jsdom": "^28.0.3",
     "@types/markdown-it": "^14.2.0",
     "drizzle-kit": "^0.31.11",

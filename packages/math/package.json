@@ -12,7 +12,7 @@
     "test": "bun test --isolate"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "happy-dom": "^21.0.4"
   }
 }
