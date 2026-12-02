@@ -10,8 +10,6 @@ eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. 
 
 ## The fastest sheets app online*
 
-\*[according to our own benchmarks](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
-
 The chart puts our formula engine against three other engines that run in JavaScript: HyperFormula, IronCalc and Univer. Each bar is the time another engine took for the same work, with ours as 1×. The table times [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens. A cell is the middle of a few runs, and lower is better, apart from frames per second.
 
 ![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
@@ -54,6 +52,8 @@ The chart puts our formula engine against three other engines that run in JavaSc
 The Open and Scroll rows average the files, and [the benchmark's README](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) has a row for each. In 3 of its 14 rows, Google Sheets did better than Eigen: Open, cold on smolskulls by Mark Knol; Open, cold on plain100k; Open, warm on plain100k.
 
 <!-- End of what readme.ts writes. -->
+
+\*[according to our own benchmarks](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
 
 ## Working together
 
