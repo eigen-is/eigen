@@ -331,19 +331,6 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!(e.target instanceof Node && e.currentTarget.contains(e.target))) return;
                 if (slot.current?.contains(e.target)) return;
                 const { nativeEvent } = e;
-                // Undo and redo are the Session's, not a recipe's, so they run ahead of the grid's handler. An open
-                // cell editor leaves them to the browser, which undoes the typing.
-                const { undo, redo, redoAlt } = SHEET_HOTKEYS;
-                if (getContext().editingCellPosition.length === 0) {
-                    const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(nativeEvent, keys));
-                    if (again || matchesKeyboardEvent(nativeEvent, undo)) {
-                        if (again) handleRedo();
-                        else handleUndo();
-                        e.stopPropagation();
-                        if (matchesKeyboardEvent(nativeEvent, redoAlt)) e.preventDefault();
-                        return;
-                    }
-                }
                 // The bar sits inside this div, and its other keys are its own: the Enter or Space that opens one of
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
@@ -353,8 +340,35 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [getContext, setContext, handleUndo, handleRedo, allowEdit],
+            [setContext, allowEdit],
         );
+
+        // Undo and redo are the Session's, not a recipe's, so they are caught on the page before any handler: from the
+        // grid, from a control of the workbook, and from the page a closed control left the focus on, such as the font
+        // size box after Enter. A text field, the open cell editor included, keeps its own.
+        const onUndoKey = useCallback(
+            (e: KeyboardEvent) => {
+                const { undo, redo, redoAlt } = SHEET_HOTKEYS;
+                const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(e, keys));
+                if (!again && !matchesKeyboardEvent(e, undo)) return;
+                const { activeElement } = document;
+                const onGrid = activeElement === cellInput.current && getContext().editingCellPosition.length === 0;
+                const inWorkbook =
+                    !isTypingTarget() &&
+                    (activeElement === document.body || !!workbookContainer.current?.contains(activeElement));
+                if (!onGrid && !inWorkbook) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (again) handleRedo();
+                else handleUndo();
+            },
+            [getContext, handleUndo, handleRedo],
+        );
+
+        useEffect(() => {
+            document.addEventListener('keydown', onUndoKey, true);
+            return () => document.removeEventListener('keydown', onUndoKey, true);
+        }, [onUndoKey]);
 
         const onCopy = useCallback(
             (e: ClipboardEvent) => {

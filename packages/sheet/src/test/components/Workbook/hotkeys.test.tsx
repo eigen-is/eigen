@@ -190,3 +190,36 @@ test('Mod+Z in an open cell editor undoes no edit of the book', async () => {
     expect(workers.started.at(-1)?.taken.filter((message) => message.t === 'undo')).toEqual([]);
     expect(container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex).toBe('19');
 });
+
+// A control that closes and leaves the focus on the page, such as the font size box after Enter or the filter menu
+// after Apply, still leaves the undo keys to the book.
+test('with the focus on the page, Mod+Z undoes and Mod+Shift+Z and Ctrl+Y redo', async () => {
+    const { input, a1 } = await typedOver();
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+    const onPage = async (init: KeyboardEventInit) => {
+        workers.keep(true);
+        await press(document.body, init.code === 'KeyY' ? 'y' : 'z', init);
+        workers.keep(false);
+        await act(async () => workers.deliver());
+    };
+    await onPage({ code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await onPage({ code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(a1()).toBe('y');
+    await onPage({ code: 'KeyZ', ctrlKey: true });
+    await onPage({ code: 'KeyY', ctrlKey: true });
+    expect(a1()).toBe('y');
+});
+
+test('a text field of the toolbar keeps Mod+Z for its own typing', async () => {
+    const { container, a1 } = await typedOver();
+    const box = container.querySelector<HTMLInputElement>('input[aria-label="Font size"]');
+    if (!box) throw new Error('no font size box');
+    box.focus();
+    workers.keep(true);
+    await press(box, 'z', { code: 'KeyZ', ctrlKey: true });
+    workers.keep(false);
+    await act(async () => workers.deliver());
+    expect(a1()).toBe('y');
+});
