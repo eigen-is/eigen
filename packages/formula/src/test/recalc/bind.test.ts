@@ -151,6 +151,38 @@ describe('a formula that enters with the name of a sheet the workbook holds is s
         engine.recalc();
         expect([engine.valueOf('a', 0, 0), engine.valueOf('b', 1, 0), engine.valueOf('b', 2, 0)]).toEqual([6, 7, 6]);
     });
+    test('sheets that come in one add bind what named any of them, and each other, in their places', () => {
+        const engine = computed([
+            sheet('a', 'Host', [0, 0, null, "='N'!R1C1+'M'!R1C1"], [1, 0, null, "='X'!R1C1"]),
+            sheet('c', 'X', [0, 0, 3, null]),
+        ]);
+        engine.removeSheet('c');
+        engine.recalc();
+        expect(engine.valueOf('a', 1, 0)).toBe(REF);
+        const results: EditResult[] = [];
+        engine.addSheets(
+            [
+                sheet('b', 'N', [0, 0, 5, null], [1, 0, null, "='M'!R1C1"], [2, 0, null, '=SHEET()']),
+                sheet('m', 'M', [0, 0, 2, null], [2, 0, null, '=SHEET()']),
+                sheet('c', 'X', [0, 0, 4, null]),
+            ],
+            1,
+            results,
+        );
+        expect(results.map(({ rewrites }) => rewrites.map(({ sheet, formula }) => [sheet, formula]))).toEqual([
+            [['a', '=[b]!R1C1+[m]!R1C1']],
+        ]);
+        expect(engine.formulaOf('b', 1, 0)).toBe('=[m]!R1C1');
+        engine.recalc();
+        const cells: [string, number][] = [
+            ['a', 0],
+            ['a', 1],
+            ['b', 1],
+            ['b', 2],
+            ['m', 2],
+        ];
+        expect(cells.map(([id, row]) => engine.valueOf(id, row, 0))).toEqual([7, 4, 2, 2, 3]);
+    });
     test('the name of a sheet that went is the name of no sheet, until one comes with it', () => {
         const engine = computed([typed, named]);
         engine.removeSheet('b');
