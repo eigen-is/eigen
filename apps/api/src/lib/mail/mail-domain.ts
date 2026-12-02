@@ -22,7 +22,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isMailAppEnabled } from '../config/env';
-import { getMailDomain, isInternalAddress } from '../config/server-config';
+import { getMailDomain, isMemberDomainAddress } from '../config/server-config';
 import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
@@ -421,7 +421,7 @@ export class Mail {
         const message = draftToOutboundMail(mail, this.home.user.email);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];
 
-        // Pre-bake bodies: an external copy personalises its links off this base, the internal copy bakes bare ones.
+        // Pre-bake bodies: a guest's copy personalises its links off this base, the members' copy bakes bare ones.
         const refs = mail.driveReferences ?? [];
         const baseHtml = message.html || '';
         const baseText = message.text;
@@ -451,14 +451,14 @@ export class Mail {
             );
         }
 
-        const externals = allRecipients.filter((r) => !isInternalAddress(r.address));
+        const guests = allRecipients.filter((r) => !isMemberDomainAddress(r.address));
         const failedRecipients: string[] = [];
 
-        // Personalising re-sends every attachment per external recipient, so an unbounded fan-out stalls the MTA and the browser.
+        // Personalising re-sends every attachment per guest, so an unbounded fan-out stalls the MTA and the browser.
         const fanOutBytes =
-            externals.length * (message.attachments ?? []).reduce((sum, a) => sum + Buffer.byteLength(a.content), 0);
+            guests.length * (message.attachments ?? []).reduce((sum, a) => sum + Buffer.byteLength(a.content), 0);
 
-        if (!refs.length || !externals.length || fanOutBytes > MAX_PERSONALISED_SEND_BYTES) {
+        if (!refs.length || !guests.length || fanOutBytes > MAX_PERSONALISED_SEND_BYTES) {
             // One send with bare links, no per-recipient envelope.
             message.html = appendReferenceLinks(baseHtml, refs);
             message.text = baseText + renderAttachmentLinksText(refs);
@@ -466,7 +466,7 @@ export class Mail {
                 throw new ApiError(500, 'Failed to send email');
             }
         } else {
-            // One SMTP envelope per external recipient, so a leaked `?email=` link can never reach the wrong person.
+            // One SMTP envelope per guest, so a leaked `?email=` link can never reach the wrong person.
             const { bcc: _bcc, ...base } = message;
             const buildCopy = (
                 recipientEmail: string | undefined,
@@ -479,10 +479,10 @@ export class Mail {
             });
 
             const copies: ReturnType<typeof buildCopy>[] = [];
-            const internal = allRecipients.filter((r) => isInternalAddress(r.address)).map((r) => r.address);
-            if (internal.length) copies.push(buildCopy(undefined, internal));
-            for (const ext of externals) {
-                copies.push(buildCopy(ext.address, [ext.address]));
+            const members = allRecipients.filter((r) => isMemberDomainAddress(r.address)).map((r) => r.address);
+            if (members.length) copies.push(buildCopy(undefined, members));
+            for (const guest of guests) {
+                copies.push(buildCopy(guest.address, [guest.address]));
             }
 
             let anyAccepted = false;

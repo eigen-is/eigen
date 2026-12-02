@@ -3,6 +3,7 @@ import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft, SentMailResult } from '@workspace/lib/types/mail';
 import MailComposer from 'nodemailer/lib/mail-composer';
+import { updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import * as mailer from '../../lib/mailer/mailer';
@@ -150,6 +151,20 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         const options = mailer.buildMailOptions(ext1!);
         expect(options.envelope).toEqual({ from: ctx.alice.user.email, to: ['ext1@x.com'] });
         expect(options.messageId).toBe(expectedId);
+    });
+
+    test("a member on a sign-in provider's domain gets the members' copy, not a guest's", async () => {
+        const domain = `sso-${crypto.randomUUID()}.com`;
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        const member = `jan@${domain}`;
+        startCapture();
+        const { res } = await sendDraftWithRef(`bob@test.eigen.is, ${member}, ext1@x.com`);
+        expect(res.status).toBe(200);
+        const members = sent.find((m) => m.envelope?.to.includes('bob@test.eigen.is'));
+        expect(members?.envelope?.to).toEqual(['bob@test.eigen.is', member]);
+        expect(members?.html).not.toContain('email=');
+        expect(sent.some((m) => m.html?.includes(encodeURIComponent(member)))).toBe(false);
+        expect(sent.filter((m) => m.envelope?.to.includes(member))).toHaveLength(1);
     });
 
     test('a server without hosted mail refuses the send, and nothing goes out', async () => {

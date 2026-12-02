@@ -15,7 +15,7 @@ import {
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
-import { getPublicOrigin, isInternalAddress } from '../config/server-config';
+import { getPublicOrigin, isMemberDomainAddress } from '../config/server-config';
 
 export const EMAIL_BORDER = '#e0e0e0';
 export const EMAIL_TEXT = '#1a1a1a';
@@ -80,10 +80,10 @@ function buildReferenceUrl(ref: AttachmentReference): string {
     return `${driveBase}/shared/with-me?pid=${encodeURIComponent(ref.id)}&uid=${encodeURIComponent(ref.ownerId)}&mid=${encodeURIComponent(ref.mountId)}`;
 }
 
-// An external recipient's link carries `?email=`, so the guest login page can fill in their address.
+// A link to someone who can only be a guest carries `?email=`, so the guest login page can fill in their address.
 export function buildAttachmentUrl(ref: AttachmentReference, recipientEmail?: string): string {
     const url = buildReferenceUrl(ref);
-    if (!recipientEmail || isInternalAddress(recipientEmail)) return url;
+    if (!recipientEmail || isMemberDomainAddress(recipientEmail)) return url;
     return `${url}${url.includes('?') ? '&' : '?'}email=${encodeURIComponent(recipientEmail)}`;
 }
 

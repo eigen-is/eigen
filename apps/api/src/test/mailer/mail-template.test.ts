@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
+import { updateServerConfig } from '../../lib/config/server-config';
 import { buildAttachmentUrl, renderEigenEmail } from '../../lib/mailer/mail-template';
 
 describe('renderEigenEmail', () => {
@@ -74,6 +75,13 @@ describe('buildAttachmentUrl', () => {
         name: 'x',
         driveType,
         mimeType: 'x/y',
+    });
+
+    test("only a guest's link carries the address, not a member's on a sign-in provider's domain", async () => {
+        const domain = `sso-${crypto.randomUUID()}.com`;
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        expect(buildAttachmentUrl(ref('doc'), 'jan@other.org')).toContain('email=jan%40other.org');
+        expect(buildAttachmentUrl(ref('doc'), `jan@${domain}`)).not.toContain('email=');
     });
 
     test('names the owner, mount and id in the app that opens the document', () => {
