@@ -48,6 +48,7 @@ import type {
     SheetFields,
     SheetOp,
 } from './ops';
+import { keepsRecord } from './ops';
 import { MAX_RULE_RANGES } from './range-rules';
 import { disjoint } from './rect';
 import { isSheetName } from './sheet-name';
@@ -259,8 +260,8 @@ function isCellList(value: unknown): boolean {
     return true;
 }
 
-// A sheet's cells as runs down its columns, each inside the grid, ascending with no cell twice. Two runs that touch
-// are one cell list too: a reader takes them, and a workbook writes the one longest run back.
+// A sheet's cells as runs down its columns, each inside the grid, ascending with no cell twice, and no two that touch,
+// as two runs that touch are one: so a sheet has the one form a workbook writes.
 function isCellRuns(value: unknown, named: Uint8Array): boolean {
     if (!Array.isArray(value)) return false;
     let lastColumn = -1;
@@ -270,7 +271,7 @@ function isCellRuns(value: unknown, named: Uint8Array): boolean {
         const column = run[0];
         const top = run[1];
         if (!isColumn(column) || !isRow(top) || !isRow(top + run.length - 3)) return false;
-        if (column < lastColumn || (column === lastColumn && top < free)) return false;
+        if (column < lastColumn || (column === lastColumn && top <= free)) return false;
         for (let at = 2; at < run.length; at += 1) if (!isRunCell(run[at], named)) return false;
         lastColumn = column;
         free = top + run.length - 2;
@@ -278,10 +279,12 @@ function isCellRuns(value: unknown, named: Uint8Array): boolean {
     return true;
 }
 
-// A cell of a run: a value, a formula as `[index, value?, 1?]` with an error value beside the 1, or a record.
+// A cell of a run: a value, a formula as `[index, value?, 1?]` with an error value beside the 1, or a record for
+// what neither says.
 function isRunCell(cell: unknown, named: Uint8Array): boolean {
     if (typeof cell !== 'object' || cell === null) return isScalar(cell);
-    if (!Array.isArray(cell)) return isCell(cell, CELL_RECORD) && (cell.f === undefined || names(cell.f, named));
+    if (!Array.isArray(cell))
+        return isCell(cell, CELL_RECORD) && keepsRecord(cell) && (cell.f === undefined || names(cell.f, named));
     const [f, v, e] = cell;
     if (cell.length > 3 || !names(f, named) || (cell.length > 1 && !isScalar(v))) return false;
     return cell.length < 3 || (e === 1 && typeof v === 'string' && ERRORS.has(v));

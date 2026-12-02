@@ -15,7 +15,7 @@ import {
     MAX_TEXT_LENGTH,
 } from '../../sheets/limits';
 import type { Batch, CellAttrKey, Op, Rect } from '../../sheets/ops';
-import { LOOK_KEYS } from '../../sheets/ops';
+import { keepsRecord, LOOK_KEYS } from '../../sheets/ops';
 import { readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
 import { costRatio } from '../cost-ratio';
@@ -55,10 +55,26 @@ const lines = (fields: object) => ({
     spans: [[5, 5]],
     ...fields,
 });
-// A cell listed by its place as a run of its own, as written.
-const ownRun = ([row, column, cell]: readonly unknown[]) => [column, row, cell];
-// A `sheet` op that adds these sheets as written, each cell a run of its own, each formula text of their cells listed
-// once in its `texts`.
+// A cell as a run holds it, as `runCell` writes one: a record only where `keepsRecord` says, else a value bare or a
+// formula as its array.
+const runCellOf = (cell: unknown) => {
+    if (!isRecord(cell) || keepsRecord(cell)) return cell;
+    const { f, v, e } = cell;
+    return f === undefined ? v : [f, v, e].filter((part) => part !== undefined);
+};
+// Cells listed by their places, as written, in runs down the columns, a run going on while its column and rows do.
+const runsOf = (cells: readonly (readonly unknown[])[]) => {
+    const runs: unknown[][] = [];
+    for (const [row, column, cell] of cells) {
+        const run = runs.at(-1);
+        if (run && run[0] === column && typeof row === 'number' && row === Number(run[1]) + run.length - 2)
+            run.push(runCellOf(cell));
+        else runs.push([column, row, runCellOf(cell)]);
+    }
+    return runs;
+};
+// A `sheet` op that adds these sheets as written, their cells in runs, each formula text of their cells listed once
+// in its `texts`.
 const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) => {
     const texts: string[] = [];
     const named = (cell: unknown) => {
@@ -66,7 +82,7 @@ const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) =>
         const at = texts.indexOf(cell['f']);
         return { ...cell, f: at < 0 ? texts.push(cell['f']) - 1 : at };
     };
-    const add = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map((entry) => ownRun(entry.map(named))) }));
+    const add = sheets.map((sheet) => ({ ...sheet, cells: runsOf(sheet.cells.map((entry) => entry.map(named))) }));
     return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
 };
 const added = (fields: object) => sheetsAdded({ ...SHEET, ...fields });
@@ -604,7 +620,7 @@ describe('4. values and formulas', () => {
         const withTexts = (texts: unknown, cells?: readonly (readonly unknown[])[]) => ({
             ...op,
             texts,
-            add: [first, { ...second, cells: cells?.map(ownRun) ?? second.cells }],
+            add: [first, { ...second, cells: cells ? runsOf(cells) : second.cells }],
         });
         // A text no cell names, a text twice, an index past the list or not a count: each is refused.
         expect(accepts(withTexts(['=A1*2', '=B1', '=C1']))).toBe(false);
@@ -1451,11 +1467,18 @@ describe('the sheet content', () => {
                 [3, LAST_ROW, 3],
             ]),
         ).toBe(true);
-        // Two runs that touch are taken as written: a workbook writes them back as one.
+        // Two runs that touch are one run, so an op has one form.
         expect(
             runs([
                 [0, 0, 1],
                 [0, 1, 2],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [0, 0, 1],
+                [0, 2, 2],
+                [1, 3, 3],
             ]),
         ).toBe(true);
         expect(
@@ -1512,6 +1535,36 @@ describe('the sheet content', () => {
         expect(cell({ f: 1, v: 2 })).toBe(false);
         expect(cell({ f: '=1', v: 2 })).toBe(false);
         expect(cell({ v: 1, x: 1 })).toBe(false);
+    });
+
+    test('has each cell in the one form a workbook writes: a record only for what no shorter form says', () => {
+        const cell = (held: unknown) =>
+            accepts({ kind: 'sheet', texts: ['=1'], add: [{ ...SHEET, records: {}, cells: [[0, 0, [0], held]] }] });
+        for (const held of [{ v: 1 }, { v: 'a' }, { f: 0 }, { f: 0, v: 2 }, { f: 0, v: '#N/A', e: 1 }]) {
+            expect(cell(held)).toBe(false);
+        }
+        const link = { type: 'sheet', address: 's1' };
+        for (const held of [
+            { v: '#N/A', e: 1 },
+            { v: 1, spill: 1 },
+            { v: 'a', qp: 1 },
+            { f: 0, v: 2, link },
+            { s: [{ v: 'a' }] },
+        ]) {
+            expect(cell(held)).toBe(true);
+        }
+    });
+
+    test('refuses the old per-cell form, which would read as runs across the rows', () => {
+        const old = (cells: unknown[], texts?: string[]) =>
+            accepts({ kind: 'sheet', ...(texts && { texts }), add: [{ ...SHEET, records: {}, cells }] });
+        expect(
+            old([
+                [0, 0, { v: 'A1' }],
+                [1, 0, { v: 'A2' }],
+            ]),
+        ).toBe(false);
+        expect(old([[3, 2, { f: 0, v: 2 }]], ['=1+1'])).toBe(false);
     });
 
     test('is valid whole', () => {

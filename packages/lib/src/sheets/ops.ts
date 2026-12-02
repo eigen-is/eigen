@@ -226,15 +226,35 @@ export function pushCell(cells: CellRun[], row: number, column: number, cell: Ru
 }
 
 // A cell in its shortest form for a run, its formula's text listed among `texts` when it is new.
-export function runCell({ f, ...rest }: CellContent, texts: Map<string, number>): RunCell {
-    const { v, e, s, link, qp } = rest;
-    if (s === undefined && link === undefined && qp === undefined) {
-        if (f === undefined && e === undefined && v !== undefined) return v;
-        if (f !== undefined && v === undefined) return [textIndex(texts, f)];
-        if (f !== undefined && v !== undefined)
-            return e === undefined ? [textIndex(texts, f), v] : [textIndex(texts, f), v, e];
+export function runCell(cell: CellContent, texts: Map<string, number>): RunCell {
+    const { f, ...rest } = cell;
+    const { v, e } = rest;
+    if (!keepsRecord(cell)) {
+        if (f !== undefined) {
+            const index = textIndex(texts, f);
+            if (v === undefined) return [index];
+            return e === undefined ? [index, v] : [index, v, e];
+        }
+        if (v !== undefined) return v;
     }
     return f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
+}
+
+// Whether a cell stands in a run as its record, as no bare value or formula says it: rich text, a link, the mark of a
+// leading quote, a spill, or an error value with no formula. The guard holds a sheet's records to it.
+export function keepsRecord({ e, f, s, link, qp, spill }: CellContent<string | number> & { spill?: 1 }): boolean {
+    return (
+        s !== undefined ||
+        link !== undefined ||
+        qp !== undefined ||
+        spill !== undefined ||
+        (f === undefined && e !== undefined)
+    );
+}
+
+// The `sheet` op that adds sheets, with the texts their formulas name, listed only when there are some.
+export function sheetAddOp(texts: string[], add: SheetContent[]): SheetOp {
+    return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
 }
 
 // The media files and comment cards an op brings in, so a sweep keeps them: media an image record is set to, a card

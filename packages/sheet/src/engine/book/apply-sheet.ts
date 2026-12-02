@@ -8,6 +8,7 @@ import type { EditResult } from '@workspace/formula';
 import { repointSheet, sheetNameKey } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { InputOp, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
+import { sheetAddOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { mapChartRefs } from '../chart-data';
@@ -27,7 +28,7 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
         const gone = new Set(sheets.map(({ id }) => id));
         if (!book.records.shownBeside(gone)) throw new Refusal('last-sheet');
         for (const id of gone) book.removeSheet(id);
-        return [{ kind: 'sheet', ...(texts.size > 0 && { texts: [...texts.keys()] }), add: sheets }];
+        return [sheetAddOp([...texts.keys()], sheets)];
     }
     const sheets: SheetContent[] = [];
     const taken = new Set([...book.sheets.keys()].map((id) => sheetNameKey(book.records.fields(id).name)));
