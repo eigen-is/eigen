@@ -132,9 +132,8 @@ export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: 
     if (formats.length > 0) apply(formats);
 }
 
-// The format painter's paste: the source's looks and rules tiled over the last selected range, or from one selected
-// cell over the source's size. The cells keep what they hold and their links, and the rows the filter leaves out on
-// either side take no look and no rule.
+// The format painter's paste: the source's looks and rules tiled over the last selected range, or one cell's worth of
+// source size. Cells keep what they hold and their links, and rows the filter leaves out take nothing.
 export function paintFormat(ctx: Context, apply: Apply): void {
     const { painterSource } = ctx;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -188,10 +187,8 @@ export function paintFormat(ctx: Context, apply: Apply): void {
     else if (formats.length + rules.length > 0) apply([...formats, ...rules]);
 }
 
-// A merge over each selected range, or one per row or column of it, keeping the first value in reading order in its
-// corner and the corner's look over the cells it covers, borders aside; a range that holds a merge is unmerged
-// instead, as is every merge the ranges meet on Unmerge. Ranges that overlap or cut a merge in two merge nothing and
-// say why.
+// A merge over each range, or per row or column, keeps the first value and the corner's look but borders; a range
+// holding a merge is unmerged instead. Ranges that overlap or cut a merge merge nothing and say why.
 export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;

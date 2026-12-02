@@ -143,10 +143,8 @@ export class Workbook extends Dress {
         return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
-    // Adds sheets as the load builds them, after the last tab until orderSheets places them, each one's result, the
-    // formulas its name bound, pushed to `results` as the engine takes it. `checked`, their parts and cells are weighed
-    // before the engine takes any. A refusal leaves no part, and the sheets the engine took before it, which the
-    // caller takes back with their results.
+    // Adds sheets after the last tab, each one's result pushed to `results` as the engine takes it; `checked` weighs
+    // their parts and cells first. A refusal leaves the sheets the engine took before it, for the caller to take back.
     public addSheets(sheets: readonly SheetContent[], texts: string[], checked: boolean, results: EditResult[]): void {
         const parts: BookSheet[] = [];
         try {
@@ -217,9 +215,8 @@ export class Workbook extends Dress {
         }
     }
 
-    // What the limits count: the engine's slots and the host's text, the runs, bands and extras of every sheet, its
-    // records, the sheets. The text a pass computed is left out: it depends on when a reader computed, and whether a
-    // batch lands may not.
+    // What the limits count: the engine's slots and the host's text, every sheet's runs, bands, extras and records, and
+    // the sheets. Computed text is left out, as whether a batch lands must not depend on when a reader computed.
     public weight(): WorkbookWeight {
         const { engine, held, records, parts } = this;
         return {

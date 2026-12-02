@@ -145,9 +145,8 @@ export class Session {
     // The `log`, `undo` and `derive` messages sent to the worker, and how many of them its posts have answered.
     private sent = 0;
     private taken = 0;
-    // The tab's own batches the worker has not answered, each under what `sent` was with its message and with the
-    // most it can add, weighed once against the copy it was written into: they are written into it again after every
-    // post, where they would weigh nothing.
+    // The tab's own batches the worker has not answered, each under `sent` at its message and with its growth, weighed
+    // once as the door took it: written again after a post, it would weigh nothing against a copy that holds it.
     private pending: { n: number; ops: Op[]; growth: WorkbookWeight }[] = [];
     // What the book weighs by the limits as the last post said, with the most the batches it has yet to take can add.
     private weight: WorkbookWeight = NO_WEIGHT;
@@ -253,9 +252,8 @@ export class Session {
         this.note([], false);
     };
 
-    // Holds a new gesture until the release it returns, which ends only that one: the tab's edits until then join one
-    // undo step, while nothing else lands between them. One begun while another is held leaves that one in charge, as
-    // a nested hold of a canvas' undo does, so its release ends nothing.
+    // Holds a new gesture until the release it returns: the tab's edits until then join one undo step. One begun while
+    // another is held leaves that one in charge, as a nested canvas hold does, so its release ends nothing.
     public readonly beginGesture = (): (() => void) => {
         if (this.gesture !== undefined) return () => {};
         this.gestures += 1;

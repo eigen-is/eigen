@@ -190,9 +190,8 @@ function nameRefusal(ctx: Context, id: string, name: string): string | undefined
     return taken ? 'Another sheet already has this name' : undefined;
 }
 
-// A tab's new name, on one line, each line break a paste brings a space as in Excel, which every formula naming the
-// tab follows, as a stored formula names a sheet by its id. It returns the name the tab holds then, or undefined when
-// the name or its batch is refused, the reason in `ctx.warning`, or the grid may not edit.
+// A tab's new name on one line, a pasted line break a space as in Excel; formulas follow it by the sheet's id. It
+// returns the name the tab holds then, or undefined when refused, the reason in `ctx.warning`.
 export function renameSheet(ctx: Context, apply: Apply, id: string, typed: string): string | undefined {
     const name = typed.replace(/\r\n|[\r\n]/g, ' ');
     const sheet = ctx.book.sheet(id);

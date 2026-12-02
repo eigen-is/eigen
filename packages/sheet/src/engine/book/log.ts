@@ -161,9 +161,8 @@ export class Log {
         return { wrote: [...ops, ...held.inverse], notice, made };
     }
 
-    // An edit the worker built for the tab, such as a sort by computed values: it lands at the end of the log as this
-    // book holds it, as the tab's newest undo step, and is handed back as the text the tab appends. It is read as every
-    // own batch is, so a batch no reader would read is no edit.
+    // An edit the worker built for the tab, such as a sort by computed values, lands at the log's end as the tab's
+    // newest undo step, handed back as text to append. Read as every own batch, one no reader reads is no edit.
     public derive(ops: Op[], now: number, seed: number): Outcome {
         if (ops.length === 0) return { wrote: [] };
         const made = JSON.stringify({ g: this.book.g, now, seed, ops });
@@ -197,9 +196,8 @@ export class Log {
         return undefined;
     }
 
-    // The stacks after a batch landed on top. The tab's own is its newest undo step, or joins it, and ends its redo
-    // steps. Any other ends the steps that renumber places, the newest of them and every step below it, and its row and
-    // column edits shift the steps left, or drop one they leave nothing of.
+    // The stacks after a batch landed on top: an own one is the newest undo step and ends the redo steps; a peer's ends
+    // the steps that renumber places, from the newest of them down, and its line edits shift the others or drop them.
     private landedOnTop(held: Held, join?: number): Notice | undefined {
         if (held.own) {
             this.stacks[1].length = 0;
@@ -255,9 +253,8 @@ export class Log {
         return undefined;
     }
 
-    // Walks the steps in the order the bounds keep them, the redo steps newest first, then the undo steps newest first,
-    // each as `next` makes it; null takes a step off, as peers' edits left it nothing. The first step past a bound
-    // leaves with every step after it, which `next` never sees, so a step that grew is never made only to be dropped.
+    // Walks the redo steps, then the undo steps, newest first, as `next` makes each; null takes a step off. The first
+    // step past a bound leaves with every step after it, which `next` never sees.
     private bound(next: (step: Step) => Step | null): void {
         let weight = 0;
         let count = 0;

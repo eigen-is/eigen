@@ -68,10 +68,8 @@ export function takeBack(book: Workbook, inverse: readonly Op[]): void {
     close(book, inverse);
 }
 
-// What ends a batch, landed or taken back, when no applier holds a look id: the sweep renumbers the looks, the sheets
-// whose tab place it can have changed go to their places, an added one or one a take-back added again after the last
-// tab, and the engine is told the rows the sheets hide and filter, which only an input and a format of cells cannot
-// change.
+// What ends a batch, landed or taken back: the sweep renumbers the looks, moved or added sheets go to their tab places,
+// and the engine is told the rows the sheets hide and filter, which only an input and a cell format cannot change.
 function close(book: Workbook, ops: readonly Op[]): void {
     book.sweepLooks();
     const moved = new Set<string>();

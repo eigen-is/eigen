@@ -34,9 +34,8 @@ export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
     return true;
 }
 
-// Delete and Clear contents take what each selected cell holds and leave its format, as in Excel and Google Sheets.
-// A link goes with the blue underline it put on. A selection that holds nothing writes nothing; a selected image or
-// chart is deleted instead.
+// Delete and Clear contents take what each selected cell holds, a link's underline with it, and leave its format, as in
+// Excel. A selection that holds nothing writes nothing; a selected image or chart is deleted instead.
 export function clearCells(ctx: Context, apply: Apply): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;

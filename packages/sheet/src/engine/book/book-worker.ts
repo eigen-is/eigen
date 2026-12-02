@@ -130,9 +130,8 @@ export class BookWorker {
         };
     }
 
-    // The post after entries of the log or a press. A refused batch too can leave a formula to compute, the one it
-    // wrote over and put back, and can give a text or a formula another id: its values are given like those of one
-    // that stays.
+    // The post after entries of the log or a press. A refused batch too can leave a formula to compute and give a text
+    // or a formula another id, so its values are given like those of one that stays.
     private tell({ wrote, refusal, notice, made }: Outcome): void {
         // Lines, a move, a sheet and a sheet's fields can change any formula and any part: the copy takes all anew. A
         // reorder changes its rectangle's cells and its sheet's looks, extras and comments.

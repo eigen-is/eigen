@@ -7,9 +7,8 @@ import type { Context } from '../context';
 import type { Selection } from '../types';
 import { mergeBorder } from './cell';
 
-// The selections with their lines whole and their pixel boxes as the view lays them out now. A selection is never
-// written in place, as the version before still reads it: one that changes is a new object, and a list in which none
-// changed is the list given.
+// The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
+// new object, as the version before still reads it, and a list in which none changed is the list given.
 export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: Context, selection: T): T;
 export function normalizeSelection(ctx: Context, selection: readonly Selection[] | undefined) {
     if (!selection) return selection;

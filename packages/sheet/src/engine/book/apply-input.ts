@@ -119,9 +119,8 @@ export function writeExtras(extras: Extras, sweep: ColumnSweep, { runs = [], cel
     for (const [row, column, content] of cells) extras.write(row, column, content ?? {});
 }
 
-// What an input fills: `column` is told once per column the rows it holds once the op's cells that reach the engine
-// hold their value, formula or rich text. Returns the units of what the filled cells hold beyond a value, and the
-// characters of the texts they are written, a formula's given value too, as one the engine keeps holds it.
+// What an input fills: `column` is told the rows each column holds once its cells hold their value, formula or rich
+// text. Returns the units the cells hold beyond a value and the characters of their texts, a formula's given value too.
 export function filled(
     op: InputOp,
     column: (column: number, length: number) => void,

@@ -38,9 +38,8 @@ const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 // An image whose upload has settled, at the size it goes in at.
 export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
 
-// Images land on the selected cell, each scaled down whole to the largest side an object may have, so a large image
-// keeps its aspect. A paste of several is one batch, so one undo step, its size bounded as every batch is. It answers
-// whether they landed, so the host can say an uploaded image did not.
+// Images land on the selected cell, each scaled down whole to the largest side an object may have, in one batch. It
+// answers whether they landed, so the host can say an uploaded image did not.
 export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || images.length === 0) return false;
@@ -113,9 +112,8 @@ export function deleteFloatingObject(ctx: Context, apply: Apply, ref: FloatingRe
     }
 }
 
-// Insert → Chart: a column chart of the selection, or of the table around a single selected cell, placed below it at
-// Google's size and selected, so its panel shows. Flat, as Google's is, with a seed of its own, so a sketch picked
-// later jitters the same everywhere. A selection that holds no chart inserts nothing and says why.
+// Insert → Chart: a flat column chart of the selection or the table around a cell, placed below it at Google's size
+// and selected, with a seed of its own. A selection that holds no chart inserts nothing and says why.
 export function insertChart(ctx: Context, apply: Apply): void {
     const selection = ctx.selections?.at(-1);
     if (!selection) return;
