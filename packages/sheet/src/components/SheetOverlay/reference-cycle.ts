@@ -5,8 +5,8 @@
 import { cycleReferenceAtCaret } from '../../engine/formula-reference-cycle';
 import type { Context } from '../../state';
 import {
-    cancelFunctionrangeSelected,
     createRangeHighlight,
+    endRangeSelect,
     functionHTMLGenerate,
     resetRangeIndexes,
     selectionTextOffsets,
@@ -32,11 +32,11 @@ export function cycleReferenceInEditor(
         if (copyTo) copyTo.innerHTML = html;
         selectTextOffsets(editor, result.selectionStart, result.selectionEnd);
 
-        cancelFunctionrangeSelected(draftCtx);
+        endRangeSelect(draftCtx);
         createRangeHighlight(draftCtx, html);
-        draftCtx.picker.rangestart = false;
-        draftCtx.picker.rangedrag_column_start = false;
-        draftCtx.picker.rangedrag_row_start = false;
+        draftCtx.picker.started = false;
+        draftCtx.picker.dragColumn = false;
+        draftCtx.picker.dragRow = false;
         updateFunctionHint(draftCtx, editor);
     });
 }

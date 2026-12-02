@@ -26,15 +26,15 @@ beforeEach(() => {
 });
 
 const MARKUP_NAME = 'a<img src=q onerror=alert(1)>b';
-// getRangetxt doubles the quotes in a name and wraps it, so B2 on that sheet reads:
+// rangeLabel doubles the quotes in a name and wraps it, so B2 on that sheet reads:
 const MARKUP_REF = `'${MARKUP_NAME}'!B2`;
 
 function editorContext(name: string) {
     const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].name = name;
     // The formula is being composed on another sheet, so the reference carries the
-    // clicked sheet's name — getRangetxt only emits it when the two differ.
-    ctx.picker.rangetosheet = 'id_2';
+    // clicked sheet's name — rangeLabel only emits it when the two differ.
+    ctx.picker.toSheet = 'id_2';
     return loaded(ctx);
 }
 
@@ -75,8 +75,8 @@ describe('rangeSetValue — inserting a new reference', () => {
 describe('rangeSetValue — rewriting the span being dragged', () => {
     function dragContext(name: string) {
         const ctx = editorContext(name);
-        ctx.picker.rangestart = true;
-        ctx.picker.rangechangeindex = 0;
+        ctx.picker.started = true;
+        ctx.picker.changeIndex = 0;
         return ctx;
     }
 

@@ -18,7 +18,7 @@ stubMeasuringCanvas(installHappyDom());
 function composingFormula(): Context {
     const ctx = workbookContextFactory();
     ctx.editingCellPosition = [0, 0];
-    ctx.picker.rangestart = true;
+    ctx.picker.started = true;
     ctx.formulaRangeHighlight = [];
     return ctx;
 }
@@ -55,13 +55,13 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
         expect(press(axis, ctx, { pressClosedMenu: true })).toBe(true);
-        expect(ctx.picker.func_selectedrange).toBeUndefined();
+        expect(ctx.picker.picked).toBeUndefined();
     });
 
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
         press(axis, ctx);
-        expect(ctx.picker.func_selectedrange).toBeDefined();
+        expect(ctx.picker.picked).toBeDefined();
     });
 
     // The pointer is at x 100 and y 30: column B and row 2.
@@ -72,12 +72,12 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
         press(axis, ctx);
         expect(ctx.picker.selectingRangeIndex).toBe(0);
         // The drag that follows moves along the header's axis, and the picked range spans every line across.
-        expect([ctx.picker.rangestart, ctx.picker.rangedrag_row_start, ctx.picker.rangedrag_column_start]).toEqual([
+        expect([ctx.picker.started, ctx.picker.dragRow, ctx.picker.dragColumn]).toEqual([
             false,
             axis === 'row',
             axis === 'column',
         ]);
-        const picked = ctx.picker.func_selectedrange;
+        const picked = ctx.picker.picked;
         const [span, edges] =
             axis === 'row' ? [picked?.width_move, ctx.visibledatacolumn] : [picked?.height_move, ctx.visibledatarow];
         expect(span).toBe((edges.at(-1) ?? 0) - 1);

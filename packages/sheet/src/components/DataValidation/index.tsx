@@ -22,7 +22,7 @@ import {
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
     getCellDataValidation,
-    getRangetxt,
+    rangeLabel,
     validationRange,
     validationValueProblem,
 } from '../../state';
@@ -363,7 +363,7 @@ function draftAtSelection(context: Context): DataValidationDraft {
             : last?.row_select && !last.column_select
               ? { row: last.row, column: [null, null] }
               : last;
-    const rangeTxt = named ? getRangetxt(context, context.currentSheetId, named, context.currentSheetId) : '';
+    const rangeTxt = named ? rangeLabel(context, context.currentSheetId, named, context.currentSheetId) : '';
     const item =
         last?.row_focus != null && last.column_focus != null
             ? getCellDataValidation(context, last.row_focus, last.column_focus)

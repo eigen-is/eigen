@@ -170,26 +170,26 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     if (r >= 0) {
         const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
         const row = ctx.visibledatarow[r];
-        const row_pre = r === 0 ? 0 : ctx.visibledatarow[r - 1];
+        const rowTop = r === 0 ? 0 : ctx.visibledatarow[r - 1];
 
         if (row - scrollTop - winH + 20 > 0) {
             request.top = row - winH + 20;
-        } else if (row_pre - scrollTop - freezeH < 0) {
+        } else if (rowTop - scrollTop - freezeH < 0) {
             const scrollAmount = Math.max(20, freezeH);
-            request.top = row_pre - scrollAmount;
+            request.top = rowTop - scrollAmount;
         }
     }
 
     if (c >= 0) {
         const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
         const col = ctx.visibledatacolumn[c];
-        const col_pre = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
+        const columnLeft = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
 
         if (col - scrollLeft - winW + 20 > 0) {
             request.left = col - winW + 20;
-        } else if (col_pre - scrollLeft - freezeW < 0) {
+        } else if (columnLeft - scrollLeft - freezeW < 0) {
             const scrollAmount = Math.max(20, freezeW);
-            request.left = col_pre - scrollAmount;
+            request.left = columnLeft - scrollAmount;
         }
     }
 

@@ -69,7 +69,7 @@ export function handleOverlayMouseUp(
     const { x, y, viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
     onFormulaRangeDragEnd(ctx);
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
-    if (ctx.picker.rangestart || ctx.picker.rangedrag_column_start || ctx.picker.rangedrag_row_start) {
+    if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
             if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, 0, undefined, false);
         } else if (cellInput) {
@@ -167,11 +167,11 @@ function mouseRender(
 
     if (ctx.selectionActive) {
         renderCellSelection(ctx, e, cellArea);
-    } else if (ctx.picker.rangestart) {
+    } else if (ctx.picker.started) {
         rangeDrag(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.rangedrag_row_start) {
+    } else if (ctx.picker.dragRow) {
         rangeDragRow(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.rangedrag_column_start) {
+    } else if (ctx.picker.dragColumn) {
         rangeDragColumn(ctx, e, cellInput, cellArea, container, fxInput);
     } else if (ctx.rowsSelected || ctx.colsSelected || ctx.cellSelectMoving) {
         // Their own handlers draw a header drag and a cell move, so the drags below must not run during one.

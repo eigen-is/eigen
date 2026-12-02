@@ -10,7 +10,7 @@ import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { getRangetxt, isLinkValid } from '../../state';
+import { isLinkValid, rangeLabel } from '../../state';
 
 // What a form that takes a range says when it names no cells, such as a link's or a validation rule's.
 export const NO_RANGE_MESSAGE = 'Enter a cell range, such as A1:B10';
@@ -38,7 +38,7 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
     // would overwrite that with the grid's selection before the user picks anything.
     const skipFirstSync = useRef(true);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-syncs when the selection changes; getRangetxt reads `context` directly
+    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-syncs when the selection changes; rangeLabel reads `context` directly
     useEffect(() => {
         if (skipFirstSync.current) {
             skipFirstSync.current = false;
@@ -47,7 +47,7 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
         if (!context.selections) return;
         const range = context.selections[context.selections.length - 1];
         const currentId = isLink ? '' : context.currentSheetId;
-        setRangeText(getRangetxt(context, context.currentSheetId, range, currentId));
+        setRangeText(rangeLabel(context, context.currentSheetId, range, currentId));
     }, [context.selections]);
 
     return (

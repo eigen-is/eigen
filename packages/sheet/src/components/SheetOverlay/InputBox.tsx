@@ -147,9 +147,9 @@ export const InputBox: React.FC = () => {
 
             setContext((draftCtx) => {
                 if (
-                    (draftCtx.picker.rangestart ||
-                        draftCtx.picker.rangedrag_column_start ||
-                        draftCtx.picker.rangedrag_row_start ||
+                    (draftCtx.picker.started ||
+                        draftCtx.picker.dragColumn ||
+                        draftCtx.picker.dragRow ||
                         caretTakesRange(draftCtx)) &&
                     isBlur
                 )

@@ -178,9 +178,9 @@ export function handleCellAreaMouseDown(
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
     if (
-        (ctx.editingCellPosition.length > 0 && ctx.picker.rangestart) ||
-        ctx.picker.rangedrag_column_start ||
-        ctx.picker.rangedrag_row_start ||
+        (ctx.editingCellPosition.length > 0 && ctx.picker.started) ||
+        ctx.picker.dragColumn ||
+        ctx.picker.dragRow ||
         caretTakesRange(ctx)
     ) {
         return;

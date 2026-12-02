@@ -108,7 +108,7 @@ export function mergeMoveMain(
     return [columnSelected, rowSelected, top, height, left, width];
 }
 
-export function cancelFunctionrangeSelected(ctx: Context) {
+export function endRangeSelect(ctx: Context) {
     if (ctx.picker.selectingRangeIndex === -1) {
         ctx.formulaRangeSelect = undefined;
     }
@@ -116,16 +116,16 @@ export function cancelFunctionrangeSelected(ctx: Context) {
 
 // Ends the open edit, committed or not, and closes the formula popups.
 export function cancelNormalSelected(ctx: Context) {
-    cancelFunctionrangeSelected(ctx);
+    endRangeSelect(ctx);
 
     ctx.editingCellPosition = [];
     ctx.formulaRangeHighlight = [];
     ctx.functionHint = null;
     ctx.functionCandidates = [];
 
-    ctx.picker.rangestart = false;
-    ctx.picker.rangedrag_column_start = false;
-    ctx.picker.rangedrag_row_start = false;
+    ctx.picker.started = false;
+    ctx.picker.dragColumn = false;
+    ctx.picker.dragRow = false;
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {
@@ -136,31 +136,31 @@ function isWholeRowRef(range: RangeOrWholeAxis): range is { row: number[]; colum
 }
 
 // A range as text like A1:A2. Null rows make a whole-column ref (`A:A`), null columns a whole-row ref (`1:1`).
-export function getRangetxt(
+export function rangeLabel(
     ctx: Context,
     sheetId: string,
     range: RangeOrWholeAxis,
     currentId: string = ctx.currentSheetId,
 ) {
-    let sheettxt = '';
+    let prefix = '';
     if (sheetId !== currentId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
-        sheettxt = `${quoteSheetName(sheet.fields.name)}!`;
+        prefix = `${quoteSheetName(sheet.fields.name)}!`;
     }
 
     if (isWholeColumnRef(range)) {
-        return `${sheettxt + columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
+        return `${prefix + columnIndexToLabel(range.column[0])}:${columnIndexToLabel(range.column[1])}`;
     }
     if (isWholeRowRef(range)) {
-        return `${sheettxt + (range.row[0] + 1)}:${range.row[1] + 1}`;
+        return `${prefix + (range.row[0] + 1)}:${range.row[1] + 1}`;
     }
 
     const { row, column } = range;
     if (column[0] === column[1] && row[0] === row[1]) {
-        return sheettxt + columnIndexToLabel(column[0]) + (row[0] + 1);
+        return prefix + columnIndexToLabel(column[0]) + (row[0] + 1);
     }
-    return `${sheettxt + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
+    return `${prefix + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
 // The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
@@ -172,7 +172,7 @@ export function selectionName(context: Context): string {
     const merge = context.book.sheet(context.currentSheetId)?.merge(last.row_focus, last.column_focus);
     const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
     const named = merge && oneMerge ? { row: [merge[0], merge[0]], column: [merge[1], merge[1]] } : last;
-    return getRangetxt(context, context.currentSheetId, named);
+    return rangeLabel(context, context.currentSheetId, named);
 }
 
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's

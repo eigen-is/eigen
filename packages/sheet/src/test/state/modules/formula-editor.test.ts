@@ -102,7 +102,7 @@ describe('state/formula-editor — caretTakesRange', () => {
         const ctx = workbookContextFactory();
         const editor = caretIn('<span>SUM(</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
         expect(caretTakesRange(ctx)).toBe(true);
-        expect(ctx.picker.rangeSetValueTo).toBe(editor.firstChild);
+        expect(ctx.picker.valueTo).toBe(editor.firstChild);
         caretIn('<span>A1+B</span>', (root) => [root.firstChild?.firstChild ?? root, 4]);
         expect(caretTakesRange(ctx)).toBe(false);
     });
