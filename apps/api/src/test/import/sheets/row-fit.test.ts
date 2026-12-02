@@ -52,8 +52,8 @@ describe('the import fits a row by the shared rule', () => {
         expect([size(6), size(7)]).toEqual([undefined, undefined]);
     });
 
-    test("a cell's largest run, and an empty cell's own font", () => {
+    test("a cell's largest run counts, and an empty cell's font does not", () => {
         const size = imported();
-        expect([size(9), size(11)]).toEqual([fittedRowHeight(1, 24), fittedRowHeight(1, 24)]);
+        expect([size(9), size(11)]).toEqual([fittedRowHeight(1, 24), undefined]);
     });
 });

@@ -305,7 +305,8 @@ function cellsAndBands(
 }
 
 // The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other
-// is as tall as its tallest text or font, an empty cell's too, as in Google Sheets, when that is taller than the default.
+// is as tall as its tallest text, when that is taller than the default. An empty cell counts for nothing, as in the editor's
+// row fit, where Google Sheets grows a row to an empty cell's font.
 // A merge one row tall is measured across its columns; one over several rows, and a cell a merge covers, count for
 // nothing, as the editor's row fit counts them.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
@@ -320,7 +321,7 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
         // A height without customHeight is the one Excel fitted the row to when it saved: only a row without one fits.
-        if (grid.heights.has(row)) continue;
+        if (!cell || grid.heights.has(row)) continue;
         const merge = mergeOf.get(cellKey(row, column));
         if (merge && (merge[0] !== merge[2] || merge[1] !== column)) continue;
         let width = 0;
