@@ -34,9 +34,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Chart and image panel in Sheets** — a value typed key by key or a slider dragged undoes as one step, as on a canvas, while others still see it change live
 - **Clear formatting in Sheets** — takes the number format and the styles set on part of a cell's text too, as in Excel
 - **Row height in Sheets** — a row grows to fit a larger font, also in a cell that doesn't wrap, and shrinks back when the font gets smaller or the text shorter, as in Excel. A row you sized yourself keeps its height
-- **Fill handle in Sheets** — a drag also continues weekday and month names, ordinals such as 1st, text that starts with a number, a lone date by a day and a lone time by an hour, as Excel does. A fill over merged cells lands instead of doing nothing, merging each copy as its source
+- **Fill handle in Sheets** — a drag also continues weekday and month names, ordinals such as 1st, a lone date by a day and a lone time by an hour, as Excel does, and keeps a monthly 31st on each month's last day. A fill over merged cells lands, merging each copy as its source
 - **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
 - **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its last row or column, so the Add rows box at the bottom is gone. Hide works on several selected ranges at once
+- **Large spreadsheets in Sheets** — open faster, and formulas compute in the background, so scrolling and typing don't wait for them
 - **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
 
 ### Fixed
@@ -44,6 +45,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Selecting text in Mail and Contacts** — dragging over an open message or contact selects its text while the list beside it is on screen. Before, only a double-click selected, a word at a time
 - **Moving a repeating event in Calendar** — moving a date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar, instead of leaving out the moved date and staying on the old day. Dragging a date to another day now offers those choices too, not only **This event**
 - **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
+- **Collaborators in Sheets and Stickies** — in Sheets another person's outline goes around the whole merged cell they are on, and shows whole with their name on row 1 and column A. In Stickies their name sits above the card instead of over its title
+- **Undo in Sheets** — the undo and redo keys work right after you set the font size or apply a filter, without clicking the grid first
+- **Pasting a table into Sheets** — bold, italic and underline written into a web page's table come along, and its header cells paste bold
+- **Tab names in Sheets** — a line break pasted into a tab name becomes a space, as in Excel
 - **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
 
 ## [0.4.5] - 2026-11-27
