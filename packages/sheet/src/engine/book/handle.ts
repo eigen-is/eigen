@@ -62,6 +62,11 @@ export function sheetNames(book: Book): { id: string; name: string }[] {
     return book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
 }
 
+// Whether a formula rule colors a cell given its answer there, an `ask`'s: TRUE, or a number other than 0.
+export function ruleHolds(answer: unknown): boolean {
+    return typeof answer === 'boolean' ? answer : !!Number(answer);
+}
+
 // What a value shows in a look, for a reader that holds the look already.
 export function shown(value: Literal, look: Readonly<CellAttrs>): string {
     return numberDisplay(value, look.fa);

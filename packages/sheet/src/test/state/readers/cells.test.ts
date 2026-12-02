@@ -3,7 +3,7 @@
 // header click stops at.
 
 import { describe, expect, test } from 'bun:test';
-import { getRangetxt } from '../../../state/modules/cell';
+import { rangeLabel } from '../../../state/modules/cell';
 import { getCellDataValidation, getValidationHint } from '../../../state/modules/data-validation';
 import { freezeOf } from '../../../state/modules/freeze';
 import { getCellHyperlink, goToLink, showLinkCard } from '../../../state/modules/hyperlink';
@@ -56,8 +56,8 @@ describe('links', () => {
     });
 
     test("a range on another sheet is written with that sheet's name, quoted where it needs it", () => {
-        expect(getRangetxt(ctx(), 's2', { row: [0, 1], column: [0, 0] })).toBe("'It''s'!A1:A2");
-        expect(getRangetxt(ctx(), 'gone', { row: [0, 1], column: [0, 0] })).toBe('');
+        expect(rangeLabel(ctx(), 's2', { row: [0, 1], column: [0, 0] })).toBe("'It''s'!A1:A2");
+        expect(rangeLabel(ctx(), 'gone', { row: [0, 1], column: [0, 0] })).toBe('');
     });
 });
 

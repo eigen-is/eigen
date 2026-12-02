@@ -8,24 +8,18 @@ import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } fr
 import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { joinedSpans } from '../../engine/book/line-runs';
 import type { Context } from '../context';
 import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply } from '../session';
 import { REFUSED } from '../session';
-import type { Selection } from '../types';
 import { changeSheet } from '../view';
+import { spansOf } from './lines';
 
 // The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
 const FIT_PADDING = 14;
-
-// The lines of these selections on one axis, in the one form a line op lists them.
-function spansOf(selections: readonly Selection[], rows: boolean): Span[] {
-    return joinedSpans(selections.map(({ row, column }): Span => (rows ? [row[0], row[1]] : [column[0], column[1]])));
-}
 
 // The Row height and Column width dialog: every selected row or column takes `size` pixels, sized by hand.
 export function resizeLines(ctx: Context, apply: Apply, rows: boolean, size: number): void {
@@ -196,9 +190,8 @@ function nameRefusal(ctx: Context, id: string, name: string): string | undefined
     return taken ? 'Another sheet already has this name' : undefined;
 }
 
-// A tab's new name, on one line, each line break a paste brings a space as in Excel, which every formula naming the
-// tab follows, as a stored formula names a sheet by its id. It returns the name the tab holds then, or undefined when
-// the name or its batch is refused, the reason in `ctx.warning`, or the grid may not edit.
+// A tab's new name on one line, a pasted line break a space as in Excel; formulas follow it by the sheet's id. It
+// returns the name the tab holds then, or undefined when refused, the reason in `ctx.warning`.
 export function renameSheet(ctx: Context, apply: Apply, id: string, typed: string): string | undefined {
     const name = typed.replace(/\r\n|[\r\n]/g, ' ');
     const sheet = ctx.book.sheet(id);
@@ -213,7 +206,7 @@ export function renameSheet(ctx: Context, apply: Apply, id: string, typed: strin
 }
 
 // Puts tab `id` before tab `next`, or after every tab with none, as a drop on a tab does, under a key between its new
-// neighbours'. Where a peer left two tabs on one key, which their ids then sort, the key goes past both.
+// neighbors'. Where a peer left two tabs on one key, which their ids then sort, the key goes past both.
 export function placeSheet(ctx: Context, apply: Apply, id: string, next: string | undefined): void {
     const sheets = ctx.book.sheets();
     const others = sheets.filter((sheet) => sheet.id !== id);
@@ -229,8 +222,8 @@ export function placeSheet(ctx: Context, apply: Apply, id: string, next: string 
 export function moveSheet(ctx: Context, apply: Apply, id: string, right: boolean): void {
     const sheets = ctx.book.sheets();
     const shown = sheets.filter((sheet) => sheet.id === id || sheet.fields.hide !== 1);
-    const neighbour = shown[shown.findIndex((sheet) => sheet.id === id) + (right ? 1 : -1)];
-    if (!neighbour) return;
+    const neighbor = shown[shown.findIndex((sheet) => sheet.id === id) + (right ? 1 : -1)];
+    if (!neighbor) return;
     const others = sheets.filter((sheet) => sheet.id !== id);
-    placeSheet(ctx, apply, id, right ? others[others.indexOf(neighbour) + 1]?.id : neighbour.id);
+    placeSheet(ctx, apply, id, right ? others[others.indexOf(neighbor) + 1]?.id : neighbor.id);
 }

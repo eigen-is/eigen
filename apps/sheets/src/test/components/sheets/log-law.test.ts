@@ -3,8 +3,9 @@
 // folds the log into the snapshot now and then, and each tab edits, undoes and redoes against the book its worker
 // holds, and sorts, which its worker builds over the computed book. Whenever a tab is quiet its book reads as a fresh
 // load of its own document, and once everything has arrived all documents and all books are the same. A tab keeps the
-// Session's rules: with the hold, its own edits wait behind a press and a second press is ignored; without, the worker
-// meets its own entries late. While a sort waits its own edits are refused and a press or a second sort is ignored.
+// Session's rules: with the wait, its own edits are refused while a press waits and a second press is ignored;
+// without, the worker meets its own entries late. While a sort waits its own edits are refused and a press or a second
+// sort is ignored.
 // A tab holds a gesture now and then, as a slider's drag does, and the edits made in it join one undo step.
 
 import { describe, expect, test } from 'bun:test';
@@ -70,7 +71,6 @@ class Tab {
     public out: Uint8Array[] = [];
     private pressed = false;
     private deriving = false;
-    private held: { text: string; join?: number }[] = [];
     // The gesture held now, if any, and the last one given.
     private gesture: number | undefined;
     private gestures = 0;
@@ -78,7 +78,7 @@ class Tab {
     // `client` is the document's id, which orders two entries inserted at one place: fixed, so a seed runs alike.
     public constructor(
         client: number,
-        private readonly hold: boolean,
+        private readonly waits: boolean,
         private readonly counts: Counts,
     ) {
         this.doc.clientID = client;
@@ -103,11 +103,9 @@ class Tab {
         });
     }
 
-    // A new worker over the document as it is now: what the last one had on its way is dropped, and the edits held
-    // behind a press enter the log first.
+    // A new worker over the document as it is now: what the last one had on its way is dropped.
     public load(): void {
         this.counts.loads += 1;
-        for (const { text } of this.held.splice(0)) batchLog(this.doc).push([text]);
         this.pressed = false;
         this.deriving = false;
         this.book = freshOf(this.doc);
@@ -117,10 +115,8 @@ class Tab {
     }
 
     public edit(batch: Batch): void {
-        if (this.deriving) return;
-        const text = JSON.stringify(batch);
-        if (this.hold && this.pressed) this.held.push({ text, join: this.gesture });
-        else this.append(text, this.gesture);
+        if (this.deriving || (this.waits && this.pressed)) return;
+        this.append(JSON.stringify(batch), this.gesture);
     }
 
     // Holds a new gesture, or releases the one held.
@@ -130,7 +126,7 @@ class Tab {
     }
 
     public press(redo: boolean, now: number, seed: number): void {
-        if ((this.hold && this.pressed) || this.deriving) return;
+        if ((this.waits && this.pressed) || this.deriving) return;
         this.pressed = true;
         this.toWorker.push({ t: 'undo', redo, now, seed });
     }
@@ -174,15 +170,12 @@ class Tab {
             this.counts.made += 1;
             batchLog(this.doc).push([message.taken.made]);
         }
-        if (message.press) {
-            this.pressed = false;
-            for (const { text, join } of this.held.splice(0)) this.append(text, join);
-        }
+        if (message.press) this.pressed = false;
         if (message.derive) this.deriving = false;
     }
 
     public quiet(): boolean {
-        return this.toWorker.length === 0 && this.fromWorker.length === 0 && this.held.length === 0;
+        return this.toWorker.length === 0 && this.fromWorker.length === 0;
     }
 
     private append(text: string, join: number | undefined): void {

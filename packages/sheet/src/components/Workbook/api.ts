@@ -33,8 +33,8 @@ type HostEdits = {
     reorderFloatingObject: (ref: FloatingRef, op: ZOp) => void;
     setChartSpec: (id: string, change: ChartSpecChange) => void;
     setChartLook: (id: string, look: Partial<ChartLook>) => void;
-    // A comment card put on a cell of the current sheet, or taken off the cell it is on.
-    anchorComment: (r: number, c: number, cardId: string) => void;
+    // A comment card put on a cell of the current sheet, answering whether it landed, or taken off the cell it is on.
+    anchorComment: (r: number, c: number, cardId: string) => boolean;
     unanchorComment: (cardId: string) => void;
     // Replace rewrites every occurrence in one cell, and replaceAll every match, each as one batch and one undo step.
     // Both return the matches the edit leaves, which the provider adopts without a search.
@@ -72,7 +72,13 @@ export function generateAPIs(
         reorderFloatingObject: (ref, op) => setContext((ctx, apply) => reorderFloatingObject(ctx, apply, ref, op)),
         setChartSpec: (id, change) => setContext((ctx, apply) => setChartSpec(ctx, apply, id, change)),
         setChartLook: (id, look) => setContext((ctx, apply) => setChartLook(ctx, apply, id, look)),
-        anchorComment: (r, c, cardId) => setContext((ctx, apply) => anchorComment(ctx, apply, r, c, cardId)),
+        anchorComment: (r, c, cardId) => {
+            let landed = false;
+            setContext((ctx, apply) => {
+                landed = anchorComment(ctx, apply, r, c, cardId);
+            });
+            return landed;
+        },
         unanchorComment: (cardId) => setContext((ctx, apply) => unanchorComment(ctx, apply, cardId)),
         replace: (cell, query, replacement, opts, preserveCase) => {
             setContext((ctx, apply) => {

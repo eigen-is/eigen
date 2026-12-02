@@ -47,7 +47,13 @@ export type Derive = (intent: Intent) => void;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
 export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 
-const NOTICES: Record<Notice, string> = {
+// A press of undo or redo, or an intent, sent under what `sent` was with it and not yet answered by a post.
+type Waiting = { n: number; kind: 'undo' | Intent['kind'] };
+
+const NO_WEIGHT: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
+
+// What the person is told of a notice of the worker, or of an edit too large for the log.
+export const NOTICES: Record<Notice, string> = {
     'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
     'no-undo': 'This edit is too large to undo.',
     'step-too-large': 'This step is too large to undo or redo.',
@@ -56,8 +62,8 @@ const NOTICES: Record<Notice, string> = {
     'too-large': 'This edit is too large.',
 };
 
-// What an own edit made while the worker builds an intent's edit is told: it would land on the places the intent moves.
-const BUSY: Record<Intent['kind'], string> = { sort: 'Sorting, one moment.' };
+// What an own edit made while a press or an intent waits for its post is told: it would land on what that one moves.
+const BUSY: Record<Waiting['kind'], string> = { undo: 'Undoing, one moment.', sort: 'Sorting, one moment.' };
 
 // Why the workbook refused the tab's own edit, as the person is told.
 export const REFUSED: Record<RefusalKey, string> = {
@@ -83,6 +89,18 @@ function stamp(): Pick<Batch, 'now' | 'seed'> {
     return {
         now: 25_569 + (date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000,
         seed: (Math.random() * 2 ** 32) | 0,
+    };
+}
+
+function plus(a: WorkbookWeight, b: WorkbookWeight): WorkbookWeight {
+    return {
+        slots: a.slots + b.slots,
+        runs: a.runs + b.runs,
+        bands: a.bands + b.bands,
+        extras: a.extras + b.extras,
+        text: a.text + b.text,
+        records: a.records + b.records,
+        sheets: a.sheets + b.sheets,
     };
 }
 
@@ -127,21 +145,16 @@ export class Session {
     // The `log`, `undo` and `derive` messages sent to the worker, and how many of them its posts have answered.
     private sent = 0;
     private taken = 0;
-    // The tab's own batches the worker has not answered, each under what `sent` was with its message: they are
-    // written into the copy again after every post.
-    private pending: { n: number; ops: Op[] }[] = [];
+    // The tab's own batches the worker has not answered, each under `sent` at its message and with its growth, weighed
+    // once as the door took it: written again after a post, it would weigh nothing against a copy that holds it.
+    private pending: { n: number; ops: Op[]; growth: WorkbookWeight }[] = [];
     // What the book weighs by the limits as the last post said, with the most the batches it has yet to take can add.
-    private weight: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
-    // What `sent` was with the press that still waits for its post, 0 with none, and the tab's own entries held out
-    // of the log until then: an edit made after a press lands after it. They show as the pending ones do.
-    private pressed = 0;
-    private readonly held: { text: string; ops: Op[]; join: number | undefined }[] = [];
+    private weight: WorkbookWeight = NO_WEIGHT;
+    // While one waits the tab's own edits are refused, and a press or an intent is ignored.
+    private waiting: Waiting | undefined;
     // The gesture held now, if any, and the number of gestures begun.
     private gesture: number | undefined;
     private gestures = 0;
-    // The kind of the intent that still waits for its post, under what `sent` was with it. While one waits the tab's
-    // own edits are refused, and a press or a second intent is ignored.
-    private deriving: { n: number; kind: Intent['kind'] } | undefined;
     private steps: [undo: number, redo: number] = [0, 0];
     // Where the grid takes the Session that loads the document again, while it runs this one and none was handed yet.
     private replace: ((next: Session) => void) | undefined;
@@ -190,13 +203,7 @@ export class Session {
             () => this.again(false),
         );
         this.send({ t: 'load', ...opened });
-        // Closing the tab while a press waits for its post would lose the press and the edits held behind it.
-        const guard = (event: Event) => {
-            if (this.pressed !== 0) event.preventDefault();
-        };
-        addEventListener('beforeunload', guard);
         return () => {
-            removeEventListener('beforeunload', guard);
             cancelAnimationFrame(this.frame);
             this.frame = 0;
             this.replace = undefined;
@@ -238,16 +245,15 @@ export class Session {
     // One press of undo or redo, which a read-only grid ignores. While one waits for its post the next is ignored,
     // as each is made on the book the one before left.
     public readonly undo = (redo: boolean): void => {
-        if (!this.ctx.allowEdit || this.g === undefined || this.pressed !== 0 || this.deriving) return;
+        if (!this.ctx.allowEdit || this.g === undefined || this.waiting) return;
         this.sent += 1;
-        this.pressed = this.sent;
+        this.waiting = { n: this.sent, kind: 'undo' };
         this.send({ t: 'undo', redo, ...stamp() });
         this.note([], false);
     };
 
-    // Holds a new gesture until the release it returns, which ends only that one: the tab's edits until then join one
-    // undo step, while nothing else lands between them. One begun while another is held leaves that one in charge, as
-    // a nested hold of a canvas' undo does, so its release ends nothing.
+    // Holds a new gesture until the release it returns: the tab's edits until then join one undo step. One begun while
+    // another is held leaves that one in charge, as a nested canvas hold does, so its release ends nothing.
     public readonly beginGesture = (): (() => void) => {
         if (this.gesture !== undefined) return () => {};
         this.gestures += 1;
@@ -260,9 +266,9 @@ export class Session {
 
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): void {
-        if (!ctx.allowEdit || this.g === undefined || this.pressed !== 0 || this.deriving) return;
+        if (!ctx.allowEdit || this.g === undefined || this.waiting) return;
         this.sent += 1;
-        this.deriving = { n: this.sent, kind: intent.kind };
+        this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
         ctx.computing = true;
     }
@@ -273,11 +279,12 @@ export class Session {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
         if (ops.length === 0) return true;
-        if (this.deriving) {
-            ctx.warning = BUSY[this.deriving.kind];
+        if (this.waiting) {
+            ctx.warning = BUSY[this.waiting.kind];
             return false;
         }
-        const weight = heaviest(this.dress, this.weight, ops, this.view);
+        const growth = heaviest(this.dress, NO_WEIGHT, ops, this.view);
+        const weight = plus(this.weight, growth);
         const over = fits(weight, MIDWAY);
         if (over) {
             ctx.warning = REFUSED[over];
@@ -295,8 +302,8 @@ export class Session {
             return false;
         }
         // The copy is written with the ops as the log holds them, where JSON turned a -0 into 0, as every peer reads it.
-        if (this.pressed !== 0) this.held.push({ text, ops: read.ops, join: this.gesture });
-        else this.append(text, read.ops, this.gesture);
+        this.log(this.document.append(text), [text], true, this.gesture);
+        this.pending.push({ n: this.sent, ops: read.ops, growth });
         this.weight = weight;
         const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
@@ -307,26 +314,14 @@ export class Session {
         return true;
     }
 
-    private append(text: string, ops: Op[], join: number | undefined): void {
-        this.log(this.document.append(text), [text], true, join);
-        this.pending.push({ n: this.sent, ops });
-    }
-
     private log(at: number, entries: (string | null)[], own: boolean, join?: number): void {
         this.sent += 1;
         this.send({ t: 'log', at, entries, own, join });
     }
 
-    // The press that waited is over, answered or lost with its worker: the edits held behind it enter the log.
-    private release(): void {
-        this.pressed = 0;
-        for (const { text, ops, join } of this.held.splice(0)) this.append(text, ops, join);
-    }
-
     // The worker is done with, and the Session writes nothing more into the log.
     private end(): void {
-        this.release();
-        this.deriving = undefined;
+        this.waiting = undefined;
         this.g = undefined;
         this.worker?.terminate();
         this.worker = undefined;
@@ -384,12 +379,10 @@ export class Session {
         }
         this.taken = message.taken;
         this.steps = message.steps;
-        this.weight = message.weight;
         if (message.settled) this.retried = false;
         if (message.notice) this.notice = NOTICES[message.notice];
-        // Only the refusal of an own batch is said: one after a press, a step that could not be made, shows nothing,
-        // and one after a load, when `taken` and `pressed` are both 0, is why the book shows blank.
-        else if (message.refusal && this.taken !== this.pressed) this.notice = REFUSED[message.refusal];
+        // A load's refusal is why the book shows blank, which the Context says.
+        else if (message.refusal && !fresh) this.notice = REFUSED[message.refusal];
         if (dress) this.dress.wear(dress);
         this.view.land(values);
         this.settled = message.settled;
@@ -401,16 +394,15 @@ export class Session {
         // which moves its cells, as a post of every column does.
         for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
         const moved = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
-        // The batch a press or an intent made stands at the end of the log as the worker holds it, so it is appended
-        // before the edits held behind a press.
+        // The batch a press or an intent made stands at the end of the log as the worker holds it.
         if (made !== undefined) this.document.append(made);
-        if (this.pressed !== 0 && this.taken >= this.pressed) this.release();
-        if (this.deriving && this.taken >= this.deriving.n) this.deriving = undefined;
+        if (this.waiting && this.taken >= this.waiting.n) this.waiting = undefined;
         // The post wrote over what the tab wrote ahead, so the batches the worker has yet to take are written again.
         this.pending = this.pending.filter(({ n }) => n > this.taken);
+        this.weight = message.weight;
         let laysOut = moved || dress !== undefined;
-        for (const { ops } of [...this.pending, ...this.held]) {
-            this.weight = heaviest(this.dress, this.weight, ops, this.view);
+        for (const { ops, growth } of this.pending) {
+            this.weight = plus(this.weight, growth);
             const ahead: Ahead = writeAhead(this.dress, this.view, ops);
             cells.push(...ahead.cells);
             laysOut ||= ahead.laysOut;

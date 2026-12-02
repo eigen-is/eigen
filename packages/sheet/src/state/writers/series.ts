@@ -1,9 +1,7 @@
-// The series a drag of the fill handle continues, one lane at a time, as Excel's does: along a lane, neighbouring
-// source cells of one kind count on past the source, numbers by an even step at their own decimals or else along
-// their trend, dates by days or by months, times by their step, a text by the number it ends or starts with, and
-// weekday and month names by their list in the case they are written. A lone number repeats, and a lone date, time,
-// numbered text or name counts by one. The fill calls in; a formula, a rich text, a link and anything else repeat as
-// the fill copies them.
+// The series a drag of the fill handle continues, one lane at a time, as Excel's does: adjacent source cells of one
+// kind count on, numbers by an even step or along their trend, dates by days or months, times by their step, a text
+// by the number it ends or starts with, and weekday and month names by their list. A lone number repeats, and a lone
+// date, time, numbered text or name counts by one; a formula, a rich text and a link repeat as the fill copies them.
 
 import { dateSerial, daysInMonth, serialDate } from '@workspace/formula/text';
 import type { CellContent } from '@workspace/lib/sheets/ops';

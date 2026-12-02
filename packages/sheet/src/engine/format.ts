@@ -1,14 +1,13 @@
 // A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
-// format that typed input infers, such as "25%" read as 0.25 in a percent format. Its callers include the grid, the
-// clipboard and the xlsx export. The number format itself is the formula package's numberDisplay, which a chart's
-// ticks share.
+// format that typed input infers, such as "25%" read as 0.25 in a percent format. The number format itself is the
+// formula package's numberDisplay.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
-import type { Cell, CellType } from './types';
+import type { CellType } from './types';
 import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
 
 const DAY_MS = 86_400_000;
@@ -78,17 +77,6 @@ export function breaksLineAfter(code: number): boolean {
         (code >= 0xf900 && code <= 0xfaff) ||
         (code >= 0xff00 && code <= 0xffef)
     );
-}
-
-// A cell's text when it is rich text, which keeps it in its runs and neither in `v` nor `m`, so every reader of a value
-// or a display reads one source; undefined otherwise.
-function richText(cell: Cell | null | undefined): string | undefined {
-    return cell?.ct?.t === 'inlineStr' && cell.ct.s?.length ? cell.ct.s.map((run) => run.v ?? '').join('') : undefined;
-}
-
-// The value a reader compares, sorts or counts: a rich cell's text, any other cell's `v`.
-export function cellValue(cell: Cell | null | undefined): Cell['v'] {
-    return cell ? (richText(cell) ?? cell.v) : undefined;
 }
 
 // A decimal as a person types one, such as "-1,000.50" or ".5": a sign, digits that commas group by threes, a point

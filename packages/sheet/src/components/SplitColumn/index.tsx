@@ -17,7 +17,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import { getRangetxt, getRegStr, splitPieces } from '../../state';
+import { getRegStr, rangeLabel, splitPieces } from '../../state';
 import { splitText } from '../../state/writers/cells';
 
 // Each id is the one getRegStr reads.
@@ -82,7 +82,7 @@ export function SplitColumn() {
             title: 'Replace data?',
             description: (
                 <>
-                    There's already data in <strong>{getRangetxt(context, context.currentSheetId, target)}</strong>. Do
+                    There's already data in <strong>{rangeLabel(context, context.currentSheetId, target)}</strong>. Do
                     you want to replace it?
                 </>
             ),

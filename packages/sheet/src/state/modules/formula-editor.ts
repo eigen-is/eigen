@@ -6,14 +6,14 @@
 import { escapeHtml } from '@workspace/lib/html';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { cancelFunctionrangeSelected } from './cell';
+import { endRangeSelect } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
 import type { FormulaFunctionEntry } from './function-list';
 import { FUNCTION_LIST, FUNCTIONS_BY_NAME } from './function-list';
 import {
-    formulaUIState,
+    formulaHints,
     resetFunctionHTMLIndex,
     resetRangeIndexes,
     setFunctionHTMLIndex,
@@ -161,11 +161,11 @@ function functionHTML(txt: string) {
         if (i === funcstack.length - 1) {
             if (iscelldata(str.trim())) {
                 const rangeIndex =
-                    formulaUIState.rangeIndexes.length > formulaUIState.functionHTMLIndex
-                        ? formulaUIState.rangeIndexes[formulaUIState.functionHTMLIndex]
-                        : formulaUIState.functionHTMLIndex;
+                    formulaHints.rangeIndexes.length > formulaHints.functionHTMLIndex
+                        ? formulaHints.rangeIndexes[formulaHints.functionHTMLIndex]
+                        : formulaHints.functionHTMLIndex;
                 function_str += `<span class="sheet-formula-functionrange-cell" rangeindex="${rangeIndex}" dir="auto" style="color:${rangeColor(rangeIndex)};">${escapeHtml(str)}</span>`;
-                setFunctionHTMLIndex(formulaUIState.functionHTMLIndex + 1);
+                setFunctionHTMLIndex(formulaHints.functionHTMLIndex + 1);
             } else if (matchConfig.dquote > 0) {
                 function_str += `${escapeHtml(str)}</span>`;
             } else if (!str.includes('</span>') && str.length > 0) {
@@ -387,10 +387,10 @@ export function caretTakesRange(ctx: Context) {
             const ahr = anchor.parentNode.previousSibling;
             txt = (ahr.textContent ?? '').trim();
             lasttxt = txt.slice(-1);
-            ctx.picker.rangeSetValueTo = anchor.parentNode;
+            ctx.picker.valueTo = anchor.parentNode;
         } else {
             lasttxt = txt.charAt(anchorOffset - 1);
-            ctx.picker.rangeSetValueTo = anchor.parentNode;
+            ctx.picker.valueTo = anchor.parentNode;
         }
 
         return opensRange(lasttxt);
@@ -402,12 +402,12 @@ export function caretTakesRange(ctx: Context) {
         const lastSpan = spans[spans.length - 1];
         let txt = (lastSpan?.innerText ?? '').trim();
 
-        ctx.picker.rangeSetValueTo = lastSpan;
+        ctx.picker.valueTo = lastSpan;
 
         if (txt.length === 0 && spans.length > 1) {
             const prev = spans[spans.length - 2];
             txt = prev.innerText.trim();
-            ctx.picker.rangeSetValueTo = prev;
+            ctx.picker.valueTo = prev;
         }
 
         return opensRange(txt.slice(-1));
@@ -422,7 +422,7 @@ export function caretTakesRange(ctx: Context) {
         const previous = anchor?.previousSibling;
         if (previous?.textContent == null) return false;
         const txt = previous.textContent.trim();
-        ctx.picker.rangeSetValueTo = previous;
+        ctx.picker.valueTo = previous;
         return opensRange(txt.slice(-1));
     }
 
@@ -451,7 +451,7 @@ export function handleFormulaInput(
     if (value.startsWith('=') && (kcode !== 229 || value.length === 1)) {
         if (!refreshRangeSelect) setRangeIndexes(getRangeIndexes($editor));
         value = functionHTMLGenerate(value);
-        if (!refreshRangeSelect && formulaUIState.functionHTMLIndex < formulaUIState.rangeIndexes.length)
+        if (!refreshRangeSelect && formulaHints.functionHTMLIndex < formulaHints.rangeIndexes.length)
             refreshRangeSelect = true;
         // Counting the text before the key sets functionHTMLIndex, the index the next picked reference takes.
         functionHTMLGenerate(value1txt);
@@ -464,16 +464,16 @@ export function handleFormulaInput(
         selectTextOffsets($editor, caret, caret);
 
         if (refreshRangeSelect) {
-            cancelFunctionrangeSelected(ctx);
+            endRangeSelect(ctx);
 
             if (kcode !== 46) {
                 // Do not execute this function on delete
                 createRangeHighlight(ctx, value);
             }
 
-            ctx.picker.rangestart = false;
-            ctx.picker.rangedrag_column_start = false;
-            ctx.picker.rangedrag_row_start = false;
+            ctx.picker.started = false;
+            ctx.picker.dragColumn = false;
+            ctx.picker.dragRow = false;
 
             updateFunctionHint(ctx, $editor);
         }

@@ -2,9 +2,10 @@
 // through the old bridge, so a test that writes its sheets afterwards loads the book again. The sheets ride beside the
 // context, as no product code reads them.
 
+import type { Sheet, SheetConfig } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { BookWorker } from '../../../engine/book/book-worker';
-import type { Context, Sheet, SheetConfig } from '../../../state/index';
+import type { Context } from '../../../state/index';
 import { defaultContext, RangePicker } from '../../../state/index';
 import { RuleAnswers } from '../../../state/rule-answers';
 import { bookContentOf, bookOf } from './old-book';

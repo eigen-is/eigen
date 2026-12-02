@@ -4,6 +4,7 @@
 // and its buttons in the document. sheetDialogForm hands expectFormContract the same mount as an element.
 
 import { mock } from 'bun:test';
+import type { SheetConfig } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { field as namedField, type } from '@workspace/ui/test/form-contract';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -13,7 +14,7 @@ import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Intent } from '../../engine/book/derive';
 import { useDialog } from '../../hooks/useDialog';
-import type { RefValues, SheetConfig } from '../../state';
+import type { RefValues } from '../../state';
 import type { SheetsContext } from '../state/factories/context';
 import { workbookContextFactory } from '../state/factories/context';
 import { bookOf } from '../state/factories/old-book';
@@ -64,6 +65,8 @@ function Opener({ harness }: { harness: Harness }) {
 
 function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
+    // One function for the life of the workbook, as the editor's is.
+    const [getContext] = useState(() => () => harness.context);
     harness.setContext = (recipe: Recipe) => {
         const next = { ...harness.context };
         recipe(
@@ -79,7 +82,7 @@ function Workbook({ harness }: { harness: Harness }) {
     };
     const value = {
         context: rendered,
-        getContext: () => harness.context,
+        getContext,
         setContext: harness.write ?? harness.setContext,
         aspectLocked: false,
         refs: harness.refs,

@@ -1,48 +1,47 @@
 // The formula editor's reference picker: while a formula is open, a press or a drag on the grid writes the range it
 // covers into the formula. RangePicker holds which range the picker writes and how the press started, and
-// formulaUIState the hint and range indexes the formula editor's modules share.
+// formulaHints the hint and range indexes the formula editor's modules share.
 
 import type { PickedRange } from '../types';
 
 // The formula editor's hint and range state, which several modules of the formula editor share. It sits in an object,
 // so a write in one module is seen by the others.
-export const formulaUIState: { functionHTMLIndex: number; rangeIndexes: number[] } = {
+export const formulaHints: { functionHTMLIndex: number; rangeIndexes: number[] } = {
     functionHTMLIndex: 0,
     rangeIndexes: [],
 };
 
 export function setFunctionHTMLIndex(value: number) {
-    formulaUIState.functionHTMLIndex = value;
+    formulaHints.functionHTMLIndex = value;
 }
 
 export function resetFunctionHTMLIndex() {
-    formulaUIState.functionHTMLIndex = 0;
+    formulaHints.functionHTMLIndex = 0;
 }
 
 export function setRangeIndexes(value: number[]) {
-    formulaUIState.rangeIndexes = value;
+    formulaHints.rangeIndexes = value;
 }
 
 export function resetRangeIndexes() {
-    formulaUIState.rangeIndexes = [];
+    formulaHints.rangeIndexes = [];
 }
 
-// A class, because immer freezes the plain objects of a context but leaves a class instance alone, and the formula
-// editor writes the picker outside a recipe.
+// One instance every version of the Context shares, since the formula editor writes the picker outside a recipe.
 export class RangePicker {
-    public func_selectedrange?: PickedRange;
+    public picked?: PickedRange;
 
-    public rangechangeindex?: number;
+    public changeIndex?: number;
 
     public selectingRangeIndex = -1;
 
-    public rangeSetValueTo?: Node | null;
+    public valueTo?: Node | null;
 
-    public rangestart?: boolean;
+    public started?: boolean;
 
-    public rangetosheet?: string;
+    public toSheet?: string;
 
-    public rangedrag_column_start?: boolean;
+    public dragColumn?: boolean;
 
-    public rangedrag_row_start?: boolean;
+    public dragRow?: boolean;
 }

@@ -1,8 +1,8 @@
 // The Session in the editor's terms: the host's document in, and a Context whose book reads what the book of that
 // document holds once the worker has loaded and computed it, a version a frame, with the view laid out on its first
 // shown sheet. A document the book refuses, or a text that is no book, gives the blank book with the reason. An own
-// edit enters the log and reaches the worker with its index, a peer's entries too, and a press of undo holds the
-// tab's edits until its post. A worker that fails, or falls behind the log, asks the host to load the document again.
+// edit enters the log and reaches the worker with its index, a peer's entries too, and while a press of undo waits the
+// tab's edits are refused. A worker that fails, or falls behind the log, asks the host to load the document again.
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -889,80 +889,53 @@ describe('the log', () => {
         expect(session.context().steps).toEqual([1, 0]);
     });
 
-    test('an edit of a gesture held behind a press keeps its mark, and starts a step of its own after the press', () => {
-        const { session, stop, worker } = open();
-        const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
-        const release = session.beginGesture();
-        edit(session, [moved(10)]);
-        workers.keep(true);
-        try {
-            session.undo(false);
-            edit(session, [moved(20)]);
-            edit(session, [moved(30)]);
-            workers.keep(false);
-            workers.deliver();
-            frames.run();
-            release();
-            const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
-            expect(new Set(joins).size).toBe(1);
-            expect(joins[0]).toBeNumber();
-            expect(x()).toBe(30);
-            session.undo(false);
-            frames.run();
-            expect(x()).toBe(0);
-        } finally {
-            workers.keep(false);
-            stop();
-        }
-    });
-
-    test('typo, undo, retype while the worker is busy: the retype is held behind the press and stays', () => {
+    test('typo, undo, retype while the worker is busy: the retype is refused with a notice, and the editor keeps it', () => {
         const { session, stop, value, logged, worker } = open();
         edit(session, [typed(0, 'typo')]);
         workers.keep(true);
         try {
             session.undo(false);
-            edit(session, [typed(0, 'right')]);
-            edit(session, [typed(1, 'more')]);
-            // Nothing of the retype is in the log, or with the worker, while the press waits for its post.
+            let took: boolean | undefined;
+            session.step((ctx, apply) => {
+                took = typeCell(ctx, apply, 0, 0, 'right');
+            });
+            expect(took).toBe(false);
+            expect(session.context().warning).toBe('Undoing, one moment.');
             expect(logged()).toEqual([[typed(0, 'typo')]]);
             expect(worker.taken.map(({ t }) => t)).toEqual(['load', 'log', 'undo']);
             workers.keep(false);
             workers.deliver();
             frames.run();
-            expect(logged()).toEqual([[typed(0, 'typo')], [typed(0, 'old')], [typed(0, 'right')], [typed(1, 'more')]]);
-            expect(worker.taken.slice(3).map((message) => message.t === 'log' && message.at)).toEqual([2, 3]);
-            expect([value(0), value(1)]).toEqual(['right', 'more']);
-            // The retype is the newest step: undo takes it back, not the typo's undo.
-            session.undo(false);
+            expect(value(0)).toBe('old');
+            // Once the press's post landed, the retype enters the log after the press.
+            edit(session, [typed(0, 'right')]);
             frames.run();
-            session.undo(false);
-            frames.run();
-            expect([value(0), value(1)]).toEqual(['old', null]);
+            expect(logged()).toEqual([[typed(0, 'typo')], [typed(0, 'old')], [typed(0, 'right')]]);
+            expect(value(0)).toBe('right');
         } finally {
             workers.keep(false);
             stop();
         }
     });
 
-    test('a second press with an own edit still unanswered before it holds the retype until its own post', () => {
+    test('a redo waits as an undo does, and an edit of a held gesture is refused meanwhile', () => {
         const { session, stop, value, logged } = open();
-        edit(session, [typed(0, 'a')]);
+        edit(session, [typed(0, 'typo')]);
         session.undo(false);
         frames.run();
-        expect(value(0)).toBe('old');
+        const release = session.beginGesture();
         workers.keep(true);
         try {
-            // The edit's post and the press's wait together: the retype waits for the press's.
-            edit(session, [typed(0, 'typo')]);
-            session.undo(false);
-            edit(session, [typed(0, 'right')]);
+            session.undo(true);
+            edit(session, [moved(20)]);
+            expect(session.context().warning).toBe('Undoing, one moment.');
             workers.keep(false);
             workers.deliver();
             frames.run();
-            expect(logged().slice(2)).toEqual([[typed(0, 'typo')], [typed(0, 'old')], [typed(0, 'right')]]);
-            expect(value(0)).toBe('right');
+            expect(value(0)).toBe('typo');
+            expect(logged()).toHaveLength(3);
         } finally {
+            release();
             workers.keep(false);
             stop();
         }
@@ -992,7 +965,7 @@ describe('the log', () => {
         }
     });
 
-    test('a press on an empty stack is answered, so the next edit is not held', () => {
+    test('a press on an empty stack is answered, so the next edit is taken', () => {
         const { session, stop, logged } = open();
         session.undo(false);
         edit(session, [typed(0, 'after')]);
@@ -1002,19 +975,7 @@ describe('the log', () => {
         expect(session.context().warning).toBeUndefined();
     });
 
-    test('the edits held behind a press enter the log when the session ends before its post', () => {
-        const { session, stop, logged } = open();
-        edit(session, [typed(0, 'typo')]);
-        workers.keep(true);
-        session.undo(false);
-        edit(session, [typed(0, 'right')]);
-        stop();
-        workers.keep(false);
-        workers.deliver();
-        expect(logged()).toEqual([[typed(0, 'typo')], [typed(0, 'right')]]);
-    });
-
-    test('a book that fell behind its log hands the grid a Session that loads again, with the held edits in the log', () => {
+    test('a book that fell behind its log hands the grid a Session that loads again, and the old one writes no more', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
         const next: Session[] = [];
@@ -1022,46 +983,14 @@ describe('the log', () => {
         frames.run();
         const worker = workers.started.at(-1);
         if (!worker) throw new Error('no worker');
-        const logged = () => document.log.map((entry) => (entry === null ? null : JSON.parse(entry).ops));
-        workers.keep(true);
-        session.undo(false);
-        edit(session, [typed(0, 'held')]);
-        workers.keep(false);
-        workers.deliver();
         // An entry before the ones the worker can take back.
         worker.take({ t: 'log', at: 7, entries: [null], own: false });
         expect(next).toHaveLength(1);
         expect(worker.terminated).toBe(true);
         session.undo(false);
-        edit(session, [typed(0, 'held')]);
+        edit(session, [typed(0, 'late')]);
         stop();
-        expect(logged()).toEqual([[typed(0, 'held')]]);
-    });
-
-    test('closing the tab asks first while a press waits for its post or holds edits, and only then', () => {
-        // Whether the browser would ask before the tab closes now.
-        const asks = () => {
-            const event = new Event('beforeunload', { cancelable: true });
-            dispatchEvent(event);
-            return event.defaultPrevented;
-        };
-        const { session, stop } = open();
-        edit(session, [typed(0, 'typo')]);
-        expect(asks()).toBe(false);
-        workers.keep(true);
-        try {
-            session.undo(false);
-            expect(asks()).toBe(true);
-            edit(session, [typed(0, 'right')]);
-            expect(asks()).toBe(true);
-            workers.deliver();
-            expect(asks()).toBe(false);
-            session.undo(false);
-            stop();
-            expect(asks()).toBe(false);
-        } finally {
-            workers.keep(false);
-        }
+        expect(document.log).toEqual([]);
     });
 
     test('a notice of the worker shows as the warning, in the next version', () => {
@@ -1590,6 +1519,18 @@ describe('the door: a batch past the limits', () => {
         apply(long(1_000, 700));
         expect(document.log).toHaveLength(3);
     });
+
+    test('counts a batch the worker has yet to take once, through a post that took only the edit before it', () => {
+        const { apply, land, document } = door([{ id: 'S' }]);
+        apply(inputOp('S', { cells: [[0, 0, { v: 1 }]] }));
+        // Seven whole columns: under twice the slots a book may hold, so the copy writes them and the worker refuses.
+        apply(whole(1, 7, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+        // The post of the small edit lands; the columns are written again and still count.
+        land(1);
+        apply(whole(8, 14, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+    });
 });
 
 describe('the door: the document that has yet to load', () => {
@@ -1785,7 +1726,7 @@ describe('the door: an edit shows at once', () => {
         expect(shown).toEqual(whole);
     });
 
-    test('a typed or pasted -0 shows as the 0 the log holds, before its post and behind a press', () => {
+    test('a typed or pasted -0 shows as the 0 the log holds, before its post and after a post of an earlier edit', () => {
         const { session, sheet, land } = door([{ id: 'S' }]);
         const zeros = () => [sheet().value(0, 0), sheet().value(1, 0), sheet().value(1, 1)].map((v) => Object.is(v, 0));
         session.step((ctx, apply) => typeCell(ctx, apply, 9, 0, '1'));
@@ -1794,7 +1735,6 @@ describe('the door: an edit shows at once', () => {
         // The first post lands: the -0 the worker has yet to take is written again.
         land(1);
         expect(zeros()[0]).toBe(true);
-        session.undo(false);
         session.step((ctx, apply) => {
             const ops = typedCells(ctx.book, sheet(), [
                 [1, 0, '-0.0'],
@@ -1803,7 +1743,7 @@ describe('the door: an edit shows at once', () => {
             if (typeof ops !== 'string') apply(ops);
         });
         expect(zeros()).toEqual([true, true, true]);
-        // The typed -0's post lands while the press still holds the paste back.
+        // The typed -0's post lands while the paste is still on its way.
         land(1);
         expect(zeros()).toEqual([true, true, true]);
     });
@@ -2267,7 +2207,7 @@ describe('the door: what the worker has not taken is written again after each po
         expect(shown).toEqual(whole);
     });
 
-    test('a press the book refuses shows no notice, and drops no edit of the tab', () => {
+    test('a press the book refuses says why, and the tab edits again once its post landed', () => {
         const { apply, sheet, land, document, session } = door([{ id: 'S', merges: ['A1:B2'] }]);
         apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'S/A1:B2' });
         land();
@@ -2280,43 +2220,15 @@ describe('the door: what the worker has not taken is written again after each po
         land();
         // The step puts the merge back where the peer's now stands.
         session.undo(false);
-        apply(cell(5, 0, { v: 'held behind the press' }));
-        expect(sheet().value(5, 0)).toBe('held behind the press');
+        apply(cell(5, 0, { v: 'refused' }));
+        expect(session.context().warning).toBe('Undoing, one moment.');
+        expect(sheet().value(5, 0)).toBeNull();
         land();
-        expect(session.context().warning).toBeUndefined();
+        expect(session.context().warning).toBe('This edit would make merged cells overlap.');
         expect(sheet().merge(0, 0)).toEqual([0, 0, 2, 2]);
-        expect(sheet().value(5, 0)).toBe('held behind the press');
+        expect(document.log).toHaveLength(2);
+        apply(cell(5, 0, { v: 'after' }));
         expect(document.log).toHaveLength(3);
-    });
-
-    test('an edit held behind a press shows at once, and through the post of the press', () => {
-        const { apply, sheet, land, session, document } = door([{ id: 'S', cells: { A1: 'old' } }]);
-        apply(cell(0, 0, { v: 'typo' }));
-        session.undo(false);
-        apply(cell(1, 0, { v: 'held' }));
-        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['typo', 'held']);
-        expect(document.log).toHaveLength(1);
-        // The edit's post, in which the held edit is not.
-        land(1);
-        expect(sheet().value(1, 0)).toBe('held');
-        land();
-        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['old', 'held']);
-        expect(document.log).toHaveLength(3);
-        // The held edit entered the log with the post of the press, and its own post is still to land.
-        expect(session.context().computing).toBe(true);
-        land();
-        expect(session.context().computing).toBe(false);
-    });
-
-    test('an edit held behind a press is written after the pending edit on the same cell', () => {
-        const { apply, sheet, land, session, document } = door([{ id: 'S', cells: { A1: 'old' } }]);
-        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(5, 5, { v: 'peer' })] });
-        apply(cell(0, 0, { v: 'typo' }));
-        session.undo(false);
-        apply(cell(0, 0, { v: 'right' }));
-        // The peer's post: the typo is pending and the retype held, both written again over it.
-        land(1);
-        expect(sheet().value(0, 0)).toBe('right');
     });
 
     test("a peer's run that carries a link shows the link, as the document computed whole does", () => {

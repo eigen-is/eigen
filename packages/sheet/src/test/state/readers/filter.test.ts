@@ -62,7 +62,7 @@ describe('the filter menu reads the book', () => {
             [0.5, '50%'],
             ['#DIV/0!', '#DIV/0!'],
         ]);
-        expect(valuesUncheck).toEqual(['5#$$$#5']);
+        expect(valuesUncheck).toEqual(['[5,"5"]']);
         expect(dates.map(({ text, children }) => [text, children[0].text, children[0].children[0].text])).toEqual([
             ['2023', 'March', '15'],
         ]);
@@ -91,7 +91,7 @@ describe('the filter menu reads the book', () => {
         );
         const { visibleRows, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
         expect(visibleRows).toEqual([1, 4, 5, 6]);
-        expect(valuesUncheck).toEqual(['1#$$$#1', '5#$$$#5']);
+        expect(valuesUncheck).toEqual(['[1,"1"]', '[5,"5"]']);
     });
 
     test('the colors list each fill and text color, unchecked where a row is hidden by hand or by a filter', () => {

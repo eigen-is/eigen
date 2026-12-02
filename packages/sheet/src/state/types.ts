@@ -1,15 +1,10 @@
 // The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
 // Some of the sheet's stored shapes, which are lib's and the engine's, are re-exported here.
 
-import type {
-    CellLinkType,
-    DataValidationRule,
-    Sheet as LibSheet,
-    SheetConfig as LibSheetConfig,
-} from '@workspace/lib/sheets';
+import type { CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
-import type { Cell, EditorSheetConfigExtras, FilterConditionName, FilterEntry, SingleRange } from '../engine/types';
+import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
 
 export type { Cell, DataValidationRule, FilterConditionName, SingleRange };
@@ -61,14 +56,6 @@ export type Presence = {
         r: number;
         c: number;
     };
-};
-
-export type SheetConfig = LibSheetConfig & EditorSheetConfigExtras;
-
-// The sheet as the editor holds it: lib's stored fields plus editor-only ones that never reach the stored shape.
-export type Sheet = Omit<LibSheet, 'config'> & {
-    config?: SheetConfig;
-    filter?: Record<string, FilterEntry>;
 };
 
 export type SearchResult = {
@@ -150,7 +137,7 @@ export type GlobalCache = {
     recentTextColor?: string;
     recentBackgroundColor?: string;
 
-    // Kept outside React and immer, so a scroll tick doesn't render every reader of the context.
+    // Kept outside React's state, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;
     scrollTop: number;
     scrollListeners: Set<() => void>;

@@ -8,16 +8,16 @@ import type { PickedRange } from '../types';
 
 export function rangeBox(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
     const row = ctx.visibledatarow[r2];
-    const row_pre = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
+    const rowTop = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
     const col = ctx.visibledatacolumn[c2];
-    const col_pre = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
+    const columnLeft = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
 
-    if (isNumber(row) && isNumber(row_pre) && isNumber(col) && isNumber(col_pre)) {
+    if (isNumber(row) && isNumber(rowTop) && isNumber(col) && isNumber(columnLeft)) {
         return {
-            left: col_pre,
-            width: col - col_pre - 1,
-            top: row_pre,
-            height: row - row_pre - 1,
+            left: columnLeft,
+            width: col - columnLeft - 1,
+            top: rowTop,
+            height: row - rowTop - 1,
         };
     }
     return null;

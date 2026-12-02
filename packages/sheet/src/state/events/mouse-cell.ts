@@ -35,8 +35,8 @@ export function swallowMenuPress(ctx: Context, globalCache: GlobalCache, e: Mous
     return true;
 }
 
-// True when a filter button took the press: the caller then skips focusing the cell input, whose scroll would close the
-// menu it just opened.
+// True when a filter button took the press, so the cell input is not focused: its scroll would close the menu the
+// press just opened.
 export function handleCellAreaMouseDown(
     ctx: Context,
     apply: Apply,
@@ -178,9 +178,9 @@ export function handleCellAreaMouseDown(
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
     if (
-        (ctx.editingCellPosition.length > 0 && ctx.picker.rangestart) ||
-        ctx.picker.rangedrag_column_start ||
-        ctx.picker.rangedrag_row_start ||
+        (ctx.editingCellPosition.length > 0 && ctx.picker.started) ||
+        ctx.picker.dragColumn ||
+        ctx.picker.dragRow ||
         caretTakesRange(ctx)
     ) {
         return;

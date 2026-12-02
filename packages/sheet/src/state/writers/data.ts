@@ -22,6 +22,7 @@ import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
 import type { ConditionRulesProps } from '../types';
 import { clipToUsedExtent } from '../utils';
+import { TOO_LONG } from './typing';
 
 // The menus' Ascending and Descending: the one selected range, by its first column.
 export function sortSelection(ctx: Context, derive: Derive, ascending: boolean): void {
@@ -46,9 +47,8 @@ export function sortRange(ctx: Context, derive: Derive, range: Rect, keys: reado
     derive({ kind: 'sort', sheet: sheet.id, rect, keys });
 }
 
-// Filters the one selected range grown to its data, as Google Sheets does: a single cell takes the table around it,
-// and one row is a header that keeps its columns and takes the rows of its table below it. A filter replaces the one
-// the sheet had, and becomes the selection.
+// Filters the selected range grown to its data, as Google Sheets does: a cell takes its table, and one row is a header
+// over the rows of its table below. A filter replaces the sheet's one and becomes the selection.
 export function createFilter(ctx: Context, apply: Apply): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const last = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
@@ -102,9 +102,8 @@ export function filterColumn(
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);
 }
 
-// Puts one rule on `rect` in place of the rules its cells had, last in order, so it wins them. A tick box seeds its
-// unchecked value into the empty cells within the sheet's used range, as an empty cell already paints an unchecked
-// box, so TRUE and FALSE the cells held stay.
+// Puts one rule on `rect` in place of its cells' rules, last in order, so it wins. A tick box seeds its unchecked
+// value into the empty cells within the used range, so TRUE and FALSE the cells held stay.
 export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -189,7 +188,7 @@ export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRul
         const names = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
         const key = storedText(`=${formula(toA1(top, left), operands)}`, top, left, sheetFinder(names));
         if (typeof key !== 'string') {
-            ctx.warning = 'This formula is too long.';
+            ctx.warning = TOO_LONG.formula;
             return;
         }
         conditionValue = [key];

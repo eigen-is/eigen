@@ -190,9 +190,8 @@ export function SheetEditor({
         [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. Those of this sheet's media folder go
-    // in as one step; one from another document goes in once its copy into this folder settles. A name a stored image
-    // can't hold is forged, and is dropped before the grid writes a batch the readers refuse.
+    // A copied image lands at the size and angle it had. One from another document goes in once its copy into this
+    // sheet's media folder settles; a name a stored image can't hold is forged, and is dropped.
     const handlePasteEigenImages = useCallback(
         (items: EigenClipboardImageItem[]) => {
             if (!mediaFolderId) return;
@@ -264,9 +263,12 @@ export function SheetEditor({
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
+            let anchored = false;
             await createCard({ title: addInitialTitle, ...patch, attachments, assignee }, (created) => {
-                workbookRef.current?.anchorComment(cell.r, cell.c, created.id);
+                anchored = workbookRef.current?.anchorComment(cell.r, cell.c, created.id) ?? false;
             });
+            // A grid that took no anchor, as while an undo or a sort waits, keeps the dialog open with what was typed.
+            if (!anchored) return;
             setAddTargetCell(null);
             setAddOpen(false);
         },

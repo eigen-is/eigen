@@ -125,7 +125,7 @@ export const InputBox: React.FC = () => {
             if (e.key === 'Escape' && editing) {
                 setContext((draftCtx) => {
                     cancelNormalSelected(draftCtx);
-                    moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
+                    moveHighlightCell(draftCtx, 'down', 0);
                 });
                 e.preventDefault();
             } else if (e.key === 'F4' && editing) {
@@ -147,9 +147,9 @@ export const InputBox: React.FC = () => {
 
             setContext((draftCtx) => {
                 if (
-                    (draftCtx.picker.rangestart ||
-                        draftCtx.picker.rangedrag_column_start ||
-                        draftCtx.picker.rangedrag_row_start ||
+                    (draftCtx.picker.started ||
+                        draftCtx.picker.dragColumn ||
+                        draftCtx.picker.dragRow ||
                         caretTakesRange(draftCtx)) &&
                     isBlur
                 )

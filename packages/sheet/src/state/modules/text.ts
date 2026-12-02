@@ -65,7 +65,7 @@ export type CellTextInfo = {
 };
 
 // What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
-// The layout reads lib's style keys, which a book's look and an old cell both hold; the painter reads the whole look.
+// The layout reads lib's style keys of a book's look; the painter reads the whole look.
 type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt' | 'fa'>>;
 export type CellTextParts<Look extends TextLook = TextLook> = {
     value: Literal | null;
@@ -144,9 +144,8 @@ export function getCellTextInfo(
     return plainText(layout, display, rotation, value, look.fa ?? 'General');
 }
 
-// A cell's runs as words, each in its run's look, read as the lines need them, so a short row of a long text stops
-// reading where its height fills. In wrapped text a character a line breaks after is a word of its own and the text
-// between two is one, and text that does not wrap keeps each line whole. A line break is a word too.
+// A cell's runs as words in their run's look, read as the lines need them, so a short row stops where its height fills.
+// Wrapped, a character a line breaks after is a word of its own; unwrapped, each line is one word, as is a line break.
 function* wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): Generator<InlineRun, void> {
     for (const run of runs) {
         const runStyle = runStyleOf(run);
@@ -298,9 +297,8 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
     return info;
 }
 
-// Wrapped or rich text: lines of pieces, broken at line breaks and, in a wrapped cell, where a line would pass the
-// cell's width, or its height when rotated. A line breaks after the last word it may break after; a word with none
-// before it breaks before the character that passes, so a word longer than the line takes the lines it needs.
+// Wrapped or rich text: lines of pieces, broken at line breaks and, wrapped, after the last word that fits the width,
+// or the height when rotated. A word longer than the line breaks before the character that passes.
 function wrappedText(
     layout: TextLayout,
     source: Generator<InlineRun, void>,
@@ -358,9 +356,8 @@ function wrappedText(
         });
     };
 
-    // The words read so far. The line being filled holds the words from `anchor` on, and may break after word
-    // `breakAfter`. Its size grows with each word, so a long cell costs one pass, and an overflow goes back no further
-    // than that break.
+    // The words read so far: the line being filled holds those from `anchor` on and may break after `breakAfter`, so a
+    // long cell costs one pass and an overflow goes back no further than that break.
     const words: InlineRun[] = [];
     let anchor = 0;
     let breakAfter = -1;
@@ -682,9 +679,8 @@ function wrappedText(
     return info;
 }
 
-// One line of plain text, level or rotated around its start. A level number or error that would pass its cell's far
-// edge is never cut, as a number cut on one side reads as another. As in Excel, a General number drops decimals, then
-// shows in E notation, and anything that still does not fit fills the cell with # inside the padding.
+// One line of plain text, level or rotated. A level number or error is never cut at its cell's edge: as in Excel, a
+// General number drops decimals, then shows in E notation, and what still does not fit fills the cell with #.
 function plainText(
     layout: TextLayout,
     display: string,

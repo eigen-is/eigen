@@ -7,9 +7,8 @@ import type { Context } from '../context';
 import type { Selection } from '../types';
 import { mergeBorder } from './cell';
 
-// The selections with their lines whole and their pixel boxes as the view lays them out now. A selection is never
-// written in place, as the version before still reads it: one that changes is a new object, and a list in which none
-// changed is the list given.
+// The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
+// new object, as the version before still reads it, and a list in which none changed is the list given.
 export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: Context, selection: T): T;
 export function normalizeSelection(ctx: Context, selection: readonly Selection[] | undefined) {
     if (!selection) return selection;
@@ -24,32 +23,32 @@ export function normalizeSelection(ctx: Context, selection: readonly Selection[]
         const cf = held.column_focus ?? c1;
 
         const row = ctx.visibledatarow[r2];
-        const row_pre = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
+        const rowTop = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
         const col = ctx.visibledatacolumn[c2];
-        const col_pre = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
+        const columnLeft = c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1];
 
-        let row_f = ctx.visibledatarow[rf];
-        let row_pre_f = rf === 0 ? 0 : ctx.visibledatarow[rf - 1];
-        let col_f = ctx.visibledatacolumn[cf];
-        let col_pre_f = cf === 0 ? 0 : ctx.visibledatacolumn[cf - 1];
+        let focusBottom = ctx.visibledatarow[rf];
+        let focusTop = rf === 0 ? 0 : ctx.visibledatarow[rf - 1];
+        let focusRight = ctx.visibledatacolumn[cf];
+        let focusLeft = cf === 0 ? 0 : ctx.visibledatacolumn[cf - 1];
 
         const merge = mergeBorder(ctx, rf, cf);
         if (merge) {
-            [row_pre_f, row_f] = merge.row;
-            [col_pre_f, col_f] = merge.column;
+            [focusTop, focusBottom] = merge.row;
+            [focusLeft, focusRight] = merge.column;
         }
 
         const boxes = {
             row_focus: rf,
             column_focus: cf,
-            left: col_pre_f,
-            width: col_f - col_pre_f <= 0 ? 0 : col_f - col_pre_f - 1,
-            top: row_pre_f,
-            height: row_f - row_pre_f <= 0 ? 0 : row_f - row_pre_f - 1,
-            left_move: col_pre,
-            width_move: col - col_pre <= 0 ? 0 : col - col_pre - 1,
-            top_move: row_pre,
-            height_move: row - row_pre <= 0 ? 0 : row - row_pre - 1,
+            left: focusLeft,
+            width: focusRight - focusLeft <= 0 ? 0 : focusRight - focusLeft - 1,
+            top: focusTop,
+            height: focusBottom - focusTop <= 0 ? 0 : focusBottom - focusTop - 1,
+            left_move: columnLeft,
+            width_move: col - columnLeft <= 0 ? 0 : col - columnLeft - 1,
+            top_move: rowTop,
+            height_move: row - rowTop <= 0 ? 0 : row - rowTop - 1,
         };
         const whole = held.row.length === 2 && held.column.length === 2;
         if (whole && Object.entries(boxes).every(([key, value]) => Reflect.get(held, key) === value)) return held;

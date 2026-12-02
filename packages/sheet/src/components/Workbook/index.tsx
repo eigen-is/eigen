@@ -1,10 +1,7 @@
-// The Workbook: the sheet editor's root component and the context every part of the grid reads. It loads the host's
-// document into a Session as it mounts, and runs the new one a Session hands it when the document loads again, and
-// React renders the Context the Session commits. A change of the view or an edit runs as a recipe through setContext,
-// at the call, and undo and redo are a press the Session takes. The grid edits where the host allows it once the
-// document has loaded: one that could not be loaded shows blank and read-only under a banner that says why. A host's
-// hooks stay in a ref read at call time, so a host render writes nothing. It also owns the clipboard listeners, the
-// imperative API a host reaches through its ref, and the menu bar over the grid with a host's pane, such as comments.
+// The Workbook: the sheet editor's root component and the context every part of the grid reads. It runs the Session
+// a host's document loads into and renders the Context the Session commits; an edit runs as a recipe through
+// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
+// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
 import { formatWithLabels, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { isSketchCapped, readChartSpec } from '@workspace/lib/charts';
@@ -182,10 +179,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const handleUndo = useCallback(() => session.undo(false), [session]);
         const handleRedo = useCallback(() => session.undo(true), [session]);
 
-        // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
-        // the grid's controls open or close and the corner mark repaints. No grid edits a document that has yet to
-        // load, and a filter shows its buttons only on a grid that may edit. A right taken mid-edit closes the edit,
-        // which could never be written.
+        // A changed right or card color takes a new context, so the grid's controls and the corner mark follow. A right
+        // taken mid-edit closes the edit, which could never be written.
         const editable = mayEdit(context, allowEdit);
         useEffect(() => {
             setContext((ctx) => {
@@ -343,9 +338,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [setContext, allowEdit],
         );
 
-        // Undo and redo are the Session's, not a recipe's, so they are caught on the page before any handler: from the
-        // grid, from a control of the workbook, and from the page a closed control left the focus on, such as the font
-        // size box after Enter. A text field, the open cell editor included, keeps its own.
+        // Undo and redo are caught on the page before any handler, so they reach the Session from the grid and from a
+        // control that left the focus on the page. A text field, the cell editor included, keeps its own.
         const onUndoKey = useCallback(
             (e: KeyboardEvent) => {
                 const { undo, redo, redoAlt } = SHEET_HOTKEYS;

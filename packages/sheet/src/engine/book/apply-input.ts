@@ -97,25 +97,30 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
             for (let row = top; row <= bottom; row += 1) engine.clear(sheet, row, column);
         }
     }
-    if (runs.length > 0)
-        extras.fill(
-            sweep,
-            runs.map(([, content]) => content ?? {}),
-        );
     for (const [row, column, content] of op.cells ?? []) {
         const value = content === null ? null : literalOf(content);
         if (content?.f !== undefined) engine.setFormula(sheet, row, column, texts[content.f], value);
         else if (value === null) engine.clear(sheet, row, column);
         else engine.setValue(sheet, row, column, value);
-        extras.write(row, column, content ?? {});
     }
+    writeExtras(extras, sweep, op);
     const back = inputOf(sheet, gathered);
     return back ? [back] : [];
 }
 
-// What an input fills: `column` is told once per column the rows it holds once the op's cells that reach the engine
-// hold their value, formula or rich text. Returns the units of what the filled cells hold beyond a value, and the
-// characters of the texts they are written, a formula's given value too, as one the engine keeps holds it.
+// What an input's cells hold beyond a value, into the sheet's extras: over its rectangles, which `sweep` holds, then
+// cell by cell, as later cells write over earlier ones.
+export function writeExtras(extras: Extras, sweep: ColumnSweep, { runs = [], cells = [] }: InputOp): void {
+    if (runs.length > 0)
+        extras.fill(
+            sweep,
+            runs.map(([, content]) => content ?? {}),
+        );
+    for (const [row, column, content] of cells) extras.write(row, column, content ?? {});
+}
+
+// What an input fills: `column` is told the rows each column holds once its cells hold their value, formula or rich
+// text. Returns the units the cells hold beyond a value and the characters of their texts, a formula's given value too.
 export function filled(
     op: InputOp,
     column: (column: number, length: number) => void,

@@ -89,8 +89,8 @@ describe('the reference the picker writes', () => {
     test("a pick that starts on a merge's head names its head cell, and any other pick names its range", () => {
         const pick = (selected: { row: number[]; column: number[] }) => {
             const ctx = bookContext(workbookOf({ merges: ['B2:C3'] }));
-            ctx.picker.rangestart = true;
-            ctx.picker.rangechangeindex = 0;
+            ctx.picker.started = true;
+            ctx.picker.changeIndex = 0;
             const input = document.createElement('div');
             input.innerHTML = '<span rangeindex="0">x</span>';
             rangeSetValue(ctx, input, selected);

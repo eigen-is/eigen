@@ -143,10 +143,8 @@ export class Workbook extends Dress {
         return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
-    // Adds sheets as the load builds them, after the last tab until orderSheets places them, each one's result, the
-    // formulas its name bound, pushed to `results` as the engine takes it. `checked`, their parts and cells are weighed
-    // before the engine takes any. A refusal leaves no part, and the sheets the engine took before it, which the
-    // caller takes back with their results.
+    // Adds sheets after the last tab, each one's result pushed to `results` as the engine takes it; `checked` weighs
+    // their parts and cells first. A refusal leaves the sheets the engine took before it, for the caller to take back.
     public addSheets(sheets: readonly SheetContent[], texts: string[], checked: boolean, results: EditResult[]): void {
         const parts: BookSheet[] = [];
         try {
@@ -186,6 +184,15 @@ export class Workbook extends Dress {
         this.parts.delete(id);
     }
 
+    // Takes the sheet's records and what its parts weigh out of the book: it leaves the workbook, or never entered it.
+    private forget(id: string, { bands, extras }: BookSheet): void {
+        this.records.remove(id);
+        const looks = bands.weight();
+        this.held.runs -= looks.runs;
+        this.held.bands -= looks.bands;
+        this.held.extras -= extras.weight();
+    }
+
     // The clock the book has now, which a host that takes batches back sets again.
     public clock(): { now: number; seed: number } {
         return { now: this.now, seed: this.seed };
@@ -200,7 +207,7 @@ export class Workbook extends Dress {
     }
 
     // Says to the engine the rows every sheet hides and filters now. It moves none with an edit and takes an added
-    // sheet with none, so the frame calls this at the end of a batch that can have changed them.
+    // sheet with none, so it is told at the end of every batch that can have changed them.
     public setRowsOut(): void {
         for (const id of this.parts.keys()) {
             const { hidden, filtered } = this.rowsOut(id);
@@ -208,9 +215,8 @@ export class Workbook extends Dress {
         }
     }
 
-    // What the limits count: the engine's slots and the host's text, the runs, bands and extras of every sheet, its
-    // records, the sheets. The text a pass computed is left out: it depends on when a reader computed, and whether a
-    // batch lands may not.
+    // What the limits count: the engine's slots and the host's text, every sheet's runs, bands, extras and records, and
+    // the sheets. Computed text is left out, as whether a batch lands must not depend on when a reader computed.
     public weight(): WorkbookWeight {
         const { engine, held, records, parts } = this;
         return {

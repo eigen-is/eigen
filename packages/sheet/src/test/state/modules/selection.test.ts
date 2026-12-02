@@ -4,7 +4,7 @@
 // hardened, so a color authored by a collaborator could close the attribute here.
 
 import { describe, expect, test } from 'bun:test';
-import { getRangetxt } from '../../../state/modules/cell';
+import { rangeLabel } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
 import { normalizeSelection } from '../../../state/modules/selection';
 import { moveHighlightRange } from '../../../state/modules/selection-move';
@@ -108,7 +108,7 @@ describe('state/modules/selection — copy', () => {
 test('normalizeSelection backfills a one-element range, so the name box reads A1, not A1:NaN', () => {
     const ctx = contextFactory() as SheetsContext;
     const [selection] = normalizeSelection(ctx, [{ row: [0], column: [0] }]);
-    expect(getRangetxt(ctx, ctx.currentSheetId, selection)).toBe('A1');
+    expect(rangeLabel(ctx, ctx.currentSheetId, selection)).toBe('A1');
 });
 
 // The version before still reads the selections it holds, and a reader keyed on them must not render for nothing.
@@ -135,7 +135,7 @@ describe('state/modules/selection — shift and arrow', () => {
         ctx.visibledatarow = [20, 40];
         ctx.visibledatacolumn = [100, 200, 300, 400, 500, 600];
         ctx.selections = [{ row: [0, 0], column: [0, 3], row_focus: 0, column_focus: 3 }];
-        moveHighlightRange(loaded(ctx), 'right', 1, 'rangeOfSelect');
+        moveHighlightRange(loaded(ctx), 'right', 1);
         expect(ctx.selections[0].column).toEqual([2, 3]);
     });
 });

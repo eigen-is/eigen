@@ -60,7 +60,8 @@ export class Dress {
     public readonly records = new BookRecords();
     // In tab order, so every reader walks the sheets in one order whatever their history.
     protected parts = new Map<string, BookSheet>();
-    // What the limit on formats counts over every sheet: the bands and the extras add to it wherever they write.
+    // What the limit on formats counts over every sheet: the bands and the extras add to it wherever they write. Only a
+    // workbook weighs it, so only a workbook takes out what a sheet that leaves held.
     protected readonly held = { runs: 0, bands: 0, extras: 0 };
     // How many looks the table held after its last sweep.
     private swept = 0;
@@ -141,15 +142,6 @@ export class Dress {
         };
     }
 
-    // Takes the sheet's records and what its parts weigh out of the book: it leaves the workbook, or never entered it.
-    protected forget(id: string, { bands, extras }: BookSheet): void {
-        this.records.remove(id);
-        const looks = bands.weight();
-        this.held.runs -= looks.runs;
-        this.held.bands -= looks.bands;
-        this.held.extras -= extras.weight();
-    }
-
     private sweep(): void {
         const worn = new Set<number>();
         for (const { bands } of this.parts.values()) {
@@ -180,12 +172,6 @@ export class DressCopy extends Dress {
                 if (old) this.records.remove(id);
                 this.records.add(id, records.fields, records.records);
             }
-            if (old && bands) {
-                const weight = old.bands.weight();
-                held.runs -= weight.runs;
-                held.bands -= weight.bands;
-            }
-            if (old && extras) held.extras -= old.extras.weight();
             let marks = old?.extras;
             if (extras || !marks) {
                 marks = new Extras(held);
@@ -204,7 +190,7 @@ export class DressCopy extends Dress {
             const part = this.parts.get(id);
             if (part) kept.set(id, part);
         }
-        for (const [id, part] of this.parts) if (!kept.has(id)) this.forget(id, part);
+        for (const id of this.parts.keys()) if (!kept.has(id)) this.records.remove(id);
         this.parts = kept;
         this.sweepLooks();
     }

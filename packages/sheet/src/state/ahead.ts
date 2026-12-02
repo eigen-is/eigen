@@ -8,6 +8,7 @@ import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { applyFormat } from '../engine/book/apply-format';
+import { writeExtras } from '../engine/book/apply-input';
 import type { DressCopy } from '../engine/book/dress';
 import { literalOf } from '../engine/book/extras';
 import { ColumnSweep } from '../engine/book/rect-index';
@@ -54,18 +55,13 @@ export function writeAhead(dress: DressCopy, view: ValueView, ops: readonly Op[]
             view.write(sheet, rect, content === null ? null : literalOf(content), formula);
             ahead.cells.push([sheet, rect]);
         }
-        if (runs.length > 0)
-            extras.fill(
-                new ColumnSweep(runs.map(([rect]) => rect)),
-                runs.map(([, content]) => content ?? {}),
-            );
         for (const [row, column, content] of cells) {
             const formula = content?.f === undefined ? null : texts[content.f];
             const rect: Rect = [row, column, row, column];
             view.write(sheet, rect, content === null ? null : literalOf(content), formula);
-            extras.write(row, column, content ?? {});
             ahead.cells.push([sheet, rect]);
         }
+        writeExtras(extras, new ColumnSweep(runs.map(([rect]) => rect)), op);
     }
     if (placed.size > 0) dress.orderSheets(placed);
     return ahead;

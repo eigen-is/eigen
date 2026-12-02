@@ -5,24 +5,19 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Context } from '../context';
 import type { PickedRange, RangeOrWholeAxis } from '../types';
-import { cancelFunctionrangeSelected, getRangetxt, mergeMoveMain, referenceRange } from './cell';
+import { endRangeSelect, mergeMoveMain, rangeLabel, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
 import { colLocation, rowLocation, sheetPoint } from './location';
-import { formulaUIState, setFunctionHTMLIndex } from './range-picker';
+import { formulaHints, setFunctionHTMLIndex } from './range-picker';
 import { extendSelectionGeometry, rangeBox } from './selection-geometry';
 
 // Whether a press on the grid puts its reference into the formula being composed, rather than committing the edit.
 export function takesFormulaReference(ctx: Context): boolean {
     return (
         ctx.editingCellPosition.length > 0 &&
-        Boolean(
-            ctx.picker.rangestart ||
-                ctx.picker.rangedrag_column_start ||
-                ctx.picker.rangedrag_row_start ||
-                caretTakesRange(ctx),
-        )
+        Boolean(ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow || caretTakesRange(ctx))
     );
 }
 
@@ -43,7 +38,7 @@ export function pickFormulaRange(
     let { row: rows, column: columns, top_move: top, height_move: height, left_move: left, width_move: width } = picked;
 
     if (e.shiftKey) {
-        const from = ctx.picker.func_selectedrange;
+        const from = ctx.picker.picked;
         if (!from) return;
         if (press.row) {
             const [start, end, index] = press.row;
@@ -84,18 +79,18 @@ export function pickFormulaRange(
         const html = functionHTMLGenerate(text);
         if (text.startsWith('=')) {
             cellInput.innerHTML = html;
-            cancelFunctionrangeSelected(ctx);
+            endRangeSelect(ctx);
             createRangeHighlight(ctx, html);
         }
-        ctx.picker.rangestart = false;
-        ctx.picker.rangedrag_column_start = false;
-        ctx.picker.rangedrag_row_start = false;
+        ctx.picker.started = false;
+        ctx.picker.dragColumn = false;
+        ctx.picker.dragRow = false;
         if (fxInput) fxInput.innerHTML = html;
         updateFunctionHint(ctx, cellInput);
         // Notes the span the next range goes after, which rangeSetValue reads.
         caretTakesRange(ctx);
     }
-    ctx.picker.func_selectedrange = picked;
+    ctx.picker.picked = picked;
 
     const reference: RangeOrWholeAxis = !press.row
         ? { row: [null, null], column: picked.column }
@@ -104,11 +99,11 @@ export function pickFormulaRange(
           : picked;
     rangeSetValue(ctx, cellInput, reference, fxInput);
 
-    ctx.picker.rangestart = press.row !== undefined && press.column !== undefined;
-    ctx.picker.rangedrag_row_start = press.column === undefined;
-    ctx.picker.rangedrag_column_start = press.row === undefined;
+    ctx.picker.started = press.row !== undefined && press.column !== undefined;
+    ctx.picker.dragRow = press.column === undefined;
+    ctx.picker.dragColumn = press.row === undefined;
 
-    const rangeIndex = ctx.picker.rangechangeindex ?? 0;
+    const rangeIndex = ctx.picker.changeIndex ?? 0;
     ctx.picker.selectingRangeIndex = rangeIndex;
     if (rangeIndex > ctx.formulaRangeHighlight.length) {
         createRangeHighlight(ctx, cellInput.innerHTML, rangeIndex);
@@ -134,7 +129,7 @@ export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ig
         if (rangeIndex === ctx.picker.selectingRangeIndex || cellrange == null) continue;
         if (
             cellrange.sheetId === ctx.currentSheetId ||
-            (!cellrange.sheetId && ctx.picker.rangetosheet === ctx.currentSheetId)
+            (!cellrange.sheetId && ctx.picker.toSheet === ctx.currentSheetId)
         ) {
             const rect = rangeBox(ctx, cellrange.row[0], cellrange.row[1], cellrange.column[0], cellrange.column[1]);
             if (rect) {
@@ -166,24 +161,21 @@ export function rangeSetValue(
     const cf = selected.column[0];
     const merge = rf !== null && cf !== null ? ctx.book.sheet(ctx.currentSheetId)?.merge(rf, cf) : undefined;
     if (rf !== null && cf !== null && merge?.[0] === rf && merge[1] === cf) {
-        range = getRangetxt(
+        range = rangeLabel(
             ctx,
             ctx.currentSheetId,
             {
                 column: [cf, cf],
                 row: [rf, rf],
             },
-            ctx.picker.rangetosheet,
+            ctx.picker.toSheet,
         );
     } else {
-        range = getRangetxt(ctx, ctx.currentSheetId, selected, ctx.picker.rangetosheet);
+        range = rangeLabel(ctx, ctx.currentSheetId, selected, ctx.picker.toSheet);
     }
 
-    if (
-        !caretTakesRange(ctx) &&
-        (ctx.picker.rangestart || ctx.picker.rangedrag_column_start || ctx.picker.rangedrag_row_start)
-    ) {
-        const span = $editor.querySelector(`span[rangeindex='${ctx.picker.rangechangeindex}']`);
+    if (!caretTakesRange(ctx) && (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow)) {
+        const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
         if (span instanceof HTMLElement) {
             // The reference holds a sheet's name, and markup is a legal one. The caret counts the text as rendered,
             // which the escaped markup is longer than.
@@ -191,9 +183,9 @@ export function rangeSetValue(
             selectTextOffsets(span, range.length, range.length);
         }
     } else {
-        const function_str = `<span class="sheet-formula-functionrange-cell" rangeindex="${formulaUIState.functionHTMLIndex}" dir="auto" style="color:${rangeColor(formulaUIState.functionHTMLIndex)};">${escapeHtml(range)}</span>`;
+        const function_str = `<span class="sheet-formula-functionrange-cell" rangeindex="${formulaHints.functionHTMLIndex}" dir="auto" style="color:${rangeColor(formulaHints.functionHTMLIndex)};">${escapeHtml(range)}</span>`;
         const newEle = new DOMParser().parseFromString(function_str, 'text/html').body.childNodes[0];
-        const refEle = ctx.picker.rangeSetValueTo;
+        const refEle = ctx.picker.valueTo;
         if (refEle?.parentNode) {
             const leftPar = document.getElementsByClassName('sheet-formula-text-lpar')?.[0];
 
@@ -207,29 +199,24 @@ export function rangeSetValue(
         } else {
             $editor.appendChild(newEle);
         }
-        ctx.picker.rangechangeindex = formulaUIState.functionHTMLIndex;
-        const span = $editor.querySelector(`span[rangeindex='${ctx.picker.rangechangeindex}']`);
+        ctx.picker.changeIndex = formulaHints.functionHTMLIndex;
+        const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
         if (span instanceof HTMLElement) selectTextOffsets(span, range.length, range.length);
-        setFunctionHTMLIndex(formulaUIState.functionHTMLIndex + 1);
+        setFunctionHTMLIndex(formulaHints.functionHTMLIndex + 1);
     }
 
     if ($copyTo) $copyTo.innerHTML = $editor.innerHTML;
 }
 
 export function onFormulaRangeDragEnd(ctx: Context) {
-    if (ctx.picker.func_selectedrange) {
-        const {
-            left_move: left,
-            top_move: top,
-            width_move: width,
-            height_move: height,
-        } = ctx.picker.func_selectedrange;
+    if (ctx.picker.picked) {
+        const { left_move: left, top_move: top, width_move: width, height_move: height } = ctx.picker.picked;
         if (
             left != null &&
             top != null &&
             width != null &&
             height != null &&
-            (ctx.picker.rangestart || ctx.picker.rangedrag_column_start || ctx.picker.rangedrag_row_start)
+            (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow)
         )
             ctx.formulaRangeSelect = {
                 rangeIndex: 0,
@@ -270,7 +257,7 @@ function dragSpan(
 
 // The range being picked, with the pixel rect it was picked at.
 function pickedRange(ctx: Context) {
-    const picked = ctx.picker.func_selectedrange;
+    const picked = ctx.picker.picked;
     if (picked?.left == null || picked.top == null || picked.width == null || picked.height == null) return undefined;
     return { picked, left: picked.left, top: picked.top, width: picked.width, height: picked.height };
 }

@@ -7,6 +7,7 @@ import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
+import { ruleHolds } from './book/handle';
 import { parseCellInput } from './format';
 import type { SingleRange } from './types';
 import { isRealNull } from './validation';
@@ -303,10 +304,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             const key = String(first);
             return {
                 everyCell: true,
-                style: (_read, r, c, _v, evaluate) => {
-                    const raw = evaluate?.(key, r, c);
-                    return (typeof raw === 'boolean' ? raw : !!Number(raw)) ? styled : null;
-                },
+                style: (_read, r, c, _v, evaluate) => (ruleHolds(evaluate?.(key, r, c)) ? styled : null),
             };
         }
     }

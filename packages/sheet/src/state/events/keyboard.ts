@@ -89,7 +89,7 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
     if ((e.altKey || e.metaKey) && ctx.editingCellPosition.length > 0) {
         e.preventDefault();
     } else if (ctx.editingCellPosition.length > 0) {
-        if (commitAndSelect(ctx, apply)) moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
+        if (commitAndSelect(ctx, apply)) moveHighlightCell(ctx, 'down', 1);
         e.preventDefault();
     } else if ((ctx.selections?.length ?? 0) > 0) {
         const last = ctx.selections?.at(-1);
@@ -118,7 +118,7 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent) {
         line += step;
     }
     if (e.shiftKey) extendFocusTo(ctx, vertical ? { row: line } : { column: line });
-    else moveHighlightCell(ctx, direction, line - (vertical ? last.row_focus : last.column_focus), 'rangeOfSelect');
+    else moveHighlightCell(ctx, direction, line - (vertical ? last.row_focus : last.column_focus));
 }
 
 // The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out
@@ -318,14 +318,14 @@ export function handleGlobalKeyDown(
         e.preventDefault();
     } else if (key === 'Enter' && !ctx.allowEdit && ctx.editingCellPosition.length === 0) {
         // A read-only grid opens no editor, so Enter and Shift+Enter move on as Tab does.
-        moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1);
         refuseWhileLoading(ctx, editsOnceLoaded);
         e.preventDefault();
     } else if (key === 'Enter') {
         handleGlobalEnter(ctx, apply, e);
     } else if (key === 'Tab') {
         if (ctx.editingCellPosition.length === 0 || commitAndSelect(ctx, apply)) {
-            moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+            moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1);
         }
         e.preventDefault();
     } else if (key === 'F2') {
@@ -340,7 +340,7 @@ export function handleGlobalKeyDown(
         e.preventDefault();
     } else if (key === 'Escape' && ctx.editingCellPosition.length > 0) {
         cancelNormalSelected(ctx);
-        moveHighlightCell(ctx, 'down', 0, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'down', 0);
         e.preventDefault();
     } else if (key === 'Escape') {
         // Not editing: the key bubbles to the document, where the find bar's Escape hotkey dismisses it.
@@ -357,7 +357,7 @@ export function handleGlobalKeyDown(
     } else if (e.shiftKey && ARROW_KEYS.has(key)) {
         if (ctx.editingCellPosition.length === 0) {
             const [direction, step] = arrowStep(key);
-            moveHighlightRange(ctx, direction, step, 'rangeOfSelect');
+            moveHighlightRange(ctx, direction, step);
             e.preventDefault();
         }
     } else if (key === 'Delete' || key === 'Backspace') {
@@ -366,7 +366,7 @@ export function handleGlobalKeyDown(
     } else if (ARROW_KEYS.has(key)) {
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
             const [direction, step] = arrowStep(key);
-            moveHighlightCell(ctx, direction, step * moveCountPastHiddenRowCol(ctx, key), 'rangeOfSelect');
+            moveHighlightCell(ctx, direction, step * moveCountPastHiddenRowCol(ctx, key));
         }
     } else if (typesIntoEditor(e) || e.keyCode === 0) {
         const last = ctx.selections?.at(-1);

@@ -39,7 +39,7 @@ const FilterValueItem: React.FC<{
     onChange: (item: FilterValue, checked: boolean) => void;
     isItemVisible: (item: FilterValue) => boolean;
 }> = ({ item, isChecked, onChange, isItemVisible }) => {
-    const checked = useMemo(() => isChecked(item.key), [isChecked, item.key]);
+    const checked = isChecked(item.key);
     if (!isItemVisible(item)) return null;
     return (
         <label className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm">
@@ -60,7 +60,7 @@ const DateSelectTreeItem: React.FC<{
     isItemVisible: (item: FilterDate) => boolean;
 }> = ({ item, depth = 0, initialExpand, onExpand, isChecked, onChange, isItemVisible }) => {
     const [expand, setExpand] = useState(initialExpand(item.key));
-    const checked = useMemo(() => isChecked(item.key), [isChecked, item.key]);
+    const checked = isChecked(item.key);
     if (!isItemVisible(item)) return null;
     const hasChildren = item.children && item.children.length > 0;
     return (
@@ -97,7 +97,11 @@ const DateSelectTreeItem: React.FC<{
                         key={v.key}
                         item={v}
                         depth={depth + 1}
-                        {...{ initialExpand, onExpand, isChecked, onChange, isItemVisible }}
+                        initialExpand={initialExpand}
+                        onExpand={onExpand}
+                        isChecked={isChecked}
+                        onChange={onChange}
+                        isItemVisible={isItemVisible}
                     />
                 ))}
         </div>
@@ -117,7 +121,11 @@ const DateSelectTree: React.FC<{
             <DateSelectTreeItem
                 key={v.key}
                 item={v}
-                {...{ initialExpand, onExpand, isChecked, onChange, isItemVisible }}
+                initialExpand={initialExpand}
+                onExpand={onExpand}
+                isChecked={isChecked}
+                onChange={onChange}
+                isItemVisible={isItemVisible}
             />
         ))}
     </>
@@ -128,10 +136,7 @@ const conditionNamed = (name: string | undefined) =>
     FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
 
 export const FilterMenu: React.FC = () => {
-    const { context, setContext } = useContext(WorkbookContext);
-    // The menu reads the workbook as it opens and as answers land, not at each version.
-    const contextRef = useRef(context);
-    contextRef.current = context;
+    const { context, getContext, setContext } = useContext(WorkbookContext);
     const { filterContextMenu } = context;
     const col = filterContextMenu?.col;
     const [data, setData] = useState<{
@@ -202,7 +207,7 @@ export const FilterMenu: React.FC = () => {
     const searchValues = useMemo(
         () =>
             debounce((text: string) => {
-                setShowValues(data.flattenValues.filter((v) => v.toLowerCase().indexOf(text.toLowerCase()) > -1));
+                setShowValues(data.flattenValues.filter((v) => v.toLowerCase().includes(text.toLowerCase())));
             }, 300),
         [data.flattenValues],
     );
@@ -291,7 +296,8 @@ export const FilterMenu: React.FC = () => {
         setShowSubMenu(false);
         dateTreeExpandState.current = {};
         const menu = filterContextMenu;
-        const opened = contextRef.current;
+        // The menu reads the workbook as it opens, not at each version.
+        const opened = getContext();
         const sheet = opened.book.sheet(opened.currentSheetId);
         const rect = shownFilterRect(opened);
         if (!rect) return;
@@ -305,16 +311,15 @@ export const FilterMenu: React.FC = () => {
         setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
         setConditionExpanded(savedCondition != null);
-    }, [filterContextMenu]);
+    }, [filterContextMenu, getContext]);
 
-    // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
-    const { book, answered } = context;
+    // The colors are read again at each version, as a cell or a rule's answers change, so the menu offers them once
+    // they land.
     useEffect(() => {
-        const now = { ...contextRef.current, book, answered };
-        const rect = shownFilterRect(now);
+        const rect = shownFilterRect(context);
         if (col == null || !rect) return;
-        setFilterColors(getFilterColumnColors(now, col, rect[0], rect[2]));
-    }, [col, book, answered]);
+        setFilterColors(getFilterColumnColors(context, col, rect[0], rect[2]));
+    }, [col, context]);
 
     if (!filterContextMenu) return null;
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
@@ -515,9 +520,8 @@ export const FilterMenu: React.FC = () => {
                                 )
                             }
                             isItemVisible={(item) =>
-                                showValues.length === data.flattenValues.length
-                                    ? true
-                                    : showValues.some((shown) => shown.startsWith(item.key))
+                                showValues.length === data.flattenValues.length ||
+                                showValues.some((shown) => shown.startsWith(item.key))
                             }
                         />
                         {data.values.map((v) => (
@@ -531,9 +535,7 @@ export const FilterMenu: React.FC = () => {
                                     )
                                 }
                                 isItemVisible={(item) =>
-                                    showValues.length === data.flattenValues.length
-                                        ? true
-                                        : showValuesSet.has(item.text)
+                                    showValues.length === data.flattenValues.length || showValuesSet.has(item.text)
                                 }
                             />
                         ))}

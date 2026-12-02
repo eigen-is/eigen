@@ -3,9 +3,9 @@
 // fortune-sheet's fixed bar heights, and in the frozen cases column A and rows 1 and 2 stay put over a scrolled sheet.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
+import type { Sheet } from '@workspace/lib/sheets';
 import type { FieldsOf, Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import type { Sheet } from '../../../state';
 import {
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
@@ -137,10 +137,10 @@ describe('the link card', () => {
 
 describe('a formula range drag', () => {
     let ctx: SheetsContext;
-    const selected = () => ctx.picker.func_selectedrange;
+    const selected = () => ctx.picker.picked;
     beforeEach(() => {
         ctx = grid();
-        ctx.picker.func_selectedrange = {
+        ctx.picker.picked = {
             row: [0, 0],
             column: [0, 0],
             row_focus: 0,
@@ -471,7 +471,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
 
     test('a column header drag while composing reads the frozen column', () => {
         const ctx = grid(FROZEN);
-        ctx.picker.func_selectedrange = {
+        ctx.picker.picked = {
             row: [0, 0],
             column: [0, 0],
             row_focus: 0,
@@ -486,7 +486,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
             height_move: 19,
         };
         rangeDragColumn(ctx, at(5, -10), noInput(), scrolled(), noElements());
-        expect(ctx.picker.func_selectedrange?.column).toEqual([0, 0]);
+        expect(ctx.picker.picked?.column).toEqual([0, 0]);
     });
 
     test('a cell move draws its preview on the frozen column it is over', () => {
@@ -580,7 +580,7 @@ describe('a grab on a header edge or a freeze bar', () => {
     test('while a formula waits for a reference, resizes neither axis', () => {
         const ctx = grid();
         ctx.editingCellPosition = [2, 2];
-        ctx.picker.rangestart = true;
+        ctx.picker.started = true;
         handleSizeHandleMouseDown(ctx, at(COLUMN - 2, -10), 'columns', noElements(), cellAreaAt());
         handleSizeHandleMouseDown(ctx, at(-10, ROW - 2), 'rows', noElements(), cellAreaAt());
         expect([ctx.colsResizing, ctx.rowsResizing, ctx.editingCellPosition]).toEqual([false, false, [2, 2]]);

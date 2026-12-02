@@ -446,11 +446,17 @@ describe('a chart’s spec, look and data range', () => {
 describe('comment anchors', () => {
     test('a card put on a cell is one comment record under the card’s id, on the current sheet', () => {
         const { ctx, apply, batches, sheet } = grid({ currentSheetId: 's2' }, { id: 's1' }, { id: 's2' });
-        anchorComment(ctx, apply, 3, 2, 'card-1');
+        expect(anchorComment(ctx, apply, 3, 2, 'card-1')).toBe(true);
         expect(batches[0]).toEqual([
             { kind: 'record', sheet: 's2', type: 'comment', id: 'card-1', set: { row: 3, column: 2 }, whole: 1 },
         ]);
         expect(sheet('s2').comments(3, 2)).toEqual(['card-1']);
+    });
+
+    test('a card the door refuses answers false, so the host keeps its dialog open', () => {
+        const { ctx, apply, batches } = grid({ allowEdit: false }, { id: 's1' });
+        expect(anchorComment(ctx, apply, 3, 2, 'card-1')).toBe(false);
+        expect(batches).toEqual([]);
     });
 
     test('a card taken off leaves the tab that holds it, whichever is open, and a card on no cell writes nothing', () => {

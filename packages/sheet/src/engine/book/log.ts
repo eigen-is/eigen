@@ -1,10 +1,7 @@
-// The tab's log as its worker follows it: a ring of the newest entries by their place in the log, each with the
-// inverse the book returned, and the tab's stacks of undo and redo steps. Entries at the log's end land on top. Ones a
-// peer got in earlier do too when they commute with those they overtook; otherwise the overtaken ones are taken back
-// and all land again in the log's order. A press of undo or redo, or an edit the worker built for the tab, lands here
-// at once, as a batch at the end of the log, and is handed back as the text the tab appends. The ring and the stacks
-// are bounded by count and by weight. The own changes of record fields made in a gesture the tab holds, such as a
-// slider's drag, join into one step while nothing else lands between them.
+// The tab's log as its worker follows it: a ring of the newest entries, each with the inverse the book returned, and
+// the tab's undo and redo stacks, bounded by count and by weight. An entry a peer got in earlier lands on top when it
+// commutes with those it overtook; otherwise they are taken back and all land again in the log's order. A press of
+// undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
@@ -12,20 +9,17 @@ import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
-import { applyOps } from './apply-ops';
+import { applyOps, takeBack } from './apply-ops';
 import { commutes } from './commutes';
 import { shiftOps } from './shift-ops';
 import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
 
-// Why the tab's person is told something: an own edit the log's order refused in the end, an edit too large to
-// undo, a step too large to send, a press on a stack or a step that peers' edits emptied, and an edit the worker built
-// whose batch no reader would read.
+// Why the tab's person is told something about an own edit or a press, each key worded once by the Session.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
-// What a message did to the book. `wrote` holds the ops whose targets may now read differently, or is null when any
-// part of the book may. `refusal` is why an own batch did not land, and `made` the text of the batch a press or an
-// edit the worker built made.
+// What a message did to the book: `wrote` is null when any part of the book may now read differently, and `made` is
+// the text of the batch a press or a derive built.
 export type Outcome = { wrote: Op[] | null; refusal?: RefusalKey; notice?: Notice; made?: string };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
@@ -35,7 +29,7 @@ type Held = { batch: Batch | null; inverse: Op[] | null; own: boolean; size: num
 type Step = { apply: Op[]; written: Op[]; weight: number; structural: boolean };
 
 // The ring holds the inverses of peers' batches too, the stacks only the tab's own edits. A weight counts the code
-// units of JSON text, of which the worker's heap holds two to six times as many bytes.
+// units of JSON text.
 const RING_BATCHES = 200;
 const RING_WEIGHT = 16 * 1024 * 1024;
 const STACK_STEPS = 200;
@@ -119,7 +113,10 @@ export class Log {
             }
             if (!whole) outcome.wrote = wrote.flat();
         } else {
-            for (const held of landed.toReversed()) applyOps(this.book, held.inverse ?? []);
+            takeBack(
+                this.book,
+                landed.toReversed().flatMap(({ inverse }) => inverse ?? []),
+            );
             for (const held of this.ring.slice(from)) {
                 const before = held.inverse !== null;
                 this.land(held);
@@ -164,9 +161,8 @@ export class Log {
         return { wrote: [...ops, ...held.inverse], notice, made };
     }
 
-    // An edit the worker built for the tab, such as a sort by computed values: it lands at the end of the log as this
-    // book holds it, as the tab's newest undo step, and is handed back as the text the tab appends. It is read as every
-    // own batch is, so a batch no reader would read is no edit.
+    // An edit the worker built for the tab, such as a sort by computed values, lands at the log's end as the tab's
+    // newest undo step, handed back as text to append. Read as every own batch, one no reader reads is no edit.
     public derive(ops: Op[], now: number, seed: number): Outcome {
         if (ops.length === 0) return { wrote: [] };
         const made = JSON.stringify({ g: this.book.g, now, seed, ops });
@@ -200,9 +196,8 @@ export class Log {
         return undefined;
     }
 
-    // The stacks after a batch landed on top. The tab's own is its newest undo step, or joins it, and ends its redo
-    // steps. Any other ends the steps that renumber places, the newest of them and every step below it, and its row and
-    // column edits shift the steps left, or drop one they leave nothing of.
+    // The stacks after a batch landed on top: an own one is the newest undo step and ends the redo steps; a peer's ends
+    // the steps that renumber places, from the newest of them down, and its line edits shift the others or drop them.
     private landedOnTop(held: Held, join?: number): Notice | undefined {
         if (held.own) {
             this.stacks[1].length = 0;
@@ -233,10 +228,8 @@ export class Log {
         return held.own ? 'no-undo' : undefined;
     }
 
-    // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds, or folded into the
-    // step on top when it is the next change of fields of the gesture that made that step: a press cuts a step as one
-    // batch, so a change joined to the delete of its record would come back. An inverse past the batch bound could never
-    // be sent, so its edit stays without a step; an edit with no inverse changed nothing, and ends no gesture.
+    // A landed own batch as the newest step of a stack, or folded into the step on top when it changes fields of the
+    // gesture that made that step. An inverse past the batch bound could never be sent, so its edit gets no step.
     private push(side: 0 | 1, { batch, inverse, size, back }: Held, join?: number): Notice | undefined {
         if (!batch || !inverse || inverse.length === 0) return undefined;
         const fields = batch.ops.every((op) => op.kind === 'record' && op.set !== undefined && !op.whole);
@@ -260,9 +253,8 @@ export class Log {
         return undefined;
     }
 
-    // Walks the steps in the order the bounds keep them, the redo steps newest first, then the undo steps newest first,
-    // each as `next` makes it; null takes a step off, as peers' edits left it nothing. The first step past a bound
-    // leaves with every step after it, which `next` never sees, so a step that grew is never made only to be dropped.
+    // Walks the redo steps, then the undo steps, newest first, as `next` makes each; null takes a step off. The first
+    // step past a bound leaves with every step after it, which `next` never sees.
     private bound(next: (step: Step) => Step | null): void {
         let weight = 0;
         let count = 0;
