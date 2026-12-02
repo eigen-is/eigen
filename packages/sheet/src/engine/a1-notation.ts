@@ -5,6 +5,8 @@
 
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 
+export { quoteSheetName as sheetRefName } from '@workspace/formula/text';
+
 export function rowIndexToLabel(row: number): string {
     return row >= 0 ? `${row + 1}` : '';
 }
