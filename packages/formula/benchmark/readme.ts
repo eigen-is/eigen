@@ -1,8 +1,8 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
 // comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
 // mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
-// render. It also writes the whole-app table into the Sheets About page and copies the speed chart beside that
-// page's media. A quick run prints some of the same marks to the terminal.
+// render. It also writes the speed chart's key and the whole-app table into the Sheets About page and copies the
+// speed chart beside that page's media. A quick run prints some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
@@ -103,23 +103,28 @@ function speedTable(run: SpeedRun): string {
     return lines.join('\n');
 }
 
-// The key under the speed chart, which draws the Bun run: a label per full-size workload, as the chart names its
-// bars, and every engine's ratio. run.ts appends the rows at a tenth of the size in the order of the rows they repeat.
+// The speed chart draws the Bun run, a bar group per full-size workload, and names the groups so.
+function bars(run: SpeedRun): { readonly name: string; readonly row: SpeedRow }[] {
+    return run.rows.filter((row) => row.smallerFor === undefined).map((row, i) => ({ name: `T${i + 1}`, row }));
+}
+
+// The README's key under the speed chart: every engine's ratio per bar group. run.ts appends the rows at a tenth of
+// the size in the order of the rows they repeat.
 function chartKey(run: SpeedRun): { readonly table: string; readonly gaps: string } {
-    const full = run.rows.filter((row) => row.smallerFor === undefined);
     const smaller = run.rows.filter((row) => row.smallerFor !== undefined);
-    const repeated = full.filter((row) => PARTNERS.some((engine) => row.engines[engine].status === 'too slow'));
+    const keyed = bars(run);
+    const repeated = keyed.filter(({ row }) => PARTNERS.some((engine) => row.engines[engine].status === 'too slow'));
     const gaps = new Map<Partner, string[]>();
-    const lines = full.map((row, i) => {
+    const lines = keyed.map(({ name, row }) => {
         const cells = PARTNERS.map((engine) => {
             const found = row.engines[engine];
             if (found.status === 'measured') return ratioCell(row, engine);
             if (found.status !== 'too slow') return found.status;
-            gaps.set(engine, [...(gaps.get(engine) ?? []), `T${i + 1}`]);
-            const again = smaller[repeated.indexOf(row)];
+            gaps.set(engine, [...(gaps.get(engine) ?? []), name]);
+            const again = smaller[repeated.findIndex((bar) => bar.row === row)];
             return `${ratioCell(again, engine)} at 1/10 size`;
         });
-        return `| T${i + 1} | ${row.workload} | ${ratio(1, 1)} | ${cells.join(' | ')} |`;
+        return `| ${name} | ${row.workload} | ${ratio(1, 1)} | ${cells.join(' | ')} |`;
     });
     const table = [
         `| | workload | ${cell(OURS)} | ${PARTNERS.map((engine) => LABELS[engine]).join(' | ')} |`,
@@ -347,7 +352,7 @@ function appTable(found: AppResults, narrow: boolean): string {
     );
     const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
     return [
-        `| ${narrow ? 'row' : 'row | file | unit'} | ${products.join(' | ')} |`,
+        `| ${narrow ? 'Measure' : 'row | file | unit'} | ${products.join(' | ')} |`,
         `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
         ...rows,
     ].join('\n');
@@ -447,15 +452,20 @@ export function marks(results: Results): Record<string, string> {
     };
 }
 
-// The Sheets About page holds the whole-app table between these two lines, and the speed chart beside its other media.
+// The Sheets About page holds the speed chart's key and the whole-app table between these two lines, and the speed
+// chart beside its other media.
 const ABOUT_BEGIN =
     "<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->";
 const ABOUT_END = '<!-- End of what readme.ts writes. -->';
 
-// The whole-app table for the About page's narrow column, with the rows where another product did better under it.
+// For the About page's narrow column: the names of the chart's bar groups, folded away until the reader opens them,
+// then the whole-app table with the rows where another product did better under it.
 function aboutSheets(results: Results): string {
+    if (results.speed.bun === undefined) throw new Error('No Bun speed results: the speed chart draws the Bun run');
+    const named = bars(results.speed.bun);
+    const key = `<details>\n<summary>What ${named[0].name} to ${named.at(-1)?.name} are</summary>\n\n${named.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n')}\n\n</details>`;
     const found = appResults(results);
-    return `${ABOUT_BEGIN}\n\n${appTable(found, true)}\n\n${appLosses(found)}\n\n${ABOUT_END}`;
+    return `${ABOUT_BEGIN}\n\n${key}\n\n${appTable(found, true)}\n\n${appLosses(found)}\n\n${ABOUT_END}`;
 }
 
 if (import.meta.main) {

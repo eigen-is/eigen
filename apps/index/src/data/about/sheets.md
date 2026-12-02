@@ -18,7 +18,30 @@ The chart puts our formula engine against three other engines that run in JavaSc
 
 <!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->
 
-| row | Eigen | Google Sheets | Excel for the web |
+<details>
+<summary>What T1 to T17 are</summary>
+
+- **T1** load and compute 300,000 formulas
+- **T2** edit a cell with 3 dependents
+- **T3** edit a cell read by 100,000 formulas
+- **T4** load a chain of 100,000 formulas
+- **T5** edit the start of a chain of 100,000
+- **T6** 200 sums of 90,000 cells each
+- **T7** running total down 20,000 rows
+- **T8** exact VLOOKUP, 2,000 over 100,000 rows
+- **T9** approximate VLOOKUP, 2,000 over 100,000 rows
+- **T10** exact MATCH, 2,000 over 100,000 rows
+- **T11** approximate MATCH, 2,000 over 100,000 rows
+- **T12** exact XLOOKUP, 2,000 over 100,000 rows
+- **T13** SUMIFS, 200 over 100,000 rows
+- **T14** COUNTIFS, 200 over 100,000 rows
+- **T15** text functions on 100,000 rows
+- **T16** insert a row near the top
+- **T17** memory after loading 300,000 formulas
+
+</details>
+
+| Measure | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|
 | Open, cold: test, ms | 330 | 456 | 7,930 |
 | Open, cold: smolskulls by Mark Knol, ms | 462 | 419 | 1,997 |
