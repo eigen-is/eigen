@@ -32,7 +32,7 @@ import {
     TOP10_CONDITION,
 } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
-import { isReference } from './names';
+import { isReferenceText } from './names';
 import type { DxfLook, ThemePalette } from './styles';
 import { dxfLook, resolveColor } from './styles';
 
@@ -424,5 +424,5 @@ function listSource(raw: string | undefined): string | null {
     const inner = unquoteXlsxLiteral(raw);
     if (inner !== null) return inner.length > 0 ? inner : null;
     const ref = raw.startsWith('=') ? raw.slice(1) : raw;
-    return isReference(ref) ? ref : null;
+    return isReferenceText(ref) ? ref : null;
 }
