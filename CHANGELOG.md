@@ -37,7 +37,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Fill handle in Sheets** — a drag also continues weekday and month names, ordinals such as 1st, a lone date by a day and a lone time by an hour, as Excel does, and keeps a monthly 31st on each month's last day. A fill over merged cells lands, merging each copy as its source
 - **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
 - **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its last row or column, so the Add rows box at the bottom is gone. Hide works on several selected ranges at once
-- **Large spreadsheets in Sheets** — open faster, and formulas compute in the background, so scrolling and typing don't wait for them
+- **Large spreadsheets in Sheets** — formulas compute in the background, so scrolling and typing don't wait for them
 - **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
 
 ### Fixed
