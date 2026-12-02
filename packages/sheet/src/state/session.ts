@@ -1,10 +1,8 @@
 // One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it is a
-// `step`, whose recipe may apply one batch of ops or hand the worker an intent, such as a sort, to build one. The book
-// and its engine live in a worker, so the Session keeps a copy the worker's posts land in and cuts one version of the
-// Context a frame. An applied batch enters the log, goes to the worker as a peer's entries do, and shows at once,
-// written into the copy until the worker has taken it. The edits made while a gesture is held, such as a slider's
-// drag, carry its mark, and the worker joins their changes of record fields into one undo step. When the worker fails
-// or falls behind the log, the Session hands the grid a new one that loads the document again.
+// `step`, which may apply one batch of ops or hand the worker an intent, such as a sort. The book lives in a worker, so
+// the Session keeps a copy the worker's posts land in and cuts one version of the Context a frame, or at once when a
+// post takes a sheet away. An own batch shows at once, written into the copy until the worker has taken it, and the
+// edits of a held gesture undo as one step. A worker that fails or falls behind hands the grid a Session that reloads.
 
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
@@ -415,9 +413,13 @@ export class Session {
             cells.push(...ahead.cells);
             laysOut ||= ahead.laysOut;
         }
-        // A load shows at once: the grid's first paint of the document waits for no frame.
+        // A load shows at once: the grid's first paint of the document waits for no frame. So does a post that took a
+        // sheet the shown book lists, as its handle reads the copy and throws on a sheet the copy no longer holds.
         if (fresh) this.version('all', true);
-        else this.note(moved ? 'all' : cells, laysOut);
+        else {
+            this.note(moved ? 'all' : cells, laysOut);
+            if (this.ctx.book.sheets().some(({ id }) => !this.dress.sheets.has(id))) this.show();
+        }
     }
 
     // The versions of a frame's posts are cut as one.
@@ -425,13 +427,16 @@ export class Session {
         const { changed: before } = this;
         this.changed = before === 'all' || changed === 'all' ? 'all' : [...(before ?? []), ...changed];
         this.laysOut ||= laysOut;
-        if (this.frame !== 0) return;
-        this.frame = requestAnimationFrame(() => {
-            this.frame = 0;
-            const { changed: cut, laysOut: cutLaysOut } = this.cut();
-            this.version(cut, cutLaysOut);
-        });
+        if (this.frame === 0) this.frame = requestAnimationFrame(this.show);
     }
+
+    // The version of what the posts since the last one changed, in the frame they asked for or before it.
+    private readonly show = (): void => {
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        const { changed, laysOut } = this.cut();
+        this.version(changed, laysOut);
+    };
 
     // What the posts since the last version changed, taken for the version that shows it.
     private cut(): { changed: Changed; laysOut: boolean } {

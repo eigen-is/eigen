@@ -348,9 +348,9 @@ describe('a tab rename', () => {
             });
     });
 
-    test('drops the line breaks a paste brings, as a tab name is one line', () => {
-        expect(renamed('Q1\n2026').name).toBe('Q12026');
-        expect(renamed('\r\nPlan\r\n').name).toBe('Plan');
+    test('takes each line break a paste brings as one space, as Excel does: a tab name is one line', () => {
+        expect(renamed('Line one\nLine two').name).toBe('Line one Line two');
+        expect(renamed('Q1\r\n2026\r2027').name).toBe('Q1 2026 2027');
     });
 
     test('the name it holds is no batch, and the tab keeps it', () => {
