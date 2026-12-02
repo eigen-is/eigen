@@ -36,9 +36,10 @@ import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
 import { normalizeSelection } from '../../modules/selection';
 import type { Apply } from '../../session';
+import { NOTICES } from '../../session';
 import type { Selection } from '../../types';
 import { moveCells, refused } from '../cells';
-import { indexed, typedCells, valueContent } from '../typing';
+import { indexed, TOO_LONG, typedCells, valueContent } from '../typing';
 import { readHtmlTable } from './html-table';
 
 // What a paste reads of the clipboard: a paste event's, or one a menu row filled.
@@ -46,7 +47,6 @@ type Clipboard = { getData: (type: string) => string; files: ArrayLike<File> };
 
 type CopyState = NonNullable<Context['copyState']>;
 
-const TOO_LARGE = 'This edit is too large.';
 // The fewest characters a typed cell takes in a batch, an emptied one in the first row and column.
 const LEAST_CELL_JSON = '[0,0,null],'.length;
 
@@ -195,7 +195,7 @@ function pasteTable(ctx: Context, apply: Apply, sheet: Sheet, html: string, at: 
     const merges: Rect[] = [];
     for (const { row, column, rows, columns, text, look } of table.cells) {
         if (text.length > MAX_TEXT_LENGTH) {
-            ctx.warning = 'This text is too long.';
+            ctx.warning = TOO_LONG.text;
             return;
         }
         const [first, start, last, end] = [top + row, left + column, top + row + rows - 1, left + column + columns - 1];
@@ -253,12 +253,12 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
     const [top, left] = [at.row[0], at.column[0]];
     if (text === '') return;
     if (text.length > MAX_BATCH_JSON) {
-        ctx.warning = TOO_LARGE;
+        ctx.warning = NOTICES['too-large'];
         return;
     }
     const rows = parseTsv(text);
     if (rows.reduce((count, row) => count + row.length, 0) * LEAST_CELL_JSON > MAX_BATCH_JSON) {
-        ctx.warning = TOO_LARGE;
+        ctx.warning = NOTICES['too-large'];
         return;
     }
     const width = rows.reduce((widest, row) => Math.max(widest, row.length), 0);

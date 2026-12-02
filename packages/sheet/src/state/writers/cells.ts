@@ -21,18 +21,17 @@ import { functionCallHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
 import type { Apply } from '../session';
+import { REFUSED } from '../session';
 import type { SearchHighlight } from '../types';
 import { deleteFloatingObject } from './objects';
 import { typeCell, typedCells } from './typing';
 
-const PART_MERGE = 'This edit would cut merged cells in two.';
-const PAST_GRID = 'This edit would push cells past the last row or column.';
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
 
 // A target past the grid's end, or one that cuts a merge in two, is refused with a notice.
 export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
-    if (target[2] >= GRID_ROWS || target[3] >= GRID_COLUMNS) ctx.warning = PAST_GRID;
-    else if (cutsMerge(sheet, target)) ctx.warning = PART_MERGE;
+    if (target[2] >= GRID_ROWS || target[3] >= GRID_COLUMNS) ctx.warning = REFUSED['grid-end'];
+    else if (cutsMerge(sheet, target)) ctx.warning = REFUSED['merge-cut'];
     else return false;
     return true;
 }
@@ -49,7 +48,7 @@ export function clearCells(ctx: Context, apply: Apply): void {
     }
     const rects = (ctx.selections ?? []).map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
     if (rects.some((rect) => cutsMerge(sheet, rect))) {
-        ctx.warning = PART_MERGE;
+        ctx.warning = REFUSED['merge-cut'];
         return;
     }
     const filtered = filteredRows(sheet);

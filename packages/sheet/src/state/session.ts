@@ -52,7 +52,8 @@ type Waiting = { n: number; kind: 'undo' | Intent['kind'] };
 
 const NO_WEIGHT: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
 
-const NOTICES: Record<Notice, string> = {
+// What the person is told of a notice of the worker, or of an edit too large for the log.
+export const NOTICES: Record<Notice, string> = {
     'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
     'no-undo': 'This edit is too large to undo.',
     'step-too-large': 'This step is too large to undo or redo.',

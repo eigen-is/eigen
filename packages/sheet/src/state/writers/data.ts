@@ -22,6 +22,7 @@ import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
 import type { ConditionRulesProps } from '../types';
 import { clipToUsedExtent } from '../utils';
+import { TOO_LONG } from './typing';
 
 // The menus' Ascending and Descending: the one selected range, by its first column.
 export function sortSelection(ctx: Context, derive: Derive, ascending: boolean): void {
@@ -189,7 +190,7 @@ export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRul
         const names = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
         const key = storedText(`=${formula(toA1(top, left), operands)}`, top, left, sheetFinder(names));
         if (typeof key !== 'string') {
-            ctx.warning = 'This formula is too long.';
+            ctx.warning = TOO_LONG.formula;
             return;
         }
         conditionValue = [key];

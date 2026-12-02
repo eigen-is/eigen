@@ -33,6 +33,9 @@ import { getCellTextInfo } from '../modules/text';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
 
+// Why a text a writer reads as typed is refused, as the person is told.
+export const TOO_LONG = { text: 'This text is too long.', formula: 'This formula is too long.' } as const;
+
 // Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
 // refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then.
 export function commitEdit(ctx: Context, apply: Apply): boolean {
@@ -104,13 +107,13 @@ function typedContent(
     typed: string | Run[],
 ): { content: CellContent | null; fa?: string; display: string } | string {
     const text = typeof typed === 'string' ? typed : textOf(typed);
-    if (text.length > MAX_TEXT_LENGTH) return 'This text is too long.';
+    if (text.length > MAX_TEXT_LENGTH) return TOO_LONG.text;
     let read: { content: CellContent | null; fa?: string; display: string } = { content: null, display: text };
     if (typeof typed !== 'string') read.content = { s: typed };
     else if (sheet.look(row, column).fa === '@' && typed !== '') read.content = { v: typed };
     else if (typed.startsWith('=') && typed.length > 1) {
         const stored = storedText(typed, row, column, find);
-        if (typeof stored !== 'string') return 'This formula is too long.';
+        if (typeof stored !== 'string') return TOO_LONG.formula;
         read.content = { f: stored };
     } else if (typed !== '') {
         const { content, fa, display } = valueContent(typed);
