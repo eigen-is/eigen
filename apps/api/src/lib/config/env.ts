@@ -50,3 +50,15 @@ export function getBuildCommit(): string | undefined {
 export function getEnvFile(): string | undefined {
     return process.env['EIGEN_ENV_FILE'] || undefined;
 }
+
+// The comma-separated origins of sign-in providers on a private network. better-auth matches origins exactly and reads
+// `*` and `?` as wildcards, so anything but a bare origin would match nothing or too much, silently; it throws instead.
+export function getSsoPrivateOrigins(): string[] {
+    const entries = (process.env['EIGEN_SSO_PRIVATE_ORIGINS'] ?? '').split(',').map((entry) => entry.trim());
+    return entries.filter(Boolean).map((entry) => {
+        if (/[*?]/.test(entry) || !URL.canParse(entry) || new URL(entry).origin !== entry) {
+            throw new Error(`EIGEN_SSO_PRIVATE_ORIGINS: "${entry}" is not an origin such as https://auth.home.lan`);
+        }
+        return entry;
+    });
+}
