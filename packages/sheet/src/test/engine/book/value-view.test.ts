@@ -22,7 +22,7 @@ const column = (view: ValueView, at: number, rows: number) =>
 
 function viewOf(...runs: Run[]): ValueView {
     const view = new ValueView();
-    view.land({ all: ['s'], runs, news: NO_NEWS });
+    view.land({ all: ['s'], runs, news: NO_NEWS, text: 0 });
     return view;
 }
 
@@ -38,18 +38,18 @@ describe('ValueView.land', () => {
     test('rows are copied into the column held, which keeps its other rows', () => {
         const view = viewOf(run(0, 0, [1, 1, 1], 3, [1, 2, 3]));
         const rows = run(0, 1, [1], 3, [9]);
-        view.land({ runs: [rows], news: NO_NEWS });
+        view.land({ runs: [rows], news: NO_NEWS, text: 0 });
         rows.num[0] = 0;
         expect(column(view, 0, 3)).toEqual([1, 9, 3]);
     });
 
     test('a column grows to the rows a run adds, the rows between left empty', () => {
         const view = viewOf(run(0, 0, [1], 1, [1]));
-        view.land({ runs: [run(0, 5, [1], 6, [6])], news: NO_NEWS });
+        view.land({ runs: [run(0, 5, [1], 6, [6])], news: NO_NEWS, text: 0 });
         expect(column(view, 0, 7)).toEqual([1, null, null, null, null, 6, null]);
         expect(view.lastRow('s')).toBe(5);
         // A run into a column the view never held.
-        view.land({ runs: [run(3, 2, [1, 1], 4, [7, 8])], news: NO_NEWS });
+        view.land({ runs: [run(3, 2, [1, 1], 4, [7, 8])], news: NO_NEWS, text: 0 });
         expect(column(view, 3, 4)).toEqual([null, null, 7, 8]);
         expect(view.lastColumn('s')).toBe(3);
         expect(view.valueOf('s', 0, 2)).toBeNull();
@@ -57,27 +57,65 @@ describe('ValueView.land', () => {
 
     test('a column that ends earlier holds nothing past its end, and nothing old when it grows again', () => {
         const view = viewOf(run(0, 0, [1, 1, 1, 1], 4, [1, 2, 3, 4]));
-        view.land({ runs: [run(0, 1, [0], 1)], news: NO_NEWS });
+        view.land({ runs: [run(0, 1, [0], 1)], news: NO_NEWS, text: 0 });
         expect(column(view, 0, 4)).toEqual([1, null, null, null]);
         expect(view.nextCell('s', 0, 1, 10)).toBe(-1);
-        view.land({ runs: [run(0, 3, [1], 4, [40])], news: NO_NEWS });
+        view.land({ runs: [run(0, 3, [1], 4, [40])], news: NO_NEWS, text: 0 });
         expect(column(view, 0, 4)).toEqual([1, null, null, 40]);
     });
 
     test('a run below the column end holds no row and only says the length', () => {
         const view = viewOf(run(0, 0, [1, 1, 1], 3, [1, 2, 3]));
-        view.land({ runs: [run(0, 900, [], 2)], news: NO_NEWS });
+        view.land({ runs: [run(0, 900, [], 2)], news: NO_NEWS, text: 0 });
         expect(column(view, 0, 3)).toEqual([1, 2, null]);
-        view.land({ runs: [run(4, 900, [], 0)], news: NO_NEWS });
+        view.land({ runs: [run(4, 900, [], 0)], news: NO_NEWS, text: 0 });
         expect(view.lastColumn('s')).toBe(0);
     });
 
     test('a post that names every sheet drops the sheets and columns it leaves out', () => {
         const view = viewOf(run(0, 0, [1], 1), run(2, 0, [1], 1));
-        view.land({ all: ['t'], runs: [{ ...run(1, 0, [1], 1, [8]), sheet: 't' }], news: NO_NEWS });
+        view.land({ all: ['t'], runs: [{ ...run(1, 0, [1], 1, [8]), sheet: 't' }], news: NO_NEWS, text: 0 });
         expect(view.valueOf('s', 0, 0)).toBeNull();
         expect([view.lastColumn('s'), view.lastRow('s')]).toEqual([-1, -1]);
         expect(view.valueOf('t', 0, 1)).toBe(8);
+    });
+});
+
+describe('ValueView.weight', () => {
+    test('counts the rows of every column through whole columns, rows copied in, shorter columns and a new book', () => {
+        const view = viewOf(run(0, 0, [1, 1, 1], 3), run(2, 0, [1], 1));
+        expect(view.weight().slots).toBe(4);
+        view.land({ runs: [run(0, 5, [1], 6), run(3, 2, [1, 1], 4)], news: NO_NEWS, text: 0 });
+        expect(view.weight().slots).toBe(11);
+        view.land({ runs: [run(0, 900, [], 2), run(2, 0, [], 0)], news: NO_NEWS, text: 0 });
+        expect(view.weight().slots).toBe(6);
+        view.land({ all: ['t'], runs: [{ ...run(1, 0, [1], 1), sheet: 't' }], news: NO_NEWS, text: 0 });
+        expect(view.weight().slots).toBe(1);
+    });
+
+    test('counts what the tab writes ahead: the rows a column grows by, none for cells emptied or written twice', () => {
+        const view = viewOf(run(0, 0, [1, 1], 2));
+        view.write('s', [0, 0, 9, 1], 7, null);
+        expect(view.weight().slots).toBe(20);
+        view.write('s', [0, 0, 9, 1], 8, null);
+        view.write('s', [5, 0, 99, 3], null, null);
+        view.write('gone', [0, 0, 9, 1], 7, null);
+        expect(view.weight().slots).toBe(20);
+        view.write('s', [11, 1, 11, 1], null, '=1');
+        expect(view.weight().slots).toBe(22);
+    });
+
+    test("its text is the last post's with each text written ahead since, a cell at a time, a given value too", () => {
+        const view = viewOf();
+        view.land({ runs: [], news: NO_NEWS, text: 40 });
+        view.write('s', [0, 0, 2, 1], 'four', null);
+        view.write('s', [0, 0, 0, 0], 'given', '=1');
+        view.write('s', [0, 0, 0, 0], 7, null);
+        view.write('gone', [0, 0, 0, 0], 'four', null);
+        expect(view.weight().text).toBe(40 + 6 * 4 + 5);
+        // A post brings the book's count, and what the worker has yet to take is written again.
+        view.land({ runs: [], news: NO_NEWS, text: 50 });
+        expect(view.weight().text).toBe(50);
     });
 });
 
@@ -118,7 +156,7 @@ describe('the view reads as the engine it was given by', () => {
         ...engine.give('s', at, 0, 99, telling),
     }));
     const view = new ValueView();
-    view.land(structuredClone({ all: ['s'], runs, news: telling.take() }));
+    view.land(structuredClone({ all: ['s'], runs, news: telling.take(), text: 0 }));
 
     test('every value, formula text and given mark', () => {
         for (let row = -1; row < 12; row += 1) {
@@ -164,9 +202,9 @@ describe('the view reads as the engine it was given by', () => {
         const again = new ValueView();
         const shape = { ids: Int32Array.of(1), ends: Int32Array.of(2), text: '=1' };
         const formula: Run = { ...run(0, 0, [1], 1), shape: Int32Array.of(1) };
-        again.land({ all: ['s'], runs: [formula], news: { ...NO_NEWS, shapes: [shape], kept: [1] } });
+        again.land({ all: ['s'], runs: [formula], news: { ...NO_NEWS, shapes: [shape], kept: [1] }, text: 0 });
         expect(again.isGiven('s', 0, 0)).toBe(true);
-        again.land({ runs: [], news: { ...NO_NEWS, shapes: [{ ...shape, text: '=2' }] } });
+        again.land({ runs: [], news: { ...NO_NEWS, shapes: [{ ...shape, text: '=2' }] }, text: 0 });
         expect([again.isGiven('s', 0, 0), again.formulaOf('s', 0, 0)]).toEqual([false, '=2']);
     });
 });

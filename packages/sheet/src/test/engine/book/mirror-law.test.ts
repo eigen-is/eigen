@@ -113,6 +113,8 @@ describe('the mirror law', () => {
                 } catch (error) {
                     throw new Error(`seed ${seed} ${at}: ${error}`);
                 }
+                // The copy weighs what it holds as the workbook does, so the door bounds the copy itself.
+                expect({ ...copy.dress.weight(), ...copy.view.weight() }).toEqual(head.weight());
                 expect(answer().settled).toBe(true);
                 expect(answer().taken).toBe(sent);
             };

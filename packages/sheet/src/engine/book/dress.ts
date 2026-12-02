@@ -6,6 +6,7 @@
 
 import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
+import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, Placed, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -60,8 +61,7 @@ export class Dress {
     public readonly records = new BookRecords();
     // In tab order, so every reader walks the sheets in one order whatever their history.
     protected parts = new Map<string, BookSheet>();
-    // What the limit on formats counts over every sheet: the bands and the extras add to it wherever they write. Only a
-    // workbook weighs it, so only a workbook takes out what a sheet that leaves held.
+    // What the limit on formats counts over every sheet: the bands and the extras add to it wherever they write.
     protected readonly held = { runs: 0, bands: 0, extras: 0 };
     // How many looks the table held after its last sweep.
     private swept = 0;
@@ -75,6 +75,11 @@ export class Dress {
 
     public get sheets(): ReadonlyMap<string, BookSheet> {
         return this.parts;
+    }
+
+    // What the limits count of the dress: its formats, the most records of one type on a sheet, and the sheets.
+    public weight(): Omit<WorkbookWeight, 'slots' | 'text'> {
+        return { ...this.held, records: this.records.weight(), sheets: this.parts.size };
     }
 
     // The named parts of a sheet as they are now, for a post.
@@ -142,6 +147,20 @@ export class Dress {
         };
     }
 
+    // Takes the sheet's records and what its parts weigh out of the dress: it leaves, or never entered.
+    protected forget(id: string, { bands, extras }: BookSheet): void {
+        this.records.remove(id);
+        this.drop(bands, extras);
+    }
+
+    // Takes what parts weigh out of the count, as they leave the dress.
+    protected drop(bands: Bands | undefined, extras: Extras | undefined): void {
+        const looks = bands?.weight();
+        this.held.runs -= looks?.runs ?? 0;
+        this.held.bands -= looks?.bands ?? 0;
+        this.held.extras -= extras?.weight() ?? 0;
+    }
+
     private sweep(): void {
         const worn = new Set<number>();
         for (const { bands } of this.parts.values()) {
@@ -168,10 +187,8 @@ export class DressCopy extends Dress {
         const { held } = this;
         for (const { id, records, bands, rows, columns, extras } of sheets) {
             const old = this.parts.get(id);
-            if (records) {
-                if (old) this.records.remove(id);
-                this.records.add(id, records.fields, records.records);
-            }
+            if (records) this.records.wear(id, records.fields, records.records);
+            if (old) this.drop(bands && old.bands, extras && old.extras);
             let marks = old?.extras;
             if (extras || !marks) {
                 marks = new Extras(held);
@@ -190,7 +207,7 @@ export class DressCopy extends Dress {
             const part = this.parts.get(id);
             if (part) kept.set(id, part);
         }
-        for (const id of this.parts.keys()) if (!kept.has(id)) this.records.remove(id);
+        for (const [id, part] of this.parts) if (!kept.has(id)) this.forget(id, part);
         this.parts = kept;
         this.sweepLooks();
     }

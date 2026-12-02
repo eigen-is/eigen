@@ -183,15 +183,6 @@ export class Workbook extends Dress {
         this.parts.delete(id);
     }
 
-    // Takes the sheet's records and what its parts weigh out of the book: it leaves the workbook, or never entered it.
-    private forget(id: string, { bands, extras }: BookSheet): void {
-        this.records.remove(id);
-        const looks = bands.weight();
-        this.held.runs -= looks.runs;
-        this.held.bands -= looks.bands;
-        this.held.extras -= extras.weight();
-    }
-
     // The clock the book has now, which a host that takes batches back sets again.
     public clock(): { now: number; seed: number } {
         return { now: this.now, seed: this.seed };
@@ -216,15 +207,8 @@ export class Workbook extends Dress {
 
     // What the limits count: the engine's slots and the host's text, every sheet's runs, bands, extras and records, and
     // the sheets. Computed text is left out, as whether a batch lands must not depend on when a reader computed.
-    public weight(): WorkbookWeight {
-        const { engine, held, records, parts } = this;
-        return {
-            slots: engine.slots(),
-            text: engine.hostText(),
-            ...held,
-            records: records.weight(),
-            sheets: parts.size,
-        };
+    public override weight(): WorkbookWeight {
+        return { slots: this.engine.slots(), text: this.engine.hostText(), ...super.weight() };
     }
 
     // The limit the workbook would be over inside a batch, where each holds `MIDWAY` times, with this much more, or

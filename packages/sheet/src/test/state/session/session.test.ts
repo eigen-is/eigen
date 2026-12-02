@@ -613,9 +613,8 @@ describe('a worker that fails', () => {
             fresh: true,
             g: 0,
             steps: [0, 0],
-            weight: { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 },
             refusal: 'unreadable',
-            values: { runs: [], news: none },
+            values: { runs: [], news: none, text: 0 },
             settled: true,
         });
         frames.run();
@@ -1117,6 +1116,63 @@ describe('a formula rule', () => {
         stop();
     });
 
+    test("keeps its answers through a post of its sheet's records that repeats the rule, as a peer's comment and a far merge bring", () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const stop = session.run(kept);
+        frames.run();
+        styled(session);
+        frames.run();
+        const held = () => session.context().book.sheet('S')?.rules('conditionalFormat')[0];
+        const [id, rule] = held() ?? [];
+        if (!id || !rule) throw new Error('no rule');
+        workers.keep(true);
+        try {
+            document.peers(0, {
+                g: 0,
+                now: 45_000,
+                seed: 1,
+                ops: [
+                    { kind: 'record', sheet: 'S', type: 'comment', id: 'c1', set: { row: 7, column: 3 }, whole: 1 },
+                    { kind: 'record', sheet: 'S', type: 'merge', id: 'm1', set: { rect: [20, 5, 21, 6] }, whole: 1 },
+                ],
+            });
+            workers.deliver();
+            frames.run();
+            const sheet = session.context().book.sheet('S');
+            expect(sheet?.comments(7, 3)).toEqual(['c1']);
+            expect(sheet?.merge(20, 5)).toEqual([20, 5, 21, 6]);
+            // The rule is the record held before the post, so what readers keyed on it stays.
+            expect(held()?.[1]).toBe(rule);
+            expect(styled(session)).toEqual(['2_0', '3_0', '4_0']);
+            // A post that changes the rule brings a new record.
+            document.peers(1, {
+                g: 0,
+                now: 45_000,
+                seed: 1,
+                ops: [
+                    {
+                        kind: 'record',
+                        sheet: 'S',
+                        type: 'conditionalFormat',
+                        id,
+                        set: { ...rule, ranges: [[0, 0, 3, 0]] },
+                        whole: 1,
+                    },
+                ],
+            });
+            workers.deliver();
+            frames.run();
+            expect(held()?.[1]).not.toBe(rule);
+            expect(held()?.[1].ranges).toEqual([[0, 0, 3, 0]]);
+        } finally {
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            stop();
+        }
+    });
+
     test('keeps every answer it holds through a batch of values, and through a format, until the new ones land', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
@@ -1531,6 +1587,39 @@ describe('the door: a batch past the limits', () => {
         apply(whole(8, 14, { v: 7 }));
         expect(document.log).toHaveLength(2);
     });
+
+    test('counts a batch in full that is written again after the worker refused the one it repeated', () => {
+        const { apply, land, document, session, sheet } = door([{ id: 'S' }]);
+        apply(whole(1, 7, { v: 7 }));
+        // The same columns again add nothing to a copy that holds them.
+        apply(whole(1, 7, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+        // The worker refused the first, so its post emptied the columns and the second filled them again.
+        land(1);
+        expect(sheet().value(GRID_ROWS - 1, 7)).toBe(7);
+        apply(whole(8, 14, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
+        expect(sheet().value(GRID_ROWS - 1, 14)).toBeNull();
+    });
+
+    test("counts the formats a sheet's parts hold, once however many posts replace those parts", () => {
+        const { apply, land, document, session } = door([{ id: 'S' }]);
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        // Each post brings the sheet's bands and extras whole, in place of the ones held: just under a book's limit.
+        for (let round = 0; round < 4; round += 1) {
+            apply({ kind: 'format', sheet: 'S', ranges: [[0, 0, 149_999, 0]], set: { link, bl: 1 } });
+            land();
+        }
+        expect(document.log).toHaveLength(4);
+        expect(session.context().warning).toBeUndefined();
+        // With what the copy holds, more links than the same again pass twice the limit.
+        apply({ kind: 'format', sheet: 'S', ranges: [[0, 1, 199_999, 1]], set: { link } });
+        expect(document.log).toHaveLength(4);
+        expect(session.context().warning).toBe(
+            'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
+        );
+    });
 });
 
 describe('the door: the document that has yet to load', () => {
@@ -1673,6 +1762,65 @@ describe('the door: an edit shows at once', () => {
         land();
         expect([sheet().value(0, 0), sheet().value(1, 0), sheet().value(5, 0)]).toEqual([null, 1, 'with it']);
         expect(session.context().computing).toBe(false);
+    });
+
+    test('while an own row insert waits for its post, a typed value is refused with a notice, and lands beside its cell after', () => {
+        const names = { A1: 'Ann', A2: 'Bob', A3: 'Cid', A4: 'Dee' };
+        const { session, sheet, land, document, settle } = door([{ id: 'S', cells: names }]);
+        session.step((ctx, apply) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            insertLines(ctx, apply, true, true);
+        });
+        // Dee still shows in row 4, where the person types beside it.
+        expect(sheet().value(3, 0)).toBe('Dee');
+        let took: boolean | undefined;
+        session.step((ctx, apply) => {
+            took = typeCell(ctx, apply, 3, 1, '42');
+        });
+        expect(took).toBe(false);
+        expect(session.context().warning).toBe('Updating rows and columns, one moment.');
+        expect(document.log).toHaveLength(1);
+        // A press and an intent are ignored as while any other waits.
+        session.undo(false);
+        expect(workers.started.at(-1)?.taken.map(({ t }) => t)).toEqual(['load', 'log']);
+        land();
+        expect(sheet().value(4, 0)).toBe('Dee');
+        session.step((ctx, apply) => {
+            took = typeCell(ctx, apply, 4, 1, '42');
+        });
+        expect(took).toBe(true);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect([sheet().value(4, 0), sheet().value(4, 1), sheet().value(3, 1)]).toEqual(['Dee', 42, null]);
+    });
+
+    test("while an own row delete or a move of cells waits, the next edit is refused, and a peer's edit lands", () => {
+        const names = { A1: 'Ann', A2: 'Bob', A3: 'Cid', A4: 'Dee', A5: 'Eve' };
+        const { session, sheet, land, document, apply } = door([{ id: 'S', cells: names }]);
+        session.step((ctx, step) => {
+            ctx.selections = [{ row: [1, 1], column: [0, 0] }];
+            deleteLines(ctx, step, true);
+        });
+        let took: boolean | undefined;
+        session.step((ctx, step) => {
+            took = typeCell(ctx, step, 3, 0, '');
+        });
+        expect(took).toBe(false);
+        expect(session.context().warning).toBe('Updating rows and columns, one moment.');
+        document.peers(1, { g: 0, now: 45_000, seed: 1, ops: [cell(9, 0, { v: 'peer' })] });
+        land();
+        expect([0, 1, 2, 3, 9].map((row) => sheet().value(row, 0))).toEqual(['Ann', 'Cid', 'Dee', 'Eve', 'peer']);
+        apply({ kind: 'move', sheet: 'S', from: [0, 0, 3, 0], toSheet: 'S', toRow: 0, toColumn: 2 });
+        // The same drag again would move the cells it emptied over the ones that landed.
+        apply({ kind: 'move', sheet: 'S', from: [0, 0, 3, 0], toSheet: 'S', toRow: 0, toColumn: 2 });
+        expect(document.log).toHaveLength(3);
+        expect(session.context().warning).toBe('Updating rows and columns, one moment.');
+        land();
+        expect([sheet().value(0, 0), sheet().value(0, 2), sheet().value(3, 2)]).toEqual([null, 'Ann', 'Eve']);
+        // A tab added, copied or deleted renumbers no row or column, so it holds no wait.
+        session.step((ctx, step) => duplicateSheet(ctx, step, 'S'));
+        apply(cell(0, 5, { v: 'free' }));
+        expect(document.log).toHaveLength(5);
     });
 
     test('a record shows at once, with the cells of its batch, as a merge, a comment and a rename do', () => {

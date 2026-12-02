@@ -2,7 +2,7 @@
 // the post's order, and what it then reads is what the workbook that posted them reads.
 
 import { describe, expect, test } from 'bun:test';
-import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import type { Dress, DressPost } from '../../../engine/book/dress';
 import { blankSheet, DRESS_PARTS, DressCopy } from '../../../engine/book/dress';
 import { workbookOf } from '../../book';
@@ -65,6 +65,40 @@ describe('Dress', () => {
         expect(copy.records.fields('a').name).toBe('New');
         expect(copy.records.merge('a', 2, 2)).toBeUndefined();
         expect(copy.records.fields('b').name).toBe('Sheet2');
+    });
+
+    test('a records post keeps the object of a record it repeats, and brings a new one for a record it changed', () => {
+        const records = (...ranges: Rect[]): SheetContent['records'] => ({
+            merge: { m: { rect: [2, 2, 3, 3] } },
+            conditionalFormat: {
+                r: {
+                    type: 'default',
+                    order: 'a0',
+                    format: { textColor: null, cellColor: '#ff0000' },
+                    conditionName: 'formula',
+                    conditionValue: ['=RC>2'],
+                    ranges,
+                },
+            },
+        });
+        const post = (...ranges: Rect[]): DressPost => ({
+            order: ['a'],
+            sheets: [{ id: 'a', records: { fields: { name: 'Sheet1', order: 'a0' }, records: records(...ranges) } }],
+        });
+        const copy = new DressCopy([]);
+        copy.wear(post([0, 0, 4, 0]));
+        const held = () => [
+            copy.records.fields('a'),
+            copy.records.records('a', 'merge').get('m'),
+            copy.records.records('a', 'conditionalFormat').get('r'),
+        ];
+        const before = held();
+        copy.wear(post([0, 0, 4, 0]));
+        expect(held().map((record, at) => record === before[at])).toEqual([true, true, true]);
+        // One range more, after the ones held.
+        copy.wear(post([0, 0, 4, 0], [9, 9, 9, 9]));
+        expect(held().map((record, at) => record === before[at])).toEqual([true, true, false]);
+        expect(copy.records.records('a', 'conditionalFormat').get('r')?.ranges).toHaveLength(2);
     });
 
     test('the sheets stand in the order the post names, and a sheet it leaves out is gone with its records', () => {

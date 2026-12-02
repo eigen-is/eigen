@@ -150,6 +150,26 @@ export class BookRecords {
         }
     }
 
+    // A sheet's fields and records as another thread posted them whole, in place of the ones held. What the post
+    // repeats stays the object held, as readers key what they derived from a record on it, such as a rule's answers.
+    public wear(sheet: string, fields: SheetFields, records: SheetContent['records']): void {
+        const held = this.sheets.get(sheet);
+        if (!held) {
+            this.add(sheet, fields, records);
+            return;
+        }
+        if (!repeats(held.fields, fields)) held.fields = Object.freeze(fields);
+        for (const type of KINDS) {
+            const posted = records[type] ?? {};
+            for (const id of held.stored[type].keys()) {
+                if (!Object.hasOwn(posted, id)) this.replace(type, held, id, undefined);
+            }
+            for (const [id, record] of Object.entries(posted)) {
+                if (!repeats(held.stored[type].get(id), record)) this.replace(type, held, id, record);
+            }
+        }
+    }
+
     public remove(sheet: string): void {
         const { stored } = this.held(sheet);
         for (const type of KINDS) for (const id of stored[type].keys()) this.owner[type].delete(id);
@@ -630,6 +650,18 @@ function planned(restore: RecordOp[], writes: readonly (() => void)[]): Planned 
             for (const write of writes) write();
         },
     };
+}
+
+// Whether what a post brings reads as what is held: objects, arrays and scalars, as a record and a sheet's fields are.
+function repeats(held: unknown, posted: unknown): boolean {
+    if (held === posted) return true;
+    if (typeof held !== 'object' || typeof posted !== 'object' || held === null || posted === null) return false;
+    if (Array.isArray(held)) {
+        return Array.isArray(posted) && held.length === posted.length && held.every((at, i) => repeats(at, posted[i]));
+    }
+    const keys = Object.keys(held);
+    if (keys.length !== Object.keys(posted).length) return false;
+    return keys.every((key) => repeats(Reflect.get(held, key), Reflect.get(posted, key)));
 }
 
 function overlaps(held: Held, id: string, rect: Rect): boolean {
