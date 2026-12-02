@@ -230,15 +230,15 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
 
         e.preventDefault();
         e.stopPropagation();
-        // One line selected takes the line before it, as in Excel; more take their own first line.
+        // A copy with no series, as in Excel. One line selected takes the line before it; more take their own first line.
         const [top, bottom] = last.row;
         const [left, right] = last.column;
         if (matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown)) {
             const from = top === bottom ? top - 1 : top;
-            if (from >= 0) fill(ctx, apply, [from, left, from, right], [from, left, bottom, right]);
+            if (from >= 0) fill(ctx, apply, [from, left, from, right], [from, left, bottom, right], false);
         } else {
             const from = left === right ? left - 1 : left;
-            if (from >= 0) fill(ctx, apply, [top, from, bottom, from], [top, from, bottom, right]);
+            if (from >= 0) fill(ctx, apply, [top, from, bottom, from], [top, from, bottom, right], false);
         }
     }
 

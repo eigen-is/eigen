@@ -1,11 +1,13 @@
 // The builders a writer shares to land blocks of cells, pure over a sheet's handle: what each cell of a landing holds,
 // the look it wears and the rules it lies under, the looks apart so a writer can take them alone; the tiling a fill
 // and a paste share; the rows every writer skips, those the filter leaves out, while a row hidden by hand is written,
-// as in Excel; and the merges a block would cut, or one made over cells, with what it covers emptied.
+// as in Excel; and the merges a block would cut, the batch that lands a block in place of the merges it covers, or
+// one merge made over cells, with what it covers emptied.
 
 import { MAX_RULE_RANGES, nextRuleOrder, rangesAfter } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
+    CellContent,
     FormatOp,
     InputContent,
     InputOp,
@@ -23,8 +25,9 @@ import type { RuleKind } from './records';
 
 type Cell = readonly [row: number, column: number];
 
-// A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under.
-export type Landing = { rect: Rect; from: Cell };
+// A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under, or what
+// `content` holds where they continue a series.
+export type Landing = { rect: Rect; from: Cell; content?: CellContent };
 
 const TOO_MANY_RANGES = 'This would split a rule into too many ranges.';
 
@@ -62,8 +65,9 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     const input: InputOp = { kind: 'input', sheet: sheet.id };
     const runs: [Rect, InputContent | null][] = [];
     const cells: Placed<InputContent | null>[] = [];
-    for (const { rect, from } of landings) {
-        const held = sheet.content(from[0], from[1]);
+    for (const landing of landings) {
+        const { rect, from } = landing;
+        const held = landing.content ?? sheet.content(from[0], from[1]);
         let content: InputContent | null = null;
         if (held) {
             const { f, ...rest } = held;
@@ -208,6 +212,35 @@ export function tileLane(
         }
     }
     return landings;
+}
+
+// The batch that lands `ops` over `target` with the merges it covers deleted first, but those inside `source`, and
+// the merges in `made` made last, so no two overlap on the way.
+export function replacingMerges(
+    sheet: Sheet,
+    target: Rect,
+    ops: readonly Op[],
+    made: readonly Rect[],
+    source?: Rect,
+): Op[] {
+    const batch: Op[] = [];
+    for (const [id, { rect }] of sheet.records('merge')) {
+        if (within(rect, target) && !(source && within(rect, source))) {
+            batch.push({ kind: 'record', sheet: sheet.id, type: 'merge', id });
+        }
+    }
+    batch.push(...ops);
+    for (const rect of made) {
+        batch.push({
+            kind: 'record',
+            sheet: sheet.id,
+            type: 'merge',
+            id: crypto.randomUUID(),
+            set: { rect },
+            whole: 1,
+        });
+    }
+    return batch;
 }
 
 // A merge `id` made over `rect`: the merges wholly inside it go first, and every cell it covers but its corner is

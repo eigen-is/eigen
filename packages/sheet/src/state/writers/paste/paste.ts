@@ -19,13 +19,13 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
-import { within } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../../engine/book/block-ops';
 import {
     blockLooks,
     blockRules,
     filteredRows,
+    replacingMerges,
     ruleKindsNear,
     runsOutside,
     sameRules,
@@ -289,27 +289,11 @@ function input(
     return [op];
 }
 
-// The paste's batch, with the merges the target covers deleted first and the ones it brings made last, so no two
-// overlap on the way. Once the Session took it, the target is the selection. A target the filter leaves out whole
-// lands nothing.
+// The paste's batch, in place of the merges the target covers, with the ones it brings. Once the Session took it,
+// the target is the selection. A target the filter leaves out whole lands nothing.
 function land(ctx: Context, apply: Apply, sheet: Sheet, target: Rect, ops: Op[], merges: readonly Rect[]) {
     if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
-    const covered = [...sheet.records('merge')].filter(([, { rect }]) => within(rect, target));
-    const batch: Op[] = [
-        ...covered.map(([id]): Op => ({ kind: 'record', sheet: sheet.id, type: 'merge', id })),
-        ...ops,
-        ...merges.map(
-            (rect): Op => ({
-                kind: 'record',
-                sheet: sheet.id,
-                type: 'merge',
-                id: crypto.randomUUID(),
-                set: { rect },
-                whole: 1,
-            }),
-        ),
-    ];
-    if (apply(batch)) select(ctx, target);
+    if (apply(replacingMerges(sheet, target, ops, merges))) select(ctx, target);
 }
 
 function select(ctx: Context, [top, left, bottom, right]: Rect) {

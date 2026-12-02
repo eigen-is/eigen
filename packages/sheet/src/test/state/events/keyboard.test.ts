@@ -460,7 +460,7 @@ describe('handleGlobalKeyDown — no selection', () => {
 describe('handleGlobalKeyDown — letter shortcuts', () => {
     function lettersContext() {
         const ctx = contextFactory({
-            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data: [[{ v: 'a', m: 'a' }]] }],
+            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data: [[{ v: 'Item 1', m: 'Item 1' }]] }],
             selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         }) as SheetsContext;
         ctx.sheetFocused = true;
@@ -483,7 +483,7 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         ]);
     });
 
-    // The first selected line fills the rest; one line alone takes the line before it, as in Excel.
+    // The first selected line fills the rest, a copy with no series; one line alone takes the line before it, as in Excel.
     test('⌘D fills the selection down from its first row, and ⌘R right from its first column', () => {
         const filled = (letter: string, row: number[], column: number[]) => {
             const ctx = lettersContext();
@@ -497,10 +497,10 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
             const cells = input.cells?.map(([r, c, content]) => [[r, c, r, c], content]) ?? [];
             return [...(input.runs ?? []), ...cells];
         };
-        expect(filled('d', [0, 2], [0, 0])).toEqual([[[1, 0, 2, 0], { v: 'a' }]]);
-        expect(filled('d', [1, 1], [0, 0])).toEqual([[[1, 0, 1, 0], { v: 'a' }]]);
-        expect(filled('r', [0, 0], [0, 2])).toEqual([[[0, 1, 0, 2], { v: 'a' }]]);
-        expect(filled('r', [0, 0], [1, 1])).toEqual([[[0, 1, 0, 1], { v: 'a' }]]);
+        expect(filled('d', [0, 2], [0, 0])).toEqual([[[1, 0, 2, 0], { v: 'Item 1' }]]);
+        expect(filled('d', [1, 1], [0, 0])).toEqual([[[1, 0, 1, 0], { v: 'Item 1' }]]);
+        expect(filled('r', [0, 0], [0, 2])).toEqual([[[0, 1, 0, 2], { v: 'Item 1' }]]);
+        expect(filled('r', [0, 0], [1, 1])).toEqual([[[0, 1, 0, 1], { v: 'Item 1' }]]);
         expect(filled('d', [0, 0], [0, 0])).toBeUndefined();
         expect(filled('r', [0, 0], [0, 0])).toBeUndefined();
     });
