@@ -1519,6 +1519,18 @@ describe('the door: a batch past the limits', () => {
         apply(long(1_000, 700));
         expect(document.log).toHaveLength(3);
     });
+
+    test('counts a batch the worker has yet to take once, through a post that took only the edit before it', () => {
+        const { apply, land, document } = door([{ id: 'S' }]);
+        apply(inputOp('S', { cells: [[0, 0, { v: 1 }]] }));
+        // Seven whole columns: under twice the slots a book may hold, so the copy writes them and the worker refuses.
+        apply(whole(1, 7, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+        // The post of the small edit lands; the columns are written again and still count.
+        land(1);
+        apply(whole(8, 14, { v: 7 }));
+        expect(document.log).toHaveLength(2);
+    });
 });
 
 describe('the door: the document that has yet to load', () => {

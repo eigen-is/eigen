@@ -50,6 +50,8 @@ export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 // A press of undo or redo, or an intent, sent under what `sent` was with it and not yet answered by a post.
 type Waiting = { n: number; kind: 'undo' | Intent['kind'] };
 
+const NO_WEIGHT: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
+
 const NOTICES: Record<Notice, string> = {
     'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
     'no-undo': 'This edit is too large to undo.',
@@ -86,6 +88,18 @@ function stamp(): Pick<Batch, 'now' | 'seed'> {
     return {
         now: 25_569 + (date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000,
         seed: (Math.random() * 2 ** 32) | 0,
+    };
+}
+
+function plus(a: WorkbookWeight, b: WorkbookWeight): WorkbookWeight {
+    return {
+        slots: a.slots + b.slots,
+        runs: a.runs + b.runs,
+        bands: a.bands + b.bands,
+        extras: a.extras + b.extras,
+        text: a.text + b.text,
+        records: a.records + b.records,
+        sheets: a.sheets + b.sheets,
     };
 }
 
@@ -130,11 +144,12 @@ export class Session {
     // The `log`, `undo` and `derive` messages sent to the worker, and how many of them its posts have answered.
     private sent = 0;
     private taken = 0;
-    // The tab's own batches the worker has not answered, each under what `sent` was with its message: they are
-    // written into the copy again after every post.
-    private pending: { n: number; ops: Op[] }[] = [];
+    // The tab's own batches the worker has not answered, each under what `sent` was with its message and with the
+    // most it can add, weighed once against the copy it was written into: they are written into it again after every
+    // post, where they would weigh nothing.
+    private pending: { n: number; ops: Op[]; growth: WorkbookWeight }[] = [];
     // What the book weighs by the limits as the last post said, with the most the batches it has yet to take can add.
-    private weight: WorkbookWeight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 0 };
+    private weight: WorkbookWeight = NO_WEIGHT;
     // While one waits the tab's own edits are refused, and a press or an intent is ignored.
     private waiting: Waiting | undefined;
     // The gesture held now, if any, and the number of gestures begun.
@@ -269,7 +284,8 @@ export class Session {
             ctx.warning = BUSY[this.waiting.kind];
             return false;
         }
-        const weight = heaviest(this.dress, this.weight, ops, this.view);
+        const growth = heaviest(this.dress, NO_WEIGHT, ops, this.view);
+        const weight = plus(this.weight, growth);
         const over = fits(weight, MIDWAY);
         if (over) {
             ctx.warning = REFUSED[over];
@@ -288,7 +304,7 @@ export class Session {
         }
         // The copy is written with the ops as the log holds them, where JSON turned a -0 into 0, as every peer reads it.
         this.log(this.document.append(text), [text], true, this.gesture);
-        this.pending.push({ n: this.sent, ops: read.ops });
+        this.pending.push({ n: this.sent, ops: read.ops, growth });
         this.weight = weight;
         const { cells, laysOut } = writeAhead(this.dress, this.view, read.ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
@@ -364,7 +380,6 @@ export class Session {
         }
         this.taken = message.taken;
         this.steps = message.steps;
-        this.weight = message.weight;
         if (message.settled) this.retried = false;
         if (message.notice) this.notice = NOTICES[message.notice];
         // A load's refusal is why the book shows blank, which the Context says.
@@ -385,9 +400,10 @@ export class Session {
         if (this.waiting && this.taken >= this.waiting.n) this.waiting = undefined;
         // The post wrote over what the tab wrote ahead, so the batches the worker has yet to take are written again.
         this.pending = this.pending.filter(({ n }) => n > this.taken);
+        this.weight = message.weight;
         let laysOut = moved || dress !== undefined;
-        for (const { ops } of this.pending) {
-            this.weight = heaviest(this.dress, this.weight, ops, this.view);
+        for (const { ops, growth } of this.pending) {
+            this.weight = plus(this.weight, growth);
             const ahead: Ahead = writeAhead(this.dress, this.view, ops);
             cells.push(...ahead.cells);
             laysOut ||= ahead.laysOut;
