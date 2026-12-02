@@ -13,7 +13,7 @@ bun ../../../apps/api/src/scripts/benchmark-charts.ts   # draws speed.svg from r
 bun readme.ts                # writes this README from results.json and notes.md
 
 # After a new version of another engine, and before a release: every engine, overnight.
-bun run.ts                   # about three hours; then the chart and README steps above
+bun run.ts                   # about two hours; then the chart and README steps above
 ```
 
 A run with `--engines ours` measures speed on both runtimes and correctness for {{ours}} only. It keeps the speed and correctness figures of the other engines from `results.json`, with the version and date they were measured with, works out every ratio again, and this README then says which figures were kept from which run. It refuses to run when `results.json` comes from another machine or another version of Bun or Node, since a ratio across two machines measures the machines. It warns when another engine's installed version is not the one its figures came from: run that engine again with `--engines ours,<engine>`.
