@@ -1,14 +1,16 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
 // comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
 // mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
-// render. A quick run prints some of the same marks to the terminal.
+// render. It also writes the whole-app table into the Sheets About page and copies the speed chart beside that
+// page's media. A quick run prints some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
+import { ABOUT_MEDIA } from '../../../apps/index/src/content/about-media';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
-import type { AppFigure, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
+import type { AppFigure, AppResults, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
 import type { EngineName } from './speed';
 import { ENGINES, LONG_RUN, median } from './speed';
 
@@ -312,29 +314,75 @@ function windowText([from, to]: readonly [number, number]): string {
     return from === 0 ? `at most ${number(to)}` : `${number(from)}–${number(to)}`;
 }
 
-// The median and every run; for screenshot timing, the run whose window lies in the middle and every window.
-function figure(found: AppFigure): string {
+// The median and every run; for screenshot timing, the run whose window lies in the middle and every window. The
+// About page's narrow column shows the first part alone.
+function figure(found: AppFigure, narrow: boolean): string {
     if ('missing' in found) return found.missing;
     if ('runs' in found) {
         const sorted = [...found.runs].sort((a, b) => a - b);
         const decimals = sorted.some((run) => !Number.isInteger(run)) ? 1 : 0;
         const shown = (value: number) => reading(value, decimals);
-        return `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
+        return narrow ? shown(median(sorted)) : `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
     }
-    const sorted = [...found.windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    const sorted = middleFirst(found.windows);
     const middle = windowText(sorted[(sorted.length - 1) >> 1]);
+    if (narrow) return middle;
     return sorted.length === 1 ? `${middle} (one run)` : `${middle} (${sorted.map(windowText).join(', ')})`;
 }
 
-function app(results: Results): Readonly<Record<string, string>> {
-    const found = results.app;
-    if (found === undefined) throw new Error('No app results: results.json lost its app block');
-    const table = found.measures.flatMap((measure) =>
-        measure.rows.map(
-            (row) =>
-                `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product]))).join(' | ')} |`,
-        ),
+function middleFirst(windows: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+    return [...windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+}
+
+// The README's table, or the About page's: one label column for the row, its file and its unit, and medians alone,
+// so it fits a phone.
+function appTable(found: AppResults, narrow: boolean): string {
+    const rows = found.measures.flatMap((measure) =>
+        measure.rows.map((row) => {
+            const label = narrow
+                ? `${measure.name}: ${row.file}, ${row.unit}`
+                : `${measure.name} | ${row.file} | ${row.unit}`;
+            return `| ${label} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], narrow))).join(' | ')} |`;
+        }),
     );
+    const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
+    return [
+        `| ${narrow ? 'row' : 'row | file | unit'} | ${products.join(' | ')} |`,
+        `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
+        ...rows,
+    ].join('\n');
+}
+
+// One number per figure to compare products by: the median, or the middle of the middle window.
+function typical(found: AppFigure): number | undefined {
+    if ('missing' in found) return undefined;
+    if ('runs' in found) return median([...found.runs].sort((a, b) => a - b));
+    const windows = middleFirst(found.windows);
+    const [from, to] = windows[(windows.length - 1) >> 1];
+    return (from + to) / 2;
+}
+
+// The rows where Google Sheets or Excel for the web did better than Eigen, so the About page's words hide none.
+function appLosses(found: AppResults): string {
+    const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
+    const parts = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
+        const lost = rows.filter(({ row }) => {
+            const ours = typical(row.figures.eigen);
+            const theirs = typical(row.figures[product]);
+            if (ours === undefined || theirs === undefined) return false;
+            return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
+        });
+        if (lost.length === 0) return [];
+        const named = lost.map(({ measure, row }) => `${measure.name} on ${row.file}`);
+        return [
+            `${PRODUCT_NAMES[product]} did better than Eigen in ${lost.length} of the ${rows.length} rows: ${named.join('; ')}.`,
+        ];
+    });
+    return parts.length === 0 ? `Eigen did as well or better in all ${rows.length} rows.` : parts.join(' ');
+}
+
+function app(results: Results): Readonly<Record<string, string>> {
+    const found = appResults(results);
     // Products timed the same way in a row share one line.
     const how = found.measures.map((measure) => {
         const ways = new Map<string, string[]>();
@@ -346,13 +394,14 @@ function app(results: Results): Readonly<Record<string, string>> {
     return {
         'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
-        'app-table': [
-            `| row | file | unit | ${PRODUCTS.map((product) => PRODUCT_NAMES[product]).join(' | ')} |`,
-            `|---|---|---|${PRODUCTS.map(() => '---').join('|')}|`,
-            ...table,
-        ].join('\n'),
+        'app-table': appTable(found, false),
         'app-how': how.join('\n'),
     };
+}
+
+function appResults(results: Results): AppResults {
+    if (results.app === undefined) throw new Error('No app results: results.json lost its app block');
+    return results.app;
 }
 
 export function marks(results: Results): Record<string, string> {
@@ -398,6 +447,17 @@ export function marks(results: Results): Record<string, string> {
     };
 }
 
+// The Sheets About page holds the whole-app table between these two lines, and the speed chart beside its other media.
+const ABOUT_BEGIN =
+    "<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->";
+const ABOUT_END = '<!-- End of what readme.ts writes. -->';
+
+// The whole-app table for the About page's narrow column, with the rows where another product did better under it.
+function aboutSheets(results: Results): string {
+    const found = appResults(results);
+    return `${ABOUT_BEGIN}\n\n${appTable(found, true)}\n\n${appLosses(found)}\n\n${ABOUT_END}`;
+}
+
 if (import.meta.main) {
     const results: Results = JSON.parse(fs.readFileSync(path.join(HERE, 'results.json'), 'utf8'));
     const notes = fs.readFileSync(path.join(HERE, 'notes.md'), 'utf8');
@@ -409,4 +469,15 @@ if (import.meta.main) {
     });
     fs.writeFileSync(path.join(HERE, 'README.md'), readme);
     console.log(`wrote ${path.join(HERE, 'README.md')}`);
+
+    const index = path.join(HERE, '../../../apps/index');
+    const about = path.join(index, 'src/data/about/sheets.md');
+    const page = fs.readFileSync(about, 'utf8');
+    const begin = page.indexOf(ABOUT_BEGIN);
+    const end = page.indexOf(ABOUT_END);
+    if (begin === -1 || end < begin) throw new Error(`${about} lost the lines that mark the benchmark's table`);
+    fs.writeFileSync(about, `${page.slice(0, begin)}${aboutSheets(results)}${page.slice(end + ABOUT_END.length)}`);
+    const chart = path.join(index, 'public', ABOUT_MEDIA, 'sheets-speed.svg');
+    fs.copyFileSync(path.join(HERE, 'speed.svg'), chart);
+    console.log(`wrote ${about} and ${chart}`);
 }

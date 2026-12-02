@@ -8,6 +8,37 @@ eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. 
 ::: video src="/data/about/media/sheets-hero" caption="A formula typed, the totals update, and undo takes it back."
 :::
 
+## The fastest sheets app online*
+
+\*[according to our own benchmarks](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
+
+The chart puts our formula engine against three other engines that run in JavaScript: HyperFormula, IronCalc and Univer. Each bar is the time another engine took for the same work, with ours as 1×. The table times [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, in one browser on one machine. Eigen ran on that machine and the other two on their own servers, which helps Eigen most when a file opens. A cell is the middle of a few runs, and lower is better, apart from frames per second.
+
+![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
+
+<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->
+
+| row | Eigen | Google Sheets | Excel for the web |
+|---|---|---|---|
+| Open, cold: test, ms | 330 | 456 | 7,930 |
+| Open, cold: smolskulls by Mark Knol, ms | 462 | 419 | 1,997 |
+| Open, cold: plain100k, ms | 446 | 408 | 7,420 |
+| Open, warm: test, ms | 374 | 547 | 8,983 |
+| Open, warm: smolskulls by Mark Knol, ms | 251 | 425 | 1,456 |
+| Open, warm: plain100k, ms | 658 | 387 | 5,044 |
+| Scroll: smolskulls by Mark Knol, frames per second | 120.1 | 119.9 | not measurable |
+| Scroll: smolskulls by Mark Knol, longest frame, ms | 13 | 14 | not measurable |
+| Scroll: plain100k, frames per second | 120 | 119.9 | not measurable |
+| Scroll: plain100k, longest frame, ms | 10 | 10 | not measurable |
+| Type: plain100k, ms | 54 | 134 | at most 283 |
+| Fill: plain100k, ms | 39 | 70 | at most 221 |
+| Row insert: test, ms | 39 | 46 | 303–499 |
+| Paste and recalc: plain100k, ms | 251 | 1,064 | 2,081–2,309 |
+
+Google Sheets did better than Eigen in 3 of the 14 rows: Open, cold on smolskulls by Mark Knol; Open, cold on plain100k; Open, warm on plain100k.
+
+<!-- End of what readme.ts writes. -->
+
 ## Working together
 
 Several people can [edit the same sheet](/support/sheets/get-started) at the same time. Their changes merge as they type, so nobody overwrites anyone.
