@@ -12,7 +12,7 @@ import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
-import { applyOps } from './apply-ops';
+import { applyOps, takeBack } from './apply-ops';
 import { commutes } from './commutes';
 import { shiftOps } from './shift-ops';
 import { stillHolding } from './still-holding';
@@ -119,7 +119,10 @@ export class Log {
             }
             if (!whole) outcome.wrote = wrote.flat();
         } else {
-            for (const held of landed.toReversed()) applyOps(this.book, held.inverse ?? []);
+            takeBack(
+                this.book,
+                landed.toReversed().flatMap(({ inverse }) => inverse ?? []),
+            );
             for (const held of this.ring.slice(from)) {
                 const before = held.inverse !== null;
                 this.land(held);

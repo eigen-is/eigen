@@ -54,14 +54,18 @@ export function applyOps(book: Workbook, ops: readonly Op[]): Op[] {
     } catch (error) {
         // The engine refuses an edit before it writes, as an applier does, so the op that threw left nothing.
         const refusal = error instanceof EditRefusal ? new Refusal(REFUSAL_OF[error.reason]) : error;
-        if (refusal instanceof Refusal) {
-            for (const op of landed.reverse().flat()) applyOne(book, op, false);
-            close(book, ops);
-        }
+        if (refusal instanceof Refusal) takeBack(book, landed.reverse().flat());
         throw refusal;
     }
     close(book, ops);
     return landed.reverse().flat();
+}
+
+// Lands the inverse of batches that landed, the newest op's first. The workbook held within the limits before them, so
+// a take-back is weighed against none and never refused, whether the frame or a log takes a batch back.
+export function takeBack(book: Workbook, inverse: readonly Op[]): void {
+    for (const op of inverse) applyOne(book, op, false);
+    close(book, inverse);
 }
 
 // What ends a batch, landed or taken back, when no applier holds a look id: the sweep renumbers the looks, the sheets
