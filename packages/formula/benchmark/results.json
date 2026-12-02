@@ -2740,7 +2740,7 @@
     "eigen": "Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode.",
     "files": [
       {
-        "name": "reference workbook",
+        "name": "test",
         "what": "a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it."
       },
       {
@@ -2757,13 +2757,13 @@
         "name": "Open, cold",
         "what": "From navigation start, coming from another site, to the first grid painted with values.",
         "how": {
-          "eigen": "For the reference workbook and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.",
+          "eigen": "For test and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.",
           "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
           "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
         },
         "rows": [
           {
-            "file": "reference workbook",
+            "file": "test",
             "unit": "ms",
             "figures": {
               "eigen": {
@@ -2819,7 +2819,7 @@
         },
         "rows": [
           {
-            "file": "reference workbook",
+            "file": "test",
             "unit": "ms",
             "figures": {
               "eigen": {
@@ -2990,7 +2990,7 @@
       },
       {
         "name": "Row insert",
-        "what": "Insert one row near the top of the reference workbook's largest sheet through the row header's menu, until the grid settles.",
+        "what": "Insert one row near the top of test's largest sheet through the row header's menu, until the grid settles.",
         "how": {
           "eigen": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
           "google": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
@@ -2998,7 +2998,7 @@
         },
         "rows": [
           {
-            "file": "reference workbook",
+            "file": "test",
             "unit": "ms",
             "figures": {
               "eigen": {
