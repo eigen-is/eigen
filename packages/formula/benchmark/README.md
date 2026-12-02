@@ -1,6 +1,6 @@
 # eigen|formula⟩ compared with HyperFormula, IronCalc and Univer
 
-This folder compares eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's 524 functions. The numbers below come from a run on 2026-11-17, apart from the speed and correctness figures it kept from earlier runs: those of HyperFormula, IronCalc and Univer from the run on 2026-11-14. A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand.
+This folder compares eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's 524 functions. The numbers below come from a run on 2026-11-17, apart from the speed and correctness figures it kept from earlier runs: those of HyperFormula, IronCalc and Univer from the run on 2026-11-14. A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand. The whole-app figures were timed by hand in a browser and written into the `app` block of `results.json`, and they come into this README from there like the rest.
 
 ```sh
 cd packages/formula/benchmark
@@ -215,6 +215,70 @@ Speed on Node: eigen|formula⟩ was faster than HyperFormula in 16 of the 17 wor
 
 - Node, edit a cell with 3 dependents: HyperFormula took 0.47× of our time.
 - Bun, edit a cell with 3 dependents: HyperFormula took 0.72× of our time.
+
+## The whole app against Google Sheets and Excel for the web
+
+The sections above time the formula engine alone. This one times the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting, in Eigen, Google Sheets and Excel for the web. These rows are browser measurements made by hand, in one Chrome on one machine, not by `run.ts`. No run of `run.ts` changes them; it keeps the `app` block of `results.json` as it is. Each product hides its timing in its own way, so the list under the table says how each product was timed in each row, and how precise that is.
+
+Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's timed cold opens. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode.
+
+Eigen ran on the same machine as the browser, while Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
+
+The files, each opened in all three products: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive.
+
+- **test**: a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it.
+- **smolskulls**: a real pixel-art workbook from Eigen's maintainer, not in the repo: its third sheet fills 585,225 cells, 765 rows by 765 columns, with colour and no values.
+- **plain100k**: a generated workbook: 100,000 rows of ten whole numbers in A to J, a column K of `=SUM(A2:J2)` per row and a column L that keeps a running total of K, so the last total reads all 100,000 rows. Google Sheets kept only twelve of its columns on import, so column M was added there by hand for the fill.
+
+`gen.py` in this folder writes the generated file again, as `python3 gen.py plain100k.xlsx`. Its numbers come from a fixed seed, so every copy is the same.
+
+A cell shows the median, then every run in brackets. A figure read off screenshots shows the window in which the change appeared, from the last screenshot without it to the first with it, or "at most" when the first screenshot after the action showed it already; the middle run comes first. Lower is better, apart from frames per second.
+
+| row | file | unit | Eigen | Google Sheets | Excel for the web |
+|---|---|---|---|---|---|
+| Open, cold | test | ms | 364 (360, 360, 364, 364, 365) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) |
+| Open, cold | smolskulls | ms | 462 (446, 462, 527) | 419 (385, 419, 522) | 1,997 (1,590, 1,997, 10,046) |
+| Open, cold | plain100k | ms | 571 (564, 568, 571, 573, 630) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) |
+| Open, warm | test | ms | 374 (361, 374, 376) | 547 (440, 547, 587) | 8,983 (8,326, 8,983, 8,986) |
+| Open, warm | smolskulls | ms | 251 (246, 251, 270) | 425 (387, 425, 445) | 1,456 (1,284, 1,456, 2,330) |
+| Open, warm | plain100k | ms | 658 (585, 658, 662) | 387 (380, 387, 420) | 5,044 (4,634, 5,454) |
+| Scroll | smolskulls | frames per second | 120.1 (120.0, 120.1, 120.2) | 119.9 (119.7, 119.9, 120.1) | not measurable |
+| Scroll | smolskulls | longest frame, ms | 13 (12, 13, 13) | 14 (14, 14, 17) | not measurable |
+| Scroll | plain100k | frames per second | 120 (120, 120, 120) | 119.9 (117.6, 119.9, 120.0) | not measurable |
+| Scroll | plain100k | longest frame, ms | 10 (10, 10, 10) | 10 (10, 10, 26) | not measurable |
+| Type | plain100k | ms | 54 (46, 54, 68) | 134 (133, 134, 1,299) | at most 283 (one run) |
+| Fill | plain100k | ms | 39 (32, 46) | 70 (58, 81) | at most 221 (one run) |
+| Row insert | test | ms | 39 (39, 39, 47) | 46 (44, 46, 57) | 303–499 (302–491, 303–499, 302–505) |
+| Paste and recalc | plain100k | ms | 251 (232, 251, 299) | 1,064 (1,047, 1,064, 1,099) | 2,081–2,309 (1,935–2,116, 2,081–2,309, 850–5,800) |
+
+Where Eigen opens slower than Google Sheets, the time goes into Eigen's worker reading the whole workbook before the first paint. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+
+How each row was timed:
+
+- **Open, cold.** From navigation start, coming from another site, to the first grid painted with values.
+  - Eigen: For test and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.
+  - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
+  - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
+- **Open, warm.** The same, opening the same address again in the same tab.
+  - Eigen: A script injected right after navigation samples every canvas every 100 ms and takes the first sample that reaches 90% of the dark pixels the grid settles at, in ms from navigation start. It reads up to 100 ms late, and its own work runs on the page it times, so it is on the slow side.
+  - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
+  - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
+- **Scroll.** A page script moves the product's own scroller by a fixed step every animation frame, 120 frames down and then 120 across, and times every frame on the main thread. On smolskulls' third sheet it covers the whole height and then the whole width; on plain100k, 10,000 rows down and about 50 columns across. The display runs at 120 Hz, so 120 frames per second is the most there can be.
+  - Eigen: The page script, down and then across.
+  - Google Sheets: The page script, down only: Google gave neither file a range to scroll across, and it draws smolskulls' narrow columns as wide blocks.
+  - Excel for the web: Not measurable: the grid lives in a frame from another origin, so no script reaches its frames.
+- **Type.** Type a number into A2 of plain100k, which every running total reads, and press Enter, until the grid shows the new values.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values.
+- **Fill.** Select M2:M10001 of plain100k under a formula `=K2*2` in M2 and fill it down with Cmd+D, until the grid settles.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty.
+- **Row insert.** Insert one row near the top of test's largest sheet through the row header's menu, until the grid settles.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue.
+- **Paste and recalc.** Paste 10,000 rows of ten numbers into A2:J10001 of plain100k, until K's row sums and L's running totals show the new values.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart.
 
 ## Correctness
 

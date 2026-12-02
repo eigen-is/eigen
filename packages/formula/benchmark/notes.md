@@ -1,6 +1,6 @@
 # {{ours}} compared with HyperFormula, IronCalc and Univer
 
-This folder compares {{ours}}, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's {{excel-functions}} functions. {{run-dates}} A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand.
+This folder compares {{ours}}, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's {{excel-functions}} functions. {{run-dates}} A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand. The whole-app figures were timed by hand in a browser and written into the `app` block of `results.json`, and they come into this README from there like the rest.
 
 ```sh
 cd packages/formula/benchmark
@@ -96,6 +96,30 @@ Where the time goes on Node:
 ### Where another engine was as fast or faster
 
 {{losses}}
+
+## The whole app against Google Sheets and Excel for the web
+
+The sections above time the formula engine alone. This one times the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting, in Eigen, Google Sheets and Excel for the web. These rows are browser measurements made by hand, in one Chrome on one machine, not by `run.ts`. No run of `run.ts` changes them; it keeps the `app` block of `results.json` as it is. Each product hides its timing in its own way, so the list under the table says how each product was timed in each row, and how precise that is.
+
+{{app-setup}}
+
+Eigen ran on the same machine as the browser, while Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
+
+The files, each opened in all three products: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive.
+
+{{app-files}}
+
+`gen.py` in this folder writes the generated file again, as `python3 gen.py plain100k.xlsx`. Its numbers come from a fixed seed, so every copy is the same.
+
+A cell shows the median, then every run in brackets. A figure read off screenshots shows the window in which the change appeared, from the last screenshot without it to the first with it, or "at most" when the first screenshot after the action showed it already; the middle run comes first. Lower is better, apart from frames per second.
+
+{{app-table}}
+
+Where Eigen opens slower than Google Sheets, the time goes into Eigen's worker reading the whole workbook before the first paint. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+
+How each row was timed:
+
+{{app-how}}
 
 ## Correctness
 

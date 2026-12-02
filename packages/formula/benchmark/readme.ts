@@ -1,16 +1,16 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
-// comes from a run and none is typed by hand. The notes hold the prose with {{name}} marks; each mark becomes a
-// table or a sentence built here from the results. A mark the notes use and this file lacks stops the render. A
-// quick run prints some of the same marks to the terminal.
+// comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
+// mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
+// render. A quick run prints some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
-import type { EngineVerdicts, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
+import type { AppFigure, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
 import type { EngineName } from './speed';
-import { ENGINES, LONG_RUN } from './speed';
+import { ENGINES, LONG_RUN, median } from './speed';
 
 const HERE = import.meta.dir;
 // Our engine's display name; in a table cell its bar is escaped.
@@ -31,6 +31,12 @@ const FAMILIES: Readonly<Record<string, string>> = {
     text: 'text',
 };
 const RUNTIMES: Readonly<Record<string, string>> = { bun: 'Bun', node: 'Node' };
+const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel'];
+const PRODUCT_NAMES: Readonly<Record<Product, string>> = {
+    eigen: 'Eigen',
+    google: 'Google Sheets',
+    excel: 'Excel for the web',
+};
 
 function cell(text: string): string {
     return text.replaceAll('|', '\\|');
@@ -297,6 +303,58 @@ function coverage(results: Results): Readonly<Record<string, string>> {
     };
 }
 
+// A browser figure keeps the decimals it was read with.
+function reading(value: number, decimals: number): string {
+    return value.toLocaleString('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function windowText([from, to]: readonly [number, number]): string {
+    return from === 0 ? `at most ${number(to)}` : `${number(from)}–${number(to)}`;
+}
+
+// The median and every run; for screenshot timing, the run whose window lies in the middle and every window.
+function figure(found: AppFigure): string {
+    if ('missing' in found) return found.missing;
+    if ('runs' in found) {
+        const sorted = [...found.runs].sort((a, b) => a - b);
+        const decimals = sorted.some((run) => !Number.isInteger(run)) ? 1 : 0;
+        const shown = (value: number) => reading(value, decimals);
+        return `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
+    }
+    const sorted = [...found.windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    const middle = windowText(sorted[(sorted.length - 1) >> 1]);
+    return sorted.length === 1 ? `${middle} (one run)` : `${middle} (${sorted.map(windowText).join(', ')})`;
+}
+
+function app(results: Results): Readonly<Record<string, string>> {
+    const found = results.app;
+    if (found === undefined) throw new Error('No app results: results.json lost its app block');
+    const table = found.measures.flatMap((measure) =>
+        measure.rows.map(
+            (row) =>
+                `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product]))).join(' | ')} |`,
+        ),
+    );
+    // Products timed the same way in a row share one line.
+    const how = found.measures.map((measure) => {
+        const ways = new Map<string, string[]>();
+        for (const product of PRODUCTS)
+            ways.set(measure.how[product], [...(ways.get(measure.how[product]) ?? []), PRODUCT_NAMES[product]]);
+        const lines = [...ways].map(([way, names]) => `  - ${and(names)}: ${way}`);
+        return `- **${measure.name}.** ${measure.what}\n${lines.join('\n')}`;
+    });
+    return {
+        'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
+        'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
+        'app-table': [
+            `| row | file | unit | ${PRODUCTS.map((product) => PRODUCT_NAMES[product]).join(' | ')} |`,
+            `|---|---|---|${PRODUCTS.map(() => '---').join('|')}|`,
+            ...table,
+        ].join('\n'),
+        'app-how': how.join('\n'),
+    };
+}
+
 export function marks(results: Results): Record<string, string> {
     const speed: Record<string, string> = {};
     const first = Object.values(results.speed)[0];
@@ -317,6 +375,7 @@ export function marks(results: Results): Record<string, string> {
         ...speed,
         ...correctness(results),
         ...coverage(results),
+        ...app(results),
         ours: OURS,
         'run-dates': runDates(results),
         'long-seconds': String(LONG_RUN.ms / 1000),

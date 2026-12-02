@@ -36,6 +36,11 @@ const ENOUGH_MS = 20_000;
 export const LONG_RUN = { ms: 5000, rounds: 2 } as const;
 const LOOKUP_INDEX: Partial<ConfigParams> = { useColumnIndex: true };
 
+export function median(sorted: readonly number[]): number {
+    const half = sorted.length >> 1;
+    return sorted.length % 2 === 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
 function grid(count: number, row: (r: number) => Input[]): SheetInput[] {
     return [{ name: 'Sheet1', rows: Array.from({ length: count }, (_, r) => row(r)) }];
 }
