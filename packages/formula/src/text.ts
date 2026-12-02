@@ -1,8 +1,3 @@
-// The engine's light entry, for hosts and the lib's validators that read or write a formula's text without the
-// engine: the parser and printers, line-edit and move transforms, cell labels, the bounds of the grid and of the text a
-// workbook holds, and the calendar a date's serial counts in. A bundle takes only what it names, so this costs nothing
-// it does not use.
-
 export type { Edit, Span } from './edit/map';
 export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
 export type { Move } from './edit/move';

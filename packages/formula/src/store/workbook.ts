@@ -318,8 +318,6 @@ export class Workbook {
         walk(source, (row, column, value, formula) => {
             const held = sheet.columns[column];
             if (formula !== null) held.setShape(row, this.shapes.intern(formula, named));
-            // An error only a file knows is carried from here on, even for an added sheet the edit then refuses: the
-            // list has no sweep, a small leak accepted for that one path.
             if (typeof value === 'object' && value !== null) {
                 held.put(row, CellKind.Error, 0, value.code || this.carry(errorOf(value.text)));
             } else if (value !== null) this.put(held, row, value);

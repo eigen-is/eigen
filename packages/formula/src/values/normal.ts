@@ -5,8 +5,8 @@
 
 const ROOT_TWO_PI = Math.sqrt(2 * Math.PI);
 
-// Past this distance from the middle the continued fraction converges in under a hundred steps, and the series
-// would lose digits taking its tail from 0.5.
+// Past this distance from the middle the continued fraction converges within its loop's bound, and the series would
+// lose digits taking its tail from 0.5.
 const TAIL = 2;
 
 export function normalDensity(z: number): number {
@@ -25,8 +25,8 @@ export function normalCumulative(z: number): number {
         }
         return 0.5 + normalDensity(z) * sum;
     }
-    // The area past t is density × 1/(t+1/(t+2/(t+3/(t+…)))), worked out by Lentz's method: at t = 2 it settles
-    // in 99 steps, further out in fewer.
+    // The area past t is density × 1/(t+1/(t+2/(t+3/(t+…)))), worked out by Lentz's method, which settles in the
+    // most steps at TAIL.
     let fraction = t;
     let c = t;
     let d = 0;

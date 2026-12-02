@@ -220,10 +220,8 @@ export class Engine {
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
     }
 
-    // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load
-    // takes them. The sink must not write to the engine: after a write, what the walk reports is not defined. A formula
-    // that uses a function or a name this build lacks and is still to compute comes with no value, so a load does not
-    // keep the old.
+    // Reports a block's cells that hold a value or a formula, column by column, as a load takes them; the sink must not
+    // write to the engine. A formula still to compute with a function this build lacks comes with no value to keep.
     public cells(
         sheet: string,
         cell: CellSink,

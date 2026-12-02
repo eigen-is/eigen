@@ -132,9 +132,8 @@ function squares({ xs, ys }: Pairs, sign: number) {
     return sum;
 }
 
-// The known x's are one variable when they have the y's shape, else one per column beside a column of y's or one
-// per row under a row of them, and the new x's then have as many columns or rows. Left out, the x's are 1, 2, 3
-// and so on, and the new x's are the known ones.
+// The known x's are one variable in the y's shape, else one per column beside a column of y's or per row under a
+// row, as many as the new x's have. Left out, they are 1, 2, 3 and so on, and the new x's are the known ones.
 function trend(knownYs: Table, knownXs: Table | undefined, newXs: Table | undefined, constant: boolean, room: Room) {
     const ys = knownYs.numbers();
     if (!(ys instanceof Float64Array)) return ys;
@@ -173,9 +172,8 @@ function trend(knownYs: Table, knownXs: Table | undefined, newXs: Table | undefi
 // noise of the arithmetic, and the variable adds nothing.
 const NOTHING_NEW = 1e-13;
 
-// The weights of the least-squares fit of `ys` on the variables, the intercept last. The value of variable `j` at
-// point `i` is `xs[i * step + j * stride]`. A variable that adds nothing to the ones before it, one that does not
-// vary included, gets no weight, as Excel drops it: through one point the line does not rise.
+// The least-squares weights of `ys` on the variables, the intercept last; variable `j` at point `i` is
+// `xs[i * step + j * stride]`. A variable that adds nothing to those before it gets no weight, as Excel drops it.
 function leastSquares(xs: Float64Array, step: number, stride: number, ys: Float64Array, k: number, constant: boolean) {
     const n = ys.length;
     const middles = new Float64Array(k);
