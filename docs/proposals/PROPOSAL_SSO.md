@@ -72,7 +72,7 @@ better-auth stores the `sub` as `accountId` on the `account` row, and looks a lo
 
 The owner adds a provider for `acme.com` and sets its DNS record ([4.2](#42-the-dns-record)). When the record checks out, `acme.com` goes on the list of member domains, and `isMemberDomainAddress` answers yes for every address on it. So a guest can never have such an address, and every check of who someone is treats it as a member's.
 
-- **The list is `memberDomains` in the server config** (`ServerConfig` in `apps/api/src/lib/config/server-config.ts`), next to `mailDomain`. Its `JsonStore` reads `config.json` once and answers from memory, so the synchronous `isMemberDomainAddress` needs no query. A server backup already holds `config.json`. No table and no migration.
+- **The list is `memberDomains` in the server config** (`ServerConfig` in `apps/api/src/lib/config/server-config.ts`), next to `mailDomain`. Its `JsonStore` reads `config.json` once and answers from memory, so the synchronous `isMemberDomainAddress` needs no query. A server backup already holds `config.json`. No table and no migration. It is stored as an object keyed by domain, `{ "acme.com": true }`, not as a list: `JsonStore` merges a change into a stored object key by key but replaces an array whole, so with a list two domains added at once could lose one.
 - **The list only grows.** A domain stays on it after its provider is removed and after its last member is deleted. So a domain never turns back into a guest domain, and an old stored address on it never matches a returning guest.
 - **The DNS check puts a domain on the list**, not the add of the provider. A typo, or a domain the organization does not own, never becomes a member domain. Until the check, the plugin signs nobody in through the provider (to check), so nothing waits on it.
 - **One domain per provider, and one provider per domain.** Domains match exactly, as `isMemberDomainAddress` does. The plugin also matches subdomains and a comma-separated list, but Eigen does not. An address on `sub.acme.com` is refused by a provider for `acme.com`.
@@ -135,9 +135,9 @@ The page calls Eigen's own owner-only routes beside `apps/api/src/routes/setting
 
 ### 4.1 Adding a provider
 
-The add route sends the plugin OIDC only, one plain lower-case domain, `skipDiscovery` with the addresses, and no mapping, `samlConfig`, `overrideUserInfo` or `organizationId`. It refuses a domain that already has a provider. It makes the provider id itself, from `[a-z0-9-]` and at most 44 characters, because the id is part of the TXT record's name, `_better-auth-token-<providerId>`, and the plugin refuses a name over 63 characters ([4.2](#42-the-dns-record)).
+The add route sends the plugin OIDC only, one plain lower-case domain, `skipDiscovery` with the addresses, and no mapping, `samlConfig`, `overrideUserInfo` or `organizationId`. It refuses a domain that already has a provider. The table holds that rule too, with `UNIQUE` on `domain` ([6](#6-the-auth-database)), because two adds at once can both pass the route's check. The route answers 409 when the second one hits it. It makes the provider id itself, from `[a-z0-9-]` and at most 44 characters, because the id is part of the TXT record's name, `_better-auth-token-<providerId>`, and the plugin refuses a name over 63 characters ([4.2](#42-the-dns-record)).
 
-It asks for the scopes `openid email profile` only. The plugin's default adds `offline_access`, and Eigen needs no refresh token. better-auth stores the provider's tokens on the login's `account` row, and they reach server backups. So `auth.ts` also turns on `account.encryptOAuthTokens`.
+It asks for the scopes `openid email profile`, as the default the provider sees. The plugin's default adds `offline_access`. The scopes do not bind a sign-in, though: `/auth/sign-in/sso` prefers the scopes in its body, and the person can change `scope=` in the address the browser opens. So Eigen keeps no token at all. better-auth writes the provider's access, refresh and ID token to the login's `account` row at a link, at a new account and at every sign-in, and all three pass `databaseHooks.account` `create.before` and `update.before`. Those two hooks clear the three tokens. Nothing in Eigen reads them, so no token reaches a server backup, whatever scopes were asked for. `account.encryptOAuthTokens` stays off: it has nothing left to protect, and it never covered the ID token.
 
 Until phase 3 the add route takes the addresses as typed. The plugin checks every one at registration, also with `skipDiscovery`, and fetches nothing then. In phase 3 the route reads the provider's settings page (its OIDC discovery document) itself and saves the addresses it lists with the provider. It takes the issuer from the document too: the plugin compares the issuer with the token's `iss` exactly, and authentik's ends in a slash an owner easily leaves off. The plugin does not fetch the document. If it did, the discovery address must be in `trustedOrigins`, the list better-auth also uses for redirects and request origins.
 
@@ -208,7 +208,7 @@ better-auth refuses a provider id that collides with a social provider or a rese
 
 ## 6. The auth database
 
-The plugin adds a provider table to `users3.db`, with the `domain_verified` column. That database has no versioned migrations. A new table goes in three places together:
+The plugin adds a provider table to `users3.db`, with the `domain_verified` column. That database has no versioned migrations. A new table goes in three places together, with `UNIQUE` on `domain`, which the plugin's own schema does not have ([4.1](#41-adding-a-provider)):
 
 1. `apps/api/auth-schema.ts`, written by better-auth's CLI (`bunx @better-auth/cli generate`) and diffed: new tables only, no changed column. It is registered in both schema maps in `auth.ts`, the `drizzleAdapter` one and `getAuthDrizzleDb`.
 2. Setup's `CREATE TABLE` statements (`apps/api/src/lib/setup/setup.ts`), for a new server.
@@ -221,10 +221,10 @@ Once the table ships, server backups keep it, and its layout is Eigen's to keep 
 | Layer | File | Change |
 |---|---|---|
 | Package | `apps/api/package.json` | `@better-auth/sso` at the installed better-auth version, 1.7.14. |
-| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true } })` and `account.encryptOAuthTokens`. The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. The new table in both schema maps. |
+| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true } })`. The `account` hooks that clear the provider's tokens ([4.1](#41-adding-a-provider)). The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. The new table in both schema maps. |
 | Auth routes | `apps/api/src/routes/auth.ts` | The allowlist under `/auth/sso/`, beside the sign-up guard ([4.4](#44-closing-the-plugins-own-routes)). |
-| Member domains | `apps/api/src/lib/config/server-config.ts` | `memberDomains` in `ServerConfig`, a list that only grows. The DNS check adds a domain. `isMemberDomainAddress` also answers for it, from memory. |
-| Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/setup/setup.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in all three. |
+| Member domains | `apps/api/src/lib/config/server-config.ts` | `memberDomains` in `ServerConfig`, an object keyed by domain that only grows. The DNS check adds a domain. `isMemberDomainAddress` also answers for it, from memory. |
+| Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/setup/setup.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in all three, with `UNIQUE` on `domain`. |
 | Owner routes | beside `apps/api/src/routes/settings.ts`, gated by `requireOwner`, server-wide with no `:ownerId` | List, add and remove a provider, show its TXT record, check the record, change the client secret. They hold every provider rule and call the plugin through `auth.api` ([4](#4-the-owners-provider-screen)). Add reads the settings page with the full address check from phase 3. The secret is never returned. |
 | Server setting | the server environment, `auth.ts` | `EIGEN_SSO_PRIVATE_ORIGINS`, the origins of a provider on a private network. Empty by default. Added to better-auth's `trustedOrigins`, not to CORS ([4.1](#41-adding-a-provider)). |
 | Admin app | `apps/admin` | The SSO page, one sidebar item after Guest access: the list, the add form, the DNS step, the guests to confirm. In the members list, "may use SSO" per account and one button for all current members. The password prompt when an SSO member is made an admin. |
@@ -238,7 +238,7 @@ Once the table ships, server backups keep it, and its layout is Eigen's to keep 
 
 Each phase is a small pull request, rebased on `develop`.
 
-1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its three places, `memberDomains`, the guards in `user.validateUserInfo`, the role helper and the promotion hooks, and the closed paths. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
+1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its three places, `memberDomains`, the guards in `user.validateUserInfo`, the role helper and the promotion hooks, the hooks that clear the provider's tokens, and the closed paths. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
 2. **The owner routes.** List, add, remove, the TXT record and its check, with the provider rules, the DNS step's order and the guests to confirm. The add route takes the addresses as typed. A pull request of its own, because phase 1 grew.
 3. **The owner's screen.** The Admin page, the settings-page read with the full address check, the client-secret route, the "may use SSO" marks and the promotion prompt.
 4. **Login and apps.** The login page, the app passwords, the docs and the help article. The SSO rules move into [IDENTITY.md](../IDENTITY.md) and the self-hosting doc, and `PROPOSAL_ACCOUNT_IDENTITY.md` is deleted. Issue #16 links to it until then.
@@ -253,8 +253,9 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 - The guards refuse an address off the provider's domain, a second `sub` from the same provider for one account, a link to a guest, and the owner or an admin, also when a role is a list such as `admin,member` in either role field.
 - Making an SSO member an admin, through `user.role` or the org role, deletes their SSO logins and ends their sessions. A later update of that account, such as turning on 2FA, ends no session. Their next SSO sign-in is refused.
 - A password sign-in, `/admin/create-user` and a guest sign-in pass the hook unchanged.
+- After a first sign-in, a link and a second sign-in, the `account` row holds no access, refresh or ID token.
 - Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and deleted after a check that passes when the owner says yes. A check that fails deletes no guest. A guest who arrived after the list gives a 409 with the new list. A second check after a failure halfway finishes the job.
-- A second provider for a domain that has one is refused. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 44 characters is never made.
+- A second provider for a domain that has one is refused, also when two adds run at once: one gets a 409. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 44 characters is never made.
 - Changing the client secret keeps the logins, the marks and `domainVerified`.
 - The settings-page read refuses a private address whose origin is not listed, and a name that resolves to one. A bad entry in `EIGEN_SSO_PRIVATE_ORIGINS` stops the start. It also refuses a redirect, a slow answer and a too-large answer.
 - `verifyProtocolAuth` lets an SSO member in with an app password and refuses cleanly without one.
@@ -294,7 +295,7 @@ From 1 December 2026, on Tobias's answers in issue #16:
 - [x] Removing a provider clears the mark of every account on its domain, before the delete. After a re-add, an admin marks the accounts again. An account that SSO creates is not marked.
 - [x] One provider per domain, one domain per provider, matched exactly with no subdomains. A domain change on a provider is refused: remove it and add it again.
 - [x] The provider rules live in one `hooks.before` on the plugin's register, update and delete routes, which checks for the owner itself. (Replaced on 2 December: the rules live in Eigen's owner routes.)
-- [x] Member domains are a stored list that only grows, `memberDomains` in `config.json` next to `mailDomain`. The DNS check adds a domain, not the add of the provider. The guests to confirm move to that step.
+- [x] Member domains are a stored list that only grows, `memberDomains` in `config.json` next to `mailDomain`. The DNS check adds a domain, not the add of the provider. The guests to confirm move to that step. (On 2 December it became an object keyed by domain.)
 - [x] The SSO page is one item in the Admin sidebar, right after Guest access.
 - [x] A provider on a private network: `EIGEN_SSO_PRIVATE_ORIGINS` lists its origins, and `auth.ts` adds them to better-auth's `trustedOrigins`, not to CORS. The plugin's own address check leaves no other way. Entries are exact origins, checked at start. The owner route uses the same list.
 
@@ -307,7 +308,13 @@ From 2 December 2026, on Tobias's change of design in issue #16:
 - [x] The guard reads both role fields, each as a comma list. A promotion deletes the SSO logins and ends the sessions. The invitation routes are closed in `disabledPaths`.
 - [x] Removing a provider: clear the marks, delete, then end the sessions of the accounts that had a login from it.
 - [x] A password an admin set on an account that later signs in with SSO is accepted, because an admin can already reset any member's password.
-- [x] Scopes `openid email profile` only, and `account.encryptOAuthTokens` on.
+- [x] Scopes `openid email profile` only, and `account.encryptOAuthTokens` on. (Replaced later that day: Eigen stores no provider token.)
+
+From 2 December 2026, on Tobias's three questions in issue #16:
+
+- [x] Eigen stores none of the provider's tokens. The `account` hooks clear them, because the scopes cannot bind a sign-in. The scopes at register stay as the default. `encryptOAuthTokens` stays off.
+- [x] The provider table has `UNIQUE` on `domain`. A clash answers 409.
+- [x] `memberDomains` is an object keyed by domain, `{ "acme.com": true }`, so two adds at once cannot lose one.
 
 ## 12. Later
 
