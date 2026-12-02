@@ -2,10 +2,11 @@
 // axes as their range forms, so the panes the grid builds and the freeze handles the headers place agree for both.
 
 import { describe, expect, test } from 'bun:test';
+import type { Sheet } from '@workspace/lib/sheets';
 import type { Context } from '../../../state/context';
 import { defaultContext } from '../../../state/context';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../../state/modules/freeze';
-import type { GlobalCache, Sheet } from '../../../state/types';
+import type { GlobalCache } from '../../../state/types';
 import { bookOf } from '../factories/old-book';
 
 type FrozenType = NonNullable<Sheet['frozen']>['type'];

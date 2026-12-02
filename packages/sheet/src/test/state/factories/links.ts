@@ -1,7 +1,6 @@
 // Every link of a sheet by its cell, as `r_c`, from the matrix or the stored list a joiner holds.
 
-import type { CellLink } from '@workspace/lib/sheets';
-import type { Sheet } from '../../../state/types';
+import type { CellLink, Sheet } from '@workspace/lib/sheets';
 
 export function cellLinks(sheet: Pick<Sheet, 'data' | 'celldata'>): Record<string, CellLink | undefined> {
     const links: Record<string, CellLink | undefined> = {};

@@ -3,9 +3,9 @@
 // fortune-sheet's fixed bar heights, and in the frozen cases column A and rows 1 and 2 stay put over a scrolled sheet.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
+import type { Sheet } from '@workspace/lib/sheets';
 import type { FieldsOf, Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import type { Sheet } from '../../../state';
 import {
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,

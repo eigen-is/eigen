@@ -10,7 +10,7 @@ installHappyDom();
 
 const { loaded, workbookContextFactory } = await import('../factories/context');
 const { commentHoverAt, hasComment } = await import('../../../state/modules/comment-hover');
-type Sheet = import('../../../state').Sheet;
+type Sheet = import('@workspace/lib/sheets').Sheet;
 
 const LEFT = 300;
 const TOP = 200;

@@ -18,7 +18,7 @@ const toastError = spyOn(toast, 'error');
 afterAll(() => toastError.mockRestore());
 afterEach(() => toastError.mockClear());
 
-type Sheet = import('../../../state').Sheet;
+type Sheet = import('@workspace/lib/sheets').Sheet;
 
 const sheet = (id: string, name: string): Sheet => ({ id, name, order: 0, config: {}, data: [[null]] });
 

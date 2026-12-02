@@ -13,7 +13,7 @@ const { renderSheetDialog } = await import('../sheet-dialog');
 const { ManageRules } = await import('../../../components/ConditionFormat/ManageRules');
 
 type Rule = ReturnType<typeof formatList>[number];
-type SheetConfig = import('../../../state').SheetConfig;
+type SheetConfig = import('@workspace/lib/sheets').SheetConfig;
 
 const GREATER_THAN: Rule = {
     type: 'default',

@@ -18,7 +18,6 @@ import type {
     Run,
     SheetContent,
     SheetFields,
-    Span,
 } from '@workspace/lib/sheets/ops';
 import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets/types';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -27,21 +26,17 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
-import type { Cell, EditorSheetConfigExtras, FilterEntry, SingleRange } from '../../../engine/types';
-
-// The old sheet as the tests of readers still describe their cells: lib's stored fields and the editor's extras.
-type ExtendedSheetConfig = SheetConfig & EditorSheetConfigExtras;
-type ShiftedSheet = Sheet & { filter?: Record<string, FilterEntry> };
+import type { Cell, SingleRange } from '../../../engine/types';
 
 // The book the old state shows. A state the book cannot hold, such as two sheets whose names differ only in case,
 // throws as an unreadable snapshot does.
-export function bookOf(sheets: readonly ShiftedSheet[]): Book {
+export function bookOf(sheets: readonly Sheet[]): Book {
     const book = new Workbook(bookContentOf(sheets));
     return cellsOf(book, book.engine);
 }
 
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
-export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
+export function bookContentOf(sheets: readonly Sheet[]): BookContent {
     const findSheet = sheetFinder(sheets);
     const tabs = sheets.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0));
     // A comment is one record on one cell, so a card an old paste or Duplicate left on several cells sits on the first
@@ -73,7 +68,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
     let order: string | null = null;
     const content = tabs.map((sheet): ListedSheet => {
         order = generateKeyBetween(order, null);
-        const config: ExtendedSheetConfig = sheet.config ?? {};
+        const config: SheetConfig = sheet.config ?? {};
         const data = sheet.data ?? [];
         const columnCount = rowAt(data, 0).length;
 
@@ -185,36 +180,6 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             const { r, c, rs, cs } = entry;
             merge[scopedId(sheet.id, key)] = { rect: [r, c, r + rs - 1, c + cs - 1] };
         }
-        const filter: Record<string, Records['filter']> = {};
-        const filterColumn: Record<string, Records['filterColumn']> = {};
-        const range = sheet.filterRange;
-        const [top, left, bottom, right] =
-            (isRecord(range) && Array.isArray(range.row) && Array.isArray(range.column) && rectOf(range)) || [];
-        if (
-            isLine(top, GRID_ROWS) &&
-            isLine(bottom, GRID_ROWS) &&
-            isLine(left, GRID_COLUMNS) &&
-            isLine(right, GRID_COLUMNS) &&
-            top <= bottom &&
-            left <= right
-        ) {
-            filter[sheet.id] = { rect: [top, left, bottom, right] };
-            for (const [key, entry] of Object.entries(mapOf(sheet.filter))) {
-                if (!isRecord(entry) || !isLine(entry.cindex, GRID_COLUMNS)) continue;
-                const { byCondition } = entry;
-                filterColumn[scopedId(sheet.id, key)] = {
-                    filter: sheet.id,
-                    column: entry.cindex,
-                    ...(isRecord(byCondition) && {
-                        condition: { name: byCondition.conditionName, values: byCondition.values },
-                    }),
-                    rows: Object.keys(mapOf(entry.rowhidden))
-                        .map(Number)
-                        .filter((row) => isLine(row, GRID_ROWS))
-                        .map((row): Span => [row, row]),
-                };
-            }
-        }
         // A rule's id is scoped on every sheet, so a tab move or a sheet in front renames none.
         const conditionalFormat: Record<string, Records['conditionalFormat']> = {};
         for (const [id, rule] of Object.entries(sheet.conditionalFormats ?? {})) {
@@ -252,12 +217,10 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             cells,
             looks,
             bands,
-            rows: linesOf(GRID_ROWS, config.rowlen, config.customHeight, config.rowhidden),
-            columns: linesOf(GRID_COLUMNS, config.columnlen, config.customWidth, config.colhidden),
+            rows: linesOf(GRID_ROWS, config.rowlen, config.rowhidden),
+            columns: linesOf(GRID_COLUMNS, config.columnlen, config.colhidden),
             records: {
                 merge,
-                filter,
-                filterColumn,
                 comment: comments.get(sheet.id),
                 conditionalFormat,
                 validation,
@@ -300,7 +263,7 @@ function isSize(size: unknown): size is number {
 
 // A row of the old matrix. A peer's added sheet or matrix may hold a null row, which the replay keeps as a tab does,
 // and a whole matrix it writes is checked to be a list, not each row: a row that is no list holds no cell.
-function rowAt(data: NonNullable<ShiftedSheet['data']>, row: number): readonly (Cell | null)[] {
+function rowAt(data: NonNullable<Sheet['data']>, row: number): readonly (Cell | null)[] {
     const cells = data[row];
     return Array.isArray(cells) ? cells : [];
 }
@@ -315,7 +278,6 @@ function mapOf<T>(map: Record<string, T> | undefined): Record<string, T> {
 function linesOf(
     count: number,
     sizes: Record<string, number> | undefined,
-    custom: Record<string, number> | undefined,
     hidden: Record<string, number> | undefined,
 ): SheetContent['rows'] {
     const lines = new Map<number, LineAttrs>();
@@ -326,7 +288,6 @@ function linesOf(
         return attrs;
     };
     for (const [key, size] of Object.entries(mapOf(sizes))) if (isSize(size)) at(key).size = size;
-    for (const [key, set] of Object.entries(mapOf(custom))) if (set) at(key).custom = 1;
     for (const [key, set] of Object.entries(mapOf(hidden))) if (set != null) at(key).hidden = 1;
     return [...lines].sort(([a], [b]) => a - b).map(([line, attrs]) => [[line, line], attrs]);
 }
