@@ -220,7 +220,7 @@ Speed on Node: eigen|formula⟩ was faster than HyperFormula in 16 of the 17 wor
 
 The sections above time the formula engine alone. This one times the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting, in Eigen, Google Sheets and Excel for the web. These rows are browser measurements made by hand, in one Chrome on one machine, not by `run.ts`. No run of `run.ts` changes them; it keeps the `app` block of `results.json` as it is. Each product hides its timing in its own way, so the list under the table says how each product was timed in each row, and how precise that is.
 
-Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's timed cold opens. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode.
+Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's timed cold opens on the first head; the re-measured cold opens of test and plain100k ran at 2.1 to 4.1. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode.
 
 Eigen ran on the same machine as the browser, while Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
 
@@ -236,9 +236,9 @@ A cell shows the median, then every run in brackets. A figure read off screensho
 
 | row | file | unit | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|---|---|
-| Open, cold | test | ms | 364 (360, 360, 364, 364, 365) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) |
+| Open, cold | test | ms | 330 (327, 330, 330, 336, 343) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) |
 | Open, cold | smolskulls by Mark Knol | ms | 462 (446, 462, 527) | 419 (385, 419, 522) | 1,997 (1,590, 1,997, 10,046) |
-| Open, cold | plain100k | ms | 571 (564, 568, 571, 573, 630) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) |
+| Open, cold | plain100k | ms | 446 (437, 440, 446, 446, 449) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) |
 | Open, warm | test | ms | 374 (361, 374, 376) | 547 (440, 547, 587) | 8,983 (8,326, 8,983, 8,986) |
 | Open, warm | smolskulls by Mark Knol | ms | 251 (246, 251, 270) | 425 (387, 425, 445) | 1,456 (1,284, 1,456, 2,330) |
 | Open, warm | plain100k | ms | 658 (585, 658, 662) | 387 (380, 387, 420) | 5,044 (4,634, 5,454) |
@@ -251,12 +251,12 @@ A cell shows the median, then every run in brackets. A figure read off screensho
 | Row insert | test | ms | 39 (39, 39, 47) | 46 (44, 46, 57) | 303–499 (302–491, 303–499, 302–505) |
 | Paste and recalc | plain100k | ms | 251 (232, 251, 299) | 1,064 (1,047, 1,064, 1,099) | 2,081–2,309 (1,935–2,116, 2,081–2,309, 850–5,800) |
 
-Where Eigen opens slower than Google Sheets, the time goes into Eigen's worker reading the whole workbook before the first paint. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+Where Eigen opens slower than Google Sheets, part of the time goes into Eigen's worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
 
 How each row was timed:
 
 - **Open, cold.** From navigation start, coming from another site, to the first grid painted with values.
-  - Eigen: For test and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.
+  - Eigen: For test and plain100k, marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile per run and no probe on the page. These two rows were measured again on commit fb1041044d, after a sheet's cells changed to column runs; every other row of this block comes from c281e8ee0b. A canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. smolskulls was not in that run and has the probe's time, as the warm open describes.
   - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
   - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
 - **Open, warm.** The same, opening the same address again in the same tab.
