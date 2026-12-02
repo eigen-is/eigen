@@ -28,7 +28,7 @@ import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
-import { addSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
+import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { typeCell } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
@@ -1902,6 +1902,71 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(names(session).toSorted()).toEqual(['Sheet1', 'Sheet2', 'Sheet2 (2)']);
         expect(session.context().currentSheetId).toBe(mine);
         expect(session.context().book.sheet(mine)?.fields.name).toBe('Sheet2 (2)');
+        end();
+    });
+});
+
+describe('the door: a sheet that leaves the copy', () => {
+    // Every sheet the shown book lists reads, with no frame run since the post, and the screen is on one of them.
+    const expectReadable = (session: Session, current: string) => {
+        const ctx = session.context();
+        for (const sheet of ctx.book.sheets()) {
+            expect(sheet.fields.name).toBeString();
+            expect(sheet.column(0)).toBeDefined();
+        }
+        expect(ctx.currentSheetId).toBe(current);
+        expect(ctx.book.sheet(current)?.column(0)).toBeDefined();
+    };
+
+    test('the tab on screen deleted shows the next tab as its post lands, before the frame', () => {
+        const { session, settle, end } = door([{ id: 'S' }, { id: 'T' }]);
+        session.step((ctx) => view.changeSheet(ctx, 'T'));
+        session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
+        expect(ids(session)).toEqual(['S', 'T']);
+        // The delete's post alone: its version is cut, and no frame is left to cut a second one.
+        workers.deliver(1);
+        expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S']);
+        expect(frames.run()).toBe(0);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('a tab not on screen deleted leaves the tab list as its post lands', () => {
+        const { session, end } = door([{ id: 'S' }, { id: 'T' }]);
+        session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
+        workers.deliver();
+        expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S']);
+        end();
+    });
+
+    test("a peer's delete of the tab on screen shows the next tab as its post lands", () => {
+        const { session, document, end } = door([{ id: 'S' }, { id: 'T' }]);
+        session.step((ctx) => view.changeSheet(ctx, 'T'));
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'sheet', delete: ['T'] }] });
+        workers.deliver();
+        expectReadable(session, 'S');
+        end();
+    });
+
+    test('undo brings a deleted tab back, and redo takes it again from the screen', () => {
+        const { session, land, settle, end } = door([{ id: 'S' }, { id: 'T', cells: { A1: 'kept' } }]);
+        session.step((ctx) => view.changeSheet(ctx, 'T'));
+        session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
+        land();
+        session.undo(false);
+        land();
+        expectReadable(session, 'S');
+        expect(session.context().book.sheet('T')?.value(0, 0)).toBe('kept');
+        session.step((ctx) => view.changeSheet(ctx, 'T'));
+        session.undo(true);
+        workers.deliver();
+        expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S']);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
         end();
     });
 });
