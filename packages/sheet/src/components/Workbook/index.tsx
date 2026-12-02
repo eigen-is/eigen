@@ -452,12 +452,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             };
         }, [onCopy, onPaste]);
 
-        useImperativeHandle(ref, () => generateAPIs(getContext, setContext, handleUndo, handleRedo), [
-            getContext,
-            setContext,
-            handleUndo,
-            handleRedo,
-        ]);
+        useImperativeHandle(
+            ref,
+            () => generateAPIs(getContext, setContext, handleUndo, handleRedo, session.beginGesture),
+            [getContext, setContext, handleUndo, handleRedo, session],
+        );
 
         return (
             <WorkbookContext.Provider value={providerValue}>

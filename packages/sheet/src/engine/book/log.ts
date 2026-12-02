@@ -3,10 +3,11 @@
 // peer got in earlier do too when they commute with those they overtook; otherwise the overtaken ones are taken back
 // and all land again in the log's order. A press of undo or redo, or an edit the worker built for the tab, lands here
 // at once, as a batch at the end of the log, and is handed back as the text the tab appends. The ring and the stacks
-// are bounded by count and by weight.
+// are bounded by count and by weight. The own edits of a gesture the tab holds, such as a slider's drag, join into one
+// step while nothing else lands between them.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Batch, LinesOp, Op } from '@workspace/lib/sheets/ops';
+import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -50,6 +51,8 @@ export class Log {
     private readonly cut: [boolean, boolean] = [false, false];
     // The weight of the ring's entries, kept as they change rather than summed each batch.
     private ringWeight = 0;
+    // The gesture whose next own edit joins the undo step on top, none once anything else landed.
+    private joining: number | undefined;
 
     // `book` holds the first `length` entries of the log.
     public constructor(
@@ -64,11 +67,13 @@ export class Log {
         return [this.stacks[0].length, this.stacks[1].length];
     }
 
-    // The entries the tab's log gained at index `at`, as stored. Null when they stand before the ring: the book is
-    // then behind its log for good, and the tab loads the document again.
-    public take(at: number, entries: readonly (string | null)[], own: boolean): Outcome | null {
+    // The entries the tab's log gained at index `at`, as stored, and the gesture an own one was made in. Null when they
+    // stand before the ring: the book is then behind its log for good, and the tab loads the document again.
+    public take(at: number, entries: readonly (string | null)[], own: boolean, join?: number): Outcome | null {
         const from = at - this.start;
         if (from < 0 || from > this.ring.length) return null;
+        // A peer's write between would be taken back by the joined step's inverse, which holds what the gesture found.
+        if (!own) this.joining = undefined;
         const late = entries.map((entry): Held => {
             const batch = readEntry(entry);
             return {
@@ -104,8 +109,11 @@ export class Log {
             const wrote: Op[][] = [];
             for (const held of late) {
                 const refusal = this.land(held);
-                if (held.inverse) outcome.notice = this.landedOnTop(held) ?? outcome.notice;
-                else whole ||= own;
+                if (held.inverse) outcome.notice = this.landedOnTop(held, join) ?? outcome.notice;
+                else {
+                    whole ||= own;
+                    this.joining = undefined;
+                }
                 if (own) outcome.refusal = refusal ?? outcome.refusal;
                 wrote.push(held.batch?.ops ?? [], held.inverse ?? []);
             }
@@ -136,6 +144,8 @@ export class Log {
     public press(redo: boolean, now: number, seed: number): Outcome {
         const side = redo ? 1 : 0;
         const lost = redo ? 'redo-lost' : 'undo-lost';
+        // The step a press takes off is the gesture's, even when it is lost: the next edit joins none below it.
+        this.joining = undefined;
         const step = this.stacks[side].pop();
         if (!step) return { wrote: [], notice: this.cut[side] ? lost : undefined };
         const ops = stillHolding(this.book, step.apply, step.written);
@@ -190,14 +200,14 @@ export class Log {
         return undefined;
     }
 
-    // The stacks after a batch landed on top. The tab's own is its newest undo step and ends its redo steps. Any other
-    // ends the steps that renumber places, the newest of them and every step below it, and its row and column edits
-    // shift the steps left, or drop one they leave nothing of.
-    private landedOnTop(held: Held): Notice | undefined {
+    // The stacks after a batch landed on top. The tab's own is its newest undo step, or joins it, and ends its redo
+    // steps. Any other ends the steps that renumber places, the newest of them and every step below it, and its row and
+    // column edits shift the steps left, or drop one they leave nothing of.
+    private landedOnTop(held: Held, join?: number): Notice | undefined {
         if (held.own) {
             this.stacks[1].length = 0;
             this.cut.fill(false);
-            const notice = this.push(0, held);
+            const notice = this.push(0, held, join);
             // An own edit too large to undo is no step, but its lines still move the older steps, as a peer's do.
             if (!notice) return undefined;
         }
@@ -223,13 +233,28 @@ export class Log {
         return held.own ? 'no-undo' : undefined;
     }
 
-    // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds. An inverse past the
-    // batch bound could never be sent, so its edit stays without a step; an edit with no inverse changed nothing.
-    private push(side: 0 | 1, { batch, inverse, size, back }: Held): Notice | undefined {
+    // A landed own batch as the newest step of a stack, the oldest steps leaving past the bounds, or folded into the
+    // step on top when it is the next edit of the gesture that made that step. An inverse past the batch bound could
+    // never be sent, so its edit stays without a step; an edit with no inverse changed nothing, and ends no gesture.
+    private push(side: 0 | 1, { batch, inverse, size, back }: Held, join?: number): Notice | undefined {
+        const joins = join !== undefined && join === this.joining;
+        this.joining = joins ? join : undefined;
         if (!batch || !inverse || inverse.length === 0) return undefined;
-        if (back > MAX_BATCH_JSON) return 'no-undo';
+        if (back > MAX_BATCH_JSON) {
+            this.joining = undefined;
+            return 'no-undo';
+        }
+        const stack = this.stacks[side];
+        const top = joins ? stack.pop() : undefined;
         const structural = batch.ops.some(isStructural) || inverse.some(isStructural);
-        this.stacks[side].push({ apply: inverse, written: batch.ops, weight: size + back, structural });
+        if (top) {
+            // The joined step takes back the newest edit first, so a field's oldest value is the one it leaves.
+            const apply = joined(inverse, top.apply);
+            const written = joined(top.written, batch.ops);
+            const weight = JSON.stringify(apply).length + JSON.stringify(written).length;
+            stack.push({ apply, written, weight, structural: structural || top.structural });
+        } else stack.push({ apply: inverse, written: batch.ops, weight: size + back, structural });
+        this.joining = join;
         this.bound((step) => step);
         return undefined;
     }
@@ -271,4 +296,35 @@ export class Log {
         this.ring.splice(0, over);
         this.start += over;
     }
+}
+
+// The ops of `first`, then those of `then`, with two changes of fields of one record in a row as one op that sets the
+// later value of a field both set: a slider's drag is one change, not one a frame. No op moves past another.
+function joined(first: readonly Op[], then: readonly Op[]): Op[] {
+    const ops: Op[] = [];
+    for (const op of [...first, ...then]) {
+        const last = ops.at(-1);
+        if (
+            last?.kind === 'record' &&
+            op.kind === 'record' &&
+            last.set &&
+            op.set &&
+            !last.whole &&
+            !op.whole &&
+            last.type !== 'sheet' &&
+            last.type === op.type &&
+            last.sheet === op.sheet &&
+            last.id === op.id
+        ) {
+            ops[ops.length - 1] = withLater(last, last.set, op.set);
+        } else ops.push(op);
+    }
+    return ops;
+}
+
+// A change of a record's fields with the fields of a later change of the same record set over its own.
+function withLater<O extends RecordOp, S extends NonNullable<O['set']>>(op: O, set: S, later: object): O {
+    const fields = { ...set };
+    Object.assign(fields, later);
+    return { ...op, set: fields };
 }

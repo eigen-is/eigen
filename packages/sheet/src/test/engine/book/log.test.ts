@@ -61,6 +61,12 @@ function tabOf(...specs: SheetSpec[]) {
             entries.push(text);
             return log.take(entries.length - 1, [text], own);
         },
+        // An own edit made while the tab held gesture `join` open.
+        joins: (join: number, ...ops: Op[]) => {
+            const text = textOf(...ops);
+            entries.push(text);
+            return log.take(entries.length - 1, [text], true, join);
+        },
         press: (redo = false) => {
             seed += 1;
             const taken = log.press(redo, 45_000 + seed, seed);
@@ -558,19 +564,23 @@ describe('the undo law', () => {
         return found;
     };
 
-    test(`after every press each cell a peer wrote stays as the peer left it, over ${SEEDS} sessions`, () => {
+    test(`after every press each cell a peer wrote stays as the peer left it, gestures held or not, over ${SEEDS} sessions`, () => {
         for (let run = 0; run < SEEDS; run += 1) {
             const random = randomOf(run + 1);
             const pick = (count: number) => Math.floor(random() * count);
             const tab = tabOf({ id: 'S', cells: { A1: 'old', A3: 'old', B5: 'old' } });
             // The values peers wrote, each once, that no edit or press of the tab has written over or removed since.
             let live = new Set<string>();
+            // Some own edits are made in a held gesture, which a new one now and then replaces.
+            let gesture = 0;
             for (let move = 0; move < 40; move += 1) {
                 const roll = random();
                 const cell: [number, number] = [pick(8), pick(COLUMNS)];
                 const lines = () => linesOp(true, random() < 0.5, pick(8), 1 + pick(2));
+                if (random() < 0.2) gesture += 1;
                 if (roll < 0.7) {
-                    if (roll < 0.3) tab.end(true, typed(cell, `o${run}.${move}`));
+                    if (roll < 0.15) tab.joins(gesture, typed(cell, `o${run}.${move}`));
+                    else if (roll < 0.3) tab.end(true, typed(cell, `o${run}.${move}`));
                     else if (roll < 0.35) tab.end(true, lines());
                     else if (roll < 0.6) {
                         tab.end(false, typed(cell, `p${run}.${move}`));
@@ -622,6 +632,193 @@ describe('the falsifier of the design', () => {
         tab.press();
         expect([tab.value(0, 0), tab.value(5, 0)]).toEqual(['old', null]);
         tab.same();
+    });
+});
+
+describe('a held gesture', () => {
+    const box = { index: 'a0', x: 0, y: 0, width: 100, height: 50, mediaName: 'a.png' };
+    const pictured: SheetSpec = { id: 'S', cells: { A1: 'old' }, merges: ['E1:F2'], records: { image: { i1: box } } };
+    const moved = (x: number, y = 0, id = 'i1'): Op => ({
+        kind: 'record',
+        sheet: 'S',
+        type: 'image',
+        id,
+        set: { x, y },
+    });
+    const image = (tab: ReturnType<typeof tabOf>) => reader(tab.book).sheet('S')?.records('image').get('i1');
+
+    test('its writes are one undo step and one redo step, which return the bytes before and after it', () => {
+        const tab = tabOf(pictured);
+        const before = bytes(tab.fresh());
+        for (let x = 1; x <= 30; x += 1) tab.joins(1, moved(x * 10, x));
+        tab.joins(1, typed([3, 0], 'beside'));
+        const after = bytes(tab.fresh());
+        expect(tab.log.steps()).toEqual([1, 0]);
+        const undone = tab.press();
+        // The clock is the press's, so the bytes are compared on the sheets.
+        const sheets = (text: string) => JSON.stringify(JSON.parse(text).sheets);
+        expect(sheets(bytes(tab.book))).toBe(sheets(before));
+        tab.same();
+        expect(tab.log.steps()).toEqual([0, 1]);
+        tab.press(true);
+        expect(sheets(bytes(tab.book))).toBe(sheets(after));
+        tab.same();
+        expect(tab.log.steps()).toEqual([1, 0]);
+        // A field set again and again goes back once, to the value it had first.
+        const ops: Op[] = JSON.parse(undone.made ?? '{}').ops;
+        expect(ops.filter((op) => op.kind === 'record')).toEqual([
+            { kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { x: 0, y: 0 } },
+        ]);
+    });
+
+    test('of 300 writes to one field goes back as one write does', () => {
+        const once = tabOf(pictured);
+        once.joins(1, moved(3000));
+        const many = tabOf(pictured);
+        for (let x = 1; x <= 300; x += 1) many.joins(1, moved(x * 10));
+        const made = (tab: ReturnType<typeof tabOf>) => JSON.parse(tab.press().made ?? '{}').ops;
+        expect(made(many)).toEqual(made(once));
+        expect(image(many)?.x).toBe(0);
+    });
+
+    test('its first write is a step of its own, and a write after its release is too', () => {
+        const tab = tabOf(pictured);
+        tab.end(true, typed([0, 0], 'before'));
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(20));
+        tab.end(true, moved(30));
+        expect(tab.log.steps()).toEqual([3, 0]);
+        tab.press();
+        expect(image(tab)?.x).toBe(20);
+        tab.press();
+        expect([image(tab)?.x, tab.value(0, 0)]).toEqual([0, 'before']);
+    });
+
+    test('a write of another gesture starts a step of its own', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.joins(2, moved(20));
+        tab.joins(2, moved(30));
+        expect(tab.log.steps()).toEqual([2, 0]);
+        tab.press();
+        expect(image(tab)?.x).toBe(10);
+    });
+
+    test('a write that changes nothing keeps the join', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([1, 0]);
+    });
+
+    // A peer's batch between: the joined inverse would put back what the gesture found, over the peer's write.
+    test("a peer's batch between two of its writes ends the join, and the peer's write survives the undo", () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.end(false, moved(10, 99));
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([2, 0]);
+        tab.press();
+        expect([image(tab)?.x, image(tab)?.y]).toEqual([10, 99]);
+        tab.press();
+        expect([image(tab)?.x, image(tab)?.y]).toEqual([0, 99]);
+        tab.same();
+    });
+
+    test('a press between two of its writes ends the join', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(20));
+        tab.press();
+        tab.joins(1, moved(30));
+        tab.joins(1, moved(40));
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.press();
+        expect(image(tab)?.x).toBe(0);
+        tab.same();
+    });
+
+    test('a press that drops its step as too large ends the join, so the next write joins no older step', () => {
+        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+        const cells = Object.fromEntries(Array.from({ length: 130 }, (_, row) => [`A${row + 1}`, `${row}${long}`]));
+        const tab = tabOf({ ...pictured, cells });
+        tab.end(true, typed([0, 3], 'older'));
+        // Each half's inverse is within the batch bound; the joined step's is not.
+        tab.joins(1, { kind: 'input', sheet: 'S', runs: [[[0, 0, 64, 0], null]] });
+        tab.joins(1, { kind: 'input', sheet: 'S', runs: [[[65, 0, 129, 0], null]] });
+        expect(tab.press().notice).toBe('step-too-large');
+        tab.joins(1, moved(10));
+        expect(tab.log.steps()).toEqual([2, 0]);
+    });
+
+    test('an edit the worker built between two of its writes ends the join', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        seed += 1;
+        const built = tab.log.derive([typed([1, 0], 'built')], 45_000 + seed, seed);
+        if (built.made !== undefined) tab.entries.push(built.made);
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([3, 0]);
+        tab.press();
+        expect([image(tab)?.x, tab.value(1, 0)]).toEqual([10, 'built']);
+        tab.same();
+    });
+
+    test('an own write the book refuses between two of its writes ends the join', () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        const overlap: Op = {
+            kind: 'record',
+            sheet: 'S',
+            type: 'merge',
+            id: 'm9',
+            set: { rect: [0, 4, 0, 4] },
+            whole: 1,
+        };
+        expect(tab.joins(1, overlap)?.refusal).toBe('merge-overlap');
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([2, 0]);
+        tab.press();
+        expect(image(tab)?.x).toBe(10);
+        tab.same();
+    });
+
+    test('two records it moves together each go back to where they were', () => {
+        const tab = tabOf({ ...pictured, records: { image: { i1: box, i2: { ...box, index: 'a1', x: 500 } } } });
+        const both = (x: number): Op[] => [moved(x), moved(x + 500, 0, 'i2')];
+        for (let x = 1; x <= 3; x += 1) tab.joins(1, ...both(x * 10));
+        tab.press();
+        const images = reader(tab.book).sheet('S')?.records('image');
+        expect([images?.get('i1')?.x, images?.get('i2')?.x]).toEqual([0, 500]);
+        tab.same();
+    });
+
+    test('an own edit too large to undo between two of its writes ends the join', () => {
+        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+        const cells = Object.fromEntries(Array.from({ length: 130 }, (_, row) => [`A${row + 1}`, `${row}${long}`]));
+        const tab = tabOf({ ...pictured, cells });
+        tab.joins(1, moved(10));
+        expect(tab.joins(1, { kind: 'input', sheet: 'S', runs: [[[0, 0, 129, 0], null]] })?.notice).toBe('no-undo');
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([2, 0]);
+    });
+
+    test("a peer's entry that is no batch ends the join too", () => {
+        const tab = tabOf(pictured);
+        tab.joins(1, moved(10));
+        tab.take(tab.entries.length, false, null);
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([2, 0]);
+    });
+
+    test('ends the redo steps at its first write', () => {
+        const tab = tabOf(pictured);
+        tab.end(true, typed([0, 0], 'mine'));
+        tab.press();
+        tab.joins(1, moved(10));
+        tab.joins(1, moved(20));
+        expect(tab.log.steps()).toEqual([1, 0]);
     });
 });
 

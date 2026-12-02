@@ -833,6 +833,62 @@ describe('the log', () => {
         expect(logged()).toHaveLength(3);
     });
 
+    test('the edits made while a gesture is held reach the worker with its mark, undo as one step, and one after its release stands alone', () => {
+        const { session, stop, value, worker } = open();
+        edit(session, [typed(0, 'before')]);
+        const release = session.beginGesture();
+        for (const v of ['S', 'Sc', 'Sco']) edit(session, [typed(0, v)]);
+        release();
+        edit(session, [typed(1, 'after')]);
+        frames.run();
+        const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+        expect(joins[0]).toBeUndefined();
+        expect(joins[1]).toBeNumber();
+        expect(joins.slice(1, 4)).toEqual([joins[1], joins[1], joins[1]]);
+        expect(joins[4]).toBeUndefined();
+        expect(session.context().steps).toEqual([3, 0]);
+        session.undo(false);
+        frames.run();
+        session.undo(false);
+        frames.run();
+        expect([value(0), value(1)]).toEqual(['before', null]);
+        // A release after the next gesture began leaves that one held.
+        const next = session.beginGesture();
+        release();
+        edit(session, [typed(2, 'a')]);
+        edit(session, [typed(2, 'b')]);
+        next();
+        frames.run();
+        stop();
+        expect(session.context().steps).toEqual([2, 0]);
+    });
+
+    test('an edit of a gesture held behind a press keeps its mark, and starts a step of its own after the press', () => {
+        const { session, stop, value, worker } = open();
+        const release = session.beginGesture();
+        edit(session, [typed(0, 'a')]);
+        workers.keep(true);
+        try {
+            session.undo(false);
+            edit(session, [typed(0, 'b')]);
+            edit(session, [typed(0, 'c')]);
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            release();
+            const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+            expect(new Set(joins).size).toBe(1);
+            expect(joins[0]).toBeNumber();
+            expect(value(0)).toBe('c');
+            session.undo(false);
+            frames.run();
+            expect(value(0)).toBe('old');
+        } finally {
+            workers.keep(false);
+            stop();
+        }
+    });
+
     test('typo, undo, retype while the worker is busy: the retype is held behind the press and stays', () => {
         const { session, stop, value, logged, worker } = open();
         edit(session, [typed(0, 'typo')]);
@@ -2141,7 +2197,7 @@ describe('the door: what the worker has not taken is written again after each po
 });
 
 describe('the pending law (L2)', () => {
-    test(`a tab that edits ahead of delayed posts, beside a peer, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
+    test(`a tab that edits ahead of delayed posts, beside a peer, in a gesture or not, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);
@@ -2154,7 +2210,13 @@ describe('the pending law (L2)', () => {
             allow(session);
             workers.keep(true);
             const whole = () => read(computed(text, document.log.map(readEntry)));
+            // A gesture held now and then joins the tab's edits into one undo step.
+            let release: (() => void) | undefined;
             for (let turn = 0; turn < 12; turn += 1) {
+                if (random() < 0.3) {
+                    release?.();
+                    release = release ? undefined : session.beginGesture();
+                }
                 const batch = { ...batchOf(random, model, randomAnyOp), g: content.g };
                 if (random() < 0.7) session.step((_, apply) => apply(batch.ops));
                 else document.peers(document.log.length, batch);

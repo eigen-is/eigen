@@ -27,11 +27,11 @@ import type { Workbook } from './workbook';
 export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
 // `load` carries the document as stored, each entry of its log as its text or null for one that is no text. `log`
-// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, `undo` is one press, and
-// `derive` an edit the worker builds over the computed book.
+// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, and `join` the gesture it
+// held while it wrote them. `undo` is one press, and `derive` an edit the worker builds over the computed book.
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; entries: readonly (string | null)[] }
-    | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean }
+    | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean; join?: number }
     | { t: 'undo'; redo: boolean; now: number; seed: number }
     | { t: 'derive'; intent: Intent; now: number; seed: number }
     | ({ t: 'ask' } & RuleAsk);
@@ -85,7 +85,7 @@ export class BookWorker {
             this.taken += 1;
             const outcome =
                 message.t === 'log'
-                    ? this.log?.take(message.at, message.entries, message.own)
+                    ? this.log?.take(message.at, message.entries, message.own, message.join)
                     : this.log?.press(message.redo, message.now, message.seed);
             if (outcome === null) {
                 this.log = undefined;
