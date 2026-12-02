@@ -1,5 +1,6 @@
 // The selected chart's sections over a mounted Workbook, wired the way the Sheets app wires its panel: a click
-// selects the chart and shows them, and the data range reads the chart's block back from its refs.
+// selects the chart and shows them, the data range reads the chart's block back from its refs, and a field typed key
+// by key is one undo step through the workbook's gesture.
 import { afterEach, expect, test } from 'bun:test';
 import {
     DEFAULT_CHART_SERIES_STYLE,
@@ -10,6 +11,7 @@ import {
 } from '@workspace/lib/charts';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { SheetSpec } from '../../book';
 import { stored } from '../../document';
@@ -20,6 +22,7 @@ const { act, createElement, createRef, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const { ChartPanelSections } = await import('../../../components/ChartPanelSections');
+const { PropertyGestureContext } = await import('@workspace/ui/components/properties-panel');
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 type RefObject<T> = import('react').RefObject<T>;
@@ -62,7 +65,12 @@ function Host({ data, workbook }: { data: ReturnType<typeof stored>; workbook: R
             ...data,
             hooks: { onChartPanelChange: setPanel },
         }),
-        panel && createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
+        panel &&
+            createElement(
+                PropertyGestureContext.Provider,
+                { value: () => workbook.current?.beginGesture() ?? (() => {}) },
+                createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
+            ),
     );
 }
 
@@ -106,8 +114,29 @@ async function mount(chart: ChartRecord) {
             );
         return found.querySelector<HTMLButtonElement>('button[role="checkbox"]');
     };
-    return { container, field, toggle };
+    const title = () =>
+        readChartSpec(workbook.current?.book().sheet('s1')?.records('chart').get('c1') ?? {}).spec?.title;
+    const press = (redo: boolean) => act(async () => (redo ? workbook.current?.redo() : workbook.current?.undo()));
+    return { container, field, toggle, title, press };
 }
+
+test('a title typed key by key undoes and redoes as one step, and the next field typed is a step of its own', async () => {
+    const { field, title, press } = await mount(rangeChart());
+    const input = field('input[placeholder="Chart title"]');
+    await act(async () => input.focus());
+    for (const text of ['G', 'Go', 'Goals']) await type(input, text);
+    await act(async () => input.blur());
+    await act(async () => input.focus());
+    await type(input, 'Goals!');
+    await act(async () => input.blur());
+    expect(title()?.text).toBe('Goals!');
+    await press(false);
+    expect(title()?.text).toBe('Goals');
+    await press(false);
+    expect(title()?.text).toBe('Scores');
+    await press(true);
+    expect(title()?.text).toBe('Goals');
+});
 
 test('a selected chart shows the shared sections, its data range rows inside the Chart section', async () => {
     const { container, field } = await mount(rangeChart());

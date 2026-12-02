@@ -2,8 +2,9 @@
 // `step`, whose recipe may apply one batch of ops or hand the worker an intent, such as a sort, to build one. The book
 // and its engine live in a worker, so the Session keeps a copy the worker's posts land in and cuts one version of the
 // Context a frame. An applied batch enters the log, goes to the worker as a peer's entries do, and shows at once,
-// written into the copy until the worker has taken it. When the worker fails or falls behind the log, the Session
-// hands the grid a new one that loads the document again.
+// written into the copy until the worker has taken it. The edits made while a gesture is held, such as a slider's
+// drag, carry its mark, and the worker joins their changes of record fields into one undo step. When the worker fails
+// or falls behind the log, the Session hands the grid a new one that loads the document again.
 
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
@@ -136,7 +137,10 @@ export class Session {
     // What `sent` was with the press that still waits for its post, 0 with none, and the tab's own entries held out
     // of the log until then: an edit made after a press lands after it. They show as the pending ones do.
     private pressed = 0;
-    private readonly held: { text: string; ops: Op[] }[] = [];
+    private readonly held: { text: string; ops: Op[]; join: number | undefined }[] = [];
+    // The gesture held now, if any, and the number of gestures begun.
+    private gesture: number | undefined;
+    private gestures = 0;
     // The kind of the intent that still waits for its post, under what `sent` was with it. While one waits the tab's
     // own edits are refused, and a press or a second intent is ignored.
     private deriving: { n: number; kind: Intent['kind'] } | undefined;
@@ -243,6 +247,19 @@ export class Session {
         this.note([], false);
     };
 
+    // Holds a new gesture until the release it returns, which ends only that one: the tab's edits until then join one
+    // undo step, while nothing else lands between them. One begun while another is held leaves that one in charge, as
+    // a nested hold of a canvas' undo does, so its release ends nothing.
+    public readonly beginGesture = (): (() => void) => {
+        if (this.gesture !== undefined) return () => {};
+        this.gestures += 1;
+        const gesture = this.gestures;
+        this.gesture = gesture;
+        return () => {
+            if (this.gesture === gesture) this.gesture = undefined;
+        };
+    };
+
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): void {
         if (!ctx.allowEdit || this.g === undefined || this.pressed !== 0 || this.deriving) return;
@@ -278,8 +295,8 @@ export class Session {
             ctx.warning = REFUSED.unreadable;
             return false;
         }
-        if (this.pressed !== 0) this.held.push({ text, ops });
-        else this.append(text, ops);
+        if (this.pressed !== 0) this.held.push({ text, ops, join: this.gesture });
+        else this.append(text, ops, this.gesture);
         this.weight = weight;
         const { cells, laysOut } = writeAhead(this.dress, this.view, ops);
         // The posts of this frame that wait for their version are cut with the edit, so no reader sees one without it.
@@ -290,20 +307,20 @@ export class Session {
         return true;
     }
 
-    private append(text: string, ops: Op[]): void {
-        this.log(this.document.append(text), [text], true);
+    private append(text: string, ops: Op[], join: number | undefined): void {
+        this.log(this.document.append(text), [text], true, join);
         this.pending.push({ n: this.sent, ops });
     }
 
-    private log(at: number, entries: (string | null)[], own: boolean): void {
+    private log(at: number, entries: (string | null)[], own: boolean, join?: number): void {
         this.sent += 1;
-        this.send({ t: 'log', at, entries, own });
+        this.send({ t: 'log', at, entries, own, join });
     }
 
     // The press that waited is over, answered or lost with its worker: the edits held behind it enter the log.
     private release(): void {
         this.pressed = 0;
-        for (const { text, ops } of this.held.splice(0)) this.append(text, ops);
+        for (const { text, ops, join } of this.held.splice(0)) this.append(text, ops, join);
     }
 
     // The worker is done with, and the Session writes nothing more into the log.

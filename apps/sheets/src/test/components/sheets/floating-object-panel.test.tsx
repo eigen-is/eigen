@@ -1,6 +1,6 @@
 // The selected image's or chart's one panel, Vector's: its X/Y/W/H/° and Keep aspect ratio, a chart's own sections,
 // then Arrange. Delete is the menu's and the keyboard's, so the panel has no button for it. A typed field writes one
-// change. A viewer reads the fields and gets nothing that writes.
+// change, inside the host's gesture until it loses the focus. A viewer reads the fields and gets nothing that writes.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
@@ -35,6 +35,10 @@ async function render(item: FloatingRecordItem, canWrite = true) {
                 onChange: (fields: object) => heard.push(fields),
                 onArrange: (op: ZOp) => heard.push(op),
                 history: { undo: () => heard.push('undo'), redo: () => heard.push('redo') },
+                beginGesture: () => {
+                    heard.push('begin');
+                    return () => heard.push('end');
+                },
             },
             // The host's chart sections, as the app passes the sheet's for a chart.
             item.kind === 'chart' && createElement(PropertySection, { title: 'Chart', children: 'rows' }),
@@ -64,7 +68,7 @@ describe.each([
         sections: ['Transform', 'Chart'],
     },
 ])('the $title panel', ({ item, title, sections }) => {
-    test('shows the box and writes a typed field as one change', async () => {
+    test('shows the box and writes a typed field in one gesture', async () => {
         const { heard } = await render(item);
         expect(document.body.textContent).toContain(title);
         const inputs = [...document.querySelectorAll('input')];
@@ -73,8 +77,10 @@ describe.each([
         const angle = inputs.at(-1);
         if (!angle) throw new Error('no angle field');
         await act(async () => angle.focus());
+        await type(angle, '9');
         await type(angle, '90');
-        expect(heard).toEqual([{ angle: 90 }]);
+        await act(async () => angle.blur());
+        expect(heard).toEqual(['begin', { angle: 9 }, { angle: 90 }, 'end']);
     });
 
     test('its own sections sit between Transform and Arrange, and it has no Edit chart or Delete', async () => {

@@ -726,8 +726,13 @@ describe('the document changed under the grid', () => {
 });
 
 describe('the log', () => {
-    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } }).content());
+    const box = { index: 'a0', x: 0, y: 0, width: 100, height: 50, mediaName: 'a.png' };
+    const text = encodeBook(
+        workbookOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' }, records: { image: { i1: box } } }).content(),
+    );
     const typed = (row: number, v: string): Op => inputOp('S', { cells: [[row, 0, { v }]] });
+    // A change of the image's place, as a field of the object panel writes it.
+    const moved = (x: number): Op => ({ kind: 'record', sheet: 'S', type: 'image', id: 'i1', set: { x } });
     const batch = (row: number, v: string): Batch => ({ g: 0, now: 45_001, seed: 1, ops: [typed(row, v)] });
     const open = (entries: Batch[] = []) => {
         const document = documentOf(text, entries);
@@ -831,6 +836,81 @@ describe('the log', () => {
         stop();
         expect(value(0)).toBe('typo');
         expect(logged()).toHaveLength(3);
+    });
+
+    test('the edits made while a gesture is held reach the worker with its mark, undo as one step, and one after its release stands alone', () => {
+        const { session, stop, worker } = open();
+        const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
+        edit(session, [typed(0, 'before')]);
+        const release = session.beginGesture();
+        for (const at of [10, 20, 30]) edit(session, [moved(at)]);
+        release();
+        edit(session, [typed(1, 'after')]);
+        frames.run();
+        const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+        expect(joins[0]).toBeUndefined();
+        expect(joins[1]).toBeNumber();
+        expect(joins.slice(1, 4)).toEqual([joins[1], joins[1], joins[1]]);
+        expect(joins[4]).toBeUndefined();
+        expect(session.context().steps).toEqual([3, 0]);
+        session.undo(false);
+        frames.run();
+        session.undo(false);
+        frames.run();
+        expect([x(), session.context().steps]).toEqual([0, [1, 2]]);
+        // A release after the next gesture began leaves that one held.
+        const next = session.beginGesture();
+        release();
+        edit(session, [moved(40)]);
+        edit(session, [moved(50)]);
+        next();
+        frames.run();
+        stop();
+        expect(session.context().steps).toEqual([2, 0]);
+    });
+
+    test('a gesture begun while one is held leaves the outer one in charge: its release ends no join', () => {
+        const { session, stop, worker } = open();
+        const outer = session.beginGesture();
+        edit(session, [moved(10)]);
+        const inner = session.beginGesture();
+        edit(session, [moved(20)]);
+        inner();
+        edit(session, [moved(30)]);
+        outer();
+        frames.run();
+        stop();
+        const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+        expect(joins[0]).toBeNumber();
+        expect(joins).toEqual([joins[0], joins[0], joins[0]]);
+        expect(session.context().steps).toEqual([1, 0]);
+    });
+
+    test('an edit of a gesture held behind a press keeps its mark, and starts a step of its own after the press', () => {
+        const { session, stop, worker } = open();
+        const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
+        const release = session.beginGesture();
+        edit(session, [moved(10)]);
+        workers.keep(true);
+        try {
+            session.undo(false);
+            edit(session, [moved(20)]);
+            edit(session, [moved(30)]);
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            release();
+            const joins = worker.taken.flatMap((message) => (message.t === 'log' ? [message.join] : []));
+            expect(new Set(joins).size).toBe(1);
+            expect(joins[0]).toBeNumber();
+            expect(x()).toBe(30);
+            session.undo(false);
+            frames.run();
+            expect(x()).toBe(0);
+        } finally {
+            workers.keep(false);
+            stop();
+        }
     });
 
     test('typo, undo, retype while the worker is busy: the retype is held behind the press and stays', () => {
@@ -2141,7 +2221,7 @@ describe('the door: what the worker has not taken is written again after each po
 });
 
 describe('the pending law (L2)', () => {
-    test(`a tab that edits ahead of delayed posts, beside a peer, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
+    test(`a tab that edits ahead of delayed posts, beside a peer, in a gesture or not, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);
@@ -2154,7 +2234,13 @@ describe('the pending law (L2)', () => {
             allow(session);
             workers.keep(true);
             const whole = () => read(computed(text, document.log.map(readEntry)));
+            // A gesture held now and then joins the tab's edits into one undo step.
+            let release: (() => void) | undefined;
             for (let turn = 0; turn < 12; turn += 1) {
+                if (random() < 0.3) {
+                    release?.();
+                    release = release ? undefined : session.beginGesture();
+                }
                 const batch = { ...batchOf(random, model, randomAnyOp), g: content.g };
                 if (random() < 0.7) session.step((_, apply) => apply(batch.ops));
                 else document.peers(document.log.length, batch);

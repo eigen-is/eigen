@@ -5,6 +5,7 @@
 // load of its own document, and once everything has arrived all documents and all books are the same. A tab keeps the
 // Session's rules: with the hold, its own edits wait behind a press and a second press is ignored; without, the worker
 // meets its own entries late. While a sort waits its own edits are refused and a press or a second sort is ignored.
+// A tab holds a gesture now and then, as a slider's drag does, and the edits made in it join one undo step.
 
 import { describe, expect, test } from 'bun:test';
 import { batchLog, readEntry, readSheetsSnapshotJson, sheetsStateMap, writeBookSnapshot } from '@workspace/lib/sheets';
@@ -34,7 +35,7 @@ const SEEDS = Number(process.env['LOG_LAW_SEEDS'] ?? 60);
 const FIRST = Number(process.env['LOG_LAW_FIRST'] ?? 1);
 
 type ToWorker =
-    | { t: 'log'; at: number; entries: (string | null)[]; own: boolean }
+    | { t: 'log'; at: number; entries: (string | null)[]; own: boolean; join?: number }
     | { t: 'undo'; redo: boolean; now: number; seed: number }
     | { t: 'derive'; intent: Intent; now: number; seed: number };
 type Counts = {
@@ -45,6 +46,7 @@ type Counts = {
     folds: number;
     whole: number;
     onTop: number;
+    joined: number;
 };
 
 const textOf = (entry: unknown): string | null => (typeof entry === 'string' ? entry : null);
@@ -68,7 +70,10 @@ class Tab {
     public out: Uint8Array[] = [];
     private pressed = false;
     private deriving = false;
-    private held: string[] = [];
+    private held: { text: string; join?: number }[] = [];
+    // The gesture held now, if any, and the last one given.
+    private gesture: number | undefined;
+    private gestures = 0;
 
     // `client` is the document's id, which orders two entries inserted at one place: fixed, so a seed runs alike.
     public constructor(
@@ -102,7 +107,7 @@ class Tab {
     // behind a press enter the log first.
     public load(): void {
         this.counts.loads += 1;
-        for (const text of this.held.splice(0)) batchLog(this.doc).push([text]);
+        for (const { text } of this.held.splice(0)) batchLog(this.doc).push([text]);
         this.pressed = false;
         this.deriving = false;
         this.book = freshOf(this.doc);
@@ -114,8 +119,14 @@ class Tab {
     public edit(batch: Batch): void {
         if (this.deriving) return;
         const text = JSON.stringify(batch);
-        if (this.hold && this.pressed) this.held.push(text);
-        else this.append(text);
+        if (this.hold && this.pressed) this.held.push({ text, join: this.gesture });
+        else this.append(text, this.gesture);
+    }
+
+    // Holds a new gesture, or releases the one held.
+    public toggleGesture(): void {
+        this.gestures += 1;
+        this.gesture = this.gesture === undefined ? this.gestures : undefined;
     }
 
     public press(redo: boolean, now: number, seed: number): void {
@@ -134,7 +145,8 @@ class Tab {
         const message = this.toWorker.shift();
         if (!message || !this.log || !this.book) return;
         let taken: Outcome | null;
-        if (message.t === 'log') taken = this.log.take(message.at, message.entries, message.own);
+        const [steps] = this.log.steps();
+        if (message.t === 'log') taken = this.log.take(message.at, message.entries, message.own, message.join);
         else if (message.t === 'undo') taken = this.log.press(message.redo, message.now, message.seed);
         else {
             // The worker computes before it builds, as the intent reads settled values.
@@ -142,6 +154,8 @@ class Tab {
             taken = this.log.derive(deriveOps(engineBook(this.book), message.intent), message.now, message.seed);
             if (taken.made !== undefined) this.counts.sorts += 1;
         }
+        if (message.t === 'log' && message.join !== undefined && taken?.wrote && this.log.steps()[0] === steps)
+            this.counts.joined += 1;
         if (taken === null) this.log = undefined;
         else if (taken.wrote === null) this.counts.whole += 1;
         else if (message.t === 'log' && message.at < batchLog(this.doc).length - 1) this.counts.onTop += 1;
@@ -162,7 +176,7 @@ class Tab {
         }
         if (message.press) {
             this.pressed = false;
-            for (const text of this.held.splice(0)) this.append(text);
+            for (const { text, join } of this.held.splice(0)) this.append(text, join);
         }
         if (message.derive) this.deriving = false;
     }
@@ -171,10 +185,10 @@ class Tab {
         return this.toWorker.length === 0 && this.fromWorker.length === 0 && this.held.length === 0;
     }
 
-    private append(text: string): void {
+    private append(text: string, join: number | undefined): void {
         const log = batchLog(this.doc);
         log.push([text]);
-        this.toWorker.push({ t: 'log', at: log.length - 1, entries: [text], own: true });
+        this.toWorker.push({ t: 'log', at: log.length - 1, entries: [text], own: true, join });
     }
 }
 
@@ -213,6 +227,7 @@ function session(seed: number, counts: Counts, turns: number, foldChance: number
         const tab = tabs[below(random, tabs.length)];
         const draw = random();
         if (draw < 0.22 && tab.book) {
+            if (random() < 0.25) tab.toggleGesture();
             // An edit drawn against the book as the tab's worker holds it: a stale view, as a writer's is.
             const model = modelOf(decoded(encodeBook(tab.book.content())));
             const make: (random: Random, model: ReturnType<typeof modelOf>) => Op =
@@ -271,7 +286,7 @@ function session(seed: number, counts: Counts, turns: number, foldChance: number
 
 describe('the log law', () => {
     test(`three tabs and a folding server end with one document and one book (${SEEDS} seeds from ${FIRST})`, () => {
-        const counts: Counts = { loads: 0, reloads: 0, made: 0, sorts: 0, folds: 0, whole: 0, onTop: 0 };
+        const counts: Counts = { loads: 0, reloads: 0, made: 0, sorts: 0, folds: 0, whole: 0, onTop: 0, joined: 0 };
         const failures: string[] = [];
         for (let seed = FIRST; seed < FIRST + SEEDS; seed += 1) {
             try {
@@ -290,5 +305,6 @@ describe('the log law', () => {
         expect(counts.onTop).toBeGreaterThan(0);
         expect(counts.reloads).toBeGreaterThan(0);
         expect(counts.folds).toBeGreaterThan(0);
+        expect(counts.joined).toBeGreaterThan(20);
     }, 600_000);
 });

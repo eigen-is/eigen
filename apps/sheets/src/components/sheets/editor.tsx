@@ -286,6 +286,7 @@ export function SheetEditor({
         () => ({ undo: () => workbookRef.current?.undo(), redo: () => workbookRef.current?.redo() }),
         [],
     );
+    const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
 
     const leftItems = useMemo(
         () => <ToolbarLeftItems path={path} canWrite={canWrite} onAccessDialogOpen={onAccessDialogOpen} />,
@@ -334,6 +335,7 @@ export function SheetEditor({
                       workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
                   }
                   history={objectHistory}
+                  beginGesture={beginObjectGesture}
               >
                   {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
               </FloatingObjectPanel>

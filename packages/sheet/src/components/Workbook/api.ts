@@ -1,6 +1,6 @@
 // The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, the presences
 // and search highlights it shows, undo and redo, replace, and the edits of images, charts and comments, each one step
-// through its writer. A change of the view or an edit applies at its call.
+// through its writer, or one undo step for all of a gesture's. A change of the view or an edit applies at its call.
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -58,6 +58,7 @@ export function generateAPIs(
     setContext: (recipe: Recipe) => void,
     handleUndo: () => void,
     handleRedo: () => void,
+    beginGesture: () => () => void,
 ) {
     const edits: HostEdits = {
         insertImages: (images) => {
@@ -117,6 +118,8 @@ export function generateAPIs(
 
         undo: handleUndo,
         redo: handleRedo,
+        // The edits until the release it returns join one undo step, as a panel's control holds them while it is used.
+        beginGesture,
 
         searchAll: (query: string, opts: DocSearchOptions): SearchResult[] => collectMatches(getContext(), query, opts),
 
