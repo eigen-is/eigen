@@ -1,12 +1,11 @@
 // Renders the benchmark's README from the results file and the notes beside it, so every number in the README
 // comes from the results file and none is typed into it by hand. The notes hold the prose with {{name}} marks; each
-// mark becomes a table or a sentence built here from the results. A mark the notes use and this file lacks stops the
-// render. It also writes most of the Sheets About page's speed section, with a shorter whole-app table, and copies
-// the speed chart beside that page's media. A quick run prints some of the same marks to the terminal.
+// mark becomes a table or a sentence built here from the results. about.md holds the Sheets About page's speed
+// section the same way, which this writes into that page with the speed chart beside its media. A quick run prints
+// some of the same marks to the terminal.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
-import { ABOUT_MEDIA } from '../../../apps/index/src/content/about-media';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
@@ -528,14 +527,6 @@ export function marks(results: Results): Record<string, string> {
     };
 }
 
-// The Sheets About page holds most of its speed section between these two lines, and the speed chart beside its
-// other media.
-const ABOUT_BEGIN =
-    "<!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->";
-const ABOUT_END = '<!-- End of what readme.ts writes. -->';
-const README_APP =
-    'https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web';
-
 // The About page's names, shorter than the README's.
 const SAID: Readonly<Record<Product, string>> = { eigen: 'Eigen', google: 'Google Sheets', excel: 'Excel' };
 
@@ -544,103 +535,88 @@ function spoken(ms: number, decimals: number): string {
     return ms < 1000 ? `${number(Math.round(ms))} ms` : `${(ms / 1000).toFixed(decimals)} s`;
 }
 
-// The About page's example from the speed run: the full-size exact lookups, ours and every engine that finished them.
-function lookups(run: SpeedRun): string[] {
-    return run.rows.flatMap((row) => {
-        const sized = /^exact VLOOKUP, ([\d,]+) over ([\d,]+) rows$/.exec(row.workload);
-        const ours = row.engines.ours.median;
-        if (sized === null || row.smallerFor !== undefined || ours === undefined) return [];
-        // An engine too slow to time again at this size still has its one run, which its note gives in seconds.
-        const theirs = PARTNERS.flatMap((engine) => {
-            const found = row.engines[engine];
-            if (found.median !== undefined) return [{ engine, said: spoken(found.median, 0) }];
-            const once = found.status === 'too slow' ? /took ([\d.]+) s/.exec(found.note ?? '') : null;
-            return once === null ? [] : [{ engine, said: `${once[1]} s for one run` }];
-        });
-        const named = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
-        const ourTime = `${sized[1]} exact VLOOKUPs over ${sized[2]} rows took us ${spoken(ours, 0)}.`;
-        return named.length === 0 ? [ourTime] : [ourTime, `${and(named)}.`];
+// The marks of the Sheets About page's speed section, which about.md holds: the full-size exact VLOOKUPs of the Bun
+// run, ours and every engine that finished them, the speed chart's bar groups, and the whole app's test workbook
+// opened cold and its paste.
+function aboutMarks(results: Results): Record<string, string> {
+    const bun = results.speed.bun;
+    const lookup = bun?.rows.find((row) => row.workload.startsWith('exact VLOOKUP') && row.smallerFor === undefined);
+    const ours = lookup?.engines.ours.median;
+    if (bun === undefined || lookup === undefined || ours === undefined)
+        throw new Error('No Bun run of the exact VLOOKUPs: the About page quotes it and the chart draws it');
+    // An engine too slow to time again at this size still has its one run.
+    const theirs = PARTNERS.flatMap((engine) => {
+        const { median, seconds } = lookup.engines[engine];
+        if (median !== undefined) return [{ engine, said: spoken(median, 0) }];
+        return seconds === undefined ? [] : [{ engine, said: `${seconds} s for one run` }];
     });
-}
-
-// The About page's two examples from the whole-app table: the test workbook's cold open, and the paste.
-function appExamples(found: AppResults): string[] {
+    const took = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
+    const gaps = [...tooSlow(bun)].map(
+        ([engine, labels]) =>
+            ` ${LABELS[engine]} has no bar at ${and(labels)}: one run there took more than two minutes, so it was timed at a tenth of the size.`,
+    );
+    const groups = bars(bun);
+    const found = appResults(results);
     const open = found.measures
         .find((measure) => measure.name === 'Open, cold')
         ?.rows.find((row) => row.file === 'test');
-    const paste = found.measures.find((measure) => measure.name === 'Paste and recalc');
-    const pasted = paste === undefined ? null : /^Paste (.+?) into /.exec(paste.what);
-    if (open === undefined || paste === undefined || pasted === null)
+    const paste = found.measures.find((measure) => measure.name === 'Paste and recalc')?.rows[0];
+    if (open === undefined || paste === undefined)
         throw new Error("The app block lost test's cold open or the paste the About page quotes");
-    const counted = /([\d,]+) of them formulas/.exec(found.files.find((file) => file.name === 'test')?.what ?? '');
     const opens = PRODUCTS.flatMap((product) => {
         const value = typical(open.figures[product]);
         return value === undefined ? [] : [`${spoken(value, 1)} in ${SAID[product]}`];
     });
     const takes = PRODUCTS.flatMap((product) => {
-        const found = paste.rows[0].figures[product];
-        const value = typical(found);
+        const value = typical(paste.figures[product]);
         if (value === undefined) return [];
-        const time = 'windows' in found ? `about ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`;
-        return [`${SAID[product]} ${time}`];
+        const windowed = 'windows' in paste.figures[product];
+        return [
+            `${SAID[product]} ${windowed ? `about ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`}`,
+        ];
     });
-    return [
-        `${counted === null ? 'Our test workbook' : `A workbook with ${counted[1]} formulas`} opens in ${and(opens)}.`,
-        `Pasting ${pasted[1]} and recalculating takes ${and(takes)}.`,
-    ];
+    return {
+        'lookup-ours': spoken(ours, 0),
+        'lookup-theirs': took.length === 0 ? '' : ` ${and(took)}.`,
+        'bar-gaps': gaps.join(''),
+        'bar-first': groups[0].name,
+        'bar-last': groups.at(-1)?.name ?? '',
+        'bar-names': groups.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n'),
+        'app-opens': and(opens),
+        'app-pastes': and(takes),
+        'app-about-table': appTable(found, true),
+        'app-about-summary': appSummary(found),
+    };
 }
 
-// The Sheets About page's speed section from its third paragraph on: the engines and the chart, the names of the
-// chart's bar groups folded away until the reader opens them, then the whole app against Google Sheets and Excel.
-function aboutSheets(results: Results): string {
-    const bun = results.speed.bun;
-    if (bun === undefined) throw new Error('No Bun speed results: the speed chart draws the Bun run');
-    const named = bars(bun);
-    const found = appResults(results);
-    const gaps = [...tooSlow(bun)].map(
-        ([engine, labels]) =>
-            `${LABELS[engine]} has no bar at ${and(labels)}: one run there took more than two minutes, so it was timed at a tenth of the size.`,
-    );
-    return [
-        ABOUT_BEGIN,
-        [
-            'We compared it with three open source engines that run in JavaScript. [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) are written in TypeScript. [IronCalc](https://www.ironcalc.com/) is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better.',
-            ...lookups(bun),
-            ...gaps,
-        ].join(' '),
-        `![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](${ABOUT_MEDIA}/sheets-speed.svg)`,
-        `<details>\n<summary>What ${named[0].name} to ${named.at(-1)?.name} are</summary>\n\n${named.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n')}\n\n</details>`,
-        'A fast engine is not enough. In the editor the engine runs in a web worker, off the thread that paints the grid. The grid paints from its own copy of the cells, so scrolling never waits for a recalculation. What you type shows at once, and the formulas it changes follow a moment later.',
-        [
-            `The real standard is of course Google Sheets and Microsoft Excel. So we timed [the whole app](${README_APP}) against Google Sheets and Excel for the web, on the same files, in one Chrome on one machine.`,
-            ...appExamples(found),
-        ].join(' '),
-        appTable(found, true),
-        appSummary(found),
-        ABOUT_END,
-    ].join('\n\n');
+// The text with each {{name}} mark replaced by its value. A mark the text uses and the values lack stops the render.
+function filled(text: string, values: Readonly<Record<string, string>>): string {
+    return text.replace(/\{\{([a-z-]+)\}\}/g, (_, name: string) => {
+        const value = values[name];
+        if (value === undefined) throw new Error(`The text uses {{${name}}}, which the results do not give`);
+        return value;
+    });
 }
 
 if (import.meta.main) {
     const results: Results = JSON.parse(fs.readFileSync(path.join(HERE, 'results.json'), 'utf8'));
-    const notes = fs.readFileSync(path.join(HERE, 'notes.md'), 'utf8');
-    const values = marks(results);
-    const readme = notes.replace(/\{\{([a-z-]+)\}\}/g, (_, name: string) => {
-        const value = values[name];
-        if (value === undefined) throw new Error(`The notes use {{${name}}}, which the results do not give`);
-        return value;
-    });
-    fs.writeFileSync(path.join(HERE, 'README.md'), readme);
+    const values = { ...marks(results), ...aboutMarks(results) };
+    const read = (name: string) => fs.readFileSync(path.join(HERE, name), 'utf8');
+    fs.writeFileSync(path.join(HERE, 'README.md'), filled(read('notes.md'), values));
     console.log(`wrote ${path.join(HERE, 'README.md')}`);
 
+    // The About page's section runs from about.md's first line to its last.
+    const section = filled(read('about.md'), values).trimEnd();
+    const begin = section.slice(0, section.indexOf('\n'));
+    const end = section.slice(section.lastIndexOf('\n') + 1);
     const index = path.join(HERE, '../../../apps/index');
     const about = path.join(index, 'src/data/about/sheets.md');
     const page = fs.readFileSync(about, 'utf8');
-    const begin = page.indexOf(ABOUT_BEGIN);
-    const end = page.indexOf(ABOUT_END);
-    if (begin === -1 || end < begin) throw new Error(`${about} lost the lines that mark the benchmark's table`);
-    fs.writeFileSync(about, `${page.slice(0, begin)}${aboutSheets(results)}${page.slice(end + ABOUT_END.length)}`);
-    const chart = path.join(index, 'public', ABOUT_MEDIA, 'sheets-speed.svg');
+    const from = page.indexOf(begin);
+    const to = page.indexOf(end);
+    if (from === -1 || to < from) throw new Error(`${about} lost the lines that mark the benchmark's section`);
+    fs.writeFileSync(about, `${page.slice(0, from)}${section}${page.slice(to + end.length)}`);
+    const chart = path.join(index, 'public/data/about/media/sheets-speed.svg');
     fs.copyFileSync(path.join(HERE, 'speed.svg'), chart);
     console.log(`wrote ${about} and ${chart}`);
 }

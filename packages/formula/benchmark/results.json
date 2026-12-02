@@ -152,7 +152,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 342 s"
+              "note": "one run took 342 s",
+              "seconds": 342
             }
           }
         },
@@ -312,7 +313,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 175 s"
+              "note": "one run took 175 s",
+              "seconds": 175
             }
           }
         },
@@ -412,7 +414,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 284 s"
+              "note": "one run took 284 s",
+              "seconds": 284
             }
           }
         },
@@ -806,7 +809,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 274 s"
+              "note": "one run took 274 s",
+              "seconds": 274
             }
           }
         },
@@ -933,7 +937,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 146 s"
+              "note": "one run took 146 s",
+              "seconds": 146
             }
           }
         },
@@ -965,7 +970,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 172 s"
+              "note": "one run took 172 s",
+              "seconds": 172
             }
           }
         },
@@ -1065,7 +1071,8 @@
             },
             "univer": {
               "status": "too slow",
-              "note": "one run took 279 s"
+              "note": "one run took 279 s",
+              "seconds": 279
             }
           }
         },
