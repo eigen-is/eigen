@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
-import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -351,6 +351,41 @@ describe('typeCell', () => {
             measuring(ctx);
             typeCell(ctx, apply, 0, 0, '=1+2');
             expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['input']]);
+        });
+
+        // The shapes the import's own test fits (`row-fit.test.ts` in the API): a row left taller shrinks, at an edit
+        // beside it, to the height the import gives it, by the rule both call.
+        test('an edit beside a row fits it as the import does: lines, merges and a larger run', () => {
+            const tall = 200;
+            const { ctx, apply, sheet } = grid({
+                id: 'S',
+                cells: {
+                    B1: 'one',
+                    B2: 'one\ntwo',
+                    B3: 'one\ntwo\nthree',
+                    D5: 'abc abc abc\nx\ny',
+                    E5: 'one\ntwo\nthree\nfour',
+                    D7: 'one\ntwo\nthree',
+                    B10: { s: [{ v: 'small ' }, { v: 'large', fs: 24 }] },
+                },
+                looks: [['B1:E8', { tb: '2' }]],
+                columns: [
+                    [[1, 1], { size: 210 }],
+                    [[3, 4], { size: 60 }],
+                ],
+                rows: [[[0, 9], { size: tall }]],
+                merges: ['D5:E5', 'D7:D8'],
+            });
+            measuring(ctx);
+            for (const row of [0, 1, 2, 4, 6, 9]) typeCell(ctx, apply, row, 6, 'x');
+            expect([0, 1, 2, 4, 6, 9].map((row) => sheet().row(row).size)).toEqual([
+                undefined,
+                fittedRowHeight(2, 10),
+                fittedRowHeight(3, 10),
+                fittedRowHeight(3, 10),
+                undefined,
+                fittedRowHeight(1, 24),
+            ]);
         });
 
         test('the canvas gets its state back', () => {
