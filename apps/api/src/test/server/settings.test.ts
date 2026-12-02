@@ -15,7 +15,8 @@ import type {
     UserSettings,
 } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
-import { user } from '../../../auth-schema';
+import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import { ssoProvider, user } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
 import { getServerDataPath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
@@ -870,6 +871,23 @@ describe('lastLoginAt', () => {
         const empty = new Database(':memory:');
         ensureAuthSchemaColumns(empty);
         expect(empty.query(`SELECT name FROM sqlite_master`).all()).toEqual([]);
+    });
+
+    test('ensureAuthSchemaColumns gives an older db the sign-in provider table with every schema column', () => {
+        const db = new Database(':memory:');
+        db.run(`CREATE TABLE "user" ("id" text PRIMARY KEY NOT NULL, "name" text NOT NULL)`);
+        ensureAuthSchemaColumns(db);
+        ensureAuthSchemaColumns(db); // idempotent
+        const columns = db
+            .query<{ name: string; notnull: number }, []>(`PRAGMA table_info("sso_provider")`)
+            .all()
+            .map((c) => ({ name: c.name, notNull: c.notnull === 1 }));
+        const expected = getTableConfig(ssoProvider).columns.map((c) => ({ name: c.name, notNull: c.notNull }));
+        expect(columns).toEqual(expected);
+        expect(getTableConfig(ssoProvider).columns.find((c) => c.name === 'domain')?.isUnique).toBe(true);
+        const row = `INSERT INTO "sso_provider" ("id", "issuer", "provider_id", "domain") VALUES (?, 'i', ?, 'acme.com')`;
+        db.run(row, ['a', 'a']);
+        expect(() => db.run(row, ['b', 'b'])).toThrow('UNIQUE');
     });
 
     test('ensureAuthSchemaColumns adds the better-auth 1.7 columns and seeds member_count', () => {

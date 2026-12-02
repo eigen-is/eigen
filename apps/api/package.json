@@ -9,6 +9,7 @@
   "dependencies": {
     "@better-auth/api-key": "^1.7.14",
     "@better-auth/core": "1.7.14",
+    "@better-auth/sso": "1.7.14",
     "@better-auth/utils": "0.5.1",
     "@clack/prompts": "^1.8.1",
     "@elysiajs/cors": "^1.4.2",

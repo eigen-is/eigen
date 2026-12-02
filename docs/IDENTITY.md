@@ -10,7 +10,7 @@ Eigen stores a person as one short string, a reference. It is a member's id, `te
 
 A guest is different. A guest signs in with a code sent to their address, and the server deletes a guest's account after a long absence ([GUEST-ACCESS.md](GUEST-ACCESS.md)). What stays is the address, so for Eigen the address is the guest.
 
-Two more words come back in every section. A member domain is a domain whose addresses can only belong to members. Today that is the server's mail domain. The border is a place where an address comes in from outside: typed by hand, or written by a phone or a mail. Only there does an address turn into an id.
+Two more words come back in every section. A member domain is a domain whose addresses can only belong to members: the server's mail domain, and each domain in `memberDomains` in the server config. The border is a place where an address comes in from outside: typed by hand, or written by a phone or a mail. Only there does an address turn into an id.
 
 Three things surprise people:
 
@@ -51,14 +51,14 @@ The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md),
 
 `isMemberDomainAddress` answers one question: can this address only belong to a member? Every identity check asks it. The server holds two rules with it:
 
-- A member's address is always on a member domain. Setup, the Admin app and the waitlist build `name@maildomain`, and the server refuses any other address for a new account.
+- A member's address is always on a member domain. Setup, the Admin app and the waitlist build `name@maildomain`, an SSO sign-in brings an address on the provider's own domain, and the server refuses any other address for a new account.
 - A guest's address is never on a member domain. The server sends no guest sign-in code to one.
 
 Together they mean a stored address is always a guest. A stored address never has to turn into an id later. So people who join or leave cause no rewrite.
 
 It also means a guest never becomes a member. Say Jan, a freelancer at jan@other.org, gets hired. He becomes jan@acme.com, a new member with a new id, and people share with him again. A role check alone does not promise this. The guest's account is temporary, and the address in old shares outlives it.
 
-Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there.
+Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there. Only who gets which copy of a sent mail asks `isMemberDomainAddress`, because a member's copy has bare links ([MAIL.md](MAIL.md)).
 
 ## An address cannot change
 
@@ -134,7 +134,7 @@ Accepted: an access request from a member deleted before 0.5.0 still holds their
 
 ## SSO only answers which id a login belongs to
 
-With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. The rest of Eigen does not care how a member signs in.
+With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. Those domains are kept in `memberDomains` in the server config, a set that only grows, so a domain never turns back into a guest domain and an old address on it never matches a returning guest. An SSO sign-in asks for no second factor of Eigen's, since the provider asks its own. The rest of Eigen does not care how a member signs in.
 
 ## See also
 

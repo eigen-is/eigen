@@ -1,6 +1,6 @@
-// The tables of users3.db as Drizzle reads them: better-auth's, with the columns its plugins add, and Eigen's own
-// list of former members. better-auth gets them through its adapter and Eigen's lookups query them directly. Setup
-// and the start's schema check create them, since this database has no migrations.
+// The tables of users3.db as Drizzle reads them: better-auth's, with the tables and columns its plugins add, such as
+// the sign-in providers, and Eigen's own list of former members. better-auth gets them through its adapter and Eigen's
+// lookups query them directly. Setup and the start's schema check create them, since this database has no migrations.
 
 import type { OrgRole } from '@workspace/lib/types/admin';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -167,4 +167,16 @@ export const apikey = sqliteTable('apikey', {
     updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
     permissions: text('permissions'),
     metadata: text('metadata'),
+});
+
+export const ssoProvider = sqliteTable('sso_provider', {
+    id: text('id').primaryKey(),
+    issuer: text('issuer').notNull(),
+    oidcConfig: text('oidc_config'),
+    samlConfig: text('saml_config'),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    providerId: text('provider_id').notNull().unique(),
+    organizationId: text('organization_id'),
+    domain: text('domain').notNull().unique(),
+    domainVerified: integer('domain_verified', { mode: 'boolean' }),
 });

@@ -25,7 +25,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **Window limiter** | `lib/core/window-limiter.ts` | An in-memory sliding window per key (protocol auth failures, demo entry, access-request and assignment mail) |
 | **SSE emission** | `lib/[domain]/sse-events.ts` | `home.broadcast(buildEvent(...))` ([SSE.md](SSE.md)) |
 | **Notifications** | `lib/notification-center/` | `home.notify({...})` stores and broadcasts a notification, shown as a toast ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md), [ACTIVITY-ROWS.md](ACTIVITY-ROWS.md)) |
-| **Auth** | `lib/auth/auth.ts` | better-auth over `users3.db`, which has no migrations: a new column goes into `auth-schema.ts`, the `setup.ts` DDL and `ensureAuthSchemaColumns` together, or better-auth refuses to start ([DATABASE.md](DATABASE.md)) |
+| **Auth** | `lib/auth/auth.ts` | better-auth over `users3.db`, which has no migrations: a new column goes into `auth-schema.ts`, the `setup.ts` DDL and `ensureAuthSchemaColumns` together, a new table into `auth-schema.ts` and `ensureAuthSchemaColumns`, or better-auth refuses to start ([DATABASE.md](DATABASE.md)) |
 | **Protocol auth** | `lib/auth/protocol-auth.ts` | `verifyProtocolAuth()`, the one IMAP, CalDAV, CardDAV and WebDAV login: an app password, else the primary one |
 | **Trusted networks** | `lib/auth/access.ts`, `trusted-networks.ts` | `requireLocalhost()` admits loopback or `TRUSTED_NETWORKS`, never a caller Caddy proxied ([MAIL.md](MAIL.md#mail-only-arrives-from-the-local-mta)) |
 | **ACL and sharing** | `lib/drive/acl.ts`, `acl-propagation.ts`, `sharing.ts` | Per-path ACLs, additive down the tree, and who a path reaches ([ACL.md](ACL.md)) |
