@@ -11,13 +11,13 @@ import type { Sheet } from '../../engine/book/handle';
 type Cell = readonly [row: number, column: number];
 
 // What a source cell's place holds on the tile `round` past the source, the first being 0.
-export type Continued = (round: number) => CellContent;
+type Continued = (round: number) => CellContent;
 
 // A source cell that counts: its kind, which only cells of the same kind share a series with, the number it stands
 // at, and what it holds at another.
 type Counter = { kind: string; at: number; held: (at: number) => CellContent };
 
-// Short names before long ones, so "May" counts as a short month.
+// Short names before long ones, so "May" alone counts as a short month.
 const NAMES = [
     ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -37,15 +37,24 @@ const NAMES = [
         'December',
     ],
 ];
-// A JavaScript number holds every whole number of up to 15 digits exactly.
+// A JavaScript number holds every whole number of up to 15 digits exactly, and Excel holds a number to 15 digits.
 const MOST_DIGITS = 15;
+// The largest power of ten a JavaScript number holds exactly.
+const MOST_DECIMALS = 22;
 const SECOND = 1 / 86_400;
 
 // The series of each source cell of a lane, `cells` in the sheet's order, or null where the cell repeats. A fill up or
 // left reads the lane from its far end, so a series counts away from the source either way.
 export function laneSeries(sheet: Sheet, cells: readonly Cell[], backward: boolean): (Continued | null)[] {
     const outward = backward ? [...cells].reverse() : cells;
-    const counters = outward.map(([row, column]) => counter(sheet, row, column));
+    const read = outward.map(([row, column]) => readings(sheet, row, column));
+    // A cell that reads as several kinds, as "May" does, takes the kind of a cell beside it where one shares it.
+    const counters = read.map(
+        (options, at) =>
+            options.find(({ kind }) => [read[at - 1], read[at + 1]].some((near) => near?.[0]?.kind === kind)) ??
+            options[0] ??
+            null,
+    );
     const series: (Continued | null)[] = [];
     for (let start = 0; start < counters.length; ) {
         const run: Counter[] = [];
@@ -60,35 +69,49 @@ export function laneSeries(sheet: Sheet, cells: readonly Cell[], backward: boole
             continue;
         }
         const step = counting(run, backward ? -1 : 1);
+        const largest = run.reduce((most, { at }) => Math.max(most, Math.abs(at)), 0);
         for (const [index, { held }] of run.entries()) {
-            series.push(step && ((round) => held(step(round * run.length + index))));
+            series.push(
+                step &&
+                    ((round) => {
+                        const at = step(round * run.length + index);
+                        // Excel holds 15 digits of the run's largest number, so 1, 0.7 goes on to 0.1, where the
+                        // trend's float arithmetic gives 0.09999999999999987.
+                        const decimals = MOST_DIGITS - 1 - Math.floor(Math.log10(Math.max(largest, Math.abs(at))));
+                        if (decimals < 0 || decimals > MOST_DECIMALS) return held(at);
+                        const scale = 10 ** decimals;
+                        return held(Math.round(at * scale) / scale);
+                    }),
+            );
         }
         start += run.length;
     }
     return backward ? series.reverse() : series;
 }
 
-function counter(sheet: Sheet, row: number, column: number): Counter | null {
+// The ways a cell counts, the first the one it takes alone, or none where it repeats.
+function readings(sheet: Sheet, row: number, column: number): Counter[] {
     const held = sheet.content(row, column);
-    if (!held || held.f !== undefined || held.e || held.s || held.link) return null;
+    if (!held || held.f !== undefined || held.e || held.s || held.link) return [];
     const { v } = held;
     if (typeof v === 'number') {
         const kind = sheet.date(row, column) === null ? 'number' : 'date';
-        return { kind, at: v, held: (at) => ({ ...held, v: at }) };
+        return [{ kind, at: v, held: (at) => ({ ...held, v: at }) }];
     }
-    if (typeof v !== 'string') return null;
+    if (typeof v !== 'string') return [];
     const lower = v.toLowerCase();
-    for (const [list, names] of NAMES.entries()) {
+    const named = [...NAMES.entries()].flatMap(([list, names]): Counter[] => {
         const at = names.findIndex((name) => name.toLowerCase() === lower);
-        if (at < 0) continue;
+        if (at < 0) return [];
         const cased = (name: string) =>
             v === v.toUpperCase() ? name.toUpperCase() : v === lower ? name.toLowerCase() : name;
         const nameAt = (place: number) => names[((place % names.length) + names.length) % names.length];
-        return { kind: `name ${list}`, at, held: (place) => ({ ...held, v: cased(nameAt(place)) }) };
-    }
+        return [{ kind: `name ${list}`, at, held: (place) => ({ ...held, v: cased(nameAt(place)) }) }];
+    });
+    if (named.length > 0) return named;
     // The number a text ends with, else the one it starts with, as Excel counts "Item 1" and "1 apple".
     const match = /^(.*?)(\d+)$/s.exec(v) ?? /^()(\d+)(\D.*)$/s.exec(v);
-    if (!match || match[2].length > MOST_DIGITS) return null;
+    if (!match || match[2].length > MOST_DIGITS) return [];
     const [, before, digits, after = ''] = match;
     const ordinal = /^(st|nd|rd|th)$/i.test(after);
     const width = digits.startsWith('0') ? digits.length : 0;
@@ -98,31 +121,38 @@ function counter(sheet: Sheet, row: number, column: number): Counter | null {
         const english = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][size % 10] ?? 'th');
         return after === after.toUpperCase() ? english.toUpperCase() : english;
     };
-    return {
-        kind: JSON.stringify(['text', before, ordinal || after]),
-        at: Number(digits),
-        // A count below zero loses its sign, as in Excel, where "Item 1" filled up reads "Item 0", "Item 1".
-        held: (at) => {
-            const size = Math.abs(at);
-            return { ...held, v: `${before}${String(size).padStart(width, '0')}${suffix(size)}` };
+    return [
+        {
+            kind: JSON.stringify(['text', before, ordinal || after]),
+            at: Number(digits),
+            // A count below zero loses its sign, as in Excel, where "Item 1" filled up reads "Item 0", "Item 1".
+            held: (at) => {
+                const size = Math.abs(at);
+                return { ...held, v: `${before}${String(size).padStart(width, '0')}${suffix(size)}` };
+            },
         },
-    };
+    ];
 }
 
-// The number `nth` steps past the run's last cell stands at, or null where the run repeats.
-function counting(run: readonly Counter[], lone: number): ((nth: number) => number) | null {
+// The number `nth` steps past the run's last cell stands at, or null where the run repeats. A run read from the far
+// end of a fill up or left goes the way of `direction`, -1.
+function counting(run: readonly Counter[], direction: number): ((nth: number) => number) | null {
     const values = run.map(({ at }) => at);
     const { kind } = run[0];
     const last = values[values.length - 1];
     if (values.length === 1) {
         if (kind === 'number') return null;
         // A time alone goes on by an hour; a date, with a time or not, by a day.
-        const step = kind === 'date' && last >= 0 && last < 1 ? lone / 24 : lone;
+        const step = kind === 'date' && last >= 0 && last < 1 ? direction / 24 : direction;
         return (nth) => last + step * (nth + 1);
     }
     if (kind === 'date') {
-        const months = monthStep(values);
-        if (months !== null) return (nth) => addMonths(values[0], months * (values.length + nth));
+        // Months count from the first date in the sheet's order, whose day they hold, so up mirrors down.
+        const ordered = direction < 0 ? [...values].reverse() : values;
+        const months = monthStep(ordered);
+        if (months !== null) {
+            return (nth) => addMonths(ordered[0], months * (direction < 0 ? -1 - nth : values.length + nth));
+        }
     }
     if (kind === 'number' || kind === 'date') {
         // The least-squares line through the values, as Excel's fill handle draws it.

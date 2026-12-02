@@ -692,6 +692,20 @@ describe('a fill that continues a series', () => {
         expect(continued({ cells: { A1: 7 } }, 'A1', 'A1:A3')).toEqual(['7', '7', '7']);
     });
 
+    test('a number goes on to 15 significant digits, as Excel holds it, so it equals the number typed', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: 1, A2: 0.7, B1: 0.1, B2: 0.2, C1: '=MATCH(0.1,A1:A8,0)', C2: '=A5=-0.2' },
+        });
+        fill(ctx, apply, [0, 0, 1, 1], [0, 0, 7, 1], true);
+        expect([3, 4].map((row) => sheet().value(row, 0))).toEqual([0.1, -0.2]);
+        expect([2, 6].map((row) => sheet().value(row, 1))).toEqual([0.3, 0.7]);
+        expect([sheet().value(0, 2), sheet().value(1, 2)]).toEqual([4, true]);
+        const tiny = grid({ id: 'S', cells: { A1: 1e-300, A2: 2e-300 } });
+        fill(tiny.ctx, tiny.apply, [0, 0, 1, 0], [0, 0, 2, 0], true);
+        expect(Number(tiny.sheet().value(2, 0)) / 3e-300).toBeCloseTo(1, 12);
+    });
+
     test('a date goes on by a day, dates by their step in days, and by months where they lie months apart', () => {
         const dated = (cells: SheetSpec['cells'], range: string): SheetSpec => ({
             cells,
@@ -718,6 +732,17 @@ describe('a fill that continues a series', () => {
             '2024-05-31',
         ]);
         expect(continued(dated({ A1: 45306, A2: 45672 }, 'A1:A2'), 'A1:A2', 'A1:A3')[2]).toBe('2026-01-15');
+        // A fill up mirrors one down, the first date's day held: 30 September to 31 December, as in Excel.
+        expect(continued(dated({ A5: 45322, A6: 45351 }, 'A1:A6'), 'A5:A6', 'A1:A6')).toEqual([
+            '2023-09-30',
+            '2023-10-31',
+            '2023-11-30',
+            '2023-12-31',
+            '2024-01-31',
+            '2024-02-29',
+        ]);
+        // 10 January and 20 February lie a month and ten days apart, so they count by their 41 days.
+        expect(continued(dated({ A1: 45301, A2: 45342 }, 'A1:A2'), 'A1:A2', 'A1:A3')[2]).toBe('2024-04-01');
     });
 
     test('a time goes on by an hour, times by their step, and a date with a time by a day', () => {
@@ -764,6 +789,16 @@ describe('a fill that continues a series', () => {
         ]);
         expect(continued({ cells: { A1: 'Nov' } }, 'A1', 'A1:A3')).toEqual(['Nov', 'Dec', 'Jan']);
         expect(continued({ cells: { A1: 'January' } }, 'A1', 'A1:A2')).toEqual(['January', 'February']);
+        // "May" is short and long: it reads as the name beside it, and alone as a short one, as in Excel.
+        expect(continued({ cells: { A1: 'May', A2: 'June' } }, 'A1:A2', 'A1:A4')).toEqual([
+            'May',
+            'June',
+            'July',
+            'August',
+        ]);
+        expect(continued({ cells: { A1: 'April', A2: 'May' } }, 'A1:A2', 'A1:A3')[2]).toBe('June');
+        expect(continued({ cells: { A1: 'Apr', A2: 'May' } }, 'A1:A2', 'A1:A3')[2]).toBe('Jun');
+        expect(continued({ cells: { A1: 'May' } }, 'A1', 'A1:A2')).toEqual(['May', 'Jun']);
     });
 
     test('in a source of mixed cells each run of one kind counts over its own places, as in Excel', () => {
@@ -814,6 +849,24 @@ describe('a fill that continues a series', () => {
             ['13', 'Item 4'],
         ]);
         expect([sheet().formula(2, 2), sheet().value(2, 2), sheet().content(3, 2)]).toEqual(['=A3*2', 18, null]);
+    });
+
+    test('an error, a rich text and a link repeat, though their text ends in a number', () => {
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: {
+                A1: { v: '#N/A', e: 1 },
+                B1: { s: [{ v: 'Item ', bl: 1 }, { v: '1' }] },
+                C1: { v: 'Item 1', link },
+            },
+        });
+        fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2], true);
+        expect([sheet().content(2, 0), sheet().content(2, 1), sheet().content(2, 2)]).toEqual([
+            { v: '#N/A', e: 1 },
+            { s: [{ v: 'Item ', bl: 1 }, { v: '1' }] },
+            { v: 'Item 1', link },
+        ]);
     });
 
     test('Ctrl+D and Ctrl+R copy, as in Excel', () => {
@@ -891,6 +944,21 @@ describe('a fill over merged cells', () => {
             [4, 0, 4, 1],
         ]);
         expect([2, 3, 4].map((row) => sheet().value(row, 0))).toEqual(['m', 'n', 'm']);
+        // A tile over a row the filter leaves out makes no merge, as that row takes nothing.
+        const filtered = grid({
+            id: 'S',
+            cells: { A1: 'm', A2: 'n' },
+            merges: ['A1:B1'],
+            records: {
+                filter: { f: { rect: [0, 0, 9, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[2, 2]] } },
+            },
+        });
+        fill(filtered.ctx, filtered.apply, [0, 0, 1, 1], [0, 0, 5, 1], true);
+        expect(merged(filtered.sheet)).toEqual([
+            [0, 0, 0, 1],
+            [4, 0, 4, 1],
+        ]);
         const tall = grid({ id: 'S', cells: { A1: 'm' }, merges: ['A1:A2'] });
         fill(tall.ctx, tall.apply, [0, 0, 1, 0], [0, 0, 4, 0], true);
         expect(merged(tall.sheet)).toEqual([

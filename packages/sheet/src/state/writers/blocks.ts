@@ -4,7 +4,7 @@
 // it reads the cells beside each landing. A drag of the fill handle continues the series its source starts, as Excel's
 // does; Ctrl+D and Ctrl+R copy. A fill lands on every line but the rows the filter leaves out.
 
-import type { Op, Rect } from '@workspace/lib/sheets/ops';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { within } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../engine/book/block-ops';
@@ -13,6 +13,7 @@ import {
     blockLooks,
     blockRules,
     filteredRows,
+    replacingMerges,
     ruleKindsNear,
     runsOutside,
     sameRules,
@@ -78,7 +79,6 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, ser
         ctx.warning = rules;
         return;
     }
-    const covered = [...sheet.records('merge')].filter(([, { rect }]) => within(rect, target) && !within(rect, source));
     const made: Rect[] = [];
     for (const merge of sheet.mergesIn(source)) {
         if (!within(merge, source)) continue;
@@ -90,20 +90,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, ser
             if (shift !== 0 && !filtered.some(([out, back]) => out <= tile[2] && back >= tile[0])) made.push(tile);
         }
     }
-    apply([
-        ...covered.map(([id]): Op => ({ kind: 'record', sheet: sheet.id, type: 'merge', id })),
-        ...blockLooks(sheet, worn),
-        blockInput(sheet, held),
-        ...rules,
-        ...made.map(
-            (rect): Op => ({
-                kind: 'record',
-                sheet: sheet.id,
-                type: 'merge',
-                id: crypto.randomUUID(),
-                set: { rect },
-                whole: 1,
-            }),
-        ),
-    ]);
+    apply(
+        replacingMerges(sheet, target, [...blockLooks(sheet, worn), blockInput(sheet, held), ...rules], made, source),
+    );
 }
