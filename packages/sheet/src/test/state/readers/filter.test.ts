@@ -54,6 +54,21 @@ describe('the filter menu reads the book', () => {
         expect(flattenValues).toEqual(['0.5', '50%']);
     });
 
+    test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 1, A3: { v: '1' }, A4: 'null', A6: 1 },
+                records: { filter: { f: { rect: [0, 0, 5, 0] } } },
+            }),
+        );
+        const { values, valueRowMap } = getFilterColumnValues(ctx, 0, 0, 5);
+        expect(values.map(({ key, text }) => [text, valueRowMap[key]])).toEqual([
+            ['1', [1, 2, 5]],
+            ['null', [3]],
+            ['(Null)', [4]],
+        ]);
+    });
+
     test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
         const { values, valuesUncheck, dates, visibleRows } = getFilterColumnValues(filtered(), 0, 0, 5);
         expect(visibleRows).toEqual([1, 2, 4, 5]);
