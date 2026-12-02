@@ -319,7 +319,7 @@ describe('typeCell', () => {
                 ['format', 'input'],
                 ['input'],
             ]);
-            expect([sheet().row(0).size, sheet().row(1).size, sheet().row(3).size]).toEqual([47, 47, undefined]);
+            expect([sheet().row(0).size, sheet().row(1).size, sheet().row(3).size]).toEqual([56, 56, undefined]);
             expect(sheet().row(0).custom).toBeUndefined();
         });
 
@@ -343,7 +343,7 @@ describe('typeCell', () => {
             typeCell(ctx, apply, 1, 0, 'a');
             typeCell(ctx, apply, 2, 0, 'a');
             typeCell(ctx, apply, 3, 0, 'a');
-            expect([0, 1, 2, 3].map((row) => sheet().row(row).size)).toEqual([47, undefined, 80, undefined]);
+            expect([0, 1, 2, 3].map((row) => sheet().row(row).size)).toEqual([56, undefined, 80, undefined]);
         });
 
         test('a typed formula fits no row before it computes', () => {

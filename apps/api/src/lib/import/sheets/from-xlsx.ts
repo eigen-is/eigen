@@ -18,12 +18,13 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import {
     cellFontName,
     cellFontSize,
+    fittedRowHeight,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_FONT,
 } from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, CellRecord, LineAttrs, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { advanceOf, generateKeyBetween, textFace } from '@workspace/lib/vector';
 import { breaksLineAfter } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
@@ -32,7 +33,7 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { legalSheetNames, MAX_FORMULA_LENGTH, MAX_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
+import { legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -304,28 +305,32 @@ function cellsAndBands(
 }
 
 // The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other
-// is as tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
+// is as tall as its tallest text or font, an empty cell's too, as in Google Sheets, when that is taller than the default.
+// A merge one row tall is measured across its columns; one over several rows, and a cell a merge covers, count for
+// nothing, as the editor's row fit counts them.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
-    const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
-    // A cell's width, its merge's columns together.
-    const widthAt = (row: number, column: number) => {
-        let width = 0;
-        for (let at = column; at <= (mergeAt.get(cellKey(row, column))?.[3] ?? column); at++) width += widthOf(at);
-        return width;
-    };
+    // Each merged cell's merge, charged from the merge's area when the worksheet was read.
+    const mergeOf = new Map<number, Rect>();
+    for (const rect of merges) {
+        for (let row = rect[0]; row <= rect[2]; row++)
+            for (let column = rect[1]; column <= rect[3]; column++) mergeOf.set(cellKey(row, column), rect);
+    }
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
         // A height without customHeight is the one Excel fitted the row to when it saved: only a row without one fits.
         if (grid.heights.has(row)) continue;
+        const merge = mergeOf.get(cellKey(row, column));
+        if (merge && (merge[0] !== merge[2] || merge[1] !== column)) continue;
+        let width = 0;
+        for (let at = column; at <= (merge?.[3] ?? column); at++) width += widthOf(at);
         // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
         const size = cellFontSize(
             (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
         );
-        const lines = look.attrs.tb === '2' ? wrappedLines(cell, look.attrs, widthAt(row, column) - TEXT_INSET) : 1;
-        const line = Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1;
-        const height = Math.min(lines * line + 1, MOST_FITTED);
+        const lines = look.attrs.tb === '2' ? wrappedLines(cell, look.attrs, width - TEXT_INSET) : 1;
+        const height = fittedRowHeight(lines, size);
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
     }
     // A row at the sheet's default height has none of its own.
@@ -355,10 +360,6 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
 
 // The grid's canvas lays a cell's text out 2 px in from each side.
 const TEXT_INSET = 4;
-// Google Sheets' line in a fitted row, the same in every face: this many times the font's whole px, and a pixel more.
-const LINE_PITCH = 1.13;
-// Excel's tallest row, in px.
-const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
 // The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks it, in the advances of the face
 // each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
