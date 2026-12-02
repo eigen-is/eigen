@@ -80,7 +80,8 @@ describe('every server reader of a random workbook', () => {
                 }
                 for (const { r, c } of sheet.values()) expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
             }
-            // The HTML of a book with cells at the grid's end walks its whole cap of cells, seconds under load.
-        }, 30_000);
+            // Seed 13 holds cells in the grid's last column, so two exports and the preview walk the whole cell cap: 5 s
+            // idle, 42 s at a load of 66.
+        }, 120_000);
     }
 });

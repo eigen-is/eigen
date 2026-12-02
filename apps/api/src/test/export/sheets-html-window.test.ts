@@ -663,7 +663,8 @@ describe('Sheets HTML export — the cell cap', () => {
         const screen = exported('screen');
         expect(screen.lost).toEqual([]);
         expect(tds(screen.html)).toBe(spent + 5);
-    }, 60_000);
+        // Two walks of the whole cell cap, since only cells that show spend it: 7 s idle, 95 s at a load of 66.
+    }, 150_000);
 
     // Excel's used range leaves out column and row formatting, which a look that runs to the grid's last row or last
     // column is, as the import stores a column's style under the cells that wear their own.
