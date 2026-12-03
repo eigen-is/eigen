@@ -228,13 +228,13 @@ const METRICS: readonly Metric[] = [
         id: 'interface-decls',
         label: '`interface` declarations',
         hardZero: false,
-        // Module augmentation only merges through interfaces, so those don't count.
+        // Augmenting a module or the global scope only merges through interfaces, so those don't count.
         count: ({ code }) => {
             let depth = 0;
             let augmenting = 0;
             let hits = 0;
             for (const line of code.split('\n')) {
-                if (augmenting === 0 && /^\s*declare\s+module\b/.test(line)) augmenting = depth + 1;
+                if (augmenting === 0 && /^\s*declare\s+(?:module|global)\b/.test(line)) augmenting = depth + 1;
                 else if (augmenting === 0 && /^\s*(?:export\s+)?(?:declare\s+)?interface\s/.test(line)) hits++;
                 depth += countMatches(line, /\{/g) - countMatches(line, /\}/g);
                 if (augmenting > 0 && depth < augmenting) augmenting = 0;
