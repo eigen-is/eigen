@@ -1,9 +1,9 @@
 // The workbook part: the sheets' names as Excel takes them, the tab Excel opens on, and workbook.xml, which lists the
 // sheets and their filters.
 
+import { quoteSheetName } from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { quoteSheetName } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import { legalSheetNames } from '../../../ooxml/spreadsheetml';

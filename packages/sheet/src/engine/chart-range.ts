@@ -1,7 +1,7 @@
 // Google's Setup of a range chart: a block of cells derived to the refs the spec stores, and read back from them.
 // The sheet's chart writers, such as Insert → Chart and the panel's Setup rows, set a chart up through it.
 
-import { findSheetByName, parseA1Range } from '@workspace/formula/text';
+import { findSheetByName, parseA1Range, quoteSheetName } from '@workspace/formula/text';
 import { defaultChartSpec, MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
@@ -10,7 +10,7 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { rangeToA1, sheetRefName } from './a1-notation';
+import { rangeToA1 } from './a1-notation';
 import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
 import { regionAround } from './region';
@@ -162,7 +162,7 @@ export function chartRangeOf(data: RangeChartData): ChartRange | null {
 export function chartRangeText(range: CellRangeRef, sheets: readonly SheetName[], ownSheetId: string) {
     if (range.sheetId === ownSheetId) return rangeToA1(range);
     const name = sheets.find((sheet) => sheet.id === range.sheetId)?.name ?? '';
-    return `${sheetRefName(name)}!${rangeToA1(range)}`;
+    return `${quoteSheetName(name)}!${rangeToA1(range)}`;
 }
 
 export function parseChartRangeText(

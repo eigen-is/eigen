@@ -2,11 +2,10 @@
 // merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
 // cancelNormalSelected ends the open edit.
 
-import { findSheetByName } from '@workspace/formula/text';
+import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { sheetRefName } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
@@ -91,17 +90,17 @@ export function mergeMoveMain(
 
     // The book hands out the rects it holds, so a merge is the same object on every pass.
     const moved = new Set<Rect>();
-    let offloop = true;
-    while (offloop) {
-        offloop = false;
+    let grew = true;
+    while (grew) {
+        grew = false;
         const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
         for (const merge of sheet.mergesIn(rect)) {
             if (moved.has(merge)) continue;
-            const changeparam = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
-            if (changeparam != null) {
+            const grown = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
+            if (grown != null) {
                 moved.add(merge);
-                [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                offloop = true;
+                [columnSelected, rowSelected, top, height, left, width] = grown;
+                grew = true;
             }
         }
     }
@@ -147,7 +146,7 @@ export function rangeLabel(
     if (sheetId !== currentId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
-        prefix = `${sheetRefName(sheet.fields.name)}!`;
+        prefix = `${quoteSheetName(sheet.fields.name)}!`;
     }
 
     if (isWholeColumnRef(range)) {

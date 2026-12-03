@@ -383,7 +383,7 @@ describe('the export keeps what a plain writer loses', () => {
         expect(lookAt(sheet, 'A1').fa).toBe('M/d/yyyy');
         expect(cellAt(sheet, 'A2')).toEqual({
             v: 42,
-            link: { type: 'cellrange', address: "'Sheet1'!B1" },
+            link: { type: 'cellrange', address: 'Sheet1!B1' },
         });
         expect(linksOf(sheet)['0_0']).toEqual({ type: 'webpage', address: 'https://example.com/day' });
     });

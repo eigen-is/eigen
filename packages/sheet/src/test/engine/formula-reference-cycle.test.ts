@@ -92,6 +92,12 @@ describe('engine/formula-reference-cycle — sheet-qualified refs cycle only the
     test('sheet-qualified range keeps the prefix and cycles both endpoints', () => {
         expect(cycle('=Sheet1!A1:B2', 9)!.text).toBe('=Sheet1!$A$1:$B$2');
     });
+
+    test('a bare name of any script, or with a dot, as a formula reads it', () => {
+        expect(cycle('=Лист1!A1', 8)!.text).toBe('=Лист1!$A$1');
+        expect(cycle('=Sales.2024!A1:B2', 13)!.text).toBe('=Sales.2024!$A$1:$B$2');
+        expect(cycle('=SUM(日本!A1)', 5)!.text).toBe('=SUM(日本!$A$1)');
+    });
 });
 
 describe('engine/formula-reference-cycle — refs inside a longer formula', () => {

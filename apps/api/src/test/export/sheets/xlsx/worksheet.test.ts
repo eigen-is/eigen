@@ -138,9 +138,9 @@ describe('a worksheet part', () => {
                 '<hyperlinks>',
                 '<hyperlink ref="A1" r:id="rId1"/>',
                 '<hyperlink ref="A2" r:id="rId2"/>',
-                '<hyperlink ref="A3" location="&apos;My_Sheet&apos;!A1" display="R&amp;D &quot;stuff&quot;"/>',
+                '<hyperlink ref="A3" location="My_Sheet!A1" display="R&amp;D &quot;stuff&quot;"/>',
                 '<hyperlink ref="A4" location="Sheet2!B2:C3" display="range"/>',
-                '<hyperlink ref="A5" location="&apos;Sheet1&apos;!D4" display="D4"/>',
+                '<hyperlink ref="A5" location="Sheet1!D4" display="D4"/>',
                 '</hyperlinks>',
             ].join(''),
         );
@@ -151,11 +151,20 @@ describe('a worksheet part', () => {
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
     });
 
+    test.each([
+        ['Лист1', 'Лист1!A1'],
+        ['Q1', '&apos;Q1&apos;!A1'],
+        ['R2D2', '&apos;R2D2&apos;!A1'],
+    ])('a link to the sheet %s goes to %s', (name, location) => {
+        const { xml } = partOf({ cells: { A1: linked('', { type: 'sheet', address: name }) } }, { others: [{ name }] });
+        expect(xml).toContain(`<hyperlink ref="A1" location="${location}"`);
+    });
+
     test("a bare range's link names the sheet that holds it, the second as well as the first", () => {
         const bytes = exportXlsx(
             bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),
         );
-        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="&apos;Sheet2&apos;!D4" display="D4"/>');
+        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="Sheet2!D4" display="D4"/>');
     });
 
     test('a drawing is the first relationship, the links after it', () => {

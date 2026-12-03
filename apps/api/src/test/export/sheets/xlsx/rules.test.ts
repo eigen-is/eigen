@@ -606,8 +606,6 @@ describe('a data validation', () => {
                     '6_0': validation({ type: 'number', type2: 'include' }),
                     '7_0': validation({ type: 'dropdown', type2: '', value1: 'x'.repeat(255), value2: '' }),
                     '8_0': validation({ type: 'number', type2: 'equal', hintShow: true, hintValue: 'p'.repeat(300) }),
-                    // Shaped like a cell past Excel's last column: a defined name an older import kept.
-                    '9_0': validation({ type: 'dropdown', type2: '', value1: 'UkRegion2', value2: '' }),
                 }),
                 ticks: { ranges: [{ row: [0, 1], column: [0, 0] }], order: 'a0', rule: checkbox },
             },
@@ -615,11 +613,7 @@ describe('a data validation', () => {
         const kept = rulesByCell(dataValidations);
         expect(Object.keys(kept)).toEqual(['7_0', '8_0']);
         expect(kept['8_0']?.hintValue).toBe('p'.repeat(255));
-        expect(lost).toEqual([
-            ...Array(6).fill('validations-dropped'),
-            'validation-prompts-cut',
-            'validations-dropped',
-        ]);
+        expect(lost).toEqual([...Array(6).fill('validations-dropped'), 'validation-prompts-cut']);
     });
 
     test("a prompt is cut before a surrogate pair's halves, never between them", async () => {

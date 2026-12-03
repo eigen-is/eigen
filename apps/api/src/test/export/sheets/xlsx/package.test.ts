@@ -84,8 +84,17 @@ describe('the workbook part', () => {
                 '<sheet name="Shown" sheetId="2" r:id="rId2"/>',
                 '<sheet name="Later" sheetId="3" state="hidden" r:id="rId3"/>',
                 '</sheets>',
-                '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">&apos;Shown&apos;!$B$2:$D$10</definedName></definedNames>',
+                '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Shown!$B$2:$D$10</definedName></definedNames>',
             ].join(''),
         );
+    });
+
+    test.each([
+        ['Лист1', 'Лист1!$A$1:$B$2'],
+        ['Q1', '&apos;Q1&apos;!$A$1:$B$2'],
+        ['R2D2', '&apos;R2D2&apos;!$A$1:$B$2'],
+    ])('the filter database of a sheet named %s is %s', (name, range) => {
+        const filtered = bookOf({ name, records: { filter: { f: { rect: [0, 0, 1, 1] } } } }).sheets();
+        expect(workbookXml(filtered, [name], ['rId1'], 0)).toContain(`hidden="1">${range}</definedName>`);
     });
 });

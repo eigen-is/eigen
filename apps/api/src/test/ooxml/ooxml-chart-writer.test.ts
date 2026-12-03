@@ -268,6 +268,15 @@ describe('writeChart with range data', () => {
         expect(lost.data.series[1]).toMatchObject({ name: 'Plan', values: null });
     });
 
+    test.each([
+        ['Лист1', 'Лист1!$B$1'],
+        ['Q1', "'Q1'!$B$1"],
+        ['R2D2', "'R2D2'!$B$1"],
+    ])('a sheet named %s is written %s', (name, ref) => {
+        const xml = writeChart(rangeSpec('column'), { ranges: () => name, look: FLAT_CHART_LOOK, frame: FRAME });
+        expect(xmlTrimmedText(find(root(xml), 'f')[0])).toBe(ref);
+    });
+
     test('a series whose values were deleted is written without them, its colour kept', () => {
         const series = [{ ...RANGE_SERIES[0], values: null }, RANGE_SERIES[1]];
         const spec = rangeSpec('column', { series: { ...RANGE_STYLES, 's-1': styled('#445566') } }, series);

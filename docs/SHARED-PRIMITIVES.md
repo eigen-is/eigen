@@ -732,7 +732,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (495)
+## Types (496)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -751,6 +751,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
+| `SheetFinder` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `Table` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
 | `TableFinder` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
