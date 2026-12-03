@@ -138,9 +138,9 @@ describe('a worksheet part', () => {
                 '<hyperlinks>',
                 '<hyperlink ref="A1" r:id="rId1"/>',
                 '<hyperlink ref="A2" r:id="rId2"/>',
-                '<hyperlink ref="A3" location="&apos;My_Sheet&apos;!A1" display="R&amp;D &quot;stuff&quot;"/>',
+                '<hyperlink ref="A3" location="My_Sheet!A1" display="R&amp;D &quot;stuff&quot;"/>',
                 '<hyperlink ref="A4" location="Sheet2!B2:C3" display="range"/>',
-                '<hyperlink ref="A5" location="&apos;Sheet1&apos;!D4" display="D4"/>',
+                '<hyperlink ref="A5" location="Sheet1!D4" display="D4"/>',
                 '</hyperlinks>',
             ].join(''),
         );
@@ -155,7 +155,7 @@ describe('a worksheet part', () => {
         const bytes = exportXlsx(
             bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),
         );
-        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="&apos;Sheet2&apos;!D4" display="D4"/>');
+        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="Sheet2!D4" display="D4"/>');
     });
 
     test('a drawing is the first relationship, the links after it', () => {

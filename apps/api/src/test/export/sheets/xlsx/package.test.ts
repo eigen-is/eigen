@@ -84,7 +84,7 @@ describe('the workbook part', () => {
                 '<sheet name="Shown" sheetId="2" r:id="rId2"/>',
                 '<sheet name="Later" sheetId="3" state="hidden" r:id="rId3"/>',
                 '</sheets>',
-                '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">&apos;Shown&apos;!$B$2:$D$10</definedName></definedNames>',
+                '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Shown!$B$2:$D$10</definedName></definedNames>',
             ].join(''),
         );
     });
