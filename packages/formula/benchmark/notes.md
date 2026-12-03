@@ -2,11 +2,11 @@
 
 We benchmarked {{ours}}, Eigen's formula engine (`@workspace/formula`), against three open source formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs as WebAssembly, which runs at close to native speed, though each call into it has a small cost. Univer is a whole office toolkit, and its formula engine is one part of it.
 
-We wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets, Excel for the web, and two office suites a team hosts itself, OnlyOffice and Collabora Online.
+We wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web.
 
 We left out [formulajs](https://formulajs.info). It is a library of functions, not an engine: it reads no formula text, holds no cells and recalculates nothing.
 
-{{run-dates}} Scripts write every number in this README from `results.json`. We timed the whole-app figures of Eigen, Google Sheets and Excel for the web by hand and typed them into that file; `office.ts` times OnlyOffice's and Collabora Online's and writes them there.
+{{run-dates}} Scripts write every number in this README from `results.json`. We timed the whole-app figures by hand and typed them into that file.
 
 ## How to run it
 
@@ -22,9 +22,6 @@ bun readme.ts                # writes this README from results.json and notes.md
 
 # After a new version of another engine, and before a release: every engine, overnight.
 bun run.ts                   # about two hours; then the chart and README steps above
-
-# The whole app in OnlyOffice and Collabora Online: needs Docker and Chrome, and opens Chrome windows on the display.
-bun office.ts --test <test.xlsx> --smolskulls <smolskulls.xlsx> --shots <folder>   # on a Mac, about half an hour; then the README step above
 ```
 
 `bun run.ts --help` lists the options. A quick run divides every count by 10, takes 3 rounds of one run each on Bun only, and judges every 100th recorded answer. Its ratios can differ from the full ones, since index and setup costs do not grow in a straight line with the size.
@@ -91,17 +88,15 @@ Each cell shows the median time of the load or the edit call on its own, then of
 - A column keeps the rows that hold each value, so an exact lookup does not scan it again.
 - After an edit, the engine computes only the formulas the edit reaches. It tracks them per block of one shape, not per cell, so marking 100,000 formulas is cheap.
 
-## The whole app against Google Sheets, Excel for the web, OnlyOffice and Collabora Online
+## The whole app against Google Sheets and Excel for the web
 
-The tables above time the engine alone. Here we timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. We did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web. `office.ts` does the same with a script in OnlyOffice Docs and Collabora Online, the office suites a team most often hosts itself.
+The tables above time the engine alone. Here we timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. We did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web.
 
-Eigen ran on the same machine as the browser. Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does. OnlyOffice and Collabora Online ran on the same machine as Eigen, each from a pinned Docker image, so no row of theirs waits on the internet.
+Eigen ran on the same machine as the browser. Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
 
 {{app-setup}}
 
-{{app-self-hosted}}
-
-We opened each file in all five: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, in Excel for the web as the uploaded file in OneDrive, and in OnlyOffice and Collabora Online as the file itself, which `office.ts` serves to them. None of them computes a formula on open: Eigen computed the workbook when it was uploaded, and the others show the values the file holds, as a copy of plain100k with wrong values in it showed. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
+We opened each file in all three: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
 
 {{app-files}}
 
@@ -109,7 +104,7 @@ A cell shows the median, then every run in brackets. No script can reach Excel f
 
 {{app-table}}
 
-{{app-losses}} Before its first paint, Eigen's worker reads the whole workbook. Google Sheets paints its first screen from data in the page and loads the rest behind it. Collabora Online's frames are short because it shows the tiles its server has drawn so far: scrolling down plain100k, most of its frames showed no values in the cells.
+{{app-losses}} Before its first paint, Eigen's worker reads the whole workbook. Google Sheets paints its first screen from data in the page and loads the rest behind it.
 
 <details>
 <summary>How each row was timed</summary>

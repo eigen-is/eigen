@@ -56,23 +56,23 @@ In the chart, each bar shows how many times slower an engine was than Eigen for 
 
 A fast engine isn't enough if the UI blocks while it calculates. In the editor, the engine runs inside a web worker, off the main thread that paints the grid. The grid renders from its own copy of the cell data, so scrolling never waits on a recalculation. What you type appears immediately, and any dependent formulas update a moment later.
 
-### Against Google Sheets, Excel and self-hosted suites
+### Against Google Sheets and Excel
 
-Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel, and for a team that hosts its own office, OnlyOffice and Collabora Online. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-excel-for-the-web-onlyoffice-and-collabora-online) against each other on the same files, in Chrome on the same machine.
+Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
 
-Opening a workbook with 125,000 formulas takes 334 ms in Eigen, 456 ms in Google Sheets, 7.9 s in Excel for the web, 2.3 s in OnlyOffice and 1.3 s in Collabora Online. Pasting 10,000 rows of ten numbers and recalculating takes 251 ms in Eigen, 1,064 ms in Google Sheets, around 2.2 s in Excel, 1,997 ms in OnlyOffice and 262 ms in Collabora.
+Opening a workbook with 125,000 formulas takes 334 ms in Eigen, 456 ms in Google Sheets and 7.9 s in Excel for the web. Pasting 10,000 rows of ten numbers and recalculating takes 251 ms in Eigen, 1,064 ms in Google Sheets and around 2.2 s in Excel.
 
-| Measure | Eigen | Google Sheets | Excel for the web | OnlyOffice | Collabora Online |
-|---|---|---|---|---|---|
-| Open (ms) | 289 | 440 | 5,472 | 1,780 | 1,221 |
-| Scroll, average frame (ms) | 8.3 | 8.4 | not measurable | 10.5 | 8.3 |
-| Scroll, longest frame (ms) | 13 | 26 | not measurable | 34 | 12 |
-| Type (ms) | 54 | 134 | at most 283 | 315 | 126 |
-| Fill (ms) | 39 | 70 | at most 221 | 1,425 | 1,229 |
-| Row insert (ms) | 39 | 46 | 303–499 | 642 | 178 |
-| Paste and recalc (ms) | 251 | 1,064 | 2,081–2,309 | 1,997 | 262 |
+| Measure | Eigen | Google Sheets | Excel for the web |
+|---|---|---|---|
+| Open (ms) | 289 | 440 | 5,472 |
+| Scroll, average frame (ms) | 8.3 | 8.4 | not measurable |
+| Scroll, longest frame (ms) | 13 | 26 | not measurable |
+| Type (ms) | 54 | 134 | at most 283 |
+| Fill (ms) | 39 | 70 | at most 221 |
+| Row insert (ms) | 39 | 46 | 303–499 |
+| Paste and recalc (ms) | 251 | 1,064 | 2,081–2,309 |
 
-Open is averaged across the test files. Scroll covers every run of both files. The full breakdown and methodology are in the benchmark README. Caveats: Google Sheets still beat Eigen on plain100k (Open, cold). Collabora Online still beat Eigen on smolskulls by Mark Knol (Scroll) and plain100k (Scroll). Collabora Online's frames are short because it shows the tiles its server has drawn so far, often before the cells have values.
+Open is averaged across the test files. Scroll covers every run of both files. The full breakdown and methodology are in the benchmark README. One caveat: Google Sheets still beat Eigen on plain100k (Open, cold).
 
 <!-- End of what readme.ts writes. -->
 
