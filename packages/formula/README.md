@@ -2,7 +2,7 @@
 
 `@workspace/formula` is the formula engine of Eigen's spreadsheet. It is headless: it reads formula text, holds a workbook's cells, computes the formulas and recomputes what an edit reaches. It also rewrites formulas when rows, columns, blocks or sheets move, and shows numbers the way Excel's number formats do.
 
-I wrote it from scratch instead of using an existing library. The source in `src/` is about 15,000 lines of TypeScript. It has no React, no DOM and no Bun or Node API, and it imports no other workspace package. Its one npm dependency is [numfmt](https://github.com/borgar/numfmt), for number display. So it runs the same in a browser, on Bun and on Node.
+We wrote it from scratch instead of using an existing library. The source in `src/` is about 15,000 lines of TypeScript. It has no React, no DOM and no Bun or Node API, and it imports no other workspace package. Its one npm dependency is [numfmt](https://github.com/borgar/numfmt), for number display. So it runs the same in a browser, on Bun and on Node.
 
 Excel is the reference. [FUNCTIONS.md](FUNCTIONS.md) lists every function the engine computes and how its answers compare to Excel's. [benchmark/](benchmark/README.md) compares it with HyperFormula, IronCalc and Univer on speed, on correctness against Excel's recorded answers and on coverage. [docs/FORMULA.md](../../docs/FORMULA.md) explains how it works and why.
 

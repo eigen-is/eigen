@@ -1,12 +1,12 @@
 # eigen|formula⟩ compared with HyperFormula, IronCalc and Univer
 
-I benchmarked eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), against three open source formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs as WebAssembly, which runs at close to native speed, though each call into it has a small cost. Univer is a whole office toolkit, and its formula engine is one part of it.
+We benchmarked eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), against three open source formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs as WebAssembly, which runs at close to native speed, though each call into it has a small cost. Univer is a whole office toolkit, and its formula engine is one part of it.
 
-I wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web.
+We wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web.
 
-I left out [formulajs](https://formulajs.info). It is a library of functions, not an engine: it reads no formula text, holds no cells and recalculates nothing.
+We left out [formulajs](https://formulajs.info). It is a library of functions, not an engine: it reads no formula text, holds no cells and recalculates nothing.
 
-The numbers come from one run on 2026-12-02. Scripts write every number in this README from `results.json`. I timed the whole-app figures by hand and typed them into that file.
+The numbers come from one run on 2026-12-02. Scripts write every number in this README from `results.json`. We timed the whole-app figures by hand and typed them into that file.
 
 ## How to run it
 
@@ -40,7 +40,7 @@ Of Excel's 524 functions, eigen|formula⟩ has 231, HyperFormula 384, IronCalc 4
 
 ![Relative calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](speed.svg)
 
-Each bar is an engine's median time on one workload divided by ours, in the run on Bun. Lower is better; a bar below the 1× line would mean that engine was faster than us. Each gridline is 16 times the one below it. Univer has no bar at T3, T7, T8 and T11. One of its runs there took more than two minutes, so I ran it again at a tenth of the size, in a row of its own in the tables below.
+Each bar is an engine's median time on one workload divided by ours, in the run on Bun. Lower is better; a bar below the 1× line would mean that engine was faster than us. Each gridline is 16 times the one below it. Univer has no bar at T3, T7, T8 and T11. One of its runs there took more than two minutes, so we ran it again at a tenth of the size, in a row of its own in the tables below.
 
 Each workload is a workbook built in code, so anyone can run it again with only the repo. T17 compares memory, not time.
 
@@ -68,7 +68,7 @@ Every engine runs each workload in a fresh process, one process at a time. In a 
 
 A workload without an edit times the load: the engine gets the cells and computes every formula. HyperFormula computes while it loads, so for every engine the time is the load and the first computation together. A workload with an edit loads with the clock stopped, then times the edit and the recalculation.
 
-A time counts only when the values are right: a sample of cells must match ours at 10 significant digits. I used 10 because HyperFormula rounds its numbers to 10 digits by default.
+A time counts only when the values are right: a sample of cells must match ours at 10 significant digits. We used 10 because HyperFormula rounds its numbers to 10 digits by default.
 
 IronCalc gets every cell through `setUserInput` with its automatic evaluation paused, and then computes the workbook with one `evaluate` call. Univer gets the workbook as one snapshot. It computes on its own schedule, so the time includes the wait for its signal that the results are in (`onCalculationResultApplied`).
 
@@ -170,19 +170,19 @@ Node v24.15.0, 5 rounds, at most 3 runs per process. The run took 3,814 seconds.
 
 ## The whole app against Google Sheets and Excel for the web
 
-The tables above time the engine alone. Here I timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. I did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web.
+The tables above time the engine alone. Here we timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. We did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web.
 
 Eigen ran on the same machine as the browser. Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
 
 Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's other timed rows. Eigen's six open rows were measured later, on a quiet machine: the 1-minute load was 2.9 when the cold opens began, 2.2 when they ended and 3.3 when the warm opens ended, and a first pass that began at 5.8 was thrown away. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Its six open rows, cold and warm, were measured on commit 8154b3370e, with timing marks added to the build and no probe; every other row of this block comes from c281e8ee0b.
 
-I opened each file in all three: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
+We opened each file in all three: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
 
 - **test**: a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it.
 - **smolskulls by Mark Knol**: a real pixel-art workbook by Mark Knol, not in the repo: its third sheet fills 585,225 cells, 765 rows by 765 columns, with colour and no values.
 - **plain100k**: a generated workbook: 100,000 rows of ten whole numbers in A to J, a column K of `=SUM(A2:J2)` per row and a column L that keeps a running total of K, so the last total reads all 100,000 rows. Google Sheets kept only twelve of its columns on import, so column M was added there by hand for the fill.
 
-A cell shows the median, then every run in brackets. No script can reach Excel for the web's grid, so I timed some of its rows with screenshots. Such a figure is the window between the last screenshot without the change and the first with it, or "at most" when the first one already showed it, with the middle run first. Lower is better, apart from frames per second.
+A cell shows the median, then every run in brackets. No script can reach Excel for the web's grid, so we timed some of its rows with screenshots. Such a figure is the window between the last screenshot without the change and the first with it, or "at most" when the first one already showed it, with the middle run first. Lower is better, apart from frames per second.
 
 | row | file | unit | Eigen | Google Sheets | Excel for the web |
 |---|---|---|---|---|---|
@@ -235,7 +235,7 @@ Google Sheets beat Eigen in one row: "Open, cold" on plain100k, 408 ms against E
 
 ## Correctness
 
-I recorded the answers by hand in Excel for the web in November 2026, in the formula engine's oracle files. `excel-rows.jsonl` holds 17,584 of them: the formula, the cells it reads and Excel's answer. Rows Excel refused are not in it, and neither are rows with a function such as `NOW()` or `RAND()`, which gives a new value every time. 4 more rows gave an array that Excel did not show in full, so I left them out.
+We recorded the answers by hand in Excel for the web in November 2026, in the formula engine's oracle files. `excel-rows.jsonl` holds 17,584 of them: the formula, the cells it reads and Excel's answer. Rows Excel refused are not in it, and neither are rows with a function such as `NOW()` or `RAND()`, which gives a new value every time. 4 more rows gave an array that Excel did not show in full, so we left them out.
 
 Each row runs in a fresh engine, with the formula in cell U21 of a sheet that holds the cells it reads. Numbers must be equal at 15 significant digits, and texts, true or false values and errors exactly. An array answer is judged by its size and each of its values.
 
@@ -310,7 +310,7 @@ The engine's tests carry answers recorded in real Excel, never decided from memo
 
 ## Coverage
 
-Excel has 524 functions, by the list eigen|formula⟩ keeps (`EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS`). For each engine I counted the names it registers that are on that list: `FUNCTIONS` for eigen|formula⟩, `HyperFormula.getRegisteredFunctionNames('enGB')` and Univer's `ALL_IMPLEMENTED_FUNCTIONS`. IronCalc has no such list, so I typed each name into a cell as `=NAME()` and counted it unless it answered `#NAME?` or `#N/IMPL!`. That way IronCalc's names outside Excel's list are not known. Other names are ones Excel does not have, such as Google Sheets functions or older spellings.
+Excel has 524 functions, by the list eigen|formula⟩ keeps (`EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS`). For each engine we counted the names it registers that are on that list: `FUNCTIONS` for eigen|formula⟩, `HyperFormula.getRegisteredFunctionNames('enGB')` and Univer's `ALL_IMPLEMENTED_FUNCTIONS`. IronCalc has no such list, so we typed each name into a cell as `=NAME()` and counted it unless it answered `#NAME?` or `#N/IMPL!`. That way IronCalc's names outside Excel's list are not known. Other names are ones Excel does not have, such as Google Sheets functions or older spellings.
 
 | engine | Excel's functions it has | share | other names it registers |
 |---|---|---|---|
@@ -365,13 +365,13 @@ HyperFormula has undo and redo, named expressions, custom functions, translated 
 
 ## Fairness and limits
 
-- I never read the source code of HyperFormula, IronCalc or Univer. I used their public documentation, READMEs and type declarations, and ran them as black boxes.
+- We never read the source code of HyperFormula, IronCalc or Univer. We used their public documentation, READMEs and type declarations, and ran them as black boxes.
 - All four engines read the same typed formula text, and our adapter turns it into our stored form inside the timed load.
 - HyperFormula runs with the configuration from its guide to compatibility with Excel, plus Excel's grid size, since its default stops at 40,000 rows. The exact configuration is at the end. For the lookup workloads it also gets the setting its performance guide advises for `VLOOKUP` and `MATCH`: `{"useColumnIndex":true}` in T8, T9, T10, T11 and T12.
 - HyperFormula loads through `buildFromSheets`, its bulk load. Edits use `setCellContents` and `addRows`, as its documentation shows a single change.
-- In the lookup, sum and criteria workloads, HyperFormula's time grows with the number of formulas that name a long range, even when the formula cannot search at all. So most of it goes into setting up the formulas, and I found no setting that changes this. Those workloads have fewer formulas than the others, so a run ends in reasonable time.
+- In the lookup, sum and criteria workloads, HyperFormula's time grows with the number of formulas that name a long range, even when the formula cannot search at all. So most of it goes into setting up the formulas, and we found no setting that changes this. Those workloads have fewer formulas than the others, so a run ends in reasonable time.
 - IronCalc runs from `@ironcalc/wasm` as `new Model('Book1', 'en', 'UTC', 'en')`, as its README shows. The WebAssembly file is compiled once per process, before any clock runs. Its native Node binding is not used.
-- Without the pause in evaluation, IronCalc computes the workbook after every cell, which takes far too long at these sizes. Its one bulk call, `pasteCsvText`, took about the same time in a trial and keeps a text's leading apostrophe, so I did not use it.
+- Without the pause in evaluation, IronCalc computes the workbook after every cell, which takes far too long at these sizes. Its one bulk call, `pasteCsvText`, took about the same time in a trial and keeps a text's leading apostrophe, so we did not use it.
 - IronCalc has no call that computes only what an edit reaches. In a trial, an edit with automatic evaluation on took as long as `setUserInput` and then `evaluate`. The edit call itself takes well under a millisecond, so the time goes into `evaluate`, not into the WebAssembly boundary.
 - IronCalc gives a value only as the text a cell shows. The adapter sets the number format to 15 significant digits after the timed part and reads the text back, so a number at the edge of rounding can differ from Excel's in the last digit.
 - IronCalc's WebAssembly memory never shrinks, so its memory row shows the most its load needed.
@@ -379,7 +379,7 @@ HyperFormula has undo and redo, named expressions, custom functions, translated 
 - Univer gets Excel's grid of 1,048,576 rows and 16,384 columns, as HyperFormula does. That makes a fresh workbook clearly slower to set up than its default of 1,000 rows, but the workloads need more rows.
 - Univer rounds a cell's value to 12 digits, so the adapter reads `getRawValue`, which has every digit. A spilled value has no raw value, so there it reads the rounded one.
 - The speed workloads are synthetic. Real workbooks mix many shapes, functions and sizes.
-- The machine is shared with other work. I waited for a low load and recorded it, but times under a millisecond can still move between runs.
+- The machine is shared with other work. We waited for a low load and recorded it, but times under a millisecond can still move between runs.
 - Machine: Apple M1 Pro, 10 cores, 32 GB, Darwin 27.2.0 arm64. Versions: Bun 1.4.5, Node 24.15.0, HyperFormula 3.5.0, IronCalc 0.9.1, Univer 1.4.0.
 
 HyperFormula's configuration:

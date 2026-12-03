@@ -122,7 +122,7 @@ function chartGaps(run: SpeedRun): string {
     return [...tooSlow(run)]
         .map(
             ([engine, labels]) =>
-                `${LABELS[engine]} has no bar at ${and(labels)}. One of its runs there took more than two minutes, so I ran it again at a tenth of the size, in a row of its own in the tables below.`,
+                `${LABELS[engine]} has no bar at ${and(labels)}. One of its runs there took more than two minutes, so we ran it again at a tenth of the size, in a row of its own in the tables below.`,
         )
         .join(' ');
 }
