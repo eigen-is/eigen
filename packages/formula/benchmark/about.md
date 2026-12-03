@@ -21,7 +21,7 @@ A fast engine isn't enough if the UI blocks while it calculates. In the editor, 
 
 ### Against Google Sheets and Excel
 
-Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
+Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-excel-for-the-web-onlyoffice-and-collabora-online) against each other on the same files, in the same Chrome instance, on the same machine.
 
 Opening a workbook with 125,000 formulas takes {{app-opens}}. Pasting 10,000 rows of ten numbers and recalculating takes {{app-pastes}}.
 

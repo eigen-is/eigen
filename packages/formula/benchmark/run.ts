@@ -2,8 +2,8 @@
 // results file the README is rendered from. Every timed run is a fresh child process of one engine and one workload,
 // never two at once, on a quiet machine, and a time counts only when the engine's values match ours. A run can measure
 // some engines again and keep the others' figures from the results file, as after a change to our engine; every run
-// keeps the whole-app figures timed by hand in a browser. A quick run does the same at reduced sizes and prints its
-// tables instead of writing the published results.
+// keeps the whole-app figures, timed in a browser by hand or by office.ts. A quick run does the same at reduced sizes
+// and prints its tables instead of writing the published results.
 
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -90,7 +90,7 @@ export type EngineVerdicts = {
     readonly byFile: Readonly<Record<string, Readonly<Record<Verdict, number>>>>;
     readonly hung: readonly string[];
 };
-export type Product = 'eigen' | 'google' | 'excel';
+export type Product = 'eigen' | 'google' | 'excel' | 'onlyoffice' | 'collabora';
 // A product timed off screenshots has, per run, the window its change appeared in: from the last screenshot
 // without it to the first with it, from 0 when the first one after the action showed it already.
 export type AppFigure =
@@ -107,8 +107,14 @@ export type AppMeasure = {
         readonly figures: Readonly<Record<Product, AppFigure>>;
     }[];
 };
-// The whole app in a browser against Google Sheets and Excel for the web, timed by hand: no run measures it, and
-// every run keeps it.
+// The self-hosted suites' run of the whole-app rows, which office.ts writes: when, in which Chrome, at which versions.
+export type SelfHosted = {
+    readonly date: string;
+    readonly browser: string;
+    readonly versions: { readonly onlyoffice: string; readonly collabora: string };
+};
+// The whole app in a browser against Google Sheets and Excel for the web, timed by hand, and against OnlyOffice and
+// Collabora Online, timed by office.ts: no run measures it, and every run keeps it.
 export type AppResults = {
     readonly date: string;
     readonly head: string;
@@ -116,6 +122,7 @@ export type AppResults = {
     readonly machine: string;
     readonly load: string;
     readonly eigen: string;
+    readonly selfHosted: SelfHosted;
     readonly files: readonly { readonly name: string; readonly what: string }[];
     readonly measures: readonly AppMeasure[];
 };

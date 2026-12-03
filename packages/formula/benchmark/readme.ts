@@ -42,11 +42,15 @@ const FAMILIES: Readonly<Record<string, string>> = {
     text: 'text',
 };
 const RUNTIMES: Readonly<Record<string, string>> = { bun: 'Bun', node: 'Node' };
-const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel'];
+const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel', 'onlyoffice', 'collabora'];
+// The About page compares Eigen with the two hosted suites only.
+const ABOUT_PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel'];
 const PRODUCT_NAMES: Readonly<Record<Product, string>> = {
     eigen: 'Eigen',
     google: 'Google Sheets',
     excel: 'Excel for the web',
+    onlyoffice: 'OnlyOffice',
+    collabora: 'Collabora Online',
 };
 
 function cell(text: string): string {
@@ -358,21 +362,22 @@ function middleFirst(windows: readonly (readonly [number, number])[]): (readonly
 // The README's table, a row per measure and file, or the About page's, short enough for a phone: one label column
 // and a row per measure and unit over all its files.
 function appTable(found: AppResults, narrow: boolean): string {
+    const shown = narrow ? ABOUT_PRODUCTS : PRODUCTS;
     const rows = narrow
         ? [...aboutRows(found)].map(
               ([label, rows]) =>
-                  `| ${label.replace(/, ms$/, ' (ms)')} | ${PRODUCTS.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
+                  `| ${label.replace(/, ms$/, ' (ms)')} | ${shown.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
           )
         : found.measures.flatMap((measure) =>
               measure.rows.map(
                   (row) =>
-                      `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], false))).join(' | ')} |`,
+                      `| ${measure.name} | ${row.file} | ${row.unit} | ${shown.map((product) => cell(figure(row.figures[product], false))).join(' | ')} |`,
               ),
           );
-    const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
+    const products = shown.map((product) => PRODUCT_NAMES[product]);
     return [
         `| ${narrow ? 'Measure' : 'row | file | unit'} | ${products.join(' | ')} |`,
-        `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
+        `|${narrow ? '---|' : '---|---|---|'}${shown.map(() => '---').join('|')}|`,
         ...rows,
     ].join('\n');
 }
@@ -453,7 +458,7 @@ function appSummary(found: AppResults): string {
         ...over,
         'The full breakdown and methodology are in the benchmark README.',
     ];
-    const losses = appLosses(found);
+    const losses = appLosses(found, ABOUT_PRODUCTS);
     if (losses.length === 0) return [...summed, 'There, Eigen did as well or better in every row.'].join(' ');
     const caveat = losses.length === 1 && losses[0].lost.length === 1 ? 'One caveat:' : 'Caveats:';
     const parts = losses.map(
@@ -463,16 +468,18 @@ function appSummary(found: AppResults): string {
     return [...summed, caveat, ...parts].join(' ');
 }
 
-// Under the README's table: every row where Google Sheets or Excel for the web beat Eigen, with both figures.
+// Under the README's table: every row where another product beat Eigen, with both figures.
 function appLossList(found: AppResults): string {
-    const losses = appLosses(found);
-    if (losses.length === 0) return 'Eigen did as well or better than both in every row.';
+    const losses = appLosses(found, PRODUCTS);
+    if (losses.length === 0) return 'Eigen did as well or better than all of them in every row.';
     return losses
         .map(({ product, lost }) => {
-            const rows = lost.map(
-                ({ measure, row }) =>
-                    `"${measure.name}" on ${row.file}, ${figure(row.figures[product], true)} ${row.unit} against Eigen's ${figure(row.figures.eigen, true)} ${row.unit}`,
-            );
+            const rows = lost.map(({ measure, row }) => {
+                // A unit such as "longest frame, ms" names the quantity, which reads before the figure.
+                const [name, unit] = row.unit.includes(', ') ? row.unit.split(', ') : ['', row.unit];
+                const theirs = `${name} ${figure(row.figures[product], true)} ${unit}`.trim();
+                return `"${measure.name}" on ${row.file}, ${theirs} against Eigen's ${figure(row.figures.eigen, true)} ${unit}`;
+            });
             return `${PRODUCT_NAMES[product]} beat Eigen in ${rows.length === 1 ? 'one row' : `${rows.length} rows`}: ${and(rows)}.`;
         })
         .join(' ');
@@ -481,21 +488,25 @@ function appLossList(found: AppResults): string {
 // Per product other than Eigen, the rows where it did better than Eigen.
 function appLosses(
     found: AppResults,
+    products: readonly Product[],
 ): { readonly product: Product; readonly lost: { readonly measure: AppMeasure; readonly row: AppRow }[] }[] {
     const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
-    return PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
-        const lost = rows.filter(({ row }) => {
-            const ours = typical(row.figures.eigen);
-            const theirs = typical(row.figures[product]);
-            if (ours === undefined || theirs === undefined) return false;
-            return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
+    return products
+        .filter((product) => product !== 'eigen')
+        .flatMap((product) => {
+            const lost = rows.filter(({ row }) => {
+                const ours = typical(row.figures.eigen);
+                const theirs = typical(row.figures[product]);
+                if (ours === undefined || theirs === undefined) return false;
+                return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
+            });
+            return lost.length === 0 ? [] : [{ product, lost }];
         });
-        return lost.length === 0 ? [] : [{ product, lost }];
-    });
 }
 
 function app(results: Results): Readonly<Record<string, string>> {
     const found = appResults(results);
+    const hosted = found.selfHosted;
     // Products timed the same way in a row share one line, and a way an earlier row gave is named, not repeated.
     const said = new Map<string, string>();
     const how = found.measures.map((measure) => {
@@ -511,6 +522,7 @@ function app(results: Results): Readonly<Record<string, string>> {
     });
     return {
         'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
+        'app-self-hosted': `OnlyOffice Docs ${hosted.versions.onlyoffice} and Collabora Online ${hosted.versions.collabora} were timed on ${hosted.date} by \`office.ts\`, in ${hosted.browser} on the same machine.`,
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
         'app-table': appTable(found, false),
         'app-how': how.join('\n'),
@@ -565,7 +577,13 @@ export function marks(results: Results): Record<string, string> {
 }
 
 // The About page's names, shorter than the README's.
-const SAID: Readonly<Record<Product, string>> = { eigen: 'Eigen', google: 'Google Sheets', excel: 'Excel' };
+const SAID: Readonly<Record<Product, string>> = {
+    eigen: 'Eigen',
+    google: 'Google Sheets',
+    excel: 'Excel',
+    onlyoffice: 'OnlyOffice',
+    collabora: 'Collabora',
+};
 
 // A time in words: milliseconds below a second, else seconds.
 function spoken(ms: number, decimals: number): string {
@@ -600,11 +618,11 @@ function aboutMarks(results: Results): Record<string, string> {
     const paste = found.measures.find((measure) => measure.name === 'Paste and recalc')?.rows[0];
     if (open === undefined || paste === undefined)
         throw new Error("The app block lost test's cold open or the paste the About page quotes");
-    const opens = PRODUCTS.flatMap((product) => {
+    const opens = ABOUT_PRODUCTS.flatMap((product) => {
         const value = typical(open.figures[product]);
         return value === undefined ? [] : [`${spoken(value, 1)} in ${PRODUCT_NAMES[product]}`];
     });
-    const takes = PRODUCTS.flatMap((product) => {
+    const takes = ABOUT_PRODUCTS.flatMap((product) => {
         const value = typical(paste.figures[product]);
         if (value === undefined) return [];
         const windowed = 'windows' in paste.figures[product];

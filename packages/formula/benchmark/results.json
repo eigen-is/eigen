@@ -2773,7 +2773,9 @@
         "how": {
           "eigen": "Marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit. No probe is on the page: a canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. Five runs per file, after one pass that warmed the server.",
           "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
-          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
+          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.",
+          "onlyoffice": "A script in the editor's frame watches a small copy of the grid's canvas every frame from the first one, which costs the editor little, and takes the first frame with at least half the dark or coloured pixels of the settled grid, in ms from navigation start. Headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit; five runs per file, after one open that warmed the server. The server keeps a document converted under its key once it has opened it, as for a file opened before; a first open, which converts it, took about 3.0 s on plain100k. Its own `onDocumentReady` comes within about 10 ms of the frame the script takes.",
+          "collabora": "A script in the editor's frame watches a small copy of the grid's canvas every frame from the first one, which costs the editor little, and takes the first frame with at least half the dark or coloured pixels of the settled grid, in ms from navigation start. Headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit; five runs per file, after one open that warmed the server. Each open is a new document on the server, so none joins a copy still open there. Its own `Document_Loaded` message comes about half a second before the grid shows values."
         },
         "rows": [
           {
@@ -2788,6 +2790,12 @@
               },
               "excel": {
                 "runs": [9149, 7930, 7575]
+              },
+              "onlyoffice": {
+                "runs": [2393, 2328, 2290, 2315, 2296]
+              },
+              "collabora": {
+                "runs": [1464, 1348, 1289, 1323, 1325]
               }
             }
           },
@@ -2803,6 +2811,12 @@
               },
               "excel": {
                 "runs": [10046, 1997, 1590]
+              },
+              "onlyoffice": {
+                "runs": [1690, 1680, 1688, 1710, 1706]
+              },
+              "collabora": {
+                "runs": [871, 908, 922, 930, 817]
               }
             }
           },
@@ -2818,6 +2832,12 @@
               },
               "excel": {
                 "runs": [5173, 9666]
+              },
+              "onlyoffice": {
+                "runs": [1790, 1851, 1815, 1876, 1808]
+              },
+              "collabora": {
+                "runs": [1633, 1675, 1678, 1671, 1641]
               }
             }
           }
@@ -2829,7 +2849,9 @@
         "how": {
           "eigen": "The same marks as the cold open, in one headless Chrome profile per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times, each time timed from navigation start to the first painted frame with values. No probe is on the page. What differs from the cold open is only the browser's cache, which holds the app's files, as for a person who opens the file again.",
           "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
-          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
+          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.",
+          "onlyoffice": "The same watching, in one headless Chrome per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times. What differs from the cold open is only the browser's cache, which holds the editor's files.",
+          "collabora": "The same watching, in one headless Chrome per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times. What differs from the cold open is only the browser's cache, which holds the editor's files."
         },
         "rows": [
           {
@@ -2844,6 +2866,12 @@
               },
               "excel": {
                 "runs": [8326, 8983, 8986]
+              },
+              "onlyoffice": {
+                "runs": [2286, 1925, 2005, 1949, 1952]
+              },
+              "collabora": {
+                "runs": [1206, 1122, 1166, 1164, 1101]
               }
             }
           },
@@ -2859,6 +2887,12 @@
               },
               "excel": {
                 "runs": [1284, 2330, 1456]
+              },
+              "onlyoffice": {
+                "runs": [1749, 1356, 1347, 1357, 1353]
+              },
+              "collabora": {
+                "runs": [785, 774, 711, 751, 781]
               }
             }
           },
@@ -2874,6 +2908,12 @@
               },
               "excel": {
                 "runs": [4634, 5454]
+              },
+              "onlyoffice": {
+                "runs": [1943, 1611, 1497, 1536, 1551]
+              },
+              "collabora": {
+                "runs": [1421, 1481, 1748, 1661, 1466]
               }
             }
           }
@@ -2885,7 +2925,9 @@
         "how": {
           "eigen": "The page script, down and then across.",
           "google": "The page script, down only: Google gave neither file a range to scroll across, and it draws smolskulls' narrow columns as wide blocks.",
-          "excel": "Not measurable: the grid lives in a frame from another origin, so no script reaches its frames."
+          "excel": "Not measurable: the grid lives in a frame from another origin, so no script reaches its frames.",
+          "onlyoffice": "The page script, in the editor's frame, down and then across, with no other script on the page. It sends a wheel step every frame, the older `mousewheel` event, the only one OnlyOffice scrolls on, at a size tried until 120 steps cover the distances above. The cells showed values in every frame.",
+          "collabora": "The page script, in the editor's frame, down and then across, with no other script on the page. It sends a `wheel` step every frame, at a size tried until 120 steps cover the distances above. Collabora draws the tiles its server renders, so a smooth frame can show cells not drawn yet: in a separate run down plain100k, the cells A to J showed no values in 116 of 121 frames."
         },
         "rows": [
           {
@@ -2900,6 +2942,12 @@
               },
               "excel": {
                 "missing": "not measurable"
+              },
+              "onlyoffice": {
+                "runs": [114.8, 114.3, 113.8]
+              },
+              "collabora": {
+                "runs": [120, 120, 120]
               }
             }
           },
@@ -2915,6 +2963,12 @@
               },
               "excel": {
                 "missing": "not measurable"
+              },
+              "onlyoffice": {
+                "runs": [25, 25, 34]
+              },
+              "collabora": {
+                "runs": [12, 9, 9]
               }
             }
           },
@@ -2930,6 +2984,12 @@
               },
               "excel": {
                 "missing": "not measurable"
+              },
+              "onlyoffice": {
+                "runs": [80.9, 82.5, 81.8]
+              },
+              "collabora": {
+                "runs": [120, 120, 120]
               }
             }
           },
@@ -2945,6 +3005,12 @@
               },
               "excel": {
                 "missing": "not measurable"
+              },
+              "onlyoffice": {
+                "runs": [34, 25, 33]
+              },
+              "collabora": {
+                "runs": [9, 9, 10]
               }
             }
           }
@@ -2956,7 +3022,9 @@
         "how": {
           "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
           "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values."
+          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values.",
+          "onlyoffice": "A script in the editor's frame hashes a small copy of the canvas every frame and takes the last change, in ms from the Enter key, as for Eigen and Google Sheets. Each run opens a fresh copy of the workbook in a window on the display, so no run sees another's edit, and the next run starts once the suite has saved the edited copy.",
+          "collabora": "A script in the editor's frame hashes a small copy of the canvas every frame and takes the last change, in ms from the Enter key, as for Eigen and Google Sheets. Each run opens a fresh copy of the workbook in a window on the display, so no run sees another's edit, and the next run starts once the suite has saved the edited copy."
         },
         "rows": [
           {
@@ -2971,6 +3039,12 @@
               },
               "excel": {
                 "windows": [[0, 283]]
+              },
+              "onlyoffice": {
+                "runs": [315, 315, 324]
+              },
+              "collabora": {
+                "runs": [126, 124, 126]
               }
             }
           }
@@ -2982,7 +3056,9 @@
         "how": {
           "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
           "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty."
+          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty.",
+          "onlyoffice": "As for Type, from the key that fills down, which in OnlyOffice is Ctrl+D.",
+          "collabora": "As for Type, from Cmd+D."
         },
         "rows": [
           {
@@ -2997,6 +3073,12 @@
               },
               "excel": {
                 "windows": [[0, 221]]
+              },
+              "onlyoffice": {
+                "runs": [1443, 1425, 1406]
+              },
+              "collabora": {
+                "runs": [1229, 1233, 1210]
               }
             }
           }
@@ -3008,7 +3090,9 @@
         "how": {
           "eigen": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
           "google": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue."
+          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue.",
+          "onlyoffice": "As for Type, from the mousedown on \"Insert row above\" in row 5's header menu.",
+          "collabora": "As for Type, from the mousedown on \"Insert Rows Above\" in row 5's header menu."
         },
         "rows": [
           {
@@ -3023,6 +3107,12 @@
               },
               "excel": {
                 "windows": [[303, 499], [302, 505], [302, 491]]
+              },
+              "onlyoffice": {
+                "runs": [659, 632, 642]
+              },
+              "collabora": {
+                "runs": [178, 178, 175]
               }
             }
           }
@@ -3034,7 +3124,9 @@
         "how": {
           "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
           "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart."
+          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart.",
+          "onlyoffice": "As for Type, from Cmd+V, with the rows on the clipboard as tab-separated text. With an HTML table beside the text, as a copy from another spreadsheet gives, the same paste took 42 s in a trial.",
+          "collabora": "As for Type, with the rows on the clipboard as tab-separated text. Collabora asks in a dialog how to split pasted text, so the clock starts at the mousedown on its OK."
         },
         "rows": [
           {
@@ -3049,12 +3141,26 @@
               },
               "excel": {
                 "windows": [[850, 5800], [2081, 2309], [1935, 2116]]
+              },
+              "onlyoffice": {
+                "runs": [2032, 1997, 1979]
+              },
+              "collabora": {
+                "runs": [262, 261, 267]
               }
             }
           }
         ]
       }
-    ]
+    ],
+    "selfHosted": {
+      "date": "2026-12-03",
+      "browser": "Chrome 158.0.8127.91",
+      "versions": {
+        "onlyoffice": "10.0.0-169",
+        "collabora": "26.04.6.2"
+      }
+    }
   },
   "seconds": 10595
 }

@@ -2,11 +2,11 @@
 
 We benchmarked eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), against three open source formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). HyperFormula and Univer are written in TypeScript. IronCalc is written in Rust and runs as WebAssembly, which runs at close to native speed, though each call into it has a small cost. Univer is a whole office toolkit, and its formula engine is one part of it.
 
-We wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web.
+We wanted to know three things, in this order. Is it fast? Does it give Excel's answers? How many of Excel's functions does it have? A last section times the whole Sheets app in a browser against Google Sheets, Excel for the web, and two office suites a team hosts itself, OnlyOffice and Collabora Online.
 
 We left out [formulajs](https://formulajs.info). It is a library of functions, not an engine: it reads no formula text, holds no cells and recalculates nothing.
 
-The numbers come from one run on 2026-12-02. Scripts write every number in this README from `results.json`. We timed the whole-app figures by hand and typed them into that file.
+The numbers come from one run on 2026-12-02. Scripts write every number in this README from `results.json`. We timed the whole-app figures of Eigen, Google Sheets and Excel for the web by hand and typed them into that file; `office.ts` times OnlyOffice's and Collabora Online's and writes them there.
 
 ## How to run it
 
@@ -22,6 +22,9 @@ bun readme.ts                # writes this README from results.json and notes.md
 
 # After a new version of another engine, and before a release: every engine, overnight.
 bun run.ts                   # about two hours; then the chart and README steps above
+
+# The whole app in OnlyOffice and Collabora Online: needs Docker and Chrome, and opens Chrome windows on the display.
+bun office.ts --test <test.xlsx> --smolskulls <smolskulls.xlsx> --shots <folder>   # on a Mac, about half an hour; then the README step above
 ```
 
 `bun run.ts --help` lists the options. A quick run divides every count by 10, takes 3 rounds of one run each on Bun only, and judges every 100th recorded answer. Its ratios can differ from the full ones, since index and setup costs do not grow in a straight line with the size.
@@ -168,15 +171,17 @@ Node v24.15.0, 5 rounds, at most 3 runs per process. The run took 3,814 seconds.
 - A column keeps the rows that hold each value, so an exact lookup does not scan it again.
 - After an edit, the engine computes only the formulas the edit reaches. It tracks them per block of one shape, not per cell, so marking 100,000 formulas is cheap.
 
-## The whole app against Google Sheets and Excel for the web
+## The whole app against Google Sheets, Excel for the web, OnlyOffice and Collabora Online
 
-The tables above time the engine alone. Here we timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. We did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web.
+The tables above time the engine alone. Here we timed the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting. We did it by hand, in one Chrome on one machine, in Eigen, Google Sheets and Excel for the web. `office.ts` does the same with a script in OnlyOffice Docs and Collabora Online, the office suites a team most often hosts itself.
 
-Eigen ran on the same machine as the browser. Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
+Eigen ran on the same machine as the browser. Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does. OnlyOffice and Collabora Online ran on the same machine as Eigen, each from a pinned Docker image, so no row of theirs waits on the internet.
 
 Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's other timed rows. Eigen's six open rows were measured later, on a quiet machine: the 1-minute load was 2.9 when the cold opens began, 2.2 when they ended and 3.3 when the warm opens ended, and a first pass that began at 5.8 was thrown away. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Its six open rows, cold and warm, were measured on commit 8154b3370e, with timing marks added to the build and no probe; every other row of this block comes from c281e8ee0b.
 
-We opened each file in all three: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
+OnlyOffice Docs 10.0.0-169 and Collabora Online 26.04.6.2 were timed on 2026-12-03 by `office.ts`, in Chrome 158.0.8127.91 on the same machine.
+
+We opened each file in all five: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, in Excel for the web as the uploaded file in OneDrive, and in OnlyOffice and Collabora Online as the file itself, which `office.ts` serves to them. None of them computes a formula on open: Eigen computed the workbook when it was uploaded, and the others show the values the file holds, as a copy of plain100k with wrong values in it showed. `python3 gen.py plain100k.xlsx` writes the generated one again, the same every time.
 
 - **test**: a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it.
 - **smolskulls by Mark Knol**: a real pixel-art workbook by Mark Knol, not in the repo: its third sheet fills 585,225 cells, 765 rows by 765 columns, with colour and no values.
@@ -184,24 +189,24 @@ We opened each file in all three: in Eigen converted on upload, in Google Sheets
 
 A cell shows the median, then every run in brackets. No script can reach Excel for the web's grid, so we timed some of its rows with screenshots. Such a figure is the window between the last screenshot without the change and the first with it, or "at most" when the first one already showed it, with the middle run first. Lower is better, apart from frames per second.
 
-| row | file | unit | Eigen | Google Sheets | Excel for the web |
-|---|---|---|---|---|---|
-| Open, cold | test | ms | 334 (325, 333, 334, 337, 344) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) |
-| Open, cold | smolskulls by Mark Knol | ms | 285 (276, 282, 285, 286, 308) | 419 (385, 419, 522) | 1,997 (1,590, 1,997, 10,046) |
-| Open, cold | plain100k | ms | 442 (430, 439, 442, 443, 451) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) |
-| Open, warm | test | ms | 207 (195, 204, 207, 212, 215) | 547 (440, 547, 587) | 8,983 (8,326, 8,983, 8,986) |
-| Open, warm | smolskulls by Mark Knol | ms | 160 (154, 155, 160, 161, 169) | 425 (387, 425, 445) | 1,456 (1,284, 1,456, 2,330) |
-| Open, warm | plain100k | ms | 305 (300, 303, 305, 315, 316) | 387 (380, 387, 420) | 5,044 (4,634, 5,454) |
-| Scroll | smolskulls by Mark Knol | frames per second | 120.1 (120.0, 120.1, 120.2) | 119.9 (119.7, 119.9, 120.1) | not measurable |
-| Scroll | smolskulls by Mark Knol | longest frame, ms | 13 (12, 13, 13) | 14 (14, 14, 17) | not measurable |
-| Scroll | plain100k | frames per second | 120 (120, 120, 120) | 119.9 (117.6, 119.9, 120.0) | not measurable |
-| Scroll | plain100k | longest frame, ms | 10 (10, 10, 10) | 10 (10, 10, 26) | not measurable |
-| Type | plain100k | ms | 54 (46, 54, 68) | 134 (133, 134, 1,299) | at most 283 (one run) |
-| Fill | plain100k | ms | 39 (32, 46) | 70 (58, 81) | at most 221 (one run) |
-| Row insert | test | ms | 39 (39, 39, 47) | 46 (44, 46, 57) | 303–499 (302–491, 303–499, 302–505) |
-| Paste and recalc | plain100k | ms | 251 (232, 251, 299) | 1,064 (1,047, 1,064, 1,099) | 2,081–2,309 (1,935–2,116, 2,081–2,309, 850–5,800) |
+| row | file | unit | Eigen | Google Sheets | Excel for the web | OnlyOffice | Collabora Online |
+|---|---|---|---|---|---|---|---|
+| Open, cold | test | ms | 334 (325, 333, 334, 337, 344) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) | 2,315 (2,290, 2,296, 2,315, 2,328, 2,393) | 1,325 (1,289, 1,323, 1,325, 1,348, 1,464) |
+| Open, cold | smolskulls by Mark Knol | ms | 285 (276, 282, 285, 286, 308) | 419 (385, 419, 522) | 1,997 (1,590, 1,997, 10,046) | 1,690 (1,680, 1,688, 1,690, 1,706, 1,710) | 908 (817, 871, 908, 922, 930) |
+| Open, cold | plain100k | ms | 442 (430, 439, 442, 443, 451) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) | 1,815 (1,790, 1,808, 1,815, 1,851, 1,876) | 1,671 (1,633, 1,641, 1,671, 1,675, 1,678) |
+| Open, warm | test | ms | 207 (195, 204, 207, 212, 215) | 547 (440, 547, 587) | 8,983 (8,326, 8,983, 8,986) | 1,952 (1,925, 1,949, 1,952, 2,005, 2,286) | 1,164 (1,101, 1,122, 1,164, 1,166, 1,206) |
+| Open, warm | smolskulls by Mark Knol | ms | 160 (154, 155, 160, 161, 169) | 425 (387, 425, 445) | 1,456 (1,284, 1,456, 2,330) | 1,356 (1,347, 1,353, 1,356, 1,357, 1,749) | 774 (711, 751, 774, 781, 785) |
+| Open, warm | plain100k | ms | 305 (300, 303, 305, 315, 316) | 387 (380, 387, 420) | 5,044 (4,634, 5,454) | 1,551 (1,497, 1,536, 1,551, 1,611, 1,943) | 1,481 (1,421, 1,466, 1,481, 1,661, 1,748) |
+| Scroll | smolskulls by Mark Knol | frames per second | 120.1 (120.0, 120.1, 120.2) | 119.9 (119.7, 119.9, 120.1) | not measurable | 114.3 (113.8, 114.3, 114.8) | 120 (120, 120, 120) |
+| Scroll | smolskulls by Mark Knol | longest frame, ms | 13 (12, 13, 13) | 14 (14, 14, 17) | not measurable | 25 (25, 25, 34) | 9 (9, 9, 12) |
+| Scroll | plain100k | frames per second | 120 (120, 120, 120) | 119.9 (117.6, 119.9, 120.0) | not measurable | 81.8 (80.9, 81.8, 82.5) | 120 (120, 120, 120) |
+| Scroll | plain100k | longest frame, ms | 10 (10, 10, 10) | 10 (10, 10, 26) | not measurable | 33 (25, 33, 34) | 9 (9, 9, 10) |
+| Type | plain100k | ms | 54 (46, 54, 68) | 134 (133, 134, 1,299) | at most 283 (one run) | 315 (315, 315, 324) | 126 (124, 126, 126) |
+| Fill | plain100k | ms | 39 (32, 46) | 70 (58, 81) | at most 221 (one run) | 1,425 (1,406, 1,425, 1,443) | 1,229 (1,210, 1,229, 1,233) |
+| Row insert | test | ms | 39 (39, 39, 47) | 46 (44, 46, 57) | 303–499 (302–491, 303–499, 302–505) | 642 (632, 642, 659) | 178 (175, 178, 178) |
+| Paste and recalc | plain100k | ms | 251 (232, 251, 299) | 1,064 (1,047, 1,064, 1,099) | 2,081–2,309 (1,935–2,116, 2,081–2,309, 850–5,800) | 1,997 (1,979, 1,997, 2,032) | 262 (261, 262, 267) |
 
-Google Sheets beat Eigen in one row: "Open, cold" on plain100k, 408 ms against Eigen's 442 ms. Before its first paint, Eigen's worker reads the whole workbook. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+Google Sheets beat Eigen in one row: "Open, cold" on plain100k, 408 ms against Eigen's 442 ms. Collabora Online beat Eigen in 2 rows: "Scroll" on smolskulls by Mark Knol, longest frame 9 ms against Eigen's 13 ms and "Scroll" on plain100k, longest frame 9 ms against Eigen's 10 ms. Before its first paint, Eigen's worker reads the whole workbook. Google Sheets paints its first screen from data in the page and loads the rest behind it. Collabora Online's frames are short because it shows the tiles its server has drawn so far: scrolling down plain100k, most of its frames showed no values in the cells.
 
 <details>
 <summary>How each row was timed</summary>
@@ -210,26 +215,38 @@ Google Sheets beat Eigen in one row: "Open, cold" on plain100k, 408 ms against E
   - Eigen: Marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit. No probe is on the page: a canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. Five runs per file, after one pass that warmed the server.
   - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
   - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
+  - OnlyOffice: A script in the editor's frame watches a small copy of the grid's canvas every frame from the first one, which costs the editor little, and takes the first frame with at least half the dark or coloured pixels of the settled grid, in ms from navigation start. Headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit; five runs per file, after one open that warmed the server. The server keeps a document converted under its key once it has opened it, as for a file opened before; a first open, which converts it, took about 3.0 s on plain100k. Its own `onDocumentReady` comes within about 10 ms of the frame the script takes.
+  - Collabora Online: A script in the editor's frame watches a small copy of the grid's canvas every frame from the first one, which costs the editor little, and takes the first frame with at least half the dark or coloured pixels of the settled grid, in ms from navigation start. Headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit; five runs per file, after one open that warmed the server. Each open is a new document on the server, so none joins a copy still open there. Its own `Document_Loaded` message comes about half a second before the grid shows values.
 - **Open, warm.** The same, opening the same address again in the same tab.
   - Eigen: The same marks as the cold open, in one headless Chrome profile per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times, each time timed from navigation start to the first painted frame with values. No probe is on the page. What differs from the cold open is only the browser's cache, which holds the app's files, as for a person who opens the file again.
   - Google Sheets: as for Open, cold.
   - Excel for the web: as for Open, cold.
+  - OnlyOffice and Collabora Online: The same watching, in one headless Chrome per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times. What differs from the cold open is only the browser's cache, which holds the editor's files.
 - **Scroll.** A page script moves the product's own scroller by a fixed step every animation frame, 120 frames down and then 120 across, and times every frame on the main thread. On smolskulls' third sheet it covers the whole height and then the whole width; on plain100k, 10,000 rows down and about 50 columns across. The display runs at 120 Hz, so 120 frames per second is the most there can be.
   - Eigen: The page script, down and then across.
   - Google Sheets: The page script, down only: Google gave neither file a range to scroll across, and it draws smolskulls' narrow columns as wide blocks.
   - Excel for the web: Not measurable: the grid lives in a frame from another origin, so no script reaches its frames.
+  - OnlyOffice: The page script, in the editor's frame, down and then across, with no other script on the page. It sends a wheel step every frame, the older `mousewheel` event, the only one OnlyOffice scrolls on, at a size tried until 120 steps cover the distances above. The cells showed values in every frame.
+  - Collabora Online: The page script, in the editor's frame, down and then across, with no other script on the page. It sends a `wheel` step every frame, at a size tried until 120 steps cover the distances above. Collabora draws the tiles its server renders, so a smooth frame can show cells not drawn yet: in a separate run down plain100k, the cells A to J showed no values in 116 of 121 frames.
 - **Type.** Type a number into A2 of plain100k, which every running total reads, and press Enter, until the grid shows the new values.
   - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
   - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values.
+  - OnlyOffice and Collabora Online: A script in the editor's frame hashes a small copy of the canvas every frame and takes the last change, in ms from the Enter key, as for Eigen and Google Sheets. Each run opens a fresh copy of the workbook in a window on the display, so no run sees another's edit, and the next run starts once the suite has saved the edited copy.
 - **Fill.** Select M2:M10001 of plain100k under a formula `=K2*2` in M2 and fill it down with Cmd+D, until the grid settles.
   - Eigen and Google Sheets: as for Type.
   - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty.
+  - OnlyOffice: As for Type, from the key that fills down, which in OnlyOffice is Ctrl+D.
+  - Collabora Online: As for Type, from Cmd+D.
 - **Row insert.** Insert one row near the top of test's largest sheet through the row header's menu, until the grid settles.
   - Eigen and Google Sheets: A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.
   - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue.
+  - OnlyOffice: As for Type, from the mousedown on "Insert row above" in row 5's header menu.
+  - Collabora Online: As for Type, from the mousedown on "Insert Rows Above" in row 5's header menu.
 - **Paste and recalc.** Paste 10,000 rows of ten numbers into A2:J10001 of plain100k, until K's row sums and L's running totals show the new values.
   - Eigen and Google Sheets: as for Type.
   - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart.
+  - OnlyOffice: As for Type, from Cmd+V, with the rows on the clipboard as tab-separated text. With an HTML table beside the text, as a copy from another spreadsheet gives, the same paste took 42 s in a trial.
+  - Collabora Online: As for Type, with the rows on the clipboard as tab-separated text. Collabora asks in a dialog how to split pasted text, so the clock starts at the mousedown on its OK.
 
 </details>
 
