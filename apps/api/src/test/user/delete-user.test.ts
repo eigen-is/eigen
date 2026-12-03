@@ -249,7 +249,7 @@ describe('Delete user', () => {
         expect(existsSync(preRestore)).toBe(false);
     });
 
-    test('a home slot taken after the pre-check still answers 409 from the delete hook, as a team delete does', async () => {
+    test('a home slot taken after the pre-checks still answers 409 from the delete hook on both routes, as a team delete does', async () => {
         const { auth } = await import('../../lib/auth/auth');
         const jobs = await import('../../lib/backup/jobs');
         const signUp = await auth.api.signUpEmail({
@@ -260,9 +260,18 @@ describe('Delete user', () => {
         await evictHome(userId);
 
         const release = await jobs.waitForHomeSlot(userId, 'restore');
-        // The admin pre-check passes once, as if a job took the slot right after it.
-        const preCheck = spyOn(jobs, 'requireHomeSlotFree').mockImplementationOnce(() => {});
+        // The pre-checks pass, as if a job took the slot right after them: the settings route's and the plugin's
+        // before-hook's, then the plugin's alone.
+        const preCheck = spyOn(jobs, 'requireHomeSlotFree')
+            .mockImplementationOnce(() => {})
+            .mockImplementationOnce(() => {});
         try {
+            const viaSettings = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, {
+                method: 'DELETE',
+            });
+            expect(viaSettings.status).toBe(409);
+            expect(await viaSettings.text()).toBe('A restore of this home is running');
+            preCheck.mockImplementationOnce(() => {});
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { APIError } from 'better-auth/api';
 import { Elysia } from 'elysia';
 import { handleApiError, isOutOfMemory } from '../../lib/core/errors';
 
@@ -9,6 +10,12 @@ const app = new Elysia()
     })
     .get('/broken', () => {
         throw new Error('disk on fire');
+    })
+    .get('/auth-busy', () => {
+        throw new APIError('CONFLICT', { message: 'Home is busy' });
+    })
+    .get('/auth-broken', () => {
+        throw new APIError('BAD_GATEWAY', { message: 'Unable to reach idp.internal:8443' });
     });
 
 describe('handleApiError', () => {
@@ -21,6 +28,21 @@ describe('handleApiError', () => {
 
             const broken = await app.handle(new Request('http://eigen/broken'));
             expect(broken.status).toBe(500);
+            expect(logged).toHaveBeenCalledTimes(1);
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
+    test("better-auth's error keeps its status, and a server error's words stay in the log", async () => {
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const busy = await app.handle(new Request('http://eigen/auth-busy'));
+            expect([busy.status, await busy.text()]).toEqual([409, 'Home is busy']);
+            expect(logged).not.toHaveBeenCalled();
+
+            const broken = await app.handle(new Request('http://eigen/auth-broken'));
+            expect([broken.status, await broken.text()]).toEqual([502, 'Internal server error']);
             expect(logged).toHaveBeenCalledTimes(1);
         } finally {
             logged.mockRestore();
