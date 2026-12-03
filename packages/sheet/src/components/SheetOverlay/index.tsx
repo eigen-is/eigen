@@ -121,12 +121,12 @@ export const SheetOverlay: React.FC = () => {
 
     const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
-    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, unless the pointer
-    // went onto the card.
+    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, and neither happens
+    // while the pointer is on the card or on its way there.
     const debouncedShowLinkCard = useMemo(
         () =>
             debounce((r: number, c: number) => {
-                if (refs.globalCache.linkCard?.mouseEnter) return;
+                if (refs.globalCache.linkCardHeld) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
@@ -161,11 +161,15 @@ export const SheetOverlay: React.FC = () => {
                         ev.target instanceof Node &&
                         cellArea.contains(ev.target);
                     const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
-                    if (rc && getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
-                        showLinkCard(draftCtx, rc.r, rc.c);
-                        debouncedShowLinkCard.cancel();
-                    } else if (rc) {
-                        debouncedShowLinkCard(rc.r, rc.c);
+                    // Back on the card's own cell the pointer is no longer on its way to the card.
+                    if (rc && `${rc.r}_${rc.c}` === draftCtx.linkCard?.rc) refs.globalCache.linkCardHeld = false;
+                    if (rc && !refs.globalCache.linkCardHeld) {
+                        if (getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
+                            showLinkCard(draftCtx, rc.r, rc.c);
+                            debouncedShowLinkCard.cancel();
+                        } else {
+                            debouncedShowLinkCard(rc.r, rc.c);
+                        }
                     }
                     handleOverlayMouseMove(
                         draftCtx,
