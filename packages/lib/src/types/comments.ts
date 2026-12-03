@@ -50,4 +50,7 @@ export type CommentHover = {
     enterCard: () => void;
     leaveCard: () => void;
     dismiss: () => void;
+    // The card's hold writes it while the pointer is on the card or on its way there. React's RefObject<boolean>,
+    // spelled out, since these types stay React-free.
+    held: { current: boolean };
 };

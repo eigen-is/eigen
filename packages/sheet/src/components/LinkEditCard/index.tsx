@@ -41,21 +41,17 @@ export function LinkEditCard(link: LinkCardProps) {
     // The card keeps the events of a drag from reaching the document, so it stays away during one.
     const hidden = isEditing || pickerOpen || context.scrolling || getCellHyperlink(context, r, c) == null;
 
-    // The anchor changes with the cell, as each cell gets its own.
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
-    const held = useHoverCardHold(anchor, cardRef);
-    useEffect(() => {
-        refs.globalCache.linkCardHeld = held;
-    }, [held, refs.globalCache]);
+    useHoverCardHold(anchor, cardRef, refs.globalCache.linkCardHeld);
 
     // The dialog takes over from the card, which goes.
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per request to edit; showDialog and setContext are stable
     useEffect(() => {
         if (!isEditing) return;
         showDialog(<LinkEditDialog link={link} />);
-        setContext((ctx) => {
-            ctx.linkCard = undefined;
+        setContext((draftCtx) => {
+            draftCtx.linkCard = undefined;
         });
     }, [isEditing]);
 
@@ -73,8 +69,8 @@ export function LinkEditCard(link: LinkCardProps) {
             key={link.rc}
             open
             onOpenChange={() =>
-                setContext((ctx) => {
-                    ctx.linkCard = undefined;
+                setContext((draftCtx) => {
+                    draftCtx.linkCard = undefined;
                 })
             }
         >

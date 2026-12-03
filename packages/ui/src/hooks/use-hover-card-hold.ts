@@ -1,11 +1,11 @@
 // Holds a hover card open while the pointer is on it or on its straight way there from its anchor, such as a comment's
 // card beside a mark or a sheet's link card under its cell. A slow hand crosses the gap, or the next cell's own hover
-// target, before it reaches the card, so the way holds the card as the card itself does. A host hears enter on every
-// holding move and leave once the pointer is off the way, or reads whether the card is held on its own moves. The
-// anchor and the card are measured on each move, so a scroll or a zoom between moves counts.
+// target, before it reaches the card, so the way holds the card as the card itself does. The owner of the card's hover
+// passes the ref this writes, and reads it on its own moves; a host may also hear enter on every holding move and leave
+// once the pointer is off the way. The anchor and the card are measured on each move, so a scroll or a zoom counts.
 
 import type { RefObject } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 type Point = { x: number; y: number };
 type Measurable = { getBoundingClientRect: () => DOMRect };
@@ -16,10 +16,10 @@ const PAGE_LISTENER = { capture: true, passive: true };
 export function useHoverCardHold(
     anchor: Measurable | null,
     card: RefObject<HTMLElement | null>,
+    held: RefObject<boolean>,
     enterCard?: () => void,
     leaveCard?: () => void,
-): Readonly<RefObject<boolean>> {
-    const held = useRef(false);
+): void {
     useEffect(() => {
         if (!anchor) return;
         let lastOnAnchor: Point | null = null;
@@ -52,8 +52,7 @@ export function useHoverCardHold(
             document.removeEventListener('pointermove', onMove, PAGE_LISTENER);
             held.current = false;
         };
-    }, [anchor, card, enterCard, leaveCard]);
-    return held;
+    }, [anchor, card, held, enterCard, leaveCard]);
 }
 
 const contains = (rect: DOMRect, { x, y }: Point) =>

@@ -58,12 +58,12 @@ export const SheetOverlay: React.FC = () => {
     const [lastRangeText, setLastRangeText] = useState('');
     const [lastCellValue, setLastCellValue] = useState('');
     const cellAreaMouseDown = useCallback(
-        (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            const { nativeEvent } = e;
+        (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
+            const { nativeEvent } = event;
             refs.hooks.current.onCommentHover?.(null);
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
-            if (e.target instanceof Element && e.target.closest('.sheet-mousedown-cancel')) return;
-            if (e.button !== 2) {
+            if (event.target instanceof Element && event.target.closest('.sheet-mousedown-cancel')) return;
+            if (event.button !== 2) {
                 setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = refs.cellInput.current;
@@ -93,8 +93,8 @@ export const SheetOverlay: React.FC = () => {
     );
 
     const cellAreaDoubleClick = useCallback(
-        (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            const { nativeEvent } = e;
+        (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
+            const { nativeEvent } = event;
             setContext((draftCtx) => {
                 const cellArea = refs.cellArea.current;
                 if (!cellArea) return;
@@ -107,26 +107,33 @@ export const SheetOverlay: React.FC = () => {
     // No setContext on a scroll tick, which would re-render every context consumer, but where the tick reaches the end
     // of the axis it moved on, so the grid grows a screen past it: an axis that stands at its end grows nothing.
     const onCellAreaScroll = useCallback(() => {
-        const el = refs.cellArea.current;
-        if (!el) return;
+        const area = refs.cellArea.current;
+        if (!area) return;
         const cache = refs.globalCache;
         const grows =
-            (el.scrollTop > cache.scrollTop && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) ||
-            (el.scrollLeft > cache.scrollLeft && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
-        cache.scrollLeft = el.scrollLeft;
-        cache.scrollTop = el.scrollTop;
+            (area.scrollTop > cache.scrollTop && area.scrollTop + area.clientHeight >= area.scrollHeight - 1) ||
+            (area.scrollLeft > cache.scrollLeft && area.scrollLeft + area.clientWidth >= area.scrollWidth - 1);
+        cache.scrollLeft = area.scrollLeft;
+        cache.scrollTop = area.scrollTop;
         for (const follow of cache.scrollListeners) follow();
         if (grows) setContext((ctx) => reachView(ctx));
     }, [refs.cellArea, refs.globalCache, setContext]);
 
     const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
-    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, and neither happens
-    // while the pointer is on the card or on its way there.
+    // A card the pointer is on or on its way to, the link card or the host's comment card, keeps the grid from opening
+    // another beside it.
+    const cardHeld = useCallback(
+        () => refs.globalCache.linkCardHeld.current || refs.hooks.current.commentCardHeld?.current === true,
+        [refs.globalCache, refs.hooks],
+    );
+
+    // A pointer on a link shows its card at once, and off a link the card closes after a pause. The close reads only the
+    // link card's hold: the grid hears no move while the pointer is on the comment card, which lives outside it.
     const debouncedShowLinkCard = useMemo(
         () =>
             debounce((r: number, c: number) => {
-                if (refs.globalCache.linkCardHeld?.current) return;
+                if (refs.globalCache.linkCardHeld.current) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
@@ -145,34 +152,35 @@ export const SheetOverlay: React.FC = () => {
             if (mouseMoveRafRef.current) return;
             mouseMoveRafRef.current = requestAnimationFrame(() => {
                 mouseMoveRafRef.current = 0;
-                const ev = pendingMouseMoveRef.current;
-                if (!ev) return;
+                const move = pendingMouseMoveRef.current;
+                if (!move) return;
                 pendingMouseMoveRef.current = null;
+                const held = cardHeld();
                 setContext((draftCtx) => {
                     const container = containerRef.current;
                     const cellArea = refs.cellArea.current;
                     const cellInput = refs.cellInput.current;
                     if (!container || !cellArea || !cellInput) return;
-                    // Skip link-card hover detection during active selection drag, and while the pointer is
-                    // over a menu or dialog portaled above the grid: the cell under it is not hovered.
+                    // A drag, a scroll or a menu or dialog portaled above the grid hovers no cell.
                     const hovered =
+                        !held &&
                         !draftCtx.selectionActive &&
                         !draftCtx.scrolling &&
-                        ev.target instanceof Node &&
-                        cellArea.contains(ev.target);
-                    const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
-                    if (rc && !refs.globalCache.linkCardHeld?.current) {
-                        if (getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
-                            showLinkCard(draftCtx, rc.r, rc.c);
+                        move.target instanceof Node &&
+                        cellArea.contains(move.target);
+                    const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
+                    if (cell) {
+                        if (getCellHyperlink(draftCtx, cell.r, cell.c) != null) {
+                            showLinkCard(draftCtx, cell.r, cell.c);
                             debouncedShowLinkCard.cancel();
                         } else {
-                            debouncedShowLinkCard(rc.r, rc.c);
+                            debouncedShowLinkCard(cell.r, cell.c);
                         }
                     }
                     handleOverlayMouseMove(
                         draftCtx,
                         refs.globalCache,
-                        ev,
+                        move,
                         cellInput,
                         cellArea,
                         container,
@@ -181,10 +189,12 @@ export const SheetOverlay: React.FC = () => {
                 });
                 // Outside the recipe, because a host's report sets its state.
                 const cellArea = refs.cellArea.current;
-                if (cellArea) refs.hooks.current.onCommentHover?.(commentHoverAt(getContext(), ev, cellArea));
+                if (!cellArea || held) return;
+                refs.hooks.current.onCommentHover?.(commentHoverAt(getContext(), move, cellArea));
             });
         },
         [
+            cardHeld,
             debouncedShowLinkCard,
             getContext,
             refs.cellArea,
@@ -236,10 +246,10 @@ export const SheetOverlay: React.FC = () => {
     // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
         const request = context.scrollRequest;
-        const el = refs.cellArea.current;
-        if (!request || !el) return;
-        if (request.left != null) el.scrollLeft = request.left;
-        if (request.top != null) el.scrollTop = request.top;
+        const area = refs.cellArea.current;
+        if (!request || !area) return;
+        if (request.left != null) area.scrollLeft = request.left;
+        if (request.top != null) area.scrollTop = request.top;
         onCellAreaScroll();
     }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
@@ -283,10 +293,16 @@ export const SheetOverlay: React.FC = () => {
     // A stateful singleton renders into the one region that holds its anchor cell.
     const freeze = freezeOf(context);
     const regions = computeOverlayRegions(freeze, context.cellmainWidth, context.cellmainHeight);
-    const lastSel = context.selections?.at(-1);
+    const lastSelection = context.selections?.at(-1);
     const sheet = context.book.sheet(context.currentSheetId);
-    const computedCellValue = lastSel && sheet ? sheet.display(lastSel.row_focus ?? 0, lastSel.column_focus ?? 0) : '';
-    const focusRegion = overlayRegionForCell(regions, freeze, lastSel?.row_focus ?? 0, lastSel?.column_focus ?? 0);
+    const computedCellValue =
+        lastSelection && sheet ? sheet.display(lastSelection.row_focus ?? 0, lastSelection.column_focus ?? 0) : '';
+    const focusRegion = overlayRegionForCell(
+        regions,
+        freeze,
+        lastSelection?.row_focus ?? 0,
+        lastSelection?.column_focus ?? 0,
+    );
     const linkRegion = context.linkCard
         ? overlayRegionForCell(regions, freeze, context.linkCard.r, context.linkCard.c)
         : regions[0];
@@ -339,9 +355,9 @@ export const SheetOverlay: React.FC = () => {
                     onScroll={onCellAreaScroll}
                     {...cellAreaLongPress}
                     // A press on an image or a chart is its own, and a long press there opens the object's menu.
-                    onPointerDown={(e) => {
-                        if (!(e.target instanceof Element && e.target.closest('[data-floating-id]'))) {
-                            cellAreaLongPress.onPointerDown(e);
+                    onPointerDown={(event) => {
+                        if (!(event.target instanceof Element && event.target.closest('[data-floating-id]'))) {
+                            cellAreaLongPress.onPointerDown(event);
                         }
                     }}
                     // A hovered glyph also stands the drag handles' cursors down.

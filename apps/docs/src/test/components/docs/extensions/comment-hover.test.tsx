@@ -26,6 +26,7 @@ const hover: CommentHover = {
     enterCard: () => {},
     leaveCard: () => {},
     dismiss: () => {},
+    held: { current: false },
 };
 
 let unmount = async () => {};

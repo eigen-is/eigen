@@ -12,6 +12,7 @@ const defaultGlobalCache: GlobalCache = {
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set(),
+    linkCardHeld: { current: false },
 };
 
 const defaultRefs: RefValues = {

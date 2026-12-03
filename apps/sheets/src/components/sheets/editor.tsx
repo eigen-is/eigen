@@ -46,7 +46,6 @@ import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-pr
 import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
-import type { RefObject } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { anchoredComments, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
@@ -143,7 +142,6 @@ export function SheetEditor({
     const commentFilter = useCommentFilter();
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
     const commentHover = useCommentHover();
-    const commentCardHeld = useRef<Readonly<RefObject<boolean>>>(null);
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
     // A new object on each render, which the palette's publisher stabilizes, so a hit sees the current cards.
     const commentSearch = { ...commentSearchHalf, reveal: column.openChat };
@@ -180,14 +178,20 @@ export function SheetEditor({
                     signal: controller.signal,
                 })
                 .catch(() => null);
-            const bitmap = await createImageBitmap(file).catch(() => null);
-            const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
-            bitmap?.close();
-            const { width, height } = fitToPane(intrinsic);
-            const stored = await upload;
-            if (!stored) chip.error();
-            else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }])) chip.complete();
-            else chip.error('Not added to the sheet');
+            // A drop or a pick awaits none of this, so a throw while placing the image must still settle the chip.
+            try {
+                const bitmap = await createImageBitmap(file).catch(() => null);
+                const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
+                bitmap?.close();
+                const { width, height } = fitToPane(intrinsic);
+                const stored = await upload;
+                if (!stored) chip.error();
+                else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }]))
+                    chip.complete();
+                else chip.error('Not added to the sheet');
+            } catch {
+                chip.error('Not added to the sheet');
+            }
         },
         [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
@@ -428,11 +432,8 @@ export function SheetEditor({
                                                     );
                                                     return { card, entry };
                                                 },
-                                                // The grid reports the cell under every move, so a cell the pointer
-                                                // crosses on its way to the card would take the card from it.
-                                                onCommentHover: (target) => {
-                                                    if (!commentCardHeld.current?.current) commentHover.report(target);
-                                                },
+                                                onCommentHover: commentHover.report,
+                                                commentCardHeld: commentHover.held,
                                             }}
                                         />
                                     )}
@@ -445,9 +446,9 @@ export function SheetEditor({
 
             <CardFormDialog
                 open={addOpen}
-                onOpenChange={(o) => {
-                    setAddOpen(o);
-                    if (!o) setAddTargetCell(null);
+                onOpenChange={(open) => {
+                    setAddOpen(open);
+                    if (!open) setAddTargetCell(null);
                 }}
                 initialTitle={addInitialTitle}
                 onSave={handleSaveNew}
@@ -464,7 +465,6 @@ export function SheetEditor({
                 side="right"
                 isCardDeleted={lifecycle.isCardDeleted}
                 onOpenCard={lifecycle.setOpenCardId}
-                heldRef={commentCardHeld}
             />
 
             <CommentLifecycleDialogs
