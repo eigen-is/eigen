@@ -3,8 +3,6 @@
 // spelled before its `!`, how two names compare and which sheet a name reads belong to the formula grammar
 // (`toA1`, `quoteSheetName`, `findSheetByName`). It stays free of React and the sheet's state.
 
-export { rangeToA1, toA1 } from '@workspace/formula/text';
-
 export function rowIndexToLabel(row: number): string {
     return row >= 0 ? `${row + 1}` : '';
 }

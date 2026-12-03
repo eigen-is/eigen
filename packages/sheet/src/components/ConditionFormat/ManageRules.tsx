@@ -2,7 +2,7 @@
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
 // button per rule asks first, then deletes the rule, so the dialog is a list with only Close in its footer.
 
-import { parseStored, printA1 } from '@workspace/formula/text';
+import { parseStored, printA1, rangeToA1 } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
@@ -11,7 +11,6 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Trash2 } from 'lucide-react';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
 import { deleteRules } from '../../state/writers/data';
 import { RULE_COPY } from './ConditionRules';

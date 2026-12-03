@@ -2,6 +2,7 @@
 // descending, and by more columns added under it, each ordering the rows the ones above tie, as Google Sheets does.
 // With Data has a header row ticked, the Sort by choices take their names from the range's first row, which stays.
 
+import { toA1 } from '@workspace/formula/text';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -14,7 +15,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Plus, X } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { toA1 } from '../../engine/a1-notation';
 import type { SortKey } from '../../engine/book/derive';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
