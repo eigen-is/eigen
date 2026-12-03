@@ -12,7 +12,7 @@ eigen|contacts⟩ is [where you keep the people you work with](/support/contacts
 
 My contacts holds the people you add yourself, and one card that is you. Saar keeps the farmer who owns the festival field there, with her phone number and a note on the gate code.
 
-Each team you are in has [its own list of members](/support/contacts/get-started) beside it, which the team's admin keeps up to date, so nobody types the crew in twice. The search bar [narrows either list](/support/contacts/search-contacts) by first name, last name or email address as you type.
+Each team you are in has [its own list of members](/support/contacts/get-started) beside it, which the team's admin keeps up to date, so nobody types the crew in twice.
 
 ## Cards and labels
 

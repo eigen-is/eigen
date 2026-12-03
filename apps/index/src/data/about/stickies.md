@@ -12,11 +12,9 @@ eigen|stickies⟩ is the [kanban board](/support/stickies/get-started) in Eigen.
 
 The festival crew has one board with three columns: to do, doing and done. A card is a job, such as Order fencing or Print wristbands. Where it sits says how far it is.
 
-[Drag a card](/support/stickies/move-cards) to another column, or up and down in its own, and Ctrl+Z puts it back if you got it wrong. Hold Alt while you drag and you leave a copy.
+[Drag a card](/support/stickies/move-cards) to another column, or up and down in its own.
 
 A description can hold a [checklist](/support/stickies/add-and-edit-cards), and the card shows how far along it is. Order fencing has three steps and says 2/3: the quotes are in, the delivery slot is confirmed, and the final quote waits for a signature.
-
-Columns [rename, reorder and delete](/support/stickies/column-settings), and undo brings a deleted column back.
 
 ## A thread on every card
 

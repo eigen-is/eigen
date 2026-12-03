@@ -18,11 +18,9 @@ If you [start a chat](/support/chat/create-room) with exactly the people you alr
 
 ## As it happens
 
-A message [shows up for everyone](/support/chat/get-started) in the room while they look at it. [Type `@`](/support/chat/mentions) and a list of the room's members appears to pick from.
+A message [shows up for everyone](/support/chat/get-started) in the room as it is sent, and [an `@` mention](/support/chat/mentions) tells a person it is for them.
 
-A room you wrote in gets [a dot](/support/chat/notifications) when something new arrives. The bell tells you about mentions, whispers and new messages in your rooms.
-
-You can [edit or delete your own messages](/support/chat/send-messages). A deleted one is gone for good, files included.
+A message you [delete](/support/chat/send-messages) is gone for good, files included.
 
 ::: carousel
 ![Anouk thanks Timo on the right; on the left Joris sees it arrive, and go again](/data/about/media/chat-pair)

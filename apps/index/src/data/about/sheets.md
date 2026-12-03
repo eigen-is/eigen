@@ -3,7 +3,7 @@ title: Sheets
 description: Spreadsheets with formulas, charts and Excel files, edited together on your own server.
 ---
 
-eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. You type a formula, the totals update, and everyone with the sheet open sees it happen. It saves as you work, so there is no Save button.
+eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. You type a formula, the totals update, and everyone with the sheet open sees it happen.
 
 ::: video src="/data/about/media/sheets-hero" caption="A formula typed, the totals update, and undo takes it back."
 :::
@@ -91,7 +91,7 @@ You [share a sheet](/support/sheets/share-and-comment) with people, a team or a 
 
 ## Formulas and Excel files
 
-[Formulas](/support/sheets/formulas) work the way you expect: type `=`, pick a function from the autocomplete, click cells to add them. Bram turns the Security line into guards times hours times rate, `=14*40*16`, and the total costs and the margin follow.
+[Formulas](/support/sheets/formulas) work as you know them from Excel. Bram turns the Security line into guards times hours times rate, `=14*40*16`, and the total costs and the margin follow.
 
 [Conditional formatting](/support/sheets/conditional-formatting) and [data validation](/support/sheets/data-validation) keep a sheet readable when many people fill it in. In the budget every amount has a bar as long as it is big, and the margin turns red below zero. The status of a line comes from a list: confirmed, pending or paid.
 

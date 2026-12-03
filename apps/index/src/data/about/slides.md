@@ -10,7 +10,7 @@ eigen|slides⟩ is [where you build presentations](/support/slides/get-started) 
 
 ## Building a deck
 
-A slide holds text, images, charts, [shapes and arrows](/support/slides/draw-shapes-and-arrows). [Double-click a text box](/support/slides/insert-content) to type in it. [Drag a thumbnail](/support/slides/add-slides) to reorder the slides. A [background](/support/slides/slide-backgrounds) can be a color, a gradient or an image, for one slide or all of them.
+A slide holds text, images, charts, [shapes and arrows](/support/slides/draw-shapes-and-arrows). A [background](/support/slides/slide-backgrounds) can be a color, a gradient or an image, for one slide or all of them.
 
 The festival's sponsor deck is seven slides, from who comes to what a sponsor gets. Mees writes one line on each. The place has a photo of the dunes beside its line, and This year's sponsors a column chart of Bram's numbers from the budget.
 
@@ -27,7 +27,7 @@ Copy a [chart](/support/sheets/add-a-chart) in eigen|sheets⟩ and [paste it on 
 
 ## Presenting
 
-Press [Present](/support/slides/present) and the slide fills the screen. Click or use the arrow keys to move on; a presentation clicker works too. Escape takes you back to the editor.
+Press [Present](/support/slides/present) and the slide fills the screen. A presentation clicker works too.
 
 ::: carousel
 ![The sponsor deck presented, slide by slide, and back to the editor](/data/about/media/slides-present)

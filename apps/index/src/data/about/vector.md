@@ -32,10 +32,6 @@ Give it the hand-drawn look and font, then Convert to shapes splits it into slic
 ::: video src="/data/about/media/vector-pie" caption="The income pie from the budget, drawn by hand on a new drawing, with its biggest slice pulled out."
 :::
 
-## Moving around
-
-You [pan by scrolling and zoom](/support/vector/zoom-pan-and-shortcuts) from 10% to 3000%. ⌘F finds text anywhere on the canvas, also in the parts you scrolled away from.
-
 ## Sharing and export
 
 You [share a drawing](/support/vector/share-and-comment) with people, a team or a link. Everyone with edit access draws on the same canvas at the same time, and you see where the others are working.
