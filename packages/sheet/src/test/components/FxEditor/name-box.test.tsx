@@ -13,7 +13,12 @@ const { NameBox } = await import('../../../components/FxEditor/NameBox');
 const { defaultContext } = await import('../../../state');
 
 const refs = {
-    globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set<() => void>() },
+    globalCache: {
+        scrollLeft: 0,
+        scrollTop: 0,
+        scrollListeners: new Set<() => void>(),
+        linkCardHeld: { current: false },
+    },
     cellInput: createRef<HTMLDivElement | null>(),
     fxInput: createRef<HTMLDivElement | null>(),
     canvas: createRef<HTMLCanvasElement | null>(),

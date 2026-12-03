@@ -7,6 +7,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
+import type { RefObject } from 'react';
 import type { BookDocument } from './session';
 import type { Selection } from './types';
 
@@ -33,6 +34,8 @@ export type Hooks = {
     commentLifecycle?: CommentLifecycleBundle;
     getCommentInfo?: (row: number, column: number) => CommentInfo | null;
     onCommentHover?: (target: CommentHoverTarget | null) => void;
+    // The comment card's hold, which the grid reads to open no other card while it holds.
+    commentCardHeld?: RefObject<boolean>;
     onInsertImage?: () => void;
     // The Eigen images of one paste, in one call, so the host inserts the ones it need not upload as one step.
     onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;

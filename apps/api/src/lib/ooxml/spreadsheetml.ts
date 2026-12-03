@@ -7,10 +7,7 @@ import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import {
-    columnLabelToIndex,
     MAX_SHEET_NAME_LENGTH,
-    REFERENCE_COLUMN_COUNT,
-    REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_DIGIT_WIDTH,
     SHEET_DEFAULT_FONT,
     SHEET_NAME_END_QUOTES,
@@ -110,21 +107,6 @@ export const MAX_CELL_FORMATS = 64_000;
 export const MAX_SHEET_LINKS = 65_530;
 // Excel's limit on a validation's input message.
 export const MAX_PROMPT_LENGTH = 255;
-// Whether a ref's cells, after its sheet's name, all lie in Excel's grid. A defined name shaped like a cell, such as
-// UkRegion2, names a column past XFD.
-export function inExcelGrid(ref: string): boolean {
-    return ref
-        .slice(ref.lastIndexOf('!') + 1)
-        .split(':')
-        .every((end) => {
-            const column = end.replace(/[^A-Za-z]/g, '');
-            const row = end.replace(/\D/g, '');
-            return (
-                (!column || columnLabelToIndex(column) < REFERENCE_COLUMN_COUNT) &&
-                (!row || Number(row) <= REFERENCE_ROW_COUNT)
-            );
-        });
-}
 
 // What a file's sheets are called, each unique in any case: the first holding a name keeps it, any other is repaired
 // and numbered as Excel numbers a copy. `reserved` holds names none may take, such as the workbook's own on an add.

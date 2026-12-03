@@ -2,11 +2,10 @@
 // merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
 // cancelNormalSelected ends the open edit.
 
-import { findSheetByName } from '@workspace/formula/text';
+import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { sheetRefName } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
@@ -91,17 +90,17 @@ export function mergeMoveMain(
 
     // The book hands out the rects it holds, so a merge is the same object on every pass.
     const moved = new Set<Rect>();
-    let offloop = true;
-    while (offloop) {
-        offloop = false;
+    let grew = true;
+    while (grew) {
+        grew = false;
         const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
         for (const merge of sheet.mergesIn(rect)) {
             if (moved.has(merge)) continue;
-            const changeparam = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
-            if (changeparam != null) {
+            const grown = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
+            if (grown != null) {
                 moved.add(merge);
-                [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                offloop = true;
+                [columnSelected, rowSelected, top, height, left, width] = grown;
+                grew = true;
             }
         }
     }
@@ -147,7 +146,7 @@ export function rangeLabel(
     if (sheetId !== currentId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
-        prefix = `${sheetRefName(sheet.fields.name)}!`;
+        prefix = `${quoteSheetName(sheet.fields.name)}!`;
     }
 
     if (isWholeColumnRef(range)) {
@@ -178,10 +177,10 @@ export function selectionName(context: Context): string {
 
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
 // sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
-export function referenceRange(ctx: Context, txt: string): FormulaDependency | null {
+export function referenceRange(ctx: Context, text: string): FormulaDependency | null {
     const named = sheetNames(ctx.book);
-    const range = resolveCellRange((name) => findSheetByName(named, name), txt, ctx.currentSheetId);
-    const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+    const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
+    const sheet = range && ctx.book.sheet(range.sheetId);
     if (!range || !sheet) return null;
     const { rows, columns } = shownGrid(sheet);
     const lastRow = range.row[1] >= LAST_ROW ? rows - 1 : range.row[1];
@@ -191,8 +190,8 @@ export function referenceRange(ctx: Context, txt: string): FormulaDependency | n
 }
 
 // The cells of a list of references such as A1:B2,C3, or none when any part is no reference.
-export function getRangeByTxt(ctx: Context, txt: string): (FormulaDependency | null)[] {
-    const parts = txt.split(',');
+export function getRangeByTxt(ctx: Context, text: string): (FormulaDependency | null)[] {
+    const parts = text.split(',');
     return parts.every(iscelldata) ? parts.map((part) => referenceRange(ctx, part)) : [];
 }
 

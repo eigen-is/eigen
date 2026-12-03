@@ -62,8 +62,8 @@ describe('links', () => {
 
     test("a range on another sheet reads back through the grid's reader, whatever the sheet's script", () => {
         for (const [name, written] of [
-            ['Лист1', "'Лист1'!A1:A2"],
-            ['Sales.2024', "'Sales.2024'!A1:A2"],
+            ['Лист1', 'Лист1!A1:A2'],
+            ['Sales.2024', 'Sales.2024!A1:A2'],
             ['Data', 'Data!A1:A2'],
         ]) {
             const c = bookContext(workbookOf({ cells: { A1: 1 } }, { name }));

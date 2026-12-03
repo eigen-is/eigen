@@ -28,6 +28,7 @@ const refs = {
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
+        linkCardHeld: { current: false },
     },
     cellInput: createRef<HTMLDivElement | null>(),
     fxInput: createRef<HTMLDivElement | null>(),

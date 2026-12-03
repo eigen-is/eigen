@@ -19,6 +19,7 @@ export function bookContext(workbook: Workbook, params: Partial<Context> = {}): 
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
+        linkCardHeld: { current: false },
     };
     const rules = answersOf(workbook, (land) => land());
     const ctx: Context = {

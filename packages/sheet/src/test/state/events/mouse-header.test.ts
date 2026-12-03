@@ -37,6 +37,7 @@ function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set(),
+        linkCardHeld: { current: false },
         pressClosedMenu,
     };
     const container = document.createElement('div');

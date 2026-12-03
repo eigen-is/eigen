@@ -3,6 +3,7 @@
 // said, and that the ops the workbook hands back put the sheet back as it was.
 
 import { describe, expect, test } from 'bun:test';
+import { toA1 } from '@workspace/formula/text';
 import {
     CHART_MAX_SIDE,
     chartSpecTexts,
@@ -16,7 +17,6 @@ import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
 import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { toA1 } from '../../../engine/a1-notation';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import { CHART_RANGE_REFUSALS } from '../../../engine/chart-range';

@@ -36,6 +36,7 @@ type GridProps = {
     onChange: (book: Book, shown: string) => void;
     hooks: {
         onCommentHover: (target: CommentHoverTarget | null) => void;
+        commentCardHeld?: { current: boolean };
         onActiveObjectChange: (item: FloatingRecordItem | null) => void;
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
@@ -48,6 +49,7 @@ type SearchProps = { commentSearch?: DocCommentSearch; rightInsetPx?: number; ch
 
 const seen: {
     grid?: GridProps;
+    drop?: (files: readonly File[]) => void;
     dropArmed?: boolean;
     canReplace?: boolean;
     dialogs?: Record<string, unknown>;
@@ -65,6 +67,7 @@ const workbook = {
     focusGrid: () => calls.push(['focus grid']),
     insertImages: (images: { mediaName: string }[]) => {
         calls.push(['insert images', images.map((i) => i.mediaName)]);
+        if (landing === 'throws') throw new Error('The grid broke');
         return landing;
     },
 };
@@ -72,9 +75,16 @@ const workbook = {
 let settleUpload: (stored: { name: string } | null) => void = () => {};
 let uploadSignal: AbortSignal | undefined;
 // Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
-let landing = true;
+let landing: boolean | 'throws' = true;
 const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
-const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
+const hover = {
+    target: null,
+    report: mock(),
+    enterCard: mock(),
+    leaveCard: mock(),
+    dismiss: mock(),
+    held: { current: false },
+};
 let doc = new Y.Doc();
 const sheet = {
     stored: documentOf(undefined).stored,
@@ -191,7 +201,8 @@ mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
 mock.module('@workspace/ui/components/cards', () => ({ ...realCards, CardFormDialog: Nothing }));
 mock.module('@workspace/ui/hooks/use-file-drop-target', () => ({
     ...realDropTarget,
-    useFileDropTarget: (_onFiles: unknown, armed: boolean) => {
+    useFileDropTarget: (onFiles: (files: readonly File[]) => void, armed: boolean) => {
+        seen.drop = onFiles;
         seen.dropArmed = armed;
         return { targetProps: {}, isDragging: false };
     },
@@ -403,6 +414,11 @@ test('a report from the grid shows the hover card on that cell, and none hides i
     expect(hover.report).toHaveBeenLastCalledWith({ cardId: 'c1', rect });
     grid.hooks.onCommentHover(null);
     expect(hover.report).toHaveBeenLastCalledWith(null);
+});
+
+test("the grid reads the hover card's hold, so a cell on the way to the card opens no other card", async () => {
+    const grid = await renderEditor();
+    expect(grid.hooks.commentCardHeld).toBe(hover.held);
 });
 
 test('the hover card floats beside the cell and reads the cards the column reads', async () => {
@@ -638,6 +654,23 @@ test('an uploaded image the grid refuses says in its chip that it was not added'
         await settle();
         settleUpload({ name: 'cat-1.png' });
         await act(async () => pasted);
+        expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+test('an image the grid throws on, dropped with nothing awaiting it, still fails its chip', async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        landing = 'throws';
+        await run(() => seen.drop?.([new File(['x'], 'cat.png', { type: 'image/png' })]));
+        settleUpload({ name: 'cat-1.png' });
+        await settle();
         expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
     } finally {
         Reflect.deleteProperty(globalThis, 'createImageBitmap');

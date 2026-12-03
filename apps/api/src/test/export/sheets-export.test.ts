@@ -516,7 +516,7 @@ describe('Sheets xlsx export — autofilter', () => {
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain('<autoFilter ref="B2:D10"/>');
         expect(readZipEntry(buffer, 'xl/worksheets/sheet2.xml')).not.toContain('<autoFilter');
         expect(readZipEntry(buffer, 'xl/workbook.xml')).toContain(
-            '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;Filtered&apos;!$B$2:$D$10</definedName>',
+            '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Filtered!$B$2:$D$10</definedName>',
         );
 
         const rt = importedSheets(buffer);
@@ -1309,7 +1309,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
             { name: 'Data' },
         );
         const xml = readZipEntry(exportXlsx(book), 'xl/worksheets/sheet1.xml');
-        expect(xml).toContain('<hyperlink ref="A1" location="&apos;Data&apos;!A1" display="go to data"/>');
+        expect(xml).toContain('<hyperlink ref="A1" location="Data!A1" display="go to data"/>');
     });
 
     test('exports cellrange links with their whole range; a bare ref gains its own sheet', async () => {
@@ -1327,12 +1327,12 @@ describe('Sheets xlsx export — hyperlinks', () => {
         const buffer = exportXlsx(book);
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('location="Sheet2!B2:C3"');
-        expect(xml).toContain('location="&apos;Sheet1&apos;!D4"');
+        expect(xml).toContain('location="Sheet1!D4"');
         expect(xml).toContain('location="&apos;Sheet 2&apos;!A1"');
 
         expect(linksOf(importedSheets(buffer)[0])).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet2!B2:C3' },
-            '1_0': { type: 'cellrange', address: "'Sheet1'!D4" },
+            '1_0': { type: 'cellrange', address: 'Sheet1!D4' },
             '2_0': { type: 'cellrange', address: "'Sheet 2'!A1" },
         });
     });

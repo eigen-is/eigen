@@ -169,34 +169,15 @@ test('entering the card within the grace keeps it open, however often the host s
 });
 
 // The sheet's document mousemove reports "left the grid" on every frame over the portaled card.
-test('while the pointer is on the card, repeated reports of left do nothing', async () => {
+test('while the card is held, repeated reports of left do nothing', async () => {
     const hover = await mountOpen();
-    await run(() => hover().enterCard());
+    hover().held.current = true;
     for (let frame = 0; frame < 60; frame++) {
         await run(() => hover().report(null));
         await advance(16);
     }
     expect(hover().target?.cardId).toBe('a');
     expect(jest.getTimerCount()).toBe(0);
-});
-
-// The card holds while the pointer is on its way to it, and the way can cross another comment's mark.
-test('a switch to another card while the pointer held the first lets the next left close it', async () => {
-    const hover = await mountOpen();
-    await run(() => hover().enterCard());
-    await run(() => hover().report({ cardId: 'b', rect: OTHER_RECT }));
-    await run(() => hover().report(null));
-    await advance(150);
-    expect(hover().target).toBeNull();
-});
-
-test('a report of the open card after the pointer held it, as it comes back to the mark, lets the next left close it', async () => {
-    const hover = await mountOpen();
-    await run(() => hover().enterCard());
-    await run(() => hover().report({ cardId: 'a', rect: RECT }));
-    await run(() => hover().report(null));
-    await advance(150);
-    expect(hover().target).toBeNull();
 });
 
 test('leaving the card closes it after the grace', async () => {
@@ -206,22 +187,6 @@ test('leaving the card closes it after the grace', async () => {
     await advance(149);
     expect(hover().target?.cardId).toBe('a');
     await advance(1);
-    expect(hover().target).toBeNull();
-});
-
-test('dismiss closes now, and the next card closes as usual', async () => {
-    const hover = await mountOpen();
-    await run(() => hover().enterCard());
-    await run(() => hover().dismiss());
-    expect(hover().target).toBeNull();
-
-    await run(() => hover().report({ cardId: 'a', rect: RECT }));
-    await advance(299);
-    expect(hover().target).toBeNull();
-    await advance(1);
-    expect(hover().target?.cardId).toBe('a');
-    await run(() => hover().report(null));
-    await advance(150);
     expect(hover().target).toBeNull();
 });
 

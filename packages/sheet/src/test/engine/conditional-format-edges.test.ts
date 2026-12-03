@@ -2,8 +2,8 @@
 // rules, aggregation across a rule's ranges, and the bounds a whole-column rule stops at. A cell that holds no value is
 // blank to every rule but a formula's, which runs at every cell up to the end it is given.
 import { describe, expect, test } from 'bun:test';
+import { toA1 } from '@workspace/formula/text';
 import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
-import { toA1 } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { reader, workbookOf } from '../book';

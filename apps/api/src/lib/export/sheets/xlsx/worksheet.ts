@@ -2,7 +2,7 @@
 // columns, the filter's span, the merges, the rules, the links and the drawing, in the order CT_Worksheet sets, since
 // Excel repairs a file that breaks it.
 
-import { parseA1Range } from '@workspace/formula/text';
+import { parseA1Range, quoteSheetName, toA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -16,7 +16,6 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { quoteSheetName, toA1 } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';

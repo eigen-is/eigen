@@ -4,6 +4,7 @@
 import type { CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
+import type { RefObject } from 'react';
 import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
 
@@ -141,9 +142,8 @@ export type GlobalCache = {
     scrollLeft: number;
     scrollTop: number;
     scrollListeners: Set<() => void>;
-    linkCard?: {
-        mouseEnter?: boolean;
-    };
+    // The link card's hold: the pointer is on the card or on its straight way to it, so the grid's hover opens no card.
+    linkCardHeld: RefObject<boolean>;
     dragCellStartPos?: {
         x: number;
         y: number;

@@ -1,8 +1,8 @@
 // When a comment's hover card shows, for a host whose editor reports "pointer over this card at this rect" or "pointer
 // left", as often as a mouse-move fires. A pause before opening lets a quick pass go by, and a grace before closing
-// lets a quick pointer reach the card. CommentHoverCard holds it, through enterCard, while the pointer is on the card
-// or on its way there. The rect is measured once and floating-ui tracks no scroll for a virtual anchor, so a wheel or
-// a scroll closes the card rather than leaving it behind. The host hands the result to CommentHoverCard.
+// lets a quick pointer reach the card. CommentHoverCard writes `held` while the pointer is on the card or on its way
+// there, and a "left" meanwhile closes nothing; its enterCard only cancels a close already running. The rect is
+// measured once and floating-ui tracks no scroll for a virtual anchor, so a wheel or a scroll closes the card instead.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CommentHover, CommentHoverTarget } from '../../../types/comments';
@@ -17,7 +17,7 @@ export function useCommentHover(): CommentHover {
     const [target, setTarget] = useState<CommentHoverTarget | null>(null);
     const pendingCardRef = useRef<string | null>(null);
     const openCardRef = useRef<string | null>(null);
-    const pointerOnCardRef = useRef(false);
+    const held = useRef(false);
     // A pending open while no card is open, a pending close while one is: never both.
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -30,14 +30,13 @@ export function useCommentHover(): CommentHover {
         clearTimer();
         pendingCardRef.current = null;
         openCardRef.current = null;
-        pointerOnCardRef.current = false;
         window.removeEventListener('wheel', dismiss, PAGE_LISTENER);
         window.removeEventListener('scroll', dismiss, PAGE_LISTENER);
         setTarget(null);
     }, [clearTimer]);
 
     const hide = useCallback(() => {
-        if (pointerOnCardRef.current) return;
+        if (held.current) return;
         if (pendingCardRef.current) {
             dismiss();
             return;
@@ -54,8 +53,6 @@ export function useCommentHover(): CommentHover {
             }
             const { cardId } = reported;
             if (isCoarsePointer || cardId === pendingCardRef.current) return;
-            // A report comes from the pointer over a mark, so it is no longer on, or on its way to, a card.
-            pointerOnCardRef.current = false;
             clearTimer();
             if (cardId === openCardRef.current) return;
             const open = () => {
@@ -76,17 +73,7 @@ export function useCommentHover(): CommentHover {
         [clearTimer, dismiss, hide, isCoarsePointer],
     );
 
-    const enterCard = useCallback(() => {
-        pointerOnCardRef.current = true;
-        clearTimer();
-    }, [clearTimer]);
-
-    const leaveCard = useCallback(() => {
-        pointerOnCardRef.current = false;
-        hide();
-    }, [hide]);
-
     useEffect(() => dismiss, [dismiss]);
 
-    return { target, report, enterCard, leaveCard, dismiss };
+    return { target, report, enterCard: clearTimer, leaveCard: hide, dismiss, held };
 }

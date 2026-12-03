@@ -3,7 +3,7 @@
 // times, not once per row.
 
 import { describe, expect, spyOn, test } from 'bun:test';
-import { toA1 } from '../../engine/a1-notation';
+import { toA1 } from '@workspace/formula/text';
 import { Sheet } from '../../engine/book/handle';
 import { regionAround } from '../../engine/region';
 import { reader, workbookOf } from '../book';

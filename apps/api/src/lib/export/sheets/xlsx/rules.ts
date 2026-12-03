@@ -1,6 +1,7 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
+import { rangeToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
@@ -12,7 +13,7 @@ import {
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { iscelldata, rangeToA1, rangeWithout, toA1 } from '@workspace/sheet/engine';
+import { iscelldata, rangeWithout } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import {
     CF_CELL_IS_CONDITION,
@@ -22,7 +23,6 @@ import {
     DV_XLSX_OPERATOR,
     DV_XLSX_TYPE,
     EXCEL_EPOCH_MS,
-    inExcelGrid,
     MAX_FORMULA_LENGTH,
     MAX_FORMULA_STRING_LENGTH,
     MAX_PROMPT_LENGTH,
@@ -341,8 +341,6 @@ function validationOf(
 ): { type: string; operator?: string; formulas: string[] } | undefined {
     if (rule.type === 'dropdown') {
         // A range reads the same list for every cell, as the engine reads it, where Excel would shift a relative one.
-        // A ref past Excel's grid is a defined name an older import kept, which no list here resolves.
-        if (iscelldata(rule.value1) && !inExcelGrid(rule.value1)) return undefined;
         const source = iscelldata(rule.value1) ? absoluteRef(respelled(rule.value1, names)) : quoted(rule.value1);
         return rule.value1 && fitsExcel(source) ? { type: 'list', formulas: [source] } : undefined;
     }

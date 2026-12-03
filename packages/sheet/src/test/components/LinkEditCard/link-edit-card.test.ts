@@ -139,19 +139,6 @@ test('the card stays away during a drag, or the pointer over it would never reac
     expect(shownCard()).toBeUndefined();
 });
 
-test('the pointer on the card holds it open, until the card goes from under the pointer', async () => {
-    const dialog = await hoverCard();
-    const { globalCache } = dialog.context().getRefs();
-    await act(async () => {
-        shownCard()?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    expect(globalCache.linkCard?.mouseEnter).toBe(true);
-    await dialog.setContext((ctx) => {
-        ctx.scrolling = true;
-    });
-    expect(globalCache.linkCard).toBeUndefined();
-});
-
 test('the card goes when its cell loses the link, such as under a paste', async () => {
     const dialog = await hoverCard();
     expect(shownCard()).not.toBeUndefined();
