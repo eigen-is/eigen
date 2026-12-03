@@ -230,7 +230,8 @@ export class Workbook {
     }
 
     // Has the string table forget the texts no cell holds, once it is past its limit. For the start of a pass: no
-    // formula is running, and every sheet that holds a text is in the workbook.
+    // formula is running, and every sheet that holds a text is in the workbook. A sweep, not a count per id: one
+    // miscount where a cell is dropped would show a wrong text, and a sweep cannot miscount.
     public sweep(): void {
         const { strings } = this;
         if (strings.weight <= this.limit) return;

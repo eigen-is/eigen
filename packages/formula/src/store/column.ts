@@ -26,7 +26,8 @@ const SLACK_MIN = 64;
 const SLACK_MAX = 65_536;
 
 // The most spans a column keeps its pending rows in. With all in use no span is parted and a row outside them joins
-// the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each.
+// the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each. Of 16, 64,
+// 128 and 512, 128 is the fewest that reads no flag between 100 stacked tables with a pending subtotal between each.
 const SPANS = 128;
 
 // The characters of text cells hold: the host's, typed or a kept formula's value, which batches and snapshots carry

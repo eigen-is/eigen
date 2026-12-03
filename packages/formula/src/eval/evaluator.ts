@@ -25,7 +25,8 @@ import { Room } from './readers';
 import { band, toArray } from './views';
 import { Walk } from './walk';
 
-// Thrown by the recalc once the running formula would do more work than it may: the formula stops there.
+// Thrown by the recalc once the running formula would do more work than it may: the formula stops there, whole,
+// since a bound an IFERROR could catch would let the formula go on and spend its bound again.
 export const SPENT = Object.freeze({ reason: 'the formula did more work than it may' });
 
 // The error of each error literal, by its place in the list of literals.

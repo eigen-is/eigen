@@ -78,7 +78,7 @@ export function widthOf(value: Tagged): number {
 }
 
 // An array of `rows` by `columns` over a stored block, or the element itself when the array is one: a 1×1 array is
-// a scalar everywhere.
+// a scalar everywhere. Telling them apart would be a member on every array for TYPE's answer alone.
 export function arrayOf<T extends Scalar | Reference>(
     rows: number,
     columns: number,

@@ -144,7 +144,8 @@ function runs(filled: Uint8Array, length: number, size: number): Int32Array | nu
     return ends;
 }
 
-// What an element that is a reference takes of an array's room, which counts an element as a number.
+// What an element that is a reference takes of an array's room, which counts an element as a number: a reference
+// is an object of about 137 bytes where a number is 8, so the room bounds bytes, not elements.
 const REFERENCE_ROOM = 17;
 
 // The cells of the first area of a reference, each as a reference of its own, stored as `toArray` stores a range:
