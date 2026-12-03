@@ -394,8 +394,11 @@ for version in "$PREVIOUS" "$NEW" "$BREAKING"; do build_release "$version"; done
 # has a writer of its own, or none at that path, and the host may have no Bun.
 docker run --rm --entrypoint bun -e CELL="$SHEET_CELL" "$REGISTRY/api:$NEW" -e '
     const { writeXlsx } = require("./src/lib/export/sheets/xlsx/to-xlsx");
-    const sheets = [{ name: "Sheet1", celldata: [{ r: 0, c: 0, v: { v: process.env.CELL } }] }];
-    process.stdout.write(writeXlsx(sheets, { title: "", media: [], lost: () => {} }));
+    const { BLANK_SHEET_ID, engineBook, loadBook } = require("@workspace/sheet/engine");
+    const ops = [{ kind: "input", sheet: BLANK_SHEET_ID, cells: [[0, 0, { v: process.env.CELL }]] }];
+    const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
+    if (typeof book === "string") throw new Error(book);
+    process.stdout.write(writeXlsx(engineBook(book), { title: "", media: [], lost: () => {} }));
 ' >"$SCRATCH/seed.xlsx" || abort "this tree's xlsx writer made no seed workbook"
 # One commit for all five, or the launcher refuses them as images of different builds.
 build -f "$SCRATCH/src-$NEW/docker/frontend/Dockerfile" --build-arg EIGEN_COMMIT=harness \
