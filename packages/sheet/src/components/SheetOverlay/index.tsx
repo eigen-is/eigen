@@ -121,12 +121,12 @@ export const SheetOverlay: React.FC = () => {
 
     const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
-    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, unless the pointer
-    // went onto the card.
+    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, and neither happens
+    // while the pointer is on the card or on its way there.
     const debouncedShowLinkCard = useMemo(
         () =>
             debounce((r: number, c: number) => {
-                if (refs.globalCache.linkCard?.mouseEnter) return;
+                if (refs.globalCache.linkCardHeld?.current) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
@@ -161,11 +161,13 @@ export const SheetOverlay: React.FC = () => {
                         ev.target instanceof Node &&
                         cellArea.contains(ev.target);
                     const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
-                    if (rc && getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
-                        showLinkCard(draftCtx, rc.r, rc.c);
-                        debouncedShowLinkCard.cancel();
-                    } else if (rc) {
-                        debouncedShowLinkCard(rc.r, rc.c);
+                    if (rc && !refs.globalCache.linkCardHeld?.current) {
+                        if (getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
+                            showLinkCard(draftCtx, rc.r, rc.c);
+                            debouncedShowLinkCard.cancel();
+                        } else {
+                            debouncedShowLinkCard(rc.r, rc.c);
+                        }
                     }
                     handleOverlayMouseMove(
                         draftCtx,
@@ -233,11 +235,11 @@ export const SheetOverlay: React.FC = () => {
     // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
     // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
-        const req = context.scrollRequest;
+        const request = context.scrollRequest;
         const el = refs.cellArea.current;
-        if (!req || !el) return;
-        if (req.left != null) el.scrollLeft = req.left;
-        if (req.top != null) el.scrollTop = req.top;
+        if (!request || !el) return;
+        if (request.left != null) el.scrollLeft = request.left;
+        if (request.top != null) el.scrollTop = request.top;
         onCellAreaScroll();
     }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
@@ -245,8 +247,8 @@ export const SheetOverlay: React.FC = () => {
     useEffect(() => {
         if (!context.filterContextMenu) return;
         const close = () => {
-            setContext((d) => {
-                d.filterContextMenu = undefined;
+            setContext((ctx) => {
+                ctx.filterContextMenu = undefined;
             });
         };
         refs.globalCache.scrollListeners.add(close);
