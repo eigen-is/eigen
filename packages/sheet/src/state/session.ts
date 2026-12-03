@@ -147,7 +147,7 @@ export class Session {
     private replace: ((next: Session) => void) | undefined;
     private notice: string | undefined;
     private frame = 0;
-    // The worker's posts since the last version, which land in the copy in the frame that cuts the next one.
+    // The worker's posts since the last landing: in the frame that cuts the next version, or at a step or a press.
     private posts: Exclude<FromWorker, { t: 'reload' }>[] = [];
     private readonly listeners = new Set<() => void>();
 
@@ -364,7 +364,7 @@ export class Session {
             if (message.settled) this.retried = false;
         }
         this.posts.push(message);
-        if ((message.t === 'book' && message.fresh) || document.hidden) this.show();
+        if ((message.t === 'book' && message.fresh) || globalThis.document.hidden) this.show();
         else if (this.frame === 0) this.frame = requestAnimationFrame(this.show);
     }
 
