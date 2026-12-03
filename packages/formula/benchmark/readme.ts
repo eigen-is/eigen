@@ -590,7 +590,7 @@ function aboutMarks(results: Results): Record<string, string> {
     const took = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
     const gaps = [...tooSlow(bun)].map(
         ([engine, labels]) =>
-            ` ${LABELS[engine]} has no bars for ${and(labels)} because a full run took over two minutes, so I had to benchmark it at a tenth of the size.`,
+            ` ${LABELS[engine]} has no bars for ${and(labels)} because a full run took over two minutes, so we had to benchmark it at a tenth of the size.`,
     );
     const groups = bars(bun);
     const found = appResults(results);

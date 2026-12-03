@@ -10,9 +10,9 @@ eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. 
 
 ## The fastest sheets app online*
 
-Eigen ships with a fast spreadsheet app. How fast? According to my own benchmarks, the fastest one online.
+Eigen ships with a fast spreadsheet app. How fast? According to our own benchmarks, the fastest one online.
 
-That starts with the formula engine. Instead of pulling in an existing library, I wrote my own from scratch. A few architectural choices make most of the difference:
+That starts with the formula engine. Instead of pulling in an existing library, we wrote our own from scratch. A few architectural choices make most of the difference:
 
 - **Shared formulas:** The engine stores a formula once for all the cells that share it. Fill a formula down 100,000 rows and it is still a single string, parsed once.
 - **Columnar typed arrays:** Cells live in typed arrays, one set per column, so most arithmetic allocates no objects.
@@ -23,9 +23,9 @@ That starts with the formula engine. Instead of pulling in an existing library, 
 
 ### Against open source engines
 
-I benchmarked the engine against three open source JavaScript spreadsheet engines: [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) (both TypeScript), and [IronCalc](https://www.ironcalc.com/) (written in Rust and compiled to WebAssembly).
+We benchmarked the engine against three open source JavaScript spreadsheet engines: [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) (both TypeScript), and [IronCalc](https://www.ironcalc.com/) (written in Rust and compiled to WebAssembly).
 
-In the chart, each bar shows how many times slower an engine was than Eigen for the same workload. Lower is better. For example, 2,000 exact VLOOKUP calls over 100,000 rows took Eigen 24 ms. HyperFormula took 14 s, IronCalc 72 s and Univer 172 s for a single run. Univer has no bars for T3, T7, T8 and T11 because a full run took over two minutes, so I had to benchmark it at a tenth of the size.
+In the chart, each bar shows how many times slower an engine was than Eigen for the same workload. Lower is better. For example, 2,000 exact VLOOKUP calls over 100,000 rows took Eigen 24 ms. HyperFormula took 14 s, IronCalc 72 s and Univer 172 s for a single run. Univer has no bars for T3, T7, T8 and T11 because a full run took over two minutes, so we had to benchmark it at a tenth of the size.
 
 ![Calculation time of HyperFormula, IronCalc and Univer, with Eigen as 1×](/data/about/media/sheets-speed.svg)
 
@@ -58,7 +58,7 @@ A fast engine isn't enough if the UI blocks while it calculates. In the editor, 
 
 ### Against Google Sheets and Excel
 
-Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. I timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
+Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
 
 Opening a workbook with 125,000 formulas takes 334 ms in Eigen, 456 ms in Google Sheets and 7.9 s in Excel for the web. Pasting 10,000 rows of ten numbers and recalculating takes 251 ms in Eigen, 1,064 ms in Google Sheets and around 2.2 s in Excel.
 
@@ -76,7 +76,7 @@ Open is averaged across the test files. Scroll covers every run of both files. T
 
 <!-- End of what readme.ts writes. -->
 
-\*[According to my own benchmarks.](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
+\*[According to our own benchmarks.](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md)
 
 ## Working together
 

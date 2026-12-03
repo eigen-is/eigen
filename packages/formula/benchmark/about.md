@@ -2,7 +2,7 @@
 
 ### Against open source engines
 
-I benchmarked the engine against three open source JavaScript spreadsheet engines: [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) (both TypeScript), and [IronCalc](https://www.ironcalc.com/) (written in Rust and compiled to WebAssembly).
+We benchmarked the engine against three open source JavaScript spreadsheet engines: [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) (both TypeScript), and [IronCalc](https://www.ironcalc.com/) (written in Rust and compiled to WebAssembly).
 
 In the chart, each bar shows how many times slower an engine was than Eigen for the same workload. Lower is better. For example, 2,000 exact VLOOKUP calls over 100,000 rows took Eigen {{lookup-ours}}.{{lookup-theirs}}{{bar-gaps}}
 
@@ -21,7 +21,7 @@ A fast engine isn't enough if the UI blocks while it calculates. In the editor, 
 
 ### Against Google Sheets and Excel
 
-Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. I timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
+Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. We timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
 
 Opening a workbook with 125,000 formulas takes {{app-opens}}. Pasting 10,000 rows of ten numbers and recalculating takes {{app-pastes}}.
 
