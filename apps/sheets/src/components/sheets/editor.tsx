@@ -178,14 +178,20 @@ export function SheetEditor({
                     signal: controller.signal,
                 })
                 .catch(() => null);
-            const bitmap = await createImageBitmap(file).catch(() => null);
-            const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
-            bitmap?.close();
-            const { width, height } = fitToPane(intrinsic);
-            const stored = await upload;
-            if (!stored) chip.error();
-            else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }])) chip.complete();
-            else chip.error('Not added to the sheet');
+            // A drop or a pick awaits none of this, so a throw while placing the image must still settle the chip.
+            try {
+                const bitmap = await createImageBitmap(file).catch(() => null);
+                const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
+                bitmap?.close();
+                const { width, height } = fitToPane(intrinsic);
+                const stored = await upload;
+                if (!stored) chip.error();
+                else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }]))
+                    chip.complete();
+                else chip.error('Not added to the sheet');
+            } catch {
+                chip.error('Not added to the sheet');
+            }
         },
         [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
@@ -440,9 +446,9 @@ export function SheetEditor({
 
             <CardFormDialog
                 open={addOpen}
-                onOpenChange={(o) => {
-                    setAddOpen(o);
-                    if (!o) setAddTargetCell(null);
+                onOpenChange={(open) => {
+                    setAddOpen(open);
+                    if (!open) setAddTargetCell(null);
                 }}
                 initialTitle={addInitialTitle}
                 onSave={handleSaveNew}
