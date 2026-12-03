@@ -1140,6 +1140,32 @@ describe('a formula rule', () => {
         stop();
     });
 
+    test('an answer that lands while an own edit waits for its post writes nothing again, and keeps the book', () => {
+        const session = Session.load(blankView(), documentOf(text, []).stored);
+        const stop = session.run(kept);
+        frames.run();
+        allow(session);
+        workers.keep(true);
+        expect(styled(session)).toEqual([]);
+        session.step((_, apply) => apply([cell(6, 1, { v: 'mine' })]));
+        const before = session.context();
+        const writes = spyOn(ahead, 'writeAhead');
+        try {
+            // The answer's post alone: the edit's is still on its way.
+            workers.deliver(1);
+            expect(frames.run()).toBe(1);
+            expect(writes).not.toHaveBeenCalled();
+            expect(session.context().book).toBe(before.book);
+            expect(session.context().book.sheet('S')?.value(6, 1)).toBe('mine');
+            expect(styled(session)).toEqual(['2_0', '3_0', '4_0']);
+        } finally {
+            writes.mockRestore();
+            workers.deliver();
+            workers.keep(false);
+            stop();
+        }
+    });
+
     test("keeps its answers through a post of its sheet's records that repeats the rule, as a peer's comment and a far merge bring", () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
@@ -2380,16 +2406,21 @@ describe('the door: what the worker has not taken is written again after the pos
 
     test('is written again once in a frame, however many posts land in it', () => {
         const { apply, document, land, sheet } = door([{ id: 'S' }]);
-        for (const row of [5, 6, 7]) document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(row, 0, { v: row })] });
-        apply(cell(0, 0, { v: 'mine' }));
+        // Held, the worker posts once a batch, with no recalc's post after it.
+        workers.hold(true);
         const writes = spyOn(ahead, 'writeAhead');
         try {
+            for (const row of [5, 6, 7]) {
+                document.peers(document.log.length, { g: 0, now: 45_000, seed: 1, ops: [cell(row, 0, { v: row })] });
+            }
+            apply(cell(0, 0, { v: 'mine' }));
+            writes.mockClear();
             land(3);
             expect(writes).toHaveBeenCalledTimes(1);
-            expect(sheet().value(0, 0)).toBe('mine');
-            expect(sheet().value(7, 0)).toBe(7);
+            expect([0, 5, 6, 7].map((row) => sheet().value(row, 0))).toEqual(['mine', 5, 6, 7]);
         } finally {
             writes.mockRestore();
+            workers.hold(false);
         }
     });
 
