@@ -6,15 +6,15 @@ import { upperCase } from '../values/letter-case';
 import { isWord } from './lexer';
 import { readsAsReference } from './parser';
 
-const NEVER_BARE = /[?\\]|^(?:TRUE|FALSE)$/i;
+const NEVER_BARE = /[?\\]|^(?:TRUE|FALSE)$|^(?:RC?|C)\d/i;
 
 // The name between quotes, whether it needs them or not.
 export function inQuotes(name: string): string {
     return `'${name.replaceAll("'", "''")}'`;
 }
 
-// The name as a reference's sheet prefix spells it. Bare is an allow-list, so that it reads back as the name: one
-// word that the grammar reads as no reference in either notation and as no boolean.
+// The name as a reference's sheet prefix spells it, bare only where it reads back as the name: one word that reads as
+// no reference in either notation and no boolean, and starts no R1C1 one, such as R2D2, which Excel quotes.
 export function quoteSheetName(name: string): string {
     const bare = isWord(name) && !readsAsReference(name) && !NEVER_BARE.test(name);
     return bare ? name : inQuotes(name);

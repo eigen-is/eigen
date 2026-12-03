@@ -99,7 +99,22 @@ describe('parseA1Range', () => {
 });
 
 describe('quoteSheetName', () => {
-    test.each(['Sheet1', 'Data_2024', 'a.b', 'Übersicht', '数据', 'XFE1x', 'ABCD1'])('%s stays bare', (name) => {
+    test.each([
+        'Sheet1',
+        'Data_2024',
+        'a.b',
+        'Übersicht',
+        '数据',
+        'XFE1x',
+        'ABCD1',
+        'Rates',
+        'Cx2b',
+        'R_1',
+        'Sales',
+        'Лист1',
+        '日本',
+        'Sheet.1',
+    ])('%s stays bare', (name) => {
         expect(quoteSheetName(name)).toBe(name);
     });
 
@@ -116,6 +131,12 @@ describe('quoteSheetName', () => {
         ['r', "'r'"],
         ['C', "'C'"],
         ['R5', "'R5'"],
+        ['Rx1', "'Rx1'"],
+        ['Rx1', "'Rx1'"],
+        ['R2D2', "'R2D2'"],
+        ['C3PO', "'C3PO'"],
+        ['r1data', "'r1data'"],
+        ['RC1x', "'RC1x'"],
         ['TRUE', "'TRUE'"],
         ['false', "'false'"],
         ['a-b', "'a-b'"],
@@ -143,6 +164,18 @@ describe('quoteSheetName', () => {
             expect(tree).toMatchObject({ sheet: 'id1' });
         },
     );
+
+    test.each([
+        ['=R2D2!A1', 'id1'],
+        ["='R2D2'!A1", 'id1'],
+        ['=r1data!A1', 'id2'],
+    ])('%s reads its sheet, quoted or bare', (text, id) => {
+        const find = sheetFinder([
+            { id: 'id1', name: 'R2D2' },
+            { id: 'id2', name: 'R1Data' },
+        ]);
+        expect(parseA1(text, 0, 0, find)).toMatchObject({ sheet: id });
+    });
 });
 
 describe('sheetNameKey', () => {
