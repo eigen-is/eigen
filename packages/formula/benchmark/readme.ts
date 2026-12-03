@@ -9,7 +9,17 @@ import path from 'node:path';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
-import type { AppFigure, AppResults, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
+import type {
+    AppFigure,
+    AppMeasure,
+    AppResults,
+    EngineVerdicts,
+    Product,
+    Results,
+    SpeedCell,
+    SpeedRow,
+    SpeedRun,
+} from './run';
 import type { EngineName } from './speed';
 import { ENGINES, LONG_RUN, median } from './speed';
 
@@ -75,8 +85,8 @@ function label(row: SpeedRow): string {
 
 function shownCell(found: SpeedCell, memory: boolean): string {
     if (found.status === 'not supported') return 'not supported';
-    if (found.status === 'not run') return 'not run at this size';
-    if (found.status === 'too slow') return `too slow: ${found.note}; see the row at a tenth of the size`;
+    if (found.status === 'too slow') return `too slow: ${found.note}`;
+    if (found.status === 'failed') return 'failed';
     if (found.status !== 'measured' || found.min === undefined || found.median === undefined)
         return `${found.status}${found.note ? `: ${cell(found.note)}` : ''}`;
     const rounds = found.rounds === undefined ? '' : ` (${found.rounds} rounds)`;
@@ -107,32 +117,14 @@ function bars(run: SpeedRun): { readonly name: string; readonly row: SpeedRow }[
     return run.rows.filter((row) => row.smallerFor === undefined).map((row, i) => ({ name: `T${i + 1}`, row }));
 }
 
-// The README's key under the speed chart: every engine's ratio per bar group. run.ts appends the rows at a tenth of
-// the size in the order of the rows they repeat.
-function chartKey(run: SpeedRun): { readonly table: string; readonly gaps: string } {
-    const smaller = run.rows.filter((row) => row.smallerFor !== undefined);
-    const keyed = bars(run);
-    const repeated = keyed.filter(({ row }) => PARTNERS.some((engine) => row.engines[engine].status === 'too slow'));
-    const lines = keyed.map(({ name, row }) => {
-        const cells = PARTNERS.map((engine) => {
-            const found = row.engines[engine];
-            if (found.status === 'measured') return ratioCell(row, engine);
-            if (found.status !== 'too slow') return found.status;
-            const again = smaller[repeated.findIndex((bar) => bar.row === row)];
-            return `${ratioCell(again, engine)} at 1/10 size`;
-        });
-        return `| ${name} | ${row.workload} | ${ratio(1, 1)} | ${cells.join(' | ')} |`;
-    });
-    const table = [
-        `| | workload | ${cell(OURS)} | ${PARTNERS.map((engine) => LABELS[engine]).join(' | ')} |`,
-        `|---|---|---:|${PARTNERS.map(() => '---:|').join('')}`,
-        ...lines,
-    ].join('\n');
-    const missing = [...tooSlow(run)].map(
-        ([engine, labels]) =>
-            `${LABELS[engine]} has no bar at ${and(labels)}: one of its runs took more than two minutes at the full size, so it ran again at a tenth of the size, and the key gives its ratio there.`,
-    );
-    return { table, gaps: missing.join(' ') };
+// Under the README's speed chart: the bar groups an engine has no bar in, and why.
+function chartGaps(run: SpeedRun): string {
+    return [...tooSlow(run)]
+        .map(
+            ([engine, labels]) =>
+                `${LABELS[engine]} has no bar at ${and(labels)}. One of its runs there took more than two minutes, so I ran it again at a tenth of the size, in a row of its own in the tables below.`,
+        )
+        .join(' ');
 }
 
 // Per engine, the bar groups it has no bar in, since a run of it took too long at the full size.
@@ -165,7 +157,8 @@ function stepTable(run: SpeedRun): string {
 function speedSetup(run: SpeedRun, results: Results): string {
     const version = results.versions[run.runtime];
     const size = run.scale === 1 ? '' : ` Every count is divided by ${run.scale}.`;
-    return `${RUNTIMES[run.runtime]} ${version}:${size} ${run.rounds} rounds, ${run.reps === 1 ? 'one run' : `at most ${run.reps} runs`} in each process. The load averages over 1, 5 and 15 minutes were ${run.load.before} when the run started, before it waited for a quiet machine, and ${run.load.after} at its end; the highest 1-minute load seen after a kept run was ${run.load.highest.toFixed(2)}, and ${run.load.discarded} runs were taken again because the machine got busy during them. The run took ${number(run.seconds)} seconds.`;
+    const again = run.load.discarded === 1 ? '1 run was' : `${run.load.discarded} runs were`;
+    return `${RUNTIMES[run.runtime]} ${version}, ${run.rounds} rounds, ${run.reps === 1 ? 'one run' : `at most ${run.reps} runs`} per process.${size} The run took ${number(run.seconds)} seconds. The load averages over 1, 5 and 15 minutes were ${run.load.before} at the start and ${run.load.after} at the end. The 1-minute load was at most ${run.load.highest.toFixed(2)} after a kept run, and ${again} taken again because the machine got busy.`;
 }
 
 // The workloads where another engine's median is below ours, on one runtime.
@@ -177,10 +170,8 @@ function losses(run: SpeedRun, engine: EngineName): SpeedRow[] {
     });
 }
 
-function compared(
-    run: SpeedRun,
-    engine: EngineName,
-): { readonly count: number; readonly low: string; readonly high: string } {
+// The lowest and the highest of another engine's ratios to ours, on one runtime.
+function compared(run: SpeedRun, engine: EngineName): string {
     const ratios = run.rows.flatMap((row) => {
         const ours = row.engines.ours.median;
         const theirs = row.engines[engine].median;
@@ -188,19 +179,34 @@ function compared(
     });
     const sorted = ratios.sort((a, b) => a - b);
     const shown = (value: number | undefined) => (value === undefined ? '' : ratio(value, 1));
-    return { count: sorted.length, low: shown(sorted[0]), high: shown(sorted[sorted.length - 1]) };
+    return `${shown(sorted[0])} to ${shown(sorted.at(-1))}`;
 }
 
-function speedSummary(run: SpeedRun): string {
-    const parts = PARTNERS.map((engine) => {
-        const { count, low, high } = compared(run, engine);
-        const lost = losses(run, engine);
-        const faster = `${OURS} was faster than ${LABELS[engine]} in ${count - lost.length} of the ${count} workloads both ran, where ${LABELS[engine]} took from ${low} to ${high} of our time`;
-        return lost.length === 0
-            ? faster
-            : `${faster}; ${LABELS[engine]} was as fast or faster in: ${lost.map(label).join('; ')}`;
+// The runs in the order the README shows them: Bun, then Node.
+function runsOf(results: Results): SpeedRun[] {
+    return Object.keys(RUNTIMES).flatMap((runtime) => results.speed[runtime] ?? []);
+}
+
+// Who won on every runtime, then per runtime how many times our time each other engine took.
+function speedSummary(results: Results): string {
+    const runs = runsOf(results);
+    const lost = runs.flatMap((run) =>
+        PARTNERS.flatMap((engine) =>
+            losses(run, engine).map(
+                (row) => `${LABELS[engine]} was as fast or faster in ${label(row)} on ${RUNTIMES[run.runtime]}.`,
+            ),
+        ),
+    );
+    const runtimes = and(runs.map((run) => RUNTIMES[run.runtime]));
+    const won = `${OURS} was faster than the other three in ${lost.length === 0 ? 'every workload each of them ran' : 'most workloads'}, on ${runtimes}.`;
+    const ranges = runs.map((run) => {
+        const each = PARTNERS.map(
+            (engine, i) =>
+                `${LABELS[engine]}${i === 0 ? ' took' : ''} ${compared(run, engine)}${i === 0 ? ' as long' : ''}`,
+        );
+        return `On ${RUNTIMES[run.runtime]}, ${and(each)}.`;
     });
-    return `Speed on ${RUNTIMES[run.runtime]}: ${parts.join('. ')}.`;
+    return [won, ...lost, ...ranges].join(' ');
 }
 
 // Where the numbers come from: one run, or a run that kept some engines' figures from earlier runs.
@@ -210,22 +216,25 @@ function runDates(results: Results): string {
         const date = results.keptFrom?.[engine];
         if (date !== undefined) kept.set(date, [...(kept.get(date) ?? []), LABELS[engine]]);
     }
-    if (kept.size === 0) return `The numbers below come from one run on ${results.generated}.`;
+    if (kept.size === 0) return `The numbers come from one run on ${results.generated}.`;
     const from = [...kept].map(([date, names]) => `those of ${and(names)} from the run on ${date}`);
-    return `The numbers below come from a run on ${results.generated}, apart from the speed and correctness figures it kept from earlier runs: ${and(from)}.`;
+    return `The numbers come from a run on ${results.generated}, apart from the speed and correctness figures it kept from earlier runs: ${and(from)}.`;
 }
 
+// The workloads where another engine was as fast as ours or faster, on any runtime.
 function lossList(results: Results): string {
     const lines: string[] = [];
-    for (const run of Object.values(results.speed)) {
+    for (const run of runsOf(results)) {
         for (const engine of PARTNERS) {
             for (const row of losses(run, engine))
                 lines.push(
-                    `- ${RUNTIMES[run.runtime]}, ${label(row)}: ${LABELS[engine]} took ${ratioCell(row, engine)} of our time.`,
+                    `- On ${RUNTIMES[run.runtime]}, ${label(row)}: ${LABELS[engine]} took ${ratioCell(row, engine)} of our time.`,
                 );
         }
     }
-    return lines.length === 0 ? `- None: ${OURS} was faster in every workload that ran in both.` : lines.join('\n');
+    if (lines.length === 0)
+        return `In speed, none of them was as fast as ${OURS} in any workload, on ${and(runsOf(results).map((run) => RUNTIMES[run.runtime]))}.`;
+    return `In speed, another engine was as fast or faster in these workloads:\n\n${lines.join('\n')}`;
 }
 
 function totals(verdicts: EngineVerdicts): string {
@@ -273,7 +282,7 @@ function correctness(results: Results): Readonly<Record<string, string>> {
         'correctness-totals': `${header}\n${total.join('\n')}`,
         'correctness-families': byFamily,
         hung: hung.length === 0 ? '- None.' : hung.join('\n'),
-        'summary-correctness': `Correctness: of ${number(found.rows)} answers recorded in Excel, ${OURS} gave Excel's answer on ${percent(equal('ours'), judged('ours'))}, HyperFormula on ${percent(equal('hyperformula'), judged('hyperformula'))}, IronCalc on ${percent(equal('ironcalc'), judged('ironcalc'))} and Univer on ${percent(equal('univer'), judged('univer'))}.`,
+        'summary-correctness': `Of ${number(found.rows)} answers recorded in Excel, ${OURS} gave Excel's answer on ${percent(equal('ours'), judged('ours'))}, HyperFormula on ${percent(equal('hyperformula'), judged('hyperformula'))}, IronCalc on ${percent(equal('ironcalc'), judged('ironcalc'))} and Univer on ${percent(equal('univer'), judged('univer'))}.`,
     };
 }
 
@@ -313,7 +322,7 @@ function coverage(results: Results): Readonly<Record<string, string>> {
             `|---|---|${ENGINES.map(() => '---').join('|')}|`,
             ...features,
         ].join('\n'),
-        'summary-coverage': `Coverage: of Excel's ${found.excel} functions, ${OURS} has ${functions.ours.excel}, HyperFormula ${functions.hyperformula.excel}, IronCalc ${functions.ironcalc.excel} and Univer ${functions.univer.excel}.`,
+        'summary-coverage': `Of Excel's ${found.excel} functions, ${OURS} has ${functions.ours.excel}, HyperFormula ${functions.hyperformula.excel}, IronCalc ${functions.ironcalc.excel} and Univer ${functions.univer.excel}.`,
     };
 }
 
@@ -444,32 +453,60 @@ function appSummary(found: AppResults): string {
         ...over,
         'The full breakdown and methodology are in the benchmark README.',
     ];
+    const losses = appLosses(found);
+    if (losses.length === 0) return [...summed, 'There, Eigen did as well or better in every row.'].join(' ');
+    const caveat = losses.length === 1 && losses[0].lost.length === 1 ? 'One caveat:' : 'Caveats:';
+    const parts = losses.map(
+        ({ product, lost }) =>
+            `${PRODUCT_NAMES[product]} still beat Eigen on ${and(lost.map(({ measure, row }) => `${row.file} (${measure.name})`))}.`,
+    );
+    return [...summed, caveat, ...parts].join(' ');
+}
+
+// Under the README's table: every row where Google Sheets or Excel for the web beat Eigen, with both figures.
+function appLossList(found: AppResults): string {
+    const losses = appLosses(found);
+    if (losses.length === 0) return 'Eigen did as well or better than both in every row.';
+    return losses
+        .map(({ product, lost }) => {
+            const rows = lost.map(
+                ({ measure, row }) =>
+                    `"${measure.name}" on ${row.file}, ${figure(row.figures[product], true)} ${row.unit} against Eigen's ${figure(row.figures.eigen, true)} ${row.unit}`,
+            );
+            return `${PRODUCT_NAMES[product]} beat Eigen in ${rows.length === 1 ? 'one row' : `${rows.length} rows`}: ${and(rows)}.`;
+        })
+        .join(' ');
+}
+
+// Per product other than Eigen, the rows where it did better than Eigen.
+function appLosses(
+    found: AppResults,
+): { readonly product: Product; readonly lost: { readonly measure: AppMeasure; readonly row: AppRow }[] }[] {
     const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
-    const losses = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
+    return PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
         const lost = rows.filter(({ row }) => {
             const ours = typical(row.figures.eigen);
             const theirs = typical(row.figures[product]);
             if (ours === undefined || theirs === undefined) return false;
             return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
         });
-        return lost.length === 0
-            ? []
-            : [{ product, named: lost.map(({ measure, row }) => `${row.file} (${measure.name})`) }];
+        return lost.length === 0 ? [] : [{ product, lost }];
     });
-    if (losses.length === 0) return [...summed, 'There, Eigen did as well or better in every row.'].join(' ');
-    const caveat = losses.length === 1 && losses[0].named.length === 1 ? 'One caveat:' : 'Caveats:';
-    const parts = losses.map(({ product, named }) => `${PRODUCT_NAMES[product]} still beat Eigen on ${and(named)}.`);
-    return [...summed, caveat, ...parts].join(' ');
 }
 
 function app(results: Results): Readonly<Record<string, string>> {
     const found = appResults(results);
-    // Products timed the same way in a row share one line.
+    // Products timed the same way in a row share one line, and a way an earlier row gave is named, not repeated.
+    const said = new Map<string, string>();
     const how = found.measures.map((measure) => {
         const ways = new Map<string, string[]>();
         for (const product of PRODUCTS)
             ways.set(measure.how[product], [...(ways.get(measure.how[product]) ?? []), PRODUCT_NAMES[product]]);
-        const lines = [...ways].map(([way, names]) => `  - ${and(names)}: ${way}`);
+        const lines = [...ways].map(([way, names]) => {
+            const earlier = said.get(way);
+            said.set(way, earlier ?? measure.name);
+            return `  - ${and(names)}: ${earlier === undefined ? way : `as for ${earlier}.`}`;
+        });
         return `- **${measure.name}.** ${measure.what}\n${lines.join('\n')}`;
     });
     return {
@@ -477,12 +514,22 @@ function app(results: Results): Readonly<Record<string, string>> {
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
         'app-table': appTable(found, false),
         'app-how': how.join('\n'),
+        'app-losses': appLossList(found),
     };
 }
 
 function appResults(results: Results): AppResults {
     if (results.app === undefined) throw new Error('No app results: results.json lost its app block');
     return results.app;
+}
+
+// The workloads where HyperFormula gets settings beyond its default, by setting.
+function hyperformulaExtras(run: SpeedRun | undefined): string {
+    const workloads = new Map<string, string[]>();
+    for (const { name, row } of run === undefined ? [] : bars(run))
+        if (row.hyperformula !== '{}')
+            workloads.set(row.hyperformula, [...(workloads.get(row.hyperformula) ?? []), name]);
+    return and([...workloads].map(([settings, names]) => `\`${settings}\` in ${and(names)}`));
 }
 
 export function marks(results: Results): Record<string, string> {
@@ -492,17 +539,13 @@ export function marks(results: Results): Record<string, string> {
         speed[`speed-${runtime}`] = speedTable(run);
         speed[`steps-${runtime}`] = stepTable(run);
         speed[`setup-${runtime}`] = speedSetup(run, results);
-        speed[`summary-speed-${runtime}`] = speedSummary(run);
     }
     const bun = results.speed.bun;
-    if (bun !== undefined) {
-        const { table, gaps } = chartKey(bun);
-        speed['chart-key'] = table;
-        speed['chart-gaps'] = gaps;
-    }
+    if (bun !== undefined) speed['chart-gaps'] = chartGaps(bun);
     const { machine, versions } = results;
     return {
         ...speed,
+        'summary-speed': speedSummary(results),
         ...correctness(results),
         ...coverage(results),
         ...app(results),
@@ -512,17 +555,10 @@ export function marks(results: Results): Record<string, string> {
         'long-rounds': String(LONG_RUN.rounds),
         machine: `${machine.cpu}, ${machine.cores} cores, ${machine.memoryGb} GB, ${machine.os}`,
         versions: `Bun ${versions.bun}, Node ${versions.node.replace(/^v/, '')}, HyperFormula ${versions.hyperformula}, IronCalc ${versions.ironcalc}, Univer ${versions.univer}`,
-        workloads: (first?.rows ?? [])
-            .filter((row) => row.smallerFor === undefined)
-            .map((row) => `- **${row.workload}.** ${row.what}`)
+        workloads: (first === undefined ? [] : bars(first))
+            .map(({ name, row }) => `- ${name}, ${row.workload}. ${row.what}`)
             .join('\n'),
-        'lookup-config': JSON.stringify(
-            Object.fromEntries(
-                (first?.rows ?? [])
-                    .filter((row) => row.hyperformula !== '{}' && row.smallerFor === undefined)
-                    .map((row) => [row.workload, JSON.parse(row.hyperformula)]),
-            ),
-        ),
+        'lookup-config': hyperformulaExtras(first),
         losses: lossList(results),
         'hyperformula-config': JSON.stringify(results.hyperformulaConfig, null, 2),
     };
