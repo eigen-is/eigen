@@ -17,6 +17,7 @@ Prose rules, article types, formatting and frontmatter live in `docs/SUPPORT-STY
 | A new capability belongs to a topic an article already owns | Add **a line or a short section** to that article |
 | A new capability is a job of its own | Write **one new article** |
 | The feature can't be confirmed in the code | Write **nothing**, and say why |
+| A fix or a new limit touches a rare case, such as one more kind of picture an import skips | Change **no article**: an article names only what a reader plans around ([style guide § 4](../../../docs/SUPPORT-STYLE-GUIDE.md#4-structure-one-article-one-job-diátaxis)) |
 
 Corrections are minimal, never a rewrite. Bump `updated:` (today, `YYYY-MM-DD`) only on files you actually changed.
 

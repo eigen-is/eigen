@@ -83,6 +83,7 @@ Every article is exactly **one** [Diátaxis](https://diataxis.fr) type, matching
 - Open with one or two sentences that state what the reader will achieve or learn.
 - Use `##` and `###` headings only (the on-this-page menu is built from `h2`/`h3`), in **sentence case** ("Connect on macOS", not "Connect On macOS").
 - The on-this-page menu appears once an article has **two or more headings**, counting both `##` and `###`.
+- **Say what is different, and name only the limits a reader plans around.** The About pages say what an app does and never list what it doesn't ([HELP-CENTER.md § The About pages](HELP-CENTER.md#the-about-pages)); an article is allowed a little more, because its reader is in the middle of a task. Don't list what works as anyone would expect, such as bold text staying bold: name what changes, such as fonts becoming Eigen's own. What doesn't work gets one short list, in plain words, of what a reader would notice or prepare for, such as comments that don't come across or a password-protected file. No thresholds, counts or rare cases unless the user meets them on screen. When the app reports what it left out, say so and stop there. A gap that runs through an app goes in the [known gaps](../apps/index/src/data/support/self-hosting/known-gaps.md) article, and a fix to a rare case changes no article.
 
 ## 5. Formatting conventions
 
