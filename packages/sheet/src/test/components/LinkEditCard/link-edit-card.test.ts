@@ -139,23 +139,6 @@ test('the card stays away during a drag, or the pointer over it would never reac
     expect(shownCard()).toBeUndefined();
 });
 
-test('the pointer on the card holds it open, until the card goes from under the pointer', async () => {
-    const dialog = await hoverCard();
-    const { globalCache } = dialog.context().getRefs();
-    const card = document.querySelector<HTMLElement>('[data-slot="popover-content"]');
-    if (!card) throw new Error('no card');
-    // happy-dom lays nothing out, so the card gets the rect a browser gives it, under its cell.
-    card.getBoundingClientRect = () => new DOMRect(0, 26, 200, 34);
-    await act(async () => {
-        card.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 50, clientY: 40 }));
-    });
-    expect(globalCache.linkCardHeld).toBe(true);
-    await dialog.setContext((ctx) => {
-        ctx.scrolling = true;
-    });
-    expect(globalCache.linkCardHeld).toBe(false);
-});
-
 test('the card goes when its cell loses the link, such as under a paste', async () => {
     const dialog = await hoverCard();
     expect(shownCard()).not.toBeUndefined();

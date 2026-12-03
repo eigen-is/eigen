@@ -126,7 +126,7 @@ export const SheetOverlay: React.FC = () => {
     const debouncedShowLinkCard = useMemo(
         () =>
             debounce((r: number, c: number) => {
-                if (refs.globalCache.linkCardHeld) return;
+                if (refs.globalCache.linkCardHeld?.current) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
@@ -161,9 +161,7 @@ export const SheetOverlay: React.FC = () => {
                         ev.target instanceof Node &&
                         cellArea.contains(ev.target);
                     const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
-                    // Back on the card's own cell the pointer is no longer on its way to the card.
-                    if (rc && `${rc.r}_${rc.c}` === draftCtx.linkCard?.rc) refs.globalCache.linkCardHeld = false;
-                    if (rc && !refs.globalCache.linkCardHeld) {
+                    if (rc && !refs.globalCache.linkCardHeld?.current) {
                         if (getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
                             showLinkCard(draftCtx, rc.r, rc.c);
                             debouncedShowLinkCard.cancel();

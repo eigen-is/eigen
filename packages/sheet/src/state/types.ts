@@ -141,8 +141,8 @@ export type GlobalCache = {
     scrollLeft: number;
     scrollTop: number;
     scrollListeners: Set<() => void>;
-    // The pointer is on the link card or on its straight way to it, so the grid's hover leaves the card alone.
-    linkCardHeld?: boolean;
+    // The link card's hold: the pointer is on the card or on its straight way to it, so the grid's hover leaves it alone.
+    linkCardHeld?: { readonly current: boolean };
     dragCellStartPos?: {
         x: number;
         y: number;

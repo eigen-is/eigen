@@ -10,7 +10,7 @@ import { useHoverCardHold } from '@workspace/ui/hooks/use-hover-card-hold';
 import type { LucideIcon } from 'lucide-react';
 import { Copy, Pencil, Unlink } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { LinkCardProps } from '../../state';
@@ -44,18 +44,10 @@ export function LinkEditCard(link: LinkCardProps) {
     // The anchor changes with the cell, as each cell gets its own.
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
-    const enterCard = useCallback(() => {
-        refs.globalCache.linkCardHeld = true;
-    }, [refs.globalCache]);
-    const leaveCard = useCallback(() => {
-        refs.globalCache.linkCardHeld = false;
-    }, [refs.globalCache]);
-    useHoverCardHold(anchor, cardRef, enterCard, leaveCard);
-
-    // A card that goes from under the pointer hears no move off it, which would end its hold.
+    const held = useHoverCardHold(anchor, cardRef);
     useEffect(() => {
-        if (!hidden) return leaveCard;
-    }, [hidden, leaveCard]);
+        refs.globalCache.linkCardHeld = held;
+    }, [held, refs.globalCache]);
 
     // The dialog takes over from the card, which goes.
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per request to edit; showDialog and setContext are stable

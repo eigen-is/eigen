@@ -1,11 +1,11 @@
 // Holds a hover card open while the pointer is on it or on its straight way there from its anchor, such as a comment's
 // card beside a mark or a sheet's link card under its cell. A slow hand crosses the gap, or the next cell's own hover
-// target, before it reaches the card, so the way holds the card as the card itself does. The host owns when the card
-// shows: it hears enter on every holding move and leave once the pointer is off the way, and its own report of the
-// anchor ends the hold. The anchor and the card are measured on each move, so a scroll or a zoom between moves counts.
+// target, before it reaches the card, so the way holds the card as the card itself does. A host hears enter on every
+// holding move and leave once the pointer is off the way, or reads whether the card is held on its own moves. The
+// anchor and the card are measured on each move, so a scroll or a zoom between moves counts.
 
 import type { RefObject } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 type Point = { x: number; y: number };
 type Measurable = { getBoundingClientRect: () => DOMRect };
@@ -16,19 +16,20 @@ const PAGE_LISTENER = { capture: true, passive: true };
 export function useHoverCardHold(
     anchor: Measurable | null,
     card: RefObject<HTMLElement | null>,
-    enterCard: () => void,
-    leaveCard: () => void,
-): void {
+    enterCard?: () => void,
+    leaveCard?: () => void,
+): Readonly<RefObject<boolean>> {
+    const held = useRef(false);
     useEffect(() => {
         if (!anchor) return;
         let lastOnAnchor: Point | null = null;
-        let held = false;
         const onMove = (event: PointerEvent) => {
             const point = { x: event.clientX, y: event.clientY };
-            // Back on the anchor the host's own report takes over, and a mark may send it before this move arrives.
+            // Back on the anchor the host hears no leave: a mark may report itself before this move arrives, and a
+            // leave after it would start a close over the mark.
             if (contains(anchor.getBoundingClientRect(), point)) {
                 lastOnAnchor = point;
-                held = false;
+                held.current = false;
                 return;
             }
             const box = card.current?.getBoundingClientRect();
@@ -37,18 +38,22 @@ export function useHoverCardHold(
                 (contains(box, point) || (lastOnAnchor !== null && heading(lastOnAnchor, point, box)));
             // Every holding move says so, because the host's report of another of the card's cells ends the hold.
             if (holds) {
-                held = true;
-                enterCard();
+                held.current = true;
+                enterCard?.();
                 return;
             }
             lastOnAnchor = null;
-            if (!held) return;
-            held = false;
-            leaveCard();
+            if (!held.current) return;
+            held.current = false;
+            leaveCard?.();
         };
         document.addEventListener('pointermove', onMove, PAGE_LISTENER);
-        return () => document.removeEventListener('pointermove', onMove, PAGE_LISTENER);
+        return () => {
+            document.removeEventListener('pointermove', onMove, PAGE_LISTENER);
+            held.current = false;
+        };
     }, [anchor, card, enterCard, leaveCard]);
+    return held;
 }
 
 const contains = (rect: DOMRect, { x, y }: Point) =>

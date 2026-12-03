@@ -58,8 +58,13 @@ async function mount() {
             grid.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }));
             await new Promise((resolve) => requestAnimationFrame(resolve));
         });
+    // A move the grid's frame never sees, as when a later move in the same frame replaces it.
+    const moveUnseen = (x: number, y: number) =>
+        act(async () => {
+            document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y }));
+        });
     const cardTop = () => document.querySelector<HTMLElement>('[data-slot="popover-anchor"]')?.style.top;
-    return { moveTo, layOut, cardTop };
+    return { moveTo, moveUnseen, layOut, cardTop };
 }
 
 test('the pointer on its way down from the link to its card keeps the card over the next link', async () => {
@@ -78,6 +83,39 @@ test('back on its own cell after the card, the pointer moving on to another link
     layOut();
     await moveTo(20, 2 * ROW + 10);
     await moveTo(20, ROW + 20);
+    await moveTo(20, 20);
+    expect(cardTop()).toBe('0px');
+});
+
+// The anchor's top edge is the card's cell to the hold and the row above to the grid.
+test('back from the card over the top edge of its cell, the pointer moving on to the link above takes the card', async () => {
+    const { moveTo, layOut, cardTop } = await mount();
+    await moveTo(20, ROW + 20);
+    layOut();
+    await moveTo(20, 2 * ROW + 20);
+    await moveTo(20, ROW);
+    await moveTo(20, 20);
+    expect(cardTop()).toBe('0px');
+});
+
+test('back from the card over its cell in a move the grid never sees, the link above takes the card', async () => {
+    const { moveTo, moveUnseen, layOut, cardTop } = await mount();
+    await moveTo(20, ROW + 20);
+    layOut();
+    await moveTo(20, 2 * ROW + 20);
+    await moveUnseen(20, ROW + 20);
+    await moveTo(20, 20);
+    expect(cardTop()).toBe('0px');
+});
+
+test('a card removed from under the pointer holds nothing, so the link above takes the card', async () => {
+    const { moveTo, layOut, cardTop } = await mount();
+    await moveTo(20, ROW + 20);
+    layOut();
+    await moveTo(20, 2 * ROW + 20);
+    const remove = document.querySelector('button[aria-label="Remove link"]');
+    if (!(remove instanceof HTMLElement)) throw new Error('no Remove link button');
+    await act(async () => remove.click());
     await moveTo(20, 20);
     expect(cardTop()).toBe('0px');
 });
