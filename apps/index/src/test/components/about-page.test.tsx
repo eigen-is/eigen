@@ -68,9 +68,15 @@ describe('AboutPage', () => {
         }
     });
 
-    test('the narrow-screen boxes and help link follow the body and its technical note, before the pager', async () => {
+    test('the demo line, then the narrow-screen boxes and help link follow the technical note, before the pager', async () => {
         const column = (await renderPage(undefined, aboutMeta('docs'))).split('site-reading-column')[1] ?? '';
-        const order = ['Technical note', 'Every message is a plain .eml file.', 'All Mail help articles', 'Next'];
+        const order = [
+            'Technical note',
+            'Want to try Mail yourself?',
+            'Every message is a plain .eml file.',
+            'All Mail help',
+            'Next',
+        ];
         const at = order.map((text) => column.indexOf(text));
         expect(at.every((index) => index >= 0)).toBe(true);
         expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -87,7 +93,7 @@ describe('AboutPage', () => {
         const [gutter, column] = (await renderPage()).split('site-reading-column');
         for (const part of [gutter, column]) {
             expect(part.match(/href="\/support\/mail"/g)?.length).toBe(1);
-            expect(part).toContain('All Mail help articles');
+            expect(part).toContain('All Mail help');
         }
     });
 
@@ -95,8 +101,13 @@ describe('AboutPage', () => {
         const [gutter, column] = (await renderPage(undefined, undefined, 'chat')).split('site-reading-column');
         for (const part of [gutter, column]) {
             expect(part.match(/href="\/support\/chat"/g)?.length).toBe(1);
-            expect(part).toContain('All Chat help articles');
+            expect(part).toContain('All Chat help');
         }
+    });
+
+    test('an app page invites the reader into the demo once, and Admin, which a demo visitor never sees, does not', async () => {
+        expect((await renderPage()).match(/href="https:\/\/demo\.eigen\.is"/g)?.length).toBe(1);
+        expect(await renderPage(undefined, undefined, 'admin')).not.toContain('demo.eigen.is');
     });
 
     test('the body has no formats panel', async () => {

@@ -15,6 +15,8 @@ export function AppWordmark({ prefix, app, className }: AppWordmarkProps) {
     return (
         <span className={cn('whitespace-nowrap', className)}>
             <span className="font-medium text-foreground">{prefix}</span>
+            {/* The bar is a drawing with no text, so without this space the words read as "your ownsheets". */}
+            <span className="sr-only"> </span>
             <span className="font-normal" style={{ color: app.color }}>
                 <Bar />
                 {app.slug}

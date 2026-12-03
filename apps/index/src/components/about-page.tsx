@@ -1,9 +1,10 @@
 // An app's About page: the headline your own|sheets⟩ with the page's description, then the body, which ends with a
-// panel for the reader's technical person, and a pager to the previous and the next app. It reads like a blog post, in
-// the reading column with the table of contents in the gutter, and under it a small box for each of Eigen's principles
-// the app holds to, such as CalDAV for Calendar, and a line to the app's whole help section. Narrow screens have no
-// gutter, so there the boxes and the line follow the body and its technical panel.
+// panel for the reader's technical person and a line that invites them into the public demo, and a pager to the
+// previous and the next app. It reads like a blog post, in the reading column with the table of contents in the gutter,
+// and under it a small box for each of Eigen's principles the app holds to, such as CalDAV for Calendar, and a line to
+// the app's whole help section. Narrow screens have no gutter, so there the boxes and the line follow the body.
 
+import { Ket } from '@workspace/ui/components/braket';
 import type { AboutApp } from '../content/about-apps';
 import { principleLabels } from '../content/about-apps';
 import type { ArticleBody, ArticleMeta } from '../content/manifest';
@@ -41,6 +42,7 @@ export function AboutPage({ app, page, body, previous, next }: AboutPageProps) {
                     </h1>
                     <p className="mt-2 text-muted-foreground">{page.description}</p>
                     <ArticleContent body={body} className="mt-8" />
+                    <DemoLine app={app} />
                     <div className="mt-10 grid gap-4 min-[76rem]:hidden">
                         <PrincipleBoxes
                             app={app}
@@ -102,7 +104,23 @@ function HelpSectionLink({ app }: { app: AboutApp }) {
             href={`/support/${app.slug}`}
             className="px-5 text-sm leading-snug text-muted-foreground transition-colors hover:text-foreground"
         >
-            All {app.name} help articles&nbsp;<span aria-hidden>→</span>
+            All {app.name} help{' '}
+            <span className="whitespace-nowrap">
+                articles <Ket />
+            </span>
         </a>
+    );
+}
+
+// A demo visitor signs in as a member, so the demo has no Admin to try.
+function DemoLine({ app }: { app: AboutApp }) {
+    if (app.slug === 'admin') return null;
+    return (
+        <div className="eigen-prose site-prose mt-8">
+            <p>
+                Want to try {app.name} yourself? Open the <a href="https://demo.eigen.is">demo</a>, a shared workspace
+                with the festival's files that resets every hour.
+            </p>
+        </div>
     );
 }
