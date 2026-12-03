@@ -17,6 +17,7 @@ import {
     getTestContext,
     hasSession,
     rejectionOf,
+    signsIn,
 } from '../setup';
 import { registerProvider, setOrgRole } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
@@ -339,6 +340,30 @@ describe('signing in through a login system', () => {
         });
         expect(renamed.status).toBe(200);
         expect(await hasSession(password.sessionToken)).toBe(true);
+    });
+
+    test("an admin's password reset of an SSO member ends what the login gave, and the provider can't sign them in again", async () => {
+        const email = `ivo-${crypto.randomUUID()}@${domain}`;
+        const sub = crypto.randomUUID();
+        const token = extractSessionToken((await signInAs(providerId, { sub, email, name: 'Ivo' })).headers);
+        const ivoId = (await getUserByEmail(email))?.id ?? '';
+        mark(ivoId);
+        const appPassword = await auth.api.createApiKey({
+            body: { name: 'phone' },
+            headers: { cookie: `better-auth.session_token=${token}` },
+        });
+        const reset = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${ivoId}/password`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: 'new-password-1' }),
+        });
+        expect(reset.status).toBe(200);
+        expect(await hasSession(token)).toBe(false);
+        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
+        expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
+        expect(await signsIn(email, 'new-password-1')).toBe(true);
     });
 
     test('a provider whose domain is not proven signs nobody in', async () => {
