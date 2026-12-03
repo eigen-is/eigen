@@ -4,10 +4,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-03
-
-Sheets is rebuilt: large spreadsheets compute their formulas in the background, a sort takes several columns, and fill, paste, filters and row heights work as in Excel. Eigen knows people by their account instead of their email address, so a share, an invitation, a mention or a photo stays with the person and never passes to whoever later gets a deleted colleague's address. Charts in Docs, Sheets, Slides and Vector get their own background, border, axes and series settings. This update deletes every spreadsheet and empties every calendar, and can't be rolled back: download the spreadsheets you need as Excel files first, and read the breaking changes before you update.
-
 ### Added
 
 - **New functions in Sheets** — TREND, FILTER, CHOOSECOLS, CHOOSEROWS and the normal distribution functions, such as NORM.S.DIST and NORM.INV, calculate
