@@ -1,16 +1,22 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
 // address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
 // owner and admins sign in with a password. Making someone an admin therefore takes away every way in their SSO login
-// gave them. better-auth's hooks call these, whichever route the sign-in or the role change came through.
+// gave them, and no login keeps the provider's tokens. better-auth's hooks call these, whichever route the sign-in or
+// the role change came through.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
+import { addressDomain } from '../config/server-config';
 import { getOrgRole, getUserById, isGuest } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
+import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
-// better-auth's user.validateUserInfo, for every way an identity comes in. Only an SSO login is checked.
+// The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so better-auth's account hooks write
+// these over whatever a login brings.
+export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
+
 export async function validateSsoLogin(data: {
     user: Partial<AuthUser>;
     source: ValidateUserInfoSource;
@@ -19,8 +25,7 @@ export async function validateSsoLogin(data: {
     if (!source.sso) return;
     const { providerId } = source.sso;
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    const email = incoming.email ?? '';
-    if (!provider || !email.endsWith(`@${provider.domain}`)) {
+    if (!provider || addressDomain(incoming.email ?? '') !== provider.domain) {
         return { error: 'address_not_allowed', errorDescription: "This address is not on the provider's domain" };
     }
     if (source.action === 'create-user' || !incoming.id) return;
@@ -41,12 +46,10 @@ export async function validateSsoLogin(data: {
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
 }
 
-// Runs after every better-auth write to a user row or an org role. Someone who then holds the owner's or an admin's
-// role and still has an SSO login loses it, the mark that links one, every session and app password, as at a reset.
 export async function dropSsoOfAdmin(userId: string): Promise<void> {
     if (!(await holdsAdminRole(userId))) return;
     const db = getAuthDrizzleDb();
-    const logins = and(eq(account.userId, userId), ne(account.providerId, 'credential'));
+    const logins = and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID));
     if (!db.select({ id: account.id }).from(account).where(logins).get()) return;
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     db.delete(apikey).where(eq(apikey.referenceId, userId)).run();

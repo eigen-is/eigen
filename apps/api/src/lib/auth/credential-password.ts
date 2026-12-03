@@ -3,6 +3,9 @@
 
 import { auth } from './auth';
 
+// better-auth's provider id for a password login; every other account row is a sign-in provider's login.
+export const CREDENTIAL_PROVIDER_ID = 'credential';
+
 // Creates the credential account when the user has none. Another provider's account row is left alone.
 export async function setCredentialPassword(userId: string, password: string): Promise<void> {
     const context = await auth.$context;
@@ -12,7 +15,7 @@ export async function setCredentialPassword(userId: string, password: string): P
     } else {
         await context.internalAdapter.createAccount({
             userId,
-            providerId: 'credential',
+            providerId: CREDENTIAL_PROVIDER_ID,
             accountId: userId,
             password: hash,
         });

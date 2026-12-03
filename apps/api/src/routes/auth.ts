@@ -20,7 +20,7 @@ const DEMO_BLOCKED_AUTH_PATHS = new Set([
 ]);
 
 // Of the SSO plugin's routes under /auth/sso/ only a provider's callback stays open over HTTP, so a route a later
-// version adds stays closed too. Eigen's own code reaches the rest through auth.api.
+// version adds stays closed too.
 const SSO_CALLBACK = /^\/auth\/sso\/callback\/[a-z0-9-]+$/;
 
 // What an answer without a login carries: a public link is no page for a search engine, and a shared computer's cache

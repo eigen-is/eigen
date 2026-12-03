@@ -36,7 +36,7 @@ import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { dropSsoOfAdmin, validateSsoLogin } from './sso';
+import { dropSsoOfAdmin, NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // The columns better-auth needs are added before it first reads the database.
 {
@@ -63,8 +63,6 @@ const eigenAdminRole = defaultAc.newRole({
     session: ['list', 'revoke', 'delete'],
 });
 
-export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
-
 export const auth = betterAuth({
     database: drizzleAdapter(drizzle(getServerDataPath(SERVER_DATABASES.users)), {
         provider: 'sqlite',
@@ -89,7 +87,6 @@ export const auth = betterAuth({
                 },
             },
         },
-        // The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so a login keeps none.
         account: {
             create: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
             update: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
@@ -129,8 +126,7 @@ export const auth = betterAuth({
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
                 },
-                // Every route that sets user.role writes through here. The check also needs the org role, so it reads
-                // both by id.
+                // The hook's user lacks the org role the check needs, so it reads both roles by id.
                 after: async (user) => {
                     await dropSsoOfAdmin(user.id);
                 },
@@ -284,8 +280,8 @@ export const auth = betterAuth({
     appName: 'eigen',
     baseURL: process.env['API_URL'],
     basePath: '/auth',
-    // set-user-password revokes no sessions or app passwords, impersonation hands an admin a member's session, a ban
-    // leaves the app passwords working, and a member who leaves the one org joins again at the next sign-in.
+    // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
+    // reset ends.
     disabledPaths: [
         '/admin/set-user-password',
         '/admin/impersonate-user',

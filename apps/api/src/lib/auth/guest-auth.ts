@@ -115,10 +115,9 @@ export async function verifyOtpAndSignIn(email: string, otp: string, ip: string)
 // A direct insert skips better-auth's user hooks, so a guest joins no org. generateId gives only letters and digits,
 // which parseOwnerId requires.
 export async function createGuestUser(email: string): Promise<User> {
-    // A sign-in provider's domain can become a member domain while a code is out.
     if (isMemberDomainAddress(email)) throw new ApiError(400, 'Not a guest address');
     const now = new Date();
-    getAuthDrizzleDb()
+    return getAuthDrizzleDb()
         .insert(userTable)
         .values({
             id: generateId(),
@@ -129,10 +128,8 @@ export async function createGuestUser(email: string): Promise<User> {
             createdAt: now,
             updatedAt: now,
         })
-        .run();
-    const guestUser = await getUserByEmail(email);
-    if (!guestUser) throw new ApiError(500, 'Failed to create guest user');
-    return guestUser;
+        .returning()
+        .get();
 }
 
 // The password is written on every call, so one that was changed heals and one visitor cannot lock out the next.

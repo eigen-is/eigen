@@ -56,7 +56,7 @@ export function getEnvFile(): string | undefined {
 export function getSsoPrivateOrigins(): string[] {
     const entries = (process.env['EIGEN_SSO_PRIVATE_ORIGINS'] ?? '').split(',').map((entry) => entry.trim());
     return entries.filter(Boolean).map((entry) => {
-        if (/[*?]/.test(entry) || !URL.canParse(entry) || new URL(entry).origin !== entry) {
+        if (entry.includes('*') || URL.parse(entry)?.origin !== entry) {
             throw new Error(`EIGEN_SSO_PRIVATE_ORIGINS: "${entry}" is not an origin such as https://auth.home.lan`);
         }
         return entry;

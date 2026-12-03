@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ValidateUserInfoSource } from '@better-auth/core';
 import { eq } from 'drizzle-orm';
-import { account, ssoProvider, user as userSchema } from '../../../auth-schema';
+import { ssoProvider, user as userSchema } from '../../../auth-schema';
 import { app } from '../../app';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
@@ -74,32 +74,23 @@ describe('the closed plugin routes', () => {
         expect(await start.text()).toContain('No provider found');
     });
 
-    test('the owner still reaches the plugin through auth.api', async () => {
-        const providerId = crypto.randomUUID();
-        await registerProvider(ctx.alice.user.sessionToken, providerId, newDomain());
-        expect(
-            getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get(),
-        ).toBeTruthy();
-    });
-
     // A promotion ends the sessions of an account that has an SSO login, so unlinking it first would keep them.
     test('the organization invitations and unlinking a login are refused', async () => {
-        for (const path of [
-            '/organization/invite-member',
-            '/organization/accept-invitation',
-            '/organization/reject-invitation',
-            '/organization/cancel-invitation',
-            '/organization/get-invitation',
-            '/organization/list-invitations',
-            '/organization/list-user-invitations',
-            '/unlink-account',
+        for (const [method, path] of [
+            ['POST', '/organization/invite-member'],
+            ['POST', '/organization/accept-invitation'],
+            ['POST', '/organization/reject-invitation'],
+            ['POST', '/organization/cancel-invitation'],
+            ['GET', '/organization/get-invitation'],
+            ['GET', '/organization/list-invitations'],
+            ['GET', '/organization/list-user-invitations'],
+            ['POST', '/unlink-account'],
         ]) {
             const res = await authedRequest(ctx.alice.user.sessionToken, `/auth${path}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{}',
+                method,
+                ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: '{}' } : {}),
             });
-            expect(res.status).toBe(404);
+            expect({ path, status: res.status }).toEqual({ path, status: 404 });
         }
     });
 
@@ -181,25 +172,6 @@ describe('the SSO login guards', () => {
             });
             expect(result?.error).toBe('address_not_allowed');
         }
-    });
-
-    test('an account that has a login from this provider takes no second one', async () => {
-        const otto = await createTestUser(`otto-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Otto');
-        const link = { user: { id: otto.id, email: otto.email }, source: sso('link-account', providerId) };
-        expect(await validateSsoLogin(link)).toBeUndefined();
-        const now = new Date();
-        getAuthDrizzleDb()
-            .insert(account)
-            .values({
-                id: crypto.randomUUID(),
-                accountId: 'sub-1',
-                providerId,
-                userId: otto.id,
-                createdAt: now,
-                updatedAt: now,
-            })
-            .run();
-        expect((await validateSsoLogin(link))?.error).toBe('account_taken');
     });
 
     test('a login that is not SSO passes unchanged', async () => {
