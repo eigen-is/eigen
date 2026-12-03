@@ -151,6 +151,15 @@ describe('a worksheet part', () => {
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
     });
 
+    test.each([
+        ['Лист1', 'Лист1!A1'],
+        ['Q1', '&apos;Q1&apos;!A1'],
+        ['R2D2', '&apos;R2D2&apos;!A1'],
+    ])('a link to the sheet %s goes to %s', (name, location) => {
+        const { xml } = partOf({ cells: { A1: linked('', { type: 'sheet', address: name }) } }, { others: [{ name }] });
+        expect(xml).toContain(`<hyperlink ref="A1" location="${location}"`);
+    });
+
     test("a bare range's link names the sheet that holds it, the second as well as the first", () => {
         const bytes = exportXlsx(
             bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),

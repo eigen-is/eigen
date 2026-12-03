@@ -20,7 +20,9 @@ const NAMES: [string, string][] = [
     ['Sales.2024', 'Sales.2024!A1:A2'],
     ["It's", "'It''s'!A1:A2"],
     ['A1', "'A1'!A1:A2"],
+    ['Q1', "'Q1'!A1:A2"],
     ['R1C1', "'R1C1'!A1:A2"],
+    ['R2D2', "'R2D2'!A1:A2"],
     ['My sheet', "'My sheet'!A1:A2"],
 ];
 
