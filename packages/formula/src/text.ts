@@ -1,12 +1,12 @@
-export { offGrid } from './edit/leaves';
 export type { Edit, Span } from './edit/map';
-export { GONE, mapIndex, mapSpan } from './edit/map';
+export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
 export type { Move } from './edit/move';
 export { transformMove } from './edit/move';
-export { bindSheet } from './edit/sheets';
-export type { LineEdit } from './edit/transform';
-export { hostClasses, transformLines } from './edit/transform';
-export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, rangeToA1, toA1 } from './text/a1';
+export { bindSheet, repointSheet } from './edit/sheets';
+export type { LineEdit, SheetEdit } from './edit/transform';
+export { hostClasses, sheetEdit, transformLines } from './edit/transform';
+export { MOST_TEXT } from './store/workbook';
+export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
 export {
     MAX_ARGUMENTS,
@@ -17,6 +17,7 @@ export {
     parseStored,
 } from './text/parser';
 export { printA1, printStored, printXlsx, storedKey } from './text/printer';
+export { referencesOf } from './text/shapes';
 export { findSheetByName, quoteSheetName, sheetFinder, sheetNameKey } from './text/sheet-name';
 export type { Table, TableFinder } from './text/tables';
 export { resolveTables } from './text/tables';
@@ -25,4 +26,4 @@ export type { FormulaNode } from './text/tree';
 export { NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
 export { intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
-export { LAST_SERIAL } from './values/dates';
+export { dateSerial, daysInMonth, LAST_SERIAL, serialDate } from './values/dates';

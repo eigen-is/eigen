@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { CellRun } from '@workspace/lib/sheets/ops';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import {
@@ -9,6 +12,7 @@ import {
     writeElementInDoc,
 } from '@workspace/lib/vector';
 import * as Y from 'yjs';
+import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
@@ -31,6 +35,18 @@ beforeAll(async () => {
     drive = home.drive;
     rootId = (await drive.getRootFolder(M))!.id;
 });
+
+// A workbook's snapshot text with `value` in A1, of generation `g`.
+function bookText(value: string, g = 1): string {
+    return encodeBook({ ...workbookOf({ id: 'sheet-1', cells: { A1: value } }).content(), g });
+}
+
+// What A1 of a workbook's stored snapshot holds, and the snapshot's generation.
+function storedBook(doc: Y.Doc): { a1: unknown; g: number } {
+    const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
+    if (!book) throw new Error('no book snapshot');
+    return { a1: listedBook(book).sheets[0].cells[0]?.[2].v, g: book.g };
+}
 
 // The version besides `saved`: the pre-restore snapshot.
 async function preRestoreVersion(containerId: string, saved: string): Promise<string> {
@@ -72,9 +88,9 @@ describe('a container restored after an unclean shutdown', () => {
     test('a document whose stored object is gone is restored over its crash temp, which the pre-restore version keeps', async () => {
         const doc = await drive.create(M, rootId, 'Plan', 'sheets', owner);
         const collab = await drive.getCollabDocument(M, doc.id);
-        collab.doc.getMap('state').set('marker', 'v1');
+        writeBookSnapshot(collab.doc, bookText('v1'), readSheetsSnapshotJson(collab.doc), null);
         const saved = await drive.saveVersion(M, doc.id);
-        collab.doc.getMap('state').set('marker', 'v2');
+        writeBookSnapshot(collab.doc, bookText('v2'), readSheetsSnapshotJson(collab.doc), null);
         await drive.closeCollabDocument(M, doc.id, { skipFinalSnapshot: true });
         const { mount } = await drive.resolveFile(M, doc.id);
         const dataDb = (await mount.getChildByName(doc.id, 'data.db'))!;
@@ -83,9 +99,9 @@ describe('a container restored after an unclean shutdown', () => {
         await drive.restoreContainer(M, doc.id, saved.name, owner);
         const marker = async () => {
             const reopened = await drive.getCollabDocument(M, doc.id);
-            const value = reopened.doc.getMap('state').get('marker');
+            const { a1 } = storedBook(reopened.doc);
             await drive.closeCollabDocument(M, doc.id, { skipFinalSnapshot: true });
-            return value;
+            return a1;
         };
         expect(await marker()).toBe('v1');
 
@@ -124,21 +140,189 @@ describe('a container restored after an unclean shutdown', () => {
     });
 });
 
-describe('a sheet version in an encoding the editor cannot read', () => {
-    test('is refused with 409, and the open sheet keeps its content', async () => {
-        const sheets = await drive.create(M, rootId, 'Budget', 'sheets', owner);
+describe('a sheet version no book loads from', () => {
+    test.each([
+        ['a snapshot of the format before', JSON.stringify({ version: 2, computed: true, sheets: [] })],
+        ['a snapshot that is no JSON', '{"f":"eigensheets/3",'],
+        // Five values on row 900,001 hold more slots than a book may.
+        [
+            'a book over a limit',
+            encodeBook({
+                ...workbookOf({ id: 'sheet-1' }).content(),
+                sheets: [
+                    {
+                        ...workbookOf({ id: 'sheet-1' }).content().sheets[0],
+                        cells: [0, 1, 2, 3, 4].map((column): CellRun => [column, 900_000, 1]),
+                    },
+                ],
+            }),
+        ],
+    ])(
+        '%s is refused with 409, and the open sheet keeps its content, its log and its versions',
+        async (_name, text) => {
+            const sheets = await drive.create(M, rootId, `Budget ${crypto.randomUUID()}`, 'sheets', owner);
+            const collab = await drive.getCollabDocument(M, sheets.id);
+            const state = collab.doc.getMap<string>('state');
+            state.set('snapshot', text);
+            const old = await drive.saveVersion(M, sheets.id);
+            const current = bookText('kept');
+            state.set('snapshot', current);
+            batchLog(collab.doc).push(['an entry']);
+            const versions = (await drive.listVersions(M, sheets.id)).length;
+
+            await expect(drive.restoreContainer(M, sheets.id, old.name, owner)).rejects.toMatchObject({ status: 409 });
+            expect(state.get('snapshot')).toBe(current);
+            expect(batchLog(collab.doc).toArray()).toEqual(['an entry']);
+            // Refused before the pre-restore version is taken.
+            expect(await drive.listVersions(M, sheets.id)).toHaveLength(versions);
+            await drive.closeCollabDocument(M, sheets.id);
+        },
+    );
+});
+
+describe('a sheet version refused on a sheet nobody has open', () => {
+    test('closes the sheet it opened at once, so no linger folds it and no version appears', async () => {
+        const sheets = await drive.create(M, rootId, `Shut ${crypto.randomUUID()}`, 'sheets', owner);
         const collab = await drive.getCollabDocument(M, sheets.id);
-        const state = collab.doc.getMap<string>('state');
-        // The first encoding: the bare Sheet[] array, which decodeSheetsSnapshot refuses.
-        state.set('snapshot', JSON.stringify([{ name: 'Sheet1', celldata: [] }]));
+        collab.doc.getMap('state').set('snapshot', '{"f":"eigensheets/3",');
         const old = await drive.saveVersion(M, sheets.id);
-        const current = encodeSheetsSnapshot([{ id: 'fixture-1', name: 'Sheet1', celldata: [] }], { computed: true });
-        state.set('snapshot', current);
+        writeBookSnapshot(collab.doc, bookText('kept'), readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push(['an entry']);
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+        const versions = (await drive.listVersions(M, sheets.id)).length;
 
         await expect(drive.restoreContainer(M, sheets.id, old.name, owner)).rejects.toMatchObject({ status: 409 });
-        expect(state.get('snapshot')).toBe(current);
+        expect(drive.hasCollabDocument(M, sheets.id)).toBe(false);
+        expect(await drive.listVersions(M, sheets.id)).toHaveLength(versions);
+        const reopened = await drive.getCollabDocument(M, sheets.id);
+        expect(storedBook(reopened.doc).a1).toBe('kept');
+        expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+    }, 30_000);
+});
+
+describe('a sheet version restored', () => {
+    const typed = (g: number, value: string) =>
+        JSON.stringify({
+            g,
+            now: 45_000,
+            seed: 1,
+            ops: [{ kind: 'input', sheet: 'sheet-1', cells: [[0, 0, { v: value }]] }],
+        });
+
+    test('is the book of its snapshot and its whole log, one generation past the open sheet', async () => {
+        const sheets = await drive.create(M, rootId, 'Ledger', 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('stored', 3), readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push([typed(3, 'logged'), 42, typed(2, 'another generation')]);
+        const saved = await drive.saveVersion(M, sheets.id);
+        // The open sheet moved on two generations, as two replacing imports leave it.
+        writeBookSnapshot(collab.doc, bookText('imported', 5), readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push([typed(5, 'typed since')]);
+
+        await drive.restoreContainer(M, sheets.id, saved.name, owner);
+        expect(storedBook(collab.doc)).toEqual({ a1: 'logged', g: 6 });
+        expect(batchLog(collab.doc).length).toBe(0);
+
+        // The pre-restore version holds the state the restore replaced, its log too.
+        await drive.restoreContainer(M, sheets.id, await preRestoreVersion(sheets.id, saved.name), owner);
+        expect(storedBook(collab.doc)).toEqual({ a1: 'typed since', g: 7 });
         await drive.closeCollabDocument(M, sheets.id);
-    });
+    }, 30_000);
+
+    // Two restores read the same state while the child builds their books. Both would write the same generation, so
+    // a tab's batch made on the first restore's book would land on the second's.
+    test('of two restores that read the same state, the second answers 409 and writes nothing', async () => {
+        const sheets = await drive.create(M, rootId, `Twice ${crypto.randomUUID()}`, 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('saved'), readSheetsSnapshotJson(collab.doc), null);
+        const saved = await drive.saveVersion(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('current'), readSheetsSnapshotJson(collab.doc), null);
+        const { mount } = await drive.resolveFile(M, sheets.id);
+        // Each restore saves the state it replaces after its book is built: both have read it once both are here.
+        const save = mount.snapshotContainerDataDb.bind(mount);
+        let arrived = 0;
+        let bothRead = () => {};
+        const bothHere = new Promise<void>((resolve) => (bothRead = resolve));
+        let letSecondGo = () => {};
+        const secondGoes = new Promise<void>((resolve) => (letSecondGo = resolve));
+        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementation(async (...args) => {
+            arrived += 1;
+            const turn = arrived;
+            if (turn === 2) bothRead();
+            await bothHere;
+            if (turn === 2) await secondGoes;
+            return save(...args);
+        });
+        try {
+            const first = drive.restoreContainer(M, sheets.id, saved.name, owner);
+            const second = drive.restoreContainer(M, sheets.id, saved.name, owner);
+            await first;
+            const restored = readSheetsSnapshotJson(collab.doc);
+            expect(storedBook(collab.doc)).toEqual({ a1: 'saved', g: 2 });
+            batchLog(collab.doc).push([typed(2, 'typed on the first')]);
+            letSecondGo();
+
+            await expect(second).rejects.toMatchObject({ status: 409 });
+            expect(readSheetsSnapshotJson(collab.doc)).toBe(restored);
+            expect(batchLog(collab.doc).toArray()).toEqual([typed(2, 'typed on the first')]);
+        } finally {
+            spy.mockRestore();
+            await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+        }
+    }, 30_000);
+
+    test('a version from before the first snapshot restores the blank book, past the open generation', async () => {
+        const sheets = await drive.create(M, rootId, 'Blank', 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        const saved = await drive.saveVersion(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('later', 4), readSheetsSnapshotJson(collab.doc), null);
+
+        await drive.restoreContainer(M, sheets.id, saved.name, owner);
+        expect(storedBook(collab.doc)).toEqual({ a1: undefined, g: 5 });
+        await drive.closeCollabDocument(M, sheets.id);
+    }, 30_000);
+
+    test('a sheet nobody has open closes again after the restore, with the restored book stored', async () => {
+        const sheets = await drive.create(M, rootId, 'Closed', 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('v1'), readSheetsSnapshotJson(collab.doc), null);
+        const saved = await drive.saveVersion(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('v2', 2), readSheetsSnapshotJson(collab.doc), null);
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+
+        await drive.restoreContainer(M, sheets.id, saved.name, owner);
+        expect(drive.hasCollabDocument(M, sheets.id)).toBe(false);
+        const reopened = await drive.getCollabDocument(M, sheets.id);
+        expect(storedBook(reopened.doc)).toEqual({ a1: 'v1', g: 3 });
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+    }, 30_000);
+});
+
+describe('a sheet whose data.db is gone', () => {
+    test('is restored from the bytes of the version as they are, since no open document says a generation', async () => {
+        const sheets = await drive.create(M, rootId, 'Gone', 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('v1', 3), readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push(['an entry']);
+        const saved = await drive.saveVersion(M, sheets.id);
+        await drive.closeCollabDocument(M, sheets.id);
+
+        const { mount } = await drive.resolveFile(M, sheets.id);
+        const dataDb = await mount.getChildByName(sheets.id, 'data.db');
+        if (!dataDb) throw new Error('no data.db');
+        // A reindex can leave data.db cached, and a cached db reopens without looking at storage.
+        await mount.reindexQueue?.drain();
+        await mount.closeDatabase(dataDb.id);
+        await mount.storage.delete(await mount.getStorageKey(dataDb.id));
+        await expect(drive.getCollabDocument(M, sheets.id)).rejects.toMatchObject({ status: 410 });
+
+        await drive.restoreContainer(M, sheets.id, saved.name, owner);
+        const reopened = await drive.getCollabDocument(M, sheets.id);
+        expect(storedBook(reopened.doc)).toEqual({ a1: 'v1', g: 3 });
+        expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+    }, 30_000);
 });
 
 describe('a canvas comment deleted after a version', () => {

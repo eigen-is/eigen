@@ -5,8 +5,9 @@ import { ReverseIndex } from '../../recalc/reverse-index';
 import { SETTLED } from '../../store/column';
 import type { CellSink } from '../../store/workbook';
 import { Workbook } from '../../store/workbook';
-import { parseA1, sheetFinder, storedText } from '../../text';
+import { parseA1, sheetFinder } from '../../text';
 import { random } from '../store/support';
+import { keyOf } from '../text/support';
 import { factsOf } from './closure';
 
 // The work of a marking grows with the workbook, not with its square: each shape is marked at one size and at four
@@ -300,7 +301,7 @@ describe('the shapes that take the clock', () => {
     });
 
     test('the index lists the blocks of clock formulas, and none this build cannot evaluate', () => {
-        const kept = storedText('=[1]Sheet1!A1+NOW()', 0, 4, find);
+        const kept = keyOf('=[1]Sheet1!A1+NOW()', 0, 4, find);
         const workbook = new Workbook(
             [
                 {

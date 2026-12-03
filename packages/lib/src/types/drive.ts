@@ -130,7 +130,7 @@ export const EIGEN_DOC_TYPE_INFO = {
         colorVar: '--app-sheets-color',
         softColorVar: '--app-sheets-color-soft',
         appName: 'sheets',
-        yjsRoots: { state: 'map', ops: 'array' },
+        yjsRoots: { state: 'map', batches: 'array' },
         exportFormats: ['xlsx', 'pdf', 'html'],
     },
     chat: {

@@ -3,9 +3,9 @@
 // to the package beside the sheet.
 
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
-import type { Sheet, SheetFloatingObject } from '@workspace/lib/sheets';
-import { floatingItems, sheetFloatingBox, sheetTrackAt } from '@workspace/lib/sheets';
-import type { CellResolver } from '@workspace/sheet/engine';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { floatingOf, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetFloatingBox } from '@workspace/lib/sheets';
+import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { anchoredBox, blipXml, drawingAngle } from '../../../ooxml/drawingml';
@@ -16,32 +16,34 @@ import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { OfficeImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
-import { sheetsResolver } from '../cell-style';
+import { sheetAxis, trackAt } from '../cell-style';
 
 // A sheet's floating charts and pictures as its drawing part: the path its <drawing> relationship targets, and the parts
 // the drawing adds to the package (itself, its relationships and its charts).
 type SheetDrawing = { path: string; parts: PackagePart[] };
 
+// What every sheet's drawing shares: the book its chart ranges read, the names its sheets are written under, the
+// package's pictures and the count of what the export loses.
+type DrawingContext = {
+    book: Book;
+    sheetName: (id: string) => string | undefined;
+    pictures: OfficeImages;
+    lost: Lost;
+};
+
 // Each chart and picture is a two-cell anchor over the cells its box covers, in paint order, so the import lands it on
-// the same pixels. A chart's ranges name the workbook's sheets by the names they are written under, and `number` names
-// the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright. A picture keeps its
-// turn. A picture whose media the transform has no raster for is left out and counted. Undefined when the sheet floats
-// nothing.
+// the same pixels. `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written
+// upright; a picture keeps its turn. A picture whose media the transform has no raster for is left out and counted.
+// Undefined when the sheet floats nothing.
 export function drawingOf(
     sheet: Sheet,
     number: number,
-    sheets: Sheet[],
-    pictures: OfficeImages,
-    lost: Lost,
+    { book, sheetName, pictures, lost }: DrawingContext,
 ): SheetDrawing | undefined {
-    const names = new Map<string, string>();
-    for (const { id, name } of sheets) if (!names.has(id ?? name)) names.set(id ?? name, name);
-    const ranges = (sheetId: string) => names.get(sheetId);
-    let resolver: CellResolver | undefined;
     const anchors: string[] = [];
     const { relationships, relate } = partRelationships();
     const charts = officeCharts('xl', `chart${number}_`);
-    for (const item of floatingItems(sheet)) {
+    for (const item of floatingOf(sheet.records('image'), sheet.records('chart'))) {
         // Excel numbers a drawing's shapes from 2.
         const id = anchors.length + 2;
         if (item.kind === 'image') {
@@ -59,16 +61,13 @@ export function drawingOf(
         }
         const chart = item.object;
         const { spec } = readChartSpec(chart);
-        const data =
-            spec?.data.source === 'range'
-                ? resolveRangeChartData(spec.data, (resolver ??= sheetsResolver(sheets)))
-                : undefined;
+        const data = spec?.data.source === 'range' ? resolveRangeChartData(spec.data, book) : undefined;
         const placed = placedBox({ ...chart, angle: 0 });
         const rId = addOfficeChart(
             charts,
             spec,
             {
-                ranges,
+                ranges: sheetName,
                 cache: typeof data === 'object' ? data : undefined,
                 look: readChartLook(chart),
                 frame: { width: placed.width, height: placed.height, emuPerPx: EMU_PER_PX },
@@ -90,22 +89,24 @@ export function drawingOf(
     };
 }
 
-type Placed = { x: number; y: number; width: number; height: number; angle: number };
+type PlacedBox = { x: number; y: number; width: number; height: number; angle: number };
 
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
-function placedBox(object: SheetFloatingObject): Placed {
+function placedBox(object: FloatingRecordItem['object']): PlacedBox {
     const box = sheetFloatingBox(object);
     const { x, y, width, height } = anchoredBox(box, box.angle);
     return { x: Math.max(0, x), y: Math.max(0, y), width, height, angle: box.angle };
 }
 
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
-function anchorXml(sheet: Sheet, { x, y, width, height }: Placed, content: string): string {
+function anchorXml(sheet: Sheet, { x, y, width, height }: PlacedBox, content: string): string {
+    const columns = sheetAxis(sheet, 'columns');
+    const rows = sheetAxis(sheet, 'rows');
     const corner = (tag: string, left: number, top: number) => {
-        const column = sheetTrackAt(sheet, 'column', left);
-        const row = sheetTrackAt(sheet, 'row', top);
-        return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(column.offsetPx)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(row.offsetPx)}</xdr:rowOff></xdr:${tag}>`;
+        const column = trackAt(columns, left, REFERENCE_COLUMN_COUNT - 1);
+        const row = trackAt(rows, top, REFERENCE_ROW_COUNT - 1);
+        return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(left - column.start)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(top - row.start)}</xdr:rowOff></xdr:${tag}>`;
     };
     return `<xdr:twoCellAnchor editAs="oneCell">${corner('from', x, y)}${corner('to', x + width, y + height)}${content}<xdr:clientData/></xdr:twoCellAnchor>`;
 }
@@ -120,7 +121,7 @@ function chartFrameXml(id: number, rId: string): string {
 
 // Stretched over its box, as the editor draws it, and turned clockwise as Eigen turns it, in 60,000ths of a degree. The
 // transform states the anchor's box, which LibreOffice sizes the picture by.
-function pictureXml({ x, y, width, height, angle }: Placed, id: number, blip: string): string {
+function pictureXml({ x, y, width, height, angle }: PlacedBox, id: number, blip: string): string {
     const rot = drawingAngle(angle);
     return [
         `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id - 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,

@@ -1,5 +1,6 @@
 // One tab in the sheet tab strip: its name, renamed in place on a double click (Enter saves, Escape drops), its color,
-// its context menu, and the drag and drop that moves it. A drop renumbers every sheet's order from 0.
+// its context menu, and the drag and drop that moves it before the tab it is dropped on. On a read-only grid a tab only
+// switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -13,30 +14,23 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { WorkbookContext } from '../../context';
+import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
-import type { Sheet } from '../../state';
+import { cancelNormalSelected, changeSheet, deselectFloatingObject, lastShownSheetRefusal } from '../../state';
 import {
-    api,
-    cancelNormalSelected,
-    changeSheet,
+    colorSheet,
     deleteSheet,
-    deselectFloatingObject,
-    editSheetName,
-    getSheetIndex,
-    lastShownSheetRefusal,
-    sheetOrder,
-} from '../../state';
+    duplicateSheet,
+    hideSheet,
+    moveSheet,
+    placeSheet,
+    renameSheet,
+} from '../../state/writers/layout';
 
-type Props = {
-    id: string;
-    sheet: Sheet;
-    isDropPlaceholder?: boolean;
-};
-
-export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => {
+export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
+    const { id } = sheet;
     const { context, setContext, refs } = useContext(WorkbookContext);
     const [editing, setEditing] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -72,23 +66,22 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
         [refocusGrid],
     );
 
-    // A refused name throws out of the write, which then applies nothing.
+    // The tab shows the name the rename stores, such as a pasted name on one line, or its old name when the rename
+    // refuses and says why.
     const onBlur = useCallback(() => {
         const input = editable.current;
         if (input) {
-            try {
-                setContext((draftCtx) => editSheetName(draftCtx, id, input), { renameSheetOp: { id } });
-            } catch (e) {
-                if (e instanceof Error) toast.error(e.message);
-            }
+            setContext((ctx, apply) => {
+                input.innerText = renameSheet(ctx, apply, id, input.innerText) ?? sheet.fields.name;
+            });
         }
         setEditing(false);
-    }, [id, setContext]);
+    }, [id, setContext, sheet.fields.name]);
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
             // The blur saves, so Escape puts the old name back first. Either way the next keys go to the grid.
-            if (e.key === 'Escape' && editable.current) editable.current.innerText = sheet.name;
+            if (e.key === 'Escape' && editable.current) editable.current.innerText = sheet.fields.name;
             if (e.key === 'Enter' || e.key === 'Escape') {
                 e.preventDefault();
                 editable.current?.blur();
@@ -96,60 +89,25 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
             }
             e.stopPropagation();
         },
-        [refs.cellInput, sheet.name],
+        [refs.cellInput, sheet.fields.name],
     );
 
     const onDragStart = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            if (context.allowEdit === true) e.dataTransfer.setData('sheetId', id);
+            e.dataTransfer.setData('sheetId', id);
             e.stopPropagation();
         },
-        [context.allowEdit, id],
+        [id],
     );
 
     const onDrop = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            if (context.allowEdit === false) return;
-            const draggingId = e.dataTransfer.getData('sheetId');
-            setContext((draftCtx) => {
-                let draggingSheet: Sheet | undefined;
-                let droppingSheet: Sheet | undefined;
-                const sorted = [...draftCtx.sheets].sort((a, b) => sheetOrder(a) - sheetOrder(b));
-                for (const [i, f] of sorted.entries()) {
-                    f.order = i;
-                    if (f.id === draggingId) draggingSheet = f;
-                    else if (f.id === id) droppingSheet = f;
-                }
-                if (draggingSheet && droppingSheet) {
-                    draggingSheet.order = sheetOrder(droppingSheet) - 0.1;
-                    const resorted = [...draftCtx.sheets].sort((a, b) => sheetOrder(a) - sheetOrder(b));
-                    for (const [i, f] of resorted.entries()) {
-                        f.order = i;
-                    }
-                } else if (draggingSheet && isDropPlaceholder) {
-                    draggingSheet.order = draftCtx.sheets.length;
-                }
-            });
+            const dragged = e.dataTransfer.getData('sheetId');
+            setContext((ctx, apply) => placeSheet(ctx, apply, dragged, id));
             setDragOver(false);
             e.stopPropagation();
         },
-        [context.allowEdit, isDropPlaceholder, setContext, id],
-    );
-
-    const moveSheet = useCallback(
-        (delta: number) => {
-            if (context.allowEdit === false) return;
-            setContext((ctx) => {
-                let currentOrder = -1;
-                const sorted = ctx.sheets.slice().sort((a, b) => sheetOrder(a) - sheetOrder(b));
-                for (const [i, s] of sorted.entries()) {
-                    s.order = i;
-                    if (s.id === id) currentOrder = i;
-                }
-                api.setSheetOrder(ctx, { [id]: currentOrder + delta });
-            });
-        },
-        [context.allowEdit, setContext, id],
+        [id, setContext],
     );
 
     const menuItems = (
@@ -163,17 +121,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                     >
                         Rename
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        onClick={() => {
-                            if (context.allowEdit === false) return;
-                            setContext(
-                                (ctx) => {
-                                    api.copySheet(ctx, id);
-                                },
-                                { addSheetOp: true },
-                            );
-                        }}
-                    >
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => duplicateSheet(ctx, apply, id))}>
                         Duplicate
                     </DropdownMenuItem>
                 </>
@@ -182,26 +130,24 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 <>
                     <ColorPickerMenuItem
                         label="Change color"
-                        value={sheet.color ?? ''}
+                        value={sheet.fields.color ?? ''}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
-                        onChange={(color) => {
-                            if (context.allowEdit === false) return;
-                            setContext((ctx) => {
-                                const index = getSheetIndex(ctx, id);
-                                if (index != null) ctx.sheets[index].color = color || undefined;
-                            });
-                        }}
+                        onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}
                     />
-                    <DropdownMenuItem onClick={() => setContext((ctx) => api.hideSheet(ctx, id))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => hideSheet(ctx, apply, id))}>
                         Hide
                     </DropdownMenuItem>
                 </>
             }
             arrange={
                 <>
-                    <DropdownMenuItem onClick={() => moveSheet(-1.5)}>Move left</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => moveSheet(1.5)}>Move right</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, false))}>
+                        Move left
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, true))}>
+                        Move right
+                    </DropdownMenuItem>
                 </>
             }
             destructive={
@@ -210,20 +156,22 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                     onClick={() => {
                         const refusal = lastShownSheetRefusal(context, id, 'delete');
                         if (refusal) {
-                            toast.error(refusal);
+                            setContext((ctx) => {
+                                ctx.warning = refusal;
+                            });
                             return;
                         }
                         showConfirm({
                             title: 'Delete sheet?',
                             description: (
                                 <>
-                                    Delete <strong>{sheet.name}</strong>? Formulas that refer to it will show a #REF!
-                                    error.
+                                    Delete <strong>{sheet.fields.name}</strong>? Formulas that refer to it will show a
+                                    #REF! error.
                                 </>
                             ),
                             confirmText: 'Delete',
                             destructive: true,
-                            onConfirm: () => setContext((ctx) => deleteSheet(ctx, id), { deleteSheetOp: { id } }),
+                            onConfirm: () => setContext((ctx, apply) => deleteSheet(ctx, apply, id)),
                         });
                     }}
                 >
@@ -234,17 +182,16 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
     );
 
     const selectSheet = useCallback(() => {
-        if (isDropPlaceholder) return;
         setContext((draftCtx) => {
             changeSheet(draftCtx, id);
             deselectFloatingObject(draftCtx);
             cancelNormalSelected(draftCtx);
         });
-    }, [isDropPlaceholder, setContext, id]);
+    }, [setContext, id]);
 
     const onRootKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (editing || isDropPlaceholder) return;
+            if (editing) return;
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 // Space reaching the workbook grid would start editing the focused cell.
@@ -252,10 +199,10 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 selectSheet();
             }
         },
-        [editing, isDropPlaceholder, selectSheet],
+        [editing, selectSheet],
     );
 
-    const isActive = !isDropPlaceholder && context.currentSheetId === sheet.id;
+    const isActive = context.currentSheetId === id;
 
     return (
         <div
@@ -282,18 +229,17 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
             draggable={context.allowEdit && !editing}
             className={cn(
                 'relative flex shrink-0 items-center outline-hidden',
-                isDropPlaceholder ? 'w-8' : 'cursor-pointer px-2 text-xs',
-                !isDropPlaceholder &&
-                    (isActive
-                        ? 'bg-background text-foreground'
-                        : 'text-muted-foreground hover:bg-background hover:text-foreground'),
+                'cursor-pointer px-2 text-xs',
+                isActive
+                    ? 'bg-background text-foreground'
+                    : 'text-muted-foreground hover:bg-background hover:text-foreground',
                 dragOver && 'border-l-2 border-primary',
-                sheet.hide === 1 && 'hidden',
+                sheet.fields.hide === 1 && 'hidden',
             )}
             onClick={selectSheet}
             onKeyDown={onRootKeyDown}
             onContextMenu={
-                context.allowEdit && !isDropPlaceholder
+                context.allowEdit
                     ? (e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -311,16 +257,16 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 )}
                 spellCheck="false"
                 suppressContentEditableWarning
-                contentEditable={isDropPlaceholder ? false : editing}
-                onDoubleClick={() => setEditing(true)}
+                contentEditable={editing}
+                onDoubleClick={context.allowEdit ? () => setEditing(true) : undefined}
                 onBlur={onBlur}
                 onKeyDown={onKeyDown}
                 ref={editable}
                 style={dragOver ? { pointerEvents: 'none' } : undefined}
             >
-                {sheet.name}
+                {sheet.fields.name}
             </span>
-            {context.allowEdit && !isDropPlaceholder && (
+            {context.allowEdit && (
                 <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                     <DropdownMenuTrigger asChild>
                         <span
@@ -346,10 +292,10 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
-            {!!sheet.color && (
+            {!!sheet.fields.color && (
                 <span
                     className="absolute inset-x-0 bottom-0 h-1"
-                    style={{ backgroundColor: sheet.color }}
+                    style={{ backgroundColor: sheet.fields.color }}
                     aria-hidden="true"
                 />
             )}

@@ -1,15 +1,15 @@
 import type { Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
-import { sheetFinder, storedText } from '../../text';
+import { sheetFinder } from '../../text';
 import { random } from '../store/support';
+import { keyOf } from '../text/support';
+import { addSheet, pendingAt } from './support';
 
-// The law of the clock: whoever reads one log of batches ends with the same values, whenever its passes ran and
-// wherever they stopped. A log is random batches over two sheets, each with a clock of its own: values, formulas
+// The law of the clock: whoever reads one log of batches ends with the same values, whenever its passes ran. A log is random batches over two sheets, each with a clock of its own: values, formulas
 // that draw, read the clock, read each other and the other sheet, row inserts and deletes, and the second sheet
-// removed, put back and moved. `runClockLaw` has seven readers read each log and names those that differ from
+// removed, put back and moved. `runClockLaw` has six readers read each log and names those that differ from
 // the one that ran a whole pass after every batch.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 6;
 const COLUMNS = 3;
 const NAMES: Readonly<Record<string, string>> = { s1: 'S', s2: 'T' };
@@ -107,7 +107,7 @@ class Reader {
                 engine.removeSheet('s2');
             } else if (op.kind === 'add') {
                 if (this.held === null) continue;
-                engine.addSheet(source('s2', this.held), op.place);
+                addSheet(engine, source('s2', this.held), op.place);
                 this.held = null;
                 this.secondFirst = op.place === 0;
             } else if (op.kind === 'move') {
@@ -116,27 +116,27 @@ class Reader {
                 this.secondFirst = op.place === 0;
             } else if (op.sheet === 's2' && this.held !== null) {
             } else if (op.kind === 'formula') {
-                engine.setFormula(op.sheet, op.row, op.column, storedText(op.text, op.row, op.column, find));
+                engine.setFormula(op.sheet, op.row, op.column, keyOf(op.text, op.row, op.column, find));
             } else if (op.kind === 'value') {
                 engine.setValue(op.sheet, op.row, op.column, op.value);
             } else {
-                engine.editLines({ sheet: op.sheet, rows: true, index: op.row, count: 1, insert: op.insert });
+                engine.editLines({ sheet: op.sheet, rows: true, spans: [[op.row, op.row]], insert: op.insert });
             }
         }
     }
 
-    // Applies a batch with its clock, and has a pass compute at most `cap` formulas. True when the pass stopped.
-    public take(batch: Batch, cap: number): boolean {
+    // Applies a batch with its clock, and has a pass compute it.
+    public take(batch: Batch): void {
         this.apply(batch);
         this.engine.setClock(batch.now, batch.seed);
-        return this.engine.recalc(cap).stopped;
+        this.engine.recalc();
     }
 
     // The sheets in tab order, each cell with whether it waits to be computed.
     public dump(): string {
         const sheets = this.sheets().map((id) => [
             id,
-            this.cells(id).map((cell) => [...cell, this.engine.isPending(id, cell[0], cell[1])]),
+            this.cells(id).map((cell) => [...cell, pendingAt(this.engine, id, cell[0], cell[1])]),
         ]);
         return JSON.stringify(sheets);
     }
@@ -158,12 +158,6 @@ class Reader {
         return new Reader(new Engine(sheets, now, seed, !bare && this.engine.settled()), this.held, this.secondFirst);
     }
 
-    public formulas(): number {
-        let count = 0;
-        for (const id of this.sheets()) for (const cell of this.cells(id)) if (cell[3] !== null) count += 1;
-        return count;
-    }
-
     private sheets(): string[] {
         if (this.held !== null) return ['s1'];
         return this.secondFirst ? ['s2', 's1'] : ['s1', 's2'];
@@ -179,8 +173,6 @@ class Reader {
 export type ClockLawCounts = {
     logs: number;
     batches: number;
-    // Passes that stopped with the next batch arriving on top.
-    stopped: number;
     sheetOps: number;
     // Each log with a reader that differs, as its number and the reader's name, or what else went wrong with it.
     differing: string[];
@@ -190,7 +182,7 @@ export type ClockLawCounts = {
 export function runClockLaw(seed: number, count: number, across: boolean): ClockLawCounts {
     const next = random(seed);
     const pick = (n: number) => Math.floor(next() * n);
-    const counts: ClockLawCounts = { logs: count, batches: 0, stopped: 0, sheetOps: 0, differing: [] };
+    const counts: ClockLawCounts = { logs: count, batches: 0, sheetOps: 0, differing: [] };
     // Out of twenty, where formulas, values, inserts, deletes and removes end: then nine adds in ten, and a move.
     const [formulas, written, inserted, deleted, removed] = across ? [6, 11, 12, 13, 16] : [9, 15, 16, 17, 18];
     for (let trial = 0; trial < count; trial += 1) {
@@ -218,21 +210,12 @@ export function runClockLaw(seed: number, count: number, across: boolean): Clock
         const last = log[length - 1];
 
         const live = new Reader();
-        for (const batch of log) live.take(batch, NO_CAP);
+        for (const batch of log) live.take(batch);
 
         const replay = new Reader();
         for (const batch of log) replay.apply(batch);
         replay.engine.setClock(last.now, last.seed);
-        replay.engine.recalc(NO_CAP);
-
-        const capped = new Reader();
-        for (const batch of log) if (capped.take(batch, 1 + pick(3))) counts.stopped += 1;
-        // A pass that stops has stored a formula, so one pass per formula and one more end it.
-        let unsettled = true;
-        for (let left = capped.formulas(); unsettled && left >= 0; left -= 1) {
-            unsettled = capped.engine.recalc(2).stopped;
-        }
-        if (unsettled) counts.differing.push(`${trial} capped never settles`);
+        replay.engine.recalc();
 
         // Passes in between that ran with a clock no batch has.
         const wrong = new Reader();
@@ -240,35 +223,35 @@ export function runClockLaw(seed: number, count: number, across: boolean): Clock
             wrong.apply(batch);
             if (pick(2) === 0) continue;
             wrong.engine.setClock(1, 1);
-            wrong.engine.recalc(pick(2) === 0 ? NO_CAP : 2);
+            wrong.engine.recalc();
         }
         wrong.engine.setClock(last.now, last.seed);
-        wrong.engine.recalc(NO_CAP);
+        wrong.engine.recalc();
 
         // A fold after one batch: a pass to the end, a walk and a load with that batch's clock, then the rest.
         let fold = new Reader();
         const foldAt = pick(length);
         for (let i = 0; i < length; i += 1) {
             if (i === foldAt) {
-                fold.take(log[i], NO_CAP);
+                fold.take(log[i]);
                 fold = fold.loaded(log[i].now, log[i].seed);
-            } else if (pick(2) === 0) fold.take(log[i], 3);
+            } else if (pick(2) === 0) fold.take(log[i]);
             else {
                 fold.apply(log[i]);
                 fold.engine.setClock(log[i].now, log[i].seed);
             }
         }
-        fold.engine.recalc(NO_CAP);
+        fold.engine.recalc();
 
         // A pass over a load of the end state changes nothing: it computes only what holds #REF!.
         const load = live.loaded(last.now, last.seed);
-        const changedAtLoad = load.engine.recalc(NO_CAP).changed.length;
+        const changedAtLoad = load.engine.recalc().changed.length;
 
         const bare = live.loaded(last.now, last.seed, true);
-        bare.engine.recalc(NO_CAP);
+        bare.engine.recalc();
 
         const expected = live.dump();
-        const readers = { replay, capped, wrong, fold, load, bare };
+        const readers = { replay, wrong, fold, load, bare };
         for (const [name, reader] of Object.entries(readers)) {
             if (reader.dump() !== expected) counts.differing.push(`${trial} ${name}`);
         }

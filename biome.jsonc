@@ -186,12 +186,14 @@
                   "@workspace/formula/text": {
                     "allowImportNames": [
                       "MAX_STORED_LENGTH",
+                      "MOST_TEXT",
                       "GRID_ROWS",
                       "GRID_COLUMNS",
                       "ERROR_LITERALS",
-                      "LAST_SERIAL"
+                      "LAST_SERIAL",
+                      "sheetNameKey"
                     ],
-                    "message": "lib imports only the stored-format constants from the engine's text entry."
+                    "message": "lib imports only the stored-format constants and the sheet-name key from the engine's text entry."
                   }
                 },
                 "patterns": [

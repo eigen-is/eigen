@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { Batch, Op, SheetContent } from '@workspace/lib/sheets/ops';
+import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { batchOf, randomBookContent, randomLandingReaderOp, randomLineReaderOp, randomOp } from './batches';
@@ -28,19 +30,19 @@ function folded(book: Workbook): Workbook {
     return new Workbook(structuredClone(book.content()));
 }
 
-function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
 // Three sheets whose formulas read rows 2 to 4 of sheet `a`, each with comments on those rows.
 function threeSheets(): Book {
-    const readers: SheetContent['cells'] = [
+    const readers: ListedSheet['cells'] = [
         [9, 0, { f: '=SUM([a]!R3C1:R4C1)' }],
         [9, 1, { f: '=[a]!R3C2*2' }],
     ];
     const sheets = ['a', 'b', 'c'].map((id, at) => sheetOf(id, `a${at}`, { cells: readers }));
-    return { g: 1, now: 45_000, seed: 3, computed: false, sheets };
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets });
 }
 
 const batch = (...ops: Op[]): Batch => ({ g: 1, now: 45_001, seed: 4, ops });
@@ -51,7 +53,7 @@ describe('the order of an inverse', () => {
         // The tabs turn round, sheet `b` goes and comes back by the undo of its delete, and records are made in an
         // order that is not the order of their ids.
         landed(replayed, batch({ kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { order: 'a9' } }));
-        const back = landed(replayed, batch({ kind: 'sheet', delete: 'b' }));
+        const back = landed(replayed, batch({ kind: 'sheet', delete: ['b'] }));
         if (typeof back === 'string') throw new Error(back);
         landed(replayed, batch(...back));
         for (const sheet of ['c', 'a', 'b']) {
@@ -75,7 +77,7 @@ describe('the order of an inverse', () => {
         const joined = folded(replayed);
         expect(bytes(joined)).toBe(bytes(replayed));
 
-        const lines = batch({ kind: 'lines', sheet: 'a', rows: true, insert: false, index: 2, count: 2 });
+        const lines = batch({ kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[2, 3]] });
         const fromReplay = landed(replayed, lines);
         expect(landed(joined, lines)).toEqual(fromReplay);
         // One input per sheet for the formulas the delete broke, and the rules and comments of every sheet.

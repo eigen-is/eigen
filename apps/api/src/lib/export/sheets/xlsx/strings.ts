@@ -1,7 +1,7 @@
 // The xlsx writer's shared strings: each interned once as the sheets are written, then written after them, and a text
 // longer than Excel holds cut and counted.
 
-import type { InlineStringSegment } from '@workspace/lib/sheets';
+import type { Run } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
@@ -12,7 +12,7 @@ import { runPropertiesXml } from './styles';
 export type SharedStringTable = {
     text(value: string): number;
     // Undefined when no run has text.
-    runs(segments: InlineStringSegment[]): number | undefined;
+    runs(segments: readonly Readonly<Run>[]): number | undefined;
     xml(): Iterable<string>;
 };
 
@@ -42,7 +42,7 @@ export function sharedStringTable(lost: Lost): SharedStringTable {
         runs(segments) {
             const runs = segments
                 .filter((segment) => segment.v)
-                .map((segment) => `<r>${runPropertiesXml(segment)}${textXml(segment.v ?? '')}</r>`)
+                .map((segment) => `<r>${runPropertiesXml(segment)}${textXml(segment.v)}</r>`)
                 .join('');
             return runs ? intern(rich, runs, { runs }) : undefined;
         },

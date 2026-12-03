@@ -1,19 +1,42 @@
-// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula
-// ranges, find matches and peers' cursors, plus the selection's move band and fill handle, whose
-// press starts a cell move or a fill drag. Each pane renders them once in content coordinates, and its
-// overflow clip shows its part. The state layer moves some of them itself, such as the move preview.
+// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, find
+// matches and peers' rings, plus the selection's move band and fill handle, whose press starts a cell move or a fill
+// drag on a grid that edits. Each pane renders them once in content coordinates, and its overflow clip shows its part;
+// a peer's name shows only in the pane holding its cell. The state layer moves some of them itself, such as the move
+// preview.
 
 import { PresenceLabel } from '@workspace/ui/components/collab';
+import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import { cellGlyphAtPointer, createDropCellRange, onCellsMoveStart, seletedHighlistByindex } from '../../state';
+import type { OverlayRegionSpec } from '../../state';
+import {
+    cellGlyphAtPointer,
+    cellSelection,
+    createDropCellRange,
+    freezeOf,
+    onCellsMoveStart,
+    paneOfCell,
+    rangeBox,
+} from '../../state';
 
 type Props = {
     containerRef: React.RefObject<HTMLDivElement | null>;
+    pane: OverlayRegionSpec['pane'];
 };
 
-export function OverlayVisuals({ containerRef }: Props) {
+// The dashed frame of a copied or picked range, one div per edge and the fill under them.
+const COPY_EDGES = (
+    <>
+        <div className="sheet-selection-copy-top sheet-copy" />
+        <div className="sheet-selection-copy-right sheet-copy" />
+        <div className="sheet-selection-copy-bottom sheet-copy" />
+        <div className="sheet-selection-copy-left sheet-copy" />
+        <div className="sheet-selection-copy-hc" />
+    </>
+);
+
+export function OverlayVisuals({ containerRef, pane }: Props) {
     const { context, setContext, refs } = useContext(WorkbookContext);
 
     // A list chevron or a tick box under the pointer outranks the move band and the fill handle: the press bubbles to
@@ -34,6 +57,7 @@ export function OverlayVisuals({ containerRef }: Props) {
         });
     };
     const focus = context.selections?.at(-1);
+    const freeze = freezeOf(context);
 
     return (
         <>
@@ -42,49 +66,39 @@ export function OverlayVisuals({ containerRef }: Props) {
                     className="sheet-selection-copy sheet-formula-functionrange-select"
                     style={context.formulaRangeSelect}
                 >
-                    <div className="sheet-selection-copy-top sheet-copy" />
-                    <div className="sheet-selection-copy-right sheet-copy" />
-                    <div className="sheet-selection-copy-bottom sheet-copy" />
-                    <div className="sheet-selection-copy-left sheet-copy" />
-                    <div className="sheet-selection-copy-hc" />
+                    {COPY_EDGES}
                 </div>
             )}
-            {context.formulaRangeHighlight.map((v) => {
-                const { rangeIndex, backgroundColor } = v;
-                return (
-                    <div
-                        key={rangeIndex}
-                        className="sheet-selection-highlight sheet-formula-functionrange-highlight"
-                        style={(() => {
-                            const { backgroundColor: _, ...rest } = v;
-                            return rest;
-                        })()}
-                    >
-                        {['top', 'right', 'bottom', 'left'].map((d) => (
-                            <div
-                                key={d}
-                                data-type={d}
-                                className={`sheet-selection-copy-${d} sheet-copy`}
-                                style={{ backgroundColor }}
-                            />
-                        ))}
-                        <div className="sheet-selection-copy-hc" style={{ backgroundColor }} />
-                        {['lt', 'rt', 'lb', 'rb'].map((d) => (
-                            <div
-                                key={d}
-                                data-type={d}
-                                className={`sheet-selection-highlight-${d} sheet-highlight`}
-                                style={{ backgroundColor }}
-                            />
-                        ))}
-                    </div>
-                );
-            })}
+            {context.formulaRangeHighlight.map(({ backgroundColor, ...box }) => (
+                <div
+                    key={box.rangeIndex}
+                    className="sheet-selection-highlight sheet-formula-functionrange-highlight"
+                    style={box}
+                >
+                    {['top', 'right', 'bottom', 'left'].map((d) => (
+                        <div
+                            key={d}
+                            data-type={d}
+                            className={`sheet-selection-copy-${d} sheet-copy`}
+                            style={{ backgroundColor }}
+                        />
+                    ))}
+                    <div className="sheet-selection-copy-hc" style={{ backgroundColor }} />
+                    {['lt', 'rt', 'lb', 'rb'].map((d) => (
+                        <div
+                            key={d}
+                            data-type={d}
+                            className={`sheet-selection-highlight-${d} sheet-highlight`}
+                            style={{ backgroundColor }}
+                        />
+                    ))}
+                </div>
+            ))}
             {context.searchHighlights
                 ?.filter((h) => h.sheetId === context.currentSheetId)
                 .slice(0, 200)
                 .map((h) => {
-                    const rect = seletedHighlistByindex(context, h.r, h.r, h.c, h.c);
+                    const rect = rangeBox(context, h.r, h.r, h.c, h.c);
                     if (!rect) return null;
                     const active =
                         context.searchActive?.sheetId === h.sheetId &&
@@ -93,7 +107,10 @@ export function OverlayVisuals({ containerRef }: Props) {
                     return (
                         <div
                             key={`${h.r}_${h.c}`}
-                            className={`sheet-search-highlight eigen-search-match${active ? ' eigen-search-match-active' : ''}`}
+                            className={cn(
+                                'sheet-search-highlight eigen-search-match',
+                                active && 'eigen-search-match-active',
+                            )}
                             style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
                         />
                     );
@@ -114,33 +131,16 @@ export function OverlayVisuals({ containerRef }: Props) {
             />
             {context.formulaRangeSelections.length > 0 && (
                 <div>
-                    {context.formulaRangeSelections.map((range) => {
-                        const r1 = range.row[0];
-                        const r2 = range.row[1];
-                        const c1 = range.column[0];
-                        const c2 = range.column[1];
-
-                        const row = context.visibledatarow[r2];
-                        const row_pre = r1 - 1 === -1 ? 0 : context.visibledatarow[r1 - 1];
-                        const col = context.visibledatacolumn[c2];
-                        const col_pre = c1 - 1 === -1 ? 0 : context.visibledatacolumn[c1 - 1];
-
+                    {context.formulaRangeSelections.map(({ row, column }) => {
+                        const box = rangeBox(context, row[0], row[1], column[0], column[1]);
+                        if (!box) return null;
                         return (
                             <div
                                 className="sheet-selection-copy"
-                                key={`${r1}-${r2}-${c1}-${c2}`}
-                                style={{
-                                    left: col_pre,
-                                    width: col - col_pre - 1,
-                                    top: row_pre,
-                                    height: row - row_pre - 1,
-                                }}
+                                key={`${row[0]}-${row[1]}-${column[0]}-${column[1]}`}
+                                style={box}
                             >
-                                <div className="sheet-selection-copy-top sheet-copy" />
-                                <div className="sheet-selection-copy-right sheet-copy" />
-                                <div className="sheet-selection-copy-bottom sheet-copy" />
-                                <div className="sheet-selection-copy-left sheet-copy" />
-                                <div className="sheet-selection-copy-hc" />
+                                {COPY_EDGES}
                             </div>
                         );
                     })}
@@ -157,74 +157,61 @@ export function OverlayVisuals({ containerRef }: Props) {
                             style={{
                                 left: selection.left_move,
                                 top: selection.top_move,
-                                width: selection?.width_move || 0,
-                                height: selection?.height_move || 0,
+                                width: selection.width_move || 0,
+                                height: selection.height_move || 0,
                                 display: 'block',
                             }}
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
                         >
                             <div className="sheet-cs-inner-border" />
-                            {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill wins. */}
-                            <div className="sheet-cs-fillhandle" onMouseDown={(e) => onHandleMouseDown(e, 'fill')} />
-                            <div
-                                className="sheet-cs-draghandle-top sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-bottom sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-left sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-right sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
+                            {/* A read-only grid has neither handle, so a press on the selection's edge selects a cell. */}
+                            {context.allowEdit && (
+                                <>
+                                    {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
+                                        wins. */}
+                                    <div
+                                        className="sheet-cs-fillhandle"
+                                        onMouseDown={(e) => onHandleMouseDown(e, 'fill')}
+                                    />
+                                    {(['top', 'bottom', 'left', 'right'] as const).map((side) => (
+                                        <div
+                                            key={side}
+                                            className={`sheet-cs-draghandle-${side} sheet-cs-draghandle`}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                        />
+                                    ))}
+                                </>
+                            )}
                         </div>
                     ))}
                 </div>
             )}
-            {context.presences?.map((presence) => {
-                if (presence.sheetId !== context.currentSheetId) {
-                    return null;
-                }
-                const {
-                    selection: { r, c },
-                    color,
-                } = presence;
-                const row_pre = r - 1 === -1 ? 0 : context.visibledatarow[r - 1];
-                const col_pre = c - 1 === -1 ? 0 : context.visibledatacolumn[c - 1];
-                const row = context.visibledatarow[r];
-                const col = context.visibledatacolumn[c];
-                const width = col - col_pre - 1;
-                const height = row - row_pre - 1;
-
-                // A peer can publish a cursor before this client's visibledata* maps
-                // exist (cold render) or beyond the loaded extent — skip to avoid NaN geometry.
-                if (
-                    !Number.isFinite(width) ||
-                    !Number.isFinite(height) ||
-                    !Number.isFinite(col_pre) ||
-                    !Number.isFinite(row_pre)
-                ) {
-                    return null;
-                }
-
+            {context.presences?.map(({ clientId, sheetId, selection, color, username }) => {
+                if (sheetId !== context.currentSheetId) return null;
+                const peer = cellSelection(context, selection.r, selection.c);
+                const { left_move, top_move, width_move, height_move } = peer;
+                // A peer can publish a cursor before this client's view is laid out, or past its last line.
+                if (![left_move, top_move, width_move, height_move].every(Number.isFinite)) return null;
+                // Every pane draws the ring and clips it, but only the pane holding its first cell draws the name,
+                // which hangs below the box on the pane's first row, as nothing shows above it there.
+                const [top] = peer.row;
+                const named = paneOfCell(freeze, top, peer.column[0]) === pane;
                 return (
                     <div
-                        key={presence.clientId}
-                        className="sheet-presence-selection eigen-selection-ring eigen-selection-ring-peer"
+                        key={clientId}
+                        className={cn(
+                            'sheet-presence-selection eigen-selection-ring eigen-selection-ring-peer',
+                            (top === 0 || top === freeze?.rows?.boundary) && 'sheet-presence-first-row',
+                        )}
                         style={{
-                            left: col_pre,
-                            top: row_pre,
-                            width,
-                            height,
+                            left: left_move,
+                            top: top_move,
+                            width: width_move,
+                            height: height_move,
                             '--peer-color': color,
                         }}
                     >
-                        <PresenceLabel color={color} name={presence.username} />
+                        {named && <PresenceLabel color={color} name={username} />}
                     </div>
                 );
             })}

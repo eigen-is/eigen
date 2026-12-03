@@ -1,90 +1,60 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
-// module checks a value against its rule, lays out and toggles tick boxes and list chevrons for the painter and the hit
-// test, writes the hint a selected cell shows, and validates and applies the draft the data-validation dialog edits.
-// Which rule covers a cell is the rule store's to say (validationAt).
+// module checks a value against its rule, reads a list rule's items, writes the hint a selected cell shows, and
+// checks the draft the data-validation dialog edits. Its callers include the painter, the typing writer, which
+// refuses a value a rule prohibits, and the dialog. Which rule covers a cell is the book's to say.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import { cloneDeep } from 'es-toolkit/compat';
-import { booleanDisplay, cellDisplay, cellValue } from '../../engine/format';
-import { iscelldata, matrixWidth } from '../../engine/formula-utils';
-import { dateToSerial } from '../../engine/parser/helper/number';
-import type { Cell } from '../../engine/types';
-import { getSheet } from '../api/common';
+import dayjs from 'dayjs';
+import type { Book } from '../../engine/book/handle';
+import { booleanDisplay, dateToSerial } from '../../engine/format';
+import { iscelldata } from '../../engine/formula-utils';
+import { isdatetime, isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, Rect, SingleRange } from '../types';
-import { clipToUsedExtent, getSheetIndex, replaceHtml } from '../utils';
-import {
-    getCellValue,
-    getRangeByTxt,
-    getRealCellValue,
-    normalizedAttr,
-    normalizedCellAttr,
-    setCellValue,
-} from './cell';
-import { getcellrange } from './formula-exec';
+import type { CellRect, DataValidationDraft, DataValidationRule, SingleRange } from '../types';
+import { replaceHtml } from '../utils';
+import { getRangeByTxt, referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
-import { jfrefreshgrid } from './refresh';
-import { diff, isdatetime, isRealNull, isRealNum } from './validation';
-import { addValidation, validationAt } from './validation-rules';
-
-// The words a hint sentence puts in for its rule type and its condition, keyed loosely because both are free-form. Text
-// rules have sentences of their own, because "Text must equal to ACME" reads wrong.
-const OPTION_LABEL: Record<string, string> = {
-    number: 'a number',
-    number_integer: 'a whole number',
-    number_decimal: 'a decimal number',
-    between: 'between',
-    notBetween: 'not between',
-    equal: 'equal to',
-    notEqualTo: 'not equal to',
-    moreThanThe: 'greater than',
-    lessThan: 'less than',
-    greaterOrEqualTo: 'greater than or equal to',
-    lessThanOrEqualTo: 'less than or equal to',
-    earlierThan: 'earlier than',
-    noEarlierThan: 'not earlier than',
-    laterThan: 'later than',
-    noLaterThan: 'not later than',
-};
 
 // A value checked against a rule, as a cell holds or shows it.
 type CellValueForValidation = string | number | boolean | null | undefined;
 
-export function getDropdownList(ctx: Context, txt: string) {
-    const list = new Set<string | number | boolean>();
-    if (iscelldata(txt)) {
-        const range = getcellrange(ctx, txt);
-        const data = getSheet(ctx, { id: range?.sheetId }).data;
-        if (!data || !range) return [];
-        for (let r = range.row[0]; r <= range.row[1]; r += 1) {
-            for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-                const cell = data[r]?.[c];
-                const value = cellValue(cell);
-                if (cell && value) list.add(cellDisplay(cell) || value);
-            }
+// A list rule's items as text, read once for each version of the book, as the painter checks every validated cell it
+// paints. The rule keeps its object from version to version while nobody changes it.
+const lists = new WeakMap<DataValidationRule, { book: Book; items: ReadonlySet<string> }>();
+
+export function dropdownItems(ctx: Context, rule: DataValidationRule): ReadonlySet<string> {
+    const kept = lists.get(rule);
+    if (kept?.book === ctx.book) return kept.items;
+    const items = new Set<string>();
+    if (!iscelldata(rule.value1)) {
+        for (const item of rule.value1.split(',')) {
+            if (item.length > 0) items.add(item);
         }
     } else {
-        for (const item of txt.split(',')) {
-            if (item.length > 0) list.add(item);
+        const range = referenceRange(ctx, rule.value1);
+        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+        if (range && sheet) {
+            // Row by row, as the list shows them: the book walks its cells a column at a time.
+            const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
+            for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+                const value = sheet.scalar(r, c);
+                if (value) items.add(sheet.text(r, c) || String(value));
+            }
         }
     }
-    return [...list];
+    lists.set(rule, { book: ctx.book, items });
+    return items;
 }
 
-export function validateCellData(ctx: Context, item: DataValidationRule, value: CellValueForValidation) {
-    const { type, type2, value1, value2 } = item;
+// A cell's value against its rule, held or typed: a list rule checks `display`, the text the cell shows, any other rule
+// the value.
+export function cellPassesRule(ctx: Context, rule: DataValidationRule, value: CellValueForValidation, display: string) {
+    const { type, type2, value1, value2 } = rule;
     if (type === 'dropdown') {
-        const list = new Set(getDropdownList(ctx, value1).map(String));
+        const list = dropdownItems(ctx, rule);
 
         // A rule that allows several values stores them comma-separated, and each one must be on the list.
-        if (type2 && value != null && value !== '') {
-            return String(value)
-                .split(',')
-                .every((i) => list.has(i));
-        }
-
-        return value != null && list.has(String(value));
+        return type2 ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
     }
     if (type === 'checkbox') {
         if (isRealNull(value)) return true;
@@ -111,21 +81,6 @@ export function validateCellData(ctx: Context, item: DataValidationRule, value: 
         return typeof value === 'number' && meetsCondition(value, type2, operandSerial(value1), operandSerial(value2));
     }
     return true;
-}
-
-// A cell against its rule. A list holds the text its source cells show, so a list rule reads what the cell shows.
-// Any other rule reads the value, which a number format doesn't change.
-export function cellPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined) {
-    return validateCellData(ctx, rule, rule.type === 'dropdown' ? cellDisplay(cell) : cellValue(cell));
-}
-
-// A commit from the cell editor against the cell's rule. The text the editor opened with changes nothing, even where
-// no write could read it back, such as a date shown as dd/MM/yyyy. Other text is read as the write will read it.
-export function inputPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined, text = '') {
-    if (text === cell?.f || text === String(cellDisplay(cell) ?? '')) return true;
-    const typed: CellMatrix = [[cloneDeep(cell ?? null)]];
-    setCellValue(ctx, 0, 0, typed, text);
-    return cellPassesRule(ctx, rule, typed[0][0]);
 }
 
 // A rule's date operand is YYYY-MM-DD text, read in local time as a typed date is. It can fall before 1900, where
@@ -167,139 +122,24 @@ function meetsCondition(n: number, condition: string, v1: number, v2: number) {
 export const CHECKBOX_CHECKED_VALUE = booleanDisplay(true);
 export const CHECKBOX_UNCHECKED_VALUE = booleanDisplay(false);
 
-// The tick box's side in px. The painter and the hit test both place it through checkboxRect, so they agree.
-const CHECKBOX_SIZE = 10;
-// The same padding the painter keeps inside a cell.
-const CHECKBOX_PADDING = 2;
-
-// A square glyph inside a cell's text box, such as the tick box or the list chevron. The painter works in canvas
-// pixels and the hit test in sheet pixels, and the glyph sits at the same offset from the box in both.
-export type CellGlyphRect = { x: number; y: number; size: number };
-
-// The box a cell lays its text out in, from the painter's edges of the cell less the grid lines: one pixel at the top,
-// two off the width and the height. A hit test passes the same edges in sheet pixels.
-export function cellTextBox(left: number, top: number, right: number, bottom: number): Rect {
-    return { left, top: top + 1, width: right - left - 2, height: bottom - top - 2 };
-}
-
-export function isCheckboxChecked(item: DataValidationRule, cellValue: CellValueForValidation) {
+export function isCheckboxChecked(rule: DataValidationRule, cellValue: CellValueForValidation) {
     if (isRealNull(cellValue)) return false;
-    return String(cellValue).toUpperCase() === item.value1.toUpperCase();
+    return String(cellValue).toUpperCase() === rule.value1.toUpperCase();
 }
 
-// A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets.
-export function checkboxAlign(cell: Cell | null | undefined): number {
-    return cell?.ht != null ? Number(normalizedCellAttr(cell, 'ht')) : 0;
-}
-
-// The alignments are the cell's codes: horizontally 0 is center, 1 left and 2 right, vertically 0 is middle, 1 top and
-// 2 bottom. An empty cell's vertical alignment is NaN, which falls to the middle, as in the painter.
-export function checkboxRect(box: Rect, horizonAlign: number, verticalAlign: number): CellGlyphRect {
-    let x = box.left + CHECKBOX_PADDING;
-    if (horizonAlign === 0) {
-        x = box.left + (box.width - CHECKBOX_SIZE) / 2;
-    } else if (horizonAlign === 2) {
-        x = box.left + box.width - CHECKBOX_PADDING - CHECKBOX_SIZE;
-    }
-
-    let y = box.top + (box.height - CHECKBOX_SIZE) / 2;
-    if (verticalAlign === 1) {
-        y = box.top + CHECKBOX_PADDING;
-    } else if (verticalAlign === 2) {
-        y = box.top + box.height - CHECKBOX_PADDING - CHECKBOX_SIZE;
-    }
-
-    return { x, y, size: CHECKBOX_SIZE };
-}
-
-// The rule that governs one cell on the current sheet, as getCellHyperlink finds a cell's link.
+// The rule that governs one cell on the current sheet.
 export function getCellDataValidation(ctx: Context, r: number, c: number) {
-    const index = getSheetIndex(ctx, ctx.currentSheetId);
-    if (index == null) return undefined;
-    return validationAt(ctx.sheets[index].dataValidations, r, c);
+    return ctx.book.sheet(ctx.currentSheetId)?.validation(r, c)?.rule;
 }
 
-// Only a click on the box toggles it. A click anywhere else in the cell just selects the cell, so a tick box can be
-// copied, filled and read in the formula bar without flipping. A cell that fails the rule paints no box to click.
-export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x: number, y: number) {
+// Whether a press or a key toggles the cell's tick box: the grid may edit and a box is painted there. A box a formula
+// computes can't be toggled, as a write would replace the formula, and a cell that fails the rule shows no box.
+export function holdsTickBox(ctx: Context, r: number, c: number) {
+    if (!ctx.allowEdit) return false;
     const rule = getCellDataValidation(ctx, r, c);
-    if (rule?.type !== 'checkbox') return false;
-    const d = getFlowdata(ctx);
-    if (!d || !cellPassesRule(ctx, rule, d[r]?.[c])) return false;
-    const rect = checkboxRect(box, checkboxAlign(d[r]?.[c]), Number(normalizedAttr(d, r, c, 'vt')));
-    return x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size;
-}
-
-// Returns whether the cell toggled. When it did not, the mouse and keyboard callers go on with their normal handling.
-export function checkboxChange(ctx: Context, r: number, c: number) {
-    if (ctx.allowEdit === false) return false;
-    const item = getCellDataValidation(ctx, r, c);
-    if (item?.type !== 'checkbox') return false;
-    const d = getFlowdata(ctx);
-    if (!d) return false;
-    // A tick box computed by a formula can't be clicked, because writing a value would replace the formula. A cell
-    // that fails the rule shows its value and no box, so a toggle from the keyboard would overwrite text.
-    if (d[r]?.[c]?.f != null || !cellPassesRule(ctx, item, d[r]?.[c])) return false;
-    const checked = isCheckboxChecked(item, getRealCellValue(r, c, d));
-    setCellValue(ctx, r, c, d, checked ? item.value2 : item.value1);
-    // The write must recalculate the formulas that depend on this cell. The mousedown has not moved the selection here
-    // yet, so the toggled cell is named.
-    jfrefreshgrid(ctx, [{ row: [r, r], column: [c, c] }]);
-    return true;
-}
-
-// A list rule paints its chevron on every cell it covers, selected or not, so keyboard users and viewers who can't edit
-// see the list too. These are the glyph's side in pixels and its gap from the cell's right edge.
-const DROPDOWN_CHEVRON_SIZE = 8;
-const DROPDOWN_CHEVRON_PADDING = 2;
-// The click target around the glyph is wide enough for a finger, as the filter button's is.
-const DROPDOWN_CHEVRON_HIT_WIDTH = 20;
-// The narrowest text box that still gets a chevron: the glyph, its padding, and as much again clear to its left. In a
-// narrower cell the glyph would look like the cell's content, so it is left out, as Google Sheets does.
-const DROPDOWN_CHEVRON_MIN_WIDTH = DROPDOWN_CHEVRON_SIZE * 2 + DROPDOWN_CHEVRON_PADDING;
-
-// Where the chevron sits, for the painter and the mousedown hit test alike. It is right-aligned and centered vertically
-// whatever the cell's alignment, because it marks the cell and is not part of its content.
-export function dropdownChevronRect(box: Rect): CellGlyphRect | undefined {
-    if (box.width < DROPDOWN_CHEVRON_MIN_WIDTH) return undefined;
-    return {
-        x: box.left + box.width - DROPDOWN_CHEVRON_PADDING - DROPDOWN_CHEVRON_SIZE,
-        y: box.top + (box.height - DROPDOWN_CHEVRON_SIZE) / 2,
-        size: DROPDOWN_CHEVRON_SIZE,
-    };
-}
-
-// A click on the chevron opens the list, as a click on the filter button opens its menu. A click anywhere else in the
-// cell just selects it.
-export function isDropdownChevronClick(ctx: Context, r: number, c: number, box: Rect, x: number, y: number) {
-    if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return false;
-    const rect = dropdownChevronRect(box);
-    if (!rect) return false;
-    const right = rect.x + rect.size;
-    return x >= right - DROPDOWN_CHEVRON_HIT_WIDTH && x <= right && y >= box.top && y <= box.top + box.height;
-}
-
-// Puts one rule on a range, in place of the rules its cells had. A tick box seeds its unchecked value into empty cells
-// only, so existing TRUE/FALSE data stays, and only as far as the sheet's cells go.
-export function applyDataValidation(ctx: Context, range: SingleRange, item: DataValidationRule) {
-    if (ctx.allowEdit === false) return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
-    addValidation(getSheet(ctx), crypto.randomUUID(), { ...item }, [range]);
-    if (item.type !== 'checkbox') return;
-    const seededRange = {
-        row: [range.row[0], Math.min(range.row[1], d.length - 1)],
-        column: [range.column[0], Math.min(range.column[1], matrixWidth(d) - 1)],
-    };
-    let seeded = false;
-    for (let r = seededRange.row[0]; r <= seededRange.row[1]; r += 1) {
-        for (let c = seededRange.column[0]; c <= seededRange.column[1]; c += 1) {
-            if (!isRealNull(getRealCellValue(r, c, d))) continue;
-            setCellValue(ctx, r, c, d, item.value2);
-            seeded = true;
-        }
-    }
-    if (seeded) jfrefreshgrid(ctx, [seededRange]);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (rule?.type !== 'checkbox' || !sheet || sheet.hasFormula(r, c)) return false;
+    return cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c));
 }
 
 // The range the dialog's text names. A whole column such as B:B runs to the grid's last row, as Excel stores it, so the
@@ -314,29 +154,36 @@ export function validationRange(ctx: Context, txt: string): SingleRange | undefi
     return { row: range.row, column: range.column };
 }
 
-// Insert > Tick box has no dialog to check the range in, so a whole column or row selected from its header stops where
-// the sheet's cells stop, as a tick box past them marks nothing. A dragged range still covers empty cells.
-export function insertCheckbox(ctx: Context) {
-    const selection = ctx.selections?.[ctx.selections.length - 1];
-    if (!selection) return;
-    applyDataValidation(ctx, clipToUsedExtent(ctx, [selection])[0], {
-        type: 'checkbox',
-        type2: '',
-        value1: CHECKBOX_CHECKED_VALUE,
-        value2: CHECKBOX_UNCHECKED_VALUE,
-    });
-}
-
 // The card a validated cell shows: why its value was rejected, or what to type.
-export type ValidationHint = {
+type ValidationHint = {
     kind: 'invalid' | 'prompt';
     text: string;
     position: CellRect;
 };
 
+// The words a hint sentence puts in for its rule type and its condition, keyed loosely because both are free-form. Text
+// rules have sentences of their own, because "Text must equal to ACME" reads wrong.
+const OPTION_LABEL: Record<string, string> = {
+    number: 'a number',
+    number_integer: 'a whole number',
+    number_decimal: 'a decimal number',
+    between: 'between',
+    notBetween: 'not between',
+    equal: 'equal to',
+    notEqualTo: 'not equal to',
+    moreThanThe: 'greater than',
+    lessThan: 'less than',
+    greaterOrEqualTo: 'greater than or equal to',
+    lessThanOrEqualTo: 'less than or equal to',
+    earlierThan: 'earlier than',
+    noEarlierThan: 'not earlier than',
+    laterThan: 'later than',
+    noLaterThan: 'not later than',
+};
+
 // "between 1 and 10", "greater than 5", "earlier than 2024-01-01".
-function conditionPhrase(item: DataValidationRule) {
-    const { type2, value1, value2 } = item;
+function conditionPhrase(rule: DataValidationRule) {
+    const { type2, value1, value2 } = rule;
     const label = OPTION_LABEL[type2];
     if (!label) return '';
     if (type2 === 'between' || type2 === 'notBetween') return `${label} ${value1} and ${value2}`;
@@ -364,11 +211,9 @@ const HINT_FRAMES = {
 };
 // biome-ignore-end lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
 
-// The warning shown when a rule refuses a typed value uses this text too, so both ways of reporting a rejected value
-// say the same thing.
-export function describeValidationRule(item: DataValidationRule, kind: ValidationHint['kind']) {
+export function describeValidationRule(rule: DataValidationRule, kind: ValidationHint['kind']) {
     const invalid = kind === 'invalid';
-    const { type, type2 } = item;
+    const { type, type2 } = rule;
 
     let frame = '';
     if (type === 'dropdown') {
@@ -393,84 +238,62 @@ export function describeValidationRule(item: DataValidationRule, kind: Validatio
     // as a pattern. replaceHtml puts the value in as plain text.
     return replaceHtml(frame, {
         type: OPTION_LABEL[type] ?? '',
-        condition: conditionPhrase(item),
-        value: item.value1,
-        unchecked: item.value2,
+        condition: conditionPhrase(rule),
+        value: rule.value1,
+        unchecked: rule.value2,
     });
 }
 
 // What the card says and where, worked out from the focus cell on every render.
 export function getValidationHint(ctx: Context, r: number, c: number): ValidationHint | undefined {
-    const item = getCellDataValidation(ctx, r, c);
-    if (!item) return undefined;
-    const d = getFlowdata(ctx);
-    if (!d) return undefined;
+    const rule = getCellDataValidation(ctx, r, c);
+    if (!rule) return undefined;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return undefined;
 
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
-    if (!isRealNull(getCellValue(r, c, d)) && !cellPassesRule(ctx, item, d[r]?.[c])) {
+    if (!isRealNull(scalarText(sheet, r, c)) && !cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) {
         kind = 'invalid';
-        text = describeValidationRule(item, 'invalid');
-    } else if (item.hintShow) {
+        text = describeValidationRule(rule, 'invalid');
+    } else if (rule.hintShow) {
         kind = 'prompt';
-        text = item.hintValue || describeValidationRule(item, 'prompt');
+        text = rule.hintValue || describeValidationRule(rule, 'prompt');
     }
     if (!kind || !text) return undefined;
 
-    return { kind, text, position: cellRectAt(ctx, d, r, c) };
+    return { kind, text, position: cellRectAt(ctx, r, c) };
 }
+
+// The side of the square the list opens from, at the right edge of its cell.
+const LIST_ANCHOR_SIZE = 20;
 
 // Moves the hidden list anchor onto the focus cell when its rule is a list, and hides it otherwise.
 export function cellFocus(ctx: Context, r: number, c: number) {
     // The list closes for everyone, viewers included. Otherwise a user who lost edit rights would keep a list the last
     // edit session left open.
     ctx.validationListOpen = false;
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const anchor = document.getElementById('sheet-validation-list-anchor');
     if (!anchor) return;
     anchor.style.display = 'none';
     if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
 
-    const { top, bottom, left, right } = cellRectAt(ctx, d, r, c);
+    const { top, bottom, left, right } = cellRectAt(ctx, r, c);
 
     anchor.style.display = 'block';
     anchor.style.maxWidth = `${right - left}px`;
     anchor.style.maxHeight = `${bottom - top}px`;
-    anchor.style.left = `${right - 20}px`;
-    anchor.style.top = `${top + (bottom - top - 20) / 2 - 2}px`;
-}
-
-export function setDropdownValue(ctx: Context, value: string, arr: string[]) {
-    if (!ctx.selections) return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
-    const last = ctx.selections[ctx.selections.length - 1];
-    const rowIndex = last.row_focus;
-    const colIndex = last.column_focus;
-    if (rowIndex == null || colIndex == null) return;
-    const item = getCellDataValidation(ctx, rowIndex, colIndex);
-    if (!item) return;
-    let nextValue = value;
-    if (item.type2 === 'true') {
-        nextValue = item.value1
-            .split(',')
-            .filter((v) => arr.indexOf(v) >= 0)
-            .join(',');
-    } else {
-        ctx.validationListOpen = false;
-    }
-    setCellValue(ctx, rowIndex, colIndex, d, nextValue);
-    jfrefreshgrid(ctx);
+    anchor.style.left = `${right - LIST_ANCHOR_SIZE}px`;
+    anchor.style.top = `${top + (bottom - top - LIST_ANCHOR_SIZE) / 2 - 2}px`;
 }
 
 // What is wrong with the values a data-validation draft compares against, such as a list with no options or a
 // range that ends below its start, or undefined when the rule can be applied. The dialog shows it before OK applies.
 export function validationValueProblem({ type, type2, value1, value2 }: DataValidationDraft): string | undefined {
-    const v1 = parseFloat(value1).toString() !== 'NaN';
-    const v2 = parseFloat(value2).toString() !== 'NaN';
+    const v1 = !Number.isNaN(parseFloat(value1));
+    const v2 = !Number.isNaN(parseFloat(value2));
     if (type === 'dropdown') {
         if (!value1) return 'The drop-down list option cannot be empty';
     } else if (type === 'checkbox') {
@@ -497,7 +320,7 @@ export function validationValueProblem({ type, type2, value1, value2 }: DataVali
         if (!isdatetime(value1)) return 'The value entered is not a date type';
         if (type2 === 'between' || type2 === 'notBetween') {
             if (!isdatetime(value2)) return 'The value entered is not a date type';
-            if (diff(value1, value2) > 0) return 'Date 2 cannot be less than date 1';
+            if (dayjs(value1).diff(dayjs(value2)) > 0) return 'Date 2 cannot be less than date 1';
         }
     }
     return undefined;

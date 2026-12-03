@@ -114,9 +114,9 @@ function run(seed: number): number {
             }
         }
         if (pick(3) === 0) continue;
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         const fresh = engineOf({ s1: open() });
-        fresh.recalc(Number.POSITIVE_INFINITY);
+        fresh.recalc();
         for (let i = 0; i < HOSTS.length; i += 1) {
             expect([seed, step, FORMULAS[i], valueAt(engine, HOSTS[i])]).toEqual([
                 seed,
@@ -139,11 +139,11 @@ test.each(Array.from({ length: 60 }, (_, i) => [i + 1]))(
 
 test('the example of the review: a cleared last cell does not bound a bisection', () => {
     const engine = engineOf({ s1: { A6: 0, A10: 5, E1: '=VLOOKUP(G4,A2:B11,1,TRUE)' } });
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     engine.setValue('s1', ...at('A3'), 2);
     engine.clear('s1', ...at('A10'));
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     const fresh = engineOf({ s1: { A3: 2, A6: 0, E1: '=VLOOKUP(G4,A2:B11,1,TRUE)' } });
-    fresh.recalc(Number.POSITIVE_INFINITY);
+    fresh.recalc();
     expect(valueAt(engine, 'E1')).toEqual(valueAt(fresh, 'E1'));
 });

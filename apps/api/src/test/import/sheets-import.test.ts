@@ -1,40 +1,46 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import type { Cell, CellWithRowAndCol, Op, Sheet } from '@workspace/lib/sheets';
-import {
-    decodeSheetsSnapshot,
-    encodeSheetsSnapshot,
-    readSheetsLog,
-    sheetsOpLog,
-    writeSheetsSnapshot,
-} from '@workspace/lib/sheets';
+import { batchLog, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
 import type { ImportResult } from '@workspace/lib/types/drive-convert';
 import { escapeXml } from '@workspace/lib/xml';
+import { loadBook } from '@workspace/sheet/engine';
 import JSZip from 'jszip';
 import * as Y from 'yjs';
+import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import * as collabSchema from '../../lib/collab/schema';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core';
-import { addSheetsBatch, readSheetsFromDoc } from '../../lib/document/sheets';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
-import { IMPORT_MESSAGES } from '../../lib/import/messages';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
-import { assertInsertFits, MAX_CELLS, MAX_TEXT, sheetsWeight } from '../../lib/import/sheets/limits';
+import { TOO_MANY_CELLS } from '../../lib/import/messages';
 import { readLooks } from '../../lib/import/sheets/styles';
-import { importXlsxToSheetsSnapshot } from '../../lib/import/sheets/transform';
+import { importXlsxBook } from '../../lib/import/sheets/transform';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/ooxml/zip';
 import { getUserById } from '../../lib/user';
-import { cellLinks } from '../fixtures/cell-links';
+import {
+    cellAt,
+    formulaAt,
+    importedSheets,
+    lineAt,
+    linksOf,
+    placesOf,
+    ruleList,
+    rulesByCell,
+} from '../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
-import { formatList, ruleAt, rulesByCell } from '../fixtures/validations';
+import type { SheetSpec } from '../fixtures/sheets-book';
+import { bookOf } from '../fixtures/sheets-book';
 import { exportXlsx, linkRels, rowsXml, SML, sheetXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import {
@@ -45,7 +51,6 @@ import {
     driveUpload,
     getTestContext,
     listVersions,
-    restoreVersion,
     setMaxUploadSizeMB,
 } from '../setup';
 
@@ -129,19 +134,10 @@ function widthOf(width: number): Uint8Array {
     });
 }
 
-// Two cells as far apart as the Excel grid allows (1,048,576 × 16,384 ≈ 1.7e10 cells) in a ~2 KB file.
+// Five cells a million rows down their columns in a ~2 KB file: the book holds each column to its last cell, 5M slots.
 function hugeGrid(): Uint8Array {
     return xlsxFixture({
-        sheets: [
-            {
-                name: 'Huge',
-                before: '<dimension ref="A1:XFD1048576"/>',
-                data: rowsXml([
-                    ['A1048576', 'x'],
-                    ['XFD1', 'y'],
-                ]),
-            },
-        ],
+        sheets: [{ name: 'Huge', data: rowsXml(['A', 'B', 'C', 'D', 'E'].map((column) => [`${column}1000000`, 'x'])) }],
     });
 }
 
@@ -150,7 +146,7 @@ function externalLinks(refs: string[]): string {
     return `<hyperlinks>${refs.map((ref, index) => `<hyperlink ref="${ref}" r:id="rId${index + 1}"/>`).join('')}</hyperlinks>`;
 }
 
-async function readSnapshot(ownerId: string, mountId: string, pathId: string): Promise<Sheet[]> {
+async function readSnapshot(ownerId: string, mountId: string, pathId: string): Promise<ListedSheet[]> {
     const home = await getHome(ownerId);
     const dataDbPath = await home.drive.getChildByName(mountId, pathId, 'data.db');
     if (!dataDbPath) throw new Error('data.db not found');
@@ -160,20 +156,38 @@ async function readSnapshot(ownerId: string, mountId: string, pathId: string): P
     });
     const snapshot = doc.getMap('state').get('snapshot');
     doc.destroy();
-    if (typeof snapshot !== 'string') throw new Error('Snapshot missing');
-    return decodeSheetsSnapshot(snapshot);
+    const book = typeof snapshot === 'string' ? decodeBook(snapshot) : null;
+    if (!book) throw new Error('Snapshot missing');
+    return listedBook(book).sheets;
 }
 
-// /convert and /import commit the Worker's snapshotJson verbatim, so parsing here
-// yields the same Sheet[] a route round-trip would read back — without a Worker spawn.
-function parseXlsx(xlsx: ArrayBuffer | Uint8Array): Sheet[] {
+// /convert and /import commit the transform's snapshot verbatim, so decoding it here yields the sheets a route
+// round-trip would read back, computed — without a transform process.
+function parseXlsx(xlsx: ArrayBuffer | Uint8Array): ListedSheet[] {
     const data = xlsx instanceof Uint8Array ? toTransferableBuffer(xlsx) : xlsx;
-    const { snapshotJson } = importXlsxToSheetsSnapshot(data, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
-    return decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
+    const job = {
+        kind: 'import',
+        sourceFormat: 'xlsx',
+        targetType: 'eigensheets',
+        maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        current: undefined,
+    } as const;
+    const book = decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson));
+    if (!book) throw new Error('no book');
+    return listedBook(book).sheets;
+}
+
+// The places of a sheet keyed "r:c", each its look's keys and its content's.
+const byCoordOf = (sheet: ListedSheet) => placesOf(sheet);
+
+// What a cell shows: its value through its look's number format.
+function shown(cell: (CellAttrs & ListedCell) | undefined): string | undefined {
+    if (cell?.s) return cell.s.map((run) => run.v).join('');
+    return cell?.v === undefined ? undefined : numberDisplay(cell.v, cell.fa);
 }
 
 test('a tab named with a ! comes in under its name, and a formula naming it reads it', () => {
-    const [, uses] = parseXlsx(
+    const [q1, uses] = parseXlsx(
         xlsxFixture({
             sheets: [
                 { name: 'Q1!', data: rowsXml([['A1', 5]]) },
@@ -181,7 +195,8 @@ test('a tab named with a ! comes in under its name, and a formula naming it read
             ],
         }),
     );
-    expect(uses.celldata?.[0].v).toMatchObject({ f: "='Q1!'!A1*2", v: 10 });
+    expect(cellAt(uses, 'A1')?.v).toBe(10);
+    expect(formulaAt(uses, 'A1', [q1, uses])).toBe("='Q1!'!A1*2");
 });
 
 describe('Sheets xlsx import/convert', () => {
@@ -254,8 +269,8 @@ describe('Sheets xlsx import/convert', () => {
 
         const sheets = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
         expect(sheets).toHaveLength(1);
-        expect(sheets[0].name).toBe('Sheet1');
-        const cellMap = Object.fromEntries((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v?.v]));
+        expect(sheets[0].fields.name).toBe('Sheet1');
+        const cellMap = Object.fromEntries(sheets[0].cells.map(([r, c, cell]) => [`${r}:${c}`, cell.v]));
         expect(cellMap['0:0']).toBe('Name');
         expect(cellMap['0:1']).toBe('Count');
         expect(cellMap['1:0']).toBe('Apples');
@@ -287,8 +302,8 @@ describe('Sheets xlsx import/convert', () => {
 
         const sheets = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         expect(sheets).toHaveLength(1);
-        expect(sheets[0].name).toBe('Replaced');
-        const cellMap = Object.fromEntries((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v?.v]));
+        expect(sheets[0].fields.name).toBe('Replaced');
+        const cellMap = Object.fromEntries(sheets[0].cells.map(([r, c, cell]) => [`${r}:${c}`, cell.v]));
         expect(cellMap['0:0']).toBe('New');
         expect(cellMap['0:1']).toBe(99);
         expect(cellMap['1:0']).toBe('Row2');
@@ -302,11 +317,17 @@ describe('Sheets xlsx import/convert', () => {
         );
     }
 
-    async function readLive(pathId: string): Promise<Sheet[]> {
+    // The live workbook as every reader loads it, its log landed and its formulas computed.
+    async function readLive(pathId: string): Promise<ListedSheet[]> {
         const home = await getHome(ctx.alice.user.id);
-        const collab = await home.drive.getCollabDocument(mountId, pathId);
-        return readSheetsFromDoc(collab.doc, { recalc: false }).sheets;
+        const { doc } = await home.drive.getCollabDocument(mountId, pathId);
+        const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
+        if (typeof book === 'string') throw new Error(book);
+        book.engine.recalc();
+        return listedBook(book.content()).sheets;
     }
+
+    const names = (sheets: ListedSheet[]) => sheets.map(({ fields }) => fields.name);
 
     // "Data" holds 5, and "Summary" doubles it across sheets.
     function dataAndSummary(): ArrayBuffer {
@@ -328,45 +349,50 @@ describe('Sheets xlsx import/convert', () => {
         await assertJson<ImportResult>(await importRequest(sheetsDoc.id, dataAndSummary(), 'insert'));
 
         const sheets = await readLive(sheetsDoc.id);
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Data', 'Data(Copy)', 'Summary']);
+        expect(names(sheets)).toEqual(['Data', 'Data (2)', 'Summary']);
         expect(new Set(sheets.map((sheet) => sheet.id)).size).toBe(3);
-        expect(sheets[0].celldata?.[0]?.v?.v).toBe('Mine');
-        const formula = sheets[2].celldata?.find((cell) => cell.r === 0 && cell.c === 0)?.v;
-        expect(formula).toMatchObject({ f: "='Data(Copy)'!A1*2", v: 10 });
+        expect(cellAt(sheets[0], 'A1')?.v).toBe('Mine');
+        expect(cellAt(sheets[2], 'A1')?.v).toBe(10);
+        expect(formulaAt(sheets[2], 'A1', sheets)).toBe("='Data (2)'!A1*2");
         expect(await listVersions(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual([]);
     });
 
-    test('an insert into a workbook whose log holds an entry no JSON carries adds its sheets', async () => {
+    test('an insert into a workbook whose log holds an entry that is no text adds its sheets', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'forged.xlsx');
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
-        sheetsOpLog(doc).push([[1n]]);
+        batchLog(doc).push([[1]]);
 
         await assertJson<ImportResult>(await importRequest(sheetsDoc.id, dataAndSummary(), 'insert'));
 
-        expect((await readLive(sheetsDoc.id)).map((sheet) => sheet.name)).toEqual(['Data', 'Data(Copy)', 'Summary']);
+        expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Data (2)', 'Summary']);
     });
 
-    // A running total of 2,000 rows recomputes about 2M cells at each of the three row inserts, a second or more of
-    // replay, which the transform process runs while the event loop keeps turning.
-    test('an insert replays the workbook in the transform process, its row inserts recomputed off the event loop', async () => {
+    // The workbook loads and its log lands in the transform process, while the event loop keeps turning: a running
+    // total of 2,000 rows behind three row inserts.
+    test('an insert loads the workbook in the transform process, off the event loop', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'totals.xlsx');
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
-        const [own] = readSheetsFromDoc(doc, { recalc: false }).sheets;
-        const celldata = Array.from({ length: 2_000 }, (_, r) => [
-            { r, c: 0, v: { v: 1, m: '1' } },
-            { r, c: 1, v: { f: `=SUM(A$1:A${r + 1})`, v: r + 1, m: String(r + 1) } },
-        ]).flat();
-        const totals: Sheet = { id: 'totals', name: 'Totals', order: 1, config: {}, celldata };
-        writeSheetsSnapshot(doc, encodeSheetsSnapshot([own, totals], { computed: true }), null);
-        const insertRow: Op = {
-            op: 'insertRowCol',
-            id: 'totals',
-            path: [],
-            value: { type: 'row', index: 1, count: 1, direction: 'lefttop' },
-        };
-        sheetsOpLog(doc).push([[insertRow], [insertRow], [insertRow]]);
+        const cells: Record<string, number | string> = {};
+        for (let row = 1; row <= 2_000; row += 1) {
+            cells[`A${row}`] = 1;
+            cells[`B${row}`] = `=SUM(A$1:A${row})`;
+        }
+        const base = readSheetsSnapshotJson(doc);
+        const g = decodeBook(base ?? '')?.g ?? 0;
+        const book = workbookOf(
+            { id: 'own', name: 'Data', cells: { A1: 'Mine' } },
+            { id: 'totals', name: 'Totals', cells },
+        );
+        expect(writeBookSnapshot(doc, encodeBook({ ...book.content(), g }), base, null)).toBe(true);
+        const insertRow = JSON.stringify({
+            g,
+            now: 0,
+            seed: 0,
+            ops: [{ kind: 'lines', sheet: 'totals', rows: true, insert: true, spans: [[1, 1]] }],
+        });
+        batchLog(doc).push([insertRow, insertRow, insertRow]);
 
         // The write settles the request without a turn of the timers, so the time since the last tick counts too.
         let last = performance.now();
@@ -385,12 +411,7 @@ describe('Sheets xlsx import/convert', () => {
         }
 
         expect(longestTurn).toBeLessThan(500);
-        expect((await readLive(sheetsDoc.id)).map((sheet) => sheet.name)).toEqual([
-            'Data',
-            'Totals',
-            'Data(Copy)',
-            'Summary',
-        ]);
+        expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Totals', 'Data (2)', 'Summary']);
     }, 60_000);
 
     test('an import answers with what the file held that did not come over', async () => {
@@ -410,28 +431,75 @@ describe('Sheets xlsx import/convert', () => {
         expect(result).toEqual({ success: true, summary: '1 conditional format was not imported.' });
     });
 
-    test('a replace saves a version first, which restores the workbook as it was', async () => {
+    test('a replace saves a version first, which a restore brings back', async () => {
         const sheetsDoc = await uploadAndConvert(
             buildXlsxBuffer([{ a1: 'A1', value: 'Before' }], 'Old'),
             'replace-target.xlsx',
         );
         await assertJson<ImportResult>(await importRequest(sheetsDoc.id, dataAndSummary(), 'replace'));
-        expect((await readLive(sheetsDoc.id)).map((sheet) => sheet.name)).toEqual(['Data', 'Summary']);
+        expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Summary']);
 
         const versions = await listVersions(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id);
         expect(versions).toHaveLength(1);
-        await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id, versions[0].name);
+        const home = await getHome(ctx.alice.user.id);
+        await home.drive.restoreContainer(mountId, sheetsDoc.id, versions[0].name, home.user);
         const restored = await readLive(sheetsDoc.id);
-        expect(restored.map((sheet) => sheet.name)).toEqual(['Old']);
-        expect(restored[0].celldata?.[0]?.v?.v).toBe('Before');
+        expect(names(restored)).toEqual(['Old']);
+        expect(cellAt(restored[0], 'A1')?.v).toBe('Before');
     });
 
+    // The replace reads the snapshot before the transform and writes only over the one it read. `meanwhile` changes
+    // the open document between the read and the write, as the version is saved.
+    async function replaceWhile(name: string, meanwhile: (doc: Y.Doc, g: number) => void) {
+        const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Old' }], 'Old'), name);
+        const home = await getHome(ctx.alice.user.id);
+        const { path } = await home.drive.resolveFile(mountId, sheetsDoc.id);
+        const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
+        const realSave = home.drive.saveVersion.bind(home.drive);
+        const saveSpy = spyOn(home.drive, 'saveVersion').mockImplementation(async (id, containerId) => {
+            const version = await realSave(id, containerId);
+            meanwhile(doc, decodeBook(readSheetsSnapshotJson(doc) ?? '')?.g ?? 0);
+            return version;
+        });
+        const replacement = Buffer.from(dataAndSummary());
+        try {
+            await importIntoDocument(home.drive, path, replacement, { mode: 'replace' }, home.user, 'foreground');
+            return { id: sheetsDoc.id, doc, error: undefined };
+        } catch (error) {
+            return { id: sheetsDoc.id, doc, error };
+        } finally {
+            saveSpy.mockRestore();
+        }
+    }
+
+    test('a replace over a snapshot written since its read is refused, and the newer snapshot stays', async () => {
+        let newer = '';
+        const { doc, error } = await replaceWhile('replaced-meanwhile.xlsx', (open, g) => {
+            const base = readSheetsSnapshotJson(open);
+            newer = encodeBook({ ...workbookOf({ id: 'newer', name: 'Newer' }).content(), g: g + 1 });
+            expect(writeBookSnapshot(open, newer, base, null)).toBe(true);
+        });
+        expect(error).toMatchObject({ status: 409, message: 'The workbook changed during the import' });
+        expect(readSheetsSnapshotJson(doc)).toBe(newer);
+    }, 60_000);
+
+    // The replacement is one generation past the snapshot it read, so a peer's batch written since is replaced too.
+    test('a replace takes a batch written since its read with the rest of the log', async () => {
+        const peer = workbookOf({ id: 'peer', name: 'Peer' }).content().sheets;
+        const { id, doc, error } = await replaceWhile('edited-meanwhile.xlsx', (open, g) => {
+            batchLog(open).push([JSON.stringify({ g, now: 0, seed: 0, ops: [{ kind: 'sheet', add: peer }] })]);
+        });
+        expect(error).toBeUndefined();
+        expect(batchLog(doc).length).toBe(0);
+        expect(names(await readLive(id))).toEqual(['Data', 'Summary']);
+    }, 60_000);
+
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.
-    async function pictureWorkbook(celldata: CellWithRowAndCol[] = []): Promise<ArrayBuffer> {
-        const image = { id: 'photo', index: 'a0', x: 100, y: 20, width: 40, height: 30, mediaName: 'photo.png' };
+    async function pictureWorkbook(cells: SheetSpec['cells'] = {}): Promise<ArrayBuffer> {
+        const image = { index: 'a0', x: 100, y: 20, width: 40, height: 30, mediaName: 'photo.png' };
         const media = [{ name: 'photo.png', contentType: 'image/png', data: toTransferableBuffer(PIXEL_PNG) }];
         return toTransferableBuffer(
-            exportXlsx([{ id: 'fixture-2', name: 'Pictures', celldata, images: { photo: image } }], { media }),
+            exportXlsx(bookOf({ name: 'Pictures', cells, records: { image: { photo: image } } }), { media }),
         );
     }
 
@@ -449,7 +517,7 @@ describe('Sheets xlsx import/convert', () => {
     test("convert brings a workbook's pictures in as files of the new sheet's media folder", async () => {
         const converted = await uploadAndConvert(await pictureWorkbook(), 'pictures.xlsx');
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
-        const [image] = Object.values(sheet.images ?? {});
+        const [image] = Object.values(sheet.records.image ?? {});
         expect(image).toMatchObject({ x: 100, y: 20, width: 40, height: 30 });
         const files = await mediaFiles(converted.id);
         expect([...files.keys()]).toEqual([image.mediaName]);
@@ -460,58 +528,53 @@ describe('Sheets xlsx import/convert', () => {
         const sheetsDoc = await uploadAndConvert(await pictureWorkbook(), 'pictures-twice.xlsx');
         await assertJson<ImportResult>(await importRequest(sheetsDoc.id, await pictureWorkbook(), 'insert'));
         const sheets = await readLive(sheetsDoc.id);
-        const names = sheets.flatMap((sheet) => Object.values(sheet.images ?? {}).map((image) => image.mediaName));
-        expect(new Set(names).size).toBe(2);
-        expect(new Set((await mediaFiles(sheetsDoc.id)).keys())).toEqual(new Set(names));
+        const media = sheets.flatMap((sheet) =>
+            Object.values(sheet.records.image ?? {}).map((image) => image.mediaName),
+        );
+        expect(new Set(media).size).toBe(2);
+        expect(new Set((await mediaFiles(sheetsDoc.id)).keys())).toEqual(new Set(media));
     });
 
-    // A sheet no tab has flushed, which fills a workbook to the text cap, so a file's one label passes it.
-    const fullSheet: Op = {
-        op: 'addSheet',
-        id: 'full',
-        path: [],
-        value: {
-            id: 'full',
-            name: 'Full',
-            order: 1,
-            config: {},
-            celldata: [{ r: 0, c: 0, v: { v: 'a'.repeat(MAX_TEXT) } }],
-        },
-    };
-    const labelled = () => pictureWorkbook([{ r: 0, c: 0, v: { v: 'x', m: 'x' } }]);
+    // A workbook at the value slots: four columns held to their millionth row, so a file's one label passes them.
+    function fill(doc: Y.Doc): void {
+        const base = readSheetsSnapshotJson(doc);
+        const cells = { A1000000: 1, B1000000: 1, C1000000: 1, D1000000: 1 };
+        const full = workbookOf({ id: 'full', name: 'Full', cells }).content();
+        if (!writeBookSnapshot(doc, encodeBook({ ...full, g: decodeBook(base ?? '')?.g ?? 0 }), base, null))
+            throw new Error('not filled');
+    }
+    const labelled = () => pictureWorkbook({ A1: 'x' });
 
     test('an insert refused against the workbook saves none of its pictures', async () => {
         const sheetsDoc = await uploadAndConvert(await pictureWorkbook(), 'pictures-full.xlsx');
         const before = await mediaFiles(sheetsDoc.id);
         const home = await getHome(ctx.alice.user.id);
-        const ops = sheetsOpLog((await home.drive.getCollabDocument(mountId, sheetsDoc.id)).doc);
-        ops.push([[fullSheet]]);
-        try {
-            const res = await importRequest(sheetsDoc.id, await labelled(), 'insert');
-            expect(res.status).toBe(413);
-            expect(await res.text()).toContain(IMPORT_MESSAGES.xlsx.tooLarge);
-            expect([...(await mediaFiles(sheetsDoc.id)).keys()]).toEqual([...before.keys()]);
-            expect(ops).toHaveLength(1);
-        } finally {
-            ops.delete(0, ops.length);
-        }
+        const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
+        fill(doc);
+        const res = await importRequest(sheetsDoc.id, await labelled(), 'insert');
+        expect(res.status).toBe(413);
+        expect(await res.text()).toContain(TOO_MANY_CELLS);
+        expect([...(await mediaFiles(sheetsDoc.id)).keys()]).toEqual([...before.keys()]);
+        expect(batchLog(doc)).toHaveLength(0);
     }, 60_000);
 
-    // The owner's ruling: the weigh is the transform's, so another insert in the meantime can take the workbook one
-    // import past the caps.
-    test('an insert pushes the tabs the transform built, though another insert grew the workbook while its pictures were saved', async () => {
+    // The owner's ruling: the weigh is the transform's, so a batch landed in the meantime can leave the import's batch
+    // one that every reader skips.
+    test('an insert pushes the tabs the transform built, though a peer grew the workbook while its pictures were saved', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Own' }]), 'grown-meanwhile.xlsx');
         const home = await getHome(ctx.alice.user.id);
         const { path } = await home.drive.resolveFile(mountId, sheetsDoc.id);
         const user = await getUserById(ctx.alice.user.id);
         if (!user) throw new Error('alice missing');
         const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
-        const ops = sheetsOpLog(doc);
+        const g = decodeBook(readSheetsSnapshotJson(doc) ?? '')?.g ?? 0;
+        const full = workbookOf({ id: 'full', name: 'Full' }).content().sheets;
+        const grown = JSON.stringify({ g, now: 0, seed: 0, ops: [{ kind: 'sheet', add: full }] });
         // The first open reads the workbook for the transform; it grows before the write opens it again.
         const realGet = home.drive.getCollabDocument.bind(home.drive);
         let opens = 0;
         const getSpy = spyOn(home.drive, 'getCollabDocument').mockImplementation(async (id, pathId) => {
-            if (++opens === 2) ops.push([[fullSheet]]);
+            if (++opens === 2) batchLog(doc).push([grown]);
             return realGet(id, pathId);
         });
         try {
@@ -526,13 +589,13 @@ describe('Sheets xlsx import/convert', () => {
         } finally {
             getSpy.mockRestore();
         }
-        try {
-            expect(opens).toBe(2);
-            const names = readSheetsLog(doc).map((batch) => batch.map((op) => op.value.name));
-            expect(names).toEqual([['Full'], ['Pictures']]);
-        } finally {
-            ops.delete(0, ops.length);
-        }
+        expect(opens).toBe(2);
+        const added = batchLog(doc)
+            .toArray()
+            .map((entry) =>
+                readEntry(entry)?.ops.flatMap((op) => ('add' in op ? op.add.map(({ fields }) => fields.name) : [])),
+            );
+        expect(added).toEqual([['Full'], ['Pictures']]);
     }, 60_000);
 
     test('convert rejects non-.xlsx files', async () => {
@@ -616,7 +679,7 @@ describe('Sheets xlsx import/convert', () => {
 
         // Read path: content round-trips through decompression.
         const sheets = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
-        const cellMap = Object.fromEntries((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v?.v]));
+        const cellMap = Object.fromEntries(sheets[0].cells.map(([r, c, cell]) => [`${r}:${c}`, cell.v]));
         expect(cellMap['0:0']).toBe('value-0');
         expect(cellMap['299:0']).toBe('value-299');
     });
@@ -865,7 +928,7 @@ describe('Sheets xlsx import/convert', () => {
         }
         await home.drive.closeCollabDocument(mountId, sheetsDoc.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
-        expect(sheet.name).toBe('Replaced');
+        expect(sheet.fields.name).toBe('Replaced');
     }, 60_000);
 
     test('a convert writes into the new document open at the write, not one that closed while its pictures were saved', async () => {
@@ -896,12 +959,12 @@ describe('Sheets xlsx import/convert', () => {
         }
         await home.drive.closeCollabDocument(mountId, converted.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
-        expect(Object.keys(sheet.images ?? {})).toHaveLength(1);
+        expect(Object.keys(sheet.records.image ?? {})).toHaveLength(1);
     }, 60_000);
 });
 
 describe('Sheets xlsx conversion fidelity', () => {
-    test('convert preserves merged cells with correct anchor/non-anchor shape', async () => {
+    test('convert preserves merged cells as one merge record over the anchor that holds the value', async () => {
         const sheets = parseXlsx(
             xlsxFixture({
                 sheets: [
@@ -915,16 +978,11 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        expect(sheets[0].config?.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 } });
-
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
-        expect(byCoord.get('0:0')?.mc).toEqual({ r: 0, c: 0, rs: 2, cs: 2 });
-        expect(byCoord.get('0:1')?.mc).toEqual({ r: 0, c: 0 });
-        expect(byCoord.get('1:0')?.mc).toEqual({ r: 0, c: 0 });
-        expect(byCoord.get('1:1')?.mc).toEqual({ r: 0, c: 0 });
+        expect(sheets[0].records.merge).toEqual({ 'sheet-0/0_0': { rect: [0, 0, 1, 1] } });
         // Only the anchor keeps the value, as Excel shows it.
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.v).toBe('Merged');
-        expect(byCoord.get('1:1')?.v).toBeUndefined();
+        expect(byCoord.get('1:1')).toBeUndefined();
     });
 
     test('wrapped numbers and dates in a narrow column count as one line for the row height', async () => {
@@ -948,11 +1006,11 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const rowlen = sheets[0].config?.rowlen ?? {};
-        expect(rowlen['0']).toBeUndefined();
-        expect(rowlen['1']).toBeUndefined();
-        expect(rowlen['2']).toBeUndefined();
-        expect(rowlen['3']).toBeGreaterThan(100);
+        const { rows } = sheets[0];
+        expect(lineAt(rows, 0)).toBeUndefined();
+        expect(lineAt(rows, 1)).toBeUndefined();
+        expect(lineAt(rows, 2)).toBeUndefined();
+        expect(lineAt(rows, 3)?.size).toBeGreaterThan(100);
     });
 
     test('wrapped text sizes its row the same whether plain, rich, hyperlinked or a formula result', async () => {
@@ -982,12 +1040,16 @@ describe('Sheets xlsx conversion fidelity', () => {
                 },
             ],
         });
-        const rowlen = parseXlsx(bytes)[0].config?.rowlen ?? {};
-        // Width 4 is 28 px at Calibri's 7 px digit: 38 characters at 6.6 px each take 9 lines.
-        expect(rowlen).toEqual({ '0': 184, '1': 184, '2': 184, '3': 184, '4': 85, '5': 26 });
+        // Width 4 is 28 px at Calibri's 7 px digit, 24 px of room for Inter 11 pt: broken between words and inside
+        // the longer ones, the 38 characters take 16 of Google's 18 px lines and a pixel. TRUE never wraps, as a number
+        // doesn't.
+        expect(parseXlsx(bytes)[0].rows).toEqual([
+            [[0, 3], { size: 289 }],
+            [[4, 4], { size: 109 }],
+        ]);
     });
 
-    test('convert preserves formulas in celldata', async () => {
+    test('convert preserves formulas', async () => {
         const buffer = buildXlsxBuffer([
             { a1: 'A1', value: 1 },
             { a1: 'A2', value: 2 },
@@ -995,8 +1057,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             { a1: 'A4', value: { formula: 'SUM(A1:A3)', result: 6 } },
         ]);
         const sheets = parseXlsx(buffer);
-        const formulaCell = (sheets[0].celldata ?? []).find((c) => c.r === 3 && c.c === 0);
-        expect(formulaCell?.v?.f).toBe('=SUM(A1:A3)');
+        expect(formulaAt(sheets[0], 'A4')).toBe('=SUM(A1:A3)');
     });
 
     test('convert renders custom date number formats via numfmt, not literal format tokens', async () => {
@@ -1023,17 +1084,17 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
 
         // Serial value is preserved; the stored format is canonicalised to the Google
         // month/minute convention at import — `m` after a day token is a MONTH, so it
         // uppercases to `M` (numfmt renders both identically, see import/sheets/styles.ts).
         expect(byCoord.get('0:0')?.v).toBe(45366);
-        expect(byCoord.get('0:0')?.ct).toEqual({ fa: 'd"-"M', t: 'd' });
+        expect(byCoord.get('0:0')?.fa).toBe('d"-"M');
 
-        expect(byCoord.get('0:0')?.m).toBe('15-3');
-        expect(byCoord.get('1:0')?.m).toBe('15-Mar');
-        expect(byCoord.get('2:0')?.m).toBe('03/15/2024');
+        expect(shown(byCoord.get('0:0'))).toBe('15-3');
+        expect(shown(byCoord.get('1:0'))).toBe('15-Mar');
+        expect(shown(byCoord.get('2:0'))).toBe('03/15/2024');
     });
 
     test('convert renders numeric display strings through numfmt, not raw floats', async () => {
@@ -1071,29 +1132,29 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
 
         // Raw value and format are preserved; only the cached display changes.
         expect(byCoord.get('0:0')?.v).toBe(14207.82);
-        expect(byCoord.get('0:0')?.ct).toEqual({ fa: '#,##0', t: 'n' });
+        expect(byCoord.get('0:0')?.fa).toBe('#,##0');
 
-        expect(byCoord.get('0:0')?.m).toBe('14,208');
-        expect(byCoord.get('1:0')?.m).toBe('40.72%');
-        expect(byCoord.get('2:0')?.m).toBe('€90');
-        expect(byCoord.get('3:0')?.m).toBe('1.0');
-        expect(byCoord.get('4:0')?.m).toBe('€495,083.60');
+        expect(shown(byCoord.get('0:0'))).toBe('14,208');
+        expect(shown(byCoord.get('1:0'))).toBe('40.72%');
+        expect(shown(byCoord.get('2:0'))).toBe('€90');
+        expect(shown(byCoord.get('3:0'))).toBe('1.0');
+        expect(shown(byCoord.get('4:0'))).toBe('€495,083.60');
         // numfmt expands the accounting format's `*` fill char to one padding space per side.
-        expect(byCoord.get('5:0')?.m).toBe(' € 145.20 ');
+        expect(shown(byCoord.get('5:0'))).toBe(' € 145.20 ');
 
-        expect(byCoord.get('0:1')?.m).toBe('100.5');
+        expect(shown(byCoord.get('0:1'))).toBe('100.5');
         expect(byCoord.get('1:1')?.v).toBe(0.30000000000000004);
-        expect(byCoord.get('1:1')?.m).toBe('0.3');
-        expect(byCoord.get('0:2')?.m).toBe('hello');
+        expect(shown(byCoord.get('1:1'))).toBe('0.3');
+        expect(shown(byCoord.get('0:2'))).toBe('hello');
 
-        // The import trusts the result the xlsx cached, rendered through the cell's mask.
-        expect(byCoord.get('0:3')?.f).toBe('=A3*2');
-        expect(byCoord.get('0:3')?.v).toBe(90);
-        expect(byCoord.get('0:3')?.m).toBe('€90');
+        // The import computes the formula, rendered through the cell's mask.
+        expect(formulaAt(sheets[0], 'D1')).toBe('=A3*2');
+        expect(byCoord.get('0:3')?.v).toBe(180);
+        expect(shown(byCoord.get('0:3'))).toBe('€180');
     });
 
     test('a malformed numFmt shows the number as General', async () => {
@@ -1103,7 +1164,7 @@ describe('Sheets xlsx conversion fidelity', () => {
                 sheets: [{ name: 'Numbers', data: rowsXml([['A1', 1234.5, 1]]) }],
             }),
         );
-        expect(sheets[0].celldata?.[0]?.v).toMatchObject({ v: 1234.5, m: '1234.5' });
+        expect(shown(byCoordOf(sheets[0]).get('0:0'))).toBe('1234.5');
     });
 
     test("convert shows General numbers as Excel's default-width General", async () => {
@@ -1113,16 +1174,13 @@ describe('Sheets xlsx conversion fidelity', () => {
                 sheets: [{ name: 'General', data: rowsXml(values.map((value, i) => [`A${i + 1}`, value])) }],
             }),
         );
-        const byRow = new Map((sheets[0].celldata ?? []).map((c) => [c.r, c.v?.m] as const));
+        const byRow = new Map([...byCoordOf(sheets[0])].map(([key, cell]) => [Number(key.split(':')[0]), shown(cell)]));
 
         expect(values.map((_, i) => byRow.get(i))).toEqual(['1.23457E+11', '1234567.891', '1.5E-10', '1E+21', '-0.3']);
     });
 
     test("convert displays literal booleans in the engine's uppercase TRUE/FALSE", async () => {
-        // extractValueAndDisplay used to cache m = String(raw), so a literal Excel
-        // boolean showed lowercase "false" while a formula-produced one showed
-        // "TRUE" (import-time recalc rewrites m through the engine). Both must
-        // agree — tick boxes read the display value to decide their state.
+        // Tick boxes read the display value to decide their state, so a literal boolean and a formula's agree.
         const sheets = parseXlsx(
             xlsxFixture({
                 sheets: [
@@ -1137,25 +1195,25 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
 
-        expect(byCoord.get('0:0')?.m).toBe('FALSE');
+        expect(shown(byCoord.get('0:0'))).toBe('FALSE');
         expect(byCoord.get('0:0')?.v).toBe(false);
-        expect(byCoord.get('1:0')?.m).toBe('TRUE');
-        expect(byCoord.get('0:1')?.m).toBe('TRUE');
+        expect(shown(byCoord.get('1:0'))).toBe('TRUE');
+        expect(shown(byCoord.get('0:1'))).toBe('TRUE');
     });
 
     test('convert scales column widths from character units to pixels', async () => {
         const sheets = parseXlsx(widthOf(15));
         // 15 of Calibri 11's 7 px digits, as Excel draws it.
-        expect(sheets[0].config?.columnlen?.['0']).toBe(105);
+        expect(lineAt(sheets[0].columns, 0)?.size).toBe(105);
     });
 
     test("a width counts the file's default font: Calibri's 7 px digit beside Calibri, Inter's digit beside Inter", async () => {
         // Excel's default column, 8.43 characters and the padding, stored as 9.140625.
-        expect(parseXlsx(widthOf(9.140625))[0].config?.columnlen?.['0']).toBe(64);
-        const inter = exportXlsx([{ id: 'fixture-1', name: 'Sheet1', celldata: [], config: { columnlen: { 0: 67 } } }]);
-        expect(xlsxToSheets(inter)[0].config?.columnlen).toEqual({ 0: 67 });
+        expect(lineAt(parseXlsx(widthOf(9.140625))[0].columns, 0)?.size).toBe(64);
+        const inter = exportXlsx(bookOf({ columns: [[[0, 0], { size: 67 }]] }));
+        expect(importedSheets(inter)[0].columns).toEqual([[[0, 0], { size: 67 }]]);
     });
 
     test('convert preserves font sizes in points', async () => {
@@ -1176,10 +1234,11 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.fs).toBe(24);
         expect(byCoord.get('0:1')?.fs).toBe(8);
-        expect(byCoord.get('0:2')?.fs).toBeUndefined();
+        // A cell of style 0 wears the Normal font's size, the fixture's Calibri 11.
+        expect(byCoord.get('0:2')?.fs).toBe(11);
     });
 
     test('convert imports cell borders', async () => {
@@ -1202,7 +1261,9 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
         const thin = { style: 1, color: '#000000' };
-        expect(sheets[0].config?.borderInfo).toEqual({ '0_0': { l: thin, r: thin, t: thin, b: thin } });
+        const byCoord = byCoordOf(sheets[0]);
+        expect(byCoord.get('0:0')).toMatchObject({ bdl: thin, bdr: thin, bdt: thin, bdb: thin });
+        expect(byCoord.get('0:1')?.bdl).toBeUndefined();
     });
 
     test('imports a diagonalDown border as the slash side, dropping diagonalUp', async () => {
@@ -1226,7 +1287,9 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
         // Our slash is top-left → bottom-right (diagonalDown); a diagonalUp-only border has no
         // single-direction equivalent in our model and is dropped.
-        expect(sheets[0].config?.borderInfo).toEqual({ '0_0': { s: { style: 1, color: '#000000' } } });
+        const byCoord = byCoordOf(sheets[0]);
+        expect(byCoord.get('0:0')?.bdd).toEqual({ style: 1, color: '#000000' });
+        expect(byCoord.get('0:1')?.bdd).toBeUndefined();
     });
 
     test('convert imports the border of a value-less cell', async () => {
@@ -1248,7 +1311,10 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        expect(sheets[0].config?.borderInfo).toEqual({ '0_1': { b: { style: 1, color: '#000000' } } });
+        const byCoord = byCoordOf(sheets[0]);
+        expect(byCoord.get('0:1')).toMatchObject({ bdb: { style: 1, color: '#000000' } });
+        expect(byCoord.get('0:1')?.v).toBeUndefined();
+        expect(byCoord.get('0:0')?.bdb).toBeUndefined();
     });
 
     test('convert leaves a number without explicit alignment to align by its type', async () => {
@@ -1257,7 +1323,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             { a1: 'B1', value: 42 },
         ]);
         const sheets = parseXlsx(buffer);
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.ht).toBeUndefined();
         expect(byCoord.get('0:1')?.ht).toBeUndefined();
     });
@@ -1284,7 +1350,7 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.fc).toBe('#FF0000');
         expect(byCoord.get('0:0')?.bg).toBe('#0000FF');
         expect(byCoord.get('0:1')?.bg).toBeUndefined();
@@ -1316,7 +1382,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ['', STRICT.drawingml],
         ]) {
             const sheets = parseXlsx(themed(themeXml(prefix, ns)));
-            const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+            const byCoord = byCoordOf(sheets[0]);
             expect(byCoord.get('0:0')?.fc).toBe('#123456');
             expect(byCoord.get('0:1')?.fc).toBe('#101010');
             expect(byCoord.get('0:2')?.bg).toBe('#FAFAFA');
@@ -1338,9 +1404,9 @@ describe('Sheets xlsx conversion fidelity', () => {
                     sheets: [{ name: 'Themed', data: rowsXml([['A1', 'kept', 1]]) }],
                 }),
             );
-            const a1 = (sheets[0].celldata ?? []).find((c) => c.r === 0 && c.c === 0);
-            expect(a1?.v?.v).toBe('kept');
-            expect(a1?.v?.fc).toBeUndefined();
+            const a1 = byCoordOf(sheets[0]).get('0:0');
+            expect(a1?.v).toBe('kept');
+            expect(a1?.fc).toBeUndefined();
         }
     });
 
@@ -1370,7 +1436,7 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.rt).toBe(45);
         expect(byCoord.get('1:0')?.rt).toBe(90);
         expect(byCoord.get('2:0')?.rt).toBe(-45);
@@ -1384,7 +1450,7 @@ describe('Sheets xlsx conversion fidelity', () => {
 
     test('convert maps common xlsx fonts into the four supported families', async () => {
         const sheets = parseXlsx(fontSheet(['Calibri', 'Times New Roman', 'Courier New', 'Wingdings', 'Inter']));
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.ff).toBe('Inter');
         expect(byCoord.get('1:0')?.ff).toBe('Source Serif 4');
         expect(byCoord.get('2:0')?.ff).toBe('JetBrains Mono');
@@ -1429,13 +1495,17 @@ describe('Sheets xlsx conversion fidelity', () => {
             ['  TIMES NEW ROMAN ', 'Source Serif 4'],
         ];
         const sheets = parseXlsx(fontSheet(expected.map(([name]) => name)));
-        const ff = new Map((sheets[0].celldata ?? []).map((c) => [c.r, c.v?.ff] as const));
+        const ff = new Map(
+            [...byCoordOf(sheets[0])]
+                .filter(([key]) => key.endsWith(':0'))
+                .map(([key, cell]) => [Number(key.split(':')[0]), cell.ff]),
+        );
         expect(expected.map(([name], index) => [name, ff.get(index)])).toEqual(expected);
     });
 
     test('convert reads the shared font map', async () => {
         const sheets = parseXlsx(fontSheet(['Lora']));
-        expect(sheets[0].celldata?.[0]?.v?.ff).toBe('Source Serif 4');
+        expect(byCoordOf(sheets[0]).get('0:0')?.ff).toBe('Source Serif 4');
     });
 
     test('convert handles multi-sheet workbooks', async () => {
@@ -1449,10 +1519,8 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
         expect(sheets).toHaveLength(3);
-        expect(sheets[0].name).toBe('Sheet A');
-        expect(sheets[1].name).toBe('Sheet B');
-        expect(sheets[2].name).toBe('Sheet C');
-        const getVal = (s: Sheet) => (s.celldata ?? []).find((c) => c.r === 0 && c.c === 0)?.v?.v;
+        expect(sheets.map(({ fields }) => fields.name)).toEqual(['Sheet A', 'Sheet B', 'Sheet C']);
+        const getVal = (sheet: ListedSheet) => cellAt(sheet, 'A1')?.v;
         expect(getVal(sheets[0])).toBe('Alpha');
         expect(getVal(sheets[1])).toBe('Beta');
         expect(getVal(sheets[2])).toBe('Gamma');
@@ -1478,13 +1546,15 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        const a1 = (sheets[0].celldata ?? []).find((c) => c.r === 0 && c.c === 0);
-        expect(a1?.v?.ct?.s?.map((run) => run.v).join('')).toBe('GSV Assets\nCanva');
+        expect(
+            cellAt(sheets[0], 'A1')
+                ?.s?.map((run) => run.v)
+                .join(''),
+        ).toBe('GSV Assets\nCanva');
     });
 
     test('convert imports hidden columns from col min/max ranges', async () => {
-        // Adjacent hidden columns C+D serialize as one <col min="3" max="4" hidden="1">
-        // range element, which the import expands to per-column flags.
+        // Adjacent hidden columns C+D serialize as one <col min="3" max="4" hidden="1"> range element, one span.
         const sheets = parseXlsx(
             xlsxFixture({
                 sheets: [
@@ -1499,8 +1569,8 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        expect(sheets[0].config?.colhidden).toEqual({ '2': 0, '3': 0 });
-        expect(sheets[0].config?.rowhidden).toBeUndefined();
+        expect(sheets[0].columns).toEqual([[[2, 3], { size: 63, hidden: 1 }]]);
+        expect(sheets[0].rows).toEqual([]);
     });
 
     test('convert imports hidden rows including style-only hidden rows', async () => {
@@ -1522,11 +1592,14 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
             }),
         );
-        expect(sheets[0].config?.rowhidden).toEqual({ '1': 0, '4': 0 });
-        expect(sheets[0].config?.colhidden).toBeUndefined();
+        expect(sheets[0].rows).toEqual([
+            [[1, 1], { hidden: 1 }],
+            [[4, 4], { hidden: 1 }],
+        ]);
+        expect(sheets[0].columns).toEqual([]);
     });
 
-    test('convert maps frozen panes onto sheet.frozen', async () => {
+    test('convert maps frozen panes onto the frozen rows and columns', async () => {
         const frozen = (pane: string) =>
             `<sheetViews><sheetView workbookViewId="0"><pane ${pane} state="frozen"/></sheetView></sheetViews>`;
         const sheets = parseXlsx(
@@ -1553,14 +1626,15 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
 
         // Excel semantics: ySplit=N freezes the top N rows, xSplit=M the left M columns.
-        // Engine range carries the 0-based index of the LAST frozen row/col.
-        expect(sheets[0].frozen).toEqual({ type: 'rangeRow', range: { row_focus: 0, column_focus: 0 } });
-        expect(sheets[1].frozen).toEqual({ type: 'rangeColumn', range: { row_focus: 0, column_focus: 0 } });
-        expect(sheets[2].frozen).toEqual({ type: 'rangeBoth', range: { row_focus: 1, column_focus: 2 } });
-        expect(sheets[3].frozen).toBeUndefined();
+        expect(sheets.map(({ fields }) => [fields.frozenRows, fields.frozenColumns])).toEqual([
+            [1, undefined],
+            [undefined, 1],
+            [2, 3],
+            [undefined, undefined],
+        ]);
     });
 
-    test('convert imports the autofilter range onto sheet.filterRange', async () => {
+    test("convert imports the autofilter range as the sheet's filter", async () => {
         const sheets = parseXlsx(
             xlsxFixture({
                 sheets: [
@@ -1585,13 +1659,11 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(sheets[0].filterRange).toEqual({ row: [1, 9], column: [1, 3] });
-        // No <filterColumn> criteria → no per-column entries. A fresh filter enable in
-        // the editor writes only filterRange too (state/modules/filter.ts createFilter);
-        // per-column `filter` entries appear only once a criterion is set.
-        expect('filter' in sheets[0]).toBe(false);
-        expect(sheets[0].config?.rowhidden).toEqual({ '3': 0 });
-        expect(sheets[1].filterRange).toBeUndefined();
+        expect(sheets[0].records.filter).toEqual({ 'sheet-0': { rect: [1, 1, 9, 3] } });
+        // No <filterColumn> criteria → no column records, as a fresh filter in the editor holds none.
+        expect(sheets[0].records.filterColumn).toBeUndefined();
+        expect(sheets[0].rows).toEqual([[[3, 3], { hidden: 1 }]]);
+        expect(sheets[1].records.filter).toBeUndefined();
     });
 
     test('convert imports cellIs rules with resolved dxf colors and percent-string coercion', async () => {
@@ -1621,25 +1693,23 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
 
         // Priority DESC order: priority 2 first, priority 1 last (last write wins in the engine).
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'default',
-                ranges: [{ row: [0, 4], column: [1, 1] }],
+                ranges: [[0, 1, 4, 1]],
                 format: { textColor: null, cellColor: '#00FF00' },
                 conditionName: 'lessThanOrEqual',
-                conditionRange: [],
                 conditionValue: ['0.05'],
             },
             {
                 type: 'default',
-                ranges: [{ row: [0, 4], column: [1, 1] }],
+                ranges: [[0, 1, 4, 1]],
                 format: { textColor: '#FFFFFF', cellColor: '#FF0000' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['10'],
             },
         ]);
-        expect(sheets[1].conditionalFormats).toEqual({});
+        expect(sheets[1].records.conditionalFormat).toBeUndefined();
     });
 
     test('convert imports cellIs between rules with both bounds', async () => {
@@ -1656,13 +1726,12 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'default',
-                ranges: [{ row: [0, 3], column: [0, 0] }],
+                ranges: [[0, 0, 3, 0]],
                 format: { textColor: null, cellColor: '#112233' },
                 conditionName: 'between',
-                conditionRange: [],
                 conditionValue: ['2', '5'],
             },
         ]);
@@ -1686,18 +1755,17 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
 
         // Excel anchors the relative refs at the first range's top-left, and so does the engine.
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'default',
                 ranges: [
-                    { row: [1, 3], column: [1, 1] },
-                    { row: [1, 3], column: [3, 3] },
-                    { row: [6, 7], column: [0, 0] },
+                    [1, 1, 3, 1],
+                    [1, 3, 3, 3],
+                    [6, 0, 7, 0],
                 ],
                 format: { textColor: '#0000FF', cellColor: null },
                 conditionName: 'formula',
-                conditionRange: [],
-                conditionValue: ['=SUM(B2:$C$3)>2'],
+                conditionValue: ['=SUM(RC:R3C3)>2'],
             },
         ]);
     });
@@ -1720,10 +1788,10 @@ describe('Sheets xlsx conversion fidelity', () => {
         );
 
         // The file lists stops min→max; the engine's colorGradation format is max→min.
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'colorGradation',
-                ranges: [{ row: [0, 2], column: [2, 2] }],
+                ranges: [[0, 2, 2, 2]],
                 format: ['#FF0000', '#FFFFFF'],
             },
         ]);
@@ -1743,17 +1811,16 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'default',
                 ranges: [
-                    { row: [0, 1], column: [0, 0] },
-                    { row: [0, 1], column: [2, 2] },
-                    { row: [4, 4], column: [4, 4] },
+                    [0, 0, 1, 0],
+                    [0, 2, 1, 2],
+                    [4, 4, 4, 4],
                 ],
                 format: { textColor: '#AA0000', cellColor: null },
                 conditionName: 'lessThan',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
         ]);
@@ -1776,7 +1843,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         // Excel: lowest priority number wins conflicting properties. The engine applies
         // rules in array order with last-write-wins per property, so the importer emits
         // priority DESCENDING — the priority-1 (red) rule must come last.
-        const rules = formatList(sheets[0].conditionalFormats);
+        const rules = ruleList(sheets[0].records.conditionalFormat);
         expect(rules).toHaveLength(2);
         expect(rules[0]).toMatchObject({ format: { cellColor: '#00FF00' }, conditionValue: ['0'] });
         expect(rules[1]).toMatchObject({ format: { cellColor: '#FF0000' }, conditionValue: ['50'] });
@@ -1803,17 +1870,16 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(formatList(sheets[0].conditionalFormats)).toEqual([
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
             {
                 type: 'default',
-                ranges: [{ row: [0, 2], column: [0, 0] }],
+                ranges: [[0, 0, 2, 0]],
                 format: { textColor: '#00AA00', cellColor: null },
                 conditionName: 'equal',
-                conditionRange: [],
                 conditionValue: ['1'],
             },
         ]);
-        expect(sheets[1].conditionalFormats).toEqual({});
+        expect(sheets[1].records.conditionalFormat).toBeUndefined();
     });
 
     test('convert imports literal-list data validations as one dropdown rule per cell', async () => {
@@ -1844,7 +1910,11 @@ describe('Sheets xlsx conversion fidelity', () => {
             hintShow: false,
             hintValue: '',
         };
-        expect(rulesByCell(sheets[0].dataValidations)).toEqual({ '1_1': expected, '2_1': expected, '3_1': expected });
+        expect(rulesByCell(sheets[0].records.validation)).toEqual({
+            '1_1': expected,
+            '2_1': expected,
+            '3_1': expected,
+        });
     });
 
     test('convert keeps range-ref list sources verbatim for live cross-sheet resolution', async () => {
@@ -1866,12 +1936,12 @@ describe('Sheets xlsx conversion fidelity', () => {
 
         // The engine's getDropdownList resolves range refs (incl. quoted sheet names)
         // live, so source edits propagate — don't inline the values at import.
-        expect(rulesByCell(sheets[0].dataValidations)['0_2']).toMatchObject({
+        expect(rulesByCell(sheets[0].records.validation)['0_2']).toMatchObject({
             type: 'dropdown',
             type2: '',
             value1: "'Other Sheet'!$B$1:$B$5",
         });
-        expect(sheets[1].dataValidations).toEqual({});
+        expect(sheets[1].records.validation).toBeUndefined();
     });
 
     test('convert maps numeric, text-length and date validations onto engine types and operators', async () => {
@@ -1895,7 +1965,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ],
         });
         const sheets = parseXlsx(buffer);
-        const rules = rulesByCell(sheets[0].dataValidations);
+        const rules = rulesByCell(sheets[0].records.validation);
 
         expect(rules['0_0']).toMatchObject({ type: 'number_integer', type2: 'between', value1: '1', value2: '10' });
         // Excel "decimal" accepts any real number → engine `number`, not
@@ -1936,7 +2006,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ],
         });
         const sheets = parseXlsx(buffer);
-        expect(Object.keys(rulesByCell(sheets[0].dataValidations))).toEqual(['0_1']);
+        expect(Object.keys(rulesByCell(sheets[0].records.validation))).toEqual(['0_1']);
     });
 
     test('convert maps validation messages onto hint and prohibit-input flags', async () => {
@@ -1956,7 +2026,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ],
         });
         const sheets = parseXlsx(buffer);
-        const rules = rulesByCell(sheets[0].dataValidations);
+        const rules = rulesByCell(sheets[0].records.validation);
 
         expect(rules['0_0']).toMatchObject({ hintShow: true, hintValue: 'Choose Yes or No', prohibitInput: false });
         expect(rules['1_0']).toMatchObject({ hintShow: false, hintValue: '', prohibitInput: true });
@@ -1978,10 +2048,9 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(Object.values(sheets[0].dataValidations ?? {})).toMatchObject([
-            { ranges: [{ row: [0, 1048575], column: [2, 2] }], rule: { type: 'dropdown', value1: 'Yes,No' } },
+        expect(Object.values(sheets[0].records.validation ?? {})).toMatchObject([
+            { ranges: [[0, 2, 1048575, 2]], rule: { type: 'dropdown', value1: 'Yes,No' } },
         ]);
-        expect(ruleAt(sheets[0].dataValidations, 4999, 2)).toMatchObject({ value1: 'Yes,No' });
     });
 
     test('convert imports webpage and mailto hyperlinks with verbatim targets on their cells', async () => {
@@ -2004,14 +2073,14 @@ describe('Sheets xlsx conversion fidelity', () => {
 
         // Targets import verbatim (incl. mailto:) — fidelity at import; scheme
         // safety is enforced at navigation time by the engine's allowlist.
-        expect(cellLinks(sheets[0])).toEqual({
+        expect(linksOf(sheets[0])).toEqual({
             '1_1': { type: 'webpage', address: 'https://jira.example.com/browse/PLATFORMS-1452' },
             '2_1': { type: 'webpage', address: 'mailto:erikjan@example.com' },
         });
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         // The cell keeps its display text and holds its link.
         expect(byCoord.get('1:1')?.v).toBe('PLATFORMS-1452');
-        expect(byCoord.get('1:1')?.m).toBe('PLATFORMS-1452');
+        expect(shown(byCoord.get('1:1'))).toBe('PLATFORMS-1452');
         expect(byCoord.get('1:1')?.link).toEqual({
             type: 'webpage',
             address: 'https://jira.example.com/browse/PLATFORMS-1452',
@@ -2051,7 +2120,7 @@ describe('Sheets xlsx conversion fidelity', () => {
 
         // cellrange keeps the quoted form (getcellrange resolves quoted names);
         // sheet links strip quotes to match goToLink's name exact-equality.
-        expect(cellLinks(sheets[0])).toEqual({
+        expect(linksOf(sheets[0])).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet2!A3' },
             '1_0': { type: 'sheet', address: 'Sheet2' },
             '2_0': { type: 'cellrange', address: "'My Sheet'!B2" },
@@ -2091,7 +2160,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         });
         const sheets = parseXlsx(buffer);
 
-        expect(cellLinks(sheets[0])).toEqual({
+        expect(linksOf(sheets[0])).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet2!A1' },
             '1_0': { type: 'cellrange', address: "'My Sheet'!B2" },
             '2_0': { type: 'cellrange', address: "'My Sheet'!A1:B2" },
@@ -2099,7 +2168,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             '4_0': { type: 'webpage', address: 'https://example.com' },
             '6_1': { type: 'cellrange', address: 'Sheet2!D4' },
         });
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.link).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
         expect(byCoord.get('2:0')?.v).toBe('range tail');
         expect(byCoord.get('6:1')?.link).toEqual({ type: 'cellrange', address: 'Sheet2!D4' });
@@ -2118,8 +2187,8 @@ describe('Sheets xlsx conversion fidelity', () => {
         });
         const sheets = parseXlsx(buffer);
 
-        expect(sheets[1].name).toBe('Q1 – "A" & B');
-        expect(cellLinks(sheets[0])).toEqual({
+        expect(sheets[1].fields.name).toBe('Q1 – "A" & B');
+        expect(linksOf(sheets[0])).toEqual({
             '0_0': { type: 'cellrange', address: `'Q1 – "A" & B'!C3` },
         });
     });
@@ -2149,8 +2218,8 @@ describe('Sheets xlsx conversion fidelity', () => {
                 })),
             ];
 
-            const sheets = xlsxToSheets(writeZip(files));
-            expect(sheets.map((sheet) => ({ name: sheet.name, links: cellLinks(sheet) }))).toEqual([
+            const sheets = importedSheets(writeZip(files));
+            expect(sheets.map((sheet) => ({ name: sheet.fields.name, links: linksOf(sheet) }))).toEqual([
                 { name: 'Q1 – "A" & B', links: { '1_1': { type: 'cellrange', address: 'Other!A1' } } },
             ]);
         }
@@ -2169,7 +2238,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ],
         });
 
-        const links = cellLinks(xlsxToSheets(bytes)[0]);
+        const links = linksOf(importedSheets(bytes)[0]);
         expect(Object.keys(links)).toHaveLength(66_530);
         expect(links['66529_0']).toEqual({ type: 'cellrange', address: "'Sheet 2'!B66530" });
     });
@@ -2186,7 +2255,7 @@ describe('Sheets xlsx conversion fidelity', () => {
             ],
         });
 
-        expect(cellLinks(xlsxToSheets(bytes)[0])).toEqual({
+        expect(linksOf(importedSheets(bytes)[0])).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet1!B2' },
         });
     });
@@ -2197,7 +2266,9 @@ describe('Sheets xlsx conversion fidelity', () => {
             '<worksheet',
             '<!DOCTYPE worksheet><worksheet',
         );
-        expect(() => xlsxToSheets(xlsxFixture({ sheets: [{ name: 'Sheet1', xml }] }))).toThrow('Not a valid xlsx file');
+        expect(() => importedSheets(xlsxFixture({ sheets: [{ name: 'Sheet1', xml }] }))).toThrow(
+            'Not a valid xlsx file',
+        );
     });
 
     test('convert imports hyperlinks on rich-text cells, the text in their runs', async () => {
@@ -2218,12 +2289,12 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(cellLinks(sheets[0])).toEqual({
+        expect(linksOf(sheets[0])).toEqual({
             '8_4': { type: 'webpage', address: 'https://example.com/assets' },
         });
-        const e9 = (sheets[0].celldata ?? []).find((c) => c.r === 8 && c.c === 4);
-        expect(e9?.v?.ct?.s?.map((run) => run.v).join('')).toBe('GSV Assets Canva');
-        expect(e9?.v?.link).toEqual({ type: 'webpage', address: 'https://example.com/assets' });
+        const e9 = cellAt(sheets[0], 'E9');
+        expect(e9?.s?.map((run) => run.v).join('')).toBe('GSV Assets Canva');
+        expect(e9?.link).toEqual({ type: 'webpage', address: 'https://example.com/assets' });
     });
 
     test('convert puts no link on a cell of a sheet without links and skips blank targets', async () => {
@@ -2244,77 +2315,14 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        expect(cellLinks(sheets[0])).toEqual({});
-        const byCoord = new Map((sheets[0].celldata ?? []).map((c) => [`${c.r}:${c.c}`, c.v] as const));
+        expect(linksOf(sheets[0])).toEqual({});
+        const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('1:0')?.v).toBe('blank target');
         expect(byCoord.get('1:0')?.link).toBeUndefined();
     });
 });
 
-// The reader bounds each file alone, so an insert weighs the file with the workbook it joins against the same caps.
-describe('an insert weighed with the workbook it joins', () => {
-    const refused = { status: 413, message: IMPORT_MESSAGES.xlsx.tooLarge };
-    const sheetOf = (id: string, celldata: CellWithRowAndCol[]): Sheet => ({
-        id,
-        name: id,
-        order: 0,
-        config: {},
-        celldata,
-    });
-    const numbers = (count: number) =>
-        Array.from({ length: count }, (_, i) => ({ r: Math.floor(i / 26), c: i % 26, v: { v: i } }));
-    function thrownBy(weigh: () => void): unknown {
-        try {
-            weigh();
-        } catch (error) {
-            return error;
-        }
-        return null;
-    }
-
-    test("a cell's text is its value, display, formula, number format and runs, as the reader charges them", () => {
-        const cell: Cell = { v: 'ab', m: 'cd', f: '=x', ct: { fa: 'General', s: [{ v: 'run' }] } };
-        const sheet = sheetOf('Text', [
-            { r: 0, c: 0, v: cell },
-            { r: 0, c: 1, v: { v: 1 } },
-            { r: 0, c: 2, v: null },
-        ]);
-        expect(sheetsWeight([sheet])).toEqual({ cells: 3, text: 2 + 2 + 2 + 7 + 3 });
-    });
-
-    test('a file that fits alone is refused when it and the workbook pass the cell cap', () => {
-        const workbook = [sheetOf('Stored', numbers(MAX_CELLS - 1_000))];
-        expect(thrownBy(() => assertInsertFits(workbook, { cells: 1_001, text: 0 }))).toMatchObject(refused);
-        expect(thrownBy(() => assertInsertFits(workbook, { cells: 1_000, text: 0 }))).toBeNull();
-    }, 30_000);
-
-    test('a file that fits alone is refused when it and the workbook pass the text cap', () => {
-        const workbook = [sheetOf('Stored', [{ r: 0, c: 0, v: { v: 'a'.repeat(MAX_TEXT - 10) } }])];
-        expect(thrownBy(() => assertInsertFits(workbook, { cells: 1, text: 11 }))).toMatchObject(refused);
-        expect(thrownBy(() => assertInsertFits(workbook, { cells: 1, text: 10 }))).toBeNull();
-    });
-
-    const fileJson = encodeSheetsSnapshot([sheetOf('File', [])], { computed: true });
-
-    test('a sheet no tab has flushed weighs with the stored ones', () => {
-        const pending = sheetOf('Pending', numbers(10));
-        const workbook = {
-            snapshot: encodeSheetsSnapshot([sheetOf('Stored', numbers(10))], { computed: true }),
-            batches: JSON.stringify([[{ op: 'addSheet', id: pending.id, path: [], value: pending }]]),
-        };
-        const insert = (cells: number) => () => addSheetsBatch(workbook, fileJson, { cells, text: 0 });
-        expect(thrownBy(insert(MAX_CELLS - 19))).toMatchObject(refused);
-        expect(thrownBy(insert(MAX_CELLS - 20))).toBeNull();
-    });
-
-    // A file weighs no more than the reader charged it, so the largest a replace accepts sits at both caps.
-    test('a file as large as a replace accepts goes into a workbook never flushed', () => {
-        const file = { cells: MAX_CELLS, text: MAX_TEXT };
-        expect(thrownBy(() => addSheetsBatch({ snapshot: null, batches: '[]' }, fileJson, file))).toBeNull();
-    });
-});
-
-describe('xlsxToSheets resource guards', () => {
+describe('the reader resource guards', () => {
     // openZip refuses both before the reader parses anything: the declared total past the cap, with nothing inflated,
     // and an entry inflating past the size it declares.
     test.each([
@@ -2325,7 +2333,7 @@ describe('xlsxToSheets resource guards', () => {
             400,
         ],
     ])('rejects an xlsx %s', (_name, bytes, status) => {
-        expect(() => xlsxToSheets(bytes)).toThrow(
+        expect(() => importedSheets(bytes)).toThrow(
             expect.objectContaining({
                 status,
                 message: status === 413 ? 'This spreadsheet is too large to import' : 'Not a valid xlsx file',
@@ -2353,24 +2361,23 @@ describe('xlsxToSheets resource guards', () => {
         const jszip = await JSZip.loadAsync(bytes);
         expect(await jszip.file('xl/worksheets/sheet1.xml')?.async('string')).toContain('<v>2</v>');
 
-        const sheets = xlsxToSheets(bytes);
-        expect((sheets[0].celldata ?? []).find((c) => c.r === 0 && c.c === 0)?.v?.v).toBe(1);
+        expect(cellAt(importedSheets(bytes)[0], 'A1')?.v).toBe(1);
     });
 
-    test('rejects an xlsx declaring an absurd cell count', async () => {
-        // Recalc would walk the grid the two far-apart cells span.
-        expect(() => xlsxToSheets(hugeGrid())).toThrow(
+    test('rejects an xlsx whose few cells reach past the value slots', async () => {
+        // The book holds each column to its last cell.
+        expect(() => parseXlsx(hugeGrid())).toThrow(
             expect.objectContaining({ status: 413, message: 'Spreadsheet has too many cells' }),
         );
     });
 });
 
-// A cell format's ct.fa, as the styles reader writes it.
+// A cell format's number format, as the styles reader writes it.
 function faOf(numFmt: string): string {
     const styles = parseOoxml(
         `<styleSheet xmlns="${SML}"><numFmts><numFmt numFmtId="164" formatCode="${escapeXml(numFmt)}"/></numFmts><cellXfs><xf/><xf numFmtId="164"/></cellXfs></styleSheet>`,
     );
-    return readLooks(styles ?? undefined, [])[1].fa ?? '';
+    return readLooks(styles ?? undefined, [])[1].attrs.fa ?? '';
 }
 
 describe("a number format's month and minute (Excel m/M → the Google convention)", () => {

@@ -1,18 +1,22 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
-// types, the date systems, column widths in pixels, Excel's limits, number formats, the _xHHHH_ escapes, the
-// names of conditional formats and data validations, and the prefixes of the functions Excel added after 2007. The
-// OOXML every format shares sits in its own module.
+// types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
+// the _xHHHH_ escapes, and the names of conditional formats and data validations. The OOXML every format shares sits
+// in its own module, and a formula's own dialect in the formula package.
 
-import { EXCEL_FUTURE_FUNCTIONS } from '@workspace/formula/names';
+import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import {
     columnLabelToIndex,
+    MAX_SHEET_NAME_LENGTH,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_DIGIT_WIDTH,
     SHEET_DEFAULT_FONT,
+    SHEET_NAME_END_QUOTES,
+    SHEET_NAME_FORBIDDEN,
 } from '@workspace/lib/sheets';
+import { stripNonXmlChars } from '@workspace/lib/xml';
 
 // The prefix of SpreadsheetML's content types, and the content type of a sheet's drawing part, which is DrawingML's.
 export const SPREADSHEETML = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
@@ -33,11 +37,11 @@ export const DEFAULT_BASE_COL_WIDTH = 8;
 export const DEFAULT_ROW_HEIGHT_PT = 15;
 // Excel's default font size, Calibri 11's. Excel and LibreOffice grow a row that isn't custom for a font above it.
 export const DEFAULT_FONT_SIZE_PT = 11;
+// Excel's tallest row.
+export const MAX_ROW_HEIGHT_PT = 409;
 
-// The default font's widest digit in pixels, as Excel for Windows draws it at 96 dpi. Each entry holds from its point
-// size up. These are GDI's hinted advances, not the outline's, so they are measured: EPPlus' FontSize table, which the
-// corpus's Excel-written widths agree with. Aptos Narrow draws Calibri's grid, and a metric-compatible face counts as
-// the face it stands in for.
+// The default font's widest digit in px, each from its point size up, as Excel for Windows draws it at 96 dpi: GDI's
+// hinted advances, measured in EPPlus' FontSize table, which the corpus's Excel-written widths agree with.
 const CALIBRI_DIGIT: [number, number][] = [
     [7.5, 6],
     [9.5, 7],
@@ -120,6 +124,39 @@ export function inExcelGrid(ref: string): boolean {
                 (!row || Number(row) <= REFERENCE_ROW_COUNT)
             );
         });
+}
+
+// What a file's sheets are called, each unique in any case: the first holding a name keeps it, any other is repaired
+// and numbered as Excel numbers a copy. `reserved` holds names none may take, such as the workbook's own on an add.
+export function legalSheetNames(names: readonly string[], reserved: readonly string[] = []): string[] {
+    const taken = new Set(reserved.map(sheetNameKey));
+    const kept = names.map((name) => {
+        if (!name || name !== legalSheetName(name) || taken.has(sheetNameKey(name))) return undefined;
+        taken.add(sheetNameKey(name));
+        return name;
+    });
+    return kept.map((name, index) => {
+        if (name !== undefined) return name;
+        const base = legalSheetName(names[index]) || `Sheet${index + 1}`;
+        let candidate = base;
+        for (let copy = 2; taken.has(sheetNameKey(candidate)); copy += 1) {
+            const suffix = ` (${copy})`;
+            candidate = `${fit(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        }
+        taken.add(sheetNameKey(candidate));
+        return candidate;
+    });
+}
+
+function legalSheetName(name: string): string {
+    const replaced = stripNonXmlChars(name).replace(SHEET_NAME_FORBIDDEN, '_');
+    const legal = fit(replaced, MAX_SHEET_NAME_LENGTH).replace(SHEET_NAME_END_QUOTES, '');
+    return legal.trim() ? legal : '';
+}
+
+// A cut between a surrogate pair's halves leaves a character XML can't hold, which the strip takes off.
+function fit(name: string, length: number): string {
+    return name.length > length ? stripNonXmlChars(name.slice(0, length)) : name;
 }
 
 // ECMA-376 § 18.8.30's built-in formats that name one code whatever the locale.
@@ -274,73 +311,3 @@ export const DV_XLSX_OPERATOR = new Map<string, DvOperator>(DV_OPERATORS.map(([o
 export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
 );
-
-// A file stores each function Excel added after 2007 (EXCEL_FUTURE_FUNCTIONS) as `_xlfn.NAME`, so an older Excel that
-// lacks one shows #NAME? rather than misreading it, and reads one without the prefix as an unknown name. Two of them
-// carry a second prefix, the worksheet functions': `_xlfn._xlws.FILTER`.
-const WORKSHEET_FUNCTIONS = new Set(['FILTER', 'SORT']);
-
-const PREFIXES = ['_xlfn.', '_xlws.'];
-
-// The engine knows a function by its name alone, so a stored formula loses its prefixes and recomputes.
-export function withoutFuturePrefixes(formula: string): string {
-    return renameFunctions(formula, (name) => {
-        let bare = name;
-        for (const prefix of PREFIXES) if (bare.toLowerCase().startsWith(prefix)) bare = bare.slice(prefix.length);
-        return bare;
-    });
-}
-
-export function withFuturePrefixes(formula: string): string {
-    return renameFunctions(formula, (name) => {
-        const upper = name.toUpperCase();
-        if (!EXCEL_FUTURE_FUNCTIONS.has(upper)) return name;
-        return `_xlfn.${WORKSHEET_FUNCTIONS.has(upper) ? '_xlws.' : ''}${name}`;
-    });
-}
-
-// Renames each name that a `(` follows. Strings, quoted sheet names and a structured reference's brackets are skipped.
-function renameFunctions(formula: string, rename: (name: string) => string): string {
-    let out = '';
-    let at = 0;
-    while (at < formula.length) {
-        const char = formula[at];
-        if (char === '"' || char === "'") {
-            // A doubled quote is one inside the text.
-            let end = at + 1;
-            while (end < formula.length && (formula[end] !== char || formula[end + 1] === char))
-                end += formula[end] === char ? 2 : 1;
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (char === '[') {
-            // Inside the brackets a `'` escapes the character after it, a bracket too.
-            let depth = 0;
-            let end = at;
-            for (; end < formula.length; end++) {
-                if (formula[end] === "'") end++;
-                else if (formula[end] === '[') depth++;
-                else if (formula[end] === ']' && --depth === 0) break;
-            }
-            out += formula.slice(at, end + 1);
-            at = end + 1;
-        } else if (isNameStart(char) && (at === 0 || !isNamePart(formula[at - 1]))) {
-            let end = at + 1;
-            while (end < formula.length && isNamePart(formula[end])) end++;
-            const name = formula.slice(at, end);
-            out += formula[end] === '(' ? rename(name) : name;
-            at = end;
-        } else {
-            out += char;
-            at++;
-        }
-    }
-    return out;
-}
-
-function isNameStart(char: string): boolean {
-    return (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char === '_';
-}
-
-function isNamePart(char: string): boolean {
-    return isNameStart(char) || (char >= '0' && char <= '9') || char === '.';
-}

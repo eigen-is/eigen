@@ -1,8 +1,10 @@
-// A column letter is placed on the sheet's pixels, not the canvas's: when a scroll moves by half a pixel, it
-// moves with its column, so a strip of the canvas copied after the scroll and one painted fresh agree.
+// The header strips' labels: a column letter is placed on the sheet's pixels, not the canvas's, so when a scroll moves
+// by half a pixel it moves with its column; and a row a person hid or the filter leaves out has no number.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { drawColumnHeader } from '../../../state/render/headers';
+import { drawColumnHeader, drawRowHeader } from '../../../state/render/headers';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
 import { workbookContextFactory } from '../factories/context';
 
 const realGetComputedStyle = globalThis.getComputedStyle;
@@ -14,8 +16,9 @@ afterEach(() => {
     globalThis.getComputedStyle = realGetComputedStyle;
 });
 
-function letterPositions(scrollWidth: number, offsetLeft: number) {
-    const letters: Record<string, number> = {};
+// A canvas that keeps each label painted, by its text, at the x and y it was painted at.
+function labelCanvas() {
+    const labels: Record<string, [x: number, y: number]> = {};
     const renderCtx = {
         canvas: {},
         save() {},
@@ -35,13 +38,18 @@ function letterPositions(scrollWidth: number, offsetLeft: number) {
             actualBoundingBoxAscent: 8,
             actualBoundingBoxDescent: 2,
         }),
-        fillText: (text: string, x: number) => {
-            letters[text] = x;
+        fillText: (text: string, x: number, y: number) => {
+            labels[text] = [x, y];
         },
     };
+    return { labels, renderCtx: renderCtx as unknown as CanvasRenderingContext2D };
+}
+
+function letterPositions(scrollWidth: number, offsetLeft: number) {
+    const { labels, renderCtx } = labelCanvas();
     const ctx = workbookContextFactory({ visibledatacolumn: [100, 200, 300, 400] });
-    drawColumnHeader(ctx, renderCtx as unknown as CanvasRenderingContext2D, scrollWidth, 400, offsetLeft);
-    return letters;
+    drawColumnHeader(ctx, renderCtx, scrollWidth, 400, offsetLeft);
+    return Object.fromEntries(Object.entries(labels).map(([letter, [x]]) => [letter, x]));
 }
 
 test('a column letter keeps its place on the sheet when the scroll moves by half a pixel', () => {
@@ -50,4 +58,17 @@ test('a column letter keeps its place on the sheet when the scroll moves by half
     for (const letter of ['B', 'C', 'D']) {
         expect(half[letter] + 100.5 - 46).toBe(whole[letter] + 100 - 46);
     }
+});
+
+test('a row a person hid or the filter leaves out draws no number', () => {
+    const book = workbookOf({
+        rows: [[[1, 1], { hidden: 1 }]],
+        records: {
+            filter: { f: { rect: [0, 0, 9, 0] } },
+            filterColumn: { c: { filter: 'f', column: 0, rows: [[3, 4]] } },
+        },
+    });
+    const { labels, renderCtx } = labelCanvas();
+    drawRowHeader(bookContext(book), renderCtx, 0, 200, 20);
+    expect(Object.keys(labels).slice(0, 5)).toEqual(['1', '3', '6', '7', '8']);
 });

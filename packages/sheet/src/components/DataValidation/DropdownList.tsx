@@ -1,6 +1,7 @@
-// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell. Picking an
-// item writes it into the cell, and a rule that allows several values toggles each one in a comma-separated list. The
-// menu hangs off a hidden anchor the hit test moves to the cell, and the selection overlay mounts it.
+// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell, with the
+// items the cell holds ticked. A pick types the item into the cell and closes the list; a rule that allows several
+// keeps it open and types the ticked items in the list's order. The menu hangs off a hidden anchor the hit test moves
+// to the cell, and the selection overlay mounts it.
 
 import {
     DropdownMenu,
@@ -11,7 +12,8 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getCellDataValidation, getCellValue, getDropdownList, getFlowdata, setDropdownValue } from '../../state';
+import { dropdownItems, getCellDataValidation, scalarText } from '../../state';
+import { typeCell } from '../../state/writers/typing';
 
 export function DropdownList() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -19,72 +21,63 @@ export function DropdownList() {
 
     const cellInfo = useMemo(() => {
         if (!open) return null;
-        const last = context.selections?.[context.selections.length - 1];
-        if (!last) return null;
-        const { row_focus: row, column_focus: column } = last;
+        const last = context.selections?.at(-1);
+        const row = last?.row_focus;
+        const column = last?.column_focus;
         if (row == null || column == null) return null;
         const rule = getCellDataValidation(context, row, column);
         if (!rule) return null;
-        const list = getDropdownList(context, rule.value1);
+        const list = [...dropdownItems(context, rule)];
         const allowsSeveral = rule.type2 === 'true';
-        const flowdata = getFlowdata(context);
-        const cellValue = flowdata ? getCellValue(row, column, flowdata) : null;
-        const selected = cellValue != null && cellValue !== '' ? String(cellValue).split(',') : [];
-        return { list, allowsSeveral, selected };
+        const sheet = context.book.sheet(context.currentSheetId);
+        const text = sheet ? scalarText(sheet, row, column) : '';
+        const selected = text !== '' ? text.split(',') : [];
+        return { row, column, list, allowsSeveral, selected };
     }, [open, context]);
 
-    // The validation hint card hangs over the same corner of the cell. It reads this flag and hides while the list is open.
+    // The hint card hangs over the same corner of the cell and hides while this flag is set.
     const setOpen = (next: boolean) => {
         setContext((ctx) => {
             ctx.validationListOpen = next;
         });
     };
 
-    const onSelect = (value: string) => {
-        if (!cellInfo) return;
-        const next = cellInfo.allowsSeveral
-            ? cellInfo.selected.includes(value)
-                ? cellInfo.selected.filter((item) => item !== value)
-                : [...cellInfo.selected, value]
-            : [value];
-        setContext((ctx) => {
-            setDropdownValue(ctx, value, next);
+    const pick = (item: string, ticked: boolean) =>
+        setContext((ctx, apply) => {
+            if (!cellInfo) return;
+            const { row, column, list, allowsSeveral, selected } = cellInfo;
+            const kept = new Set(selected.filter((held) => held !== item));
+            if (ticked) kept.add(item);
+            const typed = allowsSeveral ? list.filter((listed) => kept.has(listed)).join(',') : item;
+            if (typeCell(ctx, apply, row, column, typed) && !allowsSeveral) ctx.validationListOpen = false;
         });
-    };
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
-            {/* This box is only an anchor. The grid paints the chevron on the canvas, and the mousedown hit test opens
-                the menu. cellFocus moves this box to the focus cell, so Radix has a rect to place the menu against. */}
+            {/* The chevron is painted on the canvas, so Radix places the menu against this box, which cellFocus moves
+                to the focus cell. */}
             <DropdownMenuTrigger asChild>
                 <div id="sheet-validation-list-anchor" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
             </DropdownMenuTrigger>
-            {/* Radix portals the menu out of the cell area, but React events still bubble up through the portal. The
-                cell area's mousedown handler skips targets inside this class. Without it, a click on an item would
-                also select the cell under the menu. */}
+            {/* React events bubble through the portal, and the class keeps a click on an item from selecting the cell
+                under the menu. */}
             <DropdownMenuContent align="start" className="sheet-mousedown-cancel text-xs">
-                {cellInfo?.list.map((item, index) => {
-                    const label = String(item);
+                {cellInfo?.list.map((item) => {
                     if (cellInfo.allowsSeveral) {
                         return (
                             <DropdownMenuCheckboxItem
-                                // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                                key={index}
-                                checked={cellInfo.selected.includes(label)}
-                                onCheckedChange={() => onSelect(label)}
+                                key={item}
+                                checked={cellInfo.selected.includes(item)}
+                                onCheckedChange={(ticked) => pick(item, ticked === true)}
                                 onSelect={(e) => e.preventDefault()}
                             >
-                                {label}
+                                {item}
                             </DropdownMenuCheckboxItem>
                         );
                     }
                     return (
-                        <DropdownMenuItem
-                            // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                            key={index}
-                            onSelect={() => onSelect(label)}
-                        >
-                            {label}
+                        <DropdownMenuItem key={item} onSelect={() => pick(item, true)}>
+                            {item}
                         </DropdownMenuItem>
                     );
                 })}

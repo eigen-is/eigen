@@ -1,12 +1,24 @@
 import { describe, expect, test } from 'bun:test';
-import type { Batch, CellContent, InputOp, Op, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import type { Batch, CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import { entryAt, inputOfBlocks } from '../../../engine/book/apply-input';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
+import { inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
+
+// What the blocks of a sheet the book holds hold, as the op that writes it back.
+function blocksOf(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
+    const part = book.sheets.get(sheet);
+    if (!part) throw new Error(`no sheet ${sheet}`);
+    return inputOfBlocks(book, sheet, part.extras, rects);
+}
 
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH = [
@@ -18,17 +30,17 @@ const SPAN = "=SUM('N:M'!R1C1)";
 // A sheet id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'b'.repeat(60);
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
-function input(part: Omit<InputOp, 'kind' | 'sheet'>, sheet = 'a'): InputOp {
-    return { kind: 'input', sheet, ...part };
+function input(part: InputParts, sheet = 'a'): InputOp {
+    return inputOp(sheet, part);
 }
 
 function rename(sheet: string, name: string): RecordOp {
@@ -61,9 +73,9 @@ function expectLaw2(content: Book, ops: readonly Op[]): Op[] {
     return inverse;
 }
 
-function cellsOf(book: Workbook, sheet = 'a'): SheetContent['cells'] {
+function cellsOf(book: Workbook, sheet = 'a'): ListedSheet['cells'] {
     bytes(book);
-    return book.content().sheets.find(({ id }) => id === sheet)?.cells ?? [];
+    return listedBook(book.content()).sheets.find(({ id }) => id === sheet)?.cells ?? [];
 }
 
 describe('engine/book/apply-input — what an input writes', () => {
@@ -96,7 +108,7 @@ describe('engine/book/apply-input — what an input writes', () => {
         expect(book.engine.valueOf('a', 7, 0)).toBe(12);
     });
 
-    test('a listed cell inside a run wins over it: runs land first, then cells, and entryAt reads it so', () => {
+    test('a listed cell inside a run wins over it: runs land first, then cells', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const op = input({ runs: [[[0, 0, 2, 1], { v: 1 }]], cells: [[1, 1, { v: 9 }]] });
         applyOps(book, [op]);
@@ -108,7 +120,6 @@ describe('engine/book/apply-input — what an input writes', () => {
             [1, 1, { v: 9 }],
             [2, 1, { v: 1 }],
         ]);
-        expect([entryAt(op, 1, 1), entryAt(op, 2, 1), entryAt(op, 3, 1)]).toEqual([{ v: 9 }, { v: 1 }, undefined]);
     });
 
     test('listed cells on the top and the bottom row of a run are read once each, with the run', () => {
@@ -154,7 +165,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a run of null empties its rectangle, links and marks included, and leaves the rest', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1 }],
             [1, 0, { f: '=R[-1]C+1' }],
             [2, 0, { link: LINK }],
@@ -175,7 +186,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a run of only a link or only a mark empties the values under it, and each run lays its own entry', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1, qp: 1 }],
             [1, 0, { f: '=R[-1]C+1' }],
             [0, 1, { v: 'x', link: LINK }],
@@ -201,7 +212,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a cell with only a link or a mark is read with its own run, when a later run in its column reads a value', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { link: LINK }],
             [2, 0, { qp: 1 }],
             [5, 0, { v: 1 }],
@@ -344,7 +355,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
 });
 
 describe('engine/book/apply-input — the inverse groups the old content into runs', () => {
-    const grouped = (cells: SheetContent['cells'], runs: InputOp['runs'], list?: InputOp['cells']) => {
+    const grouped = (cells: ListedSheet['cells'], runs: InputParts['runs'], list?: InputParts['cells']) => {
         const content = bookOf(sheetOf('a', { cells }));
         return expectLaw2(content, [input({ runs, cells: list })]);
     };
@@ -356,7 +367,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('a rectangle of one stored key, or of one value, is one run', () => {
-        const filled = (content: CellContent): SheetContent['cells'] =>
+        const filled = (content: CellContent): ListedSheet['cells'] =>
             [0, 1].flatMap((column) => [0, 1, 2].map((row) => [row, column, content] as const));
         expect(grouped(filled({ f: '=R1C3+1' }), [[[0, 0, 2, 1], null]])).toEqual([
             input({ runs: [[[0, 0, 2, 1], { f: '=R1C3+1' }]] }),
@@ -373,7 +384,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('runs of equal content down a column join across columns that hold them on the same rows', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 7 }],
             [1, 0, { v: 7 }],
             [3, 0, { v: 8 }],
@@ -382,7 +393,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
             [3, 1, { v: 9 }],
             [0, 2, { v: 7 }],
         ];
-        expect(grouped(cells, [[[0, 0, 4, 2], null]])).toEqual([
+        expect(grouped(cells, [[[0, 0, 4, 2], { v: 1 }]])).toEqual([
             input({
                 runs: [
                     [[0, 0, 1, 1], { v: 7 }],
@@ -399,9 +410,27 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
         ]);
     });
 
+    test('a run of null names no cell it leaves empty, a listed cell inside it included', () => {
+        const cells: ListedSheet['cells'] = [
+            [0, 0, { v: 7 }],
+            [1, 0, { v: 7 }],
+            [3, 1, { v: 9 }],
+        ];
+        expect(grouped(cells, [[[0, 0, 999_999, 2], null]], [[5, 2, { v: 1 }]])).toEqual([
+            input({
+                runs: [[[0, 0, 1, 0], { v: 7 }]],
+                cells: [
+                    [3, 1, { v: 9 }],
+                    [5, 2, null],
+                ],
+            }),
+        ]);
+        expect(grouped([], [[[0, 0, 999_999, 2], null]])).toEqual([]);
+    });
+
     test('content that differs only by its link, its mark, its runs or its given value is not joined', () => {
         const other = { type: 'cellrange', address: 'A1:B2' } as const;
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 'x' }],
             [1, 0, { v: 'x', link: LINK }],
             [2, 0, { v: 'x', link: other }],
@@ -414,16 +443,27 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
             [9, 0, { f: '=R1C2' }],
         ];
         const [inverse] = grouped(cells, [[[0, 0, 9, 0], null]]);
-        expect(inverse).toEqual(
-            input({
-                runs: [[[8, 0, 9, 0], { f: '=R1C2' }]],
-                cells: cells.slice(0, 8),
-            }),
-        );
+        // The texts are listed in the order the read meets them, each once.
+        expect(inverse).toEqual({
+            kind: 'input',
+            sheet: 'a',
+            texts: [KEPT, '=R1C2'],
+            runs: [[[8, 0, 9, 0], { f: 1 }]],
+            cells: [
+                [0, 0, { v: 'x' }],
+                [1, 0, { v: 'x', link: LINK }],
+                [2, 0, { v: 'x', link: other }],
+                [3, 0, { v: 'x', link: other, qp: 1 }],
+                [4, 0, { s: [{ v: 'x' }] }],
+                [5, 0, { s: [{ v: 'x', bl: 1 }] }],
+                [6, 0, { f: 0, v: 1 }],
+                [7, 0, { f: 0, v: 2 }],
+            ],
+        });
     });
 
     test('the cells of the op outside its runs are listed in column order with the cells of the runs', () => {
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { v: 1 }],
             [5, 0, { v: 2 }],
             [0, 4, { v: 3 }],
@@ -490,11 +530,11 @@ describe('engine/book/apply-input — the book keeps what the engine reads back'
     });
 
     test('a formula too long to store bound holds #REF! in place of the name, and undo brings that back', () => {
-        const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
         const content = bookOf(sheetOf('a'), sheetOf(LONG_ID, { fields: { name: 'N', order: 'a1' } }));
         const book = new Workbook(content);
         applyOps(book, [input({ cells: [[0, 0, { f: long }]] })]);
-        const stored = `="${'a'.repeat(131_010)}"&#REF!`;
+        const stored = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&#REF!`;
         expect(book.engine.formulaOf('a', 0, 0)).toBe(stored);
         expect(applyOps(book, [input({ cells: [[0, 0, null]] })])).toEqual([input({ cells: [[0, 0, { f: stored }]] })]);
         expectLaw2(content, [input({ cells: [[0, 0, { f: long }]] })]);
@@ -625,7 +665,7 @@ describe('engine/book/apply-input — what blocks hold', () => {
             [0, 0, 20, 1],
             [4, 3, 5, 9],
         ];
-        expect(inputOfBlocks(new Workbook(content()), 'a', blocks)).toEqual(
+        expect(blocksOf(new Workbook(content()), 'a', blocks)).toEqual(
             input({
                 runs: [[[2, 0, 3, 1], { v: 1 }]],
                 cells: [
@@ -637,11 +677,10 @@ describe('engine/book/apply-input — what blocks hold', () => {
         );
     });
 
-    test('is none for blocks that hold nothing, for no block and for a sheet the book does not hold', () => {
+    test('is none for blocks that hold nothing and for no block', () => {
         const book = new Workbook(content());
-        expect(inputOfBlocks(book, 'a', [[0, 4, 50, 9]])).toBeUndefined();
-        expect(inputOfBlocks(book, 'a', [])).toBeUndefined();
-        expect(inputOfBlocks(book, 'nosheet', [[0, 0, 9, 9]])).toBeUndefined();
+        expect(blocksOf(book, 'a', [[0, 4, 50, 9]])).toBeUndefined();
+        expect(blocksOf(book, 'a', [])).toBeUndefined();
     });
 
     test('written onto the blocks once they are empty, gives back what they held', () => {
@@ -652,7 +691,7 @@ describe('engine/book/apply-input — what blocks hold', () => {
             [9, 1, 9, 1],
             [4, 2, 6, 3],
         ];
-        const held = inputOfBlocks(book, 'a', blocks);
+        const held = blocksOf(book, 'a', blocks);
         applyOps(book, [input({ runs: blocks.map((rect) => [rect, null]) })]);
         if (held) applyOps(book, [held]);
         expect(bytes(book)).toBe(before);

@@ -1,6 +1,6 @@
-// The editor's state: one Context object holding the sheets, the selection, the open edit, the view and
-// the caches every module reads and writes through immer. defaultContext builds a fresh one, and the
-// helpers here reach a sheet's matrix and config through it.
+// The editor's state: one Context object holding the book every reader reads the workbook through, the selection, the
+// open edit and the view. The Session gives it a new book for every version of the workbook. defaultContext builds a
+// fresh one.
 
 import {
     SHEET_COLUMN_HEADER_HEIGHT,
@@ -8,32 +8,30 @@ import {
     SHEET_DEFAULT_ROW_HEIGHT,
     SHEET_ROW_HEADER_WIDTH,
 } from '@workspace/lib/sheets';
+import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
-import { isNil, sortBy } from 'es-toolkit/compat';
-import type { Cell, CellMatrix } from '../engine/types';
-import { FormulaCache } from './modules';
+import type { Book } from '../engine/book/handle';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { FloatingRef } from './modules/floating';
-import { normalizeSelection } from './modules/selection';
+import { RangePicker } from './modules/range-picker';
+import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
 import type {
     FilterOptions,
     GlobalCache,
     LinkCardProps,
+    PixelRect,
     Presence,
-    Rect,
     SearchHighlight,
     Selection,
-    Sheet,
     SingleRange,
 } from './types';
-import { getSheetIndex, sheetOrder } from './utils';
 
 type MutableRefObject<T> = {
     current: T;
 };
 
-export type FunctionCandidate = {
+type FunctionCandidate = {
     n: string;
     d?: string;
 };
@@ -49,11 +47,25 @@ export type RefValues = {
 };
 
 export type Context = {
-    sheets: Sheet[];
+    // The workbook as it is now. A new object for every version of it, so a reader that kept one reads again.
+    book: Book;
+    // Why the document could not be loaded. The book is then the blank one, shown read-only.
+    refusal?: RefusalKey;
+    // Whether the document has yet to load: until it has, the grid takes no edit.
+    loading: boolean;
+    // Whether a value on screen may still change with no further edit: the book loads or computes, or the worker has
+    // yet to answer an edit or a press.
+    computing: boolean;
+    // How many steps undo and redo can take.
+    steps: readonly [undo: number, redo: number];
+    // What the book's formula rules answered at the cells asked so far, and how often answers landed: each landing
+    // paints the grid again.
+    rules: RuleAnswers;
+    answered: number;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
-    // The find highlights. They live only here, because an op carries only what is under sheets.
+    // The find highlights, which are this tab's own and never stored.
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
@@ -61,15 +73,8 @@ export type Context = {
     warning?: string;
     validationListOpen?: boolean;
 
-    filterContextMenu?: {
-        x: number;
-        y: number;
-        col: number;
-        startRow: number;
-        endRow: number;
-        startCol: number;
-        endCol: number;
-    };
+    // The filter menu's anchor and column. It reads the filter's range from the book, which a peer may move.
+    filterContextMenu?: { x: number; y: number; col: number };
 
     currentSheetId: string;
 
@@ -92,8 +97,7 @@ export type Context = {
     // position, so a fresh object here is what tells the effect to scroll.
     scrollRequest?: { left?: number; top?: number };
 
-    // What this tab had on each sheet when it left it, which a switch back restores. A peer's row or column op moves
-    // the selection kept here too.
+    // What this tab had on each sheet when it left it, which a switch back restores.
     sheetViewRecord: Record<
         string,
         {
@@ -110,8 +114,8 @@ export type Context = {
     formulaRangeHighlight: ({
         rangeIndex: number;
         backgroundColor: string;
-    } & Rect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & Rect) | undefined;
+    } & PixelRect)[];
+    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
@@ -142,21 +146,16 @@ export type Context = {
 
     editingCellPosition: number[];
 
-    shiftKeyDown: boolean;
-    shiftAnchor: Selection | undefined;
-
     cellSelectMoving: boolean;
     cellSelectMoveIndex: number[];
 
     cellSelectExtending: boolean;
-    cellSelectExtendIndex: number[];
 
     showGridLines: boolean;
     allowEdit: boolean;
 
-    defaultCell: Cell;
-
-    formulaCache: FormulaCache;
+    // The formula editor's reference picker.
+    picker: RangePicker;
     commentCards?: Record<string, CommentCard>;
 
     sheetFocused: boolean;
@@ -166,11 +165,15 @@ export type Context = {
 
 export function defaultContext(refs: RefValues): Context {
     return {
-        sheets: [],
+        book: { sheets: () => [], sheet: () => undefined },
+        loading: false,
+        computing: false,
+        steps: [0, 0],
+        rules: new RuleAnswers(() => {}),
+        answered: 0,
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',
-        warning: undefined,
 
         validationListOpen: false,
 
@@ -188,7 +191,6 @@ export function defaultContext(refs: RefValues): Context {
 
         scrollLeft: 0,
         scrollTop: 0,
-        scrollRequest: undefined,
 
         sheetViewRecord: {},
 
@@ -213,102 +215,20 @@ export function defaultContext(refs: RefValues): Context {
 
         editingCellPosition: [],
 
-        shiftKeyDown: false,
-        shiftAnchor: undefined,
-
         cellSelectMoving: false,
         cellSelectMoveIndex: [],
 
         cellSelectExtending: false,
-        cellSelectExtendIndex: [],
 
         showGridLines: true,
         allowEdit: true,
 
         sheetFocused: true,
 
-        defaultCell: {
-            bl: 0,
-            ct: { fa: 'General', t: 'n' },
-            fc: 'rgb(51, 51, 51)',
-            ff: 0,
-            fs: 11,
-            ht: 1,
-            it: 0,
-            vt: 1,
-            m: '',
-            v: '',
-        },
-
-        // Immer doesn't freeze a class, so this stays mutable inside and outside a recipe.
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
 
         getRefs: () => refs,
     };
-}
-
-export function getFlowdata(ctx?: Context, id?: string | null) {
-    if (!ctx) return null;
-    const i = getSheetIndex(ctx, id || ctx.currentSheetId);
-    if (isNil(i)) {
-        return null;
-    }
-    return ctx.sheets?.[i]?.data;
-}
-
-export function getSheetConfig(ctx?: Context, id?: string | null) {
-    if (!ctx) return undefined;
-    const i = getSheetIndex(ctx, id || ctx.currentSheetId);
-    if (isNil(i)) {
-        return undefined;
-    }
-    return ctx.sheets?.[i]?.config;
-}
-
-// Accumulated in locals and assigned once: per-row writes through the immer draft cost ~3x on 100k rows. A track is its
-// stored size with the gridline drawn on its last pixel, as Excel counts it and the export draws it.
-function calcRowColSize(ctx: Context, rowCount: number, colCount: number) {
-    const cfg = getSheetConfig(ctx);
-    const rowlen = cfg?.rowlen;
-    const rowhidden = cfg?.rowhidden;
-    const columnlen = cfg?.columnlen;
-    const colhidden = cfg?.colhidden;
-    const { defaultrowlen, defaultcollen } = ctx;
-
-    const visibledatarow: number[] = [];
-    let rh_height = 0;
-    for (let r = 0; r < rowCount; r += 1) {
-        if (rowhidden?.[r] == null) rh_height += rowlen?.[r] || defaultrowlen;
-        visibledatarow.push(rh_height);
-    }
-    ctx.visibledatarow = visibledatarow;
-    ctx.rh_height = rh_height + 80; // add blank space at the very bottom
-
-    const firstRow = getFlowdata(ctx)?.[0];
-    const visibledatacolumn: number[] = [];
-    let ch_width = 0;
-    for (let c = 0; c < colCount; c += 1) {
-        let width = columnlen?.[c] || defaultcollen;
-        // Clamp for layout only: persisting it would ship an op and an undo entry from a render pass.
-        if (!columnlen?.[c] && firstRow?.[c] && width > 300) width = 300;
-        if (colhidden?.[c] == null) ch_width += width;
-        visibledatacolumn.push(ch_width);
-    }
-    ctx.visibledatacolumn = visibledatacolumn;
-    ctx.ch_width = ch_width + 120; // add blank space at the far right
-}
-
-export function firstVisibleSheetId(ctx: Context, excludeId?: string) {
-    const shown = ctx.sheets.filter((sheet) => sheet.hide !== 1 && sheet.id !== excludeId);
-    return sortBy(shown, sheetOrder)[0]?.id;
-}
-
-export function updateContextWithSheetData(ctx: Context, data: CellMatrix) {
-    const rowCount = data.length;
-    const colCount = rowCount === 0 ? 0 : data[0].length;
-
-    calcRowColSize(ctx, rowCount, colCount);
-    normalizeSelection(ctx, ctx.selections);
 }
 
 export function updateContextWithCanvas(ctx: Context, canvas: HTMLCanvasElement, placeholder: HTMLDivElement) {

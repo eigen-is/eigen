@@ -33,12 +33,12 @@ import { readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
 import {
     chartGraphicXml,
     chartLookSimplified,
-    embeddedChartSheet,
+    embeddedChartBook,
     writeChart,
 } from '../../lib/ooxml/ooxml-chart-writer';
 import { seriesIdsByPlace } from '../../scripts/office-audit';
 import { axesOf } from '../fixtures/chart-parts';
-import { refsAgainstCells } from '../fixtures/chart-workbook';
+import { refsAgainst } from '../fixtures/chart-workbook';
 
 // A ChartSpec written as a c:chartSpace and read back by Eigen's own reader: the same spec, its ranges by the names the
 // workbook writes and its numbers inline as literals.
@@ -102,6 +102,16 @@ const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: 
 const stacked = (type: ChartType, stacking: ChartStacking): SpecOver => ({
     plots: { ...defaultChartSpec(type, { source: 'inline', categories: [], series: [] }).plots, [type]: { stacking } },
 });
+
+// A cell's text in the workbook a chart embeds.
+function cellText(spec: ChartSpec): (r: number, c: number) => string | undefined {
+    const sheet = embeddedChartBook(spec)?.sheets()[0];
+    if (!sheet) throw new Error('no sheet');
+    return (r, c) => {
+        const value = sheet.value(r, c);
+        return value === null ? undefined : String(value);
+    };
+}
 
 function root(xml: string): XmlElement {
     const element = parseOoxml(xml);
@@ -518,9 +528,7 @@ describe('writeChart with an embedded workbook', () => {
     ];
 
     test.each(SPECS)('%s: every ref names cells of the sheet holding what its cache holds', (_, spec) => {
-        const sheet = embeddedChartSheet(spec);
-        if (!sheet) throw new Error('no sheet');
-        const refs = refsAgainstCells(root(writeChart(spec, EMBEDDED)), sheet);
+        const refs = refsAgainst(root(writeChart(spec, EMBEDDED)), cellText(spec));
         expect(refs.length).toBeGreaterThan(0);
         for (const { formula, cache, cells } of refs) expect({ formula, cells }).toEqual({ formula, cells: cache });
     });
@@ -546,18 +554,17 @@ describe('writeChart with an embedded workbook', () => {
                 series: [{ id: 's-1', name: 'na\u0002me', values: [1] }],
             },
         };
-        const sheet = embeddedChartSheet(spec);
-        if (!sheet) throw new Error('no sheet');
-        expect(sheet.celldata?.map(({ v }) => v?.v)).toEqual(['name', 'ctl', 1]);
-        for (const { formula, cache, cells } of refsAgainstCells(root(writeChart(spec, EMBEDDED)), sheet)) {
+        const text = cellText(spec);
+        expect([text(0, 1), text(1, 0), text(1, 1)]).toEqual(['name', 'ctl', '1']);
+        for (const { formula, cache, cells } of refsAgainst(root(writeChart(spec, EMBEDDED)), text)) {
             expect({ formula, cells }).toEqual({ formula, cells: cache });
         }
     });
 
     test('the values keep their format in the cells, and the part names its workbook after its text, never to refresh', () => {
         const [, spec] = SPECS[0];
-        const value = embeddedChartSheet(spec)?.celldata?.find(({ r, c }) => r === 1 && c === 1)?.v;
-        expect(value).toEqual({ v: 1.5, ct: { fa: '#,##0.0', t: 'n' } });
+        const sheet = embeddedChartBook(spec)?.sheets()[0];
+        expect([sheet?.value(1, 1), sheet?.look(1, 1).fa]).toEqual([1.5, '#,##0.0']);
         const chart = root(writeChart(spec, EMBEDDED));
         const tail = xmlElements(chart).slice(-2);
         expect(tail.map((element) => element.local)).toEqual(['txPr', 'externalData']);
@@ -566,7 +573,7 @@ describe('writeChart with an embedded workbook', () => {
 
     test('range data names its own cells and embeds no workbook', () => {
         const spec = rangeSpec('column');
-        expect(embeddedChartSheet(spec)).toBeUndefined();
+        expect(embeddedChartBook(spec)).toBeUndefined();
         const xml = writeChart(spec, { ranges, look: FLAT_CHART_LOOK, frame: FRAME, workbook: 'rId1' });
         expect(xml).toBe(writeChart(spec, { ranges, look: FLAT_CHART_LOOK, frame: FRAME }));
     });

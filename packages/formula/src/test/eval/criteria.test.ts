@@ -219,7 +219,7 @@ describe('a criteria function over a whole sheet costs the cells of the sheet', 
     ])('%s', (formula, expected) => {
         const engine = engineOf({ s1: { A1: formula }, s2: far });
         const started = performance.now();
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(expected);
         expect(performance.now() - started).toBeLessThan(1500);
     });
@@ -234,7 +234,7 @@ describe('a criteria function over a whole sheet costs the cells of the sheet', 
         };
         const engine = engineOf({ s1: formulas, s2: wide });
         const started = performance.now();
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'A1'), valueAt(engine, 'A2'), valueAt(engine, 'A3')]).toEqual([
             996,
             (999 * 1000) / 2 - 10 - 7 + 5,
@@ -254,7 +254,7 @@ describe('a criterion that lists its rows from the index of a column', () => {
         }
         const formulas = { N1: '=COUNTIF(A:A,5)', N2: '=COUNTIF(A201:A210,5)', N3: '=SUMIF(A251:A260,5,B251:B260)' };
         const engine = engineOf({ s1: { ...column, ...formulas } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'N1'), valueAt(engine, 'N2'), valueAt(engine, 'N3')]).toEqual([300, 10, 2555]);
     });
 });

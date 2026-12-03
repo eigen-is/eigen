@@ -1,10 +1,11 @@
-import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, PAGE_ROOT, pageRecord, STYLE_ROOT } from '@workspace/lib/docs/eigendoc';
-import type { Sheet } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot, encodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
+import { decodeBook } from '@workspace/lib/sheets/book-codec';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -15,7 +16,6 @@ import {
     DRIVE_TYPE_SLIDES,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
-import * as engine from '@workspace/sheet/engine';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import * as Y from 'yjs';
@@ -33,11 +33,12 @@ import {
 } from '../../lib/document/doc';
 import { docSchema } from '../../lib/document/doc-schema';
 import { buildPreviewUrlMap } from '../../lib/document/media';
-import { readSheetsFromDoc, SERVER_RECALC_BUDGET } from '../../lib/document/sheets';
+import { UNSETTLED_BOOK } from '../../lib/document/sheets';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
 import type {
     DocumentTransformRequest,
     DocumentTransformResponse,
+    SheetsImportJob,
     TransformError,
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
@@ -53,8 +54,7 @@ import { docxToPmJson } from '../../lib/import/doc/from-docx';
 import type { ImportedMedia } from '../../lib/import/image-types';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { IMPORT_MESSAGES } from '../../lib/import/messages';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
-import { importXlsxToSheetsSnapshot } from '../../lib/import/sheets/transform';
+import { importXlsxBook } from '../../lib/import/sheets/transform';
 import type { Mount } from '../../lib/mount';
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../lib/ooxml/zip';
 import { renderEigendocPreviewBody } from '../../lib/preview/eigendoc-render';
@@ -79,6 +79,8 @@ import {
 } from '../fixtures/golden-documents';
 import { buildGoldenDocx, GOLDEN_DOCX_IMAGE_NAME, unprefixed } from '../fixtures/golden-docx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import { importedSheets } from '../fixtures/imported-sheets';
+import { sheetsDocOf } from '../fixtures/sheets-book';
 import {
     exportBytes,
     importDocUpdate,
@@ -271,86 +273,39 @@ describe('document transform (eigensheets preview)', () => {
         }
     }, 60_000);
 
-    test('recalc policy: only the export read recalcs; its failure serves replayed values with a warning', async () => {
-        const original = { ...engine };
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: () => {
-                throw new Error('forced recalc failure');
-            },
-        }));
+    test('a read that runs out of time serves the values the cells hold, with a warning', async () => {
+        // Each look at the clock is 20 s later than the one before, so the read's recalc halts at its first look.
+        let now = 0;
+        const clock = spyOn(performance, 'now').mockImplementation(() => (now += 20_000));
         try {
-            const doc = new Y.Doc();
-            const sheets: Sheet[] = [
-                {
-                    id: 'sheet-1',
-                    name: 'Sheet1',
-                    order: 0,
-                    config: {},
-                    celldata: [
-                        { r: 0, c: 0, v: { v: 'replayed-value', m: 'replayed-value', ct: { fa: 'General', t: 'g' } } },
-                        { r: 0, c: 1, v: { f: '=A1' } },
-                    ],
-                },
-            ];
-            doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
-
-            // Default read (the export path) attempts recalc and falls back.
-            const fromDoc = readSheetsFromDoc(doc);
-            expect(fromDoc.recalcError).toBe('forced recalc failure');
-            expect(fromDoc.sheets[0].celldata?.[0]?.v?.v).toBe('replayed-value');
+            const cells: Record<string, string> = { A1: 'replayed-value' };
+            for (let row = 2; row <= 3_000; row++) cells[`B${row}`] = `=B${row - 1}+1`;
+            const doc = sheetsDocOf([{ cells }], { uncomputed: true });
 
             const exported = await renderEigensheetsExport(doc, 'html', 'Warned', async () => []);
-            expect(exported.warnings).toContainEqual({ code: 'recalc-failed', message: 'forced recalc failure' });
+            expect(exported.warnings).toContainEqual(UNSETTLED_BOOK);
             expect(new TextDecoder().decode(exported.data)).toContain('replayed-value');
 
-            // The preview read never invokes recalc, so the forced failure is unreachable.
             const { body, warnings } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
-            expect(warnings).toEqual([]);
+            expect(warnings).toEqual([UNSETTLED_BOOK]);
             expect(body).toContain('replayed-value');
         } finally {
-            mock.module('@workspace/sheet/engine', () => original);
+            clock.mockRestore();
         }
     });
 
-    test("the export's recalc runs under the server's budget", () => {
-        const original = { ...engine };
-        const budgets: unknown[] = [];
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: (sheets: Sheet[], options?: Parameters<typeof original.recalcSheets>[1]) => {
-                budgets.push(options);
-                return original.recalcSheets(sheets, options);
-            },
-        }));
-        try {
-            const doc = new Y.Doc();
-            const sheets: Sheet[] = [
-                { id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata: [{ r: 0, c: 0, v: { f: '=1+1' } }] },
-            ];
-            doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
-            expect(readSheetsFromDoc(doc).sheets[0].celldata?.[0]?.v?.v).toBe(2);
-            expect(budgets).toEqual([SERVER_RECALC_BUDGET]);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
+    test('a workbook no book loads from previews as nothing', () => {
+        const doc = new Y.Doc();
+        writeBookSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}', undefined, null);
+        expect(renderEigensheetsPreviewBody(doc, NO_MEDIA)).toEqual({ body: '', warnings: [] });
     });
 
     test('byte guard replaces an oversized body with the truncated notice, never a sliced string', async () => {
-        // The budget counts cells, not bytes — one enormous cell sails through
-        // 200×50/10k and only the byte guard stands between it and the cache.
-        const doc = new Y.Doc();
-        const huge = 'x'.repeat(9_000_000);
-        const sheets: Sheet[] = [
-            {
-                id: 'sheet-1',
-                name: 'Sheet1',
-                order: 0,
-                config: {},
-                celldata: [{ r: 0, c: 0, v: { v: huge, m: huge, ct: { fa: 'General', t: 'g' } } }],
-            },
-        ];
-        doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+        // The budget counts cells, not bytes: 300 long cells sail through 200×50/10k and only the byte guard stands
+        // between them and the cache.
+        const cells: Record<string, string> = {};
+        for (let row = 1; row <= 150; row++) for (const column of 'AB') cells[`${column}${row}`] = 'x'.repeat(30_000);
+        const doc = sheetsDocOf([{ cells }]);
 
         const { body, warnings } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
         expect(warnings.some((warning) => warning.code === 'byte-guard-truncated')).toBe(true);
@@ -510,10 +465,10 @@ describe('document transform (eigensheets preview)', () => {
 });
 
 // The golden workbook's HTML download and the document fed to WeasyPrint, its @page fit to the widest and tallest
-// sheet, pinned byte for byte: a hash moves only with an intentional renderer change (last moved when it embedded
-// only the font slices its text touches and its stacks took the emoji and CJK faces).
-const GOLDEN_EXPORT_HTML_SHA256 = 'a7d1ebe83789b87ccd5cb32301eefb99125b59c43431cdece3696b8e99ba9bbf';
-const GOLDEN_EXPORT_PDF_HTML_SHA256 = '3ff130079f709fdabba354497d6705a7f3a94c9f060e446eb79ba34e6563c688';
+// sheet, pinned byte for byte: a hash moves only with an intentional renderer change (last moved when the export read
+// the book, which shows a cell's value where it held a stale display text).
+const GOLDEN_EXPORT_HTML_SHA256 = '8fc6e3b791d8836b9747a3b5a098eb2a46ec88c6a1693b39560fcb78f3a8113b';
+const GOLDEN_EXPORT_PDF_HTML_SHA256 = 'c8fda790e688e803e21333a41aff298b998a3c26417ebbfa0ab3a0e3caa530dc';
 
 describe('document transform (eigensheets export)', () => {
     let golden: { mount: Mount; path: DrivePath };
@@ -544,12 +499,12 @@ describe('document transform (eigensheets export)', () => {
 
     test('xlsx export through the Worker returns a parseable workbook', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'xlsx', 'foreground');
-        const sheets = xlsxToSheets(result.data);
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Dashboard', 'Data', 'Empty']);
-        const cell = (r: number, c: number) => sheets[0].celldata?.find((d) => d.r === r && d.c === c)?.v;
+        const sheets = importedSheets(new Uint8Array(result.data));
+        expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
+        const cell = (r: number, c: number) => sheets[0].cells.find(([row, column]) => row === r && column === c)?.[2];
         expect(cell(1, 1)).toMatchObject({ v: 48 });
         // Recalc ran in the Worker before the workbook was written.
-        expect(cell(1, 5)).toMatchObject({ f: '=SUM(B2:E2)', v: GOLDEN_ROW1_TOTAL });
+        expect(cell(1, 5)).toMatchObject({ f: '=SUM(RC[-4]:RC[-1])', v: GOLDEN_ROW1_TOTAL });
     }, 120_000);
 
     test("a PDF export's render queues at the export's priority", async () => {
@@ -562,12 +517,6 @@ describe('document transform (eigensheets export)', () => {
         }
     }, 120_000);
 });
-
-// Recorded from the import pipeline (xlsxToSheets + recalcImportedSheets +
-// encodeSheetsSnapshot) over buildImportFixture(), so the Worker and the main
-// thread are proven to emit the same bytes. Regenerate only for an intentional
-// converter or wire-format change (last moved when a link moved onto its cell).
-const GOLDEN_IMPORT_SNAPSHOT_SHA256 = '905d934e750736c33ea94e6e4393dc9cb2685d8c6ba6883a78357d99692c67aa';
 
 // Small but representative workbook: values, a stale cached formula result the
 // import recalc must correct, styles, a date format, a merge, a column width, a
@@ -753,97 +702,54 @@ async function expectFailedConvertCreatesNoDestination(fixture: ImportFormatFixt
     }
 }
 
-const XLSX_JOB = { maxMediaBytes: 35 * 1024 * 1024 };
+const XLSX_JOB: SheetsImportJob = {
+    kind: 'import',
+    sourceFormat: 'xlsx',
+    targetType: 'eigensheets',
+    maxMediaBytes: 35 * 1024 * 1024,
+    current: undefined,
+};
 
 describe('document transform (xlsx import)', () => {
-    test('Worker import equals the pre-move parse + recalc pipeline', async () => {
+    test('Worker import equals the pipeline it dispatches to, its stale cached result computed again', async () => {
         const response = await documentTransformRunner.run(
-            {
-                kind: 'import',
-                sourceFormat: 'xlsx',
-                targetType: 'eigensheets',
-                maxMediaBytes: XLSX_JOB.maxMediaBytes,
-                data: await buildImportFixture(),
-            },
+            { ...XLSX_JOB, data: await buildImportFixture() },
             EXPORT_OPTIONS,
         );
-        const snapshotJson = importSnapshot(response);
-        expect(sha256(snapshotJson)).toBe(GOLDEN_IMPORT_SNAPSHOT_SHA256);
+        const worker = decodeBook(importSnapshot(response));
         expect(response.ok && response.warnings).toEqual([]);
 
-        // The same pure pipeline the Worker dispatches to, run on this thread.
-        const direct = importXlsxToSheetsSnapshot(await buildImportFixture(), XLSX_JOB);
-        expect(snapshotJson).toBe(new TextDecoder().decode(direct.snapshotJson));
-        // The cached SUM(B2:B3)=999 is Excel's, so the import keeps it.
-        const sheets = decodeSheetsSnapshot(snapshotJson);
-        expect(sheets[0].celldata?.find((cell) => cell.r === 3 && cell.c === 1)?.v?.v).toBe(999);
+        // The same pure pipeline the Worker dispatches to, run on this thread. The clock is each import's own.
+        const direct = decodeBook(
+            new TextDecoder().decode(
+                importXlsxBook(await buildImportFixture(), XLSX_JOB, Date.now() + 60_000).snapshotJson,
+            ),
+        );
+        expect(worker && { ...worker, now: 0, seed: 0 }).toEqual(direct && { ...direct, now: 0, seed: 0 });
+        // The cached SUM(B2:B3)=999 is stale: the engine computes every formula it can evaluate once.
+        expect(worker?.computed).toBe(true);
+        expect(
+            (worker && listedBook(worker))?.sheets[0].cells.find(([row, column]) => row === 3 && column === 1)?.[2],
+        ).toEqual({
+            f: '=SUM(R[-2]C:R[-1]C)',
+            v: 49,
+        });
     }, 120_000);
 
-    test('the committed snapshot is stored in the v2 wire format, flagged computed', async () => {
+    test('the committed snapshot is the eigensheets/3 text, computed, its log empty', async () => {
         const target = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/sheets`,
-            { fileName: 'import-snapshot-v2' },
+            { fileName: 'import-snapshot-v3' },
         );
         expect((await importRequest(target.id, await buildImportFixture())).status).toBe(200);
 
-        const snapshot = (await XLSX_FIXTURE.readState(target.id)) as string;
-        expect(snapshot.startsWith('{"f":"eigensheets/2"')).toBe(true);
-        // The import recalc succeeded, so no reader recalculates it.
-        expect(snapshot).toContain('"computed":true');
-    }, 120_000);
-
-    test('a recalc failure keeps the parsed values and returns a warning', async () => {
-        const original = { ...engine };
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: () => {
-                throw new Error('forced recalc failure');
-            },
-        }));
-        try {
-            const { snapshotJson, warnings } = importXlsxToSheetsSnapshot(await buildImportFixture(), XLSX_JOB);
-            expect(warnings).toContainEqual({ code: 'recalc-failed', message: 'forced recalc failure' });
-            const sheets = decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
-            // Parsed values survive: the xlsx's own stale cached result, not a failure.
-            expect(sheets[0].celldata?.find((cell) => cell.r === 3 && cell.c === 1)?.v?.v).toBe(999);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
-    }, 120_000);
-
-    test('a recalc warning from the Worker is logged by the import orchestrator', async () => {
-        const target = await drivePost<DrivePath>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${rootId}/create/sheets`,
-            { fileName: 'import-recalc-warning' },
-        );
-        const sheets: Sheet[] = [{ id: 'sheet-1', name: 'Warned', order: 0, celldata: [], config: {} }];
-        const runSpy = interceptRunOnce('import', async () => ({
-            ok: true as const,
-            result: {
-                snapshotJson: new TextEncoder().encode(JSON.stringify(sheets)).buffer as ArrayBuffer,
-                weight: { cells: 0, text: 0 },
-                images: [],
-            },
-            warnings: [{ code: 'recalc-failed' as const, message: 'forced' }],
-        }));
-        const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            const res = await importRequest(target.id, await buildImportFixture());
-            expect(res.status).toBe(200);
-            expect(warnSpy).toHaveBeenCalledWith(
-                '[import] server recalc of imported sheets failed, persisting parsed values:',
-                'forced',
-            );
-        } finally {
-            warnSpy.mockRestore();
-            runSpy.mockRestore();
-        }
+        const snapshot = await XLSX_FIXTURE.readState(target.id);
+        expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/3"')).toBe(true);
+        expect(typeof snapshot === 'string' && decodeBook(snapshot)?.computed).toBe(true);
+        expect(await liveState(target.id, (doc) => batchLog(doc).length)).toBe(0);
     }, 120_000);
 
     test.each(FAILED_IMPORTS)(

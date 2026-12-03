@@ -9,8 +9,8 @@ import { MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
 import type {
     CellAttrKey,
     CellAttrs,
-    CellContent,
     FormatOp,
+    InputContent,
     InputOp,
     LineAttrs,
     Placed,
@@ -23,6 +23,7 @@ import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { pick } from 'es-toolkit';
+import type { Dress } from './dress';
 import type { Extra } from './extras';
 import { unitsOf } from './extras';
 import { LINE_KEYS } from './line-runs';
@@ -31,9 +32,10 @@ import type { Workbook } from './workbook';
 
 type Look = Readonly<CellAttrs>;
 
-// `checked`, it throws before a write for rectangles that reach more runs than the limit on formats, or links past it,
-// and stops writing looks once they pass it: it then returns what undoes the part it wrote, and the frame refuses.
-export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (FormatOp | InputOp)[] {
+// With `over`, the workbook's reading of its limits, it throws before a write for rectangles that reach more runs than
+// the limit on formats, or links past it, and stops writing looks once they pass it: it then returns what undoes the
+// part it wrote, and the frame refuses. An editor's copy of the dress passes none: its worker checks.
+export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']): (FormatOp | InputOp)[] {
     const part = book.sheets.get(op.sheet);
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.
     if (!part) return [];
@@ -70,7 +72,7 @@ export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (Fo
     const lookKeys = LOOK_KEYS.filter((key) => names(op, key));
     const runKeys = RUN_KEYS.filter((key) => lookKeys.includes(key));
     const linked = names(op, 'link');
-    if (checked) {
+    if (over) {
         let cells = 0;
         for (const [top, left, bottom, right] of op.ranges) cells += (bottom - top + 1) * (right - left + 1);
         // A span tiles one cell at least, so rectangles of no more cells than the limit reach no more runs.
@@ -81,8 +83,8 @@ export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (Fo
                 if (tiles > MAX_STYLE_RUNS) throw new Refusal('too-many-formats');
             }
         }
-        const over = link ? book.over({ extras: unitsOf({ link }) * cells }) : null;
-        if (over) throw new Refusal(over);
+        const past = link ? over({ extras: unitsOf({ link }) * cells }) : null;
+        if (past) throw new Refusal(past);
     }
 
     // Read before any write: the rich cells a run-style key restyles, with the look they wore, and the links a link
@@ -139,7 +141,7 @@ export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (Fo
                     group.areas.add(r0, c0, r1, c1);
                 }
             }
-            stopped = checked && book.over() !== null;
+            stopped = over !== undefined && over() !== null;
         }
     }
     // The rectangles a key's inverse restores go in the reverse of the order they were written, so it cuts and joins
@@ -151,7 +153,7 @@ export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (Fo
             inverse.push({ kind: 'format', sheet, ranges: areas.joined().reverse(), ...named });
         }
     }
-    const restored: Placed<CellContent>[] = [];
+    const restored: Placed<InputContent>[] = [];
     for (const [row, column, extra, runs, look] of rich) {
         // Runs that all wear the look's value of every named key take it back with the look; others are put back whole,
         // also by a format that stopped before it restyled them: the looks it takes back restyle the cells they cross.
@@ -205,7 +207,7 @@ export function restyled(runs: readonly Run[], keys: readonly (keyof RunStyle)[]
 // The formats that put each look back over the cells that wore it, given look by look: the look's keys set and the
 // keys it lacks cleared, so a look is put back whole whatever the cells wear then.
 export function wornLooks(
-    book: Workbook,
+    book: Dress,
     sheet: string,
     worn: readonly (readonly [look: number, rect: Rect])[],
 ): FormatOp[] {

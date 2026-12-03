@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type {
     Batch,
     CellAttrs,
@@ -10,15 +10,18 @@ import type {
     Op,
     RecordOp,
     Rect,
-    SheetContent,
+    ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import {
     batchOf,
     chartRefsOn,
@@ -49,13 +52,13 @@ const IT: CellAttrs = { it: 1 };
 const BG: CellAttrs = { bg: '#00ff00' };
 const BL: CellAttrs = { bl: 1 };
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: id };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function moveOf(from: Rect, toRow: number, toColumn: number, toSheet = 'a', sheet = 'a'): MoveOp {
@@ -105,6 +108,11 @@ function refusalOf(book: Workbook, ops: readonly Op[]): RefusalKey | undefined {
 // range, and wears italic. It moves to B3:C6, which overlaps it: outside the block that holds a value, a link alone,
 // a formula and a linked value, a merge, a comment and a rule range, and wears green and bold. Formulas on a and b
 // read the block, and some read where it lands.
+const V: ValidationRecord = {
+    ranges: [[4, 1, 4, 1]],
+    order: 'a0',
+    rule: { type: 'dropdown', type2: '', value1: 'a', value2: '' },
+};
 const A = sheetOf('a', {
     cells: [
         [0, 0, { v: 1 }],
@@ -127,7 +135,7 @@ const A = sheetOf('a', {
         comment: { bc: { row: 0, column: 1 }, tc: { row: 4, column: 2 } },
         conditionalFormat: { r: formulaRule([[0, 0, 1, 1]], '=RC>1') },
         validation: {
-            v: { ranges: [[4, 1, 4, 1]], order: 'a0', rule: { type: 'dropdown', type2: '', value1: 'a', value2: '' } },
+            v: V,
         },
     },
 });
@@ -179,7 +187,7 @@ describe('engine/book/apply-move — what a move writes', () => {
         expectLaw2(bookOf(A, B), [moveOf([0, 0, 3, 1], 4, 2, 'b')]);
     });
 
-    test('to another sheet the looks cross through the one look table, and rule ranges stay', () => {
+    test('to another sheet the looks cross through the one look table, and the rules go along', () => {
         const op = moveOf([0, 0, 3, 1], 2, 1, 'b');
         expectLaw2(bookOf(A, B), [op]);
         const book = new Workbook(bookOf(A, B));
@@ -189,7 +197,8 @@ describe('engine/book/apply-move — what a move writes', () => {
         expect(book.looks.look(b?.bands.look(5, 2) ?? 0)).toEqual(IT);
         expect(book.records.records('b', 'merge').get('in')).toEqual({ rect: [2, 1, 3, 1] });
         expect(book.records.comments('b', 2, 2)).toEqual(['bc']);
-        expect(book.records.records('a', 'conditionalFormat').get('r')?.ranges).toEqual([[0, 0, 1, 1]]);
+        expect(book.records.records('a', 'conditionalFormat').has('r')).toBe(false);
+        expect(book.records.records('b', 'conditionalFormat').get('r')?.ranges).toEqual([[2, 1, 3, 2]]);
     });
 
     test('a move to another sheet takes its records under their ids, and each id stays the whole book’s', () => {
@@ -215,7 +224,7 @@ describe('engine/book/apply-move — what a move writes', () => {
         });
         const twin = sheetOf('n', { records: { merge: { in: { rect: [0, 0, 1, 1] } } } });
         expect(refusalOf(book, [make('a')])).toBe('id-in-use');
-        expect(refusalOf(book, [{ kind: 'sheet', add: twin }])).toBe('id-in-use');
+        expect(refusalOf(book, [sheetAdd([twin])])).toBe('id-in-use');
         expect(bytes(book)).toBe(after);
         // On the sheet that holds it now, the make replaces the comment, and its undo puts it back.
         applyOps(book, applyOps(book, [make('b')]));
@@ -289,23 +298,23 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
 
     test('(3) one input writes back their content, the cells inside the block left to the move back', () => {
         const inputs = inverse().filter((op): op is InputOp => op.kind === 'input');
-        expect(inputs[0]).toEqual({
-            kind: 'input',
-            sheet: 'a',
-            cells: [
-                [4, 1, { v: 't1' }],
-                [2, 2, { v: 'l', link: LINK }],
-                [4, 2, { link: OTHER }],
-                [5, 2, { f: '=R1C1+1' }],
-            ],
-        });
+        expect(inputs[0]).toEqual(
+            inputOp('a', {
+                cells: [
+                    [4, 1, { v: 't1' }],
+                    [2, 2, { v: 'l', link: LINK }],
+                    [4, 2, { link: OTHER }],
+                    [5, 2, { f: '=R1C1+1' }],
+                ],
+            }),
+        );
     });
 
     test('(4) the records the move removed or the move back would carry come back after it', () => {
         expect(inverse().filter((op) => op.kind === 'record')).toEqual([
             { kind: 'record', sheet: 'a', type: 'merge', id: 'landed', set: { rect: [5, 1, 5, 2] }, whole: 1 },
             { kind: 'record', sheet: 'a', type: 'comment', id: 'tc', set: { row: 4, column: 2 }, whole: 1 },
-            { kind: 'record', sheet: 'a', type: 'validation', id: 'v', set: A.records.validation?.v },
+            { kind: 'record', sheet: 'a', type: 'validation', id: 'v', set: V, whole: 1 },
         ]);
     });
 
@@ -317,7 +326,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
         expect(ops.filter((op) => op.kind === 'record')).toEqual([
             { kind: 'record', sheet: 'a', type: 'merge', id: 'landed', set: { rect: [5, 1, 5, 2] }, whole: 1 },
             { kind: 'record', sheet: 'a', type: 'comment', id: 'tc', set: { row: 4, column: 2 }, whole: 1 },
-            { kind: 'record', sheet: 'a', type: 'validation', id: 'v', set: A.records.validation?.v },
+            { kind: 'record', sheet: 'a', type: 'validation', id: 'v', set: V, whole: 1 },
         ]);
         const book = new Workbook(content);
         applyOps(book, [OVERLAP]);
@@ -330,15 +339,17 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
     test('(5) the formulas the move made lossy come back last, per sheet, where the move back leaves them', () => {
         const ops = inverse();
         expect(ops.slice(-2)).toEqual([
+            // Its texts in the order the read met them.
             {
                 kind: 'input',
                 sheet: 'a',
+                texts: ['=R6C3', '=R[1]C[1]'],
                 cells: [
-                    [3, 0, { f: '=R[1]C[1]' }],
-                    [9, 0, { f: '=R6C3' }],
+                    [3, 0, { f: 1 }],
+                    [9, 0, { f: 0 }],
                 ],
             },
-            { kind: 'input', sheet: 'b', cells: [[0, 0, { f: '=[a]!R5C2' }]] },
+            inputOp('b', { cells: [[0, 0, { f: '=[a]!R5C2' }]] }),
         ]);
     });
 
@@ -366,7 +377,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
             ],
         });
         const ops = expectLaw2(bookOf(sheet), [moveOf([0, 0, 2, 0], 0, 1)]);
-        expect(ops.at(-1)).toEqual({ kind: 'input', sheet: 'a', runs: [[[0, 0, 2, 0], { f: '=RC[1]' }]] });
+        expect(ops.at(-1)).toEqual(inputOp('a', { runs: [[[0, 0, 2, 0], { f: '=RC[1]' }]] }));
     });
 
     test('a move onto an empty area has the move back alone', () => {
@@ -375,7 +386,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
 });
 
 describe('engine/book/apply-move — refusals leave the book as it was', () => {
-    const LONG = `="${'a'.repeat(131_050)}"&R1C1`;
+    const LONG = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
     const ID = 'c'.repeat(60);
     const cases: [RefusalKey, Book, MoveOp][] = [
         ['merge-cut', bookOf(A, B), moveOf([0, 0, 0, 0], 10, 10)],
@@ -387,7 +398,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
                 A,
                 sheetOf(ID, {
                     records: {
-                        conditionalFormat: { far: formulaRule([[0, 0, 0, 0]], LONG.replace('R1C1', '[a]!R4C4')) },
+                        conditionalFormat: { far: formulaRule([[5, 5, 5, 5]], LONG.replace('R1C1', '[a]!R4C4')) },
                     },
                 }),
             ),
@@ -403,7 +414,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
         test(`${key} by ${JSON.stringify(op.from)} to ${op.toSheet.slice(0, 2)}`, () => {
             const book = new Workbook(content);
             const before = bytes(book);
-            const landing: InputOp = { kind: 'input', sheet: 'a', cells: [[20, 20, { v: 9 }]] };
+            const landing: InputOp = inputOp('a', { cells: [[20, 20, { v: 9 }]] });
             expect(refusalOf(book, [landing, op])).toBe(key);
             expect(bytes(book)).toBe(before);
             expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [landing, op] })).toBe(key);
@@ -446,8 +457,7 @@ describe('engine/book/apply-move — beside the line edits of one batch', () => 
         sheet,
         rows,
         insert,
-        index,
-        count,
+        spans: [[index, index + count - 1]],
     });
     // A filter from row 3 to the grid's last, with filtered rows, over the cells the moves cross.
     const FILTERED = sheetOf('a', {

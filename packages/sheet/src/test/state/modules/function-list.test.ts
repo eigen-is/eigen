@@ -1,54 +1,60 @@
-// FUNCTION_LIST's `t` is the Insert → Function category id, and the dialog
-// filters on it with `===`. That makes the field's *type* load-bearing: one
-// entry (UNIQUE) carried `t: '14'` as a string from upstream, so it never
-// matched its own category and could only be found by search. Pinned here
-// against the dialog's own category list, so a new orphan category or a
-// re-introduced string shows up as a failing test rather than an empty tab.
+// The functions Insert function and the formula editor offer are the ones the engine computes: each offered name
+// computes to something other than #NAME?, and every function the engine computes is offered, help text or not,
+// in the order of its name.
+// Each sits under a tab of the dialog, which filters on `t` with `===`, and no tab is empty.
 
 import { describe, expect, test } from 'bun:test';
-import formulaFunction from '../../../engine/parser/evaluate-by-operator/operator/formula-function';
-import { FUNCTION_CATEGORIES, FUNCTION_LIST } from '../../../state/modules/function-list';
+import { FUNCTION_ARITY } from '@workspace/formula/names';
+import { FUNCTION_CATEGORIES, FUNCTION_LIST, FUNCTIONS_BY_NAME } from '../../../state/modules/function-list';
+import { workbookOf } from '../../book';
 
-// Categories the dialog has no tab for, so their functions are search-only.
-// Tracked in docs/SHEETS-TODO.md § Code debt, not fixed here.
-const CATEGORIES_WITHOUT_A_TAB = [15, 17];
+const OFFERED = FUNCTION_LIST.map((fn) => fn.n);
 
-describe('FUNCTION_LIST categories', () => {
-    test('every entry carries a numeric category id', () => {
-        const wrong = FUNCTION_LIST.filter((fn) => typeof fn.t !== 'number' || !Number.isInteger(fn.t));
-        expect(wrong.map((fn) => fn.n)).toEqual([]);
-    });
-
-    test('every category id is a dialog tab or a known tab-less one', () => {
-        const known = new Set([...FUNCTION_CATEGORIES.map((c) => c.id), ...CATEGORIES_WITHOUT_A_TAB]);
-        const orphans = [...new Set(FUNCTION_LIST.filter((fn) => !known.has(fn.t)).map((fn) => fn.t))];
-        expect(orphans).toEqual([]);
-    });
-
-    test('UNIQUE is reachable under the Array category, not only by search', () => {
-        const array = FUNCTION_CATEGORIES.find((c) => c.name === 'Array');
-        // The dialog's own predicate: an entry is listed under a category when its `t` is that category's.
-        const names = FUNCTION_LIST.filter((fn) => fn.t === array?.id).map((fn) => fn.n);
-        expect(names).toContain('UNIQUE');
-    });
-});
-
-describe('FUNCTION_LIST names', () => {
-    test('every function offered is one the engine evaluates', () => {
-        const registered = new Set(formulaFunction.SYMBOL.map((name) => name.toUpperCase()));
-        expect(FUNCTION_LIST.filter((fn) => !registered.has(fn.n)).map((fn) => fn.n)).toEqual([]);
-    });
-
-    // formulajs registers some names only as a stub that throws "<NAME> is not implemented", whatever the arguments.
-    test('no function offered is a formulajs stub', () => {
-        const stubs = FUNCTION_LIST.filter((fn) => {
-            try {
-                formulaFunction(fn.n)(1, 1, 1);
-                return false;
-            } catch (error) {
-                return error instanceof Error && error.message.endsWith('is not implemented');
-            }
+describe('FUNCTION_LIST', () => {
+    test('every offered name computes to something other than #NAME?, and an unknown one does not', () => {
+        const names = [...OFFERED, 'NOSUCH'];
+        const book = workbookOf({ cells: Object.fromEntries(names.map((name, at) => [`A${at + 1}`, `=${name}()`])) });
+        const unknown = names.filter((_, at) => {
+            const value = book.engine.valueOf('s1', at, 0);
+            return typeof value === 'object' && value?.text === '#NAME?';
         });
-        expect(stubs.map((fn) => fn.n)).toEqual([]);
+        expect(unknown).toEqual(['NOSUCH']);
+    });
+
+    test('offers every function the engine computes, once, in the order of its name', () => {
+        expect(OFFERED).toEqual([...FUNCTION_ARITY.keys()]);
+    });
+
+    test('a function with no help text is offered by its name under Other', () => {
+        expect(FUNCTIONS_BY_NAME.get('ISREF')).toEqual({ n: 'ISREF', t: -1, d: '', a: '', p: [] });
+    });
+
+    test('a function with help text carries it', () => {
+        expect(FUNCTIONS_BY_NAME.get('SUMIF')?.a).toBe('A conditional sum across a range.');
+    });
+
+    test('every entry sits under a tab, and every tab lists a function', () => {
+        const tabs = FUNCTION_CATEGORIES.map((c) => c.id);
+        expect([...new Set(FUNCTION_LIST.map((fn) => fn.t))].filter((t) => !tabs.includes(t))).toEqual([]);
+        expect(tabs.filter((id) => !FUNCTION_LIST.some((fn) => fn.t === id))).toEqual([]);
+    });
+
+    test('the information functions have a tab of their own', () => {
+        const information = FUNCTION_CATEGORIES.find((c) => c.name === 'Information');
+        expect(FUNCTION_LIST.filter((fn) => fn.t === information?.id).map((fn) => fn.n)).toContain('ISBLANK');
+    });
+
+    // The engine's registry says how many arguments a function takes, so the hint marks the rest optional, and the ones
+    // after the required of a function with no last argument repeatable.
+    test("the hint's optional and repeatable marks follow the engine's arity", () => {
+        const marks = (name: string) =>
+            FUNCTIONS_BY_NAME.get(name)?.p.map((p) => `${p.name}${p.optional ? '?' : ''}${p.repeats ? '...' : ''}`);
+        expect(marks('SUM')).toEqual(['value1', 'value2?...']);
+        expect(marks('LEFT')).toEqual(['string', 'number_of_characters?']);
+        expect(marks('CONCAT')).toEqual(['value1', 'value2?...']);
+        expect(marks('AVERAGEIFS')).toEqual(['average_range', 'criteria_range1', 'criterion1', 'criteria_range2?...']);
+        expect(marks('INDEX')).toEqual(['reference', 'row', 'column?']);
+        expect(marks('FILTER')).toEqual(['array', 'include', 'if_empty?']);
+        expect(marks('TREND')).toEqual(['known_y', 'known_x?', 'new_x?', 'b?']);
     });
 });

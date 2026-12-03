@@ -2,9 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { Engine, REF } from '../../index';
 import type { Cells } from './support';
-import { at, engineOf, stored, valueAt } from './support';
+import { at, stored, valueAt } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const KEPT = 'kept';
 const NAMES: Readonly<Record<string, string>> = { s1: 'Sheet1', s2: 'Sheet2' };
 
@@ -53,8 +52,8 @@ function opened(sheets: Readonly<Record<string, Cells>>) {
         }
     }
     // The formulas a recalc computed again, in the order they were given, column by column.
-    const computed = (cap = NO_CAP): string[] => {
-        expect(engine.recalc(cap).stopped).toBe(false);
+    const computed = (): string[] => {
+        engine.recalc();
         return formulas
             .filter(([id, row, column]) => engine.valueOf(id, row, column) !== KEPT)
             .map(([id, row, column]) => (id === 's1' ? label(row, column) : `${id}!${label(row, column)}`));
@@ -91,7 +90,7 @@ describe('what a recalc computes', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([10, 11, 6]);
     });
 
@@ -127,7 +126,7 @@ describe('what a recalc computes', () => {
         expect(computed()).toEqual(['B1', 'C1', 'B2', 'C2']);
         expect(valueAt(engine, 'C2')).toBe(5);
         write('A1', 9);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['C1', 'C2'].map((cell) => valueAt(engine, cell))).toEqual([1, 5]);
     });
 
@@ -254,7 +253,7 @@ describe('a formula that reads cells its references do not name', () => {
         expect(computed()).toEqual(['E1', 'F1']);
         expect(valueAt(engine, 'F1')).toBe(25);
         write('B3', 100);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'F1')).toBe(125);
     });
 
@@ -307,133 +306,33 @@ describe('a formula that reads cells its references do not name', () => {
 });
 
 describe('circular references between recalcs', () => {
-    test('a loop that a write makes is reported, and its readers are computed', () => {
+    test('a loop that a write makes holds #REF!, and its readers are computed', () => {
         const { engine } = opened({ s1: { A1: 1, B1: '=A1+1', C1: '=B1+1', D1: '=IFERROR(C1,"loop")' } });
         engine.setFormula('s1', 0, 0, '=RC[2]');
-        const { loops } = engine.recalc(NO_CAP);
-        expect(loops.map(({ column }) => column).sort()).toEqual([0, 1, 2]);
+        engine.recalc();
         expect(['A1', 'B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([REF, REF, REF, 'loop']);
         engine.setValue('s1', 0, 0, 1);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc();
         expect(['B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([2, 3, 3]);
     });
 
-    test('a loop that no write reaches is still reported, and not computed again', () => {
+    test('a loop that no write reaches still holds #REF!, and a write that breaks it computes it again', () => {
         const { engine, computed, write } = opened({ s1: { A1: '=B1', B1: '=A1', C1: 1, D1: '=C1+1', E1: '=A1' } });
+        const values = () => ['A1', 'B1', 'E1'].map((cell) => valueAt(engine, cell));
         engine.setFormula('s1', 0, 0, '=RC[1]');
-        expect(engine.recalc(NO_CAP).loops).toEqual([
-            { sheet: 's1', row: 0, column: 0 },
-            { sheet: 's1', row: 0, column: 1 },
-        ]);
+        engine.recalc();
+        expect(values()).toEqual([REF, REF, REF]);
         write('C1', 5);
-        expect(engine.recalc(NO_CAP).loops.length).toBe(2);
         expect(computed()).toEqual(['A1', 'B1', 'D1', 'E1']);
+        expect(values()).toEqual([REF, REF, REF]);
         write('B1', 3);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc();
+        expect(values()).toEqual([3, 3, 3]);
         engine.setFormula('s1', 0, 1, '=RC[-1]');
-        expect(engine.recalc(NO_CAP).loops.length).toBe(2);
+        engine.recalc();
+        expect(values()).toEqual([REF, REF, REF]);
         engine.clear('s1', 0, 0);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc();
+        expect(values()).toEqual([null, null, null]);
     });
-});
-
-describe('the cap of an edit', () => {
-    const ROWS = 10000;
-    const filled = () =>
-        new Engine(
-            [
-                {
-                    id: 's1',
-                    name: 'Sheet1',
-                    cells: (cell) => {
-                        for (let row = 0; row < ROWS; row += 1) {
-                            cell(row, 1, row, null);
-                            cell(row, 2, 2, null);
-                            cell(row, 3, row * 2, '=RC[-2]*RC[-1]');
-                        }
-                    },
-                },
-            ],
-            0,
-            0,
-            true,
-        );
-
-    test('an edit computes the formulas of its cone, not of the workbook', () => {
-        const engine = filled();
-        engine.setValue('s1', 499, 1, 7);
-        expect(engine.recalc(1)).toMatchObject({ loops: [], stopped: false });
-        expect(engine.valueOf('s1', 499, 3)).toBe(14);
-    });
-
-    test('an edit that is stopped keeps what it computed, and the next recalcs finish it', () => {
-        const engine = filled();
-        engine.setValue('s1', 499, 1, 7);
-        engine.setFormula('s1', 0, 4, '=R[499]C[-1]+R[500]C[-1]');
-        engine.setValue('s1', 500, 1, 1);
-        expect(engine.recalc(1).stopped).toBe(true);
-        expect([499, 500].map((row) => engine.valueOf('s1', row, 3))).toEqual([14, 1000]);
-        expect(engine.recalc(1).stopped).toBe(true);
-        expect([engine.valueOf('s1', 500, 3), engine.valueOf('s1', 0, 4)]).toEqual([2, null]);
-        expect(engine.recalc(1)).toMatchObject({ loops: [], stopped: false });
-        expect(engine.valueOf('s1', 0, 4)).toBe(16);
-        expect(engine.recalc(0).stopped).toBe(false);
-    });
-
-    test('a formula that costs more than the cap alone is stored by one pass, so stopped passes come to an end', () => {
-        const cells: Record<string, Literal> = {
-            N1: '=SUM(A1:A50*2)',
-            N2: '=N1+SUMPRODUCT(A1:B50,A1:B50)',
-            P1: '=P2+SUM(A1:A50*1)',
-            P2: '=P1',
-            Q1: '=N2+1',
-        };
-        for (let row = 1; row <= 50; row += 1) cells[`A${row}`] = row;
-        for (let cap = 0; cap <= 8; cap += 1) {
-            const engine = engineOf({ s1: cells });
-            let result = engine.recalc(cap);
-            expect(valueAt(engine, 'N1')).toBe(2550);
-            for (let pass = 0; result.stopped && pass < 20; pass += 1) result = engine.recalc(cap);
-            expect(result.stopped).toBe(false);
-            expect(result.loops).toHaveLength(2);
-            expect(valueAt(engine, 'Q1')).toBe(2550 + 42925 + 1);
-            expect(valueAt(engine, 'P2')).toBe(REF);
-        }
-    });
-
-    test('with a cap of 0 every pass still stores one formula, or one whole loop', () => {
-        const engine = engineOf({ s1: { A1: '=1+1', A2: '=A3', A3: '=A2', A4: '=A1+1' } });
-        expect(engine.recalc(0).stopped).toBe(true);
-        expect([valueAt(engine, 'A1'), valueAt(engine, 'A4')]).toEqual([2, null]);
-        expect(engine.recalc(0).stopped).toBe(true);
-        expect([valueAt(engine, 'A2'), valueAt(engine, 'A3'), valueAt(engine, 'A4')]).toEqual([REF, REF, null]);
-        expect(engine.recalc(0)).toMatchObject({ stopped: false });
-        expect(valueAt(engine, 'A4')).toBe(3);
-    });
-
-    test('the elements of a formula that runs again after the nesting got too deep count once', () => {
-        // Each formula makes an array of two elements twice and then reads the one below it, so the first one asked
-        // nests through all of them: 599 formulas of 1 and 4, and the one that asks.
-        const cells: Record<string, Literal> = { A600: 1, Y1: 1 };
-        for (let row = 1; row < 600; row += 1) cells[`A${row}`] = `=SUM((Y1:Z1)*1)+A${row + 1}`;
-        const cost = 599 * 5 + 1;
-        const exact = engineOf({ s1: { ...cells, C1: '=A1' } });
-        expect(exact.recalc(cost).stopped).toBe(false);
-        expect(valueAt(exact, 'C1')).toBe(600);
-        expect(engineOf({ s1: { ...cells, C1: '=A1' } }).recalc(cost - 1).stopped).toBe(true);
-    });
-
-    test.each([[0], [1], [2], [3], [4], [5], [6]])(
-        'stopped passes come to an end on arrays, loops and deep chains: cap %i',
-        (cap) => {
-            const cells: Record<string, Literal> = { A200: 1, C1: '=SUM(A1:A200*2)', D1: '=D2+SUM(A:A)', D2: '=D1' };
-            for (let row = 1; row < 200; row += 1) cells[`A${row}`] = `=SUM((A${row + 1}:B${row + 1})*1)+1`;
-            const engine = engineOf({ s1: cells });
-            let result = engine.recalc(cap);
-            for (let pass = 0; result.stopped && pass < 1000; pass += 1) result = engine.recalc(cap);
-            expect(result.stopped).toBe(false);
-            expect(result.loops).toHaveLength(2);
-            expect(valueAt(engine, 'C1')).toBe(200 * 201);
-        },
-    );
 });

@@ -12,7 +12,6 @@ export { CornersRow, FILL_STYLE_OPTIONS, PaintSections, StrokeRows, WidthRow } f
 export { PropertiesPanel, PropertyRow, PropertySection } from './properties-panel';
 export { PropertyCheckbox } from './property-checkbox';
 export {
-    type BeginGesture,
     holdCapture,
     PropertyGestureContext,
     type PropertyHistory,

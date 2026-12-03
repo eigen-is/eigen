@@ -5,13 +5,14 @@
 
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../document';
 
 const window = installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const textModule = await import('../../../state/modules/text');
+const fontsModule = await import('../../../state/modules/fonts');
 const frameModule = await import('../../../state/render/frame');
 
 // A promise the test settles, as the network would.
@@ -57,7 +58,7 @@ for (const key of ['clientWidth', 'clientHeight']) {
     Object.defineProperty(elementPrototype, key, { configurable: true, get: () => 600 });
 }
 
-const clears = spyOn(textModule, 'clearMeasureTextCache');
+const clears = spyOn(fontsModule, 'clearMeasureTextCache');
 const draws = spyOn(frameModule, 'drawFrame').mockImplementation(() => {});
 
 afterAll(() => {
@@ -87,7 +88,7 @@ async function mountGrid() {
     await act(async () => {
         root.render(
             createElement(Workbook, {
-                data: [{ id: 's1', name: 'One', order: 0, row: 20, column: 5, celldata: [], config: {} }],
+                ...stored({ id: 's1', name: 'One' }),
             }),
         );
     });
@@ -146,7 +147,7 @@ test('mounting the grid again and again chains one reaction on each face', async
 
 test('a listener that unsubscribed is not called', async () => {
     let calls = 0;
-    const stop = textModule.watchFontFaces(() => calls++);
+    const stop = fontsModule.watchFontFaces(() => calls++);
     stop();
     faces[0].resolve();
     ready.resolve();
@@ -156,7 +157,7 @@ test('a listener that unsubscribed is not called', async () => {
 
 test('one settled face clears the caches once and calls each listener once', async () => {
     const calls = [0, 0];
-    const stops = [textModule.watchFontFaces(() => calls[0]++), textModule.watchFontFaces(() => calls[1]++)];
+    const stops = [fontsModule.watchFontFaces(() => calls[0]++), fontsModule.watchFontFaces(() => calls[1]++)];
     faces[0].resolve();
     faces[1].resolve();
     ready.resolve();
@@ -167,10 +168,10 @@ test('one settled face clears the caches once and calls each listener once', asy
 });
 
 test('a face added after the first subscribe is watched at the next one', async () => {
-    const stops = [textModule.watchFontFaces(() => {})];
+    const stops = [fontsModule.watchFontFaces(() => {})];
     const added = loadingFace();
     faceSet.push(added);
-    stops.push(textModule.watchFontFaces(() => {}));
+    stops.push(fontsModule.watchFontFaces(() => {}));
     expect(added.reactions).toHaveBeenCalledTimes(1);
     expect(faces.map((face) => face.reactions.mock.calls.length)).toEqual([1, 1]);
     for (const stop of stops) stop();

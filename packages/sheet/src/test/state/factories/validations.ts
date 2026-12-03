@@ -17,6 +17,11 @@ export function formatList(
     return orderedRules(formats).map(([, { order: _, ...rule }]) => rule);
 }
 
+// A list rule over `value1`, a range or comma-separated items, which lets one item be picked or, with `several`, many.
+export function listRule(value1: string, several = false): DataValidationRule {
+    return { type: 'dropdown', type2: several ? 'true' : '', value1, value2: '' };
+}
+
 // A sheet's validation rules given per cell: each cell its own rule, under the cell's key as its id.
 export function validationsByCell(rules: Record<string, DataValidationRule>): Record<string, SheetValidation> {
     return Object.fromEntries(

@@ -3,7 +3,6 @@ import { FUNCTIONS } from '../../functions/library';
 import { REF } from '../../index';
 import type { FormulaNode, Table, TableFinder } from '../../text';
 import {
-    isLegacy,
     NodeKind,
     parseA1Range,
     parseStored,
@@ -14,9 +13,9 @@ import {
     resolveTables,
     SheetKind,
     tokens,
-    xlsxTree,
 } from '../../text';
 import { ShapeTable } from '../../text/shapes';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { engineOf, evaluate, valueAt } from '../recalc/support';
 import { at, dice, failure, findSheet, NO_SHEET, sheetName, shown, stored, treeA1, treeStored } from './support';
 import { intersected } from './xlsx-support';
@@ -224,21 +223,21 @@ describe('text/tables: a table reference that reaches the engine was not resolve
             s1: { A1: 1, B5: '=SUM(Sales[Amount])+A1', C5: '=Sheet2!T[[#This Row],[x]]', D5: '=[@Qty]:A1' },
             s2: { A1: '=Sheet1!A1+T[a]' },
         });
-        engine.recalc(Number.POSITIVE_INFINITY);
-        engine.editLines({ insert: true, index: 0, count: 2, sheet: 's1', rows: true });
-        engine.editLines({ insert: true, index: 0, count: 1, sheet: 's1', rows: false });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
+        engine.editLines({ insert: true, spans: [[0, 1]], sheet: 's1', rows: true });
+        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: false });
+        engine.recalc();
         expect(engine.formulaOf('s1', 6, 2)).toBe('=SUM(Sales[Amount])+R[-4]C[-1]');
         expect(valueAt(engine, 'D7')).toBe(REF);
-        engine.editLines({ insert: false, index: 2, count: 1, sheet: 's1', rows: true });
+        engine.editLines({ insert: false, spans: [[2, 2]], sheet: 's1', rows: true });
         const block = { fromSheet: 's1', row: 5, column: 2, rows: 1, columns: 3 };
         engine.moveCells({ ...block, toSheet: 's2', toRow: 9, toColumn: 0 });
         engine.renameSheet('s2', 'Other');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(engine.formulaOf('s2', 9, 0)).toBe('=SUM(Sales[Amount])+#REF!');
         expect(engine.formulaOf('s2', 9, 1)).toBe('=[s2]!T[[#This Row],[x]]');
         engine.removeSheet('s1');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A10', 's2')).toBe(REF);
     });
 });
@@ -246,6 +245,9 @@ describe('text/tables: a table reference that reaches the engine was not resolve
 // Three tables on Sheet1 and one on Sheet2. One is B2:D7 with a header and a totals row, so its data is rows 3 to 6;
 // Two is F2:H6 with a header only; Raw is J3:K6 with neither; Odd is on Sheet2 with names that need an escape; Head is
 // M2:N2, a header row and no data row, as a third-party writer may leave one.
+const named = (...names: string[]): ReadonlyMap<string, number> =>
+    new Map(names.map((name, index) => [name.toLowerCase(), index]));
+
 const TABLES: Readonly<Record<string, Table>> = {
     one: {
         sheet: 's1',
@@ -255,7 +257,7 @@ const TABLES: Readonly<Record<string, Table>> = {
         right: 3,
         headerRows: 1,
         totalsRows: 1,
-        columns: ['Region', 'Qty', 'Unit Price'],
+        columns: named('Region', 'Qty', 'Unit Price'),
     },
     two: {
         sheet: 's1',
@@ -265,9 +267,9 @@ const TABLES: Readonly<Record<string, Table>> = {
         right: 7,
         headerRows: 1,
         totalsRows: 0,
-        columns: ['Region', 'Qty', 'Unit Price'],
+        columns: named('Region', 'Qty', 'Unit Price'),
     },
-    raw: { sheet: 's1', top: 2, left: 9, bottom: 5, right: 10, headerRows: 0, totalsRows: 0, columns: ['A', 'B'] },
+    raw: { sheet: 's1', top: 2, left: 9, bottom: 5, right: 10, headerRows: 0, totalsRows: 0, columns: named('A', 'B') },
     odd: {
         sheet: 's2',
         top: 0,
@@ -276,26 +278,25 @@ const TABLES: Readonly<Record<string, Table>> = {
         right: 8,
         headerRows: 1,
         totalsRows: 0,
-        columns: ['Q]', "It's", "x'", '#N', 'Unit\nPrice', ' Sum ', '@a', 'a,b', '2019'],
+        columns: named('Q]', "It's", "x'", '#N', 'Unit\nPrice', ' Sum ', '@a', 'a,b', '2019'),
     },
-    head: { sheet: 's1', top: 1, left: 12, bottom: 1, right: 13, headerRows: 1, totalsRows: 0, columns: ['A', 'B'] },
+    head: {
+        sheet: 's1',
+        top: 1,
+        left: 12,
+        bottom: 1,
+        right: 13,
+        headerRows: 1,
+        totalsRows: 0,
+        columns: named('A', 'B'),
+    },
 };
 
-const findTable: TableFinder = (name, sheet, row, column) =>
-    name === ''
-        ? Object.values(TABLES).find(
-              (table) =>
-                  table.sheet === sheet &&
-                  row >= table.top &&
-                  row <= table.bottom &&
-                  column >= table.left &&
-                  column <= table.right,
-          )
-        : TABLES[name.toLowerCase()];
+const findTable: TableFinder = (name) => TABLES[name.toLowerCase()];
 
 // What a formula of a file reads as at a cell once its table references are replaced.
 function resolved(text: string, host = 'E4', sheet = 's1'): string {
-    const tree = resolveTables(treeA1(`=${text}`, host), sheet, ...at(host), findTable);
+    const tree = resolveTables(treeA1(`=${text}`, host), sheet, at(host)[0], findTable);
     return printA1(tree, ...at(host), sheetName).slice(1);
 }
 
@@ -383,8 +384,6 @@ const UNRESOLVED: readonly (readonly [string, string, string])[] = [
     ['One[[#This Row],[Qty]]', 'E2', 'ours: the header row is no row of the data (LO reads C2)'],
     ['One[[#This Row],[Qty]]', 'E7', 'ours: nor is the totals row (LO reads C7)'],
     ['One[@Qty]', 'E1', 'M'],
-    ['[Qty]', 'E20', 'ours: the cell is in no table'],
-    ['[@Qty]', 'P4', 'ours'],
     ['Sheet2!Odd[2019]', 'E4', 'M: a table has no sheet prefix'],
     ['[1]!One[Qty]', 'E4', "another workbook's table is not this file's"],
 ];
@@ -393,22 +392,20 @@ describe('text/tables: the range a table reference stands for', () => {
     test.each(MEANINGS)('%s is %s (%s)', (text, range) => {
         expect(resolved(text)).toBe(range);
         // One cell is a cell, with no second corner, so the stored text reads back as the same tree.
-        const tree = resolveTables(treeA1(`=${text}`, 'E4'), 's1', ...at('E4'), findTable);
+        const tree = resolveTables(treeA1(`=${text}`, 'E4'), 's1', at('E4')[0], findTable);
         expect(parseStored(printStored(tree))).toEqual(tree);
     });
 
     test.each(UNRESOLVED)('%s at %s stays as it was read (%s)', (text, host) => {
         expect(resolved(text, host)).toBe(text);
         const tree = treeA1(`=${text}`, host);
-        expect(resolveTables(tree, 's1', ...at(host), findTable)).toBe(tree);
+        expect(resolveTables(tree, 's1', at(host)[0], findTable)).toBe(tree);
     });
 
-    test('with no name it is the table the cell lies in', () => {
-        expect(resolved('[Qty]', 'C4')).toBe('$C$3:$C$6');
-        expect(resolved('[@Qty]*[@[Unit Price]]', 'B5')).toBe('$C5*$D5');
-        expect(resolved('[@]', 'G3')).toBe('$F3:$H3');
-        expect(resolved('SUM([#All])', 'J4')).toBe('SUM($J$3:$K$6)');
-        expect(resolved('[@2019]', 'B3', 's2')).toBe('$I3');
+    test('with no name it stays as written, even in a table, as Excel never writes one', () => {
+        expect(resolved('[Qty]', 'C4')).toBe('[Qty]');
+        expect(resolved('[@Qty]*[@[Unit Price]]', 'B5')).toBe('[@Qty]*[@[Unit Price]]');
+        expect(resolved('SUM([#All])', 'J4')).toBe('SUM([#All])');
     });
 
     test('a table on another sheet is named with its sheet, and on its own sheet without', () => {
@@ -418,11 +415,11 @@ describe('text/tables: the range a table reference stands for', () => {
         expect(resolved('One[@Qty]', 'E4', 's2')).toBe('Sheet1!$C4');
         expect(resolved('Odd[@2019]', 'E3')).toBe('Sheet2!$I3');
         expect(stored('=X', 'A1')).toBe('=X');
-        const tree = resolveTables(treeA1('=One[Qty]', 'A1'), 's2', 0, 0, findTable);
+        const tree = resolveTables(treeA1('=One[Qty]', 'A1'), 's2', 0, findTable);
         expect(printStored(tree)).toBe('=[s1]!R3C3:R6C3');
         expect(tree).toMatchObject({ kind: NodeKind.Ref, sheetKind: SheetKind.Id, sheet: 's1' });
         expect(parseStored(printStored(tree))).toEqual(tree);
-        const own = resolveTables(treeA1('=One[Qty]', 'A1'), 's1', 0, 0, findTable);
+        const own = resolveTables(treeA1('=One[Qty]', 'A1'), 's1', 0, findTable);
         expect(printA1(own, 0, 0, sheetName)).toBe('=$C$3:$C$6');
         expect(own).toMatchObject({ kind: NodeKind.Ref, sheetKind: SheetKind.Host, sheet: '' });
         expect(parseStored(printStored(own))).toEqual(own);
@@ -430,7 +427,7 @@ describe('text/tables: the range a table reference stands for', () => {
 
     test('the range does not move with the formula, but for the row of this row', () => {
         const filled = (text: string, to: string) => {
-            const tree = resolveTables(treeA1(`=${text}`, 'E4'), 's1', ...at('E4'), findTable);
+            const tree = resolveTables(treeA1(`=${text}`, 'E4'), 's1', at('E4')[0], findTable);
             return printA1(tree, ...at(to), sheetName);
         };
         expect(filled('SUM(One[Qty])', 'H9')).toBe('=SUM($C$3:$C$6)');
@@ -438,8 +435,8 @@ describe('text/tables: the range a table reference stands for', () => {
         expect(filled('One[@Qty]*2', 'H5')).toBe('=$C5*2');
         expect(filled('One[[#This Row],[Region]:[Qty]]', 'A6')).toBe('=$B6:$C6');
         // So every row of a calculated column is one shape.
-        const at4 = resolveTables(treeA1('=One[@Qty]*2', 'E4'), 's1', ...at('E4'), findTable);
-        const at5 = resolveTables(treeA1('=One[@Qty]*2', 'E5'), 's1', ...at('E5'), findTable);
+        const at4 = resolveTables(treeA1('=One[@Qty]*2', 'E4'), 's1', at('E4')[0], findTable);
+        const at5 = resolveTables(treeA1('=One[@Qty]*2', 'E5'), 's1', at('E5')[0], findTable);
         expect(printStored(at4)).toBe(printStored(at5));
     });
 
@@ -448,14 +445,14 @@ describe('text/tables: the range a table reference stands for', () => {
             'SUMIF( $B$3:$B$6,"x", $C$3:$C$6)+Nope[a]+A1',
         );
         const plain = treeA1('=SUM(A1:B2)+Rate');
-        expect(resolveTables(plain, 's1', 0, 0, findTable)).toBe(plain);
+        expect(resolveTables(plain, 's1', 0, findTable)).toBe(plain);
     });
 
     test('resolved first, this row of one column is one cell and a column is a range to the @ pass', () => {
         const shownAt = (text: string) => {
             const parsed = parseXlsx(text, ...at('E4'), findSheet);
             if ('reason' in parsed) throw new Error(parsed.reason);
-            const tree = intersected(resolveTables(parsed, 's1', ...at('E4'), findTable));
+            const tree = intersected(resolveTables(parsed, 's1', at('E4')[0], findTable));
             return printA1(tree, ...at('E4'), sheetName);
         };
         expect(shownAt('One[[#This Row],[Qty]]*One[[#This Row],[Unit Price]]')).toBe('=$C4*$D4');
@@ -497,13 +494,11 @@ describe('text/tables: against a model, over generated tables and references', (
                 right: left + columns.length - 1,
                 headerRows,
                 totalsRows,
-                columns,
+                columns: named(...columns),
             };
             const hostSheet = pick(['s1', 's1', 's2']);
             const hostRow = Math.max(0, top - 2 + whole(table.bottom - top + 5));
             const hostColumn = chance(0.5) ? left + whole(columns.length) : left + columns.length + whole(3);
-            const inside =
-                hostSheet === table.sheet && hostRow >= top && hostRow <= table.bottom && hostColumn <= table.right;
             // The reference, and the rows and columns the model says it names: null where it names none.
             const first = whole(columns.length);
             const last = whole(columns.length);
@@ -521,7 +516,6 @@ describe('text/tables: against a model, over generated tables and references', (
                 'DT',
                 'HT',
             ]);
-            const named = chance(0.8) || !inside;
             const items =
                 rows.length === 2
                     ? [...rows].map((letter) => ({ H: '#Headers', D: '#Data', T: '#Totals' })[letter])
@@ -546,7 +540,7 @@ describe('text/tables: against a model, over generated tables and references', (
                 // Bare after an @, a name that starts with a bracket or a # would read as something else.
                 if (/^@[[#]/.test(inner) && !rest.startsWith('[')) inner = `@${rest}`;
             }
-            const text = `${named ? pick(['Tbl', 'tbl', 'TBL']) : ''}[${inner}]`;
+            const text = `${pick(['Tbl', 'tbl', 'TBL'])}[${inner}]`;
             const dataTop = top + headerRows;
             const dataBottom = table.bottom - totalsRows;
             let band: [number, number] | null = [dataTop, dataBottom];
@@ -565,17 +559,10 @@ describe('text/tables: against a model, over generated tables and references', (
             if (column === 'range') span = [left + Math.min(first, last), left + Math.max(first, last)];
             if (column === 'missing') span = null;
 
-            const find: TableFinder = (name, sheet, row, col) => {
-                if (name === '') {
-                    const within =
-                        sheet === table.sheet && row >= top && row <= table.bottom && col >= left && col <= table.right;
-                    return within ? table : undefined;
-                }
-                return name.toLowerCase() === 'tbl' ? table : undefined;
-            };
+            const find: TableFinder = (name) => (name.toLowerCase() === 'tbl' ? table : undefined);
             const parsed = parseXlsx(`SUM(${text})`, hostRow, hostColumn, findSheet);
             if ('reason' in parsed) throw new Error(`${text}: ${parsed.reason}`);
-            const tree = resolveTables(parsed, hostSheet, hostRow, hostColumn, find);
+            const tree = resolveTables(parsed, hostSheet, hostRow, find);
             const shownText = printA1(tree, hostRow, hostColumn, sheetName).slice(5, -1);
             if (band === null || span === null) {
                 if (tree !== parsed)

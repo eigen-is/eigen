@@ -3,9 +3,9 @@
 // reader builds one inliner per workbook and hands it every formula, rule formula and list source with the sheet it
 // sits on. A name that can't be written into a formula, such as one into another workbook, stays as written and counts.
 
-import { functionCopy, inlineNames, iscelldata, sheetNameKey } from '@workspace/sheet/engine';
+import { parseA1, printStored, sheetNameKey, Token, tokens } from '@workspace/formula/text';
 import type { LossCounter } from '../../document/transform/protocol';
-import { MAX_FORMULA_LENGTH, withoutFuturePrefixes } from '../../ooxml/spreadsheetml';
+import { MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
 import type { DefinedName } from './package';
 
 // How many names deep a name may name another. A deeper one stays as written, and so does one that names itself,
@@ -13,11 +13,11 @@ import type { DefinedName } from './package';
 const MAX_NAME_DEPTH = 8;
 
 // A formula's text, and the sheet it sits on as the workbook writes the sheet's name.
-export type NameInliner = (formula: string, sheet: string) => string;
+type NameInliner = (formula: string, sheet: string) => string;
 
 // The walk over a formula's text is charged with `charge`, which throws past the import's budget.
 export function nameInliner(
-    names: DefinedName[],
+    names: readonly DefinedName[],
     lost: LossCounter['lost'],
     charge: (chars: number) => void,
 ): NameInliner {
@@ -50,7 +50,7 @@ export function nameInliner(
         const known = inlined.get(key);
         if (known !== undefined) return known;
         if (depth > MAX_NAME_DEPTH) return null;
-        const source = withoutFuturePrefixes(name.text.trim().replace(/^=/, ''));
+        const source = name.text.trim().replace(/^=/, '');
         charge(source.length);
         let failed = !inlinable(source);
         const text = failed
@@ -83,10 +83,44 @@ export function nameInliner(
     };
 }
 
-// The walker ends a name at a space, a parenthesis, a quote, a comma, an operator, a sheet's `!` and a range's `:`. A
-// token ends at each of them too, so every name the walker would inline is a token. A word in a string or a sheet's
-// name is a token as well, which costs only a walk that inlines nothing.
+// Whether a text is one reference, such as Data!$A:$A, as the engine's lexer reads it. A word shaped like a cell past
+// Excel's grid, such as UkRegion2, is a name.
+export function isReferenceText(text: string): boolean {
+    const [only, more] = tokens(text);
+    return only?.kind === Token.Reference && more === undefined;
+}
+
+// A token ends wherever the lexer ends a name, so every name the walk would inline is one. A word in a string is one
+// too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
+
+// Each name the engine's lexer reads replaced with what `resolve` gives for it and its sheet, unquoted. A name before a
+// `!` or a `[` is a sheet's or a table's, and one behind another workbook's `[1]` is that workbook's, so they stay.
+function inlineNames(text: string, resolve: (name: string, sheet: string | undefined) => string | undefined): string {
+    const list = tokens(text);
+    let result = '';
+    let copied = 0;
+    for (let at = 0; at < list.length; at++) {
+        const { kind, start, end } = list[at];
+        const next = list[at + 1]?.kind;
+        if (kind !== Token.Name || next === Token.Bang || next === Token.Bracket) continue;
+        let from = start;
+        let sheet: string | undefined;
+        if (list[at - 1]?.kind === Token.Bang) {
+            const prefix = list[at - 2];
+            if (prefix?.kind !== Token.Name && prefix?.kind !== Token.Quote) continue;
+            if (list[at - 3]?.kind === Token.Bracket) continue;
+            const written = text.slice(prefix.start, prefix.end);
+            sheet = prefix.kind === Token.Quote ? written.slice(1, -1).replaceAll("''", "'") : written;
+            from = prefix.start;
+        }
+        const value = resolve(text.slice(start, end), sheet);
+        if (value === undefined) continue;
+        result += text.slice(copied, from) + value;
+        copied = end;
+    }
+    return result + text.slice(copied);
+}
 
 function nameKey(name: string, sheet: string | undefined): string {
     return `${sheet === undefined ? '' : sheetNameKey(sheet)}!${name.toLowerCase()}`;
@@ -99,15 +133,19 @@ const LITERAL = /^(?:\d+(?:\.\d+)?(?:E[+-]?\d+)?|"(?:[^"]|"")*")$/i;
 // a name whose range was deleted, and so does a formula that uses it.
 function operand(text: string): string {
     if (REF_ERROR.test(text)) return '#REF!';
-    return iscelldata(text) || LITERAL.test(text) ? text : `(${text})`;
+    return isReferenceText(text) || LITERAL.test(text) ? text : `(${text})`;
 }
 
 // A name into another workbook (`[1]Prices!$A$1`), over several areas, or relative to the cell that uses it can't be
 // written into a formula as text.
 function inlinable(text: string): boolean {
     if (text === '' || /\[\d+\]/.test(text)) return false;
-    // A copy moves a relative ref and leaves an absolute one.
-    if (functionCopy(text, 1, 1) !== functionCopy(text, 0, 0)) return false;
+    // A relative reference is stored as an offset from its cell, so the text stores differently at two cells.
+    const stored = (cell: number) => {
+        const tree = parseA1(text, cell, cell, () => undefined);
+        return 'reason' in tree ? '' : printStored(tree);
+    };
+    if (stored(0) !== stored(1)) return false;
     let depth = 0;
     let quote = '';
     for (const char of text) {

@@ -1,22 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder, storedText } from '../../text';
-import { at } from './support';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
+import { addSheet, at, pendingAt } from './support';
 
 // A formula that works a reference out at run time, as OFFSET and INDIRECT do, is computed again when a cell of
 // the areas it last resolved is written, and not when another cell is. Two things are pinned for every way such an
 // area comes or changes: the values equal a fresh load of the same cells, fully recalculated, and a write to a
 // cell that no area of a formula holds leaves the formula alone.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 // What is typed into a cell: a text that starts with = is a formula.
 type Typed = number | string | boolean | null;
 type Tab = { readonly id: string; readonly name: string };
 
-// The first sheet of every book: its formula is the first a pass computes, and `poke` writes the cell it reads.
-const FIRST = { A1: '=B1' };
+// The first sheet of every book: its formula is the first a pass computes, it does a stride of work, and `poke`
+// writes the cell it reads.
+const FIRST = { A1: '=B1+SUM(ROW(A1:A2000))' };
 
 class Book {
     public tabs: Tab[];
@@ -35,7 +35,7 @@ class Book {
             this.seed,
             false,
         );
-        this.engine.recalc(NO_CAP);
+        this.engine.recalc();
     }
 
     public source(name: string, cells: Readonly<Record<string, Typed>>): SheetSource {
@@ -80,9 +80,9 @@ class Book {
 
     // The cells that differ from a fresh load of the same cells, once both are computed to the end.
     public stale(): string[] {
-        while (this.engine.recalc(NO_CAP).stopped);
+        this.engine.recalc();
         const fresh = new Engine(this.walk(this.engine, false), this.now, this.seed, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         const differ: string[] = [];
         for (const { id, name } of this.tabs) {
             for (let column = 0; column <= fresh.lastColumn(id); column += 1) {
@@ -96,21 +96,21 @@ class Book {
         return differ;
     }
 
-    // Which of some cells of a sheet the next marking flags, after `write`. A pass capped at 0 marks, computes the
-    // first formula, which the poke makes the one on the first sheet, and stops before any other.
+    // Which of some cells of a sheet the next marking flags, after `write`. A pass halted at its first ask marks,
+    // starts the first formula, which the poke makes the one on the first sheet, and stops inside it.
     public flagged(sheet: string, labels: readonly string[], write: () => void): string[] {
         expect(this.stale()).toEqual([]);
         write();
         this.pokes += 1;
         this.engine.setValue('first', 0, 1, this.pokes);
-        this.engine.recalc(0);
-        const found = labels.filter((label) => this.engine.isPending(sheet, ...at(label)));
+        this.engine.recalc(() => true);
+        const found = labels.filter((label) => pendingAt(this.engine, sheet, ...at(label)));
         expect(this.stale()).toEqual([]);
         return found;
     }
 
     private stored(typed: string, row: number, column: number): string {
-        return storedText(typed, row, column, sheetFinder(this.tabs));
+        return keyOf(typed, row, column, sheetFinder(this.tabs));
     }
 
     private walk(engine: Engine, values: boolean): SheetSource[] {
@@ -143,12 +143,6 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         book.set('s', 'A2', 20);
         holds(book, 'a write into the area OFFSET and INDIRECT resolved');
         expect([book.value('s', 'C1'), book.value('s', 'C2'), book.value('s', 'C3')]).toEqual([20, 24, 44]);
-        book.reload();
-        book.engine.recalc(2);
-        book.set('s', 'A3', 30);
-        book.engine.recalc(1);
-        book.set('s', 'A2', 21);
-        holds(book, 'capped passes between writes');
     });
 
     test('when a sheet is renamed, added, removed or moved, with no cell written', () => {
@@ -166,7 +160,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         holds(book, 'the name comes back');
         expect(book.value('s', 'A1')).toBe(5);
         book.tabs = [...book.tabs, { id: 'later', name: 'Later' }];
-        book.engine.addSheet(book.source('Later', { A1: 4, A2: 6 }), 3);
+        addSheet(book.engine, book.source('Later', { A1: 4, A2: 6 }), 3);
         holds(book, 'a sheet added under the name an INDIRECT text spells');
         expect(book.value('s', 'A2')).toBe(10);
         book.set('later', 'A2', 60);
@@ -197,7 +191,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
                 E1: '=INDIRECT("A"&C1)',
             },
         });
-        book.engine.editLines({ insert: true, index: 1, count: 1, sheet: 's', rows: true });
+        book.engine.editLines({ insert: true, spans: [[1, 1]], sheet: 's', rows: true });
         holds(book, 'a row inserted inside the area and above a formula');
         book.set('s', 'A2', 50);
         book.set('s', 'A4', 70);
@@ -214,7 +208,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         });
         book.set('s', 'A3', 51);
         holds(book, 'the formulas moved, then a write to their area');
-        book.engine.editLines({ insert: false, index: 0, count: 1, sheet: 's', rows: false });
+        book.engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's', rows: false });
         book.set('s', 'A3', 52);
         holds(book, 'the column under the area deleted');
     });
@@ -253,28 +247,6 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         book.set('s', 'C2', 8);
         holds(book, 'a formula on the loop replaced by a value');
         expect(book.value('s', 'C1')).toBe(8);
-    });
-
-    test('when a pass stops at its cap inside a formula, with writes to both its areas between the passes', () => {
-        const cells: Record<string, Typed> = {
-            A1: 1,
-            B1: '=SUM(OFFSET(A1,0,0,3,1))+E20+F1+SUM(OFFSET(C1,0,0,2,1))',
-            C1: 5,
-            C2: 6,
-            E1: 1,
-            F1: '=E1*2',
-        };
-        for (let row = 2; row <= 20; row += 1) cells[`E${row}`] = `=E${row - 1}+1`;
-        const book = new Book({ S: cells });
-        book.set('s', 'E1', 2);
-        book.set('s', 'A2', 3);
-        expect(book.engine.recalc(3).stopped).toBe(true);
-        expect(book.engine.isPending('s', 0, 1)).toBe(true);
-        book.set('s', 'C2', 60);
-        book.engine.recalc(2);
-        book.set('s', 'A3', 4);
-        holds(book, 'the passes run to the end');
-        expect(book.value('s', 'B1')).toBe(8 + 21 + 4 + 65);
     });
 
     test('when the formula is replaced by a value, cleared or replaced by one that resolves nothing', () => {
@@ -346,11 +318,11 @@ describe('each place a reference is worked out records it', () => {
         const book = new Book({ S: { A1: 1, B1: 2, A2: 3 } });
         book.engine.setValue('s', GRID_ROWS - 1, GRID_COLUMNS - 1, 7);
         book.engine.setFormula('s', 2, 0, `=SUMIF(R1C1:R2C2,">0",R${GRID_ROWS}C${GRID_COLUMNS})`);
-        book.engine.recalc(NO_CAP);
+        book.engine.recalc();
         expect(book.value('s', 'A3')).toBe(7);
         book.set('s', 'D9', 1);
         book.engine.setValue('s', GRID_ROWS - 1, GRID_COLUMNS - 1, 8);
-        book.engine.recalc(NO_CAP);
+        book.engine.recalc();
         expect(book.value('s', 'A3')).toBe(8);
     });
 
@@ -412,8 +384,8 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
 
     test('a structural edit flags every one, and the next marking does not', () => {
         const book = new Book({ S: HOSTS });
-        book.engine.editLines({ insert: true, index: 30, count: 1, sheet: 's', rows: true });
-        expect(book.engine.isPending('s', 0, 2) && book.engine.isPending('s', 1, 2)).toBe(true);
+        book.engine.editLines({ insert: true, spans: [[30, 30]], sheet: 's', rows: true });
+        expect(pendingAt(book.engine, 's', 0, 2) && pendingAt(book.engine, 's', 1, 2)).toBe(true);
         holds(book, 'the edit');
         expect(book.flagged('s', ['C1', 'C2'], () => book.set('s', 'F9', 9))).toEqual([]);
         expect(book.flagged('s', ['C1', 'C2'], () => book.set('s', 'A2', 9))).toEqual(['C1']);
@@ -426,10 +398,10 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
         const book = new Book({ S: HOSTS });
         book.engine.setFormula('s', 0, 6, long);
         holds(book, 'the long formula');
-        expect(() => book.engine.editLines({ insert: true, index: 5, count: 1, sheet: 's', rows: true })).toThrow(
+        expect(() => book.engine.editLines({ insert: true, spans: [[5, 5]], sheet: 's', rows: true })).toThrow(
             EditRefusal,
         );
-        expect(book.engine.isPending('s', 0, 2)).toBe(false);
+        expect(pendingAt(book.engine, 's', 0, 2)).toBe(false);
         book.set('s', 'A2', 9);
         holds(book, 'a write into an area after the refusal');
         expect(book.value('s', 'C1')).toBe(9);
@@ -484,36 +456,13 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
         expect(book.value('s', 'B1')).toBe(100);
     });
 
-    test('a formula a stopped pass left half computed starts its record again', () => {
-        const cells: Record<string, Typed> = {
-            B1: 0,
-            C1: '=OFFSET(G1,B1,1)+E20+F1+OFFSET(G1,2,1)',
-            E1: 1,
-            F1: '=E1*2',
-            H1: 1,
-            H2: 2,
-            H3: 3,
-        };
-        for (let row = 2; row <= 20; row += 1) cells[`E${row}`] = `=E${row - 1}+1`;
-        const book = new Book({ S: cells });
-        book.set('s', 'E1', 2);
-        expect(book.engine.recalc(3).stopped).toBe(true);
-        expect(book.engine.isPending('s', 0, 2)).toBe(true);
-        book.set('s', 'B1', 1);
-        holds(book, 'the argument changed before the pass went on');
-        expect(book.flagged('s', ['C1'], () => book.set('s', 'H1', 9))).toEqual([]);
-        expect(book.flagged('s', ['C1'], () => book.set('s', 'H2', 9))).toEqual(['C1']);
-        expect(book.flagged('s', ['C1'], () => book.set('s', 'H3', 9))).toEqual(['C1']);
-        expect(book.value('s', 'C1')).toBe(9 + 21 + 4 + 9);
-    });
-
     test('a formula this build cannot evaluate that took the place of one that resolved', () => {
         const book = new Book({ S: { C1: '=OFFSET(D1,0,1)', E1: 1 } });
         book.engine.setFormula('s', 0, 2, "='[1]Book'!R1C1+OFFSET(R1C4,0,1)", 7);
-        book.engine.recalc(NO_CAP);
+        book.engine.recalc();
         book.set('s', 'E1', 2);
         book.set('first', 'B1', 1);
-        expect(book.engine.recalc(0).stopped).toBe(false);
+        book.engine.recalc();
         expect(book.value('s', 'C1')).toBe(7);
     });
 });

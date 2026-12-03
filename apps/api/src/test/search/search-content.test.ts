@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { sql } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { ApiError } from '../../lib/core/errors';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
+import { contentOf } from '../fixtures/sheets-book';
 import { flushContentReindex, overwriteFile } from '../mount-test-helpers';
 import {
     assertJson,
@@ -49,17 +50,9 @@ describe('Drive content-index', () => {
     test('a sheet body becomes searchable after a reindex sweep, and honours the 2-min cap', async () => {
         const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-sheet', 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
-        const sheets = [
-            {
-                id: 'sheet-1',
-                name: 'Sheet1',
-                order: 0,
-                config: {},
-                celldata: [{ r: 0, c: 0, v: { m: 'zarquon', v: 'zarquon' } }],
-            },
-        ];
+        const snapshot = encodeBook(contentOf([{ cells: { A1: 'zarquon' } }]));
         collab.doc.transact(() => {
-            collab.doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+            collab.doc.getMap('state').set('snapshot', snapshot);
         });
 
         // Fire onSync → marks the container contentDirty.
@@ -310,17 +303,9 @@ describe('Drive content-index', () => {
         const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-refused', 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
         const writeCell = (text: string) => {
-            const sheets = [
-                {
-                    id: 'sheet-1',
-                    name: 'Sheet1',
-                    order: 0,
-                    config: {},
-                    celldata: [{ r: 0, c: 0, v: { m: text, v: text } }],
-                },
-            ];
+            const snapshot = encodeBook(contentOf([{ cells: { A1: text } }]));
             collab.doc.transact(() => {
-                collab.doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+                collab.doc.getMap('state').set('snapshot', snapshot);
             });
         };
 
@@ -364,17 +349,9 @@ describe('Drive content-index', () => {
         async (code, message) => {
             const sheetsPath = await home.drive.create(mountId, rootId, `reindex-${code}`, 'sheets', home.user);
             const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
-            const sheets = [
-                {
-                    id: 'sheet-1',
-                    name: 'Sheet1',
-                    order: 0,
-                    config: {},
-                    celldata: [{ r: 0, c: 0, v: { m: 'oomflibber', v: 'oomflibber' } }],
-                },
-            ];
+            const snapshot = encodeBook(contentOf([{ cells: { A1: 'oomflibber' } }]));
             collab.doc.transact(() => {
-                collab.doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+                collab.doc.getMap('state').set('snapshot', snapshot);
             });
             await home.drive.flushContainerDb(mountId, sheetsPath.id);
             await flushContentReindex(home.drive);
@@ -408,17 +385,9 @@ describe('Drive content-index', () => {
         const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-race', 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
         const writeCell = (text: string) => {
-            const sheets = [
-                {
-                    id: 'sheet-1',
-                    name: 'Sheet1',
-                    order: 0,
-                    config: {},
-                    celldata: [{ r: 0, c: 0, v: { m: text, v: text } }],
-                },
-            ];
+            const snapshot = encodeBook(contentOf([{ cells: { A1: text } }]));
             collab.doc.transact(() => {
-                collab.doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+                collab.doc.getMap('state').set('snapshot', snapshot);
             });
         };
 

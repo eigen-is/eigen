@@ -1,6 +1,7 @@
 // Google's Setup of a range chart: a block of cells derived to the refs the spec stores, and read back from them.
 // The sheet's chart writers, such as Insert → Chart and the panel's Setup rows, set a chart up through it.
 
+import { findSheetByName, parseA1Range } from '@workspace/formula/text';
 import { defaultChartSpec, MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
@@ -9,14 +10,13 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { a1RangeRef, findSheetByName, parseA1Range, rangeToA1, sheetRefName } from './a1-notation';
+import { rangeToA1, sheetRefName } from './a1-notation';
+import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
-import type { Cell, CellResolver } from './types';
+import { regionAround } from './region';
 
-// Google's Setup of a range chart: one block of cells, its series down the columns or along the rows, and
-// whether the block's first row and first column hold names. The flags name the block's own row and column,
-// so switching rows and columns keeps them: a text first row names the series down columns and the
-// categories along rows.
+// Google's Setup of a range chart: one block, its series down the columns or along the rows, and whether its first row
+// and column hold names. The flags name the block's own row and column, so switching rows and columns keeps them.
 export type ChartRange = { ref: CellRangeRef; seriesInRows: boolean; headerRow: boolean; headerColumn: boolean };
 
 type SheetName = { id: string; name: string };
@@ -29,7 +29,8 @@ export const CHART_RANGE_REFUSALS: Record<ChartRangeRefusal, string> = {
     'too-many-points': `A chart holds up to ${MAX_CHART_POINTS.toLocaleString('en')} values. Pick a smaller range.`,
 };
 
-const isText = (cell: Cell | null) => cell != null && typeof cell.v !== 'number' && cellLabel(cell) !== '';
+const isText = (sheet: Sheet | undefined, row: number, column: number) =>
+    typeof sheet?.value(row, column) !== 'number' && cellLabel(sheet, row, column) !== '';
 
 function cellRef(sheetId: string, row: number, column: number): CellRangeRef {
     return { sheetId, row: [row, row], column: [column, column] };
@@ -37,11 +38,12 @@ function cellRef(sheetId: string, row: number, column: number): CellRangeRef {
 
 // A text first row names series and a text first column categories, the corner cell counting for neither;
 // series run down the columns unless the rows are longer.
-export function suggestChartRange(ref: CellRangeRef, resolver: CellResolver): ChartRange {
-    const { sheetId, row, column } = ref;
+export function suggestChartRange(ref: CellRangeRef, book: Book): ChartRange {
+    const { row, column } = ref;
+    const sheet = book.sheet(ref.sheetId);
     const textIn = (rows: [number, number], columns: [number, number]) => {
         for (let r = rows[0]; r <= rows[1]; r += 1) {
-            for (let c = columns[0]; c <= columns[1]; c += 1) if (isText(resolver.getCell(sheetId, r, c))) return true;
+            for (let c = columns[0]; c <= columns[1]; c += 1) if (isText(sheet, r, c)) return true;
         }
         return false;
     };
@@ -97,7 +99,7 @@ export function chartRangeChange({ categories, series }: RangeChartData): ChartS
 
 // The fewest values a block charts, its first row and column both names. Past what a chart draws, the block
 // is refused before a cell is read, so a whole column costs nothing.
-function fewestPoints({ row, column }: CellRangeRef): number {
+function fewestPoints({ row, column }: Pick<CellRangeRef, 'row' | 'column'>): number {
     return Math.max(1, row[1] - row[0]) * Math.max(1, column[1] - column[0]);
 }
 
@@ -105,14 +107,14 @@ function fewestPoints({ row, column }: CellRangeRef): number {
 // chart.
 export function setUpChartRange(
     ref: CellRangeRef,
-    resolver: CellResolver,
+    book: Book,
     previous?: ChartSpec['data'],
 ): { range: ChartRange; data: RangeChartData } | ChartRangeRefusal {
     if (fewestPoints(ref) > MAX_CHART_POINTS) return 'too-many-points';
-    const range = suggestChartRange(ref, resolver);
+    const range = suggestChartRange(ref, book);
     const data = chartRangeData(range, previous);
     if (!data) return 'too-many-series';
-    if (resolveRangeChartData(data, resolver) === 'too-many-points') return 'too-many-points';
+    if (resolveRangeChartData(data, book) === 'too-many-points') return 'too-many-points';
     return { range, data };
 }
 
@@ -157,61 +159,49 @@ export function chartRangeOf(data: RangeChartData): ChartRange | null {
 }
 
 // Google's Data range text: A1:D5 on the chart's own sheet, 'Other sheet'!A1:D5 elsewhere.
-export function chartRangeText(range: CellRangeRef, sheets: SheetName[], ownSheetId: string) {
+export function chartRangeText(range: CellRangeRef, sheets: readonly SheetName[], ownSheetId: string) {
     if (range.sheetId === ownSheetId) return rangeToA1(range);
     const name = sheets.find((sheet) => sheet.id === range.sheetId)?.name ?? '';
     return `${sheetRefName(name)}!${rangeToA1(range)}`;
 }
 
-export function parseChartRangeText(text: string, sheets: SheetName[], ownSheetId: string): CellRangeRef | null {
+export function parseChartRangeText(
+    text: string,
+    sheets: readonly SheetName[],
+    ownSheetId: string,
+): CellRangeRef | null {
     const range = parseA1Range(text.trim());
     if (!range) return null;
-    const sheetId = range.sheet === undefined ? ownSheetId : findSheetByName(sheets, range.sheet)?.id;
-    const ref = a1RangeRef(range);
-    return sheetId && ref ? { sheetId, ...ref } : null;
+    const { sheet, start, end } = range;
+    const sheetId = sheet === undefined ? ownSheetId : findSheetByName(sheets, sheet)?.id;
+    return sheetId ? { sheetId, row: [start.row, end.row], column: [start.column, end.column] } : null;
 }
 
 // Insert → Chart from a selection: a column chart titled after its series the way Google titles one
 // ("North, South and East"), its horizontal axis after the corner cell when that heads the categories.
-export function suggestChartSpec(ref: CellRangeRef, resolver: CellResolver): ChartSpec | ChartRangeRefusal {
-    const setup = setUpChartRange(ref, resolver);
+export function suggestChartSpec(ref: CellRangeRef, book: Book): ChartSpec | ChartRangeRefusal {
+    const setup = setUpChartRange(ref, book);
     if (typeof setup === 'string') return setup;
     const { range, data } = setup;
-    const names = data.series.map(({ name }) => seriesName(name, resolver)).filter((name) => name !== '');
+    const names = data.series.map(({ name }) => seriesName(name, book)).filter((name) => name !== '');
     const title = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
     const corner = range.headerRow && range.headerColumn && !range.seriesInRows;
-    const axisTitle = corner ? cellLabel(resolver.getCell(ref.sheetId, ref.row[0], ref.column[0])) : '';
+    const axisTitle = corner ? cellLabel(book.sheet(ref.sheetId), ref.row[0], ref.column[0]) : '';
     const defaults = defaultChartSpec('column', data);
     const { x } = defaults.axes;
     return { ...defaults, title: { text: title }, axes: { ...defaults.axes, x: { ...x, title: { text: axisTitle } } } };
 }
 
-// Excel's current region: a single cell grows to the block of filled cells around it, the way Google
-// charts the table the cursor is in. A range stays as selected. Each edge grows as far as it goes before
-// the next is tried, so a long side is read once per turn rather than once per added row, and growing stops
-// past the values a chart draws, a block the setup then refuses.
-export function currentRegion(ref: CellRangeRef, resolver: CellResolver): CellRangeRef {
-    if (ref.row[0] !== ref.row[1] || ref.column[0] !== ref.column[1]) return ref;
-    const { sheetId } = ref;
-    const filled = (r: number, c: number) => r >= 0 && c >= 0 && cellLabel(resolver.getCell(sheetId, r, c)) !== '';
-    const anyIn = (rows: [number, number], columns: [number, number]) => {
-        for (let r = rows[0]; r <= rows[1]; r += 1) {
-            for (let c = columns[0]; c <= columns[1]; c += 1) if (filled(r, c)) return true;
-        }
-        return false;
-    };
-    let [top, bottom] = ref.row;
-    let [left, right] = ref.column;
-    if (!filled(top, left)) return ref;
-    const region = (): CellRangeRef => ({ sheetId, row: [top, bottom], column: [left, right] });
-    const room = () => fewestPoints(region()) <= MAX_CHART_POINTS;
-    for (let grown = true; grown; ) {
-        grown = false;
-        while (room() && top > 0 && anyIn([top - 1, top - 1], [left - 1, right + 1])) [top, grown] = [top - 1, true];
-        while (room() && anyIn([bottom + 1, bottom + 1], [left - 1, right + 1])) [bottom, grown] = [bottom + 1, true];
-        while (room() && left > 0 && anyIn([top - 1, bottom + 1], [left - 1, left - 1]))
-            [left, grown] = [left - 1, true];
-        while (room() && anyIn([top - 1, bottom + 1], [right + 1, right + 1])) [right, grown] = [right + 1, true];
-    }
-    return region();
+// Insert → Chart's block from the cursor, as Google charts the cursor's table: a single cell that shows something grows
+// to its current region, and growing stops past what a chart draws, so a whole column costs nothing.
+export function currentRegion(ref: CellRangeRef, book: Book): CellRangeRef {
+    const { sheetId, row, column } = ref;
+    const sheet = book.sheet(sheetId);
+    if (!sheet || row[0] !== row[1] || column[0] !== column[1] || sheet.display(row[0], column[0]) === '') return ref;
+    const [top, left, bottom, right] = regionAround(
+        sheet,
+        [row[0], column[0], row[0], column[0]],
+        ([t, l, b, r]) => fewestPoints({ row: [t, b], column: [l, r] }) <= MAX_CHART_POINTS,
+    );
+    return { sheetId, row: [top, bottom], column: [left, right] };
 }

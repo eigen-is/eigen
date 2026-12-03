@@ -1,30 +1,30 @@
-// The column header strip above the grid: the column letters, the hovered and selected columns, the
-// resize handle (a drag resizes, a double click fits the width) and the freeze handle. Its mouse
-// handlers hand the press to the state layer, such as handleColumnHeaderMouseDown, and a right click
-// or long press opens the column menu. RowHeader is its twin on the other axis.
+// The column header strip above the grid: the column letters, the hovered and selected columns, the resize handle and
+// the freeze handle. Its mouse handlers hand the press to the state layer, such as handleHeaderMouseDown, and a right
+// click or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
+// other axis.
 
 import { SHEET_COLUMN_HEADER_HEIGHT } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
-    autoFitColumnWidth,
     colLocation,
     colLocationByIndex,
     computeColumnHeaderRegions,
     freezeOf,
     getFrozenHandleLeft,
-    handleColFreezeHandleMouseDown,
-    handleColSizeHandleMouseDown,
-    handleColumnHeaderMouseDown,
+    handleFreezeHandleMouseDown,
+    handleHeaderMouseDown,
+    handleSizeHandleMouseDown,
     overlayRegionForCell,
     selectTitlesMap,
     selectTitlesRange,
     sheetPoint,
 } from '../../state';
+import { fitColumn } from '../../state/writers/layout';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { OverlayRegion } from './OverlayRegion';
 
@@ -35,21 +35,15 @@ export const ColumnHeader: React.FC = () => {
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
     const contentRef = useRef<HTMLDivElement>(null);
-    const colChangeSizeRef = useRef<HTMLDivElement>(null);
     const [hoverLocation, setHoverLocation] = useState({
         col: -1,
         col_pre: -1,
         col_index: -1,
     });
-    const [selectedLocation, setSelectedLocation] = useState<
-        { col: number; col_pre: number; c1: number; c2: number }[]
-    >([]);
     const freezeHandleLeft = getFrozenHandleLeft(context);
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.colsResizing) {
-                return;
-            }
+            if (context.colsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
             const [col_pre, col, col_index] = colLocation(
@@ -65,17 +59,19 @@ export const ColumnHeader: React.FC = () => {
     const onMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = e;
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
                 if (!cellArea || !cellInput) return;
-                handleColumnHeaderMouseDown(
+                handleHeaderMouseDown(
                     draftCtx,
+                    apply,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,
                     cellInput,
                     refs.fxInput.current,
+                    'column',
                 );
             });
         },
@@ -83,9 +79,7 @@ export const ColumnHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.colsResizing) {
-            return;
-        }
+        if (context.colsResizing) return;
         setHoverLocation({ col: -1, col_pre: -1, col_index: -1 });
     }, [context.colsResizing]);
 
@@ -96,7 +90,7 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleColSizeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -105,9 +99,7 @@ export const ColumnHeader: React.FC = () => {
 
     const onColSizeHandleDoubleClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            setContext((draftCtx) => {
-                autoFitColumnWidth(draftCtx, hoverLocation.col_index);
-            });
+            setContext((draftCtx, apply) => fitColumn(draftCtx, apply, hoverLocation.col_index));
             e.stopPropagation();
         },
         [hoverLocation.col_index, setContext],
@@ -120,14 +112,14 @@ export const ColumnHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleColFreezeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'columns', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    useEffect(() => {
+    const selectedLocation = useMemo(() => {
         let columnTitleMap: Record<number, number> = {};
         for (const selection of context.selections ?? []) {
             columnTitleMap = selectTitlesMap(columnTitleMap, selection.column[0], selection.column[1]);
@@ -142,7 +134,7 @@ export const ColumnHeader: React.FC = () => {
                 selects.push({ col, col_pre, c1, c2 });
             }
         }
-        setSelectedLocation(selects);
+        return selects;
     }, [context.selections, context.visibledatacolumn]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
@@ -198,20 +190,22 @@ export const ColumnHeader: React.FC = () => {
                         ))}
                     </OverlayRegion>
                 ))}
-                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. */}
+                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. A
+                    read-only grid has no resize handle, as a resize there would be dropped. */}
                 <OverlayRegion {...hoverRegion}>
-                    <div
-                        className="sheet-cols-change-size"
-                        ref={colChangeSizeRef}
-                        id="sheet-cols-change-size"
-                        onMouseDown={onColSizeHandleMouseDown}
-                        onDoubleClick={onColSizeHandleDoubleClick}
-                        style={{
-                            left: hoverLocation.col - 5,
-                            height: headerHeight,
-                            opacity: context.colsResizing ? 1 : 0,
-                        }}
-                    />
+                    {context.allowEdit && (
+                        <div
+                            className="sheet-cols-change-size"
+                            id="sheet-cols-change-size"
+                            onMouseDown={onColSizeHandleMouseDown}
+                            onDoubleClick={onColSizeHandleDoubleClick}
+                            style={{
+                                left: hoverLocation.col - 5,
+                                height: headerHeight,
+                                opacity: context.colsResizing ? 1 : 0,
+                            }}
+                        />
+                    )}
                     {!context.colsResizing && hoverLocation.col_index >= 0 ? (
                         <div
                             className="sheet-col-header-hover"
@@ -222,7 +216,7 @@ export const ColumnHeader: React.FC = () => {
                                 display: 'block',
                             }}
                         >
-                            {context.allowEdit !== false && (
+                            {context.allowEdit && (
                                 <span
                                     className="header-arrow"
                                     role="button"
@@ -249,13 +243,14 @@ export const ColumnHeader: React.FC = () => {
                 </OverlayRegion>
                 {/* The freeze handle's position adds the scroll offset, so it stays put while the content scrolls. It
                     sits outside the panes, so no clip cuts it, as none cuts the body's drag lines. A freeze drag moves
-                    it directly. */}
+                    it directly. On a read-only grid it only shows the split and takes no press. */}
                 <div ref={contentRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                     <div
                         className="sheet-cols-freeze-handle"
                         onMouseDown={onColFreezeHandleMouseDown}
                         style={{
                             left: freezeHandleLeft || 0,
+                            pointerEvents: context.allowEdit ? undefined : 'none',
                         }}
                     />
                 </div>

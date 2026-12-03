@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_ROWS } from '@workspace/formula/text';
 import type {
     CellAttrs,
     CellContent,
@@ -9,15 +10,19 @@ import type {
     RecordOp,
     Rect,
     Run,
-    SheetContent,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { names } from '../../../engine/book/apply-format';
-import { cellAt } from '../../../engine/book/apply-input';
+import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { stillHolding } from '../../../engine/book/still-holding';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import { LATER, randomBookContent, randomFormatOp, randomInputOp, randomLineReaderOp, randomRecordOp } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -29,7 +34,7 @@ const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // Runs that disagree on bold, so a format of bold cannot say them back.
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
-function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
@@ -48,7 +53,7 @@ function twoSheets(): Book {
             image: { i: { index: 'a0', x: 1, y: 2, width: 30, height: 40, mediaName: 'i.png' } },
         },
     });
-    return { g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] };
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
 }
 
 // A book after `written`, with its inverse, then after the peers' ops.
@@ -60,7 +65,7 @@ function edited(written: readonly Op[], ...peers: Op[]): { book: Workbook; apply
     return { book, apply, before };
 }
 
-const input = (cells: InputOp['cells'], sheet = 'a'): InputOp => ({ kind: 'input', sheet, cells });
+const input = (cells: InputParts['cells'], sheet = 'a'): InputOp => inputOp(sheet, { cells });
 const format = (ranges: Rect[], set: Extract<FormatOp, { ranges: unknown }>['set'], sheet = 'a'): FormatOp => ({
     kind: 'format',
     sheet,
@@ -74,10 +79,15 @@ const rows = (first: number, last: number, set: LineAttrs): FormatOp => ({
     spans: [[first, last]],
     set,
 });
-const contentAt = (book: Workbook, row: number, column: number, sheet = 'a') => {
+// What a cell holds now, as an op would say it, null for an empty cell.
+const cellAt = (book: Workbook, sheet: string, row: number, column: number): CellContent | null => {
     const part = book.sheets.get(sheet);
-    return part ? cellAt(book, sheet, part.extras, row, column) : undefined;
+    const op = part && inputOfBlocks(book, sheet, part.extras, [[row, column, row, column]]);
+    const content = op?.cells?.[0]?.[2];
+    return op && content ? textContent(op, content) : null;
 };
+const contentAt = (book: Workbook, row: number, column: number, sheet = 'a') =>
+    book.sheets.has(sheet) ? cellAt(book, sheet, row, column) : undefined;
 const lookAt = (book: Workbook, row: number, column: number) => {
     const part = book.sheets.get('a');
     return part ? book.looks.look(part.bands.look(row, column)) : undefined;
@@ -94,7 +104,7 @@ describe('engine/book/still-holding — stillHolding', () => {
                     [3, 3, { f: "='[b.xlsx]S'!R1C1" }],
                     [4, 4, { f: '=R[1]C+1', v: 5 }],
                 ]),
-                { kind: 'input', sheet: 'a', runs: [[[10, 0, 14, 2], { v: 7 }]] },
+                inputOp('a', { runs: [[[10, 0, 14, 2], { v: 7 }]] }),
                 rows(2, 5, { size: 30, hidden: 1 }),
                 { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
                 { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 1, column: 1 }, whole: 1 },
@@ -112,7 +122,7 @@ describe('engine/book/still-holding — stillHolding', () => {
         test('an inverse that holds a structural op comes back whole, whatever a peer wrote', () => {
             const written: Op[] = [
                 input([[0, 0, { v: 5 }]]),
-                { kind: 'lines', sheet: 'a', rows: true, insert: false, index: 1, count: 1 },
+                { kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[1, 1]] },
             ];
             const { book, apply } = edited(written, input([[0, 0, { v: 'peer' }]]));
             expect(stillHolding(book, apply, written)).toEqual(apply);
@@ -120,7 +130,7 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('an op on a sheet that is gone leaves the inverse', () => {
             const written: Op[] = [input([[0, 0, { v: 5 }]], 'b'), input([[0, 0, { v: 5 }]])];
-            const { book, apply } = edited(written, { kind: 'sheet', delete: 'b' });
+            const { book, apply } = edited(written, { kind: 'sheet', delete: ['b'] });
             expect(stillHolding(book, apply, written)).toEqual([input([[0, 0, { v: 1 }]])]);
         });
 
@@ -145,9 +155,7 @@ describe('engine/book/still-holding — stillHolding', () => {
 
     describe('content', () => {
         test('my listed cell inside my run: it holds what the cell said, and a peer’s typing cuts both', () => {
-            const written: Op[] = [
-                { kind: 'input', sheet: 'a', runs: [[[0, 2, 3, 3], { v: 7 }]], cells: [[1, 3, { v: 9 }]] },
-            ];
+            const written: Op[] = [inputOp('a', { runs: [[[0, 2, 3, 3], { v: 7 }]], cells: [[1, 3, { v: 9 }]] })];
             const whole = edited(written);
             expect(stillHolding(whole.book, whole.apply, written)).toEqual(whole.apply);
             applyOps(whole.book, whole.apply);
@@ -179,21 +187,19 @@ describe('engine/book/still-holding — stillHolding', () => {
         });
 
         test('a peer’s typing in one cell of my run cuts the run around it, into four rectangles', () => {
-            const written: Op[] = [{ kind: 'input', sheet: 'a', runs: [[[10, 2, 19, 8], { v: 7 }]] }];
+            const written: Op[] = [inputOp('a', { runs: [[[10, 2, 19, 8], { v: 7 }]] })];
             const { book, apply } = edited(written, input([[14, 5, { v: 'peer' }]]));
-            expect(apply).toEqual([{ kind: 'input', sheet: 'a', runs: [[[10, 2, 19, 8], null]] }]);
+            expect(apply).toEqual([inputOp('a', { runs: [[[10, 2, 19, 8], null]] })]);
             const held = stillHolding(book, apply, written);
             expect(held).toEqual([
-                {
-                    kind: 'input',
-                    sheet: 'a',
+                inputOp('a', {
                     runs: [
                         [[10, 2, 19, 4], null],
                         [[10, 5, 13, 5], null],
                         [[15, 5, 19, 5], null],
                         [[10, 6, 19, 8], null],
                     ],
-                },
+                }),
             ]);
             applyOps(book, held);
             expect(contentAt(book, 14, 5)).toEqual({ v: 'peer' });
@@ -290,13 +296,14 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('a formula a rename bound goes back while it holds what the rename left, and a peer’s typing stays', () => {
             const typed = "='Later'!R1C1+1";
-            const book = (): Book => ({
-                g: 1,
-                now: 45_000,
-                seed: 3,
-                computed: false,
-                sheets: [sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }), sheetOf('b', 'a1')],
-            });
+            const book = (): Book =>
+                bookFrom({
+                    g: 1,
+                    now: 45_000,
+                    seed: 3,
+                    computed: false,
+                    sheets: [sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }), sheetOf('b', 'a1')],
+                });
             const written: Op[] = [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Later' } }];
             const whole = new Workbook(book());
             const before = bytes(whole);
@@ -329,17 +336,19 @@ describe('engine/book/still-holding — stillHolding', () => {
                 set: { name },
             });
             for (const peers of [[rename('b', 'Away'), rename('c', 'Later')], [rename('b', 'LATER')]]) {
-                const book = new Workbook({
-                    g: 1,
-                    now: 45_000,
-                    seed: 3,
-                    computed: false,
-                    sheets: [
-                        sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }),
-                        sheetOf('b', 'a1'),
-                        sheetOf('c', 'a2'),
-                    ],
-                });
+                const book = new Workbook(
+                    bookFrom({
+                        g: 1,
+                        now: 45_000,
+                        seed: 3,
+                        computed: false,
+                        sheets: [
+                            sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }),
+                            sheetOf('b', 'a1'),
+                            sheetOf('c', 'a2'),
+                        ],
+                    }),
+                );
                 const written = [rename('b', 'Later')];
                 const apply = applyOps(book, written);
                 for (const op of peers) applyOps(book, [op]);
@@ -349,6 +358,31 @@ describe('engine/book/still-holding — stillHolding', () => {
                 applyOps(book, held);
                 expect(contentAt(book, 0, 0)).toEqual(left);
             }
+        });
+
+        test('a rectangle whose cells hold different contents, each what I left, goes back as one rectangle', () => {
+            const written = [inputOp('a', { runs: [[[10, 7, 19, 7], { v: 1 }]], cells: [[15, 7, { v: 2 }]] })];
+            const { book, apply } = edited(written);
+            expect(apply).toEqual([inputOp('a', { runs: [[[10, 7, 19, 7], null]] })]);
+            expect(stillHolding(book, apply, written)).toEqual(apply);
+        });
+
+        test('cells a peer made read alike are cut where my writes under them differ', () => {
+            // My second run wrote 2 on the lower half; the peer wrote 1 there, so the column reads as one content.
+            const written = [
+                inputOp('a', { runs: [[[10, 7, 19, 7], { v: 1 }]] }),
+                inputOp('a', { runs: [[[15, 7, 19, 7], { v: 2 }]] }),
+            ];
+            const { book, apply } = edited(written, inputOp('a', { runs: [[[15, 7, 19, 7], { v: 1 }]] }));
+            expect(stillHolding(book, apply, written)).toEqual([inputOp('a', { runs: [[[10, 7, 14, 7], null]] })]);
+        });
+
+        test('a cell of the inverse no written op wrote goes back whatever it holds: my rename did not bind it', () => {
+            const written: Op[] = [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Later' } }];
+            const { book, apply } = edited(written, input([[1, 0, { v: 'peer' }]]));
+            // An inverse that names a cell the edit never wrote, its formula one the rename leaves as it is.
+            const back = input([[1, 0, { f: '=R1C1+1' }]]);
+            expect(stillHolding(book, [...apply, back], written)).toEqual([...apply, back]);
         });
 
         test('a formula I typed with a new name, then bound by my rename: the rename’s binding is what I left', () => {
@@ -371,6 +405,37 @@ describe('engine/book/still-holding — stillHolding', () => {
             expect(held).toEqual(apply);
             applyOps(book, held);
             expect(bytes(book)).toBe(before);
+        });
+    });
+
+    describe('the cost', () => {
+        test('an area that reads as one content costs one comparison, not one per cell', async () => {
+            // An undo of a clear of 64 whole columns of sevens, after a peer emptied the columns again but one cell.
+            const book = new Workbook(twoSheets());
+            const area: Rect = [0, 10, GRID_ROWS - 1, 73];
+            const written = [inputOp('a', { runs: [[area, null]] })];
+            const apply = [inputOp('a', { runs: [[area, { v: 7 }]] })];
+            applyOps(book, [input([[9, 20, { v: 'peer' }]])]);
+            let held: Op[] = [];
+            // A cell read alone asks the engine for its value; a read of rectangles walks them.
+            const reads = await countCalls(
+                1_000,
+                (count) => count(spyOn(book.engine, 'valueOf')),
+                () => {
+                    held = stillHolding(book, apply, written);
+                },
+            );
+            expect(reads).toBeLessThan(1_000);
+            expect(held).toEqual([
+                inputOp('a', {
+                    runs: [
+                        [[0, 10, GRID_ROWS - 1, 19], { v: 7 }],
+                        [[0, 20, 8, 20], { v: 7 }],
+                        [[10, 20, GRID_ROWS - 1, 20], { v: 7 }],
+                        [[0, 21, GRID_ROWS - 1, 73], { v: 7 }],
+                    ],
+                }),
+            ]);
         });
     });
 
@@ -498,6 +563,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     ],
                     clear: ['size'],
                 },
+            ]);
+            // Lines that hold side by side are one span, whatever other key parts them.
+            const parted = edited(written, rows(4, 5, { size: 44 }), rows(7, 7, { hidden: 1 }));
+            const [held] = stillHolding(parted.book, parted.apply, written);
+            expect('spans' in held && held.spans).toEqual([
+                [2, 3],
+                [6, 9],
             ]);
             // Columns are another axis.
             const columns: FormatOp = {
@@ -674,12 +746,12 @@ describe('engine/book/still-holding — stillHolding', () => {
             json(content && { ...content, link: undefined, s: content.s?.map((run) => run.v) });
         const facets = (book: Workbook): Facets => {
             // A kept formula with no value reads #REF! once computed.
-            while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+            book.engine.recalc();
             const read: Facets = { cells: new Map(), lines: new Map(), records: new Map() };
             for (const [sheet, part] of book.sheets) {
                 for (let row = 0; row < ROWS; row += 1) {
                     for (let column = 0; column < COLUMNS; column += 1) {
-                        const content = cellAt(book, sheet, part.extras, row, column);
+                        const content = cellAt(book, sheet, row, column);
                         const look = json(book.looks.look(part.bands.look(row, column)));
                         if (!content && look === '{}') continue;
                         const runs = json(content?.s?.map(({ v: _, ...style }) => style));

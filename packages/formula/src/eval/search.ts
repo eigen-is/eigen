@@ -16,52 +16,65 @@ import { equal15 } from '../values/precision';
 import { textKey } from '../values/text-order';
 import type { Plain, Reference, Scalar, Value } from '../values/value';
 import { bandOf, heightOf, isArray, isReference, widthOf } from '../values/value';
+import type { Budget } from '../values/wildcard';
 import { patternMatches, patternOf } from '../values/wildcard';
 import type { Evaluator } from './evaluator';
 import { Find } from './signature';
 
+const NO_ITEMS: readonly (Scalar | Reference)[] = [];
+
+// Where the values of a vector lie: the cells of a column from row `top` down, the cells of row `row` of these
+// columns from column `left` on, or `items` from `start` in steps of `step`, with the runs of equal rows or
+// columns an array keeps, null when each is one value.
+type Place =
+    | { readonly column: Column | null; readonly top: number }
+    | { readonly columns: readonly Column[]; readonly row: number; readonly left: number }
+    | {
+          readonly items: ArrayLike<Scalar | Reference>;
+          readonly start: number;
+          readonly step: number;
+          readonly ends: Int32Array | null;
+      };
+
 // One row or one column of a table, ready to be searched.
 export class Vector {
     private readonly workbook: Workbook;
-    // The values are the cells of this column from row `start` down, or the cells of row `row` of these columns
-    // from column `start` on, or else `items` from `start` in steps of `step`.
-    private readonly column: Column | null;
-    private readonly line: readonly Column[] | null;
-    private readonly row: number;
-    private readonly items: ArrayLike<Scalar | Reference>;
-    private readonly start: number;
-    private readonly step: number;
+    // What a pattern spends when it walks a text again.
+    private readonly budget: Budget;
+    // The place, read into the fields its kind has.
+    private readonly column: Column | null = null;
+    private readonly line: readonly Column[] | null = null;
+    private readonly row: number = 0;
+    private readonly items: ArrayLike<Scalar | Reference> = NO_ITEMS;
+    private readonly start: number = 0;
+    private readonly step: number = 1;
     // How many values there are, and how many of them, counted from the first, can be other than blank.
     private readonly length: number;
     private readonly used: number;
     // How many of the values that can be other than blank are held, each for a run of equal values, and where each
     // run ends: null when each is one value. A search that visits every value looks at the held ones only.
     private readonly stored: number;
-    private readonly ends: Int32Array | null;
+    private readonly ends: Int32Array | null = null;
 
-    public constructor(
-        workbook: Workbook,
-        column: Column | null,
-        line: readonly Column[] | null,
-        row: number,
-        items: ArrayLike<Scalar | Reference>,
-        start: number,
-        step: number,
-        length: number,
-        stored: number,
-        ends: Int32Array | null,
-    ) {
-        this.workbook = workbook;
-        this.column = column;
-        this.line = line;
-        this.row = row;
-        this.items = items;
-        this.start = start;
-        this.step = step;
+    public constructor(ctx: Evaluator, place: Place, length: number, stored: number) {
+        this.workbook = ctx.workbook;
+        this.budget = ctx.recalc;
+        if ('items' in place) {
+            this.items = place.items;
+            this.start = place.start;
+            this.step = place.step;
+            this.ends = place.ends;
+        } else if ('columns' in place) {
+            this.line = place.columns;
+            this.row = place.row;
+            this.start = place.left;
+        } else {
+            this.column = place.column;
+            this.start = place.top;
+        }
         this.length = length;
         this.stored = stored;
-        this.ends = ends;
-        this.used = stored === 0 ? 0 : (ends?.[stored - 1] ?? stored);
+        this.used = stored === 0 ? 0 : (this.ends?.[stored - 1] ?? stored);
     }
 
     // The place of the key itself, a text key as a pattern, or of the last value at most the key among values taken
@@ -121,7 +134,7 @@ export class Vector {
             if (pattern !== null && pattern.literal === null) {
                 for (let at = first; at !== end; at += step) {
                     const value = this.heldAt(at);
-                    if (typeof value === 'string' && patternMatches(pattern, textKey(value))) {
+                    if (typeof value === 'string' && patternMatches(pattern, textKey(value), this.budget)) {
                         return this.placeOf(at, reverse);
                     }
                 }
@@ -251,7 +264,7 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
     const { workbook } = ctx;
     // Outside the range there is nothing to search: a row or a column of it holds no cell that it does not name.
     if (index < 0 || index >= (down ? widthOf(range) : heightOf(range))) {
-        return new Vector(workbook, null, null, 0, [], 0, 1, 0, 0, null);
+        return new Vector(ctx, { items: NO_ITEMS, start: 0, step: 1, ends: null }, 0, 0);
     }
     if (isReference(range) && down) {
         const left = range.left + index;
@@ -261,7 +274,7 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
         // The blanks at the end of the range take no part, whatever cells the column holds below it.
         let used = column === undefined ? 0 : Math.max(0, Math.min(length, column.length - range.top));
         while (used > 0 && (column.kind[range.top + used - 1] & KIND_MASK) === CellKind.Empty) used -= 1;
-        return new Vector(workbook, column ?? null, null, 0, [], range.top, 1, length, used, null);
+        return new Vector(ctx, { column: column ?? null, top: range.top }, length, used);
     }
     if (isReference(range)) {
         const row = range.top + index;
@@ -270,31 +283,28 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
         const length = widthOf(range);
         let used = Math.max(0, Math.min(length, columns.length - range.left));
         while (used > 0 && workbook.value(columns[range.left + used - 1], row) === null) used -= 1;
-        return new Vector(workbook, null, columns, row, [], range.left, 1, length, used, null);
+        return new Vector(ctx, { columns, row, left: range.left }, length, used);
     }
-    if (!isArray(range)) return new Vector(workbook, null, null, 0, [range], 0, 1, 1, 1, null);
+    if (!isArray(range)) return new Vector(ctx, { items: [range], start: 0, step: 1, ends: null }, 1, 1);
     const { items, width } = range;
     const start = down ? bandOf(range.columnEnds, index) : bandOf(range.rowEnds, index) * width;
     const step = down ? width : 1;
     // The blanks at the end never take part.
     let stored = down ? range.height : width;
     while (stored > 0 && items[start + (stored - 1) * step] === null) stored -= 1;
-    return new Vector(
-        workbook,
-        null,
-        null,
-        0,
-        items,
-        start,
-        step,
-        down ? range.rows : range.columns,
-        stored,
-        down ? range.rowEnds : range.columnEnds,
-    );
+    const ends = down ? range.rowEnds : range.columnEnds;
+    return new Vector(ctx, { items, start, step, ends }, down ? range.rows : range.columns, stored);
 }
 
 // Whether a cell holds the key: a value of its kind that equals it, a text by the id of its upper-cased form.
-function holds(strings: StringTable, column: Column, row: number, kind: number, num: number, ref: number): boolean {
+export function holds(
+    strings: StringTable,
+    column: Column,
+    row: number,
+    kind: number,
+    num: number,
+    ref: number,
+): boolean {
     if (row >= column.length || (column.kind[row] & KIND_MASK) !== kind) return false;
     if (kind === CellKind.Number) return equal15(column.num[row], num);
     return kind === CellKind.Text ? strings.upper(column.ref[row]) === ref : column.ref[row] === ref;

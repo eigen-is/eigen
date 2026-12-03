@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { editOf, GRID_ROWS } from '@workspace/formula/text';
 import { RunList } from '../../../engine/book/run-list';
 
 const LAST = GRID_ROWS - 1;
@@ -11,6 +11,16 @@ function runs(list: RunList): number[][] {
 
 function listOf(...pairs: number[][]): RunList {
     return RunList.of(pairs.flat());
+}
+
+// One span of rows inserted like the row `like`, the one before it or the one it pushes on, or plain below 0.
+function insertRows(list: RunList, index: number, count: number, like: number): void {
+    const beside = like < 0 ? undefined : like === index ? 'after' : 'before';
+    list.insertRows(editOf(true, [[index, index + count - 1]], GRID_ROWS), beside);
+}
+
+function deleteRows(list: RunList, index: number, count: number): void {
+    list.deleteRows(editOf(false, [[index, index + count - 1]], GRID_ROWS));
 }
 
 describe('engine/book/run-list — RunList', () => {
@@ -152,7 +162,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('like the row above: the run above gets longer', () => {
             const list = striped();
-            list.insertRows(10, 5, 9);
+            insertRows(list, 10, 5, 9);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [15, 2],
@@ -162,7 +172,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('like the row at the index: its run gets longer', () => {
             const list = striped();
-            list.insertRows(10, 5, 10);
+            insertRows(list, 10, 5, 10);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [10, 2],
@@ -172,7 +182,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('plain: the new rows stand between two runs', () => {
             const list = striped();
-            list.insertRows(10, 5, -1);
+            insertRows(list, 10, 5, -1);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [10, 0],
@@ -180,7 +190,7 @@ describe('engine/book/run-list — RunList', () => {
                 [25, 3],
             ]);
             const inside = striped();
-            inside.insertRows(12, 5, -1);
+            insertRows(inside, 12, 5, -1);
             expect(runs(inside)).toEqual([
                 [0, 1],
                 [10, 2],
@@ -193,7 +203,7 @@ describe('engine/book/run-list — RunList', () => {
         test('inside a run every like but plain only moves the runs below', () => {
             for (const like of [11, 12]) {
                 const list = striped();
-                list.insertRows(12, 5, like);
+                insertRows(list, 12, 5, like);
                 expect(runs(list)).toEqual([
                     [0, 1],
                     [10, 2],
@@ -204,7 +214,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('at row 0 the row above is plain and the row at the index is row 0', () => {
             const plain = striped();
-            plain.insertRows(0, 5, -1);
+            insertRows(plain, 0, 5, -1);
             expect(runs(plain)).toEqual([
                 [0, 0],
                 [5, 1],
@@ -212,7 +222,7 @@ describe('engine/book/run-list — RunList', () => {
                 [25, 3],
             ]);
             const below = striped();
-            below.insertRows(0, 5, 0);
+            insertRows(below, 0, 5, 0);
             expect(runs(below)).toEqual([
                 [0, 1],
                 [15, 2],
@@ -223,7 +233,7 @@ describe('engine/book/run-list — RunList', () => {
         test('a plain list stays without a run', () => {
             for (const like of [-1, 6, 7]) {
                 const list = new RunList();
-                list.insertRows(7, 3, like);
+                insertRows(list, 7, 3, like);
                 expect(list.count).toBe(0);
             }
         });
@@ -232,7 +242,7 @@ describe('engine/book/run-list — RunList', () => {
     describe('deleteRows', () => {
         test('the rows below move up and the runs that meet join', () => {
             const list = listOf([0, 1], [10, 2], [20, 1], [30, 4]);
-            list.deleteRows(10, 10);
+            deleteRows(list, 10, 10);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [20, 4],
@@ -241,7 +251,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('a delete inside one run only moves the runs below', () => {
             const list = listOf([0, 1], [10, 2], [20, 3]);
-            list.deleteRows(12, 3);
+            deleteRows(list, 12, 3);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [10, 2],
@@ -251,7 +261,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('a delete across runs keeps what is left of the first and the last', () => {
             const list = listOf([0, 1], [10, 2], [20, 3], [30, 4]);
-            list.deleteRows(5, 20);
+            deleteRows(list, 5, 20);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [5, 3],
@@ -261,7 +271,7 @@ describe('engine/book/run-list — RunList', () => {
 
         test('rows that enter at the end wear the look of the last row', () => {
             const list = listOf([0, 1], [LAST, 7]);
-            list.deleteRows(3, 2);
+            deleteRows(list, 3, 2);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [LAST - 2, 7],
@@ -271,28 +281,28 @@ describe('engine/book/run-list — RunList', () => {
 
         test('a delete that reaches the end leaves the look of the last row that stays', () => {
             const list = listOf([0, 1], [10, 2], [LAST, 7]);
-            list.deleteRows(LAST - 1, 2);
+            deleteRows(list, LAST - 1, 2);
             expect(runs(list)).toEqual([
                 [0, 1],
                 [10, 2],
             ]);
             const cut = listOf([0, 1], [10, 2], [20, 3]);
-            cut.deleteRows(15, GRID_ROWS - 15);
+            deleteRows(cut, 15, GRID_ROWS - 15);
             expect(runs(cut)).toEqual([
                 [0, 1],
                 [10, 2],
             ]);
             const plain = listOf([0, 0], [10, 2]);
-            plain.deleteRows(10, GRID_ROWS - 10);
+            deleteRows(plain, 10, GRID_ROWS - 10);
             expect(plain.count).toBe(0);
         });
 
         test('deleting every row leaves a plain list', () => {
             const list = listOf([0, 1], [10, 2]);
-            list.deleteRows(0, GRID_ROWS);
+            deleteRows(list, 0, GRID_ROWS);
             expect(list.count).toBe(0);
             const empty = new RunList();
-            empty.deleteRows(4, 4);
+            deleteRows(empty, 4, 4);
             expect(empty.count).toBe(0);
         });
     });

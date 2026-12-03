@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { MAX_STORED_LENGTH, MOST_TEXT } from '@workspace/formula/text';
 import {
     BAND_WEIGHT,
     EXTRA_WEIGHT,
@@ -17,7 +17,7 @@ import {
     MIDWAY,
 } from '../../sheets/limits';
 
-const EMPTY = { slots: 0, runs: 0, bands: 0, extras: 0, records: 0, sheets: 1 };
+const EMPTY = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0, records: 0, sheets: 1 };
 
 describe('fits', () => {
     test('a workbook at every limit fits', () => {
@@ -51,6 +51,11 @@ describe('fits', () => {
         expect(fits({ ...EMPTY, sheets: MAX_SHEETS + 1 })).toBe('too-many-sheets');
     });
 
+    test('one character of value text past the limit is too much text', () => {
+        expect(fits({ ...EMPTY, text: MOST_TEXT })).toBeNull();
+        expect(fits({ ...EMPTY, text: MOST_TEXT + 1 })).toBe('too-much-text');
+    });
+
     test('too many cells is told before too many formats', () => {
         expect(fits({ ...EMPTY, slots: MAX_VALUE_SLOTS + 1, runs: MAX_STYLE_RUNS + 1 })).toBe('too-many-cells');
     });
@@ -62,6 +67,7 @@ describe('fits', () => {
             runs: 2 * MAX_STYLE_RUNS - 10 * BAND_WEIGHT - 5 * EXTRA_WEIGHT,
             bands: 10,
             extras: 5,
+            text: 2 * MOST_TEXT,
             records: 2 * MAX_RECORDS_PER_TYPE,
             sheets: 2 * MAX_SHEETS,
         };
@@ -69,6 +75,7 @@ describe('fits', () => {
         expect(fits(twice)).toBe('too-many-cells');
         expect(fits({ ...twice, slots: twice.slots + 1 }, MIDWAY)).toBe('too-many-cells');
         expect(fits({ ...twice, runs: twice.runs + 1 }, MIDWAY)).toBe('too-many-formats');
+        expect(fits({ ...twice, text: twice.text + 1 }, MIDWAY)).toBe('too-much-text');
         expect(fits({ ...twice, records: twice.records + 1 }, MIDWAY)).toBe('too-many-records');
         expect(fits({ ...twice, sheets: twice.sheets + 1 }, MIDWAY)).toBe('too-many-sheets');
     });
@@ -78,8 +85,11 @@ describe('the limits', () => {
     test('hold the ruled numbers', () => {
         expect([MAX_VALUE_SLOTS, MAX_STYLE_RUNS, BAND_WEIGHT, EXTRA_WEIGHT]).toEqual([4_000_000, 4_000_000, 32, 5]);
         expect([MAX_ID_LENGTH, MAX_ORDER_KEY, MAX_SHORT_TEXT]).toEqual([64, 64, 256]);
-        expect(MAX_TEXT_LENGTH).toBe(MAX_STORED_LENGTH);
-        expect(MAX_BATCH_JSON).toBe(4 * 1024 * 1024);
+        // A text value and a formula have their own bounds: a formula is 8,192 characters stored, a text 131,072.
+        expect([MAX_TEXT_LENGTH, MAX_STORED_LENGTH]).toEqual([131_072, 8192]);
+        expect(MAX_BATCH_JSON).toBe(16 * 1024 * 1024);
+        // The value text a workbook holds, typed or computed, counted per cell: twice the most of any corpus file.
+        expect(MOST_TEXT).toBe(2 ** 26);
     });
 
     test('hold the counts of records, runs and sheets', () => {

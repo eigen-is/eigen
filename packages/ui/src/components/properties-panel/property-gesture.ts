@@ -1,38 +1,33 @@
+// How a properties panel's writes become undo steps. A control that writes on every change, such as a slider per drag
+// frame or a number field per keystroke, holds one gesture open until its commit, so ⌘Z reverts the whole edit, and a
+// discrete op, such as a canvas element op, is sealed into a step of its own. The host, such as the canvas, supplies
+// the gesture and its undo history through context, since only it knows its undo stack.
+
 import { undoChord } from '@workspace/ui/lib/undoChord';
 import type { KeyboardEvent } from 'react';
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react';
 import type * as Y from 'yjs';
 
-// Opens one undo step and returns its release. Every control in the panel writes on every change — a
-// slider per drag frame, a number field per keystroke — so the control opens a gesture on its first
-// write and releases it on commit or blur, and ⌘Z reverts the whole edit rather than one digit of it.
-// The host supplies it on PropertyGestureContext because only the host knows the undo stack; the
-// control just spans the edit.
-export type BeginGesture = () => () => void;
+// Opens one undo step and returns its release.
+type BeginGesture = () => () => void;
 
-// Default: no host gesture, so every write stands alone — the behaviour of a panel over an undo stack
-// that has no hold to offer (docs' ProseMirror history).
+// Without a host gesture every write stands alone, as over an undo stack that has no hold to offer.
 const NO_GESTURE: BeginGesture = () => () => {};
 
 export const PropertyGestureContext = createContext<BeginGesture>(NO_GESTURE);
 
-// The host's undo and redo, for the fields that write as the user types: what such a field shows is already the
-// document's, so ⌘Z in it takes back the document's step. Left to the browser, the field's own undo walks the text
-// back a character at a time, writing each one. A host whose undo hotkey fires in fields too (the canvas) has none.
+// ⌘Z in a field that writes as the user types runs the host's undo, not the browser's, which would write the text back
+// a character at a time. A host whose undo hotkey already fires in fields gives none.
 export type PropertyHistory = { undo: () => void; redo: () => void };
 
 export const PropertyHistoryContext = createContext<PropertyHistory | null>(null);
 
-// The hold every panel control that writes as the user goes runs on: `hold` opens the gesture on the
-// first write and is idempotent, `end` releases it on a commit or a blur and may be called again.
-// Released on unmount too — a gesture the control never sees end (Escape mid-edit deselects and
-// unmounts the section, and so does a peer deleting the element) would leave the hold open, and every
-// later edit would merge into that one undo step. `undoKey` ends the edit on ⌘Z, ⇧⌘Z or Ctrl+Y and runs
-// the host's history, if it has one; it returns whether the key was one, so the field drops its draft
-// and shows what the undo left.
+// The hold is released on unmount too: a control unmounted mid-edit, by Escape or a peer's delete, would otherwise
+// leave it open, and every later edit would merge into that one step.
 export function useHeldGesture(): {
     hold: () => void;
     end: () => void;
+    // Whether the key was an undo chord, so the field drops its draft and shows what the undo left.
     undoKey: (e: KeyboardEvent) => boolean;
 } {
     const beginGesture = useContext(PropertyGestureContext);
@@ -64,10 +59,8 @@ export function useHeldGesture(): {
     return { hold, end, undoKey };
 }
 
-// One discrete op = one undo step. Y.UndoManager merges everything inside a 500ms capture window, so a
-// discrete op seals on BOTH sides: nothing that happened just before it (a nudge) and nothing that
-// follows joins its step. The canvas' element ops, the panel's writes and the frame ops all go through
-// this — a gesture that deliberately coalesces (a nudge, a keystroke) simply doesn't call it.
+// Y.UndoManager merges everything inside its capture window, so a discrete op seals on both sides to be one step: no
+// nudge just before it and nothing after it joins its step.
 export function sealed<T>(undoManager: Y.UndoManager | null, op: () => T): T {
     // A gesture is holding the window open (holdCapture), and it owns the step: sealing a write inside
     // it would split one typed number into a step per digit.
@@ -78,19 +71,12 @@ export function sealed<T>(undoManager: Y.UndoManager | null, op: () => T): T {
     return result;
 }
 
-// The continuous counterpart of `sealed`: one GESTURE = one undo step, however long it lasts. A
-// slider drag writes live so the canvas updates under the pointer, and merely leaving those writes
-// unsealed is not enough — Y.UndoManager only merges changes that land within `captureTimeout` of
-// each other, so a slow drag, or a pause to look at the result, silently splits into several steps.
-// Hold the window open for the gesture instead, and seal at both ends. Returns the release, which is
-// idempotent: a gesture can end more than once (Radix commits AND the pointer-up fires, or an unmount
-// cleanup follows a commit), and a second restore would write back the Infinity the first one left.
+// Y.UndoManager merges only writes within captureTimeout of each other, so a slow drag would split into several steps:
+// the window is held open for the gesture instead. The release may run more than once, as a commit and then an unmount.
 export function holdCapture(undoManager: Y.UndoManager | null): () => void {
     if (!undoManager) return () => {};
     const previous = undoManager.captureTimeout;
-    // A hold is already open, so this one is a no-op: capturing Infinity as the timeout to restore would
-    // make the inner release leave the window open forever, and sealing here would split the outer
-    // gesture's step in two. The outer hold stays in charge.
+    // An outer hold stays in charge: restoring its Infinity would leave the window open forever.
     if (previous === Number.POSITIVE_INFINITY) return () => {};
     undoManager.stopCapturing();
     undoManager.captureTimeout = Number.POSITIVE_INFINITY;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { LineEdit } from '../../text';
+import type { SheetEdit } from '../../text';
 import { GONE, parseStored, printStored, toA1, transformLines } from '../../text';
 import { at, treeStored } from '../text/support';
 import { deleteColumns, deleteRows, insertColumns, insertRows, lineAfter, shown, tree } from './support';
@@ -7,7 +7,7 @@ import { deleteColumns, deleteRows, insertColumns, insertRows, lineAfter, shown,
 type Outcome = { text: string; changed: boolean; lossy: boolean; recompute: boolean; resized: boolean; slid: boolean };
 
 // A formula typed at `host` on `hostSheet`, taken through the edit and read back at the host's new place.
-function after(text: string, host: string, edit: LineEdit, hostSheet = 's1'): Outcome {
+function after(text: string, host: string, edit: SheetEdit, hostSheet = 's1'): Outcome {
     const before = tree(text, host);
     const [row, column] = at(host);
     const result = transformLines(before, edit, hostSheet, edit.rows ? row : column);
@@ -130,7 +130,7 @@ describe('the three flags', () => {
     );
     test('a running total filled down is resized where the row lands in its range, and a seed only for a lost row', () => {
         const filled = tree('=SUM(A$1:A9)', 'B9');
-        const outcomes = (edit: LineEdit) =>
+        const outcomes = (edit: SheetEdit) =>
             [4, 5, 6, 7].map((host) => {
                 const { tree: mapped, lossy, recompute, resized } = transformLines(filled, edit, 's1', host);
                 const flags = [lossy && 'lossy', recompute && 'seed', resized && 'resized'].filter(Boolean);
@@ -223,10 +223,10 @@ describe('what the transform leaves alone', () => {
         expect(printStored(result.tree)).toBe('=SUM(#REF!:R5C1)+SUM([s1]!#REF!:[s1]!R[5]C)');
         expect(result.tree.children[1].children[0].children[0]).toBe(before.children[1].children[0].children[0]);
     });
-    test('a sum of thousands of terms, which is a tree that deep', () => {
-        const before = treeStored(`=${'R[4]C+'.repeat(21000)}R1C1`);
+    test('a sum of as many terms as a stored text holds, which is a tree that deep', () => {
+        const before = treeStored(`=${'R[4]C+'.repeat(1364)}R1C1`);
         const result = transformLines(before, insertRows(3), 's1', 0);
-        expect(printStored(result.tree)).toBe(`=${'R[5]C+'.repeat(21000)}R1C1`);
+        expect(printStored(result.tree)).toBe(`=${'R[5]C+'.repeat(1364)}R1C1`);
         expect(transformLines(before, insertRows(3), 's2', 0).tree).toBe(before);
     });
     test('every part of the formula around its references', () => {

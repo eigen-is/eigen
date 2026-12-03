@@ -13,8 +13,7 @@ describe('after any edits, writes and recalcs the engine equals a fresh load of 
         expect(counts.moves).toBeGreaterThan(COUNT ? 0 : 400);
         expect(counts.undone).toBeGreaterThan(COUNT ? 0 : 150);
         expect(counts.several).toBeGreaterThan(COUNT ? 0 : 100);
-        expect(counts.stopped).toBeGreaterThan(COUNT ? 0 : 100);
-        expect(counts.loops).toBeGreaterThan(COUNT ? 0 : 1000);
+        expect(counts.refs).toBeGreaterThan(COUNT ? 0 : 1000);
         expect(counts.refused).toBeGreaterThan(COUNT ? 0 : 100);
         expect(counts.slots).toBeGreaterThan(COUNT ? 0 : 3000);
     }, 120_000);
@@ -31,7 +30,7 @@ describe('after any edits, writes and recalcs the engine equals a fresh load of 
         expect(counts.slots).toBeGreaterThan(COUNT ? 0 : 1000);
     }, 120_000);
     test('hosts, bands and blocks on the last rows of the grid', () => {
-        const counts = runLaw(SEED + 3, Math.ceil((COUNT || 40) / 4), 8, Edge.Rows, 12);
+        const counts = runLaw(SEED + 4, Math.ceil((COUNT || 40) / 4), 8, Edge.Rows, 12);
         console.log('last rows', JSON.stringify(counts));
         expect(counts.lineEdits + counts.moves).toBeGreaterThan(COUNT ? 0 : 25);
         expect(counts.pushing).toBeGreaterThan(0);

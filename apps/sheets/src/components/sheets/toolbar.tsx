@@ -1,5 +1,6 @@
 // The host's end of the workbook's bar: the File menu, with the export progress and the import picker it opens. The
 // Workbook renders it inside its bar, so the File menu hands the focus back to the cell editor as its own menus do.
+// Write access gates its Drive rows and Import, which replaces the workbook or adds sheets to it.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { useCellEditorRefocus } from '@workspace/sheet';

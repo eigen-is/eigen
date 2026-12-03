@@ -1,143 +1,82 @@
-// A workbook's Yjs doc, read and written on the server. The transform process reads it as Sheet[], for example for an
-// export or a preview, and replays the pending ops over the snapshot as a browser does. It also folds the head of the
-// ops into a new snapshot when the document closes, and builds the addSheet ops an Import… as new tabs pushes.
+// A workbook's Yjs doc on the server, in the transform process. Every reader, such as an export, the preview and the
+// search extract, reads the book through `readBook`. `compactBook` folds the head of the log into a new snapshot when
+// the document closes, and `replaceBook` builds the book a restore or an import writes over a document.
 
-import type { Op, Sheet } from '@workspace/lib/sheets';
-import {
-    decodeSheetsSnapshot,
-    encodeSheetsSnapshot,
-    readSheetsLog,
-    readSheetsSnapshotJson,
-} from '@workspace/lib/sheets';
-import {
-    copySheetName,
-    decodeOrDefault,
-    mapChartRefs,
-    recalcSheets,
-    renameSheetTexts,
-    replaySheetsOps,
-    replaySheetsSteps,
-    SkippedRecompute,
-    sheetFinder,
-    sheetNameKey,
-    withMaterializedData,
-} from '@workspace/sheet/engine';
+import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { RefusalKey } from '@workspace/lib/sheets/refusal';
+import type { Workbook } from '@workspace/sheet/engine';
+import { loadBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
-import type { SheetsWeight } from '../import/sheets/limits';
-import { assertInsertFits } from '../import/sheets/limits';
-import type { SheetsWorkbookJson } from './transform/protocol';
+import type { TransformWarning } from './transform/protocol';
 
-// What the server's recalc lets an untrusted workbook's formulas cost. Past any bound the recalc fails like any other,
-// and the sheets keep the values they hold.
-export const SERVER_RECALC_BUDGET = {
-    // The slots the dependency index lists each range in, the range cut to its sheet. A range lies in the 64 × 16
-    // blocks it meets, but a long range from the top or left takes one slot per column or row instead.
-    maxDependencySlots: 280_000_000,
-    // The index entries the formula cells' lookups visit, whether a range covers the cell or not. A range that covers
-    // no cell makes no link, so the links alone would not bound the time spent counting.
-    maxDependencyVisits: 90_000_000,
-    // The links between formulas, one per formula cell a formula reads. They bound the graph's memory, which the slots
-    // don't, because a whole column costs one slot but many formulas reading it make many links.
-    maxDependencyEdges: 40_000_000,
-    // The cells the evaluation of ranges reads, which bounds the recalc time.
-    maxCellsRead: 32_000_000,
-};
-
-// What a compaction's run keeps after its fold's deadline: the encode and the reply, and the part of the last batch no
-// check reaches, such as a row op's shift and formula rewrite.
+// The time a read gives the formulas nobody computed yet, which the shortest job that reads, a preview, has room for.
+const READ_RECALC_MS = 10_000;
+// What a run keeps after its deadline: the encode and the reply, a batch that started just before it, and a call the
+// recalc cannot halt inside up to this size. The transform's kill bounds a longer one, such as wildcards on long texts.
 const FOLD_MARGIN_MS = 5_000;
 
-// A stored workbook is read in the transform process, which loads the Yjs doc first. `recalcError` is set when the
-// recalc failed and the sheets keep their replayed values.
-export function readSheetsFromDoc(
-    doc: Y.Doc,
-    { recalc = true }: { recalc?: boolean } = {},
-): { sheets: Sheet[]; recalcError: string | null } {
-    const { sheets, computed } = decodeOrDefault(readSheetsSnapshotJson(doc));
-    // The snapshot stores cells as a list, but conditional formats and the cross-sheet formula resolver read the dense
-    // `data` matrix. One far-flung cell makes a huge grid, which the transform's deadline bounds.
-    const replayed = replaySheetsOps(sheets, readSheetsLog(doc), undefined, SERVER_RECALC_BUDGET).map(
-        withMaterializedData,
-    );
-
-    // Only a workbook nobody computed is recalculated, and only for an export: a recalc can outlast a preview or a
-    // search extract. A recalc that fails leaves the replayed values, because an export must not fail on it.
-    if (!recalc || computed) return { sheets: replayed, recalcError: null };
-    try {
-        return {
-            sheets: recalcSheets(replayed, SERVER_RECALC_BUDGET),
-            recalcError: null,
-        };
-    } catch (e) {
-        return { sheets: replayed, recalcError: e instanceof Error ? e.message : String(e) };
-    }
+// A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
+// of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
+export function readBook(doc: Y.Doc): Workbook | RefusalKey {
+    // Each entry is read as the load asks for it, so one batch's parse is held at a time.
+    const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().values().map(readEntry));
+    if (typeof book !== 'string') settle(book, performance.now() + READ_RECALC_MS);
+    return book;
 }
 
-// A compaction folds the head of the log, the batches it replays before `deadlineAt`, the wall-clock time its job is
-// killed at. A batch past the deadline or a budget would store values a browser computes differently, so it waits.
-export function compactSheetsSnapshot(
-    snapshotJson: string | null,
-    batchesJson: string,
+// What a reader adds when the read ran out of time: the formulas it did not finish show the values they last held.
+export const UNSETTLED_BOOK: TransformWarning = {
+    code: 'recalc-failed',
+    message: 'The formulas did not finish computing in time',
+};
+
+// The fold: the log's first entries land on the snapshot's book for the first half of the run, then it is computed
+// and encoded. `deadlineAt` is the wall-clock time the run is killed at, and `folded` the entries the snapshot holds.
+export function compactBook(
+    snapshot: string | undefined,
+    entries: readonly unknown[],
     deadlineAt: number,
-): { snapshot: string; dropped: number; folded: number } {
+): { snapshot: string; folded: number } | RefusalKey {
     // The child's own clock from here, since the wall clock is the one both processes share but can be set.
-    const deadline = performance.now() + deadlineAt - Date.now() - FOLD_MARGIN_MS;
-    const { sheets, computed } = decodeOrDefault(snapshotJson);
-    // Time bounds the fold, not the cells it reads, whose cost varies with the formulas.
-    const budgets = { ...SERVER_RECALC_BUDGET, maxCellsRead: Number.POSITIVE_INFINITY, deadline };
-    let replayed = sheets;
+    const start = performance.now();
+    const end = start + deadlineAt - Date.now() - FOLD_MARGIN_MS;
+    const landBy = (start + end) / 2;
     let folded = 0;
-    let dropped = 0;
-    for (const step of replaySheetsSteps(sheets, JSON.parse(batchesJson), budgets)) {
-        if (step.dropped instanceof SkippedRecompute) {
-            if (folded === 0) throw step.dropped;
-            break;
+    // Each entry is read as the load asks for it, so one batch's parse is held at a time. The first is always
+    // folded, whatever the clock says: the swap checks the log by the folded entries, and none would check nothing.
+    const head = function* () {
+        for (const entry of entries) {
+            folded += 1;
+            yield readEntry(entry);
+            if (performance.now() >= landBy) return;
         }
-        if (step.dropped !== null) dropped += 1;
-        replayed = step.sheets;
-        folded += 1;
-        if (performance.now() > deadline) break;
-    }
-    // The compaction never recalculates, so a workbook nobody computed stays uncomputed, and an export computes it.
-    return { snapshot: encodeSheetsSnapshot(replayed, { computed }), dropped, folded };
+    };
+    const book = loadBook(snapshot, head());
+    if (typeof book === 'string') return book;
+    // A book the run leaves unsettled is stored as not computed, as its content says, so no stale value is trusted.
+    settle(book, end);
+    return { snapshot: encodeBook(book.content()), folded };
 }
 
-// Import… as new tabs: one batch of addSheet ops, which an open tab adds live as a peer's and keeps its undo. The
-// workbook is replayed as a tab opening it shows it, so a sheet an earlier insert added holds its name.
-export function addSheetsBatch(workbook: SheetsWorkbookJson, snapshotJson: string, weight: SheetsWeight): Op[] {
-    const current = replaySheetsOps(
-        decodeOrDefault(workbook.snapshot).sheets,
-        JSON.parse(workbook.batches),
-        undefined,
-        SERVER_RECALC_BUDGET,
-    );
-    assertInsertFits(current, weight);
-    const imported = decodeSheetsSnapshot(snapshotJson);
-    const taken = current.map((sheet) => sheet.name);
-    const renames = new Map<string, string>();
-    const fresh = imported.map((sheet) => {
-        const clashes = taken.some((other) => sheetNameKey(other) === sheetNameKey(sheet.name));
-        const name = clashes ? copySheetName(sheet.name, taken) : sheet.name;
-        if (name !== sheet.name) renames.set(sheet.name, name);
-        taken.push(name);
-        return { id: crypto.randomUUID(), name };
-    });
-    const ids = new Map(imported.map((sheet, i) => [sheet.id, fresh[i].id]));
-    const findImported = sheetFinder(imported);
+// The book a replacement writes over a document, such as a restored version: that state's book, its whole log landed,
+// one generation past its own and past the replaced snapshot's, so every reader skips a batch written on either.
+export function replaceBook(
+    current: string | undefined,
+    snapshot: string | undefined,
+    entries: readonly unknown[],
+    deadlineAt: number,
+): { snapshot: string } | RefusalKey {
+    const end = performance.now() + deadlineAt - Date.now() - FOLD_MARGIN_MS;
+    const book = loadBook(snapshot, entries.values().map(readEntry));
+    if (typeof book === 'string') return book;
+    settle(book, end);
+    const replaced = current === undefined ? null : decodeBook(current);
+    return { snapshot: encodeBook({ ...book.content(), g: Math.max(replaced?.g ?? 0, book.g) + 1 }) };
+}
 
-    return imported.map((source, i): Op => {
-        const { id, name } = fresh[i];
-        const sheet = renameSheetTexts(source, findImported, renames);
-        const charts = Object.fromEntries(
-            Object.entries(sheet.charts ?? {}).map(([key, chart]) => [
-                key,
-                mapChartRefs(chart, (ref) => {
-                    const sheetId = ids.get(ref.sheetId);
-                    return sheetId ? { ...ref, sheetId } : ref;
-                }),
-            ]),
-        );
-        const value: Sheet = { ...sheet, id, name, order: current.length + i, charts };
-        return { op: 'addSheet', id, path: [], value };
-    });
+// Computes what is left to compute in one pass, which the engine halts, inside a formula too, once the clock passes
+// `until`. Formulas it did not finish hold the values they last had.
+function settle(book: Workbook, until: number): void {
+    book.engine.recalc(() => performance.now() >= until);
 }

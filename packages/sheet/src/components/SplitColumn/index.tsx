@@ -16,9 +16,9 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { cellValue } from '../../engine/format';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import { getDataArr, getFlowdata, getRangetxt, getRegStr, updateMoreCell } from '../../state';
+import { getRegStr, rangeLabel, splitPieces } from '../../state';
+import { splitText } from '../../state/writers/cells';
 
 // Each id is the one getRegStr reads.
 const SEPARATORS = [
@@ -40,7 +40,7 @@ export function SplitColumn() {
     const refusalId = `${id}-refusal`;
 
     const regStr = getRegStr(selected, otherValue);
-    const pieces = getDataArr(regStr, context);
+    const pieces = splitPieces(regStr, context);
 
     const toggle = (id: string, checked: boolean) => {
         setRefusal(undefined);
@@ -55,43 +55,34 @@ export function SplitColumn() {
     // The question takes the slot over, so this dialog's own close after the submit does nothing.
     const split = () => {
         const selection = context.selections?.[0];
-        const data = getFlowdata(context);
+        const sheet = context.book.sheet(context.currentSheetId);
         // The dialog opens on a selected column of a loaded sheet.
-        if (!selection || !data) return;
+        if (!selection || !sheet) return;
         if (selected.has('other') && !otherValue) {
             setRefusal({ field: 'other', message: 'Type the other separator' });
             return false;
         }
         // One piece per cell leaves nothing to split.
-        if (pieces[0].length === 1) {
+        if (pieces.width === 1) {
             setRefusal({
                 field: 'separators',
                 message: regStr ? 'No selected cell holds these separators' : 'Choose a separator',
             });
             return false;
         }
-        const r = selection.row[0];
+        const [r1, r2] = selection.row;
         const c = selection.column[0];
-        const write = () =>
-            setContext((ctx) => {
-                updateMoreCell(r, c, pieces, ctx);
-            });
-        let overwrites = false;
-        for (let i = 0; i < pieces.length; i += 1) {
-            for (let j = 1; j < pieces[0].length; j += 1) {
-                if (cellValue(data[r + i][c + j]) != null) overwrites = true;
-            }
-        }
-        if (!overwrites) {
+        const write = () => setContext((ctx, apply) => splitText(ctx, apply, regStr, pieces.width));
+        const target = { row: [r1, r2], column: [c + 1, c + pieces.width - 1] };
+        if (sheet.values([r1, c + 1, r2, c + pieces.width - 1]).next().done) {
             write();
             return;
         }
-        const target = { row: [r, r + pieces.length - 1], column: [c + 1, c + pieces[0].length - 1] };
         showConfirm({
             title: 'Replace data?',
             description: (
                 <>
-                    There's already data in <strong>{getRangetxt(context, context.currentSheetId, target)}</strong>. Do
+                    There's already data in <strong>{rangeLabel(context, context.currentSheetId, target)}</strong>. Do
                     you want to replace it?
                 </>
             ),
@@ -153,13 +144,11 @@ export function SplitColumn() {
                     <div className="border p-1.5 h-[100px] overflow-y-auto select-none [&_table]:border-collapse [&_td]:border [&_td]:border-border">
                         <table>
                             <tbody>
-                                {Array.from(pieces.entries(), ([rowIndex, row]) => (
+                                {Array.from(pieces.rows.entries(), ([rowIndex, row]) => (
                                     <tr key={rowIndex}>
-                                        {row.length === 0 ? (
-                                            <td />
-                                        ) : (
-                                            Array.from(row.entries(), ([column, cell]) => <td key={column}>{cell}</td>)
-                                        )}
+                                        {Array.from(row.entries(), ([column, cell]) => (
+                                            <td key={column}>{cell}</td>
+                                        ))}
                                     </tr>
                                 ))}
                             </tbody>

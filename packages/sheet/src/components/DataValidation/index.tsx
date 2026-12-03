@@ -3,6 +3,7 @@
 // range. A refused range or value keeps it open with the reason under the field. A grid button hands its place to the
 // cell-range picker, which opens this dialog again with the draft and the picked range or list source.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -18,17 +19,14 @@ import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { Context, DataValidationDraft, RangeOrWholeAxis } from '../../state';
 import {
-    api,
-    applyDataValidation,
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
-    clearValidations,
-    getDropdownList,
-    getRangetxt,
-    validationAt,
+    getCellDataValidation,
+    rangeLabel,
     validationRange,
     validationValueProblem,
 } from '../../state';
+import { removeValidation, setValidation } from '../../state/writers/data';
 import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
 
 // Each rule type with the condition a new rule of it starts on. A list and a tick box have none.
@@ -127,10 +125,10 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
         );
     };
 
-    const rangeOrRefuse = () => {
+    const rangeOrRefuse = (): Rect | undefined => {
         const target = validationRange(context, draft.rangeTxt);
         if (!target) setProblem({ field: 'range', message: NO_RANGE_MESSAGE });
-        return target;
+        return target && [target.row[0], target.column[0], target.row[1], target.column[1]];
     };
 
     const apply = () => {
@@ -142,18 +140,13 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
             return false;
         }
         const { rangeTxt: _, ...rule } = draft;
-        setContext((ctx) => {
-            const value1 = rule.type === 'dropdown' ? getDropdownList(ctx, rule.value1).join(',') : rule.value1;
-            applyDataValidation(ctx, target, { ...rule, value1 });
-        });
+        setContext((ctx, apply) => setValidation(ctx, apply, target, rule));
     };
 
-    const removeValidation = () => {
+    const remove = () => {
         const target = rangeOrRefuse();
         if (!target) return;
-        setContext((ctx) => {
-            clearValidations(api.getSheet(ctx), target);
-        });
+        setContext((ctx, apply) => removeValidation(ctx, apply, target));
         dialogProps.onOpenChange(false);
     };
 
@@ -163,7 +156,7 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                 submitLabel="Apply"
                 changed={!isEqual(draft, opened)}
                 onSubmit={apply}
-                footerStart={<TooltipButton icon={Trash2} tooltipText="Remove validation" onClick={removeValidation} />}
+                footerStart={<TooltipButton icon={Trash2} tooltipText="Remove validation" onClick={remove} />}
             >
                 <Field>
                     <FieldLabel htmlFor={`${id}-range`}>Cell range</FieldLabel>
@@ -370,10 +363,10 @@ function draftAtSelection(context: Context): DataValidationDraft {
             : last?.row_select && !last.column_select
               ? { row: last.row, column: [null, null] }
               : last;
-    const rangeTxt = named ? getRangetxt(context, context.currentSheetId, named, context.currentSheetId) : '';
+    const rangeTxt = named ? rangeLabel(context, context.currentSheetId, named, context.currentSheetId) : '';
     const item =
         last?.row_focus != null && last.column_focus != null
-            ? validationAt(api.getSheet(context).dataValidations, last.row_focus, last.column_focus)
+            ? getCellDataValidation(context, last.row_focus, last.column_focus)
             : undefined;
     return {
         type: item?.type ?? 'dropdown',

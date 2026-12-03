@@ -6,8 +6,8 @@ import {
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
 } from '../../sheets/defaults';
-import { floatingItems, nextFloatingIndex, sheetFloatingBox } from '../../sheets/floating';
-import type { Sheet, SheetChart, SheetImage } from '../../sheets/types';
+import { floatingOf, sheetFloatingBox } from '../../sheets/floating';
+import type { SheetChart, SheetImage } from '../../sheets/types';
 
 const BOX = { x: 10, y: 20, width: 40, height: 30 };
 const image = (id: string, index: string): SheetImage => ({ id, index, ...BOX, mediaName: `${id}.png` });
@@ -55,15 +55,17 @@ describe('sheetFloatingBox', () => {
     });
 });
 
-describe('floatingItems', () => {
+describe('floatingOf', () => {
     test('orders images and charts by one index, ties broken by id', () => {
-        const sheet: Sheet = {
-            id: 'fixture-8',
-            name: 'S',
-            images: { i1: image('i1', 'a2'), i2: image('i2', 'a0') },
-            charts: { c1: chart('c1', 'a1'), c0: chart('c0', 'a2') },
-        };
-        expect(floatingItems(sheet).map(({ kind, object }) => `${kind}:${object.id}`)).toEqual([
+        const images = new Map([
+            ['i1', image('i1', 'a2')],
+            ['i2', image('i2', 'a0')],
+        ]);
+        const charts = new Map([
+            ['c1', chart('c1', 'a1')],
+            ['c0', chart('c0', 'a2')],
+        ]);
+        expect(floatingOf(images, charts).map(({ kind, id }) => `${kind}:${id}`)).toEqual([
             'image:i2',
             'chart:c1',
             'chart:c0',
@@ -71,62 +73,7 @@ describe('floatingItems', () => {
         ]);
     });
 
-    test('a sheet without maps has none', () => {
-        expect(floatingItems({ id: 'fixture-7', name: 'S' })).toEqual([]);
-    });
-
-    test('an entry a peer stored as no object is skipped', () => {
-        const sheet: Sheet = JSON.parse(
-            JSON.stringify({ name: 'S', images: { a: null, i1: image('i1', 'a0') }, charts: { b: 7, c: 'x' } }),
-        );
-        expect(floatingItems(sheet).map(({ object }) => object.id)).toEqual(['i1']);
-    });
-});
-
-describe('nextFloatingIndex', () => {
-    test('sits above every image and chart', () => {
-        const sheet: Sheet = {
-            id: 'fixture-6',
-            name: 'S',
-            images: { i1: image('i1', 'a3') },
-            charts: { c1: chart('c1', 'a5') },
-        };
-        expect(nextFloatingIndex(sheet) > 'a5').toBe(true);
-        expect(nextFloatingIndex({ id: 'fixture-5', name: 'S' })).toBe('a0');
-    });
-
-    // Two peers inserting at once store one key twice, and a file or a peer can store any string.
-    test('never throws on a tied or malformed top key', () => {
-        const tied: Sheet = {
-            id: 'fixture-4',
-            name: 'S',
-            images: { i1: image('i1', 'a1') },
-            charts: { c1: chart('c1', 'a1') },
-        };
-        expect(nextFloatingIndex(tied) > 'a1').toBe(true);
-        const malformed: Sheet = {
-            id: 'fixture-3',
-            name: 'S',
-            images: { i1: image('i1', 'a0') },
-            charts: { c1: chart('c1', '') },
-        };
-        expect(() => nextFloatingIndex(malformed)).not.toThrow();
-    });
-
-    // A malformed key sorts as a string, so 'zz' or 'a10' paints above every valid key a repair in memory would put
-    // the insert at: the repair is written back to the record, as a z-order move writes its own.
-    test.each(['zz', 'a10'])('lands above a malformed key %p on top, and writes its repair', (top) => {
-        const sheet: Sheet = {
-            id: 'fixture-2',
-            name: 'S',
-            images: { i1: image('i1', 'a0') },
-            charts: { c1: chart('c1', top) },
-        };
-        const index = nextFloatingIndex(sheet);
-        const repaired = sheet.charts?.c1.index ?? '';
-        expect(repaired).not.toBe(top);
-        expect(repaired > 'a0').toBe(true);
-        expect(index > repaired).toBe(true);
-        expect(sheet.images?.i1.index).toBe('a0');
+    test('a book sheet without images or charts has none', () => {
+        expect(floatingOf(new Map(), new Map())).toEqual([]);
     });
 });

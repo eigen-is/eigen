@@ -8,13 +8,20 @@ import type { CellContent, FormatOp, InputOp, Op, RecordOp, Rect, Span } from '@
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf } from '@workspace/lib/sheets/rect';
 import { Areas, keyOf, names, restyled } from './apply-format';
-import { cellAt, entryAt, inputOf, sameJson } from './apply-input';
-import { LINE_KEYS } from './line-runs';
-import type { BookSheet, Workbook } from './workbook';
+import type { Gathered } from './apply-input';
+import { inputOf, named, readBlocks, sameJson, textContent } from './apply-input';
+import type { BookSheet } from './dress';
+import { contentOf } from './extras';
+import { joinedSpans, LINE_KEYS } from './line-runs';
+import { ColumnSweep, RectIndex } from './rect-index';
+import type { Workbook } from './workbook';
 
 type CellFormat = Extract<FormatOp, { ranges: unknown }>;
 type LineFormat = Extract<FormatOp, { lines: unknown }>;
-type Holds = (row: number, column: number) => boolean;
+// The parts of each of disjoint rectangles of a sheet whose cells hold what the edit left.
+type Holds = (rects: readonly Rect[]) => Rect[][];
+// A rectangle an input of the step writes, with what it writes there, or one a format of the edit covers.
+type Mark = { op: Op; rect: Rect; content: CellContent | null };
 
 // `apply` is the inverse of `written`, both as the peers' line edits shifted them. An inverse that renumbers places
 // comes back whole: the stack keeps such an entry only while no peer's batch landed.
@@ -43,19 +50,38 @@ export function stillHolding(book: Workbook, apply: readonly Op[], written: read
     return held;
 }
 
-// Whether a cell holds what the edit left, folded from the inverse's last word on it, or what it holds now, through
-// each written op; the inverse writes, restyles or rebinds a cell only then.
+// Whether cells hold what the edit left, folded from the inverse's last word on them, or what they hold now, through
+// each written op; the inverse writes, restyles or rebinds a cell only then. What they hold now is read in rectangles
+// of equal content, and each is cut only by the rectangles the step's ops write over it, so an empty area costs one
+// comparison per rectangle.
 function asLeft(book: Workbook, part: BookSheet, sheet: string, apply: readonly Op[], written: readonly Op[]): Holds {
-    const inputs = apply.filter((op): op is InputOp => op.kind === 'input' && op.sheet === sheet).toReversed();
-    return (row, column) => {
-        const now = cellAt(book, sheet, part.extras, row, column);
-        let left = now;
-        for (const op of inputs) {
-            const entry = entryAt(op, row, column);
-            if (entry === undefined) continue;
-            left = entry;
-            break;
+    const marks: Mark[] = [];
+    const index = new RectIndex();
+    const mark = (op: Op, rect: Rect, content: CellContent | null) => {
+        index.set(String(marks.length), undefined, [rect]);
+        marks.push({ op, rect, content });
+    };
+    // A listed cell is marked after the runs of its op, as it is written after them.
+    const markInput = (op: InputOp) => {
+        for (const [rect, content] of op.runs ?? []) mark(op, rect, content && textContent(op, content));
+        for (const [row, column, content] of op.cells ?? []) {
+            mark(op, [row, column, row, column], content && textContent(op, content));
         }
+    };
+    for (const op of apply) if (op.kind === 'input' && op.sheet === sheet) markInput(op);
+    // The marks before this one are the inverse's, the start of what the edit left.
+    const edit = marks.length;
+    for (const op of written) {
+        if (op.kind === 'input' && op.sheet === sheet) markInput(op);
+        if (op.kind !== 'format' || op.sheet !== sheet || !('ranges' in op)) continue;
+        if (names(op, 'link') || RUN_KEYS.some((key) => names(op, key)))
+            for (const rect of op.ranges) mark(op, rect, null);
+    }
+    // `over` are the places of the marks over all of the cells `now` is read in, in order.
+    const holds = (now: CellContent | null, over: readonly number[]) => {
+        let left = now;
+        let at = 0;
+        for (; at < over.length && over[at] < edit; at += 1) left = marks[over[at]].content;
         let wrote = false;
         for (const op of written) {
             if (op.kind === 'record') {
@@ -69,14 +95,15 @@ function asLeft(book: Workbook, part: BookSheet, sheet: string, apply: readonly 
                 left = { ...left, f: printStored(bound) };
                 wrote = true;
             }
-            if (op.kind === 'input' && op.sheet === sheet) {
-                const entry = entryAt(op, row, column);
-                if (entry === undefined) continue;
-                left = entry;
+            if (at === over.length || marks[over[at]].op !== op) continue;
+            if (op.kind === 'input') {
+                for (; at < over.length && marks[over[at]].op === op; at += 1) left = marks[over[at]].content;
                 wrote = true;
+                continue;
             }
-            if (op.kind !== 'format' || op.sheet !== sheet || !('ranges' in op)) continue;
-            if (!op.ranges.some((rect) => covers(rect, row, column))) continue;
+            if (op.kind !== 'format' || !('ranges' in op)) continue;
+            // The ranges of a format share no cell, so one mark of it lies over the cells.
+            at += 1;
             const keys = RUN_KEYS.filter((key) => names(op, key));
             if (left?.s && keys.length > 0) {
                 left = { ...left, s: restyled(left.s, keys, op.set ?? {}) };
@@ -98,31 +125,56 @@ function asLeft(book: Workbook, part: BookSheet, sheet: string, apply: readonly 
             v === undefined || (f !== undefined && e && v === '#REF!') ? null : [v, e];
         return sameJson(value(a), value(b));
     };
+    return (rects) => {
+        const held: Rect[][] = rects.map(() => []);
+        readBlocks(book, sheet, part.extras, new ColumnSweep(rects), ({ top, left, bottom, right, held: cell }, at) => {
+            const now = contentOf(cell.value, cell.formula, cell.given, cell.extra);
+            const read: Rect = [top, left, bottom, right];
+            const near = index
+                .meeting(read)
+                .map(([id]) => Number(id))
+                .sort((a, b) => a - b);
+            // Cut by every mark over it, each piece lies inside a mark or outside it.
+            let pieces = [read];
+            for (const id of near) {
+                const { rect } = marks[id];
+                pieces = pieces.flatMap((piece) => {
+                    const both = intersect(piece, rect);
+                    return both ? [both, ...outsideOf(piece, rect)] : [piece];
+                });
+            }
+            for (const piece of pieces) {
+                const over = near.filter((id) => covers(marks[id].rect, piece[0], piece[1]));
+                if (holds(now, over)) held[at].push(piece);
+            }
+        });
+        return held.map(joined);
+    };
 }
 
-// The cells of a rectangle that hold, joined into rectangles: the rectangle itself when all do.
-function holding([top, left, bottom, right]: Rect, holds: Holds): Rect[] {
+// Disjoint rectangles as runs down each stretch of columns, joined into rectangles across the stretches that hold the
+// same runs.
+function joined(rects: readonly Rect[]): Rect[] {
     const areas = new Areas();
-    for (let column = left; column <= right; column += 1) {
-        let from = -1;
-        for (let row = top; row <= bottom + 1; row += 1) {
-            const held = row <= bottom && holds(row, column);
-            if (held && from < 0) from = row;
-            if (!held && from >= 0) {
-                areas.add(from, column, row - 1, column);
-                from = -1;
-            }
-        }
-    }
+    const sweep = new ColumnSweep(rects);
+    sweep.pass((left, right) => {
+        for (const at of sweep.live) areas.add(rects[at][0], left, rects[at][2], right);
+    });
     return areas.joined();
 }
 
 function inputHolding(op: InputOp, holds: Holds): InputOp | undefined {
-    const runs = (op.runs ?? []).flatMap(([rect, before]) =>
-        holding(rect, holds).map((piece) => [piece, before] as const),
-    );
-    const cells = (op.cells ?? []).filter(([row, column]) => holds(row, column));
-    return inputOf(op.sheet, { runs, cells });
+    const gathered: Gathered = { texts: new Map(), runs: [], cells: [] };
+    const runs = op.runs ?? [];
+    const cells = op.cells ?? [];
+    for (const [at, parts] of holds(runs.map(([rect]) => rect)).entries()) {
+        for (const piece of parts) gathered.runs.push([piece, named(gathered.texts, op, runs[at][1])]);
+    }
+    for (const [at, parts] of holds(cells.map(([row, column]): Rect => [row, column, row, column])).entries()) {
+        const [row, column, before] = cells[at];
+        if (parts.length > 0) gathered.cells.push([row, column, named(gathered.texts, op, before)]);
+    }
+    return inputOf(op.sheet, gathered);
 }
 
 // What still holds of the ranges of one key, undefined when all does. Of each part a write of the edit covers, newest
@@ -150,7 +202,7 @@ function heldOf<V>(
     return cut ? [...held, ...open] : undefined;
 }
 
-// A cell format is cut per key: a look key over the spans of the bands, a link cell by cell, as few cells hold one.
+// A cell format is cut per key: a look key over the spans of the bands, a link over what the cells hold.
 // A run-style key restyles every rich cell it covers, so it leaves out each one that does not hold what the edit left.
 function cellsHolding(
     book: Workbook,
@@ -163,11 +215,11 @@ function cellsHolding(
     const formats = written
         .filter((other): other is CellFormat => other.kind === 'format' && other.sheet === sheet && 'ranges' in other)
         .toReversed();
-    const changed = RUN_KEYS.some((key) => names(op, key))
-        ? op.ranges.flatMap((rect) =>
-              part.extras.cells(rect).filter(([row, column, { s }]) => s && !holds(row, column)),
-          )
+    const rich = RUN_KEYS.some((key) => names(op, key))
+        ? op.ranges.flatMap((rect) => part.extras.cells(rect).filter(([, , { s }]) => s))
         : [];
+    const richHeld = holds(rich.map(([row, column]): Rect => [row, column, row, column]));
+    const changed = rich.filter((_, at) => richHeld[at].length === 0);
     const parts: FormatOp[] = [];
     let whole = true;
     for (const key of LOOK_KEYS.filter((name) => names(op, name))) {
@@ -194,7 +246,7 @@ function cellsHolding(
             parts.push({ kind: 'format', sheet, ranges: ranges ?? op.ranges, ...set });
     }
     if (names(op, 'link')) {
-        const ranges = op.ranges.flatMap((rect) => holding(rect, holds));
+        const ranges = holds(op.ranges).flat();
         if (!sameJson(ranges, op.ranges)) whole = false;
         const set = op.set?.link ? { set: { link: op.set.link } } : { clear: ['link' as const] };
         if (ranges.length > 0) parts.push({ kind: 'format', sheet, ranges, ...set });
@@ -228,7 +280,7 @@ function linesHolding(part: BookSheet, op: LineFormat, written: readonly Op[]): 
             return all ? null : held;
         });
         if (ranges) whole = false;
-        const spans = ranges?.map(([first, , last]): Span => [first, last]) ?? op.spans;
+        const spans = ranges ? joinedSpans(ranges.map(([first, , last]): Span => [first, last])) : op.spans;
         const set = op.set?.[key] === undefined ? { clear: [key] } : { set: { [key]: op.set[key] } };
         if (spans.length > 0) parts.push({ kind: 'format', sheet, lines, spans, ...set });
     }

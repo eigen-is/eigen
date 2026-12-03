@@ -145,6 +145,6 @@ export function computed(made: Book, texts: readonly string[]): Engine {
         0,
         false,
     );
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     return engine;
 }

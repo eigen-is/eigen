@@ -11,8 +11,8 @@ import type { Reader } from './closure';
 import { cellKey, closure, factsOf, pendingOf, readersOf } from './closure';
 
 // The law of marking: the formulas a marking flags are exactly those the definition reaches from its seeds, no
-// fewer and no more, whatever was pending before it: a marking right after another, after a pass that stopped at
-// its cap, after single formulas were computed, and after a rebuild of the index with flags standing. What a
+// fewer and no more, whatever was pending before it: a marking right after another, after a pass, after single
+// formulas were computed, and after a rebuild of the index with flags standing. What a
 // formula reads is what its references name and the areas recorded for it; one that asks the workbook itself is
 // flagged by every marking, and one that works a reference out by a marking told that no record holds. The same
 // law holds for what a recalc computes after writes, where a cell can be written twice and cells come in any order:
@@ -158,10 +158,10 @@ function cellsOf(pick: (n: number) => number, formula: () => string, tall: () =>
     return sheets.map((cells) => [...cells.values()]);
 }
 
-type Marked = { markings: number; flagged: number; stops: number; recorded: number; unrecorded: number };
+type Marked = { markings: number; flagged: number; recorded: number; unrecorded: number };
 
 function run(seed: number, books: number): Marked {
-    const counts = { markings: 0, flagged: 0, stops: 0, recorded: 0, unrecorded: 0 };
+    const counts = { markings: 0, flagged: 0, recorded: 0, unrecorded: 0 };
     for (let book = 0; book < books; book += 1) {
         const { pick, formula, tall } = generator(random(seed * 100003 + book));
         const workbook = new Workbook(
@@ -200,9 +200,7 @@ function run(seed: number, books: number): Marked {
         rebuild();
         for (let marking = 0; marking < 14; marking += 1) {
             const before = pick(12);
-            if (before === 3 || before === 4) {
-                if (recalc.pass(1 + pick(6)).stopped) counts.stops += 1;
-            } else if (before === 5) recalc.pass(Number.POSITIVE_INFINITY);
+            if (before >= 3 && before <= 5) recalc.pass(null);
             else if (before < 9) {
                 // Formulas computed one by one: half of those pending, the ones of one column, or one alone.
                 const one = before === 8 ? pick(pendingOf(workbook).size + 1) : -1;
@@ -305,7 +303,7 @@ function written(seed: number, books: number): { passes: number; computed: numbe
             const reached = seeds.length > 0 ? closure(workbook, readers, seeds, unrecorded) : [];
             if (seeds.length > 0) unrecorded = false;
             for (const key of reached) expected.add(key);
-            recalc.pass(Number.POSITIVE_INFINITY);
+            recalc.pass(null);
             const shown = new Set<number>();
             workbook.sheets.forEach((sheet, s) => {
                 sheet.columns.forEach((cells, column) => {
@@ -378,7 +376,7 @@ describe('a marking flags what the definition reaches, no less and no more', () 
                 [5, 5],
             ]),
         );
-        workbook.sheets[0].columns[0].markDirty(1);
+        workbook.sheets[0].columns[0].flagRows(1, 1);
         expect(closure(workbook, readers, [0, 0, 0, 0], true)).toEqual(
             keys([
                 [8, 8],
@@ -391,10 +389,9 @@ describe('a marking flags what the definition reaches, no less and no more', () 
     test.each([[1], [2], [3], [4], [5], [6], [7], [8]])(
         'random workbooks and markings: seed %i',
         (seed) => {
-            const { markings, flagged, stops, recorded, unrecorded } = run(seed, 150);
+            const { markings, flagged, recorded, unrecorded } = run(seed, 150);
             expect(markings).toBe(2100);
             expect(flagged).toBeGreaterThan(8000);
-            expect(stops).toBeGreaterThan(20);
             expect(recorded).toBeGreaterThan(300);
             expect(unrecorded).toBeGreaterThan(300);
         },

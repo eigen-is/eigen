@@ -20,9 +20,10 @@ import univerFormulaEnglish from '@univerjs/sheets-formula/locale/en-US';
 import type { ConfigParams, RawCellContent } from 'hyperformula';
 import { DetailedCellError, HyperFormula } from 'hyperformula';
 import { ORACLE_CLOCK } from '../scripts/oracle-rows';
+import { storedOf } from '../scripts/xlsx';
 import type { Literal, SheetSource } from '../src/index';
 import { Engine, errorOf } from '../src/index';
-import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '../src/text';
+import { GRID_COLUMNS, GRID_ROWS, sheetFinder } from '../src/text';
 
 // One cell as a person types it: a text that starts with = is a formula, any other text stays a text.
 export type Input = number | string | boolean | null;
@@ -54,7 +55,9 @@ export class OursEngine implements CellEngine {
                     if (input === null) continue;
                     const formula = typeof input === 'string' && input.startsWith('=');
                     cells.push(
-                        formula ? [row, column, null, this.stored(input, row, column)] : [row, column, input, null],
+                        formula
+                            ? [row, column, null, storedOf(input, row, column, this.find)]
+                            : [row, column, input, null],
                     );
                 }
             }
@@ -71,7 +74,7 @@ export class OursEngine implements CellEngine {
 
     public recalc(): void {
         this.engine.setClock(ORACLE_CLOCK.now, ORACLE_CLOCK.seed);
-        this.engine.recalc(Number.POSITIVE_INFINITY);
+        this.engine.recalc();
     }
 
     public read(sheet: number, row: number, column: number): Value {
@@ -82,16 +85,12 @@ export class OursEngine implements CellEngine {
         const id = this.ids[sheet];
         if (input === null) this.engine.clear(id, row, column);
         else if (typeof input === 'string' && input.startsWith('='))
-            this.engine.setFormula(id, row, column, this.stored(input, row, column));
+            this.engine.setFormula(id, row, column, storedOf(input, row, column, this.find));
         else this.engine.setValue(id, row, column, input);
     }
 
     public insertLines(sheet: number, index: number, count: number, rows: boolean): void {
-        this.engine.editLines({ insert: true, index, count, sheet: this.ids[sheet], rows });
-    }
-
-    private stored(typed: string, row: number, column: number): string {
-        return storedText(typed, row, column, this.find);
+        this.engine.editLines({ insert: true, spans: [[index, index + count - 1]], sheet: this.ids[sheet], rows });
     }
 }
 

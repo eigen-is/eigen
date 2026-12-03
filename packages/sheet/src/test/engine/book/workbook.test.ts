@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import {
     BAND_WEIGHT,
     EXTRA_WEIGHT,
@@ -8,22 +9,24 @@ import {
     MAX_STYLE_RUNS,
     MAX_VALUE_SLOTS,
 } from '@workspace/lib/sheets/limits';
-import type { CellRecord, Placed, SheetContent } from '@workspace/lib/sheets/ops';
-import { isSheetContent } from '@workspace/lib/sheets/ops-validate';
+import type { Placed, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, isSheetContent, listedBook, listedOf, withSheets } from '@workspace/lib/test/sheet-runs';
+import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 import { canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
 
 const LAST_ROW = GRID_ROWS - 1;
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function refusalOf(load: () => unknown): unknown {
@@ -39,11 +42,11 @@ describe('engine/book/workbook — a load and the walk back', () => {
     test('a sheet with nothing on it walks back plain', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         expect(book.content()).toEqual({ ...bookOf(sheetOf('a', { bands: [0, 0] })), computed: true });
-        expect(book.weight()).toEqual({ slots: 0, runs: 0, bands: 1, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 0, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('every kind of cell walks back as it came, in column order', () => {
-        const cells: Placed<CellRecord>[] = [
+        const cells: Placed<ListedCell>[] = [
             [0, 0, { v: 1.5 }],
             [1, 0, { v: '' }],
             [2, 0, { v: true }],
@@ -60,8 +63,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
             [4, 3, { link: { type: 'cellrange', address: 'A1' } }],
         ];
         const book = new Workbook(bookOf(sheetOf('a', { cells })));
-        expect(book.content().sheets[0].cells).toEqual(cells);
-        expect(JSON.stringify(book.content().sheets[0].cells)).toBe(JSON.stringify(cells));
+        expect(listedBook(book.content()).sheets[0].cells).toEqual(cells);
         expect(book.engine.valueOf('a', 1, 1)).toBe('ab');
         expect(book.engine.valueOf('a', 5, 0)).toBeNull();
         // The cells that hold only a link or a mark take no slot: column 0 ends at row 8, column 1 at row 2.
@@ -72,14 +74,16 @@ describe('engine/book/workbook — a load and the walk back', () => {
     });
 
     test('a cell’s spill mark loads and walks back dropped', () => {
-        const cells: Placed<CellRecord>[] = [[0, 0, { v: 1, spill: 1 }]];
+        const cells: Placed<ListedCell>[] = [[0, 0, { v: 1, spill: 1 }]];
         expect(isSheetContent(sheetOf('a', { cells }))).toBe(true);
-        expect(new Workbook(bookOf(sheetOf('a', { cells }))).content().sheets[0].cells).toEqual([[0, 0, { v: 1 }]]);
+        expect(listedBook(new Workbook(bookOf(sheetOf('a', { cells }))).content()).sheets[0].cells).toEqual([
+            [0, 0, { v: 1 }],
+        ]);
     });
 
     test('a formula walks back in the spelling the engine keeps', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { v: 3, f: '=sum(RC[1],1.0)' }]] })));
-        expect(book.content().sheets[0].cells).toEqual([[0, 0, { v: 3, f: '=SUM(RC[1],1)' }]]);
+        expect(listedBook(book.content()).sheets[0].cells).toEqual([[0, 0, { v: 3, f: '=SUM(RC[1],1)' }]]);
     });
 
     test('bands the bytes say the long way round load to the one form', () => {
@@ -90,10 +94,10 @@ describe('engine/book/workbook — a load and the walk back', () => {
             bands: [0, 3, 2, 1, 4, 3, 6, 4, 1, 2, 2, 3, 6, 0, 5, 2, 0, 4, 9, 0, 7, 1, 3, 2],
         });
         const book = new Workbook(bookOf(long));
-        expect(book.content().sheets[0]).toEqual(
+        expect(listedBook(book.content()).sheets[0]).toEqual(
             sheetOf('a', { looks: [bold, { it: 1 }], bands: [0, 3, 0, 0, 2, 1, 6, 0, 5, 0, 7, 2, 0, 0, 3, 2] }),
         );
-        expect(book.weight()).toEqual({ slots: 0, runs: 5, bands: 3, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 5, bands: 3, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('line keys the bytes say in pieces load joined, and a line with no key is in no run', () => {
@@ -110,7 +114,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
                 }),
             ),
         );
-        const [sheet] = book.content().sheets;
+        const [sheet] = listedBook(book.content()).sheets;
         expect(sheet.rows).toEqual([[[0, 2], tall]]);
         expect(sheet.columns).toEqual([[[4, 4], { hidden: 1 }]]);
     });
@@ -119,19 +123,21 @@ describe('engine/book/workbook — a load and the walk back', () => {
         const at = (id: string, order: string) =>
             sheetOf(id, { fields: { name: id, order }, cells: [[0, 0, { f: TAB_PLACE }]] });
         const book = new Workbook(bookOf(at('z', 'a1'), at('b', 'a2'), at('a', 'a2'), at('m', 'a0')));
-        expect(book.content().sheets.map((sheet) => sheet.id)).toEqual(['m', 'z', 'a', 'b']);
+        expect(listedBook(book.content()).sheets.map((sheet) => sheet.id)).toEqual(['m', 'z', 'a', 'b']);
         expect(engineTabs(book)).toEqual(['m', 'z', 'a', 'b']);
         expect([...book.sheets.keys()]).toEqual(['m', 'z', 'a', 'b']);
     });
 
     test('the generation and the clock walk back', () => {
-        const { g, now, seed } = new Workbook({
-            g: 12,
-            now: 46_000.25,
-            seed: -5,
-            computed: false,
-            sheets: [sheetOf('a')],
-        }).content();
+        const { g, now, seed } = new Workbook(
+            bookFrom({
+                g: 12,
+                now: 46_000.25,
+                seed: -5,
+                computed: false,
+                sheets: [sheetOf('a')],
+            }),
+        ).content();
         expect({ g, now, seed }).toEqual({ g: 12, now: 46_000.25, seed: -5 });
     });
 
@@ -142,9 +148,9 @@ describe('engine/book/workbook — a load and the walk back', () => {
     });
 
     test('the formula texts of the random books are the engine’s own spelling', () => {
-        const cells = FORMULAS.map((f, row): Placed<CellRecord> => [row, 0, { f }]);
+        const cells = FORMULAS.map((f, row): Placed<ListedCell> => [row, 0, { f }]);
         const book = new Workbook(bookOf(sheetOf('s0', { cells })));
-        expect(book.content().sheets[0].cells).toEqual(canonical(bookOf(sheetOf('s0', { cells }))).sheets[0].cells);
+        expect(book.content()).toEqual(canonical(bookOf(sheetOf('s0', { cells }))));
     });
 
     for (const seed of [1, 2, 3, 2026]) {
@@ -153,19 +159,19 @@ describe('engine/book/workbook — a load and the walk back', () => {
             const seen = { cells: 0, rich: 0, marks: 0, sheets: 0, joinedBands: 0, joinedLines: 0, records: 0 };
             for (let i = 0; i < 300; i += 1) {
                 const raw = randomBook(random);
-                for (const sheet of raw.sheets) expect(isSheetContent(sheet)).toBe(true);
+                expect(decodeBook(encodeBook(raw))).not.toBeNull();
                 const expected = canonical(raw);
                 const book = new Workbook(raw);
                 const content = book.content();
                 expect(content).toEqual(expected);
-                for (const sheet of content.sheets) expect(isSheetContent(sheet)).toBe(true);
+                expect(decodeBook(encodeBook(content))).not.toBeNull();
                 expect(new Workbook(content).content()).toEqual(expected);
                 // Said in another order it is the same document, to the byte.
                 expect(JSON.stringify(new Workbook(reversed(raw)).content())).toBe(JSON.stringify(content));
 
                 seen.sheets += raw.sheets.length;
-                for (const sheet of expected.sheets) {
-                    const said = raw.sheets.find(({ id }) => id === sheet.id) ?? sheet;
+                for (const sheet of listedBook(expected).sheets) {
+                    const said = listedBook(raw).sheets.find(({ id }) => id === sheet.id) ?? sheet;
                     seen.cells += sheet.cells.length;
                     seen.rich += sheet.cells.filter(([, , cell]) => cell.s).length;
                     seen.marks += sheet.cells.filter(([, , { v, f, s }]) => v === undefined && !f && !s).length;
@@ -188,12 +194,72 @@ describe('engine/book/workbook — a load and the walk back', () => {
         const random = randomOf(77);
         for (let i = 0; i < 200; i += 1) {
             const book = new Workbook(randomBook(random));
-            expect(book.engine.recalc(Number.POSITIVE_INFINITY).stopped).toBe(false);
+            book.engine.recalc();
             const content = book.content();
             const again = new Workbook(content);
-            again.engine.recalc(Number.POSITIVE_INFINITY);
+            again.engine.recalc();
             expect(again.content()).toEqual(content);
         }
+    });
+});
+
+describe('engine/book/workbook — the runs a sheet walks back in', () => {
+    // Column A rows 1 to 4 said as two runs that touch, the second a formula, as a peer may write them.
+    const split = (): SheetContent => ({
+        ...sheetOf('a'),
+        cells: [
+            [0, 0, 1, 2],
+            [0, 2, [0, 3], 'x'],
+        ],
+    });
+    const joined = (): SheetContent => ({ ...sheetOf('a'), cells: [[0, 0, 1, 2, [0, 3], 'x']] });
+    const runsBook = (sheet: SheetContent): Book => ({
+        g: 1,
+        now: 45_000.5,
+        seed: 7,
+        computed: false,
+        formulas: ['=R[-1]C+1'],
+        sheets: [sheet],
+    });
+
+    test('runs that touch walk back as one, so equal books give equal text', () => {
+        const fromSplit = new Workbook(runsBook(split()));
+        expect(fromSplit.content().sheets[0].cells).toEqual([[0, 0, 1, 2, [0, 3], 'x']]);
+        expect(encodeBook(fromSplit.content())).toBe(encodeBook(new Workbook(runsBook(joined())).content()));
+    });
+
+    test('a sheet a peer added in split runs walks back in the longest runs, as one loaded whole does', () => {
+        const book = new Workbook(bookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
+        const add: SheetOp = { kind: 'sheet', texts: ['=R[-1]C+1'], add: [split()] };
+        applyOps(book, [add]);
+        const loaded = new Workbook(
+            withSheets(
+                bookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })),
+                ...listedOf([joined()], ['=R[-1]C+1']),
+            ),
+        );
+        expect(book.content().sheets[0].cells).toEqual([[0, 0, 1, 2, [0, 3], 'x']]);
+        expect(encodeBook(book.content())).toBe(encodeBook(loaded.content()));
+    });
+
+    test('a gap or a new column starts a run, and a cell that holds only a link ends a column without a slot', () => {
+        const link = { link: { type: 'webpage', address: 'https://eigen.is' } } as const;
+        const sheet: SheetContent = {
+            ...sheetOf('a'),
+            cells: [
+                [0, 0, 1, 2, link],
+                [0, 5, 6],
+                [1, 0, link, 7, link],
+            ],
+        };
+        const book = new Workbook(runsBook(sheet));
+        expect(book.content().sheets[0].cells).toEqual([
+            [0, 0, 1, 2, link],
+            [0, 5, 6],
+            [1, 0, link, 7, link],
+        ]);
+        // Column A ends at row 6, column B at row 2: the links at the ends hold no value.
+        expect(book.weight().slots).toBe(6 + 2);
     });
 });
 
@@ -201,7 +267,7 @@ describe('engine/book/workbook — the limits at the door', () => {
     // One cell on the last row of every column: 16,384 cells that would be 17 billion slots.
     const farCells = Array.from(
         { length: GRID_COLUMNS },
-        (_, column): Placed<CellRecord> => [LAST_ROW, column, { v: 1 }],
+        (_, column): Placed<ListedCell> => [LAST_ROW, column, { v: 1 }],
     );
     // Four bands of a million runs each, no two neighbours alike.
     const stripes = Array.from({ length: 4 }, (_, band) => [
@@ -223,8 +289,8 @@ describe('engine/book/workbook — the limits at the door', () => {
         const columns = Math.floor(MAX_VALUE_SLOTS / GRID_ROWS);
         const rest = MAX_VALUE_SLOTS - columns * GRID_ROWS;
         // A value, a formula with no value and a rich text each take the slot of their row.
-        for (const last of [{ v: 1 }, { f: '=1' }, { s: [{ v: 'rich' }] }] satisfies CellRecord[]) {
-            const cells = (extra: number): Placed<CellRecord>[] => [
+        for (const last of [{ v: 1 }, { f: '=1' }, { s: [{ v: 'rich' }] }] satisfies ListedCell[]) {
+            const cells = (extra: number): Placed<ListedCell>[] => [
                 ...farCells.slice(0, columns),
                 [0, columns, { v: 1 }],
                 [rest - 1 + extra, columns, last],
@@ -233,7 +299,7 @@ describe('engine/book/workbook — the limits at the door', () => {
             expect(book.engine.slots()).toBe(MAX_VALUE_SLOTS);
             expect(refusalOf(() => new Workbook(bookOf(sheetOf('a', { cells: cells(1) }))))).toBe('too-many-cells');
             // A cell that holds only a link or a mark takes no slot, wherever it stands.
-            const marked: Placed<CellRecord>[] = [
+            const marked: Placed<ListedCell>[] = [
                 ...cells(0),
                 [rest, columns, { qp: 1 }],
                 [LAST_ROW, columns + 1, { qp: 1 }],
@@ -264,7 +330,7 @@ describe('engine/book/workbook — the limits at the door', () => {
                 }),
             ),
         );
-        expect(book.weight()).toEqual({ slots: 1 + 5, runs: 3, bands: 3, extras: 0, records: 0, sheets: 2 });
+        expect(book.weight()).toEqual({ slots: 1 + 5, runs: 3, bands: 3, extras: 0, text: 0, records: 0, sheets: 2 });
     });
 
     test('the weight counts the most records of a type on one sheet, so a write past the loader’s cap is refused', () => {
@@ -288,10 +354,10 @@ describe('engine/book/workbook — the limits at the door', () => {
     test('the extras weigh in the format budget: a book at it opens and one run more does not', () => {
         // One band of three runs, one rich cell of `runs` runs and marked cells to fill the budget.
         const marks = 399_995;
-        const cells = (runs: number): Placed<CellRecord>[] => [
+        const cells = (runs: number): Placed<ListedCell>[] => [
             ...Array.from(
                 { length: marks },
-                (_, at): Placed<CellRecord> => [at % 1000, Math.floor(at / 1000), { qp: 1 }],
+                (_, at): Placed<ListedCell> => [at % 1000, Math.floor(at / 1000), { qp: 1 }],
             ),
             [0, 1000, { s: Array.from({ length: runs }, () => ({ v: 'r' })) }],
         ];
@@ -313,7 +379,7 @@ describe('engine/book/workbook — the limits at the door', () => {
     test('the limits weigh the bands as rebuilt: runs the bytes say twice count once', () => {
         const twice = stripes.map((n, at) => (at % (2 + MAX_STYLE_RUNS / 2) > 1 && at % 2 === 1 ? 1 : n));
         const book = new Workbook(bookOf(sheetOf('a', { ...striped, bands: twice })));
-        expect(book.weight()).toEqual({ slots: 0, runs: 1, bands: 1, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 1, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('the limits are weighed before the engine reads a sheet: a book over one with two sheets of one id is refused for its weight', () => {
@@ -409,13 +475,13 @@ describe('engine/book/workbook — the look sweep', () => {
 describe('engine/book/workbook — the clock', () => {
     test('a formula the load computes reads the snapshot’s clock', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { f: '=NOW()' }]] })));
-        book.engine.recalc(100);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 0)).toBe(45_000.5);
     });
 });
 
 describe('engine/book/workbook — the snapshot says whether it is computed', () => {
-    const chain: Placed<CellRecord>[] = [
+    const chain: Placed<ListedCell>[] = [
         [0, 0, { v: 2 }],
         [1, 0, { v: 99, f: '=R[-1]C*2' }],
         [2, 0, { f: '=R[-1]C+1' }],
@@ -424,31 +490,29 @@ describe('engine/book/workbook — the snapshot says whether it is computed', ()
     test('a load that is not computed computes every formula, and walks back computed once a pass finished', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
         expect(book.content().computed).toBe(false);
-        expect(book.engine.recalc(1).stopped).toBe(true);
-        expect(book.content().computed).toBe(false);
-        while (book.engine.recalc(1).stopped);
+        book.engine.recalc();
         const content = book.content();
         expect([content.computed, ...[1, 2].map((row) => book.engine.valueOf('a', row, 0))]).toEqual([true, 4, 5]);
         const again = new Workbook(content);
-        expect(again.engine.recalc(Number.POSITIVE_INFINITY).changed).toEqual([]);
+        expect(again.engine.recalc().changed).toEqual([]);
         expect(again.content()).toEqual(content);
     });
 
     test('a computed load is trusted whole: its values stand and a formula with no value is a blank result', () => {
         const book = new Workbook({ ...bookOf(sheetOf('a', { cells: chain })), computed: true });
-        expect(book.engine.recalc(Number.POSITIVE_INFINITY).changed).toEqual([]);
+        expect(book.engine.recalc().changed).toEqual([]);
         expect([1, 2].map((row) => book.engine.valueOf('a', row, 0))).toEqual([99, null]);
         expect(new Workbook(book.content()).content()).toEqual(book.content());
     });
 
     test('a write that no pass followed walks back not computed, and that snapshot heals', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         book.engine.setValue('a', 0, 0, 10);
         const content = book.content();
         expect(content.computed).toBe(false);
         const again = new Workbook(content);
-        again.engine.recalc(Number.POSITIVE_INFINITY);
+        again.engine.recalc();
         expect([1, 2].map((row) => again.engine.valueOf('a', row, 0))).toEqual([20, 21]);
         expect(again.content().computed).toBe(true);
     });

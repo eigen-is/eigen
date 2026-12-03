@@ -1,13 +1,17 @@
-import { describe, expect, test } from 'bun:test';
-import type { RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { compareRules } from '@workspace/lib/sheets';
+import type { Op, RecordOp, Records, SheetFields } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
-import { engineTabs, TAB_PLACE } from './book-fixtures';
+import { below, engineTabs, randomOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: 'a0', ...fields },
@@ -21,8 +25,8 @@ function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<Sh
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Workbook {
-    return new Workbook({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
+function bookOf(...sheets: ListedSheet[]): Workbook {
+    return new Workbook(bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets }));
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -45,7 +49,7 @@ function tabs(book: Workbook): string[] {
 
 describe('engine/book/apply-record — a sheet’s fields', () => {
     test('content() lists the sheets in tab order after an op changes a sheet’s order', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: TAB_PLACE }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: TAB_PLACE }]];
         const book = bookOf(
             sheetOf('a', { order: 'a0' }, { cells }),
             sheetOf('b', { order: 'a1' }, { cells }),
@@ -81,6 +85,15 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
         expect(book.records.fields('b').color).toBeUndefined();
     });
 
+    test('a sheet is hidden while any other is shown, wherever that one stands among the tabs', () => {
+        for (const shown of ['a', 'c', 'e']) {
+            const ids = ['a', 'b', 'c', 'd', 'e'];
+            const book = bookOf(...ids.map((id) => sheetOf(id, id === shown || id === 'b' ? {} : { hide: 1 })));
+            expect(applyOps(book, [fields('b', { hide: 1 })])).toEqual([fields('b', { hide: null })]);
+            expect(refusalOf(() => applyOps(book, [fields(shown, { hide: 1 })]))).toBe('last-sheet');
+        }
+    });
+
     test('a sheet that is hidden is not the last shown sheet: hiding it again is no refusal', () => {
         const book = bookOf(sheetOf('a', { hide: 1 }), sheetOf('b', { hide: 1 }));
         expect(applyOps(book, [fields('a', { hide: 1, color: '#ff0000' })])).toEqual([fields('a', { color: null })]);
@@ -106,7 +119,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
     });
 
     test('the engine learns a sheet’s new name: a formula typed with it reads the sheet', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
         const book = bookOf(sheetOf('a', {}, { cells }), sheetOf('b', { order: 'a1' }, { cells: [[0, 0, { v: 5 }]] }));
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toMatchObject({ text: '#REF!' });
@@ -119,7 +132,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
     });
 
     test('the inverse of a rename that bound a formula puts the formula’s old text back', () => {
-        const cells: SheetContent['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
+        const cells: ListedSheet['cells'] = [[0, 0, { f: "='Later'!R1C1+1" }]];
         const book = bookOf(sheetOf('a', {}, { cells }), sheetOf('b', { order: 'a1' }));
         const before = bytes(book);
         applyOps(book, applyOps(book, [fields('b', { name: 'Later' })]));
@@ -128,9 +141,9 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
 
     test('a rename that would make a formula too long to store is refused before anything is written', () => {
         const id = 'b'.repeat(60);
-        const cells: SheetContent['cells'] = [
+        const cells: ListedSheet['cells'] = [
             [0, 0, { f: TAB_PLACE }],
-            [1, 0, { f: `="${'a'.repeat(131_010)}"&'N'!R1C1` }],
+            [1, 0, { f: `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1` }],
         ];
         const book = bookOf(
             sheetOf('a', {}, { cells }),
@@ -181,7 +194,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
     });
 
     test('a make under an id another sheet holds for its type is refused; on its own sheet it replaces', () => {
-        const records: SheetContent['records'] = { comment: { x: { row: 1, column: 1 } } };
+        const records: ListedSheet['records'] = { comment: { x: { row: 1, column: 1 } } };
         const book = bookOf(sheetOf('a', {}, { records }), sheetOf('b', { order: 'a1' }));
         const before = bytes(book);
         const comment = (sheet: string): RecordOp => ({
@@ -206,7 +219,7 @@ describe('engine/book/apply-record — the records of a sheet', () => {
     });
 
     test('a new filter takes the place of the live one, and the inverse brings it back before its columns', () => {
-        const records: SheetContent['records'] = {
+        const records: ListedSheet['records'] = {
             filter: { f: { rect: [0, 0, 9, 3] } },
             filterColumn: { k: { filter: 'f', column: 1, rows: [[2, 3]] } },
         };
@@ -222,5 +235,83 @@ describe('engine/book/apply-record — the records of a sheet', () => {
         ]);
         applyOps(book, inverse);
         expect(bytes(book)).toBe(before);
+    });
+
+    test('a filter column made over the one on its column, and its redo, return the bytes', () => {
+        const records: ListedSheet['records'] = {
+            filter: { f: { rect: [0, 0, 9, 3] } },
+            filterColumn: { k: { filter: 'f', column: 1, rows: [[2, 3]] } },
+        };
+        const book = bookOf(sheetOf('a', {}, { records }));
+        const before = bytes(book);
+        const set = { filter: 'f', column: 1, rows: [[4, 4]] } satisfies Records['filterColumn'];
+        const step = applyOps(book, [{ kind: 'record', sheet: 'a', type: 'filterColumn', id: 'j', set, whole: 1 }]);
+        const after = bytes(book);
+        expect(book.content().sheets[0].records.filterColumn).toEqual({ j: set });
+        const redo = applyOps(book, step);
+        expect(bytes(book)).toBe(before);
+        applyOps(book, redo);
+        expect(bytes(book)).toBe(after);
+    });
+});
+
+describe('engine/book/apply-record — the tabs are put in order once the batch ends', () => {
+    // Twelve sheets, each reading its place among the tabs.
+    const TABBED: ListedSheet['cells'] = [[0, 0, { f: TAB_PLACE }]];
+    const twelve = () =>
+        Array.from({ length: 12 }, (_, at) => sheetOf(`s${at}`, { order: `a${at}` }, { cells: TABBED }));
+    const sortedTabs = (book: Workbook) =>
+        [...book.sheets.keys()].toSorted((a, b) =>
+            compareRules(book.records.fields(a).order, a, book.records.fields(b).order, b),
+        );
+
+    test('many new places and adds in one batch land in tab order, the engine with them, a move per sheet at most', () => {
+        const random = randomOf(17);
+        for (let round = 0; round < 40; round += 1) {
+            const book = bookOf(...twelve());
+            const before = bytes(book);
+            const ops: Op[] = [];
+            const keys = Array.from({ length: 24 }, (_, at) => `a${at}`);
+            for (let n = 0; n < 30; n += 1) {
+                ops.push(fields(`s${below(random, 12)}`, { order: keys[below(random, keys.length)] }));
+            }
+            ops.push(
+                sheetAdd([sheetOf('new', { name: 'New', order: keys[below(random, keys.length)] }, { cells: TABBED })]),
+            );
+            const moves = spyOn(book.engine, 'moveSheet');
+            const inverse = applyOps(book, ops);
+            const moved = new Set(ops.flatMap((op) => (op.kind === 'record' ? [op.sheet] : [])));
+            expect(moves.mock.calls.length).toBeLessThanOrEqual(moved.size + 1);
+            expect(tabs(book)).toEqual(sortedTabs(book));
+            expect(engineTabs(book)).toEqual(sortedTabs(book));
+            applyOps(book, inverse);
+            expect(bytes(book)).toBe(before);
+            expect(engineTabs(book)).toEqual(tabs(book));
+        }
+    });
+
+    test('a new place that keeps a sheet where it stands moves nothing in the engine', () => {
+        const book = bookOf(...twelve());
+        const before = tabs(book);
+        const moves = spyOn(book.engine, 'moveSheet');
+        applyOps(book, [fields('s3', { order: 'a3V' }), fields('s0', { order: 'a0V' })]);
+        expect(moves).not.toHaveBeenCalled();
+        expect(tabs(book)).toEqual(before);
+    });
+
+    test('a refused batch leaves the tabs where they were, a delete and an add taken back included', () => {
+        const book = bookOf(...twelve());
+        const before = bytes(book);
+        const refused = [
+            fields('s0', { order: 'a9a' }),
+            { kind: 'sheet', delete: ['s3'] },
+            sheetAdd([sheetOf('new', { name: 'New', order: 'a1a' }, { cells: TABBED })]),
+            fields('s5', { name: 'X' }),
+            fields('s6', { name: 'x' }),
+            { kind: 'sheet', delete: [...book.sheets.keys(), 'new'] },
+        ] satisfies Op[];
+        expect(refusalOf(() => applyOps(book, refused))).toBe('last-sheet');
+        expect(bytes(book)).toBe(before);
+        expect(engineTabs(book)).toEqual(tabs(book));
     });
 });

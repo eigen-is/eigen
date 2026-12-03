@@ -1,21 +1,24 @@
-// What a host passes the Workbook: the sheets, whether the person may edit, the comment cards the grid marks, and the
-// hooks it calls back on a selection, a comment or a chart.
+// What a host passes the Workbook: the stored document, whether the person may edit, the comment cards the grid marks,
+// and the hooks it calls back on a selection, a comment or a chart.
 
-import type { Sheet as LibSheet, SheetChart, SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
+import type { BookDocument } from './session';
 import type { Selection } from './types';
 
-export type CommentInfo = {
+type CommentInfo = {
     card: CommentCard;
     entry: CommentEntry | undefined;
 };
 
 // The selected chart with the data its range resolves to, for the chart panel.
 export type ChartPanelState = {
-    chart: SheetChart;
+    id: string;
+    chart: Readonly<ChartRecord>;
     sheetId: string;
     sheets: { id: string; name: string }[];
     categories: string[];
@@ -31,18 +34,20 @@ export type Hooks = {
     getCommentInfo?: (row: number, column: number) => CommentInfo | null;
     onCommentHover?: (target: CommentHoverTarget | null) => void;
     onInsertImage?: () => void;
-    onPasteEigenImage?: (item: EigenClipboardImageItem) => void;
+    // The Eigen images of one paste, in one call, so the host inserts the ones it need not upload as one step.
+    onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     onPasteImageFile?: (file: File) => void;
     // A pasted svg with no image items comes through onPasteImageFile instead.
     onPasteSvgFile?: (svg: string, imageItems: EigenClipboardImageItem[]) => void;
     // The item is one reference per record, so the app's setState bails while nothing changed.
-    onActiveObjectChange?: (item: SheetFloatingItem | null) => void;
+    onActiveObjectChange?: (item: FloatingRecordItem | null) => void;
     onChartPanelChange?: (panel: ChartPanelState | null) => void;
 };
 
 export type Settings = {
     allowEdit?: boolean;
-    data: LibSheet[];
+    // The host's document, read as the grid mounts: a host shows another document in a new Workbook.
+    stored: BookDocument;
     hooks?: Hooks;
     // The cards by id. The grid repaints when this object changes, so a host passes a new one only with new cards.
     commentCards?: Record<string, CommentCard>;

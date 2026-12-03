@@ -32,8 +32,7 @@ export const NUMBER_MENU_PRESETS = [
     ],
 ];
 
-// Examples rendered for the fixed sample Tue 1930-08-05 13:30:30, matching
-// the custom date/time dialog's preview sample.
+// Each name is its format applied to Tue 5 Aug 1930 13:30:30, the sample the date and time dialog previews.
 export const DATE_FORMAT_PRESETS = [
     { name: '5-Aug-1930', value: 'd-MMM-yyyy' },
     { name: '5 Aug 1930', value: 'd MMM yyyy' },

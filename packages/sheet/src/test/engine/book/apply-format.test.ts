@@ -10,12 +10,13 @@ import type {
     Op,
     Rect,
     Run,
-    SheetContent,
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
@@ -38,13 +39,13 @@ const BOLD_RUNS: Run[] = [
     { v: 'two', bl: 1 },
 ];
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function format(ranges: Rect[], set?: CellSet, clear?: CellClear, sheet = 'a'): FormatOp {
@@ -59,13 +60,13 @@ function lookAt(book: Workbook, row: number, column: number, sheet = 'a'): Reado
     return book.looks.look(book.sheets.get(sheet)?.bands.look(row, column) ?? 0);
 }
 
-function cellsOf(book: Workbook, sheet = 'a'): SheetContent['cells'] {
+function cellsOf(book: Workbook, sheet = 'a'): ListedSheet['cells'] {
     bytes(book);
-    return book.content().sheets.find(({ id }) => id === sheet)?.cells ?? [];
+    return listedBook(book.content()).sheets.find(({ id }) => id === sheet)?.cells ?? [];
 }
 
-function sheetContent(book: Workbook, sheet = 'a'): SheetContent | undefined {
-    return book.content().sheets.find(({ id }) => id === sheet);
+function sheetContent(book: Workbook, sheet = 'a'): ListedSheet | undefined {
+    return listedBook(book.content()).sheets.find(({ id }) => id === sheet);
 }
 
 // The inverse passes the validators as it is.
@@ -472,15 +473,16 @@ describe('engine/book/apply-format — a line format', () => {
             lines(
                 'rows',
                 [
-                    [2, 5],
-                    [4, 6],
+                    [2, 3],
+                    [5, 6],
                 ],
                 { size: 50 },
                 ['custom'],
             ),
         ]);
         expect(sheetContent(book)?.rows).toEqual([
-            [[2, 4], { size: 50 }],
+            [[2, 3], { size: 50 }],
+            [[4, 4], { size: 30, custom: 1 }],
             [[5, 5], { size: 50, hidden: 1 }],
             [[6, 6], { size: 50 }],
         ]);

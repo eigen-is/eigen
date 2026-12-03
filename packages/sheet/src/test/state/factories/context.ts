@@ -1,20 +1,22 @@
-import { produce } from 'immer';
-import type { FormulaGraph } from '../../../engine/formula-graph';
-import type { Context, SheetConfig } from '../../../state/index';
-import { defaultContext, FormulaCache } from '../../../state/index';
-import { execFunctionGroup } from '../../../state/modules/formula-exec';
+// A context for a test of a reader, its cells described as the old sheets: the book is the book of those sheets, read
+// through the old bridge, so a test that writes its sheets afterwards loads the book again. The sheets ride beside the
+// context, as no product code reads them.
 
-// The formula graph the editor holds, built as the first recompute builds it.
-export function heldGraph(ctx: Context): FormulaGraph {
-    execFunctionGroup(ctx, []);
-    const { graph } = ctx.formulaCache;
-    if (graph == null) throw new Error('no formula graph');
-    return graph;
-}
+import type { Sheet, SheetConfig } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { BookWorker } from '../../../engine/book/book-worker';
+import type { Context } from '../../../state/index';
+import { defaultContext, RangePicker } from '../../../state/index';
+import { RuleAnswers } from '../../../state/rule-answers';
+import { bookContentOf, bookOf } from './old-book';
 
-// Runs an edit as the app runs it, in a recipe, and leaves the next state in ctx for the test to read.
-export function editInPlace(ctx: Context, recipe: (draft: Context) => void) {
-    Object.assign(ctx, produce(ctx, recipe));
+export type SheetsContext = Context & { sheets: Sheet[] };
+
+// The book of the sheets as they stand, as the editor loads it: a test that sets its sheets up in place loads it
+// before it reads them through the book.
+export function loaded<T extends Partial<SheetsContext>>(ctx: T): T {
+    ctx.book = bookOf(ctx.sheets ?? []);
+    return ctx;
 }
 
 export function selectionFactory(row: number[], column: number[], row_focus: number, column_focus: number) {
@@ -31,8 +33,6 @@ export function selectionFactory(row: number[], column: number[], row_focus: num
 function refsFactory() {
     return {
         globalCache: {
-            undoList: [],
-            redoList: [],
             scrollLeft: 0,
             scrollTop: 0,
             scrollListeners: new Set<() => void>(),
@@ -46,15 +46,15 @@ function refsFactory() {
     };
 }
 
-// `config` seeds the first sheet's config — the one place a sheet config lives.
+// `config` seeds the first sheet's config — the one place a sheet config lives. The book is the book of the sheets, as
+// the editor loads it; a test that writes the sheets afterwards commits, as the editor does.
 export function contextFactory({
     config = {},
     ...params
-}: Partial<Context> & { config?: SheetConfig } = {}): Partial<Context> {
+}: Partial<SheetsContext> & { config?: SheetConfig } = {}): Partial<Context> & { sheets: Sheet[] } {
     const refs = refsFactory();
-    return {
-        getRefs: () => refs,
-        sheets: [
+    const {
+        sheets = [
             {
                 name: 'sheet',
                 id: 'id_1',
@@ -68,7 +68,7 @@ export function contextFactory({
                 order: 0,
             },
             {
-                name: 'sheet',
+                name: 'sheet2',
                 id: 'id_2',
                 data: [
                     [null, null, null, null],
@@ -79,6 +79,21 @@ export function contextFactory({
                 order: 1,
             },
         ],
+        ...rest
+    } = params;
+    // A formula rule is answered at once, by a worker's body that loads the sheets as they stand at the ask.
+    const rules = new RuleAnswers((ask) => {
+        const body = new BookWorker((message) => {
+            if (message.t === 'answers') rules.land(message.id, message.bytes);
+        });
+        body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), entries: [] });
+        body.take({ t: 'ask', ...ask });
+    });
+    const ctx: Partial<Context> & { sheets: Sheet[] } = {
+        getRefs: () => refs,
+        sheets,
+        book: bookOf(sheets),
+        rules,
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [
@@ -92,18 +107,20 @@ export function contextFactory({
         editingCellPosition: [],
         visibledatarow: [20, 40, 60, 80, 100],
         visibledatacolumn: [74, 148, 222, 296, 370],
+        // No view on screen, so no scroll reaches past the grid.
+        cellmainWidth: 0,
+        cellmainHeight: 0,
         scrollLeft: 0,
         scrollTop: 0,
         sheetViewRecord: {},
-        shiftKeyDown: false,
-        formulaCache: new FormulaCache(),
-        defaultCell: {},
-        ...params,
+        picker: new RangePicker(),
+        ...rest,
     };
+    return ctx;
 }
 
 // A whole context, for code typed to take one: the editor's defaults under contextFactory's fields.
-export function workbookContextFactory(params: Partial<Context> & { config?: SheetConfig } = {}): Context {
+export function workbookContextFactory(params: Partial<SheetsContext> & { config?: SheetConfig } = {}): SheetsContext {
     const refs = refsFactory();
     return { ...defaultContext(refs), ...contextFactory({ getRefs: () => refs, ...params }) };
 }

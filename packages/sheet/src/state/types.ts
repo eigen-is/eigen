@@ -1,51 +1,15 @@
-// The editor's own types: the context's parts, such as the sheet with its editor-only fields, an undo entry and the
-// caches beside the context. The sheet's stored shapes are lib's and the engine's, re-exported here so state code
-// imports from one place.
+// The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
+// Some of the sheet's stored shapes, which are lib's and the engine's, are re-exported here.
 
-import type {
-    CellLinkType,
-    ConditionalFormatRule,
-    DataValidationRule,
-    Sheet as LibSheet,
-    SheetConfig as LibSheetConfig,
-    MergeCell,
-    Op,
-    SheetChart,
-    SheetValidation,
-} from '@workspace/lib/sheets';
+import type { CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
-import type { Patch as ImmerPatch } from 'immer';
-import type {
-    Cell,
-    CellMatrix,
-    CellWithRowAndCol,
-    EditorSheetConfigExtras,
-    FilterCondition,
-    FilterConditionName,
-    FilterEntry,
-    Range,
-    SingleRange,
-} from '../engine/types';
+import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
-import type { EntryOptions } from './utils';
 
-export type {
-    Cell,
-    CellMatrix,
-    CellWithRowAndCol,
-    ConditionalFormatRule,
-    DataValidationRule,
-    FilterCondition,
-    FilterConditionName,
-    FilterEntry,
-    MergeCell,
-    Op,
-    Range,
-    SheetValidation,
-    SingleRange,
-};
+export type { Cell, DataValidationRule, FilterConditionName, SingleRange };
 
-export type Rect = {
+export type PixelRect = {
     top: number;
     left: number;
     width: number;
@@ -70,7 +34,11 @@ export type Selection = {
     column_select?: boolean;
 };
 
-// A range being picked into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
+// The range a press or a key is picking into a formula, with its pixel boxes and its focus, which every writer sets.
+export type PickedRange = Required<Omit<Selection, 'moveXY' | 'row_select' | 'column_select'>> &
+    Pick<Selection, 'moveXY'>;
+
+// The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.
 export type RangeOrWholeAxis =
     | SingleRange
@@ -88,14 +56,6 @@ export type Presence = {
         r: number;
         c: number;
     };
-};
-
-export type SheetConfig = LibSheetConfig & EditorSheetConfigExtras;
-
-// The sheet as the editor holds it: lib's stored fields plus editor-only ones that never reach the stored shape.
-export type Sheet = Omit<LibSheet, 'config'> & {
-    config?: SheetConfig;
-    filter?: Record<string, FilterEntry>;
 };
 
 export type SearchResult = {
@@ -158,16 +118,7 @@ export type FilterOptions = {
     width: number;
     height: number;
     // One button per visible column, in the rect the canvas paints and the mousedown hit test reads.
-    items: (Rect & { col: number })[];
-};
-
-// One undo step: the edit's patches and their inverse. A cell or field path names its sheet by id,
-// ['sheets', id, field, …], so another sheet's add or delete moves nothing (recordEntry).
-export type History = {
-    patches: ImmerPatch[];
-    inversePatches: ImmerPatch[];
-    options: EntryOptions;
-    gesture?: object;
+    items: (PixelRect & { col: number })[];
 };
 
 export type FrozenAxis = {
@@ -185,18 +136,8 @@ export type Freeze = {
 export type GlobalCache = {
     recentTextColor?: string;
     recentBackgroundColor?: string;
-    undoList: History[];
-    redoList: History[];
-    // Which stacks a peer's batch took entries from since this tab's last own edit: an undo or redo that finds its
-    // stack empty says why.
-    cutByPeer?: { undo: boolean; redo: boolean };
-    // An open panel edit (a typed title): its writes merge into one undo entry.
-    undoGesture?: object;
-    // The chart this workbook last copied: the inline parts it put on the clipboard and the chart itself, with its
-    // ranges, which a paste of those same parts here keeps, as the wire carries only what every other app can read.
-    copiedChart?: { inline: ChartSpecTexts; chart: SheetChart };
 
-    // Kept outside React and immer, so a scroll tick doesn't render every reader of the context.
+    // Kept outside React's state, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;
     scrollTop: number;
     scrollListeners: Set<() => void>;
@@ -210,10 +151,7 @@ export type GlobalCache = {
     // The last press on the grid landed while a menu was open, so it only closes the menu. Read on the mousedown,
     // after Radix has closed the menu on the press's pointerdown.
     pressClosedMenu?: boolean;
-};
-
-export type FormulaCell = {
-    r: number;
-    c: number;
-    id: string;
+    // The chart this workbook last copied: the inline parts it put on the clipboard and the chart itself, with its
+    // ranges, which a paste of those same parts here keeps, as the wire carries only what every other app can read.
+    copiedChart?: { inline: ChartSpecTexts; chart: Readonly<ChartRecord> };
 };

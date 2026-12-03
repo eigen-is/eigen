@@ -1,49 +1,21 @@
-// Cell borders from config.borderInfo, drawn over the finished cells.
+// Cell borders from the sides each cell's look holds, drawn over the finished cells. A cell of a merge shows only the
+// sides on the merge's outer edge, and its diagonal is the first cell's. Text spilling across cells keeps only the
+// outer sides of its span.
 
-import { BORDER_STYLES, parseCellKey } from '@workspace/lib/sheets';
-import { getSheetConfig } from '../context';
-import { getBorderInfoCompute } from '../modules/border';
+import { BORDER_STYLES, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
+import type { CellBorderSides } from '@workspace/lib/sheets/types';
 import { colEndX, colStartX, HALF_PIXEL, rowEndY, rowStartY } from './geometry';
-import { overflowColIn } from './overflow';
+import { overflowAt } from './overflow';
 import type { RenderPass } from './types';
 
 // Fallback paint for an unknown border ordinal: a plain 1px solid line.
 const DEFAULT_DASH = { dash: [0], lineWidth: 1 };
 
-function setLineDash(
-    canvasborder: CanvasRenderingContext2D,
-    type: number,
-    hv: string,
-    moveX: number,
-    moveY: number,
-    toX: number,
-    toY: number,
-) {
-    const { dash, lineWidth } = BORDER_STYLES[type] ?? DEFAULT_DASH;
-    canvasborder.setLineDash(dash);
-    canvasborder.beginPath();
-
-    // `medium` (lineWidth 2) nudges the stroke half a pixel across its own axis for a crisp line.
-    if (lineWidth === 2) {
-        if (hv === 'h') {
-            canvasborder.moveTo(moveX, moveY - 0.5);
-            canvasborder.lineTo(toX, toY - 0.5);
-        } else {
-            canvasborder.moveTo(moveX - 0.5, moveY);
-            canvasborder.lineTo(toX - 0.5, toY);
-        }
-    } else {
-        canvasborder.moveTo(moveX, moveY);
-        canvasborder.lineTo(toX, toY);
-    }
-    canvasborder.lineWidth = lineWidth;
-}
-
 export function drawCellBorders(pass: RenderPass) {
-    const { sheetCtx } = pass;
-    const cfg = getSheetConfig(sheetCtx);
-
     const {
+        sheetCtx,
+        sheet,
+        mergeAt,
         renderCtx,
         rowStart,
         rowEnd,
@@ -51,91 +23,97 @@ export function drawCellBorders(pass: RenderPass) {
         colEnd,
         scrollWidth,
         scrollHeight,
-        offsetLeft: oL,
-        offsetTop: oT,
+        offsetLeft,
+        offsetTop,
     } = pass;
 
     const renderBorder = (
         style: number,
         color: string,
-        dir: string,
+        axis: 'h' | 'v',
         moveX: number,
         moveY: number,
         toX: number,
         toY: number,
     ) => {
+        const { dash, lineWidth } = BORDER_STYLES[style] ?? DEFAULT_DASH;
         renderCtx.save();
-        setLineDash(renderCtx, style, dir, moveX, moveY, toX, toY);
+        renderCtx.setLineDash(dash);
+        renderCtx.beginPath();
+        // `medium` (lineWidth 2) nudges the stroke half a pixel across its own axis for a crisp line.
+        const nudge = lineWidth === 2 ? 0.5 : 0;
+        const [dx, dy] = axis === 'h' ? [0, nudge] : [nudge, 0];
+        renderCtx.moveTo(moveX - dx, moveY - dy);
+        renderCtx.lineTo(toX - dx, toY - dy);
+        renderCtx.lineWidth = lineWidth;
         renderCtx.strokeStyle = color;
         renderCtx.stroke();
         renderCtx.closePath();
         renderCtx.restore();
     };
 
-    const borderInfoCompute = getBorderInfoCompute(sheetCtx, sheetCtx.currentSheetId, [
-        rowStart,
-        rowEnd,
-        colStart,
-        colEnd,
-    ]);
+    // The sides of each cell in view that shows one, by row then column, the order a neighbor's side is read in.
+    const width = colEnd - colStart + 1;
+    const placeOf = (r: number, c: number) => (r - rowStart) * width + c - colStart;
+    const bordered = new Map<number, { r: number; c: number; sides: CellBorderSides }>();
+    for (const { r0, c0, r1, c1, look } of pass.lookSpans) {
+        const own = lookBorderSides(look);
+        if (!own) continue;
+        for (let row = r0; row <= r1; row += 1) {
+            for (let column = c0; column <= c1; column += 1) {
+                const merge = mergeAt(row, column);
+                const sides = merge ? mergeEdgeSides(own, merge, row, column) : own;
+                if (sides) bordered.set(placeOf(row, column), { r: row, c: column, sides });
+            }
+        }
+    }
+    const sidesAt = (r: number, c: number) =>
+        c <= colEnd && r <= rowEnd ? bordered.get(placeOf(r, c))?.sides : undefined;
 
-    for (const [x, bdInfo] of Object.entries(borderInfoCompute)) {
-        const [bdRow, bdCol] = parseCellKey(x);
-        if (cfg?.rowhidden?.[bdRow] != null || cfg?.colhidden?.[bdCol] != null) continue;
+    for (const { r: row, c: column, sides } of [...bordered.values()].sort((a, b) => a.r - b.r || a.c - b.c)) {
+        if (sheet.row(row).hidden || sheet.column(column).hidden) continue;
 
-        const startY = rowStartY(sheetCtx.visibledatarow, bdRow, scrollHeight);
-        const startX = colStartX(sheetCtx.visibledatacolumn, bdCol, scrollWidth);
-        const endY = rowEndY(sheetCtx.visibledatarow, bdRow, scrollHeight);
-        const endX = colEndX(sheetCtx.visibledatacolumn, bdCol, scrollWidth);
+        const startY = rowStartY(sheetCtx.visibledatarow, row, scrollHeight);
+        const startX = colStartX(sheetCtx.visibledatacolumn, column, scrollWidth);
+        const endY = rowEndY(sheetCtx.visibledatarow, row, scrollHeight);
+        const endX = colEndX(sheetCtx.visibledatacolumn, column, scrollWidth);
 
-        const leftX = startX - 2 + HALF_PIXEL + oL;
-        const rightX = endX - 2 + HALF_PIXEL + oL;
-        const topY = startY + oT;
-        const bottomY = endY - 2 + HALF_PIXEL + oT;
+        const leftX = startX - 2 + HALF_PIXEL + offsetLeft;
+        const rightX = endX - 2 + HALF_PIXEL + offsetLeft;
+        const topY = startY + offsetTop;
+        const bottomY = endY - 2 + HALF_PIXEL + offsetTop;
 
-        const overflowInfo = overflowColIn(pass.cellOverflowMap, bdRow, bdCol, colEnd);
+        const overflow = overflowAt(pass.cellOverflowMap, row, column, colEnd);
+        const spanStart = !overflow || overflow.stc === column;
 
-        const notOverflowOrFirst = !overflowInfo.colIn || overflowInfo.stc === bdCol;
-
-        if (bdInfo.s && notOverflowOrFirst) {
-            const mergeMap = cfg?.merge;
-            const mergeCell = mergeMap?.[x];
+        if (sides.s && spanStart) {
+            const merge = mergeAt(row, column);
             let slashEndX = rightX;
             let slashEndY = bottomY;
-            if (mergeCell) {
-                slashEndX =
-                    colEndX(sheetCtx.visibledatacolumn, bdCol + mergeCell.cs - 1, scrollWidth) - 2 + HALF_PIXEL + oL;
-                slashEndY =
-                    rowEndY(sheetCtx.visibledatarow, bdRow + mergeCell.rs - 1, scrollHeight) - 2 + HALF_PIXEL + oT;
+            if (merge && merge[0] === row && merge[1] === column) {
+                slashEndX = colEndX(sheetCtx.visibledatacolumn, merge[3], scrollWidth) - 2 + HALF_PIXEL + offsetLeft;
+                slashEndY = rowEndY(sheetCtx.visibledatarow, merge[2], scrollHeight) - 2 + HALF_PIXEL + offsetTop;
             }
-            renderBorder(bdInfo.s.style, bdInfo.s.color, 'v', leftX, topY, slashEndX, slashEndY);
+            renderBorder(sides.s.style, sides.s.color, 'v', leftX, topY, slashEndX, slashEndY);
         }
 
-        if (bdInfo.l && notOverflowOrFirst) {
-            renderBorder(bdInfo.l.style, bdInfo.l.color, 'v', leftX, topY - 1, leftX, bottomY);
+        if (sides.l && spanStart) {
+            renderBorder(sides.l.style, sides.l.color, 'v', leftX, topY - 1, leftX, bottomY);
         }
 
-        // Two neighbors can each declare the shared edge (A1.r vs B1.l) with different styles —
-        // common after xlsx import. Both paint the same pixel line, so the last stroke wins, and
-        // forEachInRect's walk mode (row-major vs key order) flips which is last as the viewport
-        // changes — the edge changes color on zoom. Deterministic rule: the higher-index
-        // neighbor's facing side wins, so skip this cell's right/bottom when the neighbor past
-        // it declares its opposite (its left/top).
-        if (
-            bdInfo.r &&
-            (!overflowInfo.colIn || overflowInfo.colLast) &&
-            !borderInfoCompute[`${bdRow}_${bdCol + 1}`]?.l
-        ) {
-            renderBorder(bdInfo.r.style, bdInfo.r.color, 'v', rightX, topY - 1, rightX, bottomY);
+        // Where two neighbors both set their shared edge, the later one's side wins, so the edge keeps its color
+        // however the view moves: this cell's right or bottom gives way to the next cell's left or top.
+        if (sides.r && (!overflow || overflow.last) && !sidesAt(row, column + 1)?.l) {
+            renderBorder(sides.r.style, sides.r.color, 'v', rightX, topY - 1, rightX, bottomY);
         }
 
-        if (bdInfo.t) {
-            const tY = startY - 1 + HALF_PIXEL + oT;
-            renderBorder(bdInfo.t.style, bdInfo.t.color, 'h', leftX, tY, rightX, tY);
+        if (sides.t) {
+            const tY = startY - 1 + HALF_PIXEL + offsetTop;
+            renderBorder(sides.t.style, sides.t.color, 'h', leftX, tY, rightX, tY);
         }
 
-        if (bdInfo.b && !borderInfoCompute[`${bdRow + 1}_${bdCol}`]?.t) {
-            renderBorder(bdInfo.b.style, bdInfo.b.color, 'h', leftX, bottomY, rightX, bottomY);
+        if (sides.b && !sidesAt(row + 1, column)?.t) {
+            renderBorder(sides.b.style, sides.b.color, 'h', leftX, bottomY, rightX, bottomY);
         }
     }
 }

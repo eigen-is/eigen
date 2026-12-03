@@ -40,7 +40,9 @@ export const TRANSFORM_LIMITS: Record<
     'collab-state': { deadlineMs: 30_000, admissionCostMs: 15_000 },
     // A workbook's log folded at its close, in the background. A long log folds until just before the deadline, so
     // the one child it holds is priced at all of it.
-    compact: { deadlineMs: 60_000, admissionCostMs: 60_000 },
+    compact: { deadlineMs: 30_000, admissionCostMs: 30_000 },
+    // A saved version made the workbook's book again, while its user waits: a load of the version and one recalc.
+    restore: { deadlineMs: 60_000, admissionCostMs: 30_000 },
     // A read of what a document's current state names, before a sweep. It is a materialize and a walk, so it gets a
     // preview's cost and room for a large document.
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },
@@ -67,7 +69,7 @@ const CPU_SLACK_SECONDS = 60;
 // The machine's memory, or the cgroup's where there is one, as Bun's constrainedMemory() answers both. A child never
 // claims more memory than there is.
 const MACHINE_MEMORY_KIB = Math.floor(process.constrainedMemory() / 1024);
-// JSC reserves 512 MB for JIT code inside the data limit; 64 MB hands about 0.33 GB back to the heap, no slowdown measured.
+// JSC reserves 512 MB for JIT code inside the data limit, so a smaller reservation hands most of it back to the heap.
 const JIT_RESERVATION_BYTES = '67108864';
 // A heap allocation JSC can't satisfy aborts the child, faults it or traps it (x86-64's crash), and the kernel's OOM
 // killer sends SIGKILL.

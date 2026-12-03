@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import type { Literal, SheetSource } from '../../index';
-import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, sheetFinder, storedText } from '../../text';
+import type { LineEdit, Literal, SheetSource } from '../../index';
+import { EditRefusal, Engine, REF } from '../../index';
+import { GRID_COLUMNS, GRID_ROWS, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
+import { addSheet, pendingAt } from './support';
 
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
 // again only on the sheets an edit named or rewrote, and the count of flagged formulas of each sheet. A workbook of
 // narrow sheets and of sheets that reach the last columns, whose formulas read across sheets, resolve references
-// and leave rows out, goes through every door of the engine and the inverse of each. Whenever its passes ran to
-// the end, every cell and the loops equal those of a fresh load of the same cells, which finds every block and
-// counts every flag from scratch. And `settled()` says true exactly when no pass is owed: after a pass that ran
-// to the end, with no formula flagged and every value already that of the fresh load, and never after a write, an
-// edit, a clock, other rows left out or a pass that stopped.
+// and leave rows out, goes through every door of the engine and the inverse of each. After a pass every cell
+// equals that of a fresh load of the same cells, which finds every block and counts every flag from scratch. And
+// `settled()` says true exactly when no pass is owed: after a pass, with no formula flagged and every value already
+// that of the fresh load, and never after a write, an edit, a clock or other rows left out.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 10;
 const NEAR = 6;
 const FAR = 3;
@@ -125,7 +125,7 @@ function run(seed: number, steps: number, counts: Counts): void {
     let now = 45000;
     let clock = seed;
     const out = new Map<string, readonly [hidden: number[], filtered: number[]]>();
-    const stored = (typed: string, r: number, c: number) => storedText(typed, r, c, sheetFinder(tabs));
+    const stored = (typed: string, r: number, c: number) => keyOf(typed, r, c, sheetFinder(tabs));
     // The cells of a sheet as they are typed, stored: the two last sheets of the first five reach the last columns.
     const typed = (wide: boolean): Cell[] => {
         const cells: Cell[] = [];
@@ -181,9 +181,9 @@ function run(seed: number, steps: number, counts: Counts): void {
         throw new Error(`seed ${seed} step ${step} after ${what}: ${said}`);
     };
     // The engine against a fresh load of its cells that ran one full pass.
-    const against = (step: number, what: string, loops: readonly { sheet: string; row: number; column: number }[]) => {
+    const against = (step: number, what: string) => {
         const fresh = new Engine(walk(engine, false), now, clock, false);
-        const expected = fresh.recalc(NO_CAP);
+        fresh.recalc();
         const mine = held(engine);
         const theirs = held(fresh);
         for (const key of new Set([...mine.keys(), ...theirs.keys()])) {
@@ -195,50 +195,43 @@ function run(seed: number, steps: number, counts: Counts): void {
             }
         }
         bump('values held against a fresh load', mine.size);
-        const listed = (cells: typeof loops) => cells.map((cell) => `${cell.sheet}!${cell.row},${cell.column}`).sort();
-        if (listed(loops).join(' ') !== listed(expected.loops).join(' ')) {
-            fail(step, what, `loops ${listed(loops).join(' ')}, fresh ${listed(expected.loops).join(' ')}`);
-        }
-        bump('cells on a loop listed', loops.length);
-        // The fresh load lists its loops the same way, so the cells that read themselves check the listing.
-        const looped = new Set(listed(loops));
+        // A cell that reads itself is on a loop, and holds #REF! as the fresh load's does.
         let sheets = 0;
         for (const { id } of tabs) {
             let selves = 0;
-            engine.cells(id, (r, c, _held, text) => {
-                if (engine.isPending(id, r, c)) fail(step, what, `${id} ${r},${c} is flagged`);
+            engine.cells(id, (r, c, value, text) => {
+                if (pendingAt(engine, id, r, c)) fail(step, what, `${id} ${r},${c} is flagged`);
                 if (text !== SELF) return;
-                if (!looped.has(`${id}!${r},${c}`)) fail(step, what, `${id} ${r},${c} reads itself and is not listed`);
+                if (value !== REF) fail(step, what, `${id} ${r},${c} reads itself and holds ${String(value)}`);
                 selves += 1;
             });
+            bump('cells that read themselves', selves);
             if (selves > 0) sheets += 1;
         }
-        if (sheets > 1) bump('loops listed on two sheets or more');
+        if (sheets > 1) bump('loops on two sheets or more');
     };
-    let loops: readonly { sheet: string; row: number; column: number }[] = [];
     const compare = (step: number, what: string) => {
-        let result = engine.recalc(NO_CAP);
-        while (result.stopped) result = engine.recalc(NO_CAP);
-        ({ loops } = result);
-        if (!engine.settled()) fail(step, what, 'not settled after a pass that ran to the end');
-        against(step, what, loops);
+        engine.recalc();
+        if (!engine.settled()) fail(step, what, 'not settled after a pass');
+        against(step, what);
         bump('compares');
     };
-    // Whether a pass is owed for sure: something went through since the last pass that ran to the end.
+    // Whether a pass is owed for sure: something went through since the last pass.
     let owed = false;
     const settled = (step: number, what: string) => {
         const said = engine.settled();
         if (owed && said) fail(step, what, 'settled with a pass owed');
         if (!said) return bump('settled said false');
         // No pass is run: what the engine holds is already what a fresh load computes.
-        against(step, what, loops);
+        against(step, what);
         bump('settled said true and no pass was owed');
     };
 
     const lineEdit = (tab: Tab): Done => {
         const onRows = pick(2) === 0;
         const index = onRows ? pick(ROWS + 2) : column();
-        const edit = { sheet: tab.id, rows: onRows, index, count: 1 + pick(2) };
+        const last = Math.min(index + pick(2), (onRows ? GRID_ROWS : GRID_COLUMNS) - 1);
+        const edit: Omit<LineEdit, 'insert'> = { sheet: tab.id, rows: onRows, spans: [[index, last]] };
         const insert = pick(2) === 0;
         engine.editLines({ ...edit, insert });
         const what = `${insert ? 'an insert' : 'a delete'} of ${onRows ? 'rows' : 'columns'}`;
@@ -272,7 +265,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 // Under the name it had, unless a sheet took it since.
                 const free = tabs.every((at) => at.name !== tab.name);
                 const again = free ? tab : { id: tab.id, name: `Back${(made += 1)}` };
-                engine.addSheet(source(again, cells), place);
+                addSheet(engine, source(again, cells), place);
                 tabs = [...tabs.slice(0, place), again, ...tabs.slice(place)];
                 gone = gone.filter((at) => at.tab !== tab);
             },
@@ -286,7 +279,7 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (back.length > 0 && pick(3) > 0) {
             const again = of(back);
             added = again.tab;
-            engine.addSheet(source(added, again.cells), place);
+            addSheet(engine, source(added, again.cells), place);
             gone = gone.filter((at) => at !== again);
         } else if (free.length > 0 && tabs.length < 7) {
             added = { id: `n${(made += 1)}`, name: of(free) };
@@ -295,7 +288,7 @@ function run(seed: number, steps: number, counts: Counts): void {
             tabs = [...tabs, added];
             const cells = typed(pick(3) === 0);
             tabs = before;
-            engine.addSheet(source(added, cells), place);
+            addSheet(engine, source(added, cells), place);
         } else return null;
         tabs = [...tabs.slice(0, place), added, ...tabs.slice(place)];
         return {
@@ -394,17 +387,13 @@ function run(seed: number, steps: number, counts: Counts): void {
         }
         bump(what);
         settled(step, what);
-        // Then no pass, a pass that may stop, or passes to the end and a compare.
+        // Then no pass, a pass, or a pass and a compare.
         const then = pick(10);
         if (then < 3) bump('no pass before the next step');
         else if (then < 5) {
-            const result = engine.recalc(1 + pick(6));
-            ({ loops } = result);
-            if (result.stopped) {
-                owed = true;
-                bump('a pass stopped');
-            } else owed = false;
-            settled(step, 'a capped pass');
+            engine.recalc();
+            owed = false;
+            settled(step, 'a pass');
         } else {
             compare(step, what);
             owed = false;
@@ -437,7 +426,7 @@ function run(seed: number, steps: number, counts: Counts): void {
 describe('what the recalc keeps between edits equals what a fresh load builds', () => {
     const seeds = Number(process.env['WALKS_LAW_SEEDS'] ?? 100);
     const first = Number(process.env['WALKS_LAW_FIRST'] ?? 1);
-    test(`after every door and its inverse every cell, the loops and settled() equal a fresh load: ${seeds} seeds`, () => {
+    test(`after every door and its inverse every cell and settled() equal a fresh load: ${seeds} seeds`, () => {
         const counts: Counts = {};
         for (let seed = first; seed < first + seeds; seed += 1) run(seed, 50, counts);
         if (process.env['WALKS_LAW_SEEDS'] !== undefined) console.log('walks law', JSON.stringify(counts));
@@ -448,8 +437,8 @@ describe('what the recalc keeps between edits equals what a fresh load builds', 
             'a formula that leaves rows out drawn': 1000,
             'a formula on the last columns': 1300,
             'values held against a fresh load': 470_000,
-            'cells on a loop listed': 13_000,
-            'loops listed on two sheets or more': 2300,
+            'cells that read themselves': 18_000,
+            'loops on two sheets or more': 2600,
             compares: 2300,
             'a move': 280,
             'settled said false': 5200,
@@ -458,7 +447,6 @@ describe('what the recalc keeps between edits equals what a fresh load builds', 
             'a sheet added': 140,
             'a clear': 170,
             'a typed value': 710,
-            'a pass stopped': 700,
             'a typed formula': 380,
             'a fill': 180,
             'no write': 210,

@@ -12,7 +12,6 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { ResizeDialog } = await import('../../../components/ResizeDialog');
-const { getSheetConfig } = await import('../../../state');
 
 const ROW_HEIGHT = 'Row height in pixels';
 
@@ -38,20 +37,6 @@ test('Row height keeps the dialog contract', async () => {
     });
 });
 
-test('it opens on the shared size, sets every selected row on Apply and closes', async () => {
-    const dialog = await openRowHeight();
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Row height');
-    expect(dialog.field(ROW_HEIGHT).value).toBe('30');
-    expect(document.activeElement).toBe(dialog.field(ROW_HEIGHT));
-    expect(dialog.button('Cancel')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await dialog.type(ROW_HEIGHT, '48');
-    await dialog.click('Apply');
-    expect(getSheetConfig(dialog.context())?.rowlen).toEqual({ 0: 48, 1: 48 });
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
 test('a size past the limit says why, refuses Apply, and keeps the typed value', async () => {
     const dialog = await openRowHeight();
     await dialog.type(ROW_HEIGHT, '600');
@@ -61,9 +46,22 @@ test('a size past the limit says why, refuses Apply, and keeps the typed value',
     expect(reason?.textContent).toBe('Enter a value between 1 and 545.');
     expect(reason?.getAttribute('role')).toBe('alert');
     await act(async () => pressEnter(dialog.field(ROW_HEIGHT)));
-    expect(getSheetConfig(dialog.context())?.rowlen).toEqual({ 0: 30, 1: 30 });
+    expect(dialog.applied()).toEqual([]);
     expect(dialog.field(ROW_HEIGHT).value).toBe('600');
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('it opens on the shared size, sets every selected row on Apply and closes', async () => {
+    const dialog = await openRowHeight();
+    expect(dialog.title()).toBe('Row height');
+    expect(dialog.field(ROW_HEIGHT).value).toBe('30');
+    expect(document.activeElement).toBe(dialog.field(ROW_HEIGHT));
+    await dialog.type(ROW_HEIGHT, '48');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', lines: 'rows', spans: [[0, 1]], set: { size: 48, custom: 1 } }],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('a column takes a width past the row limit', async () => {
@@ -73,5 +71,7 @@ test('a column takes a width past the row limit', async () => {
     expect(dialog.title()).toBe('Column width');
     await dialog.type('Column width in pixels', '1200');
     await dialog.click('Apply');
-    expect(getSheetConfig(dialog.context())?.columnlen).toEqual({ 2: 1200 });
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', lines: 'columns', spans: [[2, 2]], set: { size: 1200, custom: 1 } }],
+    ]);
 });

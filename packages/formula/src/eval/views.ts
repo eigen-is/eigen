@@ -8,7 +8,6 @@ import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
 import { GRID_ROWS } from '../text/a1';
 import type { FormulaError } from '../values/errors';
-import { CALC } from '../values/errors';
 import type { ArrayValue, Reference, Scalar } from '../values/value';
 import { arrayOf, heightOf, ValueType, widthOf } from '../values/value';
 import type { Evaluator } from './evaluator';
@@ -50,21 +49,35 @@ export class Banded {
     private readonly top: number;
     private readonly left: number;
 
-    public constructor(
-        held: readonly Column[],
-        area: Reference,
-        rowEnds: Int32Array | null,
-        columnEnds: Int32Array | null,
-    ) {
+    public constructor(ctx: Evaluator, area: Reference) {
+        const held = ctx.workbook.sheets[area.sheet].columns;
+        const { top, left } = area;
+        const rows = heightOf(area);
+        const columns = widthOf(area);
+        const across = Math.max(0, Math.min(columns, held.length - left));
+        let down = 0;
+        for (let c = 0; c < across; c += 1) down = Math.max(down, Math.min(rows, held[left + c].length - top));
+        // Which rows and columns of the area hold a cell. Only this decides what is stored, never how long a column is.
+        const filledRows = ctx.marks(down, true);
+        const filledColumns = ctx.marks(across, false);
+        for (let c = 0; c < across; c += 1) {
+            const { kind, length } = held[left + c];
+            const end = Math.min(rows, length - top);
+            for (let r = 0; r < end; r += 1) {
+                if ((kind[top + r] & KIND_MASK) === CellKind.Empty) continue;
+                filledRows[r] = 1;
+                filledColumns[c] = 1;
+            }
+        }
         this.held = held;
-        this.top = area.top;
-        this.left = area.left;
-        this.rows = heightOf(area);
-        this.columns = widthOf(area);
-        this.height = rowEnds?.length ?? this.rows;
-        this.width = columnEnds?.length ?? this.columns;
-        this.rowEnds = rowEnds;
-        this.columnEnds = columnEnds;
+        this.top = top;
+        this.left = left;
+        this.rows = rows;
+        this.columns = columns;
+        this.rowEnds = runs(filledRows, down, rows);
+        this.columnEnds = runs(filledColumns, across, columns);
+        this.height = this.rowEnds?.length ?? rows;
+        this.width = this.columnEnds?.length ?? columns;
     }
 
     // The row of the sheet that a stored row reads: the first of the rows it stands for.
@@ -80,38 +93,17 @@ export class Banded {
     }
 }
 
-// One area with its formulas computed, banded as the array of its cells, or the cell itself when there is one.
-export function band(ctx: Evaluator, area: Reference): Scalar | Banded {
-    ctx.recalc.settleArea(area);
-    const { top, left } = area;
-    const sheet = ctx.workbook.sheets[area.sheet].columns;
-    const rows = heightOf(area);
-    const columns = widthOf(area);
-    const across = Math.max(0, Math.min(columns, sheet.length - left));
-    let down = 0;
-    for (let c = 0; c < across; c += 1) down = Math.max(down, Math.min(rows, sheet[left + c].length - top));
-    // Which rows and columns of the area hold a cell. Only this decides what is stored, never how long a column is.
-    const filledRows = ctx.marks(down, true);
-    const filledColumns = ctx.marks(across, false);
-    for (let c = 0; c < across; c += 1) {
-        const { kind, length } = sheet[left + c];
-        const end = Math.min(rows, length - top);
-        for (let r = 0; r < end; r += 1) {
-            if ((kind[top + r] & KIND_MASK) === CellKind.Empty) continue;
-            filledRows[r] = 1;
-            filledColumns[c] = 1;
-        }
-    }
-    const banded = new Banded(sheet, area, runs(filledRows, down, rows), runs(filledColumns, across, columns));
-    if (!ctx.recalc.room(banded.height * banded.width)) return CALC;
-    if (rows * columns > 1) return banded;
-    return across === 0 ? null : ctx.workbook.value(sheet[left], top);
+// One area of more than one cell, its formulas computed, banded as the array of its cells, its room spent.
+export function band(ctx: Evaluator, area: Reference): Banded {
+    const banded = new Banded(ctx, area);
+    ctx.recalc.room(banded.height * banded.width);
+    return banded;
 }
 
-// The cells of one area as an array of their values, or the cell itself when there is one.
-export function toArray(ctx: Evaluator, area: Reference): Scalar | ArrayValue {
+// The cells of one area of more than one cell as an array of their values.
+export function toArray(ctx: Evaluator, area: Reference): ArrayValue {
+    ctx.recalc.settleArea(area);
     const banded = band(ctx, area);
-    if (!(banded instanceof Banded)) return banded;
     const { rows, columns, height, width, rowEnds, columnEnds } = banded;
     // Filled with blanks one by one and never made at its size, which would slow every reference read after it.
     const items: Scalar[] = [];
@@ -157,7 +149,7 @@ const REFERENCE_ROOM = 17;
 
 // The cells of the first area of a reference, each as a reference of its own, stored as `toArray` stores a range:
 // a stretch that holds no cell is one run, whose element is the reference to that whole stretch.
-export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue | FormulaError {
+export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue {
     const { type, sheet, top, left } = area;
     const rows = heightOf(area);
     const columns = widthOf(area);
@@ -181,7 +173,7 @@ export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue
     const columnEnds = runs(filledColumns, across, columns);
     const height = rowEnds?.length ?? rows;
     const width = columnEnds?.length ?? columns;
-    if (!ctx.recalc.room(height * width * REFERENCE_ROOM)) return CALC;
+    ctx.recalc.room(height * width * REFERENCE_ROOM);
     const items: Reference[] = [];
     for (let i = 0; i < height; i += 1) {
         const first = top + (rowEnds === null || i === 0 ? i : rowEnds[i - 1]);

@@ -4,11 +4,13 @@
 import { describe, expect, test } from 'bun:test';
 import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { Canvas } from '../../../state/canvas';
-import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
-import { checkboxChange } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationRule } from '../../../state/types';
+import type { SheetSpec } from '../../book';
+import { reader, workbookOf } from '../../book';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -49,23 +51,30 @@ function recordingCanvas() {
     return { element, calls };
 }
 
-function sheetContext(): Context {
+// The context's own sheet, as the book the painter reads holds it, with one rule over `ranges`.
+function bookOf(ctx: SheetsContext, rule: DataValidationRule, ranges: Rect[], spec: SheetSpec = {}) {
+    const validation = { ticks: { ranges, order: 'a0', rule } };
+    return reader(workbookOf({ id: ctx.currentSheetId, ...spec, records: { validation } }));
+}
+
+function sheetContext(): SheetsContext {
     const data: (Cell | null)[][] = Array.from({ length: ROWS }, () => [null, null, null]);
     data[5000][1] = { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } };
     const ctx = contextFactory({
         visibledatarow: Array.from({ length: ROWS }, (_, r) => (r + 1) * ROW_HEIGHT),
         visibledatacolumn: [74, 148, 222],
         devicePixelRatio: 1,
-    }) as Context;
+    }) as SheetsContext;
     ctx.sheets[0].data = data;
     ctx.sheets[0].dataValidations = {
         ticks: { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: TICK_BOX },
     };
+    ctx.book = bookOf(ctx, TICK_BOX, [[0, 1, REFERENCE_ROW_COUNT - 1, 1]], { cells: { B5001: true } });
     return ctx;
 }
 
 // Rows 4995 to 5004 of the sheet, ten rows of twenty pixels.
-function paintAround5000(ctx: Context) {
+function paintAround5000(ctx: SheetsContext) {
     const canvas = recordingCanvas();
     new Canvas(canvas.element, ctx).drawMain({
         scrollWidth: 0,
@@ -97,19 +106,8 @@ describe('the painter and a whole-column tick box', () => {
 
     test('draws none where the rule does not reach', () => {
         const ctx = sheetContext();
-        ctx.sheets[0].dataValidations = {
-            ticks: { ranges: [{ row: [0, 999], column: [1, 1] }], order: 'a0', rule: TICK_BOX },
-        };
+        ctx.book = bookOf(ctx, TICK_BOX, [[0, 1, 999, 1]], { cells: { B5001: true } });
         expect(tickBoxes(paintAround5000(ctx))).toHaveLength(0);
-    });
-
-    test('a click on the box at row 5000 toggles it', () => {
-        const ctx = sheetContext();
-        expect(checkboxChange(ctx, 5000, 1)).toBe(true);
-        expect(ctx.sheets[0].data?.[5000][1]?.v).toBe(false);
-        expect(checkboxChange(ctx, 5001, 1)).toBe(true);
-        expect(ctx.sheets[0].data?.[5001][1]?.v).toBe(true);
-        expect(checkboxChange(ctx, 5001, 0)).toBe(false);
     });
 });
 
@@ -123,14 +121,25 @@ describe('the painter and a tick box with its own values', () => {
             visibledatarow: cells.map((_, r) => (r + 1) * ROW_HEIGHT),
             visibledatacolumn: [74, 148, 222],
             devicePixelRatio: 1,
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheets[0].data = cells.map((cell) => [null, cell, null]);
         ctx.sheets[0].dataValidations = {
             ticks: { ranges: [{ row: [0, cells.length - 1], column: [1, 1] }], order: 'a0', rule: YES_NO },
         };
+        const spec: SheetSpec = {
+            cells: Object.fromEntries(
+                cells.flatMap((cell, r) => (cell?.v === undefined ? [] : [[`B${r + 1}`, cell.v]])),
+            ),
+            looks: cells.flatMap((cell, r) =>
+                cell?.ht === undefined && cell?.vt === undefined
+                    ? []
+                    : [[`B${r + 1}`, { ht: cell.ht, vt: cell.vt }] as const],
+            ),
+        };
+        ctx.book = bookOf(ctx, YES_NO, [[0, 1, cells.length - 1, 1]], spec);
         return ctx;
     }
-    function paintSheet(ctx: Context, offsetLeft: number, offsetTop: number) {
+    function paintSheet(ctx: SheetsContext, offsetLeft: number, offsetTop: number) {
         const canvas = recordingCanvas();
         new Canvas(canvas.element, ctx).drawMain({
             scrollWidth: 0,
@@ -157,14 +166,22 @@ describe('the painter and a tick box with its own values', () => {
         ]);
         expect(texts(calls)).toEqual([]);
         expect(redMarks(calls)).toHaveLength(0);
+        // Only the Yes box carries a tick, drawn as a path after its stroke.
+        const ticked = calls.filter(
+            ({ name, args }, i) =>
+                name === 'strokeRect' && args[2] === BOX_STROKE && calls[i + 1]?.name === 'beginPath',
+        );
+        expect(ticked.map(({ args }) => args[1])).toEqual([5]);
     });
 
-    test("the cell's own alignment moves the box to that side", () => {
+    test("the cell's own alignment moves the box to that side, and a code of none of the three centres it", () => {
         const calls = paint([
             { v: 'Yes', m: 'Yes', ht: 1 },
             { v: 'No', m: 'No', ht: 2 },
+            { v: 'No', m: 'No', ht: 7 },
+            { ht: 7 },
         ]);
-        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5]);
+        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5, 105.5, 105.5]);
         expect(texts(calls)).toEqual([]);
     });
 
@@ -185,9 +202,10 @@ describe('the painter and a tick box with its own values', () => {
             { v: 'Yes', m: 'Yes' },
             { v: 'No', m: 'No', ht: 1, vt: 1 },
             { v: 'Yes', m: 'Yes', ht: 2, vt: 2 },
+            { v: 'No', m: 'No', ht: 7 },
         ]);
         const boxes = tickBoxes(paintSheet(ctx, SHEET_ROW_HEADER_WIDTH, SHEET_COLUMN_HEADER_HEIGHT));
-        expect(boxes).toHaveLength(3);
+        expect(boxes).toHaveLength(4);
         const pressed = (x: number, y: number) =>
             cellGlyphAt(ctx, x - (SHEET_ROW_HEADER_WIDTH - 1.5), y - (SHEET_COLUMN_HEADER_HEIGHT - 1.5)) === 'checkbox';
         for (const { args } of boxes) {
@@ -205,5 +223,29 @@ describe('the painter and a tick box with its own values', () => {
             }
             expect(wrong).toEqual([]);
         }
+    });
+});
+
+// A list rule checks the text a cell shows, so a number under a format matches the item that reads as it shows.
+describe('the painter and a list rule', () => {
+    test('marks a cell whose shown text is no item of the list, and only that one', () => {
+        const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: '1.00,2.00', value2: '' };
+        const ctx = contextFactory({
+            visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
+            visibledatacolumn: [74, 148, 222],
+            devicePixelRatio: 1,
+        }) as SheetsContext;
+        ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
+        const canvas = recordingCanvas();
+        new Canvas(canvas.element, ctx).drawMain({
+            scrollWidth: 0,
+            scrollHeight: 0,
+            drawWidth: 222,
+            drawHeight: 2 * ROW_HEIGHT - 1,
+            offsetLeft: 0,
+            offsetTop: 0,
+        });
+        const marks = canvas.calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED);
+        expect(marks).toHaveLength(1);
     });
 });

@@ -1,8 +1,9 @@
 import type { Entry } from '../../eval/signature';
 import { FUNCTIONS } from '../../functions/library';
-import type { Literal, SheetSource } from '../../index';
+import type { EditResult, Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { SETTLED } from '../../store/column';
 import { Workbook } from '../../store/workbook';
 import { parseA1, printStored, sheetFinder } from '../../text';
 
@@ -50,6 +51,12 @@ export function engineOf(sheets: Readonly<Record<string, Cells>>): Engine {
     );
 }
 
+// Whether a cell holds a formula that is still to be computed.
+export function pendingAt(engine: Engine, sheet: string, row: number, column: number): boolean {
+    const cells = engine['workbook'].known(sheet).columns[column];
+    return cells !== undefined && row < cells.length && cells.kind[row] > SETTLED;
+}
+
 export function valueAt(engine: Engine, label: string, sheet = 's1') {
     const [row, column] = at(label);
     return engine.valueOf(sheet, row, column);
@@ -58,7 +65,7 @@ export function valueAt(engine: Engine, label: string, sheet = 's1') {
 // The value of one formula typed at `host` on a sheet that holds `cells`.
 export function evaluate(formula: string, cells: Cells = {}, host = 'N1') {
     const engine = engineOf({ s1: { ...cells, [host]: formula }, s2: { D3: 300 } });
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     return valueAt(engine, host);
 }
 
@@ -67,10 +74,15 @@ export function evaluate(formula: string, cells: Cells = {}, host = 'N1') {
 export function valuesWith(rows: readonly Entry[], cells: Cells, hosts: readonly string[]) {
     const workbook = new Workbook([source('s1', cells)], false);
     const functions = new Map([...FUNCTIONS, ...rows.map((entry) => [entry.name, entry] as const)]);
-    new Recalc(workbook, functions, 0, 0, false).pass(Number.POSITIVE_INFINITY);
+    new Recalc(workbook, functions, 0, 0, false).pass(null);
     return hosts.map((host) => workbook.value(workbook.sheets[0].columns[at(host)[1]], at(host)[0]));
 }
 
 export function evaluateWith(rows: readonly Entry[], formula: string, cells: Cells = {}, host = 'N1') {
     return valuesWith(rows, { ...cells, [host]: formula }, [host])[0];
+}
+
+// One sheet added as an add of one, and its result.
+export function addSheet(engine: Engine, source: SheetSource, place: number): EditResult {
+    return engine.addSheets([source], place);
 }

@@ -108,4 +108,45 @@ describe('engine/book/bands — growth', () => {
         expect(exact).toBeGreaterThan(20);
         expect(bounded / added).toBeLessThan(8);
     });
+
+    test('a reorder of random columns over random bands never adds more than its bound', () => {
+        let cases = 0;
+        for (let seed = 1; seed <= 2000; seed += 1) {
+            const random = randomOf(seed * 7_919);
+            const bands = new Bands([], [], { runs: 0, bands: 0 });
+            for (let n = 1 + below(random, 12); n > 0; n -= 1) {
+                const id = 1 + below(random, 4);
+                bands.write([randomRect(random)], () => id);
+            }
+            // Now and then columns that each wear a look of their own, which a stretch carries as many bands.
+            if (random() < 0.5) {
+                for (let c = below(random, 4); c < 20; c += 1 + below(random, 2))
+                    bands.write([column(c)], () => 5 + (c % 3));
+            }
+            const left = below(random, 12);
+            const width = 2 + below(random, 6);
+            const top = below(random, 30);
+            const rect: Rect = [top, left, top + below(random, 40), left + width - 1];
+            const order = Array.from({ length: width }, (_, at) => at);
+            for (let at = width - 1; at > 0; at -= 1) {
+                const other = below(random, at + 1);
+                [order[at], order[other]] = [order[other], order[at]];
+            }
+            // The runs of columns that land together, as the applier lists them.
+            const stretches: { to: number; from: number; length: number }[] = [];
+            for (const [at, from] of order.entries()) {
+                const last = stretches.at(-1);
+                if (last && last.from + last.length === left + from) last.length += 1;
+                else stretches.push({ to: left + at, from: left + from, length: 1 });
+            }
+            const bound = bands.reorderGrowth(rect, false, stretches);
+            const before = bands.weight();
+            bands.reorder(rect, false, stretches, (moved) => moved);
+            const after = bands.weight();
+            expect(after.runs - before.runs, `seed ${seed}`).toBeLessThanOrEqual(bound.runs);
+            expect(after.bands - before.bands, `seed ${seed}`).toBeLessThanOrEqual(bound.bands);
+            cases += 1;
+        }
+        expect(cases).toBe(2000);
+    });
 });

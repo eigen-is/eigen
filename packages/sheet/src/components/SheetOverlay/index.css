@@ -198,7 +198,6 @@
     position: absolute;
     pointer-events: none;
     z-index: 14;
-    /*border:1px solid #fff;*/
     margin: 0px 0 0 0px;
     background: var(--sheet-selection-fill);
     display: none;
@@ -443,18 +442,10 @@
 
 .sheet-cell-table {
     position: relative;
-    /*background-color: #fff;*/
     text-align: left;
     font-size: 11pt;
     color: var(--sheet-cell-text);
     text-decoration: none;
-}
-
-.sheet-bottom-controll-row {
-    position: absolute;
-    bottom: 38px;
-    left: 0px;
-    z-index: 20;
 }
 
 .sheet-cols-change-size,
@@ -463,7 +454,6 @@
 .sheet-cols-freeze-handle,
 .sheet-rows-freeze-handle,
 .sheet-freeze-drag-line {
-    /*display: none;*/
     -webkit-user-drag: none;
     user-select: none;
     position: absolute;
@@ -528,7 +518,6 @@
     height: 2px;
     top: 0;
     background-position: bottom;
-    /* background-image: url("EwaAntH.gif"); */
 }
 
 .sheet-selection-copy-right {
@@ -536,7 +525,6 @@
     bottom: 0;
     width: 2px;
     right: 0;
-    /* background-image: url("EwaAntV.gif"); */
 }
 
 .sheet-selection-copy-bottom {
@@ -544,7 +532,6 @@
     right: 0;
     height: 2px;
     bottom: 0;
-    /* background-image: url("EwaAntH.gif"); */
 }
 
 .sheet-selection-copy-left {
@@ -553,7 +540,6 @@
     width: 2px;
     left: 0;
     background-position: right;
-    /* background-image: url("EwaAntV.gif"); */
 }
 
 .sheet-formula-functionrange-highlight .sheet-copy {
@@ -564,7 +550,6 @@
     cursor: move;
     opacity: 0.9;
     box-sizing: content-box;
-    /*border: 1px solid #fff;*/
 }
 
 .sheet-formula-functionrange-highlight .sheet-selection-copy-top {
@@ -630,27 +615,30 @@
     height: 6px;
 }
 
-/* A peer's focused-cell box carries the shared remote-ring treatment — 1px solid, peer-coloured via
-   --peer-color — from @workspace/ui globals (.eigen-selection-ring / .eigen-selection-ring-peer),
-   one CSS source with vector/slides/stickies. Only the geometry (below) is sheets-specific. */
+/* A peer's ring is placed by the code that places your own selection (cellSelection) and drawn with the
+   shared remote-ring classes from @workspace/ui (.eigen-selection-ring / .eigen-selection-ring-peer),
+   one CSS source with vector, slides and stickies. Only its offset and the label's place are sheets-specific. */
 .sheet-presence-selection {
     position: absolute;
 }
 
-/* Cells abut, so the shared ring's 4px outline-offset would bleed the outline into neighbouring
-   cells; hug the cell instead (the Google Sheets idiom). The two-class selector outranks
-   .eigen-selection-ring's own offset regardless of stylesheet order. */
+/* Cells abut, so the shared ring's 4px offset would bleed into the neighbouring cells. The ring hugs the
+   cell from inside, so the cell area's edge on row 1 and column A and a frozen pane's edge never cut it. */
 .sheet-presence-selection.eigen-selection-ring {
-    outline-offset: 0;
+    outline-offset: -1px;
 }
 
-/* The presence name chip renders via @workspace/ui PresenceLabel (.collaboration-cursor__label),
-   shared with the docs caret. The shared class is position-neutral (the D10 label split), so re-add
-   the above-the-box placement here — without it the chip falls inside the cell outline. */
+/* The name chip (@workspace/ui PresenceLabel) is position-neutral, so the overlay places it above the box.
+   On a pane's first row nothing shows above the box, so there it hangs below it. */
 .sheet-presence-selection .collaboration-cursor__label {
     position: absolute;
     top: -1.4em;
-    left: -1px;
+    left: 0;
+}
+
+.sheet-presence-selection.sheet-presence-first-row .collaboration-cursor__label {
+    top: 100%;
+    border-radius: 0 3px 3px 3px;
 }
 
 /* Invisible anchor for the validation dropdown's Radix portal — the chevron a

@@ -1,17 +1,28 @@
-// One sheet of the store: its id, its name, its place among the sheets, its columns and what it counts over them:
-// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one
-// written, and every one before it that holds nothing is one shared empty column, so a sheet costs its cells and a
-// pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes is the
-// transform's work. The place is the workbook's to write, and the rows left out the host's to say: no edit moves one.
+// One sheet of the store: its columns, with the rows they hold and their formulas still to compute counted over
+// them. No column exists past the last one ever written or past the grid, and every one that holds nothing is one
+// shared empty column, so a sheet costs its cells and a pointer per column before the last. Line edits and moves
+// move the cells only: what a formula's text becomes is the transform's work. The place is the workbook's to write,
+// and the rows left out the host's to say.
 
-import { firstPushed } from '../edit/map';
+import type { Edit } from '../edit/map';
+import { firstPushed, spanEnd } from '../edit/map';
 import type { Move } from '../edit/move';
-import type { LineEdit } from '../edit/transform';
-import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
+import type { SheetEdit } from '../edit/transform';
+import { ShapeTable } from '../text/shapes';
+import type { TextWeight } from './column';
 import { Column } from './column';
+import { StringTable } from './strings';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
-const EMPTY = new Column(0, Object.freeze({ pending: 0, loops: 0 }));
+const EMPTY = new Column(
+    0,
+    Object.freeze({
+        pending: 0,
+        totals: { host: 0, computed: 0 },
+        strings: new StringTable(),
+        shapes: new ShapeTable(),
+    }),
+);
 Object.freeze(EMPTY);
 
 export class Sheet {
@@ -24,9 +35,15 @@ export class Sheet {
     private readonly held: Column[];
     // The rows the columns hold, together, measured around every change of a column.
     private total = 0;
-    // The formulas still to compute and the cells on a loop, which every column counts here as it counts its own.
+    // The formulas still to compute, which every column counts here as it counts its own.
     public pending = 0;
-    public loops = 0;
+    // Where every column adds the characters of its texts: the workbook's count, or the sheet's own while it is read
+    // to be added, until the workbook takes it.
+    public totals: TextWeight;
+    // The workbook's string table, where a column finds how long a text is, and its shape table, where it finds
+    // whether a formula keeps its value.
+    public readonly strings: StringTable;
+    public readonly shapes: ShapeTable;
     // The rows hidden by hand, the rows a filter left out, and both together: each list is sorted pairs of a first
     // and a last row that share no row. SUBTOTAL and AGGREGATE pass over them.
     private hidden: readonly number[] = [];
@@ -34,9 +51,19 @@ export class Sheet {
     public out: readonly number[] = [];
 
     // One column per length, as a load measured them.
-    public constructor(id: string, name: string, lengths: readonly number[]) {
+    public constructor(
+        id: string,
+        name: string,
+        lengths: readonly number[],
+        strings: StringTable,
+        shapes: ShapeTable,
+        totals: TextWeight,
+    ) {
         this.id = id;
         this.name = name;
+        this.strings = strings;
+        this.shapes = shapes;
+        this.totals = totals;
         let salt = 0x811c9dc5;
         for (let i = 0; i < id.length; i += 1) salt = Math.imul(salt ^ id.charCodeAt(i), 0x01000193);
         this.salt = salt;
@@ -50,6 +77,16 @@ export class Sheet {
 
     public get slots(): number {
         return this.total;
+    }
+
+    // The characters of the texts its cells hold.
+    public get text(): TextWeight {
+        const text = { host: 0, computed: 0 };
+        for (const column of this.held) {
+            text.host += column.hostText;
+            text.computed += column.computedText;
+        }
+        return text;
     }
 
     // Takes the rows the sheet hides and filters as its own lists. False when it held the same two.
@@ -92,46 +129,56 @@ export class Sheet {
 
     // Whether an insert would push a cell that holds a value or a formula past the last line of the grid. The
     // two inserts take only one that would not.
-    public pushesOff({ rows, index, count }: LineEdit): boolean {
-        const first = firstPushed(index, count, rows ? GRID_ROWS : GRID_COLUMNS);
+    public pushesOff({ rows, axis }: SheetEdit): boolean {
+        const first = firstPushed(axis);
         for (let c = rows ? 0 : first; c < this.held.length; c += 1) {
             if (this.held[c].length > (rows ? first : 0)) return true;
         }
         return false;
     }
 
-    // Both line edits on rows visit every column, so they count the rows afresh.
-    public insertRows(index: number, count: number): void {
+    // A line edit on rows visits every column, so it counts the rows afresh.
+    public editRows(edit: Edit): void {
         this.total = 0;
         for (const column of this.held) {
-            column.insertRows(index, count);
-            this.total += column.length;
-        }
-    }
-
-    public deleteRows(index: number, count: number): void {
-        this.total = 0;
-        for (const column of this.held) {
-            column.deleteRows(index, count);
+            if (edit.insert) column.insertRows(edit);
+            else column.deleteRows(edit);
             this.total += column.length;
         }
     }
 
     // Adds no row: the columns pushed past the last one hold nothing, as `pushesOff` refuses the insert otherwise,
-    // and with none left to push along, the new ones are columns that were never written.
-    public insertColumns(index: number, count: number): void {
-        if (index >= this.held.length) return;
-        const kept = Math.min(this.held.length, firstPushed(index, count, GRID_COLUMNS));
-        this.held.length = kept;
-        if (kept > index) this.held.splice(index, 0, ...Array.from({ length: count }, () => EMPTY));
+    // so they are dropped, and the new ones are columns that were never written.
+    public insertColumns(edit: Edit): void {
+        const { at, before } = edit;
+        const held = this.held.slice(0, firstPushed(edit));
+        this.held.length = 0;
+        for (let span = 0, from = 0; from < held.length; span += 1) {
+            const to = span < at.length ? Math.min(at[span], held.length) : held.length;
+            for (let c = from; c < to; c += 1) this.held.push(held[c]);
+            if (to === held.length) break;
+            for (let n = before[span + 1] - before[span]; n > 0; n -= 1) this.held.push(EMPTY);
+            from = to;
+        }
     }
 
-    public deleteColumns(index: number, count: number): void {
-        for (const column of this.held.splice(index, count)) {
+    public deleteColumns(edit: Edit): void {
+        const { at } = edit;
+        let kept = 0;
+        for (let c = 0, span = 0; c < this.held.length; c += 1) {
+            while (span < at.length && c >= spanEnd(edit, span)) span += 1;
+            const column = this.held[c];
+            if (span === at.length || c < at[span]) {
+                this.held[kept] = column;
+                kept += 1;
+                continue;
+            }
             this.total -= column.length;
             this.pending -= column.pending;
-            this.loops -= column.loops;
+            this.totals.host -= column.hostText;
+            this.totals.computed -= column.computedText;
         }
+        this.held.length = kept;
     }
 
     // Takes a move's block from `source`, which may be this sheet, over whatever it lands on.

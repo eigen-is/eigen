@@ -25,6 +25,9 @@ import { Room } from './readers';
 import { band, toArray } from './views';
 import { Walk } from './walk';
 
+// Thrown by the recalc once the running formula would do more work than it may: the formula stops there.
+export const SPENT = Object.freeze({ reason: 'the formula did more work than it may' });
+
 // The error of each error literal, by its place in the list of literals.
 const LITERAL_ERRORS = ERROR_LITERALS.map(errorOf);
 
@@ -55,15 +58,24 @@ export class Evaluator {
     }
 
     // What the cell of a formula stores: one value, or the top-left of an array. A blank stays blank, as in Google.
+    // A formula past its work is #CALC! whole, which nothing within it catches.
     public result(tree: FormulaNode, sheet: Sheet, row: number, column: number, anchored: boolean): Scalar {
         // A formula computed while this one runs has its own, so the outer one's is put back after it.
         const outer = this.anchored;
+        const level = this.calls;
         this.anchored = anchored;
         // Only the last + or - of a formula snaps a result that is tiny against its left operand to 0.
         const root = tree.kind === NodeKind.Binary && (tree.op === Token.Plus || tree.op === Token.Minus);
-        const value = root
-            ? this.read(this.binary(tree, sheet, row, column, true))
-            : this.operand(tree, sheet, row, column);
+        let value: Scalar | ArrayValue;
+        try {
+            value = root
+                ? this.read(this.binary(tree, sheet, row, column, true))
+                : this.operand(tree, sheet, row, column);
+        } catch (thrown) {
+            if (thrown !== SPENT) throw thrown;
+            value = CALC;
+            this.calls = level;
+        }
         this.anchored = outer;
         if (!isArray(value)) return value;
         // An array of references is no value a cell can hold, as Excel's INDIRECT({"A1","B2"}) is none.
@@ -101,7 +113,7 @@ export class Evaluator {
             case NodeKind.Postfix: {
                 // Nothing spills in this build, so no cell is an anchor.
                 if (node.op === Token.Hash) return REF;
-                const value = this.term(node.children[0], sheet, row, column);
+                const value = this.term(node.children[0], sheet, row, column, false);
                 return isSpread(value) ? elementwise(this, Token.Percent, value) : percent(value);
             }
             case NodeKind.Binary:
@@ -133,7 +145,7 @@ export class Evaluator {
     // What a unary plus gives: nothing is changed, not even a text into a number, but it is a value and no cell,
     // so the cells of a range become a computed array.
     public valued(node: FormulaNode, sheet: Sheet, row: number, column: number): Value {
-        const value = this.term(node, sheet, row, column);
+        const value = this.term(node, sheet, row, column, false);
         return isSpread(value) ? elementwise(this, Token.Plus, value) : value;
     }
 
@@ -145,10 +157,9 @@ export class Evaluator {
 
     // The cell a formula is in, as a reference.
     public here(sheet: Sheet, row: number, column: number): Reference {
-        const here = sheet.place;
         return {
             type: ValueType.Reference,
-            sheet: here,
+            sheet: sheet.place,
             top: row,
             left: column,
             bottom: row,
@@ -173,9 +184,12 @@ export class Evaluator {
         return marks;
     }
 
+    // A name no sheet had when the text was bound is looked up when read: the edit that gives it a sheet rebinds a
+    // cell's, so only a compiled ask reads one that has a sheet now.
     private sheetOf(node: FormulaNode, host: Sheet): Sheet | undefined {
         if (node.sheetKind === SheetKind.Host) return host;
-        return node.sheetKind === SheetKind.Id ? this.workbook.sheet(node.sheet) : undefined;
+        if (node.sheetKind === SheetKind.Id) return this.workbook.sheet(node.sheet);
+        return node.sheetKind === SheetKind.Name ? this.workbook.named(node.sheet) : undefined;
     }
 
     private reference(node: FormulaNode, host: Sheet, row: number, column: number): Reference | FormulaError {
@@ -203,7 +217,7 @@ export class Evaluator {
         const child = node.children[0];
         if (node.op === Token.Plus) return this.valued(child, sheet, row, column);
         if (node.op === Token.Minus) {
-            const value = this.term(child, sheet, row, column);
+            const value = this.term(child, sheet, row, column, false);
             return isSpread(value) ? elementwise(this, Token.Minus, value) : negate(value);
         }
         const value = this.evaluate(child, sheet, row, column);
@@ -249,20 +263,25 @@ export class Evaluator {
             if (op === Token.Colon && isReference(joined)) this.recalc.record(joined);
             return joined;
         }
-        const a = this.inPlace(left);
-        const b = this.term(node.children[1], sheet, row, column);
+        // The cells of a range that is compared for equality are left unread: one column answers from its index.
+        const unread = op === Token.Equal || op === Token.NotEqual;
+        const a = this.inPlace(left, unread);
+        const b = this.term(node.children[1], sheet, row, column, unread);
         return isSpread(a) || isSpread(b) ? elementwise(this, op, a, b) : operate(op, a, b, snap);
     }
 
-    // An operand of an operator: a value that is read, but a range stays on its sheet, banded as its array.
-    private term(node: FormulaNode, sheet: Sheet, row: number, column: number): Term {
+    // An operand of an operator: a value that is read, but a range stays on its sheet, its formulas computed. It
+    // is banded as its array, or with `unread` handed on as the reference it is.
+    private term(node: FormulaNode, sheet: Sheet, row: number, column: number, unread: boolean): Term {
         if (node.kind === NodeKind.Ref && node.op === RefKind.Cell) return this.operand(node, sheet, row, column);
-        return this.inPlace(this.evaluate(node, sheet, row, column));
+        return this.inPlace(this.evaluate(node, sheet, row, column), unread);
     }
 
-    private inPlace(value: Value): Term {
+    private inPlace(value: Value, unread: boolean): Term {
         if (!isReference(value) || isCell(value)) return this.read(value);
-        return value.next === null ? band(this, value) : VALUE;
+        if (value.next !== null) return VALUE;
+        this.recalc.settleArea(value);
+        return unread ? value : band(this, value);
     }
 
     private constant(node: FormulaNode): Scalar | ArrayValue {

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, Records, RecordType, SheetContent } from '../../sheets/ops';
+import type { Op, Records, RecordType } from '../../sheets/ops';
 import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS } from '../../sheets/ops';
 import { Refusal } from '../../sheets/refusal';
+import type { ListedSheet } from '../sheet-runs';
+import { sheetAdd } from '../sheet-runs';
 
 const NONE = { media: [], comments: [] };
 
@@ -36,7 +38,7 @@ const MAKES: Op[] = [
     { kind: 'record', sheet: 's1', type: 'chart', id: 'chart', whole: 1, set: WHOLE.chart },
 ];
 
-const ADDED: SheetContent = {
+const ADDED: ListedSheet = {
     id: 's2',
     fields: { name: 'Two', order: 'b' },
     cells: [[0, 0, { v: 1 }]],
@@ -56,9 +58,10 @@ const ADDED: SheetContent = {
 const OF_KIND: { [K in Exclude<Op['kind'], 'record'>]: Op } = {
     input: { kind: 'input', sheet: 's1', cells: [[0, 0, { v: 'photo.png' }]] },
     format: { kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]], set: { bl: 1 } },
-    lines: { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 2, like: 4 },
+    lines: { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[5, 6]], like: 'before' },
     move: { kind: 'move', sheet: 's1', from: [0, 0, 3, 3], toSheet: 's2', toRow: 10, toColumn: 0 },
-    sheet: { kind: 'sheet', delete: 's2' },
+    reorder: { kind: 'reorder', sheet: 's1', rect: [0, 0, 1, 3], rows: true, order: [1, 0] },
+    sheet: { kind: 'sheet', delete: ['s2'] },
 };
 
 describe('opReferences', () => {
@@ -72,17 +75,27 @@ describe('opReferences', () => {
         ['a line format', { kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 4]], set: { hidden: 1 } }],
         ['a lines edit', OF_KIND.lines],
         ['a move', OF_KIND.move],
+        ['a reorder', OF_KIND.reorder],
         ['a sheet delete', OF_KIND.sheet],
+        // Its images were named where the sheet it copies got them, which stays in the log or the snapshot until a
+        // fold, and the fold's snapshot names the copy's.
+        ['a sheet copy', { kind: 'sheet', copy: 's1', id: 's9', order: 'a1' }],
     ] satisfies [string, Op][])('%s names nothing', (_name, op) => {
         expect(opReferences(op)).toEqual(NONE);
     });
 
     test('a sheet add names every image of its content and every comment, and nothing else', () => {
-        expect(opReferences({ kind: 'sheet', add: ADDED })).toEqual({
+        expect(opReferences(sheetAdd([ADDED]))).toEqual({
             media: ['photo.png', 'chart.png'],
             comments: ['card-a', 'card-b'],
         });
-        expect(opReferences({ kind: 'sheet', add: { ...ADDED, records: {} } })).toEqual(NONE);
+        expect(opReferences(sheetAdd([{ ...ADDED, records: {} }]))).toEqual(NONE);
+        // Every sheet of the list is named, in list order.
+        const second = { ...ADDED, id: 's9', records: { comment: { 'card-c': { row: 0, column: 0 } } } };
+        expect(opReferences(sheetAdd([ADDED, second]))).toEqual({
+            media: ['photo.png', 'chart.png'],
+            comments: ['card-a', 'card-b', 'card-c'],
+        });
     });
 
     test('of the makes of every record type, only an image names its media and only a comment its id', () => {
@@ -115,17 +128,18 @@ describe('opReferences', () => {
 });
 
 describe('isStructural', () => {
-    test('lines, move and sheet renumber places; input, format and record do not', () => {
+    test('lines, move, reorder and sheet renumber places; input, format and record do not', () => {
         const kinds = [...Object.values(OF_KIND), MAKES[1]];
         expect(kinds.map((op) => [op.kind, isStructural(op)])).toEqual([
             ['input', false],
             ['format', false],
             ['lines', true],
             ['move', true],
+            ['reorder', true],
             ['sheet', true],
             ['record', false],
         ]);
-        expect(isStructural({ kind: 'sheet', add: ADDED })).toBe(true);
+        expect(isStructural(sheetAdd([ADDED]))).toBe(true);
     });
 });
 

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import type { ChartRecord, FieldsOf, RecordOp, Rect } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, FieldsOf, RecordOp, Records, Rect } from '@workspace/lib/sheets/ops';
+import { LineMap } from '../../../engine/book/record-lines';
 import { contentOf, storeOf } from './records-fixtures';
 
 const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
@@ -27,7 +28,9 @@ describe('the store', () => {
         });
         const above = store.records('S', 'comment').get('above');
         const rule = store.records('S', 'validation').get('v');
-        const plan = store.planLines({ kind: 'lines', insert: true, index: 5, count: 1, sheet: 'S', rows: true });
+        const plan = store.planLines(
+            new LineMap({ kind: 'lines', insert: true, spans: [[5, 5]], sheet: 'S', rows: true }),
+        );
         if (typeof plan === 'string') throw new Error(plan);
         plan.commit();
         expect(store.records('S', 'comment').get('above')).toBe(above);
@@ -84,7 +87,9 @@ describe('merges are read through an index', () => {
         expect(store.merge('S', 11, 9)).toEqual([10, 9, 11, 9]);
         store.write({ kind: 'record', sheet: 'S', type: 'merge', id: 'a' });
         expect(store.merge('S', 0, 0)).toBeUndefined();
-        const plan = store.planLines({ kind: 'lines', insert: true, index: 0, count: 100, sheet: 'S', rows: true });
+        const plan = store.planLines(
+            new LineMap({ kind: 'lines', insert: true, spans: [[0, 99]], sheet: 'S', rows: true }),
+        );
         if (typeof plan === 'string') throw new Error(plan);
         plan.commit();
         expect(store.merge('S', 5, 2)).toBeUndefined();
@@ -270,6 +275,43 @@ describe('record writes and what their inverse needs', () => {
             store.write({ kind: 'record', sheet: 'S', type: 'filterColumn', id: 'k1', set: { filter: 'old' } }),
         ).toEqual([]);
         expect(contentOf(store).records.filterColumn).toEqual({ k1: { filter: 'f', column: 1, rows: [] } });
+    });
+
+    test('a filter column made whole takes the place of the one on its column, which its inverse brings back', () => {
+        const store = storeOf({
+            filter: { f: { rect: [0, 0, 9, 3] } },
+            filterColumn: {
+                k1: { filter: 'f', column: 1, rows: [[2, 3]] },
+                k2: { filter: 'f', column: 2, rows: [[4, 4]] },
+            },
+        });
+        const set = { filter: 'f', column: 1, rows: [[5, 5]] } satisfies Records['filterColumn'];
+        expect(store.write({ kind: 'record', sheet: 'S', type: 'filterColumn', id: 'k3', set, whole: 1 })).toEqual([
+            { kind: 'record', type: 'filterColumn', sheet: 'S', id: 'k3' },
+            {
+                kind: 'record',
+                type: 'filterColumn',
+                sheet: 'S',
+                id: 'k1',
+                set: { filter: 'f', column: 1, rows: [[2, 3]] },
+                whole: 1,
+            },
+        ]);
+        expect(contentOf(store).records.filterColumn).toEqual({
+            k2: { filter: 'f', column: 2, rows: [[4, 4]] },
+            k3: set,
+        });
+        // A record made again under its own id replaces itself only.
+        expect(
+            store.write({
+                kind: 'record',
+                sheet: 'S',
+                type: 'filterColumn',
+                id: 'k3',
+                set: { ...set, rows: [] },
+                whole: 1,
+            }),
+        ).toEqual([{ kind: 'record', type: 'filterColumn', sheet: 'S', id: 'k3', set, whole: 1 }]);
     });
 });
 

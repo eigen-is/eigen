@@ -3,10 +3,11 @@ import { FUNCTIONS } from '../../functions/library';
 import type { SheetSource } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { StringTable } from '../../store/strings';
-import { ChangeKind, SWEEP_FLOOR, Workbook } from '../../store/workbook';
+import { ChangeKind, Workbook } from '../../store/workbook';
 import { engineOf, stored, valueAt } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
+// The weight in characters below which the string table is never swept.
+const FLOOR = 2 ** 22;
 
 // A text of its own that weighs as much as a cell's text can, in mixed case so that its comparison key is another.
 const long = (label: string) => `${label} ${'x'.repeat(30_000)}`;
@@ -47,15 +48,15 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         const [sheet] = workbook.sheets;
         recalc.fillFormula(sheet, 1, 2, count, 2, stored('=$B$1&A2', 'C2'), null);
-        recalc.pass(NO_CAP);
+        recalc.pass(null);
         // Every text is held by a cell here, and each write makes as many again of the same lengths.
         const { weight, size } = workbook.strings;
-        expect(weight).toBeGreaterThan(SWEEP_FLOOR);
+        expect(weight).toBeGreaterThan(FLOOR);
         const keep = spyOn(StringTable.prototype, 'keep');
         const before = megabytes();
         for (let i = 1; i <= 24; i += 1) {
             recalc.setValue(sheet, 0, 1, `Item ${i % 10}/`);
-            recalc.pass(NO_CAP);
+            recalc.pass(null);
             // Twice what the cells held at the last sweep, and what this pass made.
             expect(workbook.strings.weight).toBeLessThanOrEqual(3 * weight);
             expect(workbook.strings.size).toBeLessThanOrEqual(3 * size);
@@ -73,13 +74,13 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         const [sheet] = workbook.sheets;
         recalc.fillFormula(sheet, 0, 2, 0, 2, stored('=TEXTJOIN(", ",TRUE,A1:A3000)', 'C1'), null);
-        recalc.pass(NO_CAP);
+        recalc.pass(null);
         const before = megabytes();
         for (let i = 0; i < 2000; i += 1) {
             recalc.setValue(sheet, i, 0, `edit ${i}`);
-            recalc.pass(NO_CAP);
+            recalc.pass(null);
             // The table is far below the floor at its sweeps, so it is the floor and what one pass made.
-            expect(workbook.strings.weight).toBeLessThanOrEqual(1.1 * SWEEP_FLOOR);
+            expect(workbook.strings.weight).toBeLessThanOrEqual(1.1 * FLOOR);
         }
         // Measured: 3 megabytes more with the sweep, 122 without.
         expect(megabytes() - before).toBeLessThan(40);
@@ -90,11 +91,11 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const names = texts('a', 1000, (row) => `name ${row}`);
         const workbook = new Workbook([names, texts('b', 100_000, (row) => `Row ${row} ${'x'.repeat(88)}`)], false);
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
-        recalc.pass(NO_CAP);
-        expect(workbook.strings.weight).toBeGreaterThan(SWEEP_FLOOR);
+        recalc.pass(null);
+        expect(workbook.strings.weight).toBeGreaterThan(FLOOR);
         const before = megabytes();
         recalc.edit({ kind: ChangeKind.RemoveSheet, sheet: 'b' });
-        recalc.pass(NO_CAP);
+        recalc.pass(null);
         // Measured: 33 megabytes given back with the sweep, 1 without.
         expect(before - megabytes()).toBeGreaterThan(15);
         expect(workbook.strings.weight).toBe(new Workbook([names], false).strings.weight);
@@ -106,7 +107,7 @@ describe('a text no cell holds any more is forgotten, and the next new text take
     function churn(engine: ReturnType<typeof engineOf>): void {
         for (let row = 0; row < 80; row += 1) engine.setValue('s1', row, 6, long(`Gone ${row}`));
         for (let row = 0; row < 80; row += 1) engine.clear('s1', row, 6);
-        engine.recalc(NO_CAP);
+        engine.recalc();
     }
 
     test('the texts the cells hold and their comparison keys stay, whatever takes the freed ids', () => {
@@ -122,11 +123,11 @@ describe('a text no cell holds any more is forgotten, and the next new text take
                 B4: '=COUNTIF(B3:B3,"yes/strasse")',
             },
         });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         churn(engine);
         for (let row = 0; row < 200; row += 1) engine.setValue('s1', row, 7, `Fresh ${row}`);
         engine.setValue('s1', 4, 0, 'YES');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['A1', 'A2', 'A3', 'A4', 'B3'].map((cell) => valueAt(engine, cell))).toEqual([
             'Yes',
             'pear',
@@ -140,26 +141,12 @@ describe('a text no cell holds any more is forgotten, and the next new text take
 
     test('a text that takes the id of one that read as a number does not read as that number', () => {
         const engine = engineOf({ s1: { A1: '7', B1: '=COUNTIF(A:A,7)' } });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'B1')).toBe(1);
         engine.clear('s1', 0, 0);
         churn(engine);
         for (let row = 0; row < 200; row += 1) engine.setValue('s1', row, 0, `seven ${row}`);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'B1')).toBe(0);
-    });
-
-    test('a pass that stopped goes on after a sweep with the texts its cells hold', () => {
-        const engine = engineOf({ s1: { A1: 'Item' } });
-        engine.fillFormula('s1', 0, 1, 99, 1, stored('=$A$1&" "&ROW()&REPT("x",30000)', 'B1'));
-        for (let i = 0; i < 6; i += 1) {
-            engine.setValue('s1', 0, 0, `Item ${i}`);
-            // Each stops half way: the next begins with the texts of the first half held and those before them not.
-            expect(engine.recalc(50).stopped).toBe(true);
-        }
-        expect(engine.recalc(NO_CAP).stopped).toBe(false);
-        for (const row of [0, 49, 50, 99]) {
-            expect(engine.valueOf('s1', row, 1)).toBe(`Item 5 ${row + 1}${'x'.repeat(30_000)}`);
-        }
     });
 });

@@ -5,6 +5,7 @@
 
 import { isSafeFileName } from '@workspace/lib/validation';
 import type * as Y from 'yjs';
+import { ApiError } from '../../core/errors';
 import { sanitizeMedia } from '../media';
 import { peakRss } from './peak-rss';
 import type {
@@ -99,20 +100,18 @@ function mediaLoader(jobId: number): ExportMediaLoader {
     };
 }
 
-async function runImport(request: ImportTransformJob & { data: ArrayBuffer }): Promise<DocumentTransformResponse> {
+async function runImport(
+    request: ImportTransformJob & { data: ArrayBuffer },
+    deadlineAt: number,
+): Promise<DocumentTransformResponse> {
     switch (request.sourceFormat) {
         case 'xlsx': {
-            const { importXlsxToSheetsSnapshot } = await import('../../import/sheets/transform');
-            const { warnings, weight, ...result } = importXlsxToSheetsSnapshot(request.data, request);
-            if (!('workbook' in request)) return { ok: true, result, warnings };
-            const { addSheetsBatch } = await import('../sheets');
-            const snapshotJson = new TextDecoder().decode(result.snapshotJson);
-            const batch = addSheetsBatch(request.workbook, snapshotJson, weight);
-            return {
-                ok: true,
-                result: { batch: toTransferableText(JSON.stringify(batch)), images: result.images },
-                warnings,
-            };
+            const { importXlsxBook, insertXlsxBatch } = await import('../../import/sheets/transform');
+            const { warnings, ...result } =
+                'workbook' in request
+                    ? insertXlsxBatch(request.data, request)
+                    : importXlsxBook(request.data, request, deadlineAt);
+            return { ok: true, result, warnings };
         }
         case 'docx': {
             const { importDocxToEigendocUpdate } = await import('../../import/doc/transform');
@@ -129,10 +128,13 @@ async function runImport(request: ImportTransformJob & { data: ArrayBuffer }): P
 
 // The bytes-sourced kinds read what they were handed: an upload to import, or the .vcf, .eml or .ics a
 // preview serves as a typed payload. Closed over the kind like every other dispatch here.
-async function runBytesRequest(request: BytesTransformJob & { data: ArrayBuffer }): Promise<DocumentTransformResponse> {
+async function runBytesRequest(
+    request: BytesTransformJob & { data: ArrayBuffer },
+    deadlineAt: number,
+): Promise<DocumentTransformResponse> {
     switch (request.kind) {
         case 'import':
-            return runImport(request);
+            return runImport(request, deadlineAt);
         case 'preview':
             // The preview result carries a string, so the payload rides back as the JSON the route serves.
             return { ok: true, result: { body: await buildBytesPreviewJson(request) }, warnings: [] };
@@ -186,12 +188,22 @@ async function renderCollabRequest(
 
 async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelope): Promise<DocumentTransformResponse> {
     // A bytes-sourced job carries its own input, so it has no document to materialize.
-    if ('data' in request) return runBytesRequest(request);
-    // So does a compaction, which the main thread read from the live document.
+    if ('data' in request) return runBytesRequest(request, deadlineAt);
+    // So do a fold and a restore, whose states the main thread read from the live document and from the version.
     if (request.kind === 'compact') {
-        const { compactSheetsSnapshot } = await import('../sheets');
-        const { snapshot, dropped, folded } = compactSheetsSnapshot(request.snapshot, request.batches, deadlineAt);
-        return { ok: true, result: { snapshot: toTransferableText(snapshot), dropped, folded }, warnings: [] };
+        const { compactBook } = await import('../sheets');
+        const fold = compactBook(request.snapshot, request.entries, deadlineAt);
+        // A state no book loads from fails the run, so nothing is written over it.
+        if (typeof fold === 'string') throw new Error(`eigensheets: no workbook loads (${fold})`);
+        return { ok: true, result: { ...fold, snapshot: toTransferableText(fold.snapshot) }, warnings: [] };
+    }
+    if (request.kind === 'restore') {
+        const { replaceBook } = await import('../sheets');
+        const book = replaceBook(request.current, request.snapshot, request.entries, deadlineAt);
+        if (typeof book === 'string') {
+            throw new ApiError(409, `This version holds no workbook that opens (${book}) and cannot be restored`);
+        }
+        return { ok: true, result: { snapshot: toTransferableText(book.snapshot) }, warnings: [] };
     }
 
     // Every other kind reads a stored document, so materialization is shared.

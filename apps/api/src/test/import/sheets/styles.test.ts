@@ -32,7 +32,7 @@ describe('the theme palette', () => {
                     `<styleSheet xmlns="${SML}">${font('<color theme="4"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}</styleSheet>`,
                 ) ?? undefined,
                 [],
-            )[1].cell.fc,
+            )[1].attrs.fc,
         ).toBeUndefined();
     });
 });
@@ -40,17 +40,17 @@ describe('the theme palette', () => {
 describe('a number format', () => {
     test('a built-in id reads as its code, and a date code is a date', () => {
         const [, date, percent] = looks(xfs('<xf/>', '<xf numFmtId="14"/>', '<xf numFmtId="9"/>'));
-        expect(date).toMatchObject({ numFmt: 'mm-dd-yy', fa: 'MM-dd-yy', isDate: true });
-        expect(percent).toMatchObject({ numFmt: '0%', fa: '0%', isDate: false });
+        expect(date).toMatchObject({ attrs: { fa: 'MM-dd-yy' }, isDate: true });
+        expect(percent).toMatchObject({ attrs: { fa: '0%' }, isDate: false });
     });
 
     test("a custom code is kept as written, its escapes too, and wins over a built-in id's", () => {
         const [, escaped, hours] = looks(
             `<numFmts><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="2" formatCode="0\\h"/></numFmts>${xfs('<xf/>', '<xf numFmtId="164"/>', '<xf numFmtId="2"/>')}`,
         );
-        expect(escaped).toMatchObject({ numFmt: 'yyyy\\-mm\\-dd', fa: 'yyyy\\-MM\\-dd', isDate: true });
+        expect(escaped).toMatchObject({ attrs: { fa: 'yyyy\\-MM\\-dd' }, isDate: true });
         // An escaped letter is a literal, not a date token.
-        expect(hours).toMatchObject({ numFmt: '0\\h', isDate: false });
+        expect(hours).toMatchObject({ attrs: { fa: '0\\h' }, isDate: false });
     });
 
     // A long code read once per xf was a 4 KB zip that held the reader for a minute; past 1,000 formats they're refused.
@@ -59,17 +59,17 @@ describe('a number format', () => {
         const resolved = looks(
             `<numFmts><numFmt numFmtId="164" formatCode="${code}"/></numFmts>${xfs(...Array.from({ length: 2_000 }, () => '<xf numFmtId="164"/>'))}`,
         );
-        expect(resolved[1999]).toMatchObject({ numFmt: code, isDate: true });
+        expect(resolved[1999]).toMatchObject({ attrs: { fa: code }, isDate: true });
     });
 
     // Each was a 1 MB code, which every display parsed again: 1,000 cells formatted for over two minutes.
-    test("a code past Excel's 255 characters is General, and one numfmt can't parse keeps its code but shows General", () => {
+    test("a code past Excel's 255 characters is General, and one numfmt can't parse keeps its code but is no date", () => {
         const [, longest, longer, malformed] = looks(
             `<numFmts><numFmt numFmtId="164" formatCode="${'0'.repeat(255)}"/><numFmt numFmtId="165" formatCode="${'0'.repeat(256)}"/><numFmt numFmtId="166" formatCode="0;m00[h"/></numFmts>${xfs('<xf/>', '<xf numFmtId="164"/>', '<xf numFmtId="165"/>', '<xf numFmtId="166"/>')}`,
         );
-        expect(longest).toMatchObject({ numFmt: '0'.repeat(255), fa: '0'.repeat(255) });
-        expect(longer).toMatchObject({ numFmt: undefined, fa: undefined, isDate: false });
-        expect(malformed).toMatchObject({ numFmt: undefined, fa: '0;M00[h', isDate: false });
+        expect(longest).toMatchObject({ attrs: { fa: '0'.repeat(255) } });
+        expect(longer).toMatchObject({ attrs: {}, isDate: false });
+        expect(malformed).toMatchObject({ attrs: { fa: '0;M00[h' }, isDate: false });
     });
 
     // The lexer is numfmt's: a fill or skip takes the next character, and an unclosed bracket takes the rest. `_"` hides the quote, so the m after it is a month.
@@ -78,14 +78,14 @@ describe('a number format', () => {
         const formats = looks(
             `<numFmts>${codes.map((code, index) => `<numFmt numFmtId="${164 + index}" formatCode="${code.replaceAll('"', '&quot;')}"/>`).join('')}</numFmts>${xfs('<xf/>', ...codes.map((_, index) => `<xf numFmtId="${164 + index}"/>`))}`,
         );
-        expect(formats.slice(1).map((look) => look.fa)).toEqual(['h_;mm', '[yyyy mm', '[s]_"x;M"']);
+        expect(formats.slice(1).map((look) => look.attrs.fa)).toEqual(['h_;mm', '[yyyy mm', '[s]_"x;M"']);
     });
 
     test('cell formats naming more than 1,000 formats are too large', () => {
         const ids = Array.from({ length: 1_001 }, (_, index) => 164 + index);
         const many = (count: number) =>
             looks(
-                `<numFmts>${ids.map((id) => `<numFmt numFmtId="${id}" formatCode="0.${'0'.repeat(id % 30)}"/>`).join('')}</numFmts>${xfs('<xf/>', ...ids.slice(0, count).map((id) => `<xf numFmtId="${id}"/>`))}`,
+                `<numFmts>${ids.map((id) => `<numFmt numFmtId="${id}" formatCode="0.${'0'.repeat(id % 30)}"/>`).join('')}</numFmts>${xfs('<xf numFmtId="164"/>', ...ids.slice(0, count).map((id) => `<xf numFmtId="${id}"/>`))}`,
             );
         expect(many(1_000)).toHaveLength(1_001);
         expect(() => many(1_001)).toThrow(new ApiError(413, 'This spreadsheet is too large to import'));
@@ -95,7 +95,7 @@ describe('a number format', () => {
         for (const look of looks(
             `<numFmts><numFmt numFmtId="165" formatCode="General"/></numFmts>${xfs('<xf numFmtId="0"/>', '<xf numFmtId="165"/>', '<xf numFmtId="999"/>')}`,
         ))
-            expect(look.fa).toBeUndefined();
+            expect(look.attrs.fa).toBeUndefined();
     });
 });
 
@@ -104,27 +104,27 @@ describe('a font', () => {
         const [, look] = looks(
             `${font('<b/><i/><u/><strike/><sz val="14"/><name val="Arial"/><color rgb="FF112233"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}`,
         );
-        expect(look.cell).toEqual({ bl: 1, it: 1, un: 1, cl: 1, fs: 14, ff: bundledFont('Arial'), fc: '#112233' });
+        expect(look.attrs).toEqual({ bl: 1, it: 1, un: 1, cl: 1, fs: 14, ff: bundledFont('Arial'), fc: '#112233' });
     });
 
     test("an off value is off, and a 'none' underline no underline", () => {
         const [, look] = looks(
             `${font('<b val="0"/><i val="false"/><u val="none"/><strike val="0"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}`,
         );
-        expect(look.cell).toEqual({});
+        expect(look.attrs).toEqual({});
     });
 
     test('a theme color takes its tint; a family Eigen has no font for sets none', () => {
         const [, look] = looks(
             `${font('<color theme="4" tint="0.5"/><name val="Wingdings Fancy"/><sz val="10.5"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}`,
         );
-        expect(look.cell).toEqual({ fc: '#A2B9E2', fs: 10.5 });
+        expect(look.attrs).toEqual({ fc: '#A2B9E2', fs: 10.5 });
     });
 
     // ECMA-376 applies a tint to a color of any kind, and LibreOffice reads it so. Accent 1 is #4472C4.
     test('an rgb color takes its tint as a theme color does', () => {
         const [, look] = looks(`${font('<color rgb="FF4472C4" tint="0.5"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}`);
-        expect(look.cell).toEqual({ fc: '#A2B9E2' });
+        expect(look.attrs).toEqual({ fc: '#A2B9E2' });
     });
 
     // ECMA-376 shifts the color's HLS luminance by the tint. Excel's swatches for the Office theme work that out in
@@ -147,13 +147,19 @@ describe('a font', () => {
         ).slice(1);
         const channels = (hex: string | undefined) =>
             [1, 3, 5].map((at) => Number.parseInt(hex?.slice(at, at + 2) ?? '', 16));
-        expect(resolved[0].cell.fc).toBe('#8497B0');
+        expect(resolved[0].attrs.fc).toBe('#8497B0');
         for (const [index, [, , excel]] of tints.entries()) {
-            const steps = channels(resolved[index].cell.fc).map((channel, at) =>
+            const steps = channels(resolved[index].attrs.fc).map((channel, at) =>
                 Math.abs(channel - channels(excel)[at]),
             );
             expect(Math.max(...steps)).toBeLessThanOrEqual(2);
         }
+    });
+
+    // No Excel writes either; the book's guard would refuse the workbook over one.
+    test('an rgb that is no hex color is no color, and a size of none is no size', () => {
+        const [, look] = looks(`${font('<color rgb="FFnot-a"/><sz val="0"/>')}${xfs('<xf/>', '<xf fontId="1"/>')}`);
+        expect(look.attrs).toEqual({});
     });
 
     test("a run's properties read as a font, its face named by rFont", () => {
@@ -170,7 +176,7 @@ describe('a fill', () => {
         const [, none, gray, solid, noneColored] = looks(
             `${fills}${xfs('<xf/>', '<xf fillId="0"/>', '<xf fillId="1"/>', '<xf fillId="2"/>', '<xf fillId="3"/>')}`,
         );
-        expect([none.cell, gray.cell, solid.cell, noneColored.cell]).toEqual([{}, {}, { bg: '#ED7D31' }, {}]);
+        expect([none.attrs, gray.attrs, solid.attrs, noneColored.attrs]).toEqual([{}, {}, { bg: '#ED7D31' }, {}]);
     });
 });
 
@@ -185,11 +191,11 @@ describe('an alignment', () => {
                 '<xf><alignment horizontal="general" vertical="bottom"/></xf>',
             ),
         );
-        expect(a).toMatchObject({ cell: { ht: 0, vt: 0, tb: '2', rt: 45 } });
-        expect(b).toMatchObject({ cell: { ht: 2, vt: 1, rt: -45 } });
-        expect(c).toMatchObject({ cell: { rt: 'vertical' } });
+        expect(a).toMatchObject({ attrs: { ht: 0, vt: 0, tb: '2', rt: 45 } });
+        expect(b).toMatchObject({ attrs: { ht: 2, vt: 1, rt: -45 } });
+        expect(c).toMatchObject({ attrs: { rt: 'vertical' } });
         // General is no alignment: Eigen aligns by type, a number right, as Excel does.
-        expect(d.cell).toEqual({ vt: 2 });
+        expect(d.attrs).toEqual({ vt: 2 });
     });
 });
 
@@ -199,28 +205,37 @@ describe('a border', () => {
         const [, none, sides, up] = looks(
             `${borders}${xfs('<xf/>', '<xf borderId="0"/>', '<xf borderId="1"/>', '<xf borderId="2"/>')}`,
         );
-        expect(none.border).toBeUndefined();
-        expect(sides.border).toEqual({
-            l: { style: 1, color: '#FF0000' },
-            r: { style: 8, color: '#000000' },
-            s: { style: 4, color: '#4472C4' },
+        expect(none.attrs).toEqual({});
+        expect(sides.attrs).toEqual({
+            bdl: { style: 1, color: '#FF0000' },
+            bdr: { style: 8, color: '#000000' },
+            bdd: { style: 4, color: '#4472C4' },
         });
         // Eigen's slash runs top-left to bottom-right only.
-        expect(up.border).toBeUndefined();
+        expect(up.attrs).toEqual({});
     });
 });
 
 describe('the cell formats', () => {
-    test('xf 0 is the workbook default, which Eigen draws with its own look', () => {
+    test('xf 0, the Normal style, keeps only what differs from the look Eigen draws a plain cell with', () => {
         const [first] = looks(
-            `${font('<b/>')}<fills><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>${xfs('<xf fontId="1" fillId="0" numFmtId="9"/>')}`,
+            `${font('<b/><sz val="10"/><name val="Inter"/>')}<fills><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>${xfs('<xf fontId="1" fillId="0" numFmtId="9"/>')}`,
         );
-        expect(first).toEqual({ cell: {}, font: {}, isDate: false });
+        expect(first.attrs).toEqual({ bl: 1, bg: '#00FF00', fa: '0%' });
+        const [calibri] = looks(
+            `${font('<sz val="11"/><color theme="1"/><name val="Calibri"/>')}${xfs('<xf fontId="1"/>')}`,
+        );
+        expect(calibri.attrs).toEqual({ fs: 11 });
+        const [plain] = looks(
+            `${font('<sz val="10"/><color rgb="FF000000"/><name val="Inter"/>')}${xfs('<xf fontId="1"/>')}`,
+        );
+        // Its font too, which a rich string's plain run wears.
+        expect(plain).toEqual({ attrs: {}, font: {}, isDate: false });
     });
 
     test('an index past its list takes nothing from it', () => {
         const [, look] = looks(xfs('<xf/>', '<xf fontId="7" fillId="7" borderId="7"/>'));
-        expect(look).toEqual({ cell: {}, font: {}, isDate: false });
+        expect(look).toEqual({ attrs: {}, font: {}, isDate: false });
     });
 
     test('no styles part is no looks', () => {

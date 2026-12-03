@@ -4,7 +4,6 @@
 // position into a row or a column, and cellRectAt gives a cell's rectangle, a merge's included.
 
 import { sortedIndex } from 'es-toolkit/compat';
-import type { CellMatrix } from '../../engine/types';
 import type { Context } from '../context';
 import type { CellRect } from '../types';
 import { mergeBorder } from './cell';
@@ -23,6 +22,9 @@ type SheetPoint = {
     inside: boolean;
     pane: OverlayRegionSpec['pane'];
 };
+
+// A line's start and end pixel and its index.
+type LineSpan = [number, number, number];
 
 export function sheetPoint(
     ctx: Context,
@@ -49,32 +51,32 @@ export function sheetPoint(
     };
 }
 
-export function rowLocationByIndex(index: number, visibleRow: number[]) {
+export function rowLocationByIndex(index: number, visibleRow: number[]): LineSpan {
     return [index === 0 ? 0 : visibleRow[index - 1], visibleRow[index], index];
 }
 
-export function rowLocation(y: number, visibleRow: number[]) {
+export function rowLocation(y: number, visibleRow: number[]): LineSpan {
     const index = sortedIndex(visibleRow, y);
     return rowLocationByIndex(index >= visibleRow.length && y > 0 ? visibleRow.length - 1 : index, visibleRow);
 }
 
-export function colLocationByIndex(index: number, visibleCol: number[]) {
+export function colLocationByIndex(index: number, visibleCol: number[]): LineSpan {
     return [index === 0 ? 0 : visibleCol[index - 1], visibleCol[index], index];
 }
 
-export function colLocation(x: number, visibleCol: number[]) {
+export function colLocation(x: number, visibleCol: number[]): LineSpan {
     const index = sortedIndex(visibleCol, x);
     return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
 }
 
-export function cellRectAt(ctx: Context, d: CellMatrix, r: number, c: number): CellRect {
+export function cellRectAt(ctx: Context, r: number, c: number): CellRect {
     const rect = {
         top: r === 0 ? 0 : ctx.visibledatarow[r - 1],
         bottom: ctx.visibledatarow[r],
         left: c === 0 ? 0 : ctx.visibledatacolumn[c - 1],
         right: ctx.visibledatacolumn[c],
     };
-    const merge = mergeBorder(ctx, d, r, c);
+    const merge = mergeBorder(ctx, r, c);
     if (merge) {
         [rect.top, rect.bottom] = merge.row;
         [rect.left, rect.right] = merge.column;

@@ -1,16 +1,13 @@
 export {
-    BORDER_SIDE_CSS,
+    BORDER_LOOK_KEYS,
     BORDER_STYLES,
-    borderInfoExtent,
     borderSidesToCss,
-    cloneSides,
-    forEachInRect,
-    mergedBorderSides,
+    lookBorderSides,
     mergeEdgeSides,
     parseCellKey,
 } from './borders';
 export {
-    MAX_GRID_SLOTS,
+    isMerge,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_COLUMN_HEADER_HEIGHT,
@@ -18,22 +15,18 @@ export {
     SHEET_DEFAULT_FONT_SIZE,
     SHEET_DEFAULT_ROW_HEIGHT,
     SHEET_ROW_HEADER_WIDTH,
-    sheetColumnsWidth,
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
-    sheetFitsGrid,
-    sheetRowsHeight,
-    sheetTrackAt,
 } from './defaults';
 export {
-    floatingItems,
-    nextFloatingIndex,
-    type SheetFloatingItem,
+    type FloatingRecordItem,
+    floatingOf,
     type SheetFloatingKind,
     sheetFloatingBox,
 } from './floating';
-export { cellFontName, cellFontSize, SHEET_DEFAULT_DIGIT_WIDTH, SHEET_DEFAULT_FONT } from './fonts';
+export { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_DIGIT_WIDTH, SHEET_DEFAULT_FONT } from './fonts';
 export { columnIndexToLabel, columnLabelToIndex } from './labels';
+export { isMediaName } from './ops-validate';
 export {
     coalescedRanges,
     compareRules,
@@ -42,31 +35,21 @@ export {
     MAX_VALIDATIONS,
     nextRuleOrder,
     orderedRules,
+    rangesAfter,
     rangesOverlap,
-    wellFormedConditionalFormats,
-    wellFormedValidations,
 } from './range-rules';
 export {
     isSheetName,
     MAX_SHEET_NAME_LENGTH,
     SHEET_NAME_END_QUOTES,
     SHEET_NAME_FORBIDDEN,
-    SHEET_NAME_RULE,
 } from './sheet-name';
-export {
-    decodeSheetsSnapshot,
-    decodeSheetsWorkbook,
-    encodeSheetsSnapshot,
-    isCurrentSheetsSnapshot,
-    sheetKeyedMaps,
-} from './snapshot-codec';
 export * from './types';
 export {
-    readSheetsLog,
+    batchLog,
+    readBatches,
+    readEntry,
     readSheetsSnapshotJson,
-    sheetsBatchOf,
-    sheetsLogStartsWith,
-    sheetsOpLog,
     sheetsStateMap,
-    writeSheetsSnapshot,
+    writeBookSnapshot,
 } from './yjs-state';

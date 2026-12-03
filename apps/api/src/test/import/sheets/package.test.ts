@@ -222,9 +222,9 @@ describe("a part's children, a batch at a time", () => {
         expect([...readInBatches(encode(part), undefined, 'si', readBudget()).children]).toHaveLength(COUNT);
     });
 
-    // A cut inside a comment, CDATA or an instruction leaves its batch malformed, never misread: the part is read whole
-    // from there, past the rows already read.
-    test('a cut that falls inside a comment, CDATA or an instruction reads the part whole', () => {
+    // A cut inside a comment, CDATA or an instruction leaves its batch malformed, never misread. No Excel, LibreOffice
+    // or Google writer hides a row tag there, so the part is refused as one no writer made.
+    test('a cut that falls inside a comment, CDATA or an instruction is invalid', () => {
         let filler = '';
         let count = 0;
         while (filler.length < BATCH_BYTES - 5000) filler += `<row r="${++count}"/>`;
@@ -236,9 +236,7 @@ describe("a part's children, a batch at a time", () => {
             `<?x ${padding}<row r="999999"/> ?>`,
         ]) {
             const part = sheetXml({ data: `${filler}${hidden}<row r="999998"/>` });
-            const { rows } = rowsOf(part);
-            expect(rows.slice(0, count)).toEqual(Array.from({ length: count }, (_, index) => String(index + 1)));
-            expect(rows.slice(count)).toEqual(hidden.startsWith('<row') ? ['999997', '999998'] : ['999998']);
+            expect(thrown(() => rowsOf(part))).toBeInstanceOf(XmlError);
         }
     });
 

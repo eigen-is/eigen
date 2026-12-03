@@ -1,453 +1,221 @@
+// The evaluator's edges on a book: the comparison rules not in the base suite, dates, duplicates, the top and average
+// rules, aggregation across a rule's ranges, and the bounds a whole-column rule stops at. A cell that holds no value is
+// blank to every rule but a formula's, which runs at every cell up to the end it is given.
 import { describe, expect, test } from 'bun:test';
+import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
+import { toA1 } from '../../engine/a1-notation';
+import type { Sheet } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
-import type { Cell, CellMatrix, ConditionalFormatRule } from '../../engine/types';
-import { formatsOf } from '../state/factories/validations';
+import { reader, workbookOf } from '../book';
 
-// Pinning tests for evaluateConditionalFormat behaviors the base
-// conditional-format.test.ts does not cover — especially the loop/guard quirks
-// that a scan refactor could disturb: the scan clamps every range to the
-// materialized matrix but still visits the holes inside it (formula rules are
-// evaluated there; duplicateValue skips them as blanks), top10/average aggregate
-// per-range over ct.t==='n' cells but apply via Number(cellValueAt(...)) coercion
-// to ANY non-nil cell, and dataBar/colorGradation aggregate min/max across ALL
-// ranges of a rule.
+type Rule = ConditionalFormatRecord extends infer R ? (R extends unknown ? Omit<R, 'order'> : never) : never;
 
-function numCell(v: number): Cell {
-    return { v, ct: { t: 'n', fa: 'General' } };
-}
-
-function textCell(v: string): Cell {
-    return { v, ct: { t: 'g', fa: 'General' } };
-}
-
-function dateCell(serial: number): Cell {
-    return { v: serial, ct: { t: 'd', fa: 'yyyy-MM-dd' } };
+// The first sheet of a book holding `rows` from A1, with the looks given, and the rules in order.
+function sheetOf(
+    rows: readonly (readonly (Scalar | null)[])[],
+    rules: readonly Rule[],
+    looks: readonly (readonly [string, CellAttrs])[] = [],
+): Sheet {
+    const cells: Record<string, Scalar> = {};
+    for (const [r, row] of rows.entries()) {
+        for (const [c, v] of row.entries()) if (v !== null) cells[toA1(r, c)] = v;
+    }
+    const conditionalFormat = Object.fromEntries(rules.map((rule, i) => [`f${i}`, { ...rule, order: `a${i}` }]));
+    const [sheet] = reader(workbookOf({ cells, looks, records: { conditionalFormat } })).sheets();
+    return sheet;
 }
 
 const RED = { cellColor: '#ff0000' };
+const DATE = { fa: 'yyyy-MM-dd' };
+
+const when = (
+    conditionName: Extract<Rule, { type: 'default' }>['conditionName'],
+    conditionValue: (string | number)[],
+    ranges: Rule['ranges'],
+): Rule => ({ type: 'default', ranges, format: RED, conditionName, conditionValue });
 
 describe('engine/conditional-format edges — remaining comparison ops', () => {
     test('lessThan matches numeric cells strictly below the threshold', () => {
-        const data: CellMatrix = [[numCell(5), numCell(10), numCell(15)]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'lessThan',
-                    conditionRange: [],
-                    conditionValue: ['10'],
-                },
-            ]),
-            data,
-        );
-        expect(styles['0_0']?.cellColor).toBe('#ff0000');
-        expect(styles['0_1']).toBeUndefined();
-        expect(styles['0_2']).toBeUndefined();
+        const styles = evaluateConditionalFormat(sheetOf([[5, 10, 15]], [when('lessThan', ['10'], [[0, 0, 0, 2]])]));
+        expect(styles).toEqual({ '0_0': RED });
     });
 
     test('between includes both bounds', () => {
-        const data: CellMatrix = [[numCell(1), numCell(2), numCell(5), numCell(8), numCell(9)]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 4] }],
-                    format: RED,
-                    conditionName: 'between',
-                    conditionRange: [],
-                    conditionValue: ['2', '8'],
-                },
-            ]),
-            data,
+            sheetOf([[1, 2, 5, 8, 9]], [when('between', ['2', '8'], [[0, 0, 0, 4]])]),
         );
-        expect(styles['0_0']).toBeUndefined();
-        expect(styles['0_1']?.cellColor).toBe('#ff0000');
-        expect(styles['0_2']?.cellColor).toBe('#ff0000');
-        expect(styles['0_3']?.cellColor).toBe('#ff0000');
-        expect(styles['0_4']).toBeUndefined();
+        expect(styles).toEqual({ '0_1': RED, '0_2': RED, '0_3': RED });
     });
 
     test('textContains substring-matches text and stringified numeric cells', () => {
-        const data: CellMatrix = [[textCell('hello'), numCell(123), textCell('world')]];
-        const ell = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'textContains',
-                    conditionRange: [],
-                    conditionValue: ['ell'],
-                },
-            ]),
-            data,
-        );
-        expect(ell['0_0']?.cellColor).toBe('#ff0000');
-        expect(ell['0_1']).toBeUndefined();
-        expect(ell['0_2']).toBeUndefined();
-
-        const two = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'textContains',
-                    conditionRange: [],
-                    conditionValue: ['2'],
-                },
-            ]),
-            data,
-        );
-        expect(two['0_0']).toBeUndefined();
-        expect(two['0_1']?.cellColor).toBe('#ff0000');
-        expect(two['0_2']).toBeUndefined();
+        const rows = [['hello', 123, 'world']];
+        const ell = evaluateConditionalFormat(sheetOf(rows, [when('textContains', ['ell'], [[0, 0, 0, 2]])]));
+        expect(ell).toEqual({ '0_0': RED });
+        const two = evaluateConditionalFormat(sheetOf(rows, [when('textContains', ['2'], [[0, 0, 0, 2]])]));
+        expect(two).toEqual({ '0_1': RED });
     });
 
     test('textContains ignores case in both directions (Excel parity)', () => {
-        // Excel's "Text that contains" is case-insensitive, and the xlsx importer maps
-        // containsText onto this rule.
-        const data: CellMatrix = [[textCell('abc'), textCell('ABC'), textCell('xbx'), textCell('zzz')]];
+        // Excel's "Text that contains" is case-insensitive, and the xlsx importer maps containsText onto this rule.
         const apply = (needle: string) =>
             evaluateConditionalFormat(
-                formatsOf([
-                    {
-                        type: 'default',
-                        ranges: [{ row: [0, 0], column: [0, 3] }],
-                        format: RED,
-                        conditionName: 'textContains',
-                        conditionRange: [],
-                        conditionValue: [needle],
-                    },
-                ]),
-                data,
+                sheetOf([['abc', 'ABC', 'xbx', 'zzz']], [when('textContains', [needle], [[0, 0, 0, 3]])]),
             );
         expect(apply('b')).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
         expect(apply('B')).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
     });
 
     test('textContains still matches a digit against numeric and text cells', () => {
-        const data: CellMatrix = [[numCell(5), textCell('5'), textCell('six')]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'textContains',
-                    conditionRange: [],
-                    conditionValue: ['5'],
-                },
-            ]),
-            data,
+            sheetOf([[5, '5', 'six']], [when('textContains', ['5'], [[0, 0, 0, 2]])]),
         );
         expect(styles).toEqual({ '0_0': RED, '0_1': RED });
     });
 
-    test('comparison rules skip missing rows in the apply range without throwing', () => {
-        const data: CellMatrix = [[numCell(5)]];
+    test('comparison rules skip empty rows in the apply range', () => {
+        const styles = evaluateConditionalFormat(sheetOf([[5]], [when('greaterThan', ['0'], [[0, 0, 2, 0]])]));
+        expect(styles).toEqual({ '0_0': RED });
+    });
+
+    test('a cell that holds only a look is blank to a comparison', () => {
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 2], column: [0, 0] }],
-                    format: RED,
-                    conditionName: 'greaterThan',
-                    conditionRange: [],
-                    conditionValue: ['0'],
-                },
-            ]),
-            data,
+            sheetOf([[5]], [when('lessThan', ['10'], [[0, 0, 0, 1]])], [['B1', { bg: '#eeeeee' }]]),
         );
         expect(styles).toEqual({ '0_0': RED });
     });
 });
 
 describe('engine/conditional-format edges — occurrenceDate', () => {
-    // parseCellInput('2024/1/15')[2] === 45306 (date serial); slash form has no '-'
-    // so it takes the single-date path, 'a - b' takes the split path.
-    test('single date matches only date-typed cells with that serial', () => {
-        const data: CellMatrix = [[dateCell(45306), dateCell(45307), numCell(45306)]];
+    // parseCellInput('2024/1/15')[2] is the serial 45306; the slash form has no '-', so it is one date, and 'a - b' is
+    // a range.
+    test('single date matches only date-formatted cells with that serial', () => {
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'occurrenceDate',
-                    conditionRange: [],
-                    conditionValue: ['2024/1/15'],
-                },
-            ]),
-            data,
+            sheetOf(
+                [[45306, 45307, 45306]],
+                [when('occurrenceDate', ['2024/1/15'], [[0, 0, 0, 2]])],
+                [['A1:B1', DATE]],
+            ),
         );
-        expect(styles['0_0']?.cellColor).toBe('#ff0000');
-        expect(styles['0_1']).toBeUndefined();
-        // same serial but ct.t 'n', not 'd' — skipped
-        expect(styles['0_2']).toBeUndefined();
+        // The same serial without a date format is a number, not a date.
+        expect(styles).toEqual({ '0_0': RED });
     });
 
     test('date range matches serials inside [start, end] inclusive', () => {
-        const data: CellMatrix = [
-            [dateCell(45301), dateCell(45306), dateCell(45311), dateCell(45312), dateCell(45300)],
-        ];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 4] }],
-                    format: RED,
-                    conditionName: 'occurrenceDate',
-                    conditionRange: [],
-                    conditionValue: ['2024/1/10 - 2024/1/20'],
-                },
-            ]),
-            data,
+            sheetOf(
+                [[45301, 45306, 45311, 45312, 45300]],
+                [when('occurrenceDate', ['2024/1/10 - 2024/1/20'], [[0, 0, 0, 4]])],
+                [['A1:E1', DATE]],
+            ),
         );
-        expect(styles['0_0']?.cellColor).toBe('#ff0000');
-        expect(styles['0_1']?.cellColor).toBe('#ff0000');
-        expect(styles['0_2']?.cellColor).toBe('#ff0000');
-        expect(styles['0_3']).toBeUndefined();
-        expect(styles['0_4']).toBeUndefined();
+        expect(styles).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
     });
 });
 
 describe('engine/conditional-format edges — duplicateValue', () => {
     test("'0' styles every occurrence of a duplicated value", () => {
-        const data: CellMatrix = [[numCell(7), numCell(8), numCell(7)]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'duplicateValue',
-                    conditionRange: [],
-                    conditionValue: ['0'],
-                },
-            ]),
-            data,
-        );
+        const styles = evaluateConditionalFormat(sheetOf([[7, 8, 7]], [when('duplicateValue', ['0'], [[0, 0, 0, 2]])]));
         expect(styles).toEqual({ '0_0': RED, '0_2': RED });
     });
 
     test("'0' never counts blank cells as duplicates of each other", () => {
-        // Excel's Duplicate Values rule ignores blanks, and a "highlight duplicates" rule
-        // is normally drawn over a whole column of mostly empty cells.
-        const data: CellMatrix = [[numCell(5), null, null, textCell(''), textCell('')]];
+        // Excel's Duplicate Values rule ignores blanks, and such a rule is normally drawn over a mostly empty column.
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 4] }],
-                    format: RED,
-                    conditionName: 'duplicateValue',
-                    conditionRange: [],
-                    conditionValue: ['0'],
-                },
-            ]),
-            data,
+            sheetOf([[5, null, null, '', ' ']], [when('duplicateValue', ['0'], [[0, 0, 0, 4]])]),
         );
         expect(styles).toEqual({});
     });
 
     test("'1' styles unique values but never a blank cell", () => {
-        const data: CellMatrix = [[numCell(7), numCell(8), numCell(7), null]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 3] }],
-                    format: RED,
-                    conditionName: 'duplicateValue',
-                    conditionRange: [],
-                    conditionValue: ['1'],
-                },
-            ]),
-            data,
+            sheetOf([[7, 8, 7, null]], [when('duplicateValue', ['1'], [[0, 0, 0, 3]])]),
         );
-        // 8 is the only unique value; the hole at 0_3 is not a value at all.
         expect(styles).toEqual({ '0_1': RED });
     });
 
     test('the duplicate map is per-range: the same value once in each range stays unique', () => {
-        const data: CellMatrix = [[numCell(9), numCell(9)]];
-        const rule = (mode: string): ConditionalFormatRule => ({
-            type: 'default',
-            order: 'a0',
-            ranges: [
-                { row: [0, 0], column: [0, 0] },
-                { row: [0, 0], column: [1, 1] },
-            ],
-            format: RED,
-            conditionName: 'duplicateValue',
-            conditionRange: [],
-            conditionValue: [mode],
-        });
-        expect(evaluateConditionalFormat(formatsOf([rule('0')]), data)).toEqual({});
-        expect(evaluateConditionalFormat(formatsOf([rule('1')]), data)).toEqual({ '0_0': RED, '0_1': RED });
+        const rule = (mode: string) =>
+            when(
+                'duplicateValue',
+                [mode],
+                [
+                    [0, 0, 0, 0],
+                    [0, 1, 0, 1],
+                ],
+            );
+        expect(evaluateConditionalFormat(sheetOf([[9, 9]], [rule('0')]))).toEqual({});
+        expect(evaluateConditionalFormat(sheetOf([[9, 9]], [rule('1')]))).toEqual({ '0_0': RED, '0_1': RED });
     });
 });
 
 describe('engine/conditional-format edges — top10 family', () => {
-    test('top10 aggregates numeric-typed cells but applies by Number() coercion — a text "30" matches', () => {
-        const data: CellMatrix = [[numCell(10), numCell(20), numCell(30), textCell('30')]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 3] }],
-                    format: RED,
-                    conditionName: 'top10',
-                    conditionRange: [],
-                    conditionValue: ['2'],
-                },
-            ]),
-            data,
-        );
+    test('top10 ranks the numbers but applies by Number() coercion: a text "30" matches', () => {
+        const styles = evaluateConditionalFormat(sheetOf([[10, 20, 30, '30']], [when('top10', ['2'], [[0, 0, 0, 3]])]));
         expect(styles).toEqual({ '0_1': RED, '0_2': RED, '0_3': RED });
     });
 
-    test('top10 styles a nil-v cell when 0 is in the winning set (Number(null) === 0)', () => {
-        const nilV: Cell = { ct: { t: 'n', fa: 'General' } };
-        const data: CellMatrix = [[numCell(0), numCell(-5), nilV]];
+    test('top10 never styles a cell that holds no value, even when 0 wins', () => {
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'top10',
-                    conditionRange: [],
-                    conditionValue: ['1'],
-                },
-            ]),
-            data,
+            sheetOf([[0, -5, null]], [when('top10', ['1'], [[0, 0, 0, 2]])], [['C1', { fa: '0.00' }]]),
         );
-        expect(styles).toEqual({ '0_0': RED, '0_2': RED });
+        expect(styles).toEqual({ '0_0': RED });
     });
 
     test('top10_percent takes floor(n% of count) items from the top', () => {
-        const data: CellMatrix = [[numCell(1), numCell(2), numCell(3), numCell(4)]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 3] }],
-                    format: RED,
-                    conditionName: 'top10_percent',
-                    conditionRange: [],
-                    conditionValue: ['50'],
-                },
-            ]),
-            data,
+            sheetOf([[1, 2, 3, 4]], [when('top10_percent', ['50'], [[0, 0, 0, 3]])]),
         );
         expect(styles).toEqual({ '0_2': RED, '0_3': RED });
     });
 
     test('last10 takes the bottom n items', () => {
-        const data: CellMatrix = [[numCell(1), numCell(2), numCell(3), numCell(4)]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 3] }],
-                    format: RED,
-                    conditionName: 'last10',
-                    conditionRange: [],
-                    conditionValue: ['2'],
-                },
-            ]),
-            data,
-        );
+        const styles = evaluateConditionalFormat(sheetOf([[1, 2, 3, 4]], [when('last10', ['2'], [[0, 0, 0, 3]])]));
         expect(styles).toEqual({ '0_0': RED, '0_1': RED });
     });
 
     test('last10_percent takes floor(n% of count) items from the bottom', () => {
-        const data: CellMatrix = [[numCell(1), numCell(2), numCell(3), numCell(4)]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 3] }],
-                    format: RED,
-                    conditionName: 'last10_percent',
-                    conditionRange: [],
-                    conditionValue: ['50'],
-                },
-            ]),
-            data,
+            sheetOf([[1, 2, 3, 4]], [when('last10_percent', ['50'], [[0, 0, 0, 3]])]),
         );
         expect(styles).toEqual({ '0_0': RED, '0_1': RED });
+    });
+
+    test('a date is not ranked with the numbers', () => {
+        const styles = evaluateConditionalFormat(
+            sheetOf([[1, 2, 45306]], [when('top10', ['1'], [[0, 0, 0, 2]])], [['C1', DATE]]),
+        );
+        expect(styles).toEqual({ '0_1': RED });
     });
 });
 
 describe('engine/conditional-format edges — above/belowAverage coercion', () => {
-    test('belowAverage styles any non-nil cell whose Number() value is below the numeric mean — nil v coerces to 0', () => {
-        const nilV: Cell = { ct: { t: 'n', fa: 'General' } };
-        // dArr = [1, 3] (numeric-typed only), mean = 2; nil-v cell applies as 0 < 2.
-        const data: CellMatrix = [[numCell(1), numCell(3), nilV]];
+    test('belowAverage never styles a cell that holds no value', () => {
+        // The mean of 1 and 3 is 2; the empty C1 is blank, not 0.
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'belowAverage',
-                    conditionRange: [],
-                    conditionValue: [],
-                },
-            ]),
-            data,
+            sheetOf([[1, 3, null]], [when('belowAverage', [], [[0, 0, 0, 2]])], [['C1', { fa: '0.00' }]]),
         );
-        expect(styles).toEqual({ '0_0': RED, '0_2': RED });
+        expect(styles).toEqual({ '0_0': RED });
     });
 
     test('aboveAverage applies to a numeric-looking text cell excluded from the mean', () => {
-        // mean over numeric-typed cells = 2; text '100' coerces to 100 > 2.
-        const data: CellMatrix = [[numCell(1), numCell(3), textCell('100')]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'aboveAverage',
-                    conditionRange: [],
-                    conditionValue: [],
-                },
-            ]),
-            data,
-        );
+        // The mean of the numbers is 2; the text '100' coerces to 100 > 2.
+        const styles = evaluateConditionalFormat(sheetOf([[1, 3, '100']], [when('aboveAverage', [], [[0, 0, 0, 2]])]));
         expect(styles).toEqual({ '0_1': RED, '0_2': RED });
     });
 });
 
 describe('engine/conditional-format edges — cross-range aggregation', () => {
+    const both: Rule['ranges'] = [
+        [0, 0, 0, 0],
+        [0, 1, 0, 1],
+    ];
+
     test('dataBar min/max aggregate across ALL ranges of the rule', () => {
-        const data: CellMatrix = [[numCell(-5), numCell(10)]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'dataBar',
-                    ranges: [
-                        { row: [0, 0], column: [0, 0] },
-                        { row: [0, 0], column: [1, 1] },
-                    ],
-                    format: ['#638ec6'],
-                },
-            ]),
-            data,
+            sheetOf([[-5, 10]], [{ type: 'dataBar', ranges: both, format: ['#638ec6'] }]),
         );
-        // Global min=-5/max=10: plusLen=round(10/15*10)/10, minusLen=round(5/15*10)/10.
-        expect(styles['0_0']?.dataBar).toEqual({
-            valueType: 'minus',
-            minusLen: 0.3,
-            valueLen: 1,
-            format: ['#638ec6'],
-        });
+        // Global min -5 and max 10: plusLen round(10/15*10)/10, minusLen round(5/15*10)/10.
+        expect(styles['0_0']?.dataBar).toEqual({ valueType: 'minus', minusLen: 0.3, valueLen: 1, format: ['#638ec6'] });
         expect(styles['0_1']?.dataBar).toEqual({
             valueType: 'plus',
             plusLen: 0.7,
@@ -458,187 +226,126 @@ describe('engine/conditional-format edges — cross-range aggregation', () => {
     });
 
     test('colorGradation min/max aggregate across ALL ranges of the rule', () => {
-        const data: CellMatrix = [[numCell(1), numCell(10)]];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'colorGradation',
-                    ranges: [
-                        { row: [0, 0], column: [0, 0] },
-                        { row: [0, 0], column: [1, 1] },
-                    ],
-                    format: ['#00ff00', '#ff0000'],
-                },
-            ]),
-            data,
+            sheetOf([[1, 10]], [{ type: 'colorGradation', ranges: both, format: ['#00ff00', '#ff0000'] }]),
         );
-        // If aggregation were per-range each cell would be its own min AND max
-        // and both would take the min stop.
+        // Per range, each cell would be its own min and max and both would take the min stop.
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
         expect(styles['0_1']?.cellColor).toBe('#00ff00');
     });
 });
 
-describe('engine/conditional-format edges — apply-range clamping', () => {
-    // Excel writes a whole-column rule as A1:A1048576 and the xlsx importer passes the
-    // sqref through; every branch has to stop at the last materialized row/column or a
-    // three-row sheet builds a million-entry map.
-    test('the column bound is the widest row, so a matrix whose first rows are holes still scans', () => {
-        const data = [undefined, undefined, [numCell(7), numCell(9)]] as unknown as CellMatrix;
+describe('engine/conditional-format edges — whole-column rules', () => {
+    // Excel writes a whole-column rule as A1:A1048576 and the xlsx importer passes the sqref through.
+    test('a whole-column duplicateValue rule reads only the cells that hold a value', () => {
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 10], column: [0, 5] }],
-                    format: RED,
-                    conditionName: 'greaterThan',
-                    conditionValue: [8],
-                },
-            ]),
-            data,
-        );
-        expect(Object.keys(styles)).toEqual(['2_1']);
-    });
-
-    test('a whole-column duplicateValue rule only reaches the rows the matrix holds', () => {
-        const data: CellMatrix = [[numCell(7)], [numCell(8)], [numCell(7)]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 1048575], column: [0, 0] }],
-                    format: RED,
-                    conditionName: 'duplicateValue',
-                    conditionRange: [],
-                    conditionValue: ['0'],
-                },
-            ]),
-            data,
+            sheetOf([[7], [8], [7]], [when('duplicateValue', ['0'], [[0, 0, 1048575, 0]])]),
         );
         expect(styles).toEqual({ '0_0': RED, '2_0': RED });
     });
 
-    test('a whole-sheet comparison rule stops at the last row and column', () => {
-        const data: CellMatrix = [
-            [numCell(1), numCell(2)],
-            [numCell(3), null],
-        ];
+    test('a whole-sheet comparison rule styles only the cells that hold a value', () => {
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 1048575], column: [0, 16383] }],
-                    format: RED,
-                    conditionName: 'greaterThan',
-                    conditionRange: [],
-                    conditionValue: ['0'],
-                },
-            ]),
-            data,
+            sheetOf(
+                [
+                    [1, 2],
+                    [3, null],
+                ],
+                [when('greaterThan', ['0'], [[0, 0, 1048575, 16383]])],
+            ),
         );
         expect(styles).toEqual({ '0_0': RED, '0_1': RED, '1_0': RED });
     });
 
-    test('a whole-column formula rule is evaluated per materialized row only', () => {
-        const data: CellMatrix = [[numCell(1)], [numCell(2)], [numCell(3)]];
+    test('a whole-column formula rule is evaluated up to its end only', () => {
         const seen: string[] = [];
-        evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 1048575], column: [0, 0] }],
-                    format: RED,
-                    conditionName: 'formula',
-                    conditionRange: [],
-                    conditionValue: ['=A1>0'],
-                },
-            ]),
-            data,
-            {
-                evaluateFormula: (_f, _sr, _sc, r, c) => {
-                    seen.push(`${r}_${c}`);
-                    return false;
-                },
+        evaluateConditionalFormat(sheetOf([[1], [2], [3]], [when('formula', ['=A1>0'], [[0, 0, 1048575, 0]])]), {
+            evaluate: (_key, r, c) => {
+                seen.push(`${r}_${c}`);
+                return false;
             },
-        );
+            within: [0, 0, 2, 0],
+        });
         expect(seen).toEqual(['0_0', '1_0', '2_0']);
     });
 });
 
 describe('engine/conditional-format edges — formula scan', () => {
-    test('evaluator runs per coordinate from the first range anchor, missing cells included, and "=" is prefixed', () => {
-        // data[0][1] is a hole inside the matrix — the formula branch has no nil guard.
-        const data: CellMatrix = [
-            [numCell(1), null],
-            [numCell(2), null],
-        ];
-        const calls: [string, number, number, number, number][] = [];
+    test("the evaluator runs per cell with the rule's key, empty cells included", () => {
+        const calls: [string, number, number][] = [];
         const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [
-                        { row: [0, 0], column: [0, 1] },
-                        { row: [1, 1], column: [0, 0] },
-                    ],
-                    format: RED,
-                    conditionName: 'formula',
-                    conditionRange: [],
-                    conditionValue: ['A1>0'],
-                },
-            ]),
-            data,
+            sheetOf(
+                [[1], [2]],
+                [
+                    when(
+                        'formula',
+                        ['=RC>0'],
+                        [
+                            [0, 0, 0, 1],
+                            [1, 0, 1, 0],
+                        ],
+                    ),
+                ],
+            ),
             {
-                evaluateFormula: (formula, anchorRow, anchorCol, targetRow, targetCol) => {
-                    calls.push([formula, anchorRow, anchorCol, targetRow, targetCol]);
+                evaluate: (key, row, column) => {
+                    calls.push([key, row, column]);
                     return true;
                 },
+                within: [0, 0, 1, 1],
             },
         );
         expect(calls).toEqual([
-            ['=A1>0', 0, 0, 0, 0],
-            ['=A1>0', 0, 0, 0, 1],
-            ['=A1>0', 0, 0, 1, 0],
+            ['=RC>0', 0, 0],
+            ['=RC>0', 0, 1],
+            ['=RC>0', 1, 0],
         ]);
         expect(styles).toEqual({ '0_0': RED, '0_1': RED, '1_0': RED });
     });
 
     test('non-boolean evaluator results pass through !!Number(): "2" applies, "0" and "x" do not', () => {
-        const data: CellMatrix = [[numCell(1), numCell(1), numCell(1)]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 2] }],
-                    format: RED,
-                    conditionName: 'formula',
-                    conditionRange: [],
-                    conditionValue: ['=X'],
-                },
-            ]),
-            data,
-            {
-                evaluateFormula: (_formula, _ar, _ac, _r, c) => (c === 0 ? '2' : c === 1 ? '0' : 'x'),
-            },
-        );
+        const styles = evaluateConditionalFormat(sheetOf([[1, 1, 1]], [when('formula', ['=X'], [[0, 0, 0, 2]])]), {
+            evaluate: (_key, _r, c) => (c === 0 ? '2' : c === 1 ? '0' : 'x'),
+            within: [0, 0, 0, 2],
+        });
         expect(styles).toEqual({ '0_0': RED });
     });
 });
 
-describe('a rule of many ranges', () => {
-    test('finds the width of the matrix once, however many ranges it holds', () => {
-        const data: CellMatrix = Array.from({ length: 100 }, () => [null, null]);
-        const walk = data[Symbol.iterator].bind(data);
-        let walks = 0;
-        data[Symbol.iterator] = () => {
-            walks += 1;
-            return walk();
-        };
-        const ranges = Array.from({ length: 50 }, (_, i) => ({ row: [i * 2, i * 2], column: [0, 0] }));
-        evaluateConditionalFormat(
-            formatsOf([{ type: 'default', ranges, format: {}, conditionName: 'greaterThan', conditionValue: [1] }]),
-            data,
+describe('engine/conditional-format edges — scales, bars and blanks', () => {
+    test('a data bar over negatives draws none on a zero', () => {
+        const styles = evaluateConditionalFormat(
+            sheetOf([[-5], [0], [10]], [{ type: 'dataBar', ranges: [[0, 0, 2, 0]], format: ['#638ec6'] }]),
         );
-        expect(walks).toBe(1);
+        expect(styles['0_0']?.dataBar?.valueType).toBe('minus');
+        expect(styles['1_0']).toBeUndefined();
+        expect(styles['2_0']?.dataBar?.valueType).toBe('plus');
+    });
+
+    test("a 3-stop scale's middle stop sits on the 50th percentile, as Excel's default midpoint", () => {
+        // The average of 0, 2 and 10 is 4, their median 2, so 2 takes the middle stop itself.
+        const styles = evaluateConditionalFormat(
+            sheetOf(
+                [[0], [2], [10]],
+                [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
+            ),
+        );
+        expect(styles['1_0']?.cellColor).toBe('#ffff00');
+    });
+
+    test('an even count puts the middle stop between the two middle numbers', () => {
+        // The 50th percentile of 0, 2, 4 and 10 is 3, so 4 lies a seventh of the way from yellow to red.
+        const styles = evaluateConditionalFormat(
+            sheetOf(
+                [[0], [2], [4], [10]],
+                [{ type: 'colorGradation', ranges: [[0, 0, 3, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
+            ),
+        );
+        expect(styles['2_0']?.cellColor).toBe('rgb(255, 219, 0)');
+    });
+
+    test('a comparison skips a cell of only spaces, as a blank', () => {
+        const styles = evaluateConditionalFormat(sheetOf([[' ', 'y']], [when('notEqual', ['x'], [[0, 0, 0, 1]])]));
+        expect(styles).toEqual({ '0_1': RED });
     });
 });

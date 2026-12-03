@@ -4,10 +4,12 @@
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { BAND_WEIGHT } from '@workspace/lib/sheets/limits';
-import type { CellRecord, FormatOp, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { FormatOp, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 
@@ -17,13 +19,13 @@ export const WHOLE: Rect = [0, 0, LAST_ROW, LAST_COLUMN];
 
 export type CellFormat = Extract<FormatOp, { ranges: unknown }>;
 
-export function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+export function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-export function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000, seed: 7, computed: true, sheets };
+export function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000, seed: 7, computed: true, sheets });
 }
 
 export function format(ranges: Rect[], set?: CellFormat['set'], clear?: CellFormat['clear'], sheet = 'S'): CellFormat {
@@ -41,9 +43,10 @@ export function refusalOf(run: () => unknown): RefusalKey | undefined {
 }
 
 // What the limits count of a book, walked from what its parts and its engine list: per column the row after its
-// last cell, per band its runs, per entry the units of what it holds.
+// last cell, per band its runs, per entry the units of what it holds, per cell with no formula or a kept one the
+// characters of its text.
 export function walked(book: Workbook): Omit<WorkbookWeight, 'records' | 'sheets'> {
-    const weight = { slots: 0, runs: 0, bands: 0, extras: 0 };
+    const weight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0 };
     for (const [id, { bands, extras }] of book.sheets) {
         const flat = bands.content().bands;
         for (let at = 0; at < flat.length; at += 2 + 2 * flat[at + 1]) {
@@ -55,7 +58,9 @@ export function walked(book: Workbook): Omit<WorkbookWeight, 'records' | 'sheets
         }
         let column = -1;
         let length = 0;
-        book.engine.cells(id, (row, at) => {
+        book.engine.cells(id, (row, at, value, formula) => {
+            const host = formula === null || book.engine.isGiven(id, row, at);
+            if (typeof value === 'string' && host) weight.text += value.length;
             if (at !== column) weight.slots += length;
             column = at;
             length = row + 1;
@@ -74,13 +79,13 @@ export function striped(stripes: number, height = 1): Pick<SheetContent, 'looks'
 
 // Hidden sheets that hold `slots` slots and weigh `formats` in formats, to bring a book to a level: a cell at the
 // end of each column, and bands of one run each, no two neighbours alike, the last band with the runs left over.
-export function ballast(slots: number, formats: number): SheetContent[] {
-    const cells: Placed<CellRecord>[] = [];
+export function ballast(slots: number, formats: number): ListedSheet[] {
+    const cells: Placed<ListedCell>[] = [];
     for (let column = 0; column * GRID_ROWS < slots; column += 1) {
         cells.push([Math.min(GRID_ROWS, slots - column * GRID_ROWS) - 1, column, { v: 1 }]);
     }
     const band = 1 + BAND_WEIGHT;
-    const sheets: SheetContent[] = [];
+    const sheets: ListedSheet[] = [];
     for (let left = formats; left > 0 || sheets.length === 0; ) {
         // The last sheet takes what is left, which is at least a band.
         const last = left < (GRID_COLUMNS + 1) * band;

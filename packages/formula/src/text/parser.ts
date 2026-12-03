@@ -1,7 +1,8 @@
 // The formula parser: text to the immutable tree, by precedence climbing over one table of binding powers. One
 // parser reads both grammars. parseA1 reads what a person types at a cell, resolving sheet names to ids and turning
 // relative references into offsets from that cell; parseStored reads the stored shape text, where they already are.
-// Text that does not parse is a result, never a throw, and the limits on length, nesting and arguments are kept here.
+// Text that does not parse is a result, never a throw, and the limits on stored length, nesting and arguments are
+// kept here.
 
 import { columnIndex, GRID_ROWS } from './a1';
 import {
@@ -24,9 +25,9 @@ import { continuesWord, errorCode, joinsReferences, lexAt, REF_ERROR, Token, tok
 import type { FormulaNode } from './tree';
 import { branch, EMPTY, leaf, NodeKind, RefFlag, RefKind, referenceNode, SheetKind } from './tree';
 
-// The cap on a formula's text in every spelling. One formula is longer stored or in a file than typed, as a!A1 is
-// with a uuid for the sheet, so a cap per spelling would refuse text the engine printed itself.
-export const MAX_STORED_LENGTH = 131072;
+// The longest formula, counted in its stored text, which is what a cell keeps and a peer can forge: Excel's 8,192.
+// Typed text has no cap, as its key can be shorter or far longer: storedKey refuses a key past this.
+export const MAX_STORED_LENGTH = 8192;
 // Brackets, calls and prefix or postfix operators, one inside the other. A chain of binary operators is not nesting.
 export const MAX_NESTING = 64;
 export const MAX_ARGUMENTS = 255;
@@ -185,7 +186,7 @@ class Parser {
     }
 
     public formula(): FormulaNode | ParseFailure {
-        if (this.text.length > MAX_STORED_LENGTH) return { reason: 'too-long', at: MAX_STORED_LENGTH };
+        if (this.stored && this.text.length > MAX_STORED_LENGTH) return { reason: 'too-long', at: MAX_STORED_LENGTH };
         if (isUnparsed(this.text)) return { reason: 'syntax', at: 1 };
         if (this.text.charCodeAt(0) === EQUALS) this.end = 1;
         this.next();

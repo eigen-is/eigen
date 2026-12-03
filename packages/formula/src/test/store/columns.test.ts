@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { Engine } from '../../index';
 import { Sheet } from '../../store/sheet';
 import { GRID_COLUMNS } from '../../text/a1';
+import { addSheet } from '../recalc/support';
 import { source } from './support';
 
 const LAST = GRID_COLUMNS - 1;
@@ -19,7 +20,7 @@ describe('a column that holds nothing costs nothing', () => {
     test('a sheet added with one cell in the last column allocates for the cell, not for the columns before it', () => {
         const engine = new Engine([source('s', [])], 0, 0, false);
         const before = typedArrays();
-        for (let at = 0; at < SHEETS; at += 1) engine.addSheet(source(`t${at}`, [[0, LAST, 1]]), at + 1);
+        for (let at = 0; at < SHEETS; at += 1) addSheet(engine, source(`t${at}`, [[0, LAST, 1]]), at + 1);
         const made = typedArrays() - before;
         expect(engine.slots()).toBe(SHEETS);
         expect(engine.valueOf(`t${SHEETS - 1}`, 0, LAST)).toBe(1);
@@ -47,7 +48,7 @@ describe('a column that holds nothing costs nothing', () => {
         for (let at = 0; at < SHEETS; at += 1) {
             const sheet = `t${at}`;
             engine.setValue(sheet, 0, 100, 1);
-            engine.editLines({ sheet, insert: true, rows: false, index: 0, count: 10_000 });
+            engine.editLines({ sheet, insert: true, rows: false, spans: [[0, 9999]] });
             const block = { fromSheet: sheet, row: 1, column: 0, rows: 1, columns: 10_000 };
             engine.moveCells({ ...block, toSheet: sheet, toRow: 2, toColumn: 1 });
         }
@@ -61,8 +62,8 @@ describe('a column that holds nothing costs nothing', () => {
         const engine = new Engine([source('s', [[0, 3, 'x']])], 0, 0, false);
         engine.setFormula('s', 0, 0, '=COUNTIF(C2:C2,"x")+IFERROR(MATCH("x",C3:C3,0),-1)');
         engine.setFormula('s', 1, 0, '=COUNTIF(C2:C2,"x")+IFERROR(MATCH("x",C3:C3,0),-1)');
-        engine.recalc(Number.POSITIVE_INFINITY);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
+        engine.recalc();
         expect(engine.valueOf('s', 0, 0)).toBe(-1);
         expect(engine.valueOf('s', 1, 0)).toBe(-1);
         expect(engine.columnLength('s', 1)).toBe(0);

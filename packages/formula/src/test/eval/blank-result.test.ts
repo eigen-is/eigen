@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { RecalcResult } from '../../index';
 import { Engine, NA } from '../../index';
 import type { Cells } from '../recalc/support';
-import { at, engineOf, evaluate, stored, valueAt } from '../recalc/support';
+import { at, engineOf, evaluate, pendingAt, stored, valueAt } from '../recalc/support';
 
 // Excel batch 21, recorded in Google Sheets and Excel side by side: A1, C4 and E1 were never written, D1 = 1 and
 // C1:C3 = 5, 6, 7. The engine follows Google here: a formula whose result is blank leaves its cell blank, where
@@ -17,8 +17,6 @@ const CELLS: Cells = {
     B3: '=IF(TRUE,A1)',
     B4: '=VLOOKUP(1,D1:E1,2,FALSE)',
 };
-
-const NO_CAP = Number.POSITIVE_INFINITY;
 
 describe('a cell whose formula gives a blank is a blank cell to every reader', () => {
     test.each([
@@ -60,10 +58,10 @@ describe('a formula whose result is blank leaves its cell blank', () => {
         ['=XLOOKUP(1,D1,E1)'],
     ])('%s', (formula) => {
         const engine = engineOf({ s1: { ...CELLS, G1: formula, H1: '=ISBLANK(G1)', I1: '=G1&"x"' } });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['G1', 'H1', 'I1'].map((cell) => valueAt(engine, cell))).toEqual([null, true, 'x']);
         expect(engine.formulaOf('s1', ...at('G1'))).toBe(stored(formula, 'G1'));
-        expect(engine.isPending('s1', ...at('G1'))).toBe(false);
+        expect(pendingAt(engine, 's1', ...at('G1'))).toBe(false);
     });
 });
 
@@ -82,31 +80,31 @@ function changedCells(result: RecalcResult): string[] {
 describe('a blank result after an edit', () => {
     test('a write that empties what the formula reads makes it blank, and one that fills it a value again', () => {
         const engine = engineOf({ s1: { A1: 5, B1: '=A1', C1: '=ISBLANK(B1)' } });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([valueAt(engine, 'B1'), valueAt(engine, 'C1')]).toEqual([5, false]);
         engine.clear('s1', 0, 0);
-        expect(changedCells(engine.recalc(NO_CAP))).toEqual(['B1', 'C1']);
+        expect(changedCells(engine.recalc())).toEqual(['B1', 'C1']);
         expect([valueAt(engine, 'B1'), valueAt(engine, 'C1')]).toEqual([null, true]);
         engine.setValue('s1', 0, 0, 0);
-        expect(changedCells(engine.recalc(NO_CAP))).toEqual(['B1', 'C1']);
+        expect(changedCells(engine.recalc())).toEqual(['B1', 'C1']);
         expect([valueAt(engine, 'B1'), valueAt(engine, 'C1')]).toEqual([0, false]);
     });
 
     test('a formula written over a value is blank from the write on, so its pass names no change', () => {
         const engine = engineOf({ s1: { B1: 5 } });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setFormula('s1', 0, 1, stored('=A1', 'B1'));
         expect(valueAt(engine, 'B1')).toBeNull();
-        expect(changedCells(engine.recalc(NO_CAP))).toEqual([]);
+        expect(changedCells(engine.recalc())).toEqual([]);
         expect(valueAt(engine, 'B1')).toBeNull();
     });
 
     test('the blank survives a chain of formulas', () => {
         const engine = engineOf({ s1: { A1: 'a', B1: '=A1', B2: '=B1', B3: '=B2', C1: '=COUNTA(B1:B3)' } });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'C1')).toBe(3);
         engine.clear('s1', 0, 0);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['B1', 'B2', 'B3', 'C1'].map((cell) => valueAt(engine, cell))).toEqual([null, null, null, 0]);
     });
 });
@@ -129,7 +127,7 @@ describe('a blank result after a load with cached values', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(['B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([null, true, 7]);
     });
 
@@ -150,7 +148,7 @@ describe('a blank result after a load with cached values', () => {
             0,
             true,
         );
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
         expect(['B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([null, false, 7]);
     });
 
@@ -167,10 +165,10 @@ describe('a blank result after a load with cached values', () => {
             0,
             true,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'B1')).toBe(0);
         engine.clear('s1', 0, 0);
-        expect(changedCells(engine.recalc(NO_CAP))).toEqual(['B1']);
+        expect(changedCells(engine.recalc())).toEqual(['B1']);
         expect(valueAt(engine, 'B1')).toBeNull();
     });
 });

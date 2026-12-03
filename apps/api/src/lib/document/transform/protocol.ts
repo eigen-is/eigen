@@ -99,15 +99,17 @@ export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabTy
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
 // source format, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
-export type SheetsImportJob = {
+type SheetsXlsxJob = {
     kind: 'import';
     sourceFormat: 'xlsx';
     targetType: 'eigensheets';
     // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
+// A replacing Import… or a Convert carries the snapshot its book replaces, none in a new document.
+export type SheetsImportJob = SheetsXlsxJob & { current: string | undefined };
 // An inserting Import… carries the open workbook it adds the file's tabs to, and gets back the batch that adds them.
-export type SheetsInsertJob = SheetsImportJob & { workbook: SheetsWorkbookJson };
+export type SheetsInsertJob = SheetsXlsxJob & { workbook: SheetsState };
 export type DocImportJob = {
     kind: 'import';
     sourceFormat: 'docx';
@@ -134,12 +136,18 @@ export type ImportTransformJob = SheetsImportJob | SheetsInsertJob | DocImportJo
 export type CollabTransformJob = CollabPreviewJob | ExportTransformJob | ExtractTextJob | CollabStateJob;
 export type BytesTransformJob = BytesPreviewJob | ImportTransformJob;
 
-// A workbook read from the live doc: its snapshot and op batches as JSON text, which crosses to the child much faster
-// than objects.
-export type SheetsWorkbookJson = { snapshot: string | null; batches: string };
+// A workbook's state as its doc holds it: the snapshot's text, and the log's entries, null where an entry is no text.
+export type SheetsState = { snapshot: string | undefined; entries: (string | null)[] };
 
-// A workbook's op log folded into its snapshot when the document closes.
-export type SheetsCompactionJob = { kind: 'compact'; documentType: 'eigensheets' } & SheetsWorkbookJson;
+// A workbook's log folded into its snapshot when the document closes, read from the live doc.
+export type SheetsCompactionJob = { kind: 'compact'; documentType: 'eigensheets' } & SheetsState;
+
+// A saved version's state made the book that replaces the document's, whose snapshot is `current`.
+export type SheetsRestoreJob = {
+    kind: 'restore';
+    documentType: 'eigensheets';
+    current: string | undefined;
+} & SheetsState;
 
 // The parts one document's state names.
 export type ReferencesJob = { kind: 'references'; documentType: DriveCollabType; source: YjsStatePayload };
@@ -148,6 +156,7 @@ export type DocumentTransformRequest =
     | (CollabTransformJob & { source: YjsStatePayload })
     | (BytesTransformJob & { data: ArrayBuffer })
     | SheetsCompactionJob
+    | SheetsRestoreJob
     | ReferencesJob;
 
 // The warnings that count what a read skipped, an import left out or an export cut.
@@ -249,9 +258,9 @@ export type ExtractTextResult = { text: string };
 // `zoom` is the one htmlToPdf hands WeasyPrint for a PDF document laid out at 1:1: a deck's, from its width.
 export type ExportTransformResult = { data: ArrayBuffer; zoom?: number };
 export type CollabStateResult = { data: ArrayBuffer };
-// The lean Sheet[] JSON as UTF-8 bytes, which the main thread commits without parsing it, and the pictures it names.
+// The snapshot's text as UTF-8 bytes, which the main thread commits without parsing it, and the pictures it names.
 export type SheetsImportTransformResult = { snapshotJson: ArrayBuffer; images: TransformMedia[] };
-// An insert's one batch of addSheet ops as JSON in UTF-8 bytes, which the main thread pushes onto the log, and the
+// An insert's one batch as its log entry's text in UTF-8 bytes, which the main thread pushes onto the log, and the
 // pictures its sheets name.
 export type SheetsInsertTransformResult = { batch: ArrayBuffer; images: TransformMedia[] };
 // A ready Yjs update plus the images extracted from the docx, its page and its Normal: the main thread
@@ -266,9 +275,10 @@ export type DocImportTransformResult = {
 export type DocImportResult = DocImportTransformResult & { warnings: TransformWarning[] };
 // A pptx's update plus its pictures: the main thread only applies the update and writes the media through Mount.
 export type SlidesImportTransformResult = { update: ArrayBuffer; images: TransformMedia[] };
-// The compacted snapshot's JSON as UTF-8 bytes, how many op batches the replay dropped because they failed to apply,
-// and how many of the log's first batches it folded.
-export type SheetsCompactionResult = { snapshot: ArrayBuffer; dropped: number; folded: number };
+// The new snapshot's text as UTF-8 bytes, and how many of the log's first entries it holds.
+export type SheetsCompactionResult = { snapshot: ArrayBuffer; folded: number };
+// The replacing book's snapshot text as UTF-8 bytes.
+export type SheetsRestoreResult = { snapshot: ArrayBuffer };
 // The media files and comment threads the job's document names.
 export type ReferencesResult = { references: DocumentReferences };
 
@@ -282,38 +292,42 @@ export type TransformResult =
     | DocImportTransformResult
     | SlidesImportTransformResult
     | SheetsCompactionResult
+    | SheetsRestoreResult
     | ReferencesResult;
 
 // Which result a job kind produces, keyed off the job discriminants, so a captured request (job + source) resolves the
 // same. A future arm resolves to `never` and fails to compile at its callsite.
-export type TransformResultFor<R extends CollabTransformJob | BytesTransformJob | SheetsCompactionJob | ReferencesJob> =
-    R extends { kind: 'preview' }
-        ? PreviewResult
-        : R extends { kind: 'extract-text' }
-          ? ExtractTextResult
-          : R extends { kind: 'export' }
-            ? ExportTransformResult
-            : R extends { kind: 'collab-state' }
-              ? CollabStateResult
-              : R extends { kind: 'compact' }
-                ? SheetsCompactionResult
-                : R extends { kind: 'references' }
-                  ? ReferencesResult
-                  : R extends SheetsInsertJob
-                    ? SheetsInsertTransformResult
-                    : R extends { targetType: 'eigensheets' }
-                      ? SheetsImportTransformResult
-                      : R extends { targetType: 'eigendoc' }
-                        ? DocImportTransformResult
-                        : R extends { targetType: 'eigenslides' }
-                          ? SlidesImportTransformResult
-                          : never;
+export type TransformResultFor<
+    R extends CollabTransformJob | BytesTransformJob | SheetsCompactionJob | SheetsRestoreJob | ReferencesJob,
+> = R extends { kind: 'preview' }
+    ? PreviewResult
+    : R extends { kind: 'extract-text' }
+      ? ExtractTextResult
+      : R extends { kind: 'export' }
+        ? ExportTransformResult
+        : R extends { kind: 'collab-state' }
+          ? CollabStateResult
+          : R extends { kind: 'compact' }
+            ? SheetsCompactionResult
+            : R extends { kind: 'restore' }
+              ? SheetsRestoreResult
+              : R extends { kind: 'references' }
+                ? ReferencesResult
+                : R extends SheetsInsertJob
+                  ? SheetsInsertTransformResult
+                  : R extends { targetType: 'eigensheets' }
+                    ? SheetsImportTransformResult
+                    : R extends { targetType: 'eigendoc' }
+                      ? DocImportTransformResult
+                      : R extends { targetType: 'eigenslides' }
+                        ? SlidesImportTransformResult
+                        : never;
 
 export type DocumentTransformResponse =
     | { ok: true; result: TransformResult; warnings: TransformWarning[] }
     | { ok: false; error: TransformError };
 
-// `deadlineAt` is the wall-clock time the runner kills the child at, which a compaction folds up to.
+// `deadlineAt` is the wall-clock time the runner kills the child at, which a fold and a restore plan their run by.
 export type ChildRequestEnvelope = { jobId: number; request: DocumentTransformRequest; deadlineAt: number };
 // The child's first message: the job arrived, so a death from here on is the job's.
 export type ChildAck = { jobId: number; ack: true };
@@ -331,16 +345,20 @@ export type ChildResponseEnvelope = {
 // with a different payload fails to compile here until it is handled.
 export function inputBytesOf(request: DocumentTransformRequest): number {
     if ('data' in request) {
-        return request.data.byteLength + ('workbook' in request ? workbookBytes(request.workbook) : 0);
+        if ('workbook' in request)
+            return request.data.byteLength + textBytes([request.workbook.snapshot, ...request.workbook.entries]);
+        return request.data.byteLength + ('current' in request ? textBytes([request.current]) : 0);
     }
-    if (request.kind === 'compact') return workbookBytes(request);
+    if (request.kind === 'compact' || request.kind === 'restore') {
+        return textBytes([request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null]);
+    }
     let bytes = request.source.snapshot?.data.byteLength ?? 0;
     for (const update of request.source.updates) bytes += update.data.byteLength;
     return bytes;
 }
 
-function workbookBytes({ snapshot, batches }: SheetsWorkbookJson): number {
-    return Buffer.byteLength(snapshot ?? '') + Buffer.byteLength(batches);
+function textBytes(texts: readonly (string | null | undefined)[]): number {
+    return texts.reduce((sum, text) => sum + Buffer.byteLength(text ?? ''), 0);
 }
 
 export function resultBytes(result: TransformResult): number {
@@ -371,7 +389,7 @@ export function toTransferableMedia(
     return media.map(({ name, contentType, data }) => ({ name, contentType, data: toTransferableBuffer(data) }));
 }
 
-// Every text result (export documents, the import and compaction snapshot JSON) crosses as UTF-8
+// Every text result (export documents, the snapshot text of an import, a fold and a restore) crosses as UTF-8
 // bytes the main thread decodes or serves as-is.
 export function toTransferableText(text: string): ArrayBuffer {
     return toTransferableBuffer(new TextEncoder().encode(text));

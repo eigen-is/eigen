@@ -2,29 +2,16 @@
 // canvas, the overlays and the mouse handlers use, on the geometry of the same context, and the helpers here place the
 // overlay panes and the headers' freeze handles.
 
-import { freezesColumns, freezesRows } from '@workspace/lib/sheets';
 import type { Context } from '../context';
 import type { Freeze } from '../types';
-import { getSheetIndex } from '../utils';
-import { colLocationByIndex, rowLocationByIndex } from './location';
 
 export function freezeOf(ctx: Context): Freeze | undefined {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (frozen == null) return undefined;
+    const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenRows && !frozenColumns) return undefined;
 
     const freeze: Freeze = {};
-    const range = frozen.range ?? { row_focus: 0, column_focus: 0 };
-
-    if (freezesRows(frozen)) {
-        const row = Math.max(range.row_focus, 0);
-        freeze.rows = { pos: ctx.visibledatarow[row], boundary: row + 1 };
-    }
-    if (freezesColumns(frozen)) {
-        const column = Math.max(range.column_focus, 0);
-        freeze.columns = { pos: ctx.visibledatacolumn[column], boundary: column + 1 };
-    }
-
+    if (frozenRows) freeze.rows = { pos: ctx.visibledatarow[frozenRows - 1], boundary: frozenRows };
+    if (frozenColumns) freeze.columns = { pos: ctx.visibledatacolumn[frozenColumns - 1], boundary: frozenColumns };
     return freeze;
 }
 
@@ -145,20 +132,24 @@ export function computeRowHeaderRegions(
     }));
 }
 
+// The pane a cell shows in. boundary is the first index outside the frozen pane.
+export function paneOfCell(freeze: Freeze | undefined, r: number, c: number): OverlayRegionSpec['pane'] {
+    const rows = freeze?.rows;
+    const cols = freeze?.columns;
+    const inRows = rows != null && r < rows.boundary;
+    const inCols = cols != null && c < cols.boundary;
+    return inRows && inCols ? 'corner' : inRows ? 'rows' : inCols ? 'cols' : 'main';
+}
+
 // The one region holding a cell, where an overlay that must exist once renders, such as the cell editor.
-// boundary is the first index outside the frozen pane.
 export function overlayRegionForCell(
     regions: OverlayRegionSpec[],
     freeze: Freeze | undefined,
     r: number,
     c: number,
 ): OverlayRegionSpec {
-    const rows = freeze?.rows;
-    const cols = freeze?.columns;
-    const inRows = rows != null && r < rows.boundary;
-    const inCols = cols != null && c < cols.boundary;
-    const key = inRows && inCols ? 'corner' : inRows ? 'rows' : inCols ? 'cols' : 'main';
-    return regions.find((region) => region.pane === key) ?? regions[0];
+    const pane = paneOfCell(freeze, r, c);
+    return regions.find((region) => region.pane === pane) ?? regions[0];
 }
 
 // A selection drag whose far end has gone behind a frozen band scrolls back to the start, so the cells it reaches show.
@@ -199,16 +190,15 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
     return focus === last ? first : undefined;
 }
 
+// Where the handle that sets the frozen rows sits: under the last frozen row, or at the top with none frozen.
 export function getFrozenHandleTop(ctx: Context) {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (!freezesRows(frozen)) return ctx.scrollTop;
-    return rowLocationByIndex(frozen?.range?.row_focus ?? 0, ctx.visibledatarow)[1] + ctx.scrollTop;
+    const { frozenRows } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenRows) return ctx.scrollTop;
+    return ctx.visibledatarow[frozenRows - 1] + ctx.scrollTop;
 }
 
 export function getFrozenHandleLeft(ctx: Context) {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (!freezesColumns(frozen)) return ctx.scrollLeft;
-    return colLocationByIndex(frozen?.range?.column_focus ?? 0, ctx.visibledatacolumn)[1] - 2 + ctx.scrollLeft;
+    const { frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenColumns) return ctx.scrollLeft;
+    return ctx.visibledatacolumn[frozenColumns - 1] - 2 + ctx.scrollLeft;
 }

@@ -5,8 +5,10 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import { compareRules } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { compareRules, rangesAfter } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
+import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
 
@@ -34,8 +36,6 @@ const below = (random: Random, n: number) => Math.floor(random() * n);
 const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
 const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-const within = (inner: Rect, outer: Rect) =>
-    inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 const rowOn = (random: Random) => clamp(pick(random, ROW_EDGES) + below(random, 5) - 2, LAST_ROW);
 const columnOn = (random: Random) => clamp(pick(random, COLUMN_EDGES) + below(random, 5) - 2, LAST_COLUMN);
 
@@ -169,9 +169,10 @@ function editLines(store: BookRecords, random: Random): void {
     const last = rows ? LAST_ROW : LAST_COLUMN;
     const count = pick(random, [1, 2, 31, 32, 100, 5000]);
     const index = clamp((rows ? rowOn(random) : columnOn(random)) - below(random, 3), last + 1 - count);
-    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, index, count, sheet: 'S', rows };
-    if (edit.insert && store.wouldPush(edit)) return;
-    planned(store.planLines(edit)).commit();
+    const spans: Span[] = [[index, index + count - 1]];
+    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, spans, sheet: 'S', rows };
+    if (edit.insert && store.wouldPush(new LineMap(edit))) return;
+    planned(store.planLines(new LineMap(edit))).commit();
 }
 
 // A move on the sheet of a block around a range or a comment, with the ranges the model expects.
@@ -182,16 +183,23 @@ function moveBlock(store: BookRecords, random: Random): void {
     const toRow = clamp(rowOn(random), LAST_ROW - height);
     const toColumn = clamp(columnOn(random), LAST_COLUMN - width);
     const op: MoveOp = { kind: 'move', sheet: 'S', from, toSheet: 'S', toRow, toColumn };
-    const shift = (range: Rect): Rect =>
-        within(range, from)
-            ? [
-                  range[0] + toRow - from[0],
-                  range[1] + toColumn - from[1],
-                  range[2] + toRow - from[0],
-                  range[3] + toColumn - from[1],
-              ]
-            : range;
-    const after = [...store.records('S', 'validation')].map(([id, rule]) => [id, rule.ranges.map(shift)]);
+    const shift = (range: Rect): Rect => [
+        range[0] + toRow - from[0],
+        range[1] + toColumn - from[1],
+        range[2] + toRow - from[0],
+        range[3] + toColumn - from[1],
+    ];
+    // A rule keeps its cells outside the block and where it lands, takes its cells in the block along, and goes
+    // when none is left.
+    const after = [...store.records('S', 'validation')].flatMap(([id, rule]) => {
+        const goes = rule.ranges.flatMap((range) => {
+            const both = intersect(range, from);
+            return both ? [shift(both)] : [];
+        });
+        const touched = rule.ranges.some((range) => meets(range, from) || meets(range, shift(from)));
+        const ranges = touched ? rangesAfter(rule.ranges, [from, shift(from)], goes) : rule.ranges;
+        return ranges.length > 0 ? [[id, ranges]] : [];
+    });
     planned(store.planMove(op)).commit();
     expect([...store.records('S', 'validation')].map(([id, rule]) => [id, rule.ranges])).toEqual(after);
 }
@@ -267,11 +275,11 @@ describe('the conditional formats of a rectangle', () => {
         });
         expect(ids([0, 0, 9, 9])).toEqual(['a']);
         expect(ids([20, 0, 20, 0])).toEqual(['b']);
-        planned(store.planLines(rowsAt(true, 10, 5))).commit();
+        planned(store.planLines(new LineMap(rowsAt(true, 10, 5)))).commit();
         expect(ids([20, 0, 24, 0])).toEqual([]);
         expect(ids([25, 0, 25, 0])).toEqual(['b']);
         expect(ids([LAST_ROW, 0, LAST_ROW, 0])).toEqual(['far']);
-        planned(store.planLines(rowsAt(false, 0, 1))).commit();
+        planned(store.planLines(new LineMap(rowsAt(false, 0, 1)))).commit();
         expect(store.rulesIn('S', 'conditionalFormat', [0, 0, 8, 9]).map(({ ranges }) => ranges)).toEqual([
             [[7, 2, 8, 3]],
         ]);
@@ -284,13 +292,13 @@ describe('the conditional formats of a rectangle', () => {
 
 test('a comment is read at its cell through a line edit, and is gone with its line', () => {
     const store = storeOf({ comment: { a: { row: 31, column: 7 }, b: { row: 32, column: 8 } } });
-    planned(store.planLines(rowsAt(true, 32, 1))).commit();
+    planned(store.planLines(new LineMap(rowsAt(true, 32, 1)))).commit();
     expect([store.comments('S', 31, 7), store.comments('S', 32, 8), store.comments('S', 33, 8)]).toEqual([
         ['a'],
         [],
         ['b'],
     ]);
-    planned(store.planLines(rowsAt(false, 31, 1))).commit();
+    planned(store.planLines(new LineMap(rowsAt(false, 31, 1)))).commit();
     expect([store.comments('S', 31, 7), store.comments('S', 32, 8), store.comments('S', 33, 8)]).toEqual([
         [],
         ['b'],

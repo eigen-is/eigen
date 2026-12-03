@@ -4,29 +4,24 @@
 // reading a cell still to be computed computes it first, so no order is worked out ahead, and a cell met while it is
 // computed is on a loop. The areas a formula works out as it runs are told to the `Records`, which a marking follows.
 
-import { Evaluator } from '../eval/evaluator';
+import { bindSheets } from '../edit/sheets';
+import { Evaluator, SPENT } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
-import { CellKind, DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
+import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
-import type { Change, Draft, Literal, Workbook } from '../store/workbook';
-import { ChangeKind } from '../store/workbook';
-import { ERROR, REF } from '../values/errors';
+import type { Change, Literal, SheetSource, Workbook } from '../store/workbook';
+import { ChangeKind, MOST_TEXT } from '../store/workbook';
+import { parseStored } from '../text/parser';
+import { CALC, ERROR, REF } from '../values/errors';
 import type { Reference, Scalar } from '../values/value';
 import type { Rewrite } from './edit-plan';
 import { planEdit } from './edit-plan';
 import { Records } from './records';
 import { ReverseIndex, TABS } from './reverse-index';
 
-type CellAddress = { readonly sheet: string; readonly row: number; readonly column: number };
-
 export type RecalcResult = {
-    // Every cell of the workbook that is on a circular reference, in sheet, column, row order. Final only when
-    // `stopped` is false. Only computing finds a loop, so one loaded with other values than #REF! shows once computed.
-    readonly loops: readonly CellAddress[];
-    // True when the pass met its cap with formulas still to compute. What it computed stays, and the next goes on.
-    readonly stopped: boolean;
     // The cells whose value the pass changed, as runs down a column: the place of the sheet, the column, the
     // first and the last row. They are true until the next edit or pass.
     readonly changed: readonly number[];
@@ -39,13 +34,17 @@ export type EditResult = { readonly rewrites: readonly Rewrite[] };
 const BUDGET = 640;
 const CELL = 6;
 
-// The most elements one array stores, which bounds memory, and the most work one formula does, which bounds time:
-// array elements, characters of texts made for them and numbers added one by one. Past either it is #CALC!, alone.
+// The most elements one array stores, which bounds memory, and the most work one formula does (elements, characters
+// of texts made, numbers added), which bounds time: past either the formula is #CALC!, as it is past `MOST_TEXT`.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
+// The work between two asks of whether the host halts the pass: formulas and bodies run, cells a range names, and
+// what a formula spends, such as array elements.
+const STRIDE = 1024;
+
 const UNWIND = Object.freeze({ reason: 'the evaluation nests too deep' });
-const STOP = Object.freeze({ reason: 'the recalc computed as many formulas as its cap' });
+const STOP = Object.freeze({ reason: 'the host halted the recalc' });
 
 export class Recalc {
     private readonly workbook: Workbook;
@@ -76,23 +75,20 @@ export class Recalc {
     // The innermost cell whose formula is running, or -1.
     private current = -1;
     private depth = 0;
-    // What the pass has cost so far, in formulas computed and array elements made, and how much it may.
-    private cost = 0;
-    private cap = 0;
-    // Whether the pass has stored a formula yet.
-    private stored = false;
+    // The host's word that the pass must end now, and the work done since it was last asked.
+    private halt: (() => boolean) | null = null;
+    private work = 0;
     // What each cell in progress has made since its formula last started.
     private readonly made: number[] = [];
     // How many numbers each cell in progress has drawn since its formula last started.
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // Moves with every pass and every loop that closes: what a pass carried from one formula to the next holds
-    // only within one era.
-    public era = 0;
+    // The era of the carries: whatever can change a cell a carry has passed moves it, and a pass never does.
+    private moves = 0;
     // The clock of the last batch of edits: its author's date and time as a serial, and what its draws are made
     // of beside the cell that draws.
-    public now: number;
+    private time: number;
     private seed: number;
     // Whether the clock formulas were flagged since the clock was last set or a structural edit moved cells.
     private stamped = true;
@@ -108,7 +104,7 @@ export class Recalc {
         this.functions = functions;
         this.facts = workbook.shapes.facts;
         this.evaluator = new Evaluator(workbook, functions, this);
-        this.now = now;
+        this.time = now;
         this.seed = seed;
         for (const sheet of workbook.sheets) {
             this.index.forget(sheet);
@@ -116,15 +112,37 @@ export class Recalc {
         }
     }
 
+    public get now(): number {
+        return this.time;
+    }
+
+    public get era(): number {
+        return this.moves;
+    }
+
+    // Whether what is running may take and leave carries: a formula of a pass, and an ask on a settled engine. An ask
+    // reads a formula still to be computed as it is, which no pass may go on from.
+    public get carrying(): boolean {
+        return !this.asking || this.settled();
+    }
+
+    // An ask runs while no cell of a pass is in progress: it is halted by nothing and computes no cell it reads.
+    private get asking(): boolean {
+        return this.size === 0;
+    }
+
     // No seed waits, the clock is stamped, no sheet's rows changed, and no formula is flagged.
     public settled(): boolean {
-        if (this.seeds.length > 0 || !this.stamped || this.rowed.size > 0) return false;
-        return this.workbook.sheets.every((sheet) => sheet.pending === 0);
+        const { seeds, stamped, rowed, workbook } = this;
+        return (
+            seeds.length === 0 && stamped && rowed.size === 0 && workbook.sheets.every((sheet) => sheet.pending === 0)
+        );
     }
 
     // The clock of a batch of edits, before or after its writes: the next pass computes every clock formula again.
     public setClock(now: number, seed: number): void {
-        this.now = now;
+        this.moves += 1;
+        this.time = now;
         this.seed = seed;
         this.stamped = false;
     }
@@ -132,7 +150,9 @@ export class Recalc {
     // The rows a sheet hides and filters, whole. Other rows than it held are a change the next pass follows: it
     // computes again every formula that leaves rows out and can read the sheet.
     public setRowsOut(sheet: Sheet, hidden: readonly number[], filtered: readonly number[]): void {
-        if (sheet.leaveOut(hidden, filtered)) this.rowed.add(sheet);
+        if (!sheet.leaveOut(hidden, filtered)) return;
+        this.moves += 1;
+        this.rowed.add(sheet);
     }
 
     public setValue(sheet: Sheet, row: number, c: number, value: Literal): void {
@@ -156,6 +176,7 @@ export class Recalc {
         text: string,
         given: Literal | null,
     ): void {
+        this.moves += 1;
         this.index.forget(sheet);
         for (let c = left; c <= right; c += 1) this.seeds.push(sheet.place, c, top, bottom);
         this.workbook.fillFormula(sheet, top, left, bottom, right, text);
@@ -165,13 +186,14 @@ export class Recalc {
         }
     }
 
-    // Adds a sheet that was read from its description. The index is brought up to date before the tables take the
-    // sheet's texts and shapes, as that forgets the shapes no cell of the workbook holds, and these are not yet.
-    public addSheet(draft: Draft, place: number): EditResult {
+    // Adds sheets read from their descriptions at places from `place` on, in one edit, so a refusal leaves none. The
+    // index is brought up to date before the read: a rebuild between the read and the edit would forget their shapes.
+    public addSheets(sources: readonly SheetSource[], place: number): EditResult {
         this.reach();
-        const sheet = this.workbook.adopt(draft);
-        const result = this.edit({ kind: ChangeKind.AddSheet, sheet, place });
-        this.hold(sheet, false);
+        const sheets = this.workbook.read(sources);
+        const result = this.edit({ kind: ChangeKind.AddSheet, sheets, place });
+        // They keep the values they came with, as a load keeps them, though the add flagged the formulas naming them.
+        for (const sheet of sheets) this.hold(sheet, false);
         return result;
     }
 
@@ -179,6 +201,7 @@ export class Recalc {
     // the index still describes the cells as they are: so only the flags, which move with their cells, cross the edit.
     public edit(change: Change): EditResult {
         const { workbook } = this;
+        this.moves += 1;
         // The marking below flags every formula that resolves a reference. An edit that is refused leaves that to
         // the next marking.
         this.records.drop();
@@ -192,7 +215,7 @@ export class Recalc {
                 : change.kind === ChangeKind.Lines
                   ? [workbook.known(change.edit.sheet)]
                   : change.kind === ChangeKind.AddSheet
-                    ? [change.sheet]
+                    ? change.sheets
                     : change.kind === ChangeKind.RemoveSheet
                       ? [workbook.known(change.sheet)]
                       : [];
@@ -208,8 +231,7 @@ export class Recalc {
         const { seeds, fills } = plan;
         for (let f = 0; f < fills.length; f += 6) this.index.reshape(workbook.sheets[fills[f]]);
         for (let at = 0; at < seeds.length; at += 4) {
-            const column = workbook.sheets[seeds[at]].columns[seeds[at + 1]];
-            for (let row = seeds[at + 2]; row <= seeds[at + 3]; row += 1) column.markDirty(row);
+            workbook.sheets[seeds[at]].columns[seeds[at + 1]].flagRows(seeds[at + 2], seeds[at + 3]);
         }
         this.index.mark(workbook, merged(this.seeds.concat(seeds)), this.records.takeUnrecorded());
         this.seeds.length = 0;
@@ -219,10 +241,9 @@ export class Recalc {
 
     // Computes the formulas that the cells written since the last pass reach, those that ask the workbook itself or
     // read a clock that was set, and what an earlier pass left, in sheet, column, row order where no read asks another.
-    public pass(cap: number): RecalcResult {
+    public pass(halt: (() => boolean) | null): RecalcResult {
         const { workbook } = this;
         workbook.sweep();
-        this.era += 1;
         if (!this.stamped) {
             // A clock formula is flagged here and is a seed, as a marking flags only what reads one.
             this.reach();
@@ -241,24 +262,33 @@ export class Recalc {
             }
             this.rowed.clear();
         }
-        // With nothing written, what an edit or a pass that stopped left flagged is all there is to compute.
+        // With nothing written, what an edit or a halted pass left flagged is all there is to compute.
         if (this.seeds.length > 0) {
             this.reach();
             this.index.mark(workbook, merged(this.seeds), this.records.takeUnrecorded());
             this.seeds.length = 0;
         }
         this.changed = [];
-        this.cost = 0;
-        this.stored = false;
-        this.cap = cap;
-        let stopped = false;
+        this.halt = halt;
+        this.work = 0;
         try {
             for (const sheet of workbook.sheets) {
                 const { columns } = sheet;
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
-                    for (let row = 0; column.pending > 0 && row < column.length; row += 1) {
-                        if (column.kind[row] <= SETTLED) continue;
+                    let row = column.pendingFrom(0, column.length);
+                    let end = column.firstSpanEnd();
+                    while (row < column.length) {
+                        // Down a block the next row is pending too, and inside a span it is read by its flag. Past
+                        // the span the rows the pass computed leave the spans, once a span, and the walk goes on.
+                        if (column.kind[row] <= SETTLED) {
+                            row += 1;
+                            if (row >= end) {
+                                row = column.pendingFrom(0, column.length);
+                                end = column.firstSpanEnd();
+                            }
+                            continue;
+                        }
                         this.enter(sheet, column, c, row);
                         // After a throw for depth the innermost cell in progress goes first, with no call above it.
                         while (this.current >= 0) {
@@ -277,6 +307,7 @@ export class Recalc {
                             }
                         }
                         if (this.looped.size > 0) this.looped.clear();
+                        row += 1;
                     }
                 }
             }
@@ -287,27 +318,14 @@ export class Recalc {
                 const column = this.columns[i];
                 const kind = column.kind[this.rows[i]];
                 if (kind <= SETTLED) continue;
-                column.setLoop(this.rows[i], false);
                 column.kind[this.rows[i]] = (kind & KIND_MASK) | DIRTY;
             }
             this.size = 0;
             this.current = -1;
             this.looped.clear();
             if (thrown !== STOP) throw thrown;
-            stopped = true;
         }
-        const loops: CellAddress[] = [];
-        for (const sheet of workbook.sheets) {
-            const { columns } = sheet;
-            const listed = loops.length + sheet.loops;
-            for (let c = 0; loops.length < listed && c < columns.length; c += 1) {
-                const { kind, length } = columns[c];
-                for (let row = 0; columns[c].loops > 0 && row < length; row += 1) {
-                    if (kind[row] & LOOP) loops.push({ sheet: sheet.id, row, column: c });
-                }
-            }
-        }
-        return { loops, stopped, changed: this.changed };
+        return { changed: this.changed };
     }
 
     // The value of a cell that a formula in progress reads, its own formula computed first when it is still to be.
@@ -328,11 +346,55 @@ export class Recalc {
         for (let c = area.left; c <= right; c += 1) {
             const column = sheet.columns[c];
             const end = Math.min(area.bottom + 1, column.length);
-            for (let row = top; column.pending > 0 && row < end; row += 1) {
-                if (column.kind[row] > SETTLED) this.resolve(sheet, column, c, row);
+            if (end > top) this.tick(end - top);
+            let row = column.pendingFrom(top, end);
+            while (row < end) {
+                this.resolve(sheet, column, c, row);
+                // A cell still pending once it was read is in progress, or read by a compiled text: the walk passes
+                // it. Down a block the next row is pending too, and the rows computed leave the spans at a later walk.
+                row += 1;
+                if (row < end && column.kind[row] <= SETTLED) row = column.pendingFrom(row, end);
             }
         }
         this.areas[reader] = null;
+    }
+
+    // A stored text parsed, bound as a formula entering the workbook is, and its facts worked out, once. An ask
+    // computes it as if it sat in the cell, against the values the cells hold, and stores, flags and records nothing.
+    public compile(text: string): (sheet: Sheet, row: number, c: number) => Scalar {
+        const parsed = parseStored(text);
+        if ('reason' in parsed) return () => ERROR;
+        const tree = bindSheets(parsed, (name) => this.workbook.named(name)?.id)?.tree ?? parsed;
+        const facts = shapeFacts(tree, this.functions);
+        if ((facts & Fact.Kept) !== 0) return () => REF;
+        const resolves = (facts & Fact.Resolves) !== 0;
+        const anchored = (facts & Fact.Anchored) !== 0;
+        return (sheet, row, c) => {
+            // It runs in the first place of the list while the list stays empty, so its draws, its work and what
+            // it resolves are its own.
+            this.current = 0;
+            this.sheets[0] = sheet;
+            this.rows[0] = row;
+            this.places[0] = c;
+            this.made[0] = 0;
+            this.drew[0] = 0;
+            if (resolves) this.records.start(0);
+            try {
+                return this.evaluator.result(tree, sheet, row, c, anchored);
+            } finally {
+                this.current = -1;
+            }
+        };
+    }
+
+    // Work the running formula is about to do: itself, a body, the cells of a range it reads or what it spends. Once
+    // a stride the host is asked, and a halt stops the pass here, inside a formula too. No ask is halted.
+    public tick(units: number): void {
+        if (this.halt === null) return;
+        this.work += units;
+        if (this.work < STRIDE || this.asking) return;
+        this.work = 0;
+        if (this.halt()) throw STOP;
     }
 
     // The cell whose formula is running, as a reference.
@@ -341,19 +403,19 @@ export class Recalc {
         return this.evaluator.here(this.sheets[at], this.rows[at], this.places[at]);
     }
 
-    // Asks for an array of so many stored elements before the running formula makes it: false when one array may
-    // not store that many, or the formula may not do the work.
-    public room(elements: number): boolean {
-        return elements <= MOST_STORED && this.spend(elements);
+    // Asks for an array of so many stored elements before the running formula makes it, and spends them.
+    public room(elements: number): void {
+        if (elements > MOST_STORED) throw SPENT;
+        this.spend(elements);
     }
 
-    // Asks for work the running formula is about to do, such as the characters of a text, before it does it: false
-    // when the formula would then have done more than it may, and else it is added to what the pass costs.
-    public spend(units: number): boolean {
+    // Spends work the running formula is about to do, such as the characters of a text, before it does it, on its
+    // own bound and the stride.
+    public spend(units: number): void {
         const made = this.made[this.current] + units;
-        if (made > MOST_WORK) return false;
+        if (made > MOST_WORK) throw SPENT;
         this.made[this.current] = made;
-        return true;
+        this.tick(units);
     }
 
     // The next number in [0, 1) the running formula draws. Its n-th draw is made of the seed, its sheet, its row, its
@@ -386,29 +448,27 @@ export class Recalc {
         return facts;
     }
 
-    // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load. A load carries no loops, so any other formula that came with #REF! is a seed, to be computed again.
+    // Holds a sheet's formulas this build cannot evaluate, a seed where that changed a computed load, and settles one
+    // that came with a value: no pass computes it until a marking flags it.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];
-            const { kind, ref, shape, length } = column;
-            // Whether the shape of the row before is one this build cannot evaluate: most rows share it.
+            const { shape, length } = column;
+            // The facts of the shape of the row before: most rows share it.
             let last = 0;
-            let kept = false;
+            let facts = 0;
             for (let row = 0; row < length; row += 1) {
                 const id = shape[row];
                 if (id === 0) continue;
                 if (id !== last) {
                     last = id;
-                    kept = (this.factsOf(id) & Fact.Kept) !== 0;
+                    facts = this.factsOf(id);
                 }
-                if (kept) {
+                if ((facts & Fact.Kept) !== 0) {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
-                } else if (kind[row] === CellKind.Error && ref[row] === REF.code) {
-                    column.markDirty(row);
-                    extend(this.seeds, sheet.place, c, row);
-                }
+                } else if ((facts & Fact.Lacking) !== 0 && this.workbook.value(column, row) !== null)
+                    column.settle(row);
             }
         }
     }
@@ -418,7 +478,7 @@ export class Recalc {
     private flagBlock(rectangles: readonly number[], at: number): void {
         const { columns } = this.workbook.sheets[rectangles[at]];
         for (let c = rectangles[at + 1]; c <= rectangles[at + 2]; c += 1) {
-            for (let row = rectangles[at + 3]; row <= rectangles[at + 4]; row += 1) columns[c].markDirty(row);
+            columns[c].flagRows(rectangles[at + 3], rectangles[at + 4]);
             this.seeds.push(rectangles[at], c, rectangles[at + 3], rectangles[at + 4]);
         }
     }
@@ -432,6 +492,7 @@ export class Recalc {
 
     // A cell is about to be written: it is a seed of the next pass or edit.
     private touch(sheet: Sheet, row: number, c: number): void {
+        this.moves += 1;
         const column = sheet.columns[c];
         if (column !== undefined && column.shape[row] > 0) this.index.forget(sheet);
         extend(this.seeds, sheet.place, c, row);
@@ -453,6 +514,7 @@ export class Recalc {
 
     // Computes a cell that a formula in progress reads.
     private resolve(sheet: Sheet, column: Column, c: number, row: number): void {
+        if (this.asking) return;
         if (column.kind[row] & RUNNING) {
             this.close(column, row);
             return;
@@ -467,8 +529,6 @@ export class Recalc {
 
     private enter(sheet: Sheet, column: Column, c: number, row: number): void {
         const at = this.size;
-        // Whether the cell is on a loop is found out again.
-        column.setLoop(row, false);
         column.kind[row] |= RUNNING;
         this.sheets[at] = sheet;
         this.columns[at] = column;
@@ -492,7 +552,7 @@ export class Recalc {
             while (this.columns[found] !== column || this.rows[found] !== row) found = this.parents[this.lows[found]];
         }
         const from = this.lows[found];
-        this.era += 1;
+        this.moves += 1;
         let at = this.current;
         while (at >= from) {
             const low = this.lows[at];
@@ -506,7 +566,7 @@ export class Recalc {
                 continue;
             }
             if (!known) {
-                joined.setLoop(this.rows[at], true);
+                joined.kind[this.rows[at]] |= LOOP;
                 if (this.workbook.put(joined, this.rows[at], REF)) {
                     extend(this.changed, this.sheets[at].place, this.places[at], this.rows[at]);
                 }
@@ -528,32 +588,31 @@ export class Recalc {
         const shape = column.shape[row];
         const facts = this.factsOf(shape);
         const kept = (facts & Fact.Kept) !== 0;
-        // The cap is met before a formula runs, so a pass that stops throws no finished formula away, and never
-        // before the first store of the pass: a formula that costs more than the cap alone would hold every pass up.
-        if (this.cost >= this.cap && this.stored) throw STOP;
+        this.tick(1);
         // A formula that runs again after a throw for depth makes its arrays again, and its draws.
         this.made[at] = 0;
         this.drew[at] = 0;
         const resolves = (facts & Fact.Resolves) !== 0;
         if (resolves) this.records.start(at);
-        const { tree } = this.workbook.shapes.shape(shape);
-        const value = kept
-            ? this.workbook.value(column, row)
+        const { workbook } = this;
+        const { tree } = workbook.shapes.shape(shape);
+        let value = kept
+            ? workbook.value(column, row)
             : tree === null
               ? ERROR
               : this.evaluator.result(tree, this.sheets[at], row, this.places[at], (facts & Fact.Anchored) !== 0);
+        if (!kept && typeof value === 'string') {
+            const was = workbook.value(column, row);
+            if (workbook.text - (typeof was === 'string' ? was.length : 0) + value.length > MOST_TEXT) value = CALC;
+        }
         if (resolves) this.records.end(at, this.sheets[at].place, this.places[at], row);
         this.current = this.parents[at];
         // On a loop that an earlier cell has still to close: it stays in the list for whoever reads it.
         if (this.lows[at] < at) return;
-        this.stored = true;
-        if ((column.kind[row] & LOOP) === 0 && this.workbook.put(column, row, value)) {
+        if ((column.kind[row] & LOOP) === 0 && workbook.put(column, row, value)) {
             extend(this.changed, this.sheets[at].place, this.places[at], row);
         }
-        for (let i = at; i < this.size; i += 1) {
-            this.cost += 1 + this.made[i];
-            this.columns[i].computed(this.rows[i]);
-        }
+        for (let i = at; i < this.size; i += 1) this.columns[i].computed(this.rows[i]);
         this.size = at;
     }
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { format, formatColor } from 'numfmt';
 import { numberDisplay, numberFormatError } from '../../format';
 import { valueAsText } from '../../format/number-display';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
@@ -21,6 +22,10 @@ const WEEKDAYS_BEFORE_DAY_0 = [
 // A time that rounds up to midnight at the last unit shown is midnight of the next day. Excel's rows.
 const MIDNIGHT_CARRIES = [
     [45000.999995, 'yyyy-mm-dd hh:mm:ss', '2023-03-16 00:00:00'],
+    // Excel for the web, 22 Nov 2026.
+    [45000.999995, 'dddd', 'Thursday'],
+    [45000.999995, 'yyyy-mm-dd', '2023-03-16'],
+    [45292.9999999, 'm/d/yy', '1/2/24'],
     [45657.999999, 'm/d/yyyy h:mm', '1/1/2025 0:00'],
     [45000.9999999, 'yyyy-mm-dd hh:mm:ss.0', '2023-03-16 00:00:00.0'],
     [45000.999999, 'yyyy-mm-dd hh:mm:ss.00', '2023-03-15 23:59:59.91'],
@@ -53,14 +58,26 @@ const FRACTIONS = [
     [5.5, '# ?/?', '5 1/2'],
     [0.96, '?/?', '1/1'],
     [5.96, '# ?/8', '6    '],
+    // Excel for the web, 22 Nov 2026.
+    [1.005, '?/?', '1/1'],
+    [1528382.024, '?/?', '1528382/1'],
+    [0.996, '?/?', '1/1'],
+    [2.999, '?/?', '3/1'],
 ] as const;
 
-// numfmt defects, each with what it answers today and Excel's row. A date alone does not carry a time that rounds
-// up to midnight, and half a second whose double lies under the half rounds up.
-const NUMFMT_DEFECTS = [
-    [45000.999995, 'dddd', 'Wednesday', 'Thursday'],
-    [0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00'],
+// A thousands comma before a percent divides by a thousand too; one after it is a literal comma. Excel for the web,
+// 22 Nov 2026.
+const PERCENT_SCALES = [
+    [1, '0,%', '0%'],
+    [1, '#,##0,%', '0%'],
+    [1234, '0,%', '123%'],
+    [1234567, '#,##0,%', '123,457%'],
+    [1, '0%,', '100%,'],
 ] as const;
+
+// numfmt defects, each with what it answers today and Excel's row. Half a second whose double lies under the half
+// rounds up.
+const NUMFMT_DEFECTS = [[0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00']] as const;
 
 describe('a number is shown as its 15 digit decimal', () => {
     test.each(TIES)('%p under %s rounds its half away from zero', (value, fa, right) => {
@@ -204,6 +221,10 @@ describe('valueAsText', () => {
         expect(valueAsText(41787 + (10 * 3600 + 32 * 60 + 11.5) / 86400, 'hh:mm:ss')).toBe('10:32:12');
     });
 
+    test.each(PERCENT_SCALES)('%p under %s scales by the commas before the percent', (value, fa, right) => {
+        expect(valueAsText(value, fa)).toBe(right);
+    });
+
     test.each(NUMFMT_DEFECTS)('numfmt defect: %p under %s', (value, fa, today, right) => {
         expect(valueAsText(value, fa)).toBe(today);
         expect(valueAsText(value, fa)).not.toBe(right);
@@ -240,5 +261,41 @@ describe('numberFormatError', () => {
     test('a format numfmt refuses gives its reason', () => {
         expect(numberFormatError(1234.5, '#,##0.00"')).toBe('Illegal character: #,##0.00"');
         expect(numberFormatError(1, 'dd.,MM/yyyy')).toBe('Illegal format');
+    });
+});
+
+// The patch keeps numfmt's merge of the last frozen options object, so each call still reads the options it is given.
+describe("numfmt's options", () => {
+    const EXCEL = Object.freeze({ leap1900: true });
+    const GOOGLE = Object.freeze({ leap1900: false });
+
+    test('two frozen options objects each give their own day', () => {
+        for (let round = 0; round < 3; round += 1) {
+            expect(format('yyyy-mm-dd', 1, EXCEL)).toBe('1900-01-01');
+            expect(format('yyyy-mm-dd', 1, GOOGLE)).toBe('1899-12-31');
+        }
+        expect(format('yyyy-mm-dd', 1)).toBe('1900-01-01');
+        expect(format('yyyy-mm-dd', 1, GOOGLE)).toBe('1899-12-31');
+    });
+
+    test('an options object changed between calls is read again', () => {
+        const options = { leap1900: false };
+        expect(format('yyyy-mm-dd', 1, options)).toBe('1899-12-31');
+        options.leap1900 = true;
+        expect(format('yyyy-mm-dd', 1, options)).toBe('1900-01-01');
+    });
+
+    test('formatColor reads its options, or none', () => {
+        const INDEXED = Object.freeze({ indexColors: false });
+        expect(formatColor('[Color 3]0', 1, INDEXED)).toBe(3);
+        expect(formatColor('[Color 3]0', 1)).toBe('#FF0000');
+        expect(formatColor('[Color 3]0', 1, INDEXED)).toBe(3);
+    });
+
+    test('a pattern read twice in a row and then another each format as their own', () => {
+        expect(format('0.0', 1.25)).toBe('1.3');
+        expect(format('0.0', 1.25)).toBe('1.3');
+        expect(format('0.00', 1.25)).toBe('1.25');
+        expect(format('0.0', 1.25)).toBe('1.3');
     });
 });

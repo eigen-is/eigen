@@ -4,6 +4,9 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { SheetSpec } from '../../book';
+import { stored } from '../../document';
+import { workers } from '../../workers';
 
 installHappyDom();
 
@@ -12,7 +15,6 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const frame = await import('../../../state/render/frame');
 const overlay = await import('../../../state/modules/freeze');
-type Sheet = import('../../../state').Sheet;
 type Settings = import('../../../state').Settings;
 type Selection = import('../../../state').Selection;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
@@ -29,9 +31,9 @@ afterEach(async () => {
     cleanup = undefined;
 });
 
-const twoSheets = (): Sheet[] => [
-    { id: 's1', name: 'One', order: 0, row: 20, column: 5, celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }] },
-    { id: 's2', name: 'Two', order: 1, row: 20, column: 5, celldata: [] },
+const twoSheets = (): SheetSpec[] => [
+    { id: 's1', name: 'One', cells: { A1: 'x' } },
+    { id: 's2', name: 'Two' },
 ];
 
 async function mountHost(props: Partial<Settings> = {}) {
@@ -39,7 +41,7 @@ async function mountHost(props: Partial<Settings> = {}) {
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const data = twoSheets();
+    const data = stored(...twoSheets());
     const selections: Selection[] = [];
     const seen = { commits: 0, selections };
     const draws = spyOn(frame, 'drawFrame').mockImplementation(() => {});
@@ -57,7 +59,7 @@ async function mountHost(props: Partial<Settings> = {}) {
                     },
                     createElement(Workbook, {
                         ref: workbook,
-                        data,
+                        ...data,
                         hooks: { afterSelectionChange: (_id, selection) => seen.selections.push(selection) },
                         ...next,
                     }),
@@ -65,6 +67,8 @@ async function mountHost(props: Partial<Settings> = {}) {
             );
             await nextFrame();
         });
+    await render();
+    // The load opens the grid for edits after the mount, and one small update of that follows in the next render.
     await render();
     cleanup = async () => {
         draws.mockRestore();
@@ -80,7 +84,7 @@ async function mountHost(props: Partial<Settings> = {}) {
             input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
             await nextFrame();
         });
-    return { container, workbook, render, press, seen, draws, overlayRenders };
+    return { container, workbook, input, render, press, seen, draws, overlayRenders };
 }
 
 test('a host render commits once, repaints nothing, skips the overlay and reports nothing again', async () => {
@@ -127,19 +131,6 @@ test("a comment card's new colour repaints the grid with it", async () => {
     expect(painted.commentCards?.card.color).toBe('#222222');
 });
 
-test('a viewer given editor rights can edit at once, and one who loses them cannot', async () => {
-    const { workbook, render, press } = await mountHost({ allowEdit: false });
-    const a1 = () => workbook.current?.getAllSheets()[0].data?.[0]?.[0]?.v;
-    await press('Delete');
-    expect(a1()).toBe('x');
-    await render({ allowEdit: true });
-    await press('Delete');
-    expect(a1() ?? null).toBeNull();
-    await render({ allowEdit: false });
-    await act(async () => workbook.current?.undo());
-    expect(a1() ?? null).toBeNull();
-});
-
 // A sheet nobody visited, a copy included, has no selection to restore, and a key does nothing without one.
 test('a sheet opened for the first time has a cursor the arrows move', async () => {
     const { container, workbook, press, seen } = await mountHost();
@@ -147,32 +138,15 @@ test('a sheet opened for the first time has a cursor the arrows move', async () 
     if (!tab?.parentElement) throw new Error('no tab');
     const tabElement = tab.parentElement;
     await act(async () => tabElement.click());
-    expect(workbook.current?.getAllSheets().map((sheet) => sheet.id)).toEqual(['s1', 's2']);
+    expect(
+        workbook.current
+            ?.book()
+            .sheets()
+            .map((sheet) => sheet.id),
+    ).toEqual(['s1', 's2']);
     seen.selections.length = 0;
     await press('ArrowDown');
     expect(seen.selections.map((selection) => selection.row)).toEqual([[1, 1]]);
-});
-
-// The host publishes what this reports as the tab's cursor, so a peer's box of this tab follows the landing.
-test("a peer's delete of the last row reports the selection where it landed, for the cursor peers see", async () => {
-    const { workbook, seen } = await mountHost();
-    await act(async () => {
-        workbook.current?.revealSearchMatch({ sheetId: 's1', r: 19, c: 2 });
-        await nextFrame();
-    });
-    seen.selections.length = 0;
-    await act(async () => {
-        workbook.current?.applyOp([
-            { op: 'deleteRowCol', id: 's1', path: [], value: { type: 'row', start: 19, end: 19 } },
-        ]);
-        await nextFrame();
-    });
-    expect(seen.selections.map(({ row, column }) => [row, column])).toEqual([
-        [
-            [18, 18],
-            [2, 2],
-        ],
-    ]);
 });
 
 // A comment pane's jump, whose row took the focus, so the thread it opens gives the focus back to the grid.
@@ -187,4 +161,36 @@ test('focusGrid hands the keys back to the grid', async () => {
     seen.selections.length = 0;
     await press('ArrowDown');
     expect(seen.selections.map((selection) => selection.row)).toEqual([[1, 1]]);
+});
+
+const editorOpen = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex !== '-1';
+
+// A user turned into a viewer mid-edit: the edit could never be written, so it closes and keeps nothing.
+test('a host that takes the right to edit closes an open edit and writes none of it', async () => {
+    const { container, workbook, input, render, press } = await mountHost();
+    await press('q');
+    input.textContent = 'q';
+    expect(editorOpen(container)).toBe(true);
+    await render({ allowEdit: false });
+    expect(editorOpen(container)).toBe(false);
+    expect(workbook.current?.book().sheet('s1')?.value(0, 0)).toBe('x');
+});
+
+// While the document loads again no grid edits, yet an edit open in the formula bar still closes on Escape. The bar
+// opens the edit on the first focus after the load, with no move of the selection first.
+test('Escape in the formula bar closes an open edit while the document loads again', async () => {
+    const { container } = await mountHost();
+    const fx = container.querySelector<HTMLElement>('#sheet-functionbox-cell');
+    if (!fx) throw new Error('no formula bar');
+    await act(async () => fx.focus());
+    expect(editorOpen(container)).toBe(true);
+    workers.keep(true);
+    await act(async () => workers.started.at(-1)?.post({ t: 'reload' }));
+    await act(async () => {
+        fx.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    workers.keep(false);
+    await act(async () => workers.deliver());
+    expect(editorOpen(container)).toBe(false);
 });

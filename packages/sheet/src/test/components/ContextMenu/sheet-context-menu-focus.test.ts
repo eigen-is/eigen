@@ -1,7 +1,7 @@
 // As the grid's right-click menu closes it hands the focus back to the grid's cell input, unless what the menu opened
-// took it: Resize the row opens a dialog, and the focus stays in that dialog.
+// took it: Resize the row opens a dialog, and the focus stays in that dialog. Its insert rows insert where they say.
 
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow } from '@workspace/ui/test/menu-rows';
 
@@ -11,6 +11,7 @@ const { act, createElement, Fragment, useContext } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { WorkbookContext } = await import('../../../context');
 const { useSheetContextMenu } = await import('../../../components/ContextMenu/useSheetContextMenu');
+const lines = await import('../../../state/writers/lines');
 
 let openAtPoint: ((x: number, y: number) => void) | undefined;
 
@@ -53,4 +54,20 @@ test('Escape on the menu hands the focus to the grid', async () => {
     });
     await settle();
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
+});
+
+test('Insert 1 row above asks for a row before the selection, and below for one after it', async () => {
+    const inserted = spyOn(lines, 'insertLines').mockImplementation(() => {});
+    try {
+        for (const [label, before] of [
+            ['Insert 1 row above', true],
+            ['Insert 1 row below', false],
+        ] as const) {
+            await openMenu();
+            await clickRow(label);
+            expect(inserted.mock.calls.at(-1)?.slice(2)).toEqual([true, before]);
+        }
+    } finally {
+        inserted.mockRestore();
+    }
 });

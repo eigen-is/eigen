@@ -2,22 +2,20 @@
 // arms the link card's debounce, and unmounting clears that timer, so no recipe runs on a workbook nobody shows.
 import { expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 
 const LINK_CARD_DEBOUNCE_MS = 800;
-const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
-
 test('unmounting clears the pending link card', async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    await act(async () => root.render(createElement(Workbook, { data })));
+    await act(async () => root.render(createElement(Workbook, { ...stored({ id: 's1', name: 'One' }) })));
     const grid = container.querySelector('.sheet-cell-table');
     const area = container.querySelector('.sheet-cell-area');
     if (!grid || !area) throw new Error('no grid');

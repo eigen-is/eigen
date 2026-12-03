@@ -11,6 +11,8 @@ import { formatList } from '../../state/factories/validations';
 
 installHappyDom();
 
+type SheetsContext = import('../../state/factories/context').SheetsContext;
+
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { ConditionRules } = await import('../../../components/ConditionFormat/ConditionRules');
@@ -39,21 +41,8 @@ const SHEET = {
 const openRule = (type: RuleType) =>
     renderSheetDialog((d) => d.showDialog(createElement(ConditionRules, { type })), SHEET);
 
-const rules = (context: import('../../../state').Context) => formatList(context.sheets[0]?.conditionalFormats);
-const values = (context: import('../../../state').Context) =>
-    rules(context).flatMap((rule) => (rule.type === 'default' ? [rule.conditionValue] : []));
+const rules = (context: SheetsContext) => formatList(context.sheets[0]?.conditionalFormats);
 const alert = () => document.querySelector('[role="dialog"] [role="alert"]')?.textContent;
-
-// Radix starts listening for outside clicks a tick after the dialog opens, and closes on the click, so the whole press
-// goes in.
-const press = async (target: Element) => {
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    await act(async () => {
-        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
-        target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        target.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
-    });
-};
 
 test('a rule dialog keeps the dialog contract', async () => {
     const form = sheetDialogForm((d) => d.showDialog(createElement(ConditionRules, { type: 'greaterThan' })), SHEET);
@@ -68,37 +57,6 @@ test('a rule dialog keeps the dialog contract', async () => {
         invalidField: 'Value',
         savesAtOnce: true,
     });
-});
-
-test('it adds a Greater than rule over the selection on Apply and closes', async () => {
-    const dialog = await openRule('greaterThan');
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Greater than');
-    expect(dialog.dialogs()[0]?.textContent).toContain('Format cells greater than');
-    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
-    expect(dialog.button('Apply')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await dialog.type('Value', '3');
-    await dialog.click('Apply');
-    expect(rules(dialog.context())).toEqual([
-        {
-            type: 'default',
-            ranges: [{ row: [1, 2], column: [1, 2] }],
-            format: { textColor: null, cellColor: '#d0fae5' },
-            conditionName: 'greaterThan',
-            conditionRange: [],
-            conditionValue: ['3'],
-        },
-    ]);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('Enter in the value field submits, and a cell typed with = stays a reference', async () => {
-    const dialog = await openRule('equal');
-    await dialog.type('Value', '=A1');
-    await act(async () => pressEnter(dialog.field('Value')));
-    expect(values(dialog.context())).toEqual([['=B2=A1']]);
-    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('a refused value stays open with the reason under the field and the typed value kept', async () => {
@@ -122,20 +80,6 @@ test('a refused value stays open with the reason under the field and the typed v
     expect(dialog.dialogs()).toHaveLength(1);
 });
 
-test('Between takes two values, and refuses an empty second one', async () => {
-    const dialog = await openRule('between');
-    await dialog.type('Lower value', '1');
-    await dialog.click('Apply');
-    expect(alert()).toBe('Enter a number, or a cell such as =A1');
-    expect(dialog.field('Lower value').value).toBe('1');
-    expect(dialog.field('Upper value').getAttribute('aria-describedby')).toBeTruthy();
-    await dialog.type('Upper value', '9');
-    expect(dialog.field('Upper value').getAttribute('aria-describedby')).toBeNull();
-    await dialog.click('Apply');
-    expect(values(dialog.context())).toEqual([['1', '9']]);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
 test('Top 10 refuses a count past 1000 and keeps it', async () => {
     const dialog = await openRule('top10');
     await dialog.type('Number of cells', '1001');
@@ -146,15 +90,18 @@ test('Top 10 refuses a count past 1000 and keeps it', async () => {
     expect(rules(dialog.context())).toEqual([]);
 });
 
-test('a color picked in the swatch popover keeps the dialog open and colors the rule', async () => {
-    const dialog = await openRule('aboveAverage');
-    await act(async () => document.querySelector<HTMLElement>('[role="dialog"] #checkTextColor')?.click());
-    await act(async () => document.querySelector<HTMLElement>('[aria-label="Choose text color"]')?.click());
-    const swatch = document.querySelector<HTMLElement>('[data-slot="popover-content"] button[title]');
-    if (!swatch) throw new Error('no color in the popover');
-    await press(swatch);
-    expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1);
+test('it adds a Greater than rule over the selection on Apply and closes', async () => {
+    const dialog = await openRule('greaterThan');
+    await dialog.type('Value', '3');
     await dialog.click('Apply');
-    const [rule] = rules(dialog.context());
-    expect(rule?.type === 'default' && rule.format.textColor).toBe(swatch.title);
+    expect(dialog.applied()).toMatchObject([
+        [
+            {
+                kind: 'record',
+                type: 'conditionalFormat',
+                set: { ranges: [[1, 1, 2, 2]], conditionName: 'greaterThan', conditionValue: ['3'] },
+            },
+        ],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
 });

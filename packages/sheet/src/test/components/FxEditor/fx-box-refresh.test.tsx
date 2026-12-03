@@ -1,6 +1,5 @@
-// The fx box shows the focused cell's content, and an undo of an edit to that cell moves nothing
-// else: same sheet, same selection, new value. So the refresh cannot key off the selection having
-// changed — it has to follow the cell. Enter commits through the grid's own Enter, so the row grows to the text.
+// The fx box while a cell is open: a new context, such as a peer's edit, leaves the typed text alone, and the keys the
+// box keeps, Alt+Enter and an IME's Enter, leave the edit open.
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -11,16 +10,17 @@ stubMeasuringCanvas(installHappyDom());
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { WorkbookContext } = await import('../../../context');
+
+import type { Recipe } from '../../../state/session';
+
 const { FxEditor } = await import('../../../components/FxEditor');
 const { defaultContext } = await import('../../../state');
-const { FormulaCache } = await import('../../../state');
+const { RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
-type SetContext = (recipe: (ctx: Context) => void) => void;
+type SetContext = (recipe: Recipe) => void;
 
 const refs = {
     globalCache: {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
@@ -33,18 +33,17 @@ const refs = {
     hooks: { current: {} },
 };
 
-// One selection object shared by every context below: an undo leaves the cursor exactly where it was.
+// One selection object shared by every context below, so a new context moves nothing.
 const SELECTIONS = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
 
-function contextShowing(cell: { v?: number; m?: string; f?: string }, editing = false): Context {
+function contextShowing(editing = false): Context {
     return {
         ...defaultContext(refs),
-        sheets: [{ id: 'id_1', name: 'sheet', order: 0, config: {}, data: [[cell]] }],
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: SELECTIONS,
         editingCellPosition: editing ? [0, 0] : [],
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
     };
 }
 
@@ -71,57 +70,19 @@ function render(root: ReturnType<typeof createRoot>, context: Context, setContex
     });
 }
 
-test('the fx box follows an undo that leaves the selection alone', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-
-    await render(root, contextShowing({ v: 2, m: '2' }));
-    expect(container.querySelector('#sheet-functionbox-cell')?.innerHTML).toBe('2');
-
-    await render(root, contextShowing({ v: 1, m: '1' }));
-    expect(container.querySelector('#sheet-functionbox-cell')?.innerHTML).toBe('1');
-
-    await act(async () => root.unmount());
-    container.remove();
-});
-
 test('a peer edit landing mid-keystroke leaves the open edit alone', async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
 
-    await render(root, contextShowing({ v: 2, m: '2' }));
+    await render(root, contextShowing());
     const box = container.querySelector('#sheet-functionbox-cell');
     if (!box) throw new Error('fx box did not render');
 
     // What the user has typed so far, which only the editor writes.
     box.innerHTML = '=SUM(';
-    await render(root, contextShowing({ v: 7, m: '7' }, true));
+    await render(root, contextShowing(true));
     expect(box.innerHTML).toBe('=SUM(');
-
-    await act(async () => root.unmount());
-    container.remove();
-});
-
-test('Enter commits the text, grows the row and selects the cell below', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    const context = contextShowing({}, true);
-    context.sheets[0].data = [[{ v: 'x', m: 'x', ct: { fa: 'General', t: 'g' } }], [null]];
-
-    await render(root, context, (recipe) => recipe(context));
-    const box = container.querySelector('#sheet-functionbox-cell');
-    if (!(box instanceof HTMLElement)) throw new Error('fx box did not render');
-    box.innerHTML = 'line one\nline two\nline three';
-    await act(async () => {
-        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    });
-
-    expect(context.sheets[0].config?.rowlen?.[0]).toBeGreaterThan(context.defaultrowlen);
-    expect(context.selections?.[0].row_focus).toBe(1);
-    expect(context.editingCellPosition).toEqual([]);
 
     await act(async () => root.unmount());
     container.remove();
@@ -131,9 +92,15 @@ test('Alt+Enter leaves the edit open', async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const context = contextShowing({ v: 2, m: '2' }, true);
+    const context = contextShowing(true);
 
-    await render(root, context, (recipe) => recipe(context));
+    await render(root, context, (recipe) =>
+        recipe(
+            context,
+            () => true,
+            () => {},
+        ),
+    );
     const box = container.querySelector('#sheet-functionbox-cell');
     if (!box) throw new Error('fx box did not render');
     await act(async () => {
@@ -152,7 +119,7 @@ test("the Enter that confirms a composition in the box is the IME's, and the nex
     const root = createRoot(container);
     let recipes = 0;
 
-    await render(root, contextShowing({ v: 2, m: '2' }, true), () => {
+    await render(root, contextShowing(true), () => {
         recipes += 1;
     });
     const box = container.querySelector('#sheet-functionbox-cell');

@@ -2,15 +2,19 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { BAND_WEIGHT, fits, formatsOf, MAX_STYLE_RUNS, MAX_VALUE_SLOTS, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { CellRecord, InputOp, Op, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Bands } from '../../../engine/book/bands';
 import { Extras } from '../../../engine/book/extras';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -31,14 +35,22 @@ import {
 } from './room-fixtures';
 
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLines', 'moveCells', 'addSheet'] as const;
+const ENGINE_WRITES = [
+    'setValue',
+    'setFormula',
+    'fillFormula',
+    'clear',
+    'editLines',
+    'moveCells',
+    'addSheets',
+] as const;
 
-function input(runs: InputOp['runs'], cells?: InputOp['cells']): InputOp {
-    return { kind: 'input', sheet: 'S', ...(runs && { runs }), ...(cells && { cells }) };
+function input(runs: InputParts['runs'], cells?: InputParts['cells']): InputOp {
+    return inputOp('S', { ...(runs && { runs }), ...(cells && { cells }) });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count: number, sheet = 'S'): Op {
-    return { kind: 'lines', sheet, rows, insert, index, count };
+    return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]] };
 }
 
 function move(from: Rect, toRow: number, toColumn: number): Op {
@@ -72,13 +84,13 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
             const book = new Workbook(randomBookContent(random));
             expect(book.weight()).toMatchObject(walked(book));
             const over = book.over.bind(book);
-            const addSheet = book.addSheet.bind(book);
-            // A sheet being added is counted before the book lists it, so a walk does not see it yet.
+            const addSheets = book.addSheets.bind(book);
+            // Sheets being added are counted before the book lists them, so a walk does not see them yet.
             let adding = false;
-            spyOn(book, 'addSheet').mockImplementation((sheet, checked) => {
+            spyOn(book, 'addSheets').mockImplementation((sheets, texts, checked) => {
                 adding = true;
                 try {
-                    return addSheet(sheet, checked);
+                    return addSheets(sheets, texts, checked);
                 } finally {
                     adding = false;
                 }
@@ -103,7 +115,7 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
                 if (typeof next !== 'string') model = next;
             }
         }
-        expect(kinds.size).toBe(6);
+        expect(kinds.size).toBe(7);
         expect(refused).toBeGreaterThan(50);
         expect(asked).toBeGreaterThan(1000);
     }, 300_000);
@@ -114,13 +126,13 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
 describe('engine/book/room — a write may leave the book at twice a limit inside a batch, and not one past it', () => {
     const TWICE = MIDWAY * MAX_VALUE_SLOTS;
     // Four cells that add `slots` slots to four empty columns: three full columns and the rest.
-    const reaching = (slots: number, content: Placed<CellRecord>[2] | null): Placed<CellRecord | null>[] => [
+    const reaching = (slots: number, content: Placed<ListedCell>[2] | null): Placed<ListedCell | null>[] => [
         [LAST_ROW, 10, content],
         [LAST_ROW, 11, content],
         [LAST_ROW, 12, content],
         [slots - 3 * GRID_ROWS - 1, 13, content],
     ];
-    const full = (part: Partial<SheetContent> = {}, less = 0) =>
+    const full = (part: Partial<ListedSheet> = {}, less = 0) =>
         new Workbook(bookOf(sheetOf('S', part), ...ballast(MAX_VALUE_SLOTS - less, 0)));
 
     test('an input of listed cells', () => {
@@ -140,7 +152,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
     }, 60_000);
 
     test('an input of rectangles, two in one column counted once', () => {
-        const runs = (last: number): InputOp['runs'] => [
+        const runs = (last: number): InputParts['runs'] => [
             [[0, 10, 99, 12], { v: 1 }],
             [[100, 10, LAST_ROW, 12], { f: '=1' }],
             [[0, 13, last, 13], { v: 2 }],
@@ -154,15 +166,15 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
 
     test('an input is counted without what it frees', () => {
         // The op empties a full column of its sheet and fills one slot more than the room there was before it.
-        const held: Partial<SheetContent> = { cells: [[LAST_ROW, 0, { v: 1 }]] };
-        const cells = (slots: number): Placed<CellRecord | null>[] => [
+        const held: Partial<ListedSheet> = { cells: [[LAST_ROW, 0, { v: 1 }]] };
+        const cells = (slots: number): Placed<ListedCell | null>[] => [
             [LAST_ROW, 0, null],
             ...reaching(slots, { v: 1 }),
         ];
         const undo = input([[WHOLE, null]]);
         expectUnwritten(full(held, GRID_ROWS), [input(undefined, cells(MAX_VALUE_SLOTS + 1)), undo], 'too-many-cells');
         // Nor is a cell written inside a full column room for cells elsewhere.
-        const inside: Placed<CellRecord | null>[] = [[0, 0, { v: 2 }], ...reaching(MAX_VALUE_SLOTS + 1, { v: 1 })];
+        const inside: Placed<ListedCell | null>[] = [[0, 0, { v: 2 }], ...reaching(MAX_VALUE_SLOTS + 1, { v: 1 })];
         expectUnwritten(full(held, GRID_ROWS), [input(undefined, inside), undo], 'too-many-cells');
         const book = full(held, GRID_ROWS);
         expect(refusalOf(() => applyOps(book, [input(undefined, cells(MAX_VALUE_SLOTS)), undo]))).toBeUndefined();
@@ -200,8 +212,8 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
 
     test('an insert of rows pushes each column that holds a cell at or below it', () => {
         // Cells on row 0 of four columns and one above the insert, which does not move.
-        const held: Partial<SheetContent> = { cells: [10, 11, 12, 13].map((column) => [5, column, { v: 1 }]) };
-        const above: Placed<CellRecord> = [3, 20, { v: 1 }];
+        const held: Partial<ListedSheet> = { cells: [10, 11, 12, 13].map((column) => [5, column, { v: 1 }]) };
+        const above: Placed<ListedCell> = [3, 20, { v: 1 }];
         const part = { cells: [...(held.cells ?? []), above] };
         const count = (TWICE - MAX_VALUE_SLOTS) / 4;
         const book = full(part, 4 * 6 + 4);
@@ -217,7 +229,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
 
     test('a move counts each column up to the last cell the block brings', () => {
         // Each column of the block holds a cell on row 2 and none below: it lands a million rows down.
-        const part: Partial<SheetContent> = { cells: [10, 11, 12, 13].map((column) => [2, column, { v: 1 }]) };
+        const part: Partial<ListedSheet> = { cells: [10, 11, 12, 13].map((column) => [2, column, { v: 1 }]) };
         const down = (TWICE - MAX_VALUE_SLOTS) / 4;
         const there = (rows: number) => [move([0, 10, 9, 13], rows, 10), move([rows, 10, rows + 9, 13], 0, 10)];
         const book = full(part, 12);
@@ -244,7 +256,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const content = bookOf(sheetOf('S', striped(1_000_000)), plain, ...ballast(0, MAX_STYLE_RUNS - 1_000_064));
         const added = (id: string, runs: number): Op => {
             const sheet = sheetOf(id, { fields: { name: id, order: `b${id}` }, ...striped(runs) });
-            return { kind: 'sheet', add: sheet };
+            return sheetAdd([sheet]);
         };
         const adds = [added('A', 1_000_000), added('B', 1_000_000), added('C', 1_000_000), added('D', 990_000)];
         const block: Op = { kind: 'move', sheet: 'S', from: [0, 0, LAST_ROW, 0], toSheet: 'P', toRow: 0, toColumn: 0 };
@@ -275,9 +287,9 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
                 fields: { ...sheet.fields, name: `Added ${at}` },
             }));
             return [
-                ...added.map((add): Op => ({ kind: 'sheet', add })),
+                ...added.map((add): Op => sheetAdd([add])),
                 op,
-                ...added.map(({ id }): Op => ({ kind: 'sheet', delete: id })),
+                ...added.map(({ id }): Op => ({ kind: 'sheet', delete: [id] })),
             ];
         };
         const near = () => new Workbook(bookOf(source, ...ballast(0, MAX_STYLE_RUNS - grown - start)));
@@ -293,15 +305,12 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
 
     test('a sheet added is weighed with its cells and its parts before the engine takes it', () => {
         const cells = reaching(MAX_VALUE_SLOTS, { v: 1 }).map(
-            ([row, column]): Placed<CellRecord> => [row, column, { v: 1 }],
+            ([row, column]): Placed<ListedCell> => [row, column, { v: 1 }],
         );
         const add = (more: number): Op[] => {
-            const last: Placed<CellRecord> = [cells[3][0] + more, 13, { v: 1 }];
+            const last: Placed<ListedCell> = [cells[3][0] + more, 13, { v: 1 }];
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells: [...cells.slice(0, 3), last] });
-            return [
-                { kind: 'sheet', add: sheet },
-                { kind: 'sheet', delete: 'T' },
-            ];
+            return [sheetAdd([sheet]), { kind: 'sheet', delete: ['T'] }];
         };
         const book = full();
         applyOps(book, add(0));
@@ -312,10 +321,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             const bands = [0, runs];
             for (let row = 0; row < runs; row += 1) bands.push(row, 1 + (row % 2));
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, looks: [{ bl: 1 }, { it: 1 }], bands });
-            return [
-                { kind: 'sheet', add: sheet },
-                { kind: 'sheet', delete: 'T' },
-            ];
+            return [sheetAdd([sheet]), { kind: 'sheet', delete: ['T'] }];
         };
         const light = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
         const room = MIDWAY * MAX_STYLE_RUNS - MAX_STYLE_RUNS - 32;
@@ -366,15 +372,17 @@ describe('engine/book/room — the rule over random books at the limits: a batch
                 MAX_VALUE_SLOTS - own.slots - Math.floor(random() * 30),
                 MAX_STYLE_RUNS - formatsOf(own) - Math.floor(random() * 80),
             );
-            const book = new Workbook({ ...content, sheets: [...content.sheets, ...weights] });
+            const book = new Workbook(withSheets(content, ...weights));
             const heavy = new Workbook(bookOf(...weights)).weight();
             let model: Model = modelOf(content);
             // The sheets that are no ballast, as content: what the book holds, and what a walk of them weighs with
             // the ballast as it was loaded.
             const lightOf = (of: Workbook): Book => {
-                while (of.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+                of.engine.recalc();
                 const sheets = [...of.sheets].filter(([id]) => !id.startsWith('zz'));
-                return { ...content, computed: true, sheets: sheets.map(([id, part]) => of.sheetContent(id, part)) };
+                const texts = new Map<string, number>();
+                const light = sheets.map(([id, part]) => of.sheetContent(id, part, texts));
+                return { ...content, computed: true, formulas: [...texts.keys()], sheets: light };
             };
             const held = (of: Workbook) => encodeBook(lightOf(of));
             const weighed = (of: Workbook) => {
@@ -438,8 +446,8 @@ describe('engine/book/room — the rule over random books at the limits: a batch
 describe('engine/book/room — an honest undo and redo land in a book of tall shared bands, at any fill', () => {
     // Sheets of one band of a million stripes up to a share of the limit on formats: a delete and a clear of a
     // column and of a row of the first, each then undone and redone.
-    const filled = (share: number): SheetContent[] => {
-        const sheets: SheetContent[] = [];
+    const filled = (share: number): ListedSheet[] => {
+        const sheets: ListedSheet[] = [];
         for (let left = Math.round(share * MAX_STYLE_RUNS); left > 64; ) {
             const runs = Math.min(left - 32, 1_000_000);
             const id = sheets.length === 0 ? 'S' : `P${sheets.length}`;
@@ -483,32 +491,36 @@ describe('engine/book/room — an honest undo and redo land in a book of tall sh
 });
 
 describe('engine/book/room — the inverse of a delete restores only what differs from the line beside it', () => {
-    const inverseOf = (part: Partial<SheetContent>, op: Op) => applyOps(new Workbook(bookOf(sheetOf('S', part))), [op]);
+    const inverseOf = (part: Partial<ListedSheet>, op: Op) => applyOps(new Workbook(bookOf(sheetOf('S', part))), [op]);
 
     test('a column or a row deleted beside an equal neighbour gives no format op, at the grid start too', () => {
         const tall = striped(1000);
         for (const index of [0, 5, LAST_COLUMN]) {
             const inverse = inverseOf(tall, lines(false, false, index, 1));
-            expect(inverse).toEqual([{ ...lines(false, true, index, 1), like: Math.max(0, index - 1) } as Op]);
+            expect(inverse).toEqual([{ ...lines(false, true, index, 1), like: 'before' } as Op]);
             expect(JSON.stringify(inverse).length).toBeLessThan(1000);
         }
         // Rows 10 to 19 wear one look across the sheet: a row deleted inside them, and the first of the sheet.
-        const wide: Partial<SheetContent> = { looks: [{ bl: 1 }], bands: [0, 3, 0, 1, 10, 1, 20, 0] };
-        expect(inverseOf(wide, lines(true, false, 12, 3))).toEqual([{ ...lines(true, true, 12, 3), like: 11 } as Op]);
-        expect(inverseOf(wide, lines(true, false, 0, 2))).toEqual([{ ...lines(true, true, 0, 2), like: 0 } as Op]);
+        const wide: Partial<ListedSheet> = { looks: [{ bl: 1 }], bands: [0, 3, 0, 1, 10, 1, 20, 0] };
+        expect(inverseOf(wide, lines(true, false, 12, 3))).toEqual([
+            { ...lines(true, true, 12, 3), like: 'before' } as Op,
+        ]);
+        expect(inverseOf(wide, lines(true, false, 0, 2))).toEqual([
+            { ...lines(true, true, 0, 2), like: 'before' } as Op,
+        ]);
     });
 
     test('a span that differs is written back whole, a plain one beside a look included', () => {
         // Column 3 is bold from row 0 to 9 and plain below; column 4 is plain; column 5 is bold whole.
-        const part: Partial<SheetContent> = { looks: [{ bl: 1 }], bands: [3, 2, 0, 1, 10, 0, 4, 0, 5, 1, 0, 1, 6, 0] };
+        const part: Partial<ListedSheet> = { looks: [{ bl: 1 }], bands: [3, 2, 0, 1, 10, 0, 4, 0, 5, 1, 0, 1, 6, 0] };
         // Column 4 goes: beside column 3 its rows 0 to 9 differ, being plain.
         expect(inverseOf(part, lines(false, false, 4, 1))).toEqual([
-            { ...lines(false, true, 4, 1), like: 3 } as Op,
+            { ...lines(false, true, 4, 1), like: 'before' } as Op,
             format([[0, 4, 9, 4]], {}, [...LOOK_KEYS]),
         ]);
         // Column 5 goes: beside the plain column 4 all of it differs.
         expect(inverseOf(part, lines(false, false, 5, 1))).toEqual([
-            { ...lines(false, true, 5, 1), like: 4 } as Op,
+            { ...lines(false, true, 5, 1), like: 'before' } as Op,
             format(
                 [[0, 5, LAST_ROW, 5]],
                 { bl: 1 },
@@ -542,7 +554,7 @@ describe('engine/book/room — a format refused midway leaves the book as it was
     test('the bytes, the weight and the looks, after rectangles that landed are taken back', () => {
         // Each rectangle cuts a column out of a band of 300,000 stripes: the batch passes twice the limit on the way.
         // A rich cell in the first rectangle holds a run that is italic already, which the way back must not strip.
-        const rich: Placed<CellRecord> = [0, 0, { s: [{ v: 'ri', it: 1 }, { v: 'ch' }] }];
+        const rich: Placed<ListedCell> = [0, 0, { s: [{ v: 'ri', it: 1 }, { v: 'ch' }] }];
         const content: Book = bookOf(sheetOf('S', { ...striped(300_000), cells: [rich] }));
         const book = new Workbook(content);
         const before = bytes(book);

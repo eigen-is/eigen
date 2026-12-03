@@ -27,16 +27,14 @@ type ChartPanelSectionsProps = {
     workbook: RefObject<WorkbookInstance | null>;
 };
 
-// The selected chart's sections in the app's panel: the shared chart and look sections, with Google's Setup (the
-// data range and how it reads) inside the Chart section, where an inline chart has Edit data. A Customise change
-// writes the parts and entries it touches, a paint row its look fields. The host's PropertyGestureContext
-// makes a typed field one undo step.
+// Setup sits inside the Chart section, where an inline chart has Edit data. The host's PropertyGestureContext makes
+// a typed field one undo step.
 export function ChartPanelSections({ panel, workbook }: ChartPanelSectionsProps) {
     const { stored, spec } = readChartSpec(panel.chart);
     if (!spec) return null;
     const { data } = spec;
-    const write = (change: ChartSpecChange) => workbook.current?.setChartSpec(panel.chart.id, change);
-    const writeLook = (patch: Partial<ChartLook>) => workbook.current?.setChartLook(panel.chart.id, patch);
+    const write = (change: ChartSpecChange) => workbook.current?.setChartSpec(panel.id, change);
+    const writeLook = (patch: Partial<ChartLook>) => workbook.current?.setChartLook(panel.id, patch);
     return (
         <ChartSections
             spec={spec}
@@ -70,7 +68,7 @@ type DataRangeRowsProps = ChartPanelSectionsProps & {
 // Data holding a key this build doesn't know is shown, not set up again, as Edit data shows it: rebuilt values would
 // fall out of step with a newer build's array beside them.
 function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeRowsProps) {
-    const { chart, sheets, sheetId } = panel;
+    const { id, sheets, sheetId } = panel;
     const range = chartRangeOf(data);
     const text = range ? chartRangeText(range.ref, sheets, sheetId) : '';
     // While focused the field shows its draft, so a peer's write never moves the caret.
@@ -81,7 +79,7 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
         if (draft === null || draft.trim() === text) return setError(null);
         const ref = parseChartRangeText(draft, sheets, sheetId);
         if (!ref) return setError('Enter a range such as A1:D10');
-        const refusal = workbook.current?.setChartDataRange(chart.id, ref);
+        const refusal = workbook.current?.setChartDataRange(id, ref);
         setError(refusal ? CHART_RANGE_REFUSALS[refusal] : null);
     };
 

@@ -10,7 +10,7 @@ import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { getRangetxt, isLinkValid } from '../../state';
+import { isLinkValid, rangeLabel } from '../../state';
 
 // What a form that takes a range says when it names no cells, such as a link's or a validation rule's.
 export const NO_RANGE_MESSAGE = 'Enter a cell range, such as A1:B10';
@@ -20,25 +20,25 @@ type CellRangeDialogProps = {
     // A link is followed from any sheet, so it is typeable and its text carries the sheet name. A validation range is
     // pick-only and relative to the current sheet.
     variant: 'link' | 'validation';
-    onConfirm: (rangeTxt: string) => void;
+    onConfirm: (rangeText: string) => void;
     onCancel: () => void;
 };
 
 export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRangeDialogProps) {
     const { context } = useContext(WorkbookContext);
-    const [rangeTxt, setRangeTxt] = useState(value);
+    const [rangeText, setRangeText] = useState(value);
     const isLink = variant === 'link';
     const refusalId = useId();
 
     // Only a typed range can be malformed, never one picked on the grid.
-    const validity = isLinkValid('cellrange', rangeTxt);
+    const validity = isLinkValid('cellrange', rangeText);
     const invalid = isLink && !validity.isValid;
 
     // The picker opens on the stored range, such as an existing link's. The sync below skips its mount pass, which
     // would overwrite that with the grid's selection before the user picks anything.
     const skipFirstSync = useRef(true);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-syncs when the selection changes; getRangetxt reads `context` directly
+    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-syncs when the selection changes; rangeLabel reads `context` directly
     useEffect(() => {
         if (skipFirstSync.current) {
             skipFirstSync.current = false;
@@ -47,7 +47,7 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
         if (!context.selections) return;
         const range = context.selections[context.selections.length - 1];
         const currentId = isLink ? '' : context.currentSheetId;
-        setRangeTxt(getRangetxt(context, context.currentSheetId, range, currentId));
+        setRangeText(rangeLabel(context, context.currentSheetId, range, currentId));
     }, [context.selections]);
 
     return (
@@ -59,21 +59,21 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
                 className="flex flex-col gap-4"
                 onSubmit={() => {
                     if (invalid) return false;
-                    onConfirm(rangeTxt);
+                    onConfirm(rangeText);
                 }}
             >
                 {isLink ? (
                     <div className="space-y-1.5">
                         <Input
                             aria-label="Cell range"
-                            aria-invalid={invalid && !!rangeTxt}
-                            aria-describedby={invalid && rangeTxt ? refusalId : undefined}
+                            aria-invalid={invalid && !!rangeText}
+                            aria-describedby={invalid && rangeText ? refusalId : undefined}
                             spellCheck={false}
                             placeholder="Select cells using the cursor or enter directly"
-                            value={rangeTxt}
-                            onChange={(e) => setRangeTxt(e.target.value)}
+                            value={rangeText}
+                            onChange={(e) => setRangeText(e.target.value)}
                         />
-                        {invalid && rangeTxt && <FieldError id={refusalId}>{validity.tooltip}</FieldError>}
+                        {invalid && rangeText && <FieldError id={refusalId}>{validity.tooltip}</FieldError>}
                     </div>
                 ) : (
                     // A value display, not a text box. Out of the tab order, Radix doesn't give it the opening focus,
@@ -83,10 +83,10 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
                         readOnly
                         tabIndex={-1}
                         placeholder="Select a range of cells"
-                        value={rangeTxt}
+                        value={rangeText}
                     />
                 )}
-                <FormFooter pending={false} onCancel={onCancel} canSubmit={!!rangeTxt} submitLabel="Select" />
+                <FormFooter pending={false} onCancel={onCancel} canSubmit={!!rangeText} submitLabel="Select" />
             </FormShell>
         </>
     );

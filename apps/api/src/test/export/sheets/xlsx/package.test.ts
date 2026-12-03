@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { Sheet } from '@workspace/lib/sheets';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { activeTabOf, sheetNames, workbookXml } from '../../../../lib/export/sheets/xlsx/package';
+import { bookOf } from '../../../fixtures/sheets-book';
 
 function namesOf(names: string[]) {
     const lost: CountedWarningCode[] = [];
@@ -63,15 +63,15 @@ describe("a sheet's name in the workbook", () => {
 });
 
 describe('the workbook part', () => {
-    const sheets: Sheet[] = [
-        { id: 'fixture-3', name: 'Hidden', hide: 1, celldata: [] },
-        { id: 'fixture-2', name: 'Shown', celldata: [], filterRange: { row: [1, 9], column: [1, 3] } },
-        { id: 'fixture-1', name: 'Later', hide: 1, celldata: [] },
-    ];
+    const sheets = bookOf(
+        { name: 'Hidden', fields: { hide: 1 } },
+        { name: 'Shown', records: { filter: { f: { rect: [1, 1, 9, 3] } } } },
+        { name: 'Later', fields: { hide: 1 } },
+    ).sheets();
 
     test('opens on the first sheet shown; with every sheet hidden, on the first, shown', () => {
         expect(activeTabOf(sheets)).toBe(1);
-        expect(activeTabOf([{ hide: 1 }, { hide: 1 }])).toBe(0);
+        expect(activeTabOf(bookOf({ fields: { hide: 1 } }, { fields: { hide: 1 } }).sheets())).toBe(0);
     });
 
     test('lists its sheets, the hidden ones hidden, and a filter database name per filtered sheet', () => {

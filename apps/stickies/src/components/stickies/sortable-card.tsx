@@ -83,8 +83,8 @@ export const SortableCard = memo(function SortableCard({
     };
 
     return (
-        // The peer's name sits inside the card's corner, as the column's scroll container would clip it above
-        // the top card. The wrapper anchors it, so the drag transform stays on the node dnd-kit measures.
+        // The peer's name sits above the ring's top-left corner, the ring floating 4px off the card. The wrapper
+        // anchors it, so the drag transform stays on the node dnd-kit measures.
         <div className="relative">
             <CardTile
                 ref={setRef}
@@ -122,7 +122,7 @@ export const SortableCard = memo(function SortableCard({
                 {...(canWrite ? attributes : {})}
             />
             {peer && (
-                <div className="pointer-events-none absolute left-1 top-1 z-10">
+                <div className="pointer-events-none absolute bottom-[calc(100%+4px)] -left-[5px]">
                     <PresenceLabel color={peer.color} name={peer.name} />
                 </div>
             )}

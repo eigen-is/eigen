@@ -1,8 +1,8 @@
 // Reads an xlsx workbook from disk into what the engine loads, for a script such as the bench beside it: each
-// sheet's cells with the values Excel cached, and every formula through the xlsx dialect, defined names put in
-// place first, table references resolved, the @ of a plain formula added, a shared formula's followers given their
-// master's stored text. The file is untrusted data that is only read: the zip is opened with node:zlib and the
-// XML read with regular expressions, which is all a script needs and no package to install.
+// sheet's cells with Excel's cached values, every formula through the xlsx dialect with defined names, table
+// references, the @ of a plain formula and a shared formula's master text put in place. It also gives the stored
+// text of a formula a script types. The file is untrusted data that is only read: node:zlib opens the zip and
+// regular expressions read the XML, which is all a script needs and no package to install.
 
 import * as fs from 'node:fs';
 import * as zlib from 'node:zlib';
@@ -17,9 +17,11 @@ import {
     resolveTables,
     sheetFinder,
     storedKey,
+    storedText,
     Token,
     tokens,
 } from '../src/text';
+import type { SheetFinder } from '../src/text/parser';
 
 type BookFormula = {
     // The tree the engine loads and its stored text, or null with the reason the file's text could not be loaded.
@@ -85,7 +87,6 @@ export function readBook(path: string): Book {
         names.set(key, entry);
     }
     const parts = listed.map((sheet) => (sheet.part.includes('/worksheets/') ? (zip(sheet.part) ?? '') : ''));
-    const tables: Table[] = [];
     const tableNames = new Map<string, Table>();
     for (const [place, sheet] of listed.entries()) {
         if (parts[place] === '') continue;
@@ -94,6 +95,13 @@ export function readBook(path: string): Book {
             const head = xml && /<(?:\w+:)?table\b([^>]*)>/.exec(xml);
             const range = head ? parseA1Range(attribute(head[1], 'ref') ?? '') : null;
             if (!xml || !head || !range) continue;
+            const columns = new Map<string, number>();
+            const tableColumns = [...xml.matchAll(/<(?:\w+:)?tableColumn\b([^>]*?)\/?>/g)];
+            const width = Math.min(tableColumns.length, range.end.column - range.start.column + 1);
+            for (let i = 0; i < width; i += 1) {
+                const name = unescapeText(decodeXml(attribute(tableColumns[i][1], 'name') ?? '')).toLowerCase();
+                if (!columns.has(name)) columns.set(name, i);
+            }
             const table: Table = {
                 sheet: sheet.id,
                 top: range.start.row,
@@ -102,11 +110,8 @@ export function readBook(path: string): Book {
                 right: range.end.column,
                 headerRows: Number(attribute(head[1], 'headerRowCount') ?? 1),
                 totalsRows: Number(attribute(head[1], 'totalsRowCount') ?? 0),
-                columns: [...xml.matchAll(/<(?:\w+:)?tableColumn\b([^>]*?)\/?>/g)].map((column) =>
-                    unescapeText(decodeXml(attribute(column[1], 'name') ?? '')),
-                ),
+                columns,
             };
-            tables.push(table);
             for (const key of ['name', 'displayName']) {
                 const name = attribute(head[1], key);
                 if (name !== undefined) tableNames.set(decodeXml(name).toLowerCase(), table);
@@ -114,17 +119,7 @@ export function readBook(path: string): Book {
         }
     }
     const findSheet = sheetFinder(listed);
-    const findTable = (name: string, sheet: string, row: number, column: number) =>
-        name === ''
-            ? tables.find(
-                  (table) =>
-                      table.sheet === sheet &&
-                      row >= table.top &&
-                      row <= table.bottom &&
-                      column >= table.left &&
-                      column <= table.right,
-              )
-            : tableNames.get(name.toLowerCase());
+    const findTable = (name: string) => tableNames.get(name.toLowerCase());
     const sheets = listed.map((sheet, place) => {
         const cells: BookCell[] = [];
         const masters = new Map<string, BookFormula>();
@@ -153,7 +148,7 @@ export function readBook(path: string): Book {
                     const text = decodeXml(f[2]);
                     const named = withNames(text, place, names, listed, 0);
                     const read = parseXlsx(named, row, column, findSheet);
-                    const resolved = 'reason' in read ? read : resolveTables(read, sheet.id, row, column, findTable);
+                    const resolved = 'reason' in read ? read : resolveTables(read, sheet.id, row, findTable);
                     const tree = plain && !('reason' in resolved) ? intersect(resolved, FUNCTIONS) : resolved;
                     const stored = 'reason' in tree ? tree : storedKey(tree);
                     formula =
@@ -189,6 +184,13 @@ export function sourcesOf(book: Book, stale: boolean): SheetSource[] {
             }
         },
     }));
+}
+
+// The stored text of a formula a script types, which is always short enough to store.
+export function storedOf(typed: string, row: number, column: number, find: SheetFinder): string {
+    const key = storedText(typed, row, column, find);
+    if (typeof key !== 'string') throw new Error(`${typed}: ${key.reason}`);
+    return key;
 }
 
 function refused(reason: string): BookFormula {

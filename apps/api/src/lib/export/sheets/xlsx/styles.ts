@@ -1,23 +1,23 @@
-// The xlsx writer's styles: the workbook's looks, each interned once by its canonical key as the sheets are written,
-// then written as styles.xml after them.
+// The xlsx writer's styles: the book's looks, each interned once as the sheets are written, then written as styles.xml
+// after them. A look carries its cell's borders, so one look is one cell format.
 
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
-import type { BorderSide, Cell, CellBorderSides, CellStyle, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
 import {
     BORDER_STYLES,
     cellFontName,
     cellFontSize,
+    lookBorderSides,
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
+import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
-import { is_date, isValidNumberFormat } from '@workspace/sheet/engine';
 import { cssColorToHex } from '../../../document/colors';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import {
     BUILTIN_NUMBER_FORMATS,
-    DATE_FORMAT,
     FONT_FAMILY_NUMBER,
     MAX_CELL_FORMATS,
     MAX_NUMBER_FORMAT_LENGTH,
@@ -27,26 +27,26 @@ import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-sty
 
 // The rules of a sheet take their dxfs through it.
 export type StyleRegistry = {
-    // The cellXfs index of a cell's look with its own borders: 0, the workbook's default, for none.
-    xf(cell: Cell | undefined, border: CellBorderSides | undefined): number;
+    // The cellXfs index of a cell's look: 0, the workbook's default, for the plain look.
+    xf(look: Readonly<CellAttrs>): number;
     dxf(format: DefaultConditionalFormatRule['format']): number;
     xml(): string;
 };
 
 // The cell's hex colors and the rgb(…) strings of the editor's CSS pipeline alike; undefined for one Office can't
-// hold, which the caller leaves out. No reader checks a stored color, so a peer's can be anything, not only a string.
-export function argbOf(color: unknown): string | undefined {
-    const hex = typeof color === 'string' ? cssColorToHex(color) : undefined;
+// hold, which the caller leaves out.
+export function argbOf(color: string | null | undefined): string | undefined {
+    const hex = color ? cssColorToHex(color) : undefined;
     return hex && `FF${hex}`;
 }
 
 // A run's font, whole, so no reader fills a gap from its own default.
-export function runPropertiesXml(style: CellStyle): string {
+export function runPropertiesXml(style: Readonly<RunStyle>): string {
     return `<rPr>${fontXml(style, 'rFont')}</rPr>`;
 }
 
 // The family lets a reader without the face substitute one of its category.
-function fontXml(style: CellStyle, face: 'name' | 'rFont'): string {
+function fontXml(style: Readonly<RunStyle>, face: 'name' | 'rFont'): string {
     const name = cellFontName(style.ff) ?? SHEET_DEFAULT_FONT.name;
     const category = EIGEN_FONTS.find((font) => font.name === name)?.category;
     const argb = argbOf(style.fc);
@@ -81,17 +81,8 @@ const FIRST_CUSTOM_FORMAT = 164;
 // case.
 const FORMAT_TOKENS = new RegExp(`${NUMBER_FORMAT_LITERAL.source}|M`, 'g');
 
-type Look = { numFmt: number; font: number; fill: number; alignment: string };
-
-// The keys a cell's look is made of, beside its number format.
-const LOOK_KEYS = ['bl', 'it', 'un', 'cl', 'fs', 'ff', 'fc', 'bg', 'ht', 'vt', 'tb', 'rt'] as const;
-
-// Most cells have none: they cost no key.
-function hasLook(cell: Cell): boolean {
-    if (cell.ct?.t === 'd' || (cell.ct?.fa !== undefined && cell.ct.fa !== 'General')) return true;
-    for (const name of LOOK_KEYS) if (cell[name] !== undefined) return true;
-    return false;
-}
+// The ids of a look's parts in their lists, and its alignment.
+type Parts = { numFmt: number; font: number; fill: number; border: number; alignment: string };
 
 export function styleRegistry(lost: Lost): StyleRegistry {
     const intern = (map: Map<string, number>, xml: string) => {
@@ -109,13 +100,12 @@ export function styleRegistry(lost: Lost): StyleRegistry {
     const xfs = new Map([['0,0,0,0,', 0]]);
     const cellXfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
     const dxfs = new Map<string, number>();
-    const looks = new Map<string, Look>();
+    // Resolved once a look, as a workbook repeats a few hundred across all its cells.
+    const looks = new Map<Readonly<CellAttrs>, Parts>();
 
-    const numFmtOf = (cell: Cell): number => {
-        const stored = cell.ct?.fa === 'General' ? undefined : cell.ct?.fa;
-        const canonical = stored?.replace(FORMAT_TOKENS, (token) => (token === 'M' ? 'm' : token));
-        const drawsDate = canonical !== undefined && isValidNumberFormat(canonical) && is_date(canonical);
-        const code = cell.ct?.t === 'd' && !drawsDate ? DATE_FORMAT : canonical;
+    const numFmtOf = (fa: string | undefined): number => {
+        const code =
+            fa === 'General' ? undefined : fa?.replace(FORMAT_TOKENS, (token) => (token === 'M' ? 'm' : token));
         if (code === undefined) return 0;
         if (code.length > MAX_NUMBER_FORMAT_LENGTH) {
             lost('number-formats-dropped');
@@ -123,55 +113,52 @@ export function styleRegistry(lost: Lost): StyleRegistry {
         }
         return BUILTIN_FORMAT_IDS.get(code) ?? FIRST_CUSTOM_FORMAT + intern(formats, code);
     };
-    const lookOf = (cell: Cell): Look => {
-        const fc = argbOf(cell.fc);
+    const partsOf = (look: Readonly<CellAttrs>): Parts => {
+        const fc = argbOf(look.fc);
         const hasFont =
-            cell.bl === 1 ||
-            cell.it === 1 ||
-            cell.un === 1 ||
-            cell.cl === 1 ||
-            cell.fs !== undefined ||
+            look.bl === 1 ||
+            look.it === 1 ||
+            look.un === 1 ||
+            look.cl === 1 ||
+            look.fs !== undefined ||
             fc !== undefined ||
-            cellFontName(cell.ff) !== undefined;
-        const bg = argbOf(cell.bg);
-        const horizontal = cell.ht === undefined ? undefined : HORIZONTAL_ALIGN[cell.ht];
-        const vertical = cell.vt === undefined ? undefined : VERTICAL_ALIGN[cell.vt];
-        // 255 stacks the characters; 91 to 180 turn down by the excess over 90.
-        const rotation =
-            cell.rt === 'vertical' ? 255 : isNumericRotation(cell) ? (cell.rt > 0 ? cell.rt : 90 - cell.rt) : 0;
+            cellFontName(look.ff) !== undefined;
+        const bg = argbOf(look.bg);
+        const sides = lookBorderSides(look);
+        const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
+        const vertical = look.vt === undefined ? undefined : VERTICAL_ALIGN[look.vt];
+        // Whole degrees only, as Excel repairs a file with a fraction. 255 stacks the characters; 91 to 180 turn down by
+        // the excess over 90.
+        const degrees = isNumericRotation(look) ? Math.round(look.rt) : 0;
+        const rotation = look.rt === 'vertical' ? 255 : degrees < 0 ? 90 - degrees : degrees;
         const alignment = [
             horizontal ? ` horizontal="${horizontal}"` : '',
             vertical ? ` vertical="${vertical === 'middle' ? 'center' : vertical}"` : '',
             rotation ? ` textRotation="${rotation}"` : '',
-            cell.tb === '2' ? ' wrapText="1"' : '',
+            look.tb === '2' ? ' wrapText="1"' : '',
         ].join('');
         return {
-            numFmt: numFmtOf(cell),
-            font: hasFont ? intern(fonts, `<font>${fontXml(cell, 'name')}</font>`) : 0,
+            numFmt: numFmtOf(look.fa),
+            font: hasFont ? intern(fonts, `<font>${fontXml(look, 'name')}</font>`) : 0,
             fill: bg
                 ? intern(
                       fills,
                       `<fill><patternFill patternType="solid"><fgColor rgb="${bg}"/><bgColor indexed="64"/></patternFill></fill>`,
                   )
                 : 0,
+            border: sides ? intern(borders, borderXml(sides)) : 0,
             alignment: alignment && `<alignment${alignment}/>`,
         };
     };
 
     return {
-        xf(cell, border) {
-            let look: Look | undefined;
-            if (cell && hasLook(cell)) {
-                // Resolved once a look, as a workbook repeats a few hundred across all its cells.
-                const key = `${LOOK_KEYS.map((name) => cell[name]).join('|')}|${cell.ct?.fa}|${cell.ct?.t === 'd'}`;
-                look = looks.get(key);
-                if (!look) {
-                    look = lookOf(cell);
-                    looks.set(key, look);
-                }
+        xf(look) {
+            let parts = looks.get(look);
+            if (!parts) {
+                parts = partsOf(look);
+                looks.set(look, parts);
             }
-            const { numFmt = 0, font = 0, fill = 0, alignment = '' } = look ?? {};
-            const borderId = border ? intern(borders, borderXml(border)) : 0;
+            const { numFmt, font, fill, border: borderId, alignment } = parts;
             const key = `${numFmt},${font},${fill},${borderId},${alignment}`;
             const id = xfs.get(key);
             if (id !== undefined) return id;
@@ -231,20 +218,14 @@ export function styleRegistry(lost: Lost): StyleRegistry {
     };
 }
 
-// Each side as stored. The slash `s` is painted top-left to bottom-right, xlsx's diagonalDown.
-function borderXml(sides: CellBorderSides): string {
-    const side = (name: string, stored: BorderSide | undefined) => {
+// Each side as stored. The diagonal is painted top-left to bottom-right, xlsx's diagonalDown.
+function borderXml({ l, r, t, b, s }: CellBorderSides): string {
+    const side = (name: string, stored: Readonly<BorderSide> | undefined) => {
         if (!stored) return `<${name}/>`;
         const argb = argbOf(stored.color);
         const style = BORDER_STYLES[stored.style]?.name ?? 'thin';
         return argb ? `<${name} style="${style}"><color rgb="${argb}"/></${name}>` : `<${name} style="${style}"/>`;
     };
-    const xml = [
-        side('left', sides.l),
-        side('right', sides.r),
-        side('top', sides.t),
-        side('bottom', sides.b),
-        side('diagonal', sides.s),
-    ].join('');
-    return `<border${sides.s ? ' diagonalDown="1"' : ''}>${xml}</border>`;
+    const xml = [side('left', l), side('right', r), side('top', t), side('bottom', b), side('diagonal', s)].join('');
+    return `<border${s ? ' diagonalDown="1"' : ''}>${xml}</border>`;
 }

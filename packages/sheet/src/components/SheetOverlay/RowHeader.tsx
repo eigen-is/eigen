@@ -1,21 +1,21 @@
 // The row header strip left of the grid: the row numbers, the hovered and selected rows, the resize
 // handle and the freeze handle. Its mouse handlers hand the press to the state layer, such as
-// handleRowHeaderMouseDown, and a right click or long press opens the row menu. ColumnHeader is its
-// twin on the other axis.
+// handleHeaderMouseDown, and a right click or long press opens the row menu. A read-only grid resizes
+// and freezes nothing. ColumnHeader is its twin on the other axis.
 
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
     computeRowHeaderRegions,
     freezeOf,
     getFrozenHandleTop,
-    handleRowFreezeHandleMouseDown,
-    handleRowHeaderMouseDown,
-    handleRowSizeHandleMouseDown,
+    handleFreezeHandleMouseDown,
+    handleHeaderMouseDown,
+    handleSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
     rowLocationByIndex,
@@ -32,23 +32,17 @@ export const RowHeader: React.FC = () => {
     // A long press opens the row menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
-    const rowChangeSizeRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const [hoverLocation, setHoverLocation] = useState({
         row: -1,
         row_pre: -1,
         row_index: -1,
     });
-    const [selectedLocation, setSelectedLocation] = useState<
-        { row: number; row_pre: number; r1: number; r2: number }[]
-    >([]);
     const freezeHandleTop = getFrozenHandleTop(context);
 
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.rowsResizing) {
-                return;
-            }
+            if (context.rowsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
             const [row_pre, row, row_index] = rowLocation(sheetPoint(context, e, cellArea).y, context.visibledatarow);
@@ -62,17 +56,19 @@ export const RowHeader: React.FC = () => {
     const onMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = e;
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
                 if (!cellArea || !cellInput) return;
-                handleRowHeaderMouseDown(
+                handleHeaderMouseDown(
                     draftCtx,
+                    apply,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,
                     cellInput,
                     refs.fxInput.current,
+                    'row',
                 );
             });
         },
@@ -80,9 +76,7 @@ export const RowHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.rowsResizing) {
-            return;
-        }
+        if (context.rowsResizing) return;
         setHoverLocation({ row: -1, row_pre: -1, row_index: -1 });
     }, [context.rowsResizing]);
 
@@ -93,7 +87,7 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowSizeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleSizeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
@@ -107,14 +101,14 @@ export const RowHeader: React.FC = () => {
                 const workbookContainer = refs.workbookContainer.current;
                 const cellArea = refs.cellArea.current;
                 if (!workbookContainer || !cellArea) return;
-                handleRowFreezeHandleMouseDown(draftCtx, nativeEvent, workbookContainer, cellArea);
+                handleFreezeHandleMouseDown(draftCtx, nativeEvent, 'rows', workbookContainer, cellArea);
             });
             e.stopPropagation();
         },
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    useEffect(() => {
+    const selectedLocation = useMemo(() => {
         let rowTitleMap: Record<number, number> = {};
         for (const selection of context.selections ?? []) {
             rowTitleMap = selectTitlesMap(rowTitleMap, selection.row[0], selection.row[1]);
@@ -129,7 +123,7 @@ export const RowHeader: React.FC = () => {
                 selects.push({ row, row_pre, r1, r2 });
             }
         }
-        setSelectedLocation(selects);
+        return selects;
     }, [context.selections, context.visibledatarow]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
@@ -191,18 +185,20 @@ export const RowHeader: React.FC = () => {
                             ))}
                         </OverlayRegion>
                     ))}
-                    {/* The hover highlight and the resize handle exist once, in the region that holds the hovered row. */}
+                    {/* The hover highlight and the resize handle exist once, in the region that holds the hovered row.
+                        A read-only grid has no resize handle, as a resize there would be dropped. */}
                     <OverlayRegion {...hoverRegion}>
-                        <div
-                            className="sheet-rows-change-size"
-                            ref={rowChangeSizeRef}
-                            onMouseDown={onRowSizeHandleMouseDown}
-                            style={{
-                                top: hoverLocation.row - 5,
-                                width: headerWidth,
-                                opacity: context.rowsResizing ? 1 : 0,
-                            }}
-                        />
+                        {context.allowEdit && (
+                            <div
+                                className="sheet-rows-change-size"
+                                onMouseDown={onRowSizeHandleMouseDown}
+                                style={{
+                                    top: hoverLocation.row - 5,
+                                    width: headerWidth,
+                                    opacity: context.rowsResizing ? 1 : 0,
+                                }}
+                            />
+                        )}
                         {!context.rowsResizing && hoverLocation.row_index >= 0 ? (
                             <div
                                 className="sheet-row-header-hover"
@@ -218,13 +214,14 @@ export const RowHeader: React.FC = () => {
                 </div>
                 {/* The freeze handle's position adds the scroll offset, so it stays put in the viewport while the content
                     scrolls. It sits outside the panes, so no clip cuts it, as none cuts the body's drag lines. A freeze
-                    drag moves it directly. */}
+                    drag moves it directly. On a read-only grid it only shows the split and takes no press. */}
                 <div ref={contentRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                     <div
                         className="sheet-rows-freeze-handle"
                         onMouseDown={onRowFreezeHandleMouseDown}
                         style={{
                             top: freezeHandleTop || 0,
+                            pointerEvents: context.allowEdit ? undefined : 'none',
                         }}
                     />
                 </div>

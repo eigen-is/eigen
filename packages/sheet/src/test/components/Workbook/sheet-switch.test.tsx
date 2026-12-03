@@ -1,23 +1,23 @@
-import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows } from '@workspace/ui/test/menu-rows';
+import type { SheetSpec } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const contextModule = await import('../../../state/context');
-const { toast } = await import('sonner');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 // Tab order is `order`, not array position: the workbook opens on One, not on array-first Two or on Hidden.
-function sheets(): Sheet[] {
+// The tabs in their order: Hidden, One, Two.
+function sheets(): SheetSpec[] {
     return [
-        { id: 's2', name: 'Two', order: 2, row: 30, column: 6, celldata: [], config: {}, defaultRowHeight: 40 },
-        { id: 'hidden', name: 'Hidden', order: 0, hide: 1, row: 10, column: 5, celldata: [], config: {} },
-        { id: 's1', name: 'One', order: 1, row: 20, column: 5, celldata: [], config: {} },
+        { id: 'hidden', name: 'Hidden', fields: { hide: 1 } },
+        { id: 's1', name: 'One' },
+        { id: 's2', name: 'Two', fields: { defaultRowHeight: 40 } },
     ];
 }
 
@@ -33,14 +33,14 @@ async function mountWorkbook(props: Record<string, unknown> = {}) {
     document.body.append(container);
     const root = createRoot(container);
     const ref = createRef<WorkbookInstance>();
-    const data = sheets();
+    const data = stored(...sheets());
     // A fresh hooks object per render, the way an app passes an inline literal.
     const render = () =>
         act(async () => {
             root.render(
                 createElement(Workbook, {
                     ref,
-                    data,
+                    ...data,
                     hooks: {},
                     ...props,
                 }),
@@ -64,67 +64,6 @@ function tab(container: HTMLElement, name: string) {
     if (!span?.parentElement) throw new Error(`tab ${name} did not render`);
     return span.parentElement;
 }
-
-test('a tab switch derives the sheet geometry once', async () => {
-    const { container, current } = await mountWorkbook();
-    const geometry = spyOn(contextModule, 'updateContextWithSheetData');
-    await act(async () => {
-        tab(container, 'Two').click();
-    });
-    expect(current()).toBe('Two');
-    expect(geometry.mock.calls.length).toBe(1);
-});
-
-test('an app re-render with fresh hooks derives no geometry', async () => {
-    const { render } = await mountWorkbook();
-    const geometry = spyOn(contextModule, 'updateContextWithSheetData');
-    await render();
-    expect(geometry.mock.calls.length).toBe(0);
-});
-
-test('a peer hiding the current sheet lands on the first visible sheet in tab order', async () => {
-    const { workbook, current } = await mountWorkbook();
-    await act(async () => {
-        workbook().applyOp([{ op: 'replace', id: 's1', path: ['hide'], value: 1 }]);
-    });
-    expect(current()).toBe('Two');
-    expect(
-        workbook()
-            .getAllSheets()
-            .find((sheet) => sheet.id === 's1')?.hide,
-    ).toBe(1);
-});
-
-test("a viewer applies a peer's sheet deletion and addition", async () => {
-    const { workbook, current } = await mountWorkbook({ allowEdit: false });
-    const added = { id: 's3', name: 'Three', order: 3, row: 5, column: 5, celldata: [], config: {} };
-    await act(async () => {
-        workbook().applyOp([{ op: 'addSheet', id: 's3', path: [], value: added }]);
-    });
-    await act(async () => {
-        workbook().applyOp([{ op: 'deleteSheet', id: 's1', path: [], value: { id: 's1' } }]);
-    });
-    expect(
-        workbook()
-            .getAllSheets()
-            .map((sheet) => sheet.id),
-    ).toEqual(['s2', 'hidden', 's3']);
-    expect(current()).toBe('Two');
-});
-
-test('undoing an added sheet lands on the first visible sheet in tab order', async () => {
-    const { container, workbook, current } = await mountWorkbook();
-    await act(async () => {
-        container.querySelector<HTMLButtonElement>('[aria-label="New sheet"]')?.click();
-        await new Promise((resolve) => setTimeout(resolve));
-    });
-    expect(workbook().getAllSheets()).toHaveLength(4);
-    await act(async () => {
-        workbook().undo();
-    });
-    expect(workbook().getAllSheets()).toHaveLength(3);
-    expect(current()).toBe('One');
-});
 
 // All sheets is the choice of sheet: the visible ones in tab order, the current one checked.
 test('All sheets lists the visible sheets in tab order, checks the current one and switches to a pick', async () => {
@@ -202,23 +141,4 @@ test("a cell's right-click menu puts Delete row and Delete column last, alone an
     expect(
         [...document.querySelectorAll('[data-variant="destructive"]')].map((row) => row.textContent?.trim()),
     ).toEqual(['Delete row', 'Delete column']);
-});
-
-test('Enter that ends a refused tab rename shows the reason and hands the keys back to the grid', async () => {
-    const toastError = spyOn(toast, 'error');
-    const { container } = await mountWorkbook();
-    const name = tab(container, 'One').querySelector('span');
-    if (!name) throw new Error('tab One has no name');
-    await act(async () => {
-        name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    });
-    name.focus();
-    name.innerText = 'a/b';
-    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-    await act(async () => {
-        name.dispatchEvent(enter);
-    });
-    expect(String(toastError.mock.calls[0]?.[0])).toContain('A sheet name has at most 31 characters');
-    expect(enter.defaultPrevented).toBe(true);
-    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
 });

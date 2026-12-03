@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
@@ -12,8 +14,8 @@ import { chartData, chartOf, formulaRule, keyOfRule, LAST_COLUMN, LAST_ROW, ref 
 // SPEC-W § 1b and § 1d alone, with its amendments over them, and run against the model and the workbook both, so an
 // error the two share cannot pass.
 
-type Read = Pick<SheetContent, 'fields' | 'records'>;
-type Part = { fields?: Partial<SheetFields>; records?: SheetContent['records'] };
+type Read = Pick<ListedSheet, 'fields' | 'records'>;
+type Part = { fields?: Partial<SheetFields>; records?: ListedSheet['records'] };
 type Case = {
     name: string;
     sheets: { S?: Part; T?: Part };
@@ -26,11 +28,11 @@ const FILTER = { rect: [2, 0, 20, 4] } as const;
 const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
 
 function bookOf({ S, T }: Case['sheets']): Book {
-    const sheet = (id: string, order: string, part: Part = {}): SheetContent => {
+    const sheet = (id: string, order: string, part: Part = {}): ListedSheet => {
         const fields: SheetFields = { name: id, order, ...part.fields };
         return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: part.records ?? {} };
     };
-    return { g: 1, now: 1, seed: 1, computed: false, sheets: [sheet('S', 'a0', S), sheet('T', 'a1', T)] };
+    return bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet('S', 'a0', S), sheet('T', 'a1', T)] });
 }
 
 function product({ sheets, ops, read }: Case): unknown {
@@ -440,19 +442,23 @@ const CASES: Case[] = [
         read: validationRanges,
         expected: [[10, 5, 11, 5]],
     },
+    // The owner, 1 Dec: a cut carries everything on the cells, rule ranges included.
     {
-        name: 'a rule range wholly in the block stays when the block goes to another sheet',
+        name: 'a rule wholly in the block goes with it to another sheet, under its id',
         sheets: { S: { records: { validation: { v: { ranges: [[2, 2, 3, 2]], order: 'a0', rule: RULE } } } } },
         ops: [moveOp([2, 2, 3, 2], 10, 5, 'T')],
-        read: validationRanges,
-        expected: [[2, 2, 3, 2]],
+        read: (sheets) => [validationRanges(sheets), sheets.get('T')?.records.validation?.v?.ranges],
+        expected: [undefined, [[10, 5, 11, 5]]],
     },
     {
-        name: 'a rule range partly in the block stays',
+        name: 'a rule range partly in the block is split: its cells in the block go along, the rest stay',
         sheets: { S: { records: { validation: { v: { ranges: [[2, 2, 5, 2]], order: 'a0', rule: RULE } } } } },
         ops: [moveOp([2, 2, 3, 2], 10, 5)],
         read: validationRanges,
-        expected: [[2, 2, 5, 2]],
+        expected: [
+            [4, 2, 5, 2],
+            [10, 5, 11, 5],
+        ],
     },
     // Chart refs under a move.
     // Amendment 1 § 5: a move follows chart refs; the brief: a ref wholly in the block follows it, to the sheet it

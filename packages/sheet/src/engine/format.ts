@@ -1,26 +1,53 @@
-// A cell's value as text: what the grid shows, how General aligns it, the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format, and the type and display a formula's result writes. Its callers
-// include the grid, recalc and the xlsx import. The number format itself is the formula package's numberDisplay, which
-// a chart's ticks share.
+// A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
+// format that typed input infers, such as "25%" read as 0.25 in a percent format. The number format itself is the
+// formula package's numberDisplay.
 
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { isError, numberDisplay } from '@workspace/formula/format';
+import { ERROR_LITERALS } from '@workspace/formula/text';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
-import { dateToSerial } from './parser/helper/number';
-import type { Cell, CellMatrix, CellType, FormulaArg } from './types';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum, valueIsError } from './validation';
+import type { Literal } from './book/handle';
+import type { CellType } from './types';
+import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
+
+const DAY_MS = 86_400_000;
+// Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
+// (the Lotus leap-year bug), so every date from 1900-03-01 on sits one day later.
+const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 31);
+const LOTUS_LEAP_MS = Date.UTC(1900, 2, 1);
+
+// A Date's Excel serial, from its local calendar fields: a Date a person typed or picked means that local day, which
+// west of Greenwich is the day before in UTC.
+export function dateToSerial(value: Date): number {
+    const local = Date.UTC(
+        value.getFullYear(),
+        value.getMonth(),
+        value.getDate(),
+        value.getHours(),
+        value.getMinutes(),
+        value.getSeconds(),
+        value.getMilliseconds(),
+    );
+    return (local - EXCEL_EPOCH_MS + (local >= LOTUS_LEAP_MS ? DAY_MS : 0)) / DAY_MS;
+}
 
 // Excel's uppercase TRUE/FALSE, for a typed or imported boolean and a formula's alike.
 export function booleanDisplay(value: boolean): string {
     return value ? 'TRUE' : 'FALSE';
 }
 
-// Excel's General alignment, for a cell without its own, as the editor and the HTML export draw it: numbers and dates
-// right, booleans and errors centered, text left. An error is one by its value too, whatever type its cell carries.
-export function generalAlign(cell: Cell | null | undefined): '0' | '1' | '2' {
-    const value = cell?.v;
+// A cell's horizontal alignment code, 0 center, 1 left and 2 right, as the canvas and the HTML export draw it: its
+// own, or General's for the value it holds, which puts a number right and a boolean or an error in the center.
+export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Literal | null): '0' | '1' | '2' {
+    const own = String(look.ht);
+    if (own === '0' || own === '1' || own === '2') return own;
     if (typeof value === 'number') return '2';
-    if (typeof value === 'boolean' || cell?.ct?.t === 'e') return '0';
-    return typeof value === 'string' && valueIsError(value) ? '0' : '1';
+    return typeof value === 'boolean' || isError(value) ? '0' : '1';
+}
+
+// A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the middle.
+export function verticalAlign(look: Readonly<Pick<CellAttrs, 'vt'>>): '0' | '1' | '2' {
+    return look.vt === 1 ? '1' : look.vt === 2 ? '2' : '0';
 }
 
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and
@@ -32,99 +59,50 @@ export function numberText(value: number): string {
     return exponent === undefined ? mantissa : `${mantissa}E${exponent[0]}${exponent.slice(1).padStart(2, '0')}`;
 }
 
-// A value as text joins it (`&`, TEXTJOIN, CONCAT): a boolean upper-case, a formulajs Date as the serial the grid
-// stores, not as Date.toString().
-export function valueText(value: FormulaArg | Date): string {
-    if (typeof value === 'boolean') return booleanDisplay(value);
-    if (value instanceof Date) return numberText(dateToSerial(value));
-    if (typeof value === 'number') return numberText(value);
-    return value?.toString() ?? '';
+// Wrap breaks text alone: a number, a date, a boolean and an error stay on one line and clip, as in Excel and Google.
+export function wrapsText(tb: string | undefined, value: unknown): boolean {
+    return tb === '2' && typeof value === 'string';
 }
 
-// The value type a formula's result gives its cell, in the format a person chose. A number in a date format is a date,
-// and a text format holds every result but an error as text.
-function formulaResultType(fa: CellType['fa'], value: Cell['v']): CellType['t'] {
-    if (typeof value === 'string' && valueIsError(value)) return 'e';
-    if (fa === '@') return 's';
-    if (typeof value === 'number') return fa != null && is_date(fa) ? 'd' : 'n';
-    return typeof value === 'boolean' ? 'b' : 'g';
+// Where a wrapped line may break besides a line break: after a space, a hyphen, an en or em dash, or a CJK character,
+// which stands for a word. A word of any other script breaks only where it is longer than its line.
+export function breaksLineAfter(code: number): boolean {
+    return (
+        code === 32 ||
+        code === 45 ||
+        code === 0x2013 ||
+        code === 0x2014 ||
+        (code >= 0x3000 && code <= 0x9fff) ||
+        (code >= 0xac00 && code <= 0xd7af) ||
+        (code >= 0xf900 && code <= 0xfaff) ||
+        (code >= 0xff00 && code <= 0xffef)
+    );
 }
 
-// A formula's result takes the value's type and shows in the cell's format, which outlives it. Text stays text however
-// it reads (=TEXT(5,"000") is "005"), and a blank result leaves no value for JSON to turn into another shape.
-export function writeFormulaResult(cell: Cell, value: Cell['v']) {
-    const ct = (cell.ct ??= { fa: 'General' });
-    ct.t = formulaResultType(ct.fa, value);
-    if (value == null) {
-        delete cell.v;
-        delete cell.m;
-        return;
-    }
-    cell.v = value;
-    if (typeof value === 'number') cell.m = numberDisplay(value, ct.fa);
-    else if (typeof value === 'boolean') cell.m = booleanDisplay(value);
-    else cell.m = String(value);
+// A decimal as a person types one, such as "-1,000.50" or ".5": a sign, digits that commas group by threes, a point
+// and its fraction. The groups are its first capture and the fraction its second.
+const DECIMAL = /^\s*[+-]?(?=\.?\d)(?:\d+((?:,\d{3})+)|\d*)(?:\.(\d*))?\s*$/;
+
+// A time of day on its own, such as 13:45 or 1:45:30 PM, which a cell holds as the fraction of a day it is.
+const TIME = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s?([AP]M))?$/i;
+
+// The format a typed decimal asks for: grouped where it is, with its decimals, up to nine.
+function decimalFormat([, groups, fraction]: RegExpExecArray): string {
+    return `${groups ? '#,##0' : '0'}${fraction ? `.${'0'.repeat(Math.min(fraction.length, 9))}` : ''}`;
 }
 
-// The cell already holds what writeFormulaResult writes for the value: its value, type and display, so a recompute
-// that lands on it writes nothing.
-export function holdsFormulaResult(cell: Cell, value: Cell['v']): boolean {
-    const written: Cell = { ...cell, ct: cell.ct && { ...cell.ct } };
-    writeFormulaResult(written, value);
-    return written.v === cell.v && written.m === cell.m && written.ct?.t === cell.ct?.t;
-}
-
-// Wrap breaks text only; the value decides too, since a formula typed into a text cell keeps its ct.t.
-export function cellWrapsText(cell: Cell): boolean {
-    return cell.tb === '2' && typeof cell.v !== 'number' && cell.ct?.t !== 'n' && cell.ct?.t !== 'd';
-}
-
-// A rich-text cell keeps its text in its runs; neither `v` nor `m` holds it.
-function inlineStringText(ct: CellType): string {
-    return (ct.s ?? []).map((run) => run.v ?? '').join('');
-}
-
-// A cell's text when it is rich text, so every reader of a value or a display reads one source; undefined otherwise.
-export function richText(cell: Cell | null | undefined): string | undefined {
-    return cell?.ct?.t === 'inlineStr' && cell.ct.s?.length ? inlineStringText(cell.ct) : undefined;
-}
-
-// The value a reader compares, sorts or counts: a rich cell's text, any other cell's `v`.
-export function cellValue(cell: Cell | null | undefined): Cell['v'] {
-    return cell ? (richText(cell) ?? cell.v) : undefined;
-}
-
-// The text the grid shows: a rich cell's runs, else `m`, else `v`.
-export function cellDisplay(cell: Cell | null | undefined): Cell['v'] {
-    return cell ? (richText(cell) ?? cell.m ?? cell.v) : undefined;
-}
-
-// A plain write over a rich cell drops its runs, which would otherwise outrank the value written.
-export function dropRuns(cell: Cell) {
-    if (cell.ct?.t !== 'inlineStr') return;
-    delete cell.ct.s;
-    cell.ct.t = 'g';
-}
-
+// The display text, type and value a person's typed input infers, such as "1,000.50" read as 1000.5 in #,##0.00.
 export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
     const text = String(value);
-    let m = '';
-    let ct: CellType = {};
+    const magnitude = Math.abs(parseFloat(text));
+    let m: string;
+    let ct: CellType;
     let v: string | number | boolean = value;
+    const percent = text.endsWith('%');
+    const decimal = DECIMAL.exec(percent ? text.slice(0, -1) : text);
+    const time = TIME.exec(text);
 
-    if (/^-?[0-9]{1,}[,][0-9]{3}(\.[0-9]{1,2})?$/.test(text)) {
-        // String representing a monetary amount, e.g. 12,000.00 or -12,000.00
-        m = text;
-        v = Number(text.replace(',', ''));
-        let fa = '#,##0';
-        if (text.split('.')[1]) {
-            fa = '#,##0.';
-            for (let i = 0; i < text.split('.')[1].length; i += 1) {
-                fa += '0';
-            }
-        }
-        ct = { fa, t: 'n' };
-    } else if (text.substring(0, 1) === "'") {
+    if (text.startsWith("'")) {
         m = text.substring(1);
         ct = { fa: '@', t: 's' };
     } else if (text.toUpperCase() === 'TRUE') {
@@ -135,7 +113,7 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         m = booleanDisplay(false);
         ct = { fa: 'General', t: 'b' };
         v = false;
-    } else if (valueIsError(text)) {
+    } else if (ERROR_LITERALS.includes(text)) {
         m = text;
         ct = { fa: 'General', t: 'e' };
     } else if (ID_CARD_NUMBER.test(text)) {
@@ -143,192 +121,45 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         ct = { fa: '@', t: 's' };
     } else if (
         isRealNum(value) &&
-        Number.isFinite(parseFloat(text)) &&
-        Math.abs(parseFloat(text)) > 0 &&
-        (Math.abs(parseFloat(text)) >= 1e11 || Math.abs(parseFloat(text)) < 1e-9)
+        Number.isFinite(magnitude) &&
+        magnitude > 0 &&
+        (magnitude >= 1e11 || magnitude < 1e-9)
     ) {
         v = parseFloat(text);
-        const str = v.toExponential();
-        let fa: string;
-        if (str.indexOf('.') > -1) {
-            let strlen = str.split('.')[1].split('e')[0].length;
-            if (strlen > 5) {
-                strlen = 5;
-            }
-
-            fa = `#0.${new Array(strlen + 1).join('0')}E+00`;
-        } else {
-            fa = '#0.E+00';
-        }
-
+        const [, digits] = /\.(\d+)e/.exec(v.toExponential()) ?? [];
+        const fa = digits ? `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00` : '#0.E+00';
         ct = { fa, t: 'n' };
         m = numberDisplay(v, fa);
-    } else if (text.indexOf('%') > -1) {
-        const index = text.indexOf('%');
-        const value2 = text.substring(0, index);
-        const value3 = value2.replace(/,/g, '');
-
-        if (index === text.length - 1 && isRealNum(value3)) {
-            if (value2.indexOf('.') > -1) {
-                if (value2.indexOf('.') === value2.lastIndexOf('.')) {
-                    const value4 = value2.split('.')[0];
-                    const value5 = value2.split('.')[1];
-
-                    let len = value5.length;
-                    if (len > 9) {
-                        len = 9;
-                    }
-
-                    if (value4.indexOf(',') > -1) {
-                        let isThousands = true;
-                        const ThousandsArr = value4.split(',');
-
-                        for (let i = 1; i < ThousandsArr.length; i += 1) {
-                            if (ThousandsArr[i].length < 3) {
-                                isThousands = false;
-                                break;
-                            }
-                        }
-
-                        if (isThousands) {
-                            const fa = `#,##0.${new Array(len + 1).join('0')}%`;
-                            ct = { fa, t: 'n' };
-                            v = numeral(value).value() ?? 0;
-                            m = numberDisplay(v, fa);
-                        } else {
-                            m = text;
-                            ct = { fa: '@', t: 's' };
-                        }
-                    } else {
-                        const fa = `0.${new Array(len + 1).join('0')}%`;
-                        ct = { fa, t: 'n' };
-                        v = numeral(value).value() ?? 0;
-                        m = numberDisplay(v, fa);
-                    }
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else if (value2.indexOf(',') > -1) {
-                let isThousands = true;
-                const ThousandsArr = value2.split(',');
-
-                for (let i = 1; i < ThousandsArr.length; i += 1) {
-                    if (ThousandsArr[i].length < 3) {
-                        isThousands = false;
-                        break;
-                    }
-                }
-
-                if (isThousands) {
-                    const fa = '#,##0%';
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else {
-                const fa = '0%';
-                ct = { fa, t: 'n' };
-                v = numeral(value).value() ?? 0;
-                m = numberDisplay(v, fa);
-            }
+    } else if (text.includes('%')) {
+        if (percent && decimal) {
+            const fa = `${decimalFormat(decimal)}%`;
+            ct = { fa, t: 'n' };
+            v = numeral(value).value() ?? 0;
+            m = numberDisplay(v, fa);
         } else {
             m = text;
             ct = { fa: '@', t: 's' };
         }
-    } else if (text.indexOf('.') > -1) {
-        if (text.indexOf('.') === text.lastIndexOf('.')) {
-            const value1 = text.split('.')[0];
-            const value2 = text.split('.')[1];
-
-            let len = value2.length;
-            if (len > 9) {
-                len = 9;
-            }
-
-            if (value1.indexOf(',') > -1) {
-                let isThousands = true;
-                const ThousandsArr = value1.split(',');
-
-                for (let i = 1; i < ThousandsArr.length; i += 1) {
-                    if (!isRealNum(ThousandsArr[i]) || ThousandsArr[i].length < 3) {
-                        isThousands = false;
-                        break;
-                    }
-                }
-
-                if (isThousands) {
-                    const fa = `#,##0.${new Array(len + 1).join('0')}`;
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else {
-                if (isRealNum(value1) && isRealNum(value2)) {
-                    const fa = `0.${new Array(len + 1).join('0')}`;
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            }
-        } else {
-            m = text;
-            ct = { fa: '@', t: 's' };
-        }
+    } else if (decimal && /[.,]/.test(text)) {
+        const fa = decimalFormat(decimal);
+        ct = { fa, t: 'n' };
+        v = Number(text.replace(/,/g, ''));
+        m = numberDisplay(v, fa);
     } else if (isPlainNumber(value)) {
         v = parseFloat(text);
         m = numberDisplay(v);
         ct = { fa: 'General', t: 'n' };
-    } else if (isdatetime(value, '24') && (text.indexOf('.') > -1 || text.indexOf(':') > -1 || text.length < 16)) {
-        v = dateToSerial(new Date(text.replace(/-/g, '/')));
-
-        let fa: string;
-        if (v.toString().indexOf('.') > -1) {
-            if (text.length > 18) {
-                fa = 'yyyy-MM-dd hh:mm:ss';
-            } else if (text.length > 11) {
-                fa = 'yyyy-MM-dd hh:mm';
-            } else {
-                fa = 'yyyy-MM-dd';
-            }
-        } else {
-            fa = 'yyyy-MM-dd';
-        }
-
+    } else if (isdatetime(value, '24') || isdatetime(value, '12')) {
+        v = dateToSerial(new Date(text.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
+        const clock = `h:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
+        const fa = Number.isInteger(v) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
-    } else if (isdatetime(value, '12') && (text.indexOf('.') > -1 || text.indexOf(':') > -1 || text.length < 20)) {
-        v = dateToSerial(
-            new Date(
-                text
-                    .replace(/-/g, '/')
-                    .replace(/(AM|PM)/gi, ' $1')
-                    .replace(/ {2,}/g, ' '),
-            ),
-        );
-
-        let fa: string;
-        if (v.toString().indexOf('.') > -1) {
-            if (text.length > 20) {
-                fa = 'yyyy-MM-dd hh:mm:ss AM/PM';
-            } else if (text.length > 13) {
-                fa = 'yyyy-MM-dd hh:mm AM/PM';
-            } else {
-                fa = 'yyyy-MM-dd';
-            }
-        } else {
-            fa = 'yyyy-MM-dd';
-        }
-
+    } else if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
+        const [, hour, minute, second = '0', half] = time;
+        const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
+        v = (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400;
+        const fa = `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
     } else {
@@ -337,68 +168,4 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
     }
 
     return [m, ct, v];
-}
-
-export { isValidFormat as isValidNumberFormat } from 'numfmt';
-
-export function is_date(fmt: number | string): boolean {
-    if (typeof fmt !== 'string') return false;
-    return isDateFormat(fmt);
-}
-
-function fuzzynum(s: string | number | boolean) {
-    let v = Number(s);
-    if (typeof s === 'number') {
-        return s;
-    }
-    if (typeof s === 'boolean') {
-        return s ? 1 : 0;
-    }
-    if (!Number.isNaN(v)) return v;
-    let wt = 1;
-    let ss = s
-        .replace(/([\d]),([\d])/g, '$1$2')
-        .replace(/[$]/g, '')
-        .replace(/[%]/g, () => {
-            wt *= 100;
-            return '';
-        });
-    v = Number(ss);
-    if (!Number.isNaN(v)) return v / wt;
-    ss = ss.replace(/[(](.*)[)]/, (_match, inner: string) => {
-        wt = -wt;
-        return inner;
-    });
-    v = Number(ss);
-    if (!Number.isNaN(v)) return v / wt;
-    return v;
-}
-
-function cellAttr(d: CellMatrix, r: number, c: number, attr: 'm' | 'v'): string | number | boolean | null {
-    const cell = d[r]?.[c];
-    if (cell == null || typeof cell !== 'object') return null;
-    // Date cells always return the display string (m)
-    if (cell.ct?.t === 'd') return cell.m ?? null;
-    return cell[attr] ?? null;
-}
-
-export function valueShowEs(r: number, c: number, d: CellMatrix) {
-    const m = cellAttr(d, r, c, 'm');
-    if (m == null) {
-        return cellAttr(d, r, c, 'v');
-    }
-
-    if (!Number.isNaN(fuzzynum(m))) {
-        // Numeric-looking display string: keep the display only for percent strings,
-        // otherwise prefer the raw value.
-        const isPercentString = typeof m === 'string' && m.indexOf('%') > -1;
-        return isPercentString ? m : cellAttr(d, r, c, 'v');
-    }
-
-    // Non-numeric display string: keep it for date/boolean cells, else fall back to raw value.
-    const cellType = d[r]?.[c]?.ct?.t;
-    if (cellType === 'd' || cellType === 'b') {
-        return m;
-    }
-    return cellAttr(d, r, c, 'v');
 }

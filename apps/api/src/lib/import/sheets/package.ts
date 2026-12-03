@@ -12,13 +12,13 @@ import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS, openPackage, optional, rel
 import { IMPORT_MESSAGES } from '../messages';
 
 // A chart sheet is a sheet without a grid, holding its drawing's chart.
-export type WorkbookSheet = { name: string; path: string; hidden: boolean; chartSheet: boolean };
+type WorkbookSheet = { name: string; path: string; hidden: boolean; chartSheet: boolean };
 
 // A name the workbook defines and the text it refers to, as Excel writes it: a range, a constant or a formula. A local
 // name holds the name of the one sheet it is defined on, as the workbook writes that sheet's name.
 export type DefinedName = { name: string; sheet?: string; text: string };
 
-export type XlsxPackage = {
+type XlsxPackage = {
     pkg: OoxmlPackage;
     // In the workbook's order.
     sheets: WorkbookSheet[];
@@ -27,7 +27,6 @@ export type XlsxPackage = {
     date1904: boolean;
     styles?: XmlElement;
     theme?: XmlElement;
-    // Bytes, as readInBatches reads them.
     sharedStrings?: Uint8Array;
 };
 
@@ -82,22 +81,18 @@ export function readXlsxPackage(bytes: Uint8Array): XlsxPackage {
 export const BATCH_BYTES = 1024 * 1024;
 
 // A batch ends at the first child past BATCH_BYTES, so one long row or shared string is a batch of its own, parsed as
-// one tree: past this it is refused. The corpus's longest is a 2.5 MB row.
-export const MAX_BATCH_BYTES = 12 * 1024 * 1024;
+// one tree: past this it is refused.
+const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 
-// A node costs its parse and its memory whatever it emits, so the grids and the shared strings are charged their
-// elements before the first batch of a part is parsed, together, and a sqref its references before they are parsed: a
-// file of empty cells, rows or strings is refused before any is read. The corpus holds at most 7.3M, in a Zenodo
-// workbook of a million rows. A little over twice that keeps the cheapest flood, empty strings parsed at about 0.3 µs
-// each, near 5 s.
+// A node costs its parse and its memory whatever it emits, so a file of empty cells or strings is refused before any
+// is read.
 export const MAX_XLSX_ELEMENTS = 16_000_000;
 
 export type ReadBudget = {
     // MAX_XLSX_ELEMENTS: charged by what is parsed, and spent by a chart, which past it is left out, not the workbook.
     elements: Budget;
-    // Called with what is about to be parsed whole: a sheet's or the shared strings' part past its batches, or a part
-    // whose cut can't be checked. These never pass through openPackage's part(), so they have a budget of its values
-    // of their own, together across the parts; the corpus's most is 1.6 MB and 50,000 tags. Throws past it.
+    // Called with a part about to be parsed whole outside openPackage's part(), such as a sheet past its grid, against
+    // the package budget's values of its own across the parts. Throws past it.
     chargeWhole(text: Uint8Array): void;
 };
 
@@ -114,10 +109,8 @@ export function readBudget(): ReadBudget {
     };
 }
 
-// Bun has no streaming XML and a tree costs about 100 times its text, so the children of the root, or of its
-// child `container`, are parsed a batch at a time behind the part's prolog and start tags, so prefixes bind and a
-// DOCTYPE is still refused. The cut is checked: the rest must parse with a marker in the children's place, and each
-// batch alone, else the part is parsed whole. The rest is parsed first, so it is read before the children.
+// The children of the root, or of its child `container`, parsed a batch at a time behind the part's prolog and start
+// tags, since Bun has no streaming XML. The rest is parsed first, a marker in the children's place.
 export function readInBatches(
     part: Uint8Array,
     container: string | undefined,
@@ -133,7 +126,14 @@ export function readInBatches(
     const span = childrenSpan(text, container);
     const restText = span && Buffer.concat([text.subarray(0, span.start), MARKER, text.subarray(span.end)]);
     if (restText) budget.chargeWhole(restText);
-    const rest = restText && parseCut(restText);
+    // Malformed XML here is no verdict: the cut may sit in a comment, CDATA or an instruction, so the part is then
+    // read whole.
+    let rest: XmlElement | undefined;
+    try {
+        rest = restText && (parseOoxml(restText) ?? undefined);
+    } catch (error) {
+        if (!(error instanceof XmlError)) throw error;
+    }
     const holder = holderOf(rest);
     if (!span || !holder?.children.some(isMarker)) {
         budget.chargeWhole(text);
@@ -147,23 +147,16 @@ export function readInBatches(
         const step = Math.max(BATCH_BYTES, within.wrapper.length);
         // Parsed again in front of every batch, so charged again for every batch.
         const wrapperElements = elementsIn(within.wrapper);
-        let read = 0;
         for (let at = within.start; at < within.end; ) {
             const next = at + step < within.end ? findTag(text, open, at + step) : -1;
             const end = next < 0 || next > within.end ? within.end : next;
             if (end - at > MAX_BATCH_BYTES) throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
             budget.elements.charge(wrapperElements);
-            const batch = parseCut(Buffer.concat([within.wrapper, text.subarray(at, end), within.closing]));
-            if (!batch) {
-                // A cut a comment, CDATA or an instruction hides breaks the batch it ends; the batches before it ended at
-                // a child, so the part is read whole past the children they held.
-                budget.chargeWhole(text);
-                yield* childrenOf(parseOoxml(part) ?? undefined).slice(read);
-                return;
-            }
-            const children = childrenOf(batch);
-            read += children.length;
-            yield* children;
+            // A cut a comment, CDATA or an instruction hides breaks the batch it ends, which no writer's file has:
+            // its XML error refuses the part.
+            yield* childrenOf(
+                parseOoxml(Buffer.concat([within.wrapper, text.subarray(at, end), within.closing])) ?? undefined,
+            );
             at = end;
         }
     }
@@ -175,17 +168,6 @@ const MARKER = Buffer.from(`<cut xmlns="${MARKER_NS}"/>`);
 
 function isMarker(node: XmlElement['children'][number]): boolean {
     return typeof node === 'object' && 'ns' in node && node.ns === MARKER_NS;
-}
-
-// Malformed XML here is no verdict: the cut may sit in a comment, CDATA or an instruction, so the part is then read
-// whole.
-function parseCut(text: Buffer): XmlElement | undefined {
-    try {
-        return parseOoxml(text) ?? undefined;
-    } catch (error) {
-        if (error instanceof XmlError) return undefined;
-        throw error;
-    }
 }
 
 type Span = {
@@ -233,7 +215,7 @@ const NAME_ENDS = new Set([...SPACES, SLASH, GREATER_THAN]);
 // A '<' that opens an element, a comment or an instruction; an end tag adds no node.
 function elementsIn(text: Uint8Array): number {
     let elements = 0;
-    // A plain walk: indexOf's call per '<' is ten times slower on a part of empty elements.
+    // A plain walk: a call to indexOf per '<' costs more than it saves on a part of empty elements.
     for (let at = 0; at < text.length; at++) if (text[at] === LESS_THAN && text[at + 1] !== SLASH) elements++;
     return elements;
 }

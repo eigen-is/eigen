@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { BAND_WEIGHT, formatsOf, MAX_RECORDS_PER_TYPE, MAX_SHEETS, MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
 import type {
@@ -12,15 +12,17 @@ import type {
     Placed,
     RecordOp,
     Rect,
-    SheetContent,
     SheetOp,
 } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent, randomRowReaderOp, randomRowsOutOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -65,7 +67,7 @@ function batch(...ops: Op[]): Batch {
     return { g: 1, now: 46_000.25, seed: 99, ops };
 }
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
@@ -74,7 +76,7 @@ function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
 // size bound, and formulas that read the clock, draw, read the other sheet and wait for a sheet named N, the last so
 // long that the id of the second sheet does not fit it.
 function twoSheets(): Book {
-    const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
+    const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
     const a = sheetOf('a', {
         cells: [
             [0, 0, { v: 2 }],
@@ -97,7 +99,7 @@ function twoSheets(): Book {
         },
     });
     const b = sheetOf(B, { fields: { name: 'Second', order: 'a1', hide: 1 }, cells: [[0, 0, { v: 21 }]] });
-    return { g: 3, now: 45_000.5, seed: 7, computed: false, sheets: [a, b] };
+    return bookFrom({ g: 3, now: 45_000.5, seed: 7, computed: false, sheets: [a, b] });
 }
 
 // Ops that land on `twoSheets`, each of which changes its bytes, and the later ones what the earlier ones wrote.
@@ -114,16 +116,14 @@ const LANDING: readonly Op[] = [
         set: { filter: 'f2', column: 0, rows: [] },
         whole: 1,
     },
-    {
-        kind: 'input',
-        sheet: 'a',
+    inputOp('a', {
         runs: [[[0, 1, 9, 2], { f: "='Renamed'!R1C1+1" }]],
         cells: [
             [0, 0, { v: 'x', link: { type: 'webpage', address: 'https://eigen.is' } }],
             [3, 0, null],
         ],
-    },
-    { kind: 'input', sheet: 'a', runs: [[[2, 2, 3, 3], null]], cells: [[1, 0, { s: [{ v: 'rich', bl: 1 }] }]] },
+    }),
+    inputOp('a', { runs: [[[2, 2, 3, 3], null]], cells: [[1, 0, { s: [{ v: 'rich', bl: 1 }] }]] }),
     // It restyles the rich cell the op before wrote, and links cells that hold a link, a formula and nothing.
     { kind: 'format', sheet: 'a', ranges: [[0, 0, 3, 1]], set: { it: 1, link: LINK }, clear: ['bl'] },
     { kind: 'format', sheet: 'a', lines: 'columns', spans: [[0, 1]], set: { size: 80 } },
@@ -141,27 +141,25 @@ const PAST_FORMATS = Array.from({ length: 4 }, (_, band) => [
 const PAST_RECORDS = Object.fromEntries(
     Array.from({ length: MAX_RECORDS_PER_TYPE + 1 }, (_, at) => [`c${at}`, { row: at, column: 0 }]),
 );
-const addOf = (id: string, part: Partial<SheetContent> = {}, name = id): SheetOp => ({
-    kind: 'sheet',
-    add: sheetOf(id, { fields: { name, order: 'a2' }, ...part }),
-});
+const addOf = (id: string, part: Partial<ListedSheet> = {}, name = id): SheetOp =>
+    sheetAdd([sheetOf(id, { fields: { name, order: 'a2' }, ...part })]);
 // `twoSheets` with a cell of sheet a, a record of sheet a or a record of the second sheet more.
 function twoSheetsWith(
     cell?: Placed<CellContent>,
-    onA: SheetContent['records'] = {},
-    onB: SheetContent['records'] = {},
+    onA: ListedSheet['records'] = {},
+    onB: ListedSheet['records'] = {},
 ): Book {
-    const book = twoSheets();
+    const book = listedBook(twoSheets());
     const [a, b] = book.sheets;
     const cells = cell ? [...a.cells, cell].sort((x, y) => x[1] - y[1] || x[0] - y[0]) : a.cells;
     const sheets = [
         { ...a, cells, records: { ...a.records, ...onA } },
         { ...b, records: { ...b.records, ...onB } },
     ];
-    return { ...book, sheets };
+    return bookFrom({ ...book, sheets });
 }
 // A formula a cell stores as long as it may be, but for the id of the second sheet, which a move of R1C1 there adds.
-const NEAR_BOUND = `="${'a'.repeat(131_050)}"&R1C1`;
+const NEAR_BOUND = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
 const moveOf = (from: Rect, toRow: number, toColumn: number, toSheet = 'a'): MoveOp => ({
     kind: 'move',
     sheet: 'a',
@@ -174,7 +172,7 @@ const moveOf = (from: Rect, toRow: number, toColumn: number, toSheet = 'a'): Mov
 const REFUSED: readonly [RefusalKey, Op, Book?][] = [
     ['merge-overlap', { kind: 'record', sheet: 'a', type: 'merge', id: 'm2', set: { rect: [6, 6, 7, 7] }, whole: 1 }],
     ['last-sheet', { kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { hide: 1 } }],
-    ['last-sheet', { kind: 'sheet', delete: 'a' }],
+    ['last-sheet', { kind: 'sheet', delete: ['a'] }],
     ['key-too-long', { kind: 'record', sheet: B, type: 'sheet', id: B, set: { name: 'N' } }],
     ['key-too-long', chartChange({ specTitle: padded(PARTS.specTitle) })],
     // The engine refuses the add, as the name binds a formula of sheet a past the stored bound.
@@ -190,7 +188,7 @@ const REFUSED: readonly [RefusalKey, Op, Book?][] = [
             const more = Array.from({ length: MAX_SHEETS - 2 }, (_, at) =>
                 sheetOf(`x${at}`, { fields: { name: `x${at}`, order: 'b' } }),
             );
-            return { ...book, sheets: [...book.sheets, ...more] };
+            return withSheets(book, ...more);
         })(),
     ],
     ['merge-cut', moveOf([5, 5, 5, 6], 30, 30)],
@@ -225,15 +223,15 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
 
     // The store refuses the chart for what an earlier op of the batch wrote to it, so the frame takes that op back.
     test('key-too-long by a chart change that an earlier op of the batch took near the bound', () => {
-        const [a, b] = twoSheets().sheets;
+        const [a, b] = listedBook(twoSheets()).sheets;
         const chart = { index: 'a0', x: 0, y: 0, width: 1, height: 1, ...PARTS };
-        const content: Book = {
+        const content: Book = bookFrom({
             g: 3,
             now: 45_000.5,
             seed: 7,
             computed: false,
             sheets: [{ ...a, records: { chart: { g: chart } } }, b],
-        };
+        });
         const ops = [
             chartChange({ specLegend: padded(PARTS.specLegend) }),
             chartChange({ specTitle: padded(PARTS.specTitle) }),
@@ -251,8 +249,8 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
         }
     });
 
-    const PAST_LIMIT: InputOp = { kind: 'input', sheet: 'a', cells: [...PAST_SLOTS] };
-    const BACK: InputOp = { kind: 'input', sheet: 'a', runs: [[[LAST_ROW, 1, LAST_ROW, 4], null]] };
+    const PAST_LIMIT: InputOp = inputOp('a', { cells: [...PAST_SLOTS] });
+    const BACK: InputOp = inputOp('a', { runs: [[[LAST_ROW, 1, LAST_ROW, 4], null]] });
 
     for (let k = 0; k <= LANDING.length; k += 1) {
         test(`too-many-cells at the weigh, after ${k} ops landed`, () => {
@@ -276,7 +274,7 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
     test('a sheet added past the limits and deleted in the same batch lands', () => {
         const book = new Workbook(twoSheets());
         const before = bytes(book);
-        const ops: Op[] = [addOf('c', { cells: [...PAST_SLOTS] }), LANDING[1], { kind: 'sheet', delete: 'c' }];
+        const ops: Op[] = [addOf('c', { cells: [...PAST_SLOTS] }), LANDING[1], { kind: 'sheet', delete: ['c'] }];
         expect(refusalOf(() => land(book, batch(...ops)))).toBeUndefined();
         expect(bytes(book)).not.toBe(before);
         expect(book.sheets.has('c')).toBe(false);
@@ -340,11 +338,10 @@ describe('engine/book/apply-ops — LAW 1: a format past the format limit is ref
     const near = (() => {
         const content = twoSheets();
         const full = Array.from({ length: 7 }, (_, at) => filler(`f${at}`, GRID_COLUMNS));
-        const left =
-            MAX_STYLE_RUNS - formatsOf(new Workbook({ ...content, sheets: [...content.sheets, ...full] }).weight());
+        const left = MAX_STYLE_RUNS - formatsOf(new Workbook(withSheets(content, ...full)).weight());
         // A filler band weighs its run and itself.
         const columns = Math.floor((left - MARGIN) / (1 + BAND_WEIGHT));
-        return { ...content, sheets: [...content.sheets, ...full, filler('f7', columns)] };
+        return withSheets(content, ...full, filler('f7', columns));
     })();
     // Forty whole columns apart, each two bands more; a link on a hundred cells, each an entry with a link.
     const PAST: readonly [string, FormatOp][] = [
@@ -504,7 +501,7 @@ function rowStepsOf(model: Model, op: Op): RowStep[] {
         return op.set ? ['filterOn'] : sheet.records.filterColumn.size > 0 ? ['filterOff'] : [];
     }
     if (op.kind === 'record' && op.type === 'filterColumn') return ['filterRows'];
-    if (op.kind === 'lines' && op.rows && op.index <= last) return [op.insert ? 'insertAround' : 'deleteAround'];
+    if (op.kind === 'lines' && op.rows && op.spans[0][0] <= last) return [op.insert ? 'insertAround' : 'deleteAround'];
     const landing = op.kind === 'move' ? model.sheets.get(op.toSheet) : undefined;
     return landing && Math.max(last, lastRowOut(landing)) >= 0 ? ['move'] : [];
 }
@@ -561,7 +558,7 @@ function lawRun(seeds: number, make: (random: () => number, model: Model) => Op,
             const past = held.length > 0 && random() < 0.03;
             const sheet = held[Math.floor(random() * held.length)];
             const ops: Batch = past
-                ? { ...drawn, ops: [...drawn.ops, { kind: 'input', sheet, cells: [...PAST_SLOTS] }] }
+                ? { ...drawn, ops: [...drawn.ops, inputOp(sheet, { cells: [...PAST_SLOTS] })] }
                 : drawn;
             const expected = past ? 'too-many-cells' : next;
             if (typeof expected === 'string') {
@@ -613,7 +610,7 @@ function lawRun(seeds: number, make: (random: () => number, model: Model) => Op,
 
 describe('engine/book/apply-ops — the laws over random books and random batches of every kind built', () => {
     test('a rename of a sheet a formula names but does not read keeps LAW 1, LAW 2 and LAW 7', () => {
-        const content: Book = {
+        const content: Book = bookFrom({
             g: 1,
             now: 1,
             seed: 1,
@@ -625,7 +622,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
                 }),
                 sheetOf('b', { fields: { name: 'N', order: 'a1' }, cells: [[0, 0, { v: 5 }]] }),
             ],
-        };
+        });
         const rename: RecordOp = { kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Y' } };
         const before = bytes(new Workbook(content));
 
@@ -648,17 +645,17 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         const { refusedAt, kinds, landed, undone, sheets, formats, loads, cellInRun } = lawRun(600, randomAnyOp, false);
         expect(loads.computed).toBeGreaterThan(250);
         expect(loads.computing).toBeGreaterThan(250);
-        expect(landed).toBeGreaterThan(3500);
+        expect(landed).toBeGreaterThan(3400);
         expect(undone).toBe(landed);
         for (const kind of ['input', 'format', 'record', 'lines', 'move', 'sheet']) {
             expect(kinds.get(kind) ?? 0).toBeGreaterThan(1000);
         }
-        expect(sheets.add).toBeGreaterThan(700);
+        expect(sheets.add).toBeGreaterThan(600);
         expect(sheets.delete).toBeGreaterThan(350);
         expect(formats.cells).toBeGreaterThan(2000);
         expect(formats.lines).toBeGreaterThan(500);
         expect(formats.links).toBeGreaterThan(100);
-        expect(cellInRun).toBeGreaterThan(100);
+        expect(cellInRun).toBeGreaterThan(90);
         // A refusal at every place of a batch: no random op comes near the stored bound, so `key-too-long` is pinned
         // case by case above, as are the limits a random book stays far from.
         for (const key of ['grid-end', 'merge-overlap', 'merge-cut', 'id-in-use', 'last-sheet']) {

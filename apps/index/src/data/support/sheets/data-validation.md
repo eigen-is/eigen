@@ -80,8 +80,8 @@ The rule is removed from those cells. Press **Ctrl+Z** (Mac: **⌘Z**) to bring 
 
 ## Rules when you paste or insert
 
-When you copy or cut cells and paste them in the same browser tab, their rules come along. They replace the rules of the cells you paste over, and a copied cell without a rule removes the rule where it lands. Filling cells works the same way. A sort leaves rules where they are.
+When you copy or cut cells and paste them in the same browser tab, their rules come along, also to another tab of the spreadsheet. They replace the rules of the cells you paste over, and a copied cell without a rule removes the rule where it lands. Filling cells and the format painter work the same way. A sort leaves rules where they are.
 
 A row or column you insert inside a rule's range gets the rule. One you insert above or right below the range doesn't.
 
-A rule can't be broken into too many separate pieces. Pasting a cell with a rule and one without down a long column can reach that limit, since the rule would land on every other row. The cells still land, but past the limit they get no rule. An edit that would cut an existing rule into too many pieces removes that rule. The same goes for a fill, a move and the format painter.
+A rule can't be broken into too many separate pieces. Pasting a cell with a rule and one without down a long column can reach that limit, since the rule would land on every other row. Such a paste shows a notice and changes nothing, and so does a fill, a move, the format painter or removing a rule that would cut a rule into too many pieces.

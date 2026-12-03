@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MOST_TEXT } from '@workspace/formula/text';
+import { columnIndexToLabel, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { loadBook } from '@workspace/sheet/engine';
+import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_CELLS, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { build, deflated } from '../../fixtures/raw-zip';
+import { xlsxFixture } from '../../fixtures/xlsx';
 
 // The bounds an untrusted xlsx meets. The zip refuses an archive past its caps before anything inflates; past that the
 // reader parses only what it charges against the read budget (package.ts), and emits only what it charges against one
@@ -91,21 +96,45 @@ const rowsOf = (count: number, cell: (r: number) => string) =>
 
 const MB = 1024 * 1024;
 
-type Measured = { cells?: number[]; status?: number; message?: string; rssGrowth: number; cpuMs: number };
+// Styles 1 and 2 fill a cell red and blue.
+const FILLS = {
+    name: 'xl/styles.xml',
+    xml: `<styleSheet xmlns="${SML}"><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0000FF"/></patternFill></fill></fills><cellXfs count="3"><xf/><xf fillId="2"/><xf fillId="3"/></cellXfs></styleSheet>`,
+};
+
+// Style 1 wraps its text.
+const WRAP = {
+    name: 'xl/styles.xml',
+    xml: `<styleSheet xmlns="${SML}"><cellXfs count="2"><xf/><xf><alignment wrapText="1"/></xf></cellXfs></styleSheet>`,
+};
+
+type Measured = {
+    cells?: number[];
+    bands?: number[];
+    merges?: number[];
+    status?: number;
+    message?: string;
+    rssGrowth: number;
+    cpuMs: number;
+};
 
 // A process of its own with a deadline, so its peak RSS is the import's alone and a file the reader expands can't hold
 // the suite; a refusal reports itself.
 function measuredImport(file: Buffer): Measured {
     const script = `
-        const { xlsxToSheets } = await import(process.env.READER);
+        const { readXlsx } = await import(process.env.READER);
         const { peakRss } = await import(process.env.PEAK_RSS);
         const data = new Uint8Array(await Bun.stdin.arrayBuffer());
         const peak = peakRss();
         const cpu = process.cpuUsage();
         let result = {};
         try {
-            const sheets = xlsxToSheets(data);
-            result = { cells: sheets.map((sheet) => sheet.celldata.length) };
+            const { sheets } = readXlsx(data, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => 'sheet-' + index });
+            result = {
+                cells: sheets.map((sheet) => sheet.cells.reduce((count, run) => count + run.length - 2, 0)),
+                bands: sheets.map((sheet) => sheet.bands.length),
+                merges: sheets.map((sheet) => Object.keys(sheet.records.merge ?? {}).length),
+            };
         } catch (error) {
             result = { status: error.status, message: error.message };
         }
@@ -132,6 +161,7 @@ function measuredImport(file: Buffer): Measured {
 
 const TOO_LARGE = { status: 413, message: 'This spreadsheet is too large to import' };
 const TOO_MANY_CELLS = { status: 413, message: 'Spreadsheet has too many cells' };
+const TOO_MUCH_TEXT = { status: 413, message: 'This spreadsheet holds more text than Eigen can open' };
 const INVALID = { status: 400, message: 'Not a valid xlsx file' };
 
 // Each is a 1.5 KB file that would expand per cell, past the deadline at gigabytes, so a scan refuses
@@ -153,7 +183,7 @@ describe('a range a file declares costs what it emits', () => {
         [
             '10,001 merges',
             { after: merges(...Array.from({ length: 10_001 }, (_, i) => `A${i + 1}:B${i + 1}`)) },
-            { cells: [20_002] },
+            { cells: [1], merges: [10_001] },
         ],
         // A column range stops at the grid.
         ['a column range past the grid', { before: columns(1, 100_000_000) }, { cells: [1] }],
@@ -232,25 +262,25 @@ describe('each cap', () => {
     }, 30_000);
 
     // Counting a row's last column walked every slot before it: 50,000 rows ending at XFD took 14.5 s.
-    test('rows reaching far columns are too many cells at no cost', () => {
+    test('rows reaching the last column cost what the same rows at A do', () => {
         const rows = (column: string) => xlsx({ data: rowsOf(50_000, (r) => `<c r="${column}${r}"><v>1</v></c>`) });
         const result = measuredImport(rows('XFD'));
-        expect(result).toMatchObject(TOO_MANY_CELLS);
+        expect(result).toMatchObject({ cells: [50_000] });
         // Against the same rows at A, so a machine's speed cancels out.
         expect(result.cpuMs / measuredImport(rows('A')).cpuMs).toBeLessThan(3);
     }, 30_000);
 
     // One shared string is copied into every cell that names it: 2,000 cells of a 1 MB rich string reached 9.7 GB.
-    test('text past its cap is too large at no cost', () => {
+    test("value text past the workbook's bound is refused at no cost", () => {
         const text = 'a'.repeat(1_000_000);
         // A rich cell holds its text once, in its runs.
-        const cells = Math.ceil(MAX_TEXT / text.length) + 1;
+        const cells = Math.ceil(MOST_TEXT / text.length) + 1;
         const result = measuredImport(
             xlsx({ data: rowsOf(cells, (r) => `<c r="A${r}" t="s"><v>0</v></c>`) }, [
                 sst(`<si><r><t>${text}</t></r><r><t>b</t></r></si>`),
             ]),
         );
-        expect(result).toMatchObject(TOO_LARGE);
+        expect(result).toMatchObject(TOO_MUCH_TEXT);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
@@ -267,20 +297,77 @@ describe('each cap', () => {
         expect(result.cpuMs).toBeLessThan(5_000);
     }, 30_000);
 
-    test('emitted text may reach its cap across the workbook', () => {
-        // A plain shared string reaches every cell as one string, its value and its display, beside its format.
-        const cells = 128;
-        const text = 'a'.repeat((MAX_TEXT / cells - 'General'.length) / 2);
-        const half = Math.floor(cells / 2);
-        const shared = (count: number) => rowsOf(count, (r) => `<c r="A${r}" t="s"><v>0</v></c>`);
-        const file = (more: string) =>
-            xlsx({ data: shared(half), sheets: [`<sheetData>${shared(cells - half)}${more}</sheetData>`] }, [
-                sst(`<si><t>${text}</t></si><si><t>b</t></si>`),
-            ]);
-        expect(measuredImport(file(''))).toMatchObject({ cells: [half, cells - half] });
-        expect(
-            measuredImport(file(`<row r="${cells + 1}"><c r="A${cells + 1}" t="s"><v>1</v></c></row>`)),
-        ).toMatchObject(TOO_LARGE);
+    // A file the reader let through opened as a book only up to the book's own bound: 67 to 250 million characters
+    // imported, and then never opened.
+    test('value text may reach the bound across the workbook, and the book opens; one character more is refused', () => {
+        const longest = 'a'.repeat(32_767);
+        const full = Math.floor(MOST_TEXT / longest.length);
+        const file = (left: number) =>
+            xlsx(
+                {
+                    data: rowsOf(full / 2, (r) => `<c r="A${r}" t="s"><v>0</v></c>`),
+                    sheets: [
+                        `<sheetData>${rowsOf(full / 2 + 1, (r) => `<c r="A${r}" t="s"><v>${r > full / 2 ? 1 : 0}</v></c>`)}</sheetData>`,
+                    ],
+                },
+                [sst(`<si><t>${longest}</t></si><si><t>${'b'.repeat(left)}</t></si>`)],
+            );
+        const at = file(MOST_TEXT - full * longest.length);
+        expect(measuredImport(at)).toMatchObject({ cells: [full / 2, full / 2 + 1] });
+        const { sheets, formulas } = readXlsx(at, {
+            maxMediaBytes: 1e9,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const content = { g: 0, now: 0, seed: 0, computed: false, formulas, sheets };
+        expect(typeof loadBook(encodeBook(content), [])).toBe('object');
+        expect(measuredImport(file(MOST_TEXT - full * longest.length + 1))).toMatchObject(TOO_MUCH_TEXT);
+    }, 60_000);
+
+    // The workbook does not weigh a formula's text, so the reader's own cap bounds it: one shared formula of 8,000
+    // characters down 32,000 rows spells 256 million characters into the snapshot from a file of a few kilobytes.
+    test('formula text past its cap is too large at no cost', () => {
+        const formula = `LEN("${'a'.repeat(7_990)}")`;
+        const rows = Math.ceil(MAX_TEXT / formula.length) + 1;
+        const result = measuredImport(
+            xlsx({
+                data: rowsOf(rows, (r) =>
+                    r === 1
+                        ? `<c r="A1"><f t="shared" ref="A1:A${rows}" si="0">${formula}</f></c>`
+                        : `<c r="A${r}"><f t="shared" si="0"/></c>`,
+                ),
+            }),
+        );
+        expect(result).toMatchObject(TOO_LARGE);
+        expect(result.rssGrowth).toBeLessThan(256 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // A formula was inlined and parsed before anything weighed it: one 9 MB <f> in a 41 KB file peaked at 1.87 GB, and
+    // with a defined name in it ran out of memory.
+    test("a formula past Excel's length is dropped before it is read", () => {
+        const sum = Array(4_500_000).fill('1').join('+');
+        for (const names of ['', `<definedNames>${definedName('S!$A$1')}</definedNames>`]) {
+            const list = `<dataValidations><dataValidation type="list" sqref="B1"><formula1>big+${sum}</formula1></dataValidation></dataValidations>`;
+            const result = measuredImport(
+                xlsx({ data: `<row r="1"><c r="A1"><f>big+${sum}</f><v>1</v></c></row>`, after: list, names }),
+            );
+            expect(result).toMatchObject({ cells: [1] });
+            expect(result.rssGrowth).toBeLessThan(256 * MB);
+            expect(result.cpuMs).toBeLessThan(2_000);
+        }
+    }, 60_000);
+
+    // Each validation counted the rules kept before it: 100,000 past the sheet's cap took eight times what as many
+    // "Any value" ones do, which keep nothing.
+    test('validations past the cap cost what validations that keep nothing do', () => {
+        const validations = (type: string) =>
+            xlsx({
+                after: `<dataValidations>${Array.from({ length: 100_000 }, (_, i) => `<dataValidation type="${type}" operator="equal" sqref="A${i + 1}"><formula1>1</formula1></dataValidation>`).join('')}</dataValidations>`,
+            });
+        const capped = measuredImport(validations('whole'));
+        expect(capped).toMatchObject({ cells: [1] });
+        expect(capped.cpuMs / measuredImport(validations('none')).cpuMs).toBeLessThan(4);
     }, 30_000);
 
     // A validation is stored once over its ranges, so a 1 MB prompt over the whole grid costs its 1 MB once.
@@ -297,8 +384,7 @@ describe('text the import reads', () => {
     test('a merge reads a million spaces before its end in linear time', () => {
         const merge = `<mergeCells count="1"><mergeCell ref="A1:B1"${' '.repeat(1_000_000)}/></mergeCells>`;
         const result = measuredImport(xlsx({ after: merge }));
-        // The merge's second cell is one too.
-        expect(result).toMatchObject({ cells: [2] });
+        expect(result).toMatchObject({ cells: [1], merges: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 
@@ -307,6 +393,15 @@ describe('text the import reads', () => {
         const result = measuredImport(xlsx({ after: rule }));
         expect(result).toMatchObject({ cells: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // The sheets' names were repaired before any sheet was weighed: 9,990 sheets of one name took 8.3 s and 324 MB.
+    test('more sheets than a workbook holds are too large before any is read', () => {
+        const file = xlsxFixture({ sheets: Array.from({ length: 9_990 }, () => ({ name: 'S' })) });
+        const result = measuredImport(Buffer.from(file));
+        expect(result).toMatchObject(TOO_LARGE);
+        expect(result.rssGrowth).toBeLessThan(64 * MB);
+        expect(result.cpuMs).toBeLessThan(500);
     }, 30_000);
 
     // Each sheet entry read its part's hyperlinks again: 1,000 entries naming one 190 MB part took 140 s.
@@ -351,6 +446,69 @@ describe('what a file holds costs its parse', () => {
             expect(result.cpuMs).toBeLessThan(2_000);
         }
     }, 30_000);
+
+    // A column's style and a row's are bands, never a look per cell they cover.
+    test('a style over every column and one over the last row cost what the file holds', () => {
+        const result = measuredImport(
+            xlsx(
+                {
+                    before: `<cols><col min="1" max="${REFERENCE_COLUMN_COUNT}" style="1"/></cols>`,
+                    data: `<row r="1"><c r="A1" s="1"><v>1</v></c></row><row r="${REFERENCE_ROW_COUNT}" s="2" customFormat="1"/>`,
+                },
+                [FILLS],
+            ),
+        );
+        expect(result).toMatchObject({ cells: [1], bands: [6] });
+        expect(result.rssGrowth).toBeLessThan(64 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // Each column a cell cuts holds every row style's run: 2,000 columns under 4,000 alternating rows would be 8 million.
+    test("the row styles' runs across the columns the cells cut count as cells", () => {
+        const cells = Array.from({ length: 2_000 }, (_, i) => `<c r="${columnIndexToLabel(i)}1"><v>1</v></c>`).join('');
+        const rows = Array.from(
+            { length: 4_000 },
+            (_, i) => `<row r="${i + 2}" s="${1 + (i % 2)}" customFormat="1"/>`,
+        ).join('');
+        const result = measuredImport(xlsx({ data: `<row r="1">${cells}</row>${rows}` }, [FILLS]));
+        expect(result).toMatchObject(TOO_MANY_CELLS);
+        expect(result.rssGrowth).toBeLessThan(256 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // Unjoined, 20,000 rows of one style across 300 cut columns would be charged 6 million runs.
+    test('neighbouring rows of one style are one run however many columns cross them', () => {
+        const cells = Array.from({ length: 300 }, (_, i) => `<c r="${columnIndexToLabel(i)}1"><v>1</v></c>`).join('');
+        const rows = Array.from({ length: 20_000 }, (_, i) => `<row r="${i + 2}" s="1" customFormat="1"/>`).join('');
+        const result = measuredImport(xlsx({ data: `<row r="1">${cells}</row>${rows}` }, [FILLS]));
+        expect(result).toMatchObject({ cells: [300], bands: [6] });
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // A wrapped cell's row is fitted to its width, which a scan of the column spans found: 20,000 wrapped cells at XFD
+    // under 16,384 spans took 2 s, and ten merges across the grid's width each more.
+    test('a wrapped cell finds its width among every column span in log time', () => {
+        const spans = Array.from(
+            { length: REFERENCE_COLUMN_COUNT },
+            (_, i) => `<col min="${i + 1}" max="${i + 1}" width="${(i % 50) + 5}" customWidth="1"/>`,
+        ).join('');
+        const wrapped = (column: string, rows: number, after = '') =>
+            xlsx(
+                {
+                    before: `<cols>${spans}</cols>`,
+                    data: rowsOf(rows, (r) => `<c r="${column}${r}" s="1" t="inlineStr"><is><t>x</t></is></c>`),
+                    after,
+                },
+                [WRAP],
+            );
+        const last = measuredImport(wrapped('XFD', 20_000));
+        expect(last).toMatchObject({ cells: [20_000] });
+        expect(last.cpuMs / measuredImport(wrapped('A', 20_000)).cpuMs).toBeLessThan(3);
+        const across = merges(...Array.from({ length: 10 }, (_, i) => `A${i + 1}:XFD${i + 1}`));
+        const merged = measuredImport(wrapped('A', 10, across));
+        expect(merged).toMatchObject({ cells: [10], merges: [10] });
+        expect(merged.cpuMs).toBeLessThan(2_000);
+    }, 60_000);
 
     test('a 1 MB number format on 1,000 cells shows them as General', () => {
         const styles = {

@@ -1,21 +1,13 @@
 // Minimal DOM for the drag handlers, which measure from the cell area. It sits below and right of the headers, as in
-// the grid, so a test's page point counts the headers in, and its numbers live here rather than in every test.
+// the grid, so a test's page point counts the headers in, and its numbers live here rather than in every test. The
+// elements come from the test file's own window (`installHappyDom`), which it puts back when it ends.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { Window } from 'happy-dom';
+import type { Op } from '@workspace/lib/sheets/ops';
 import type { Context } from '../../../state/context';
 import { handleOverlayMouseUp } from '../../../state/events/mouse-drag';
 import { onDropCellSelectEnd } from '../../../state/modules/drop-cell';
 import type { GlobalCache, SingleRange } from '../../../state/types';
-
-const win = new Window();
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-g.window = win;
-g.document = win.document;
-g.HTMLElement = win.HTMLElement;
-g.NodeFilter = win.NodeFilter;
-g.Text = win.Text;
 
 export const GRID_GEOMETRY = {
     defaultrowlen: 19,
@@ -27,18 +19,11 @@ export function withGridGeometry(ctx: Context): Context {
     return ctx;
 }
 
-// The grid's container and scroll element, from this module's DOM. The globals are re-asserted per
-// call: the module-scope assignment doesn't re-run for cached imports, and a sibling test file in
-// the same process may have deleted the window or put a stub document in its place.
+// The grid's container and scroll element.
 export function gridElements(): { container: HTMLDivElement; scrollEl: HTMLDivElement } {
-    g.window = win;
-    g.document = win.document;
-    g.HTMLElement = win.HTMLElement;
-    g.NodeFilter = win.NodeFilter;
-    g.Text = win.Text;
-    const container = win.document.createElement('div') as unknown as HTMLDivElement;
+    const container = document.createElement('div') as unknown as HTMLDivElement;
     container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
-    const scrollEl = win.document.createElement('div') as unknown as HTMLDivElement;
+    const scrollEl = document.createElement('div') as unknown as HTMLDivElement;
     scrollEl.getBoundingClientRect = () =>
         ({
             left: SHEET_ROW_HEADER_WIDTH,
@@ -53,7 +38,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
     return (ctx: Context) => {
         const { container, scrollEl } = gridElements();
         const event = { button: 0, clientX, clientY } as unknown as MouseEvent;
-        handleOverlayMouseUp(ctx, {} as GlobalCache, event, scrollEl, container, null, null);
+        handleOverlayMouseUp(ctx, () => true, {} as GlobalCache, event, scrollEl, container, null, null);
     };
 }
 
@@ -61,6 +46,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
 // 20 by 100 px cells. The apply range lies on one side of the copy range and spans its rows or columns.
 export function dragFill(
     ctx: Context,
+    apply: (ops: Op[]) => boolean,
     copyRange: SingleRange,
     applyRange: SingleRange,
     direction: 'up' | 'down' | 'left' | 'right',
@@ -71,7 +57,6 @@ export function dragFill(
     ctx.visibledatacolumn = Array.from({ length: columns }, (_, i) => (i + 1) * 100);
     const [top, bottom] = copyRange.row;
     const [left, right] = copyRange.column;
-    ctx.cellSelectExtendIndex = [bottom, right];
     ctx.selections = [
         {
             row: copyRange.row,
@@ -91,5 +76,5 @@ export function dragFill(
         clientX: SHEET_ROW_HEADER_WIDTH + column * 100 + 50,
         clientY: SHEET_COLUMN_HEADER_HEIGHT + row * 20 + 10,
     } as unknown as MouseEvent;
-    onDropCellSelectEnd(ctx, event, scrollEl, container);
+    onDropCellSelectEnd(ctx, apply, event, scrollEl, container);
 }

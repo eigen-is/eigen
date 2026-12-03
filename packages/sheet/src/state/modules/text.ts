@@ -1,18 +1,17 @@
-// Measures and lays out a cell's text for the canvas: the font set it draws in, where its lines wrap, and where each
-// piece of text sits, a rich cell's runs included. The painter lays out here on its grid's canvas, and a commit fits
-// its row on measuringContext. Measurements are cached until a font slice loads, when the font watcher clears them
-// and tells the grids to redraw. The cell editors ask for the slices of the text being typed, so a commit measures
-// the real face.
+// Lays out a cell's text for the canvas: where its lines wrap and where each piece of text sits, a rich cell's runs
+// included. getCellTextInfo picks one of three layouts: stacked text, wrapped or rich text, where a plain cell wraps as
+// one run in its look, and one plain line, which may be rotated. The painter calls it once for every cell with text it
+// draws, on its grid's canvas, the overflow scan for a text's width alone, and the row fit on typing for its height.
 
-import { getFontFamily } from '@workspace/lib/constants/fonts';
-import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
-import { isEmpty, isNil } from 'es-toolkit/compat';
-import { cellWrapsText } from '../../engine/format';
-import type { Cell, CellStyle } from '../../engine/types';
-import type { Context } from '../context';
-import type { SheetConfig } from '../types';
-import { normalizedCellAttr } from './cell';
-import { isInlineStringCell, runStyleOf } from './inline-string';
+import { isError, numberDisplay } from '@workspace/formula/format';
+import { cellFontSize } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { Literal } from '../../engine/book/handle';
+import { breaksLineAfter, horizontalAlign, verticalAlign, wrapsText } from '../../engine/format';
+import type { CellStyle } from '../../engine/types';
+import type { MeasureTextMetrics } from './fonts';
+import { getFontSet, getMeasureText } from './fonts';
+import { runStyleOf } from './inline-string';
 
 type LineSegment = {
     startX: number;
@@ -22,9 +21,8 @@ type LineSegment = {
     fs: number;
 };
 
-type MeasureTextMetrics = Pick<TextMetrics, 'width' | 'actualBoundingBoxAscent' | 'actualBoundingBoxDescent'>;
-
-// One piece of a rich cell's text, with the font and decoration it draws in. The wrap pass fills `measureText`.
+// One word of a cell's text in the look of its run, or a line break: a rich cell's runs, and a wrapped plain cell as
+// one run in its look, lay out in words. The wrap pass fills `measureText`.
 type InlineRun = {
     fontset: string;
     fc: string;
@@ -36,13 +34,8 @@ type InlineRun = {
     measureText?: MeasureTextMetrics;
 };
 
-// What a wrapped rich cell breaks between: a space, one CJK character, or a run of anything else. The
-// wrap pass breaks a line after a space or a wide character, as it does in plain text.
-const CJK = '\\u3000-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff\\uff00-\\uffef';
-const WRAP_WORDS = new RegExp(` |[${CJK}]|[^ ${CJK}]+`, 'g');
-
 // One piece of laid-out text. `style` is an InlineRun in a rich cell and the font string in a plain one.
-export type CellTextWordGroup = {
+type CellTextWordGroup = {
     content: string;
     style: InlineRun | string;
     width: number;
@@ -55,18 +48,8 @@ export type CellTextWordGroup = {
     inline?: boolean;
     wrap?: boolean;
     splitIndex?: number;
-    colIndex?: number;
     cancelLine?: LineSegment;
     underLine?: LineSegment[];
-};
-
-export type CellTextInfoOption = {
-    r: number;
-    c: number;
-    cellWidth?: number;
-    cellHeight?: number;
-    space_width?: number;
-    space_height?: number;
 };
 
 export type CellTextInfo = {
@@ -81,163 +64,738 @@ export type CellTextInfo = {
     desc?: number;
 };
 
-type DrawLineOption = {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-    asc: number;
-    desc: number;
-    fs: number;
+// What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
+// The layout reads lib's style keys of a book's look; the painter reads the whole look.
+type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt' | 'fa'>>;
+export type CellTextParts<Look extends TextLook = TextLook> = {
+    value: Literal | null;
+    display: string;
+    look: Look;
+    runs?: readonly (CellStyle & { v: string })[];
+    qp?: 1;
 };
 
-function sameInlineLook(a: InlineRun, b: InlineRun) {
-    return a.fontset === b.fontset && a.fc === b.fc && a.cl === b.cl && a.un === b.un && a.fs === b.fs;
-}
+// What the three layouts share: the canvas, the cell's box and alignment, and a plain cell's font and decoration.
+// With `totalsOnly` a layout stops at the text's width and height.
+type TextLayout = {
+    renderCtx: CanvasRenderingContext2D;
+    cellWidth: number;
+    cellHeight: number;
+    totalsOnly: boolean;
+    horizontal: string;
+    vertical: string;
+    wrap: boolean;
+    fontset: string;
+    fontSize: number;
+    cancelLine: number;
+    underLine: number;
+};
 
-function checkWordByteLength(value: string) {
-    return Math.ceil(value.charCodeAt(0).toString(2).length / 8);
-}
+// The gap, in pixels, the text keeps from the cell's edges and a stacked character from the next.
+const PADDING = 2;
 
-let measureTextCache: Record<string, MeasureTextMetrics> = {};
+const LINE_BREAKS = /\r\n|&#13;&#10;|\r|\n/g;
 
-// A font slice that loads changes what the text measures, so the font watcher clears the cache when one arrives.
-export function clearMeasureTextCache() {
-    measureTextCache = {};
-}
-
-// WebKit fires no loadingdone for the slices a canvas draw fetches, but a face's loaded promise settles in every
-// browser. A face that fails to load settles too, and its text then draws in the next face of its stack. The faces
-// one frame needs arrive over several frames, so the watcher waits for the set's ready promise and tells the grids
-// once for all of them. It lives at module scope because most faces, such as the CJK slices, never load in a
-// session: a reaction chained per grid would keep that grid's workbook alive for the page's lifetime.
-const watchedFaces = new WeakSet<FontFace>();
-const fontListeners = new Set<() => void>();
-let waitingForFonts = false;
-
-// Each call also watches the faces added to the page since the last one.
-export function watchFontFaces(listener: () => void) {
-    for (const face of document.fonts) {
-        if (face.status === 'loaded' || watchedFaces.has(face)) continue;
-        watchedFaces.add(face);
-        face.loaded.then(onFaceSettled, onFaceSettled);
-    }
-    fontListeners.add(listener);
-    return () => {
-        fontListeners.delete(listener);
-    };
-}
-
-function onFaceSettled() {
-    if (waitingForFonts) return;
-    waitingForFonts = true;
-    document.fonts.ready.then(() => {
-        waitingForFonts = false;
-        clearMeasureTextCache();
-        for (const listener of fontListeners) listener();
-    });
-}
-
-export function defaultFont() {
-    return getFontSet(null);
-}
-
-export function getFontSet(format: CellStyle | null | undefined) {
-    const style = format?.it ? 'italic' : 'normal';
-    const weight = format?.bl ? 'bold' : 'normal';
-    const family = getFontFamily(cellFontName(format?.ff) ?? SHEET_DEFAULT_FONT.name);
-    return `${style} normal ${weight} ${cellFontSize(format?.fs)}pt ${family}`;
-}
-
-// A face loads only the unicode-range slices its text needs. A wrapped cell's row height is measured once, when the
-// cell commits. So an editor loads the cell's font for its text as the user types, and the commit measures the real
-// face.
-export function loadCellFont(cell: CellStyle | null | undefined, text: string) {
-    document.fonts.load(getFontSet(cell), text).catch(() => {});
-}
-
-let measuring: CanvasRenderingContext2D | null = null;
-
-// The context for a measure outside a draw, such as a commit fitting its row. Every measure sets the font it needs
-// first, and no draw uses this context, so a value it keeps can't disagree with what a grid shows.
-export function measuringContext() {
-    measuring ??= document.createElement('canvas').getContext('2d');
-    return measuring;
-}
-
-// Grows a row to show a cell's text whole. The painter lays the text out in a box 2 px smaller than the cell each way,
-// and 2 px in from its edge. A row sized by hand stays, and so does a row another cell made taller. A merged cell's text
-// fits the merge, which this column doesn't measure, so it grows nothing.
-export function growRowToFit(ctx: Context, config: SheetConfig, cell: Cell, r: number, c: number) {
-    if (cell.mc || config.customHeight?.[r]) return;
-    const measuring = measuringContext();
-    if (!measuring) return;
-    const cellWidth = (config.columnlen?.[c] ?? ctx.defaultcollen) - 2;
-    const textHeight = getCellTextInfo(cell, measuring, { r, c, cellWidth })?.textHeightAll;
-    if (textHeight == null) return;
-    const height = Math.ceil(textHeight) + 4;
-    if (height > (config.rowlen?.[r] ?? ctx.defaultrowlen)) (config.rowlen ??= {})[r] = height;
-}
-
-// Measures one piece of text in the canvas's current font, or in `fontset` when the caller passes it.
-// Headers pass row numbers, and a cell value can be a boolean, so the value is turned into a string.
-// A caller that has just set the font should pass it as `fontset`. Reading `renderCtx.font` back makes
-// the browser rebuild the font string, which costs far more than the cache lookup. The key holds the
-// baseline as well, because the ascent and descent below depend on it.
-export function getMeasureText(
-    value: string | number | boolean,
+// Lays out the cell's text for the painter, or returns null when the cell shows none. Without `option.cellWidth` it
+// computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
+export function getCellTextInfo(
+    { value, display, look, runs }: CellTextParts,
     renderCtx: CanvasRenderingContext2D,
-    fontset?: string,
-): MeasureTextMetrics {
-    const font = fontset || renderCtx.font;
-    const baseline = renderCtx.textBaseline;
-    const key = `${value}_${font}_${baseline}`;
-    const cached = measureTextCache[key];
-    if (cached != null) {
-        return cached;
-    }
-    if (fontset) {
-        renderCtx.font = fontset;
-    }
-
-    const measured = renderCtx.measureText(String(value));
-    const metrics = {
-        width: measured.width,
-        actualBoundingBoxAscent: measured.actualBoundingBoxAscent,
-        actualBoundingBoxDescent: measured.actualBoundingBoxDescent,
+    option: { cellWidth?: number; cellHeight?: number },
+): CellTextInfo | null {
+    const wrap = wrapsText(look.tb, value);
+    const rich = runs !== undefined && runs.length > 0;
+    const layout: TextLayout = {
+        renderCtx,
+        cellWidth: option.cellWidth ?? 0,
+        cellHeight: option.cellHeight ?? 0,
+        totalsOnly: option.cellWidth == null,
+        horizontal: horizontalAlign(look, value),
+        vertical: verticalAlign(look),
+        wrap,
+        fontset: '',
+        fontSize: 11,
+        cancelLine: 0,
+        underLine: 0,
     };
+    // Signed degrees in [-90, 90], where positive turns the text up.
+    const rotation = typeof look.rt === 'number' && look.rt >= -90 && look.rt <= 90 ? look.rt : 0;
 
-    // Text without a descender gets the descent of letters like g and y, so every line of one font sits alike.
-    if (baseline === 'alphabetic') {
-        const noDescender = renderCtx.measureText('abcdABCD');
-        if (metrics.actualBoundingBoxDescent <= noDescender.actualBoundingBoxDescent) {
-            metrics.actualBoundingBoxDescent = renderCtx.measureText('gjpqy').actualBoundingBoxDescent;
+    renderCtx.textAlign = 'start';
+
+    if (!rich) {
+        layout.fontset = getFontSet(look);
+        renderCtx.font = layout.fontset;
+        layout.cancelLine = look.cl ?? 0;
+        layout.underLine = look.un ?? 0;
+        layout.fontSize = cellFontSize(look.fs);
+
+        if (display === '') {
+            return null;
         }
     }
 
-    measureTextCache[key] = metrics;
-    return metrics;
+    if (look.rt === 'vertical') return stackedText(layout, rich ? [...wordsOf(runs, wrap)] : undefined, display);
+    renderCtx.textBaseline = 'alphabetic';
+    if (rich || wrap) {
+        const words = wordsOf(rich ? runs : [{ ...look, v: display }], wrap);
+        return wrappedText(layout, words, rich, rotation, option.cellHeight ?? Infinity);
+    }
+    return plainText(layout, display, rotation, value, look.fa ?? 'General');
 }
 
-export function drawLineInfo(
-    wordGroup: CellTextWordGroup,
-    cancelLine: string | number,
-    underLine: string | number,
-    option: DrawLineOption,
+// A cell's runs as words in their run's look, read as the lines need them, so a short row stops where its height fills.
+// Wrapped, a character a line breaks after is a word of its own; unwrapped, each line is one word, as is a line break.
+function* wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): Generator<InlineRun, void> {
+    for (const run of runs) {
+        const runStyle = runStyleOf(run);
+        const { fc, cl, un, fs } = runStyle;
+        const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
+        const text = run.v;
+        for (let lineStart = 0; ; ) {
+            // The pattern is shared, so its search position is set before each search: a cell's paused words may have
+            // left it anywhere.
+            LINE_BREAKS.lastIndex = lineStart;
+            const lineBreak = LINE_BREAKS.exec(text);
+            const lineEnd = lineBreak?.index ?? text.length;
+            let start = lineStart;
+            for (let at = lineStart; wrap && at < lineEnd; at += 1) {
+                if (!breaksLineAfter(text.charCodeAt(at))) continue;
+                if (at > start) yield { ...style, v: text.slice(start, at) };
+                yield { ...style, v: text[at] };
+                start = at + 1;
+            }
+            // An empty line before a line break is that break alone; an empty last line is an empty word.
+            if (start < lineEnd || (!lineBreak && start === lineStart)) {
+                yield { ...style, v: text.slice(start, lineEnd) };
+            }
+            if (!lineBreak) break;
+            yield { ...style, wrap: true };
+            lineStart = lineEnd + lineBreak[0].length;
+        }
+    }
+}
+
+// Stacked text: one character under the next, in columns that fill from the left. A wrapped cell starts a new column
+// when the next piece would pass the cell's height, and a line break in a rich cell always starts one.
+function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display: string): CellTextInfo {
+    const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontset } = layout;
+    renderCtx.textBaseline = 'top';
+
+    const columns: CellTextWordGroup[][] = [];
+    const columnHeights: number[] = [];
+    let column = 0;
+    let filled = 0;
+    if (runs) {
+        let previous: InlineRun | null = null;
+        for (let i = 0; i < runs.length; i += 1) {
+            const run = runs[i];
+            const isBreak = run.wrap === true;
+            // A line break after text only starts the next column. Any other break is an empty line, as tall as an M.
+            if (isBreak && previous !== null && previous.wrap !== true && i < runs.length - 1) {
+                columnHeights.push(filled);
+                filled = 0;
+                column += 1;
+                previous = run;
+                continue;
+            }
+
+            const measured = getMeasureText(isBreak ? 'M' : (run.v ?? ''), renderCtx, run.fontset);
+            const height = measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent + PADDING;
+            filled += height;
+            if (wrap && !isBreak && filled > cellHeight && columns[column] !== undefined) {
+                columnHeights.push(filled - height);
+                filled = height;
+                column += 1;
+            }
+            if (i === runs.length - 1) columnHeights.push(filled);
+
+            (columns[column] ??= []).push({
+                content: isBreak ? '' : (run.v ?? ''),
+                style: run,
+                width: measured.width + PADDING,
+                height,
+                left: 0,
+                top: 0,
+                asc: measured.actualBoundingBoxAscent,
+                desc: measured.actualBoundingBoxDescent,
+                inline: true,
+                wrap: isBreak,
+            });
+            previous = run;
+        }
+    } else {
+        const measured = getMeasureText(display, renderCtx, fontset);
+        const characters = display.split('');
+        const width = getMeasureText(characters[0], renderCtx, fontset).width + PADDING;
+        const height = measured.actualBoundingBoxDescent + measured.actualBoundingBoxAscent + PADDING;
+        for (let i = 0; i < characters.length; i += 1) {
+            filled += height;
+            if (wrap && filled > cellHeight && columns[column] !== undefined) {
+                columnHeights.push(filled - height);
+                filled = height;
+                column += 1;
+            }
+            if (i === characters.length - 1) columnHeights.push(filled);
+
+            (columns[column] ??= []).push({
+                content: characters[i],
+                style: fontset,
+                width,
+                height,
+                left: 0,
+                top: 0,
+                asc: measured.actualBoundingBoxAscent,
+                desc: measured.actualBoundingBoxDescent,
+            });
+        }
+    }
+
+    const columnWidths = columns.map((pieces) => pieces.reduce((widest, piece) => Math.max(widest, piece.width), 0));
+    const allWidth = columnWidths.reduce((sum, width) => sum + width, 0);
+    const info: CellTextInfo = {
+        values: [],
+        type: 'verticalWrap',
+        textWidthAll: allWidth,
+        textHeightAll: columnHeights.reduce((tallest, height) => Math.max(tallest, height), 0),
+    };
+    if (layout.totalsOnly) return info;
+
+    let offsetX = 0;
+    for (let i = 0; i < columns.length; i += 1) {
+        let offsetY = 0;
+        for (const piece of columns[i]) {
+            let left = PADDING + offsetX;
+            if (horizontal === '0') {
+                left = cellWidth / 2 + offsetX - allWidth / 2 + PADDING * columns.length;
+            } else if (horizontal === '2') {
+                left = cellWidth + offsetX - allWidth + PADDING;
+            }
+
+            let top = cellHeight - PADDING + offsetY - columnHeights[i];
+            if (vertical === '0') {
+                top = cellHeight / 2 + offsetY - columnHeights[i] / 2;
+            } else if (vertical === '1') {
+                top = PADDING + offsetY;
+            }
+
+            offsetY += piece.height;
+            piece.left = left;
+            piece.top = top;
+            decorate(piece, layout, {
+                left,
+                top: top + piece.height - PADDING,
+                width: columnWidths[i],
+                asc: piece.height,
+                desc: 0,
+                fs: layout.fontSize,
+            });
+            info.values.push(piece);
+        }
+        offsetX += columnWidths[i];
+    }
+    return info;
+}
+
+// Wrapped or rich text: lines of pieces, broken at line breaks and, wrapped, after the last word that fits the width,
+// or the height when rotated. A word longer than the line breaks before the character that passes.
+function wrappedText(
+    layout: TextLayout,
+    source: Generator<InlineRun, void>,
+    rich: boolean,
+    rotation: number,
+    linesFitIn: number,
+): CellTextInfo {
+    const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontSize } = layout;
+    const rt = Math.abs(rotation);
+    const angle = (rt * Math.PI) / 180;
+    // Whether a line passes the cell, as its box stands rotated: a rotated line its height, a level one its width.
+    const passes = (width: number, height: number) =>
+        rt !== 0
+            ? width * Math.sin(angle) + height * Math.cos(angle) + PADDING > cellHeight
+            : width + PADDING > cellWidth;
+    // A word is measured once, however often the wrap pass goes back over it.
+    const measure = (word: InlineRun) => (word.measureText ??= getMeasureText(word.v ?? '', renderCtx, word.fontset));
+
+    // A word in the look of the piece before it joins that piece, so right-to-left text draws in its own order and the
+    // canvas kerns across the join. A plain cell's pieces carry its font alone, as the painter colors them.
+    const lines: CellTextWordGroup[][] = [];
+    const addWord = (line: CellTextWordGroup[], word: InlineRun) => {
+        const measured = measure(word);
+        const asc = measured.actualBoundingBoxAscent;
+        const desc = measured.actualBoundingBoxDescent;
+        const last = line.at(-1);
+        if (
+            last &&
+            (typeof last.style === 'string' ||
+                (last.style.fontset === word.fontset &&
+                    last.style.fc === word.fc &&
+                    last.style.cl === word.cl &&
+                    last.style.un === word.un &&
+                    last.style.fs === word.fs))
+        ) {
+            last.content += word.v ?? '';
+            last.width += measured.width;
+            last.asc = Math.max(last.asc ?? 0, asc);
+            last.desc = Math.max(last.desc ?? 0, desc);
+            last.height = last.asc + last.desc;
+            return;
+        }
+        line.push({
+            content: word.v ?? '',
+            style: rich ? word : word.fontset,
+            width: measured.width,
+            height: asc + desc,
+            left: 0,
+            top: 0,
+            splitIndex: lines.length,
+            asc,
+            desc,
+            inline: rich,
+            fs: word.fs,
+        });
+    };
+
+    // The words read so far: the line being filled holds those from `anchor` on and may break after `breakAfter`, so a
+    // long cell costs one pass and an overflow goes back no further than that break.
+    const words: InlineRun[] = [];
+    let anchor = 0;
+    let breakAfter = -1;
+    let lineWidth = 0;
+    let lineHeight = 0;
+    let fitted = 0;
+    // Ends the line before word `end`, with `head` of that word, and says whether a level cell's height is filled. An
+    // empty line, after a line break, is as tall as an M, the last one too, as Excel fits a row to it.
+    const endLine = (end: number, head?: InlineRun) => {
+        let line: CellTextWordGroup[] = [];
+        for (let s = anchor; s < end; s += 1) addWord(line, words[s]);
+        if (head) addWord(line, head);
+        if (line.every((piece) => piece.content === '')) {
+            const style = words[Math.min(end, words.length - 1)];
+            const measured = getMeasureText('M', renderCtx, style.fontset);
+            line = [
+                {
+                    content: '',
+                    style: rich ? style : style.fontset,
+                    width: measured.width,
+                    height: measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent,
+                    left: 0,
+                    top: 0,
+                    splitIndex: lines.length,
+                    asc: measured.actualBoundingBoxAscent,
+                    desc: measured.actualBoundingBoxDescent,
+                    inline: rich,
+                    wrap: true,
+                    fs: style.fs,
+                },
+            ];
+        }
+        lines.push(line);
+        anchor = end;
+        breakAfter = -1;
+        lineWidth = 0;
+        lineHeight = 0;
+        fitted += line.reduce((tallest, piece) => Math.max(tallest, piece.height), 0);
+        return rt === 0 && fitted >= linesFitIn;
+    };
+
+    let filled = false;
+    for (let k = 0; !filled; k += 1) {
+        if (k === words.length) {
+            const next = source.next();
+            if (next.done) break;
+            words.push(next.value);
+        }
+        const word = words[k];
+        if (word.wrap === true) {
+            filled = endLine(k);
+            anchor = k + 1;
+            continue;
+        }
+        const measured = measure(word);
+        const width = lineWidth + measured.width;
+        const height = Math.max(lineHeight, measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent);
+        const text = word.v ?? '';
+        const breaks = breaksLineAfter(text.charCodeAt(text.length - 1));
+        if (wrap && passes(width, height) && (k > anchor || !breaks)) {
+            // The line ends before a space or a CJK character that passes it, else after its last break. A word with
+            // no break before it keeps the characters that still fit, at least one on a line of its own.
+            let end = 0;
+            if (!breaks && breakAfter < 0) {
+                let headWidth = lineWidth;
+                for (const character of text) {
+                    headWidth += getMeasureText(character, renderCtx, word.fontset).width;
+                    if (passes(headWidth, height) && (end > 0 || k > anchor)) break;
+                    end += character.length;
+                }
+            }
+            if (end < text.length) {
+                if (end > 0) words[k] = { ...word, v: text.slice(end), measureText: undefined };
+                const head = end > 0 ? { ...word, v: text.slice(0, end), measureText: undefined } : undefined;
+                filled = endLine(breaks || breakAfter < 0 ? k : breakAfter + 1, head);
+                k = anchor - 1;
+                continue;
+            }
+        }
+        lineWidth = width;
+        lineHeight = height;
+        if (breaks) breakAfter = k;
+    }
+    if (!filled && anchor < words.length) endLine(words.length);
+
+    const info: CellTextInfo = { values: [], rotate: rotation };
+    if (lines.length === 0) return info;
+
+    // Each line's size: its height holds half its text height again as the gap to the next line.
+    let widestLine = 0;
+    let allHeight = 0;
+    const lineSizes = lines.map((line) => {
+        let width = 0;
+        let textHeight = 0;
+        let desc = 0;
+        let asc = 0;
+        for (const piece of line) {
+            width += piece.width;
+            textHeight = Math.max(textHeight, piece.height - (piece.desc ?? 0));
+            desc = Math.max(desc, piece.desc ?? 0);
+            asc = Math.max(asc, piece.asc ?? 0);
+        }
+        const gap = textHeight / 2;
+        widestLine = Math.max(widestLine, width);
+        allHeight += textHeight + gap;
+        return { width, height: textHeight + gap, desc, asc, gap };
+    });
+    const lastLine = lineSizes[lines.length - 1];
+    const lastGap = lastLine.gap;
+    allHeight = allHeight - lastGap + lastLine.desc;
+    const rotatedWidth = allHeight / Math.sin(angle) + widestLine * Math.cos(angle);
+    const rotatedHeight = widestLine * Math.sin(angle);
+    // The rotated text's width with the slant of its lines. One line slants on both sides.
+    const slant = allHeight / Math.tan(angle);
+    const allWidth = rt === 0 ? widestLine : lines.length === 1 ? widestLine + 2 * slant : widestLine + slant;
+    const oneLineShift = rt !== 0 && lines.length === 1 ? slant : 0;
+
+    info.textWidthAll = rt !== 0 ? rotatedWidth : allWidth;
+    info.textHeightAll = rt !== 0 ? rotatedHeight : allHeight;
+    if (layout.totalsOnly) return info;
+
+    let offsetY = 0;
+    if (rt !== 0 && rotation >= 0) {
+        renderCtx.textAlign = 'end';
+        for (let j = 0; j < lines.length; j += 1) {
+            const line = lines[j];
+            const size = lineSizes[j];
+            let offsetX = 0;
+            for (let c = line.length - 1; c >= 0; c -= 1) {
+                const piece = line[c];
+                let left = 0;
+                let top = 0;
+                const y = offsetY + size.asc;
+                const x = offsetY / Math.tan(angle) - offsetX + widestLine;
+                if (horizontal === '0') {
+                    if (vertical === '0') {
+                        left = x + cellWidth / 2 - allWidth / 2 + (lastGap * Math.cos(angle)) / 2;
+                        top = y + cellHeight / 2 - allHeight / 2 - (lastGap * Math.cos(angle)) / 2;
+                    } else if (vertical === '1') {
+                        left = x + cellWidth / 2 - allWidth / 2;
+                        top = y - (allHeight / 2 - rotatedHeight / 2);
+                    } else if (vertical === '2') {
+                        left = x + cellWidth / 2 - allWidth / 2 + lastGap * Math.cos(angle);
+                        top = y + cellHeight - rotatedHeight / 2 - allHeight / 2 - lastGap * Math.cos(angle);
+                    }
+                } else if (horizontal === '1') {
+                    if (vertical === '0') {
+                        left = x - (rotatedHeight * Math.sin(angle)) / 2 + (lastGap * Math.cos(angle)) / 2;
+                        top =
+                            y +
+                            cellHeight / 2 +
+                            (rotatedHeight * Math.cos(angle)) / 2 -
+                            (lastGap * Math.cos(angle)) / 2;
+                    } else if (vertical === '1') {
+                        left = x - rotatedHeight * Math.sin(angle);
+                        top = y + rotatedHeight * Math.cos(angle);
+                    } else if (vertical === '2') {
+                        left = x + lastGap * Math.cos(angle);
+                        top = y + cellHeight - lastGap * Math.cos(angle);
+                    }
+                } else if (horizontal === '2') {
+                    if (vertical === '0') {
+                        left =
+                            x +
+                            cellWidth -
+                            rotatedWidth / 2 -
+                            (widestLine / 2 + allHeight / 2 / Math.tan(angle)) +
+                            (lastGap * Math.cos(angle)) / 2;
+                        top = y + cellHeight / 2 - allHeight / 2 - (lastGap * Math.cos(angle)) / 2;
+                    } else if (vertical === '1') {
+                        left = x + cellWidth - allWidth + oneLineShift;
+                        top = y - allHeight;
+                    } else if (vertical === '2') {
+                        left = x + cellWidth - rotatedWidth * Math.cos(angle) + lastGap * Math.cos(angle);
+                        top = y + cellHeight - rotatedWidth * Math.sin(angle) - lastGap * Math.cos(angle);
+                    }
+                }
+
+                piece.left = left;
+                piece.top = top;
+                decorate(piece, layout, {
+                    left: left - piece.width,
+                    top,
+                    width: piece.width,
+                    asc: size.asc,
+                    desc: size.desc,
+                    fs: piece.fs ?? fontSize,
+                });
+                info.values.push(piece);
+                offsetX += piece.width;
+            }
+            offsetY += size.height;
+        }
+    } else {
+        for (let j = 0; j < lines.length; j += 1) {
+            const line = lines[j];
+            const size = lineSizes[j];
+            let offsetX = 0;
+            for (const piece of line) {
+                let left = 0;
+                let top = 0;
+                if (rt !== 0) {
+                    const y = offsetY + size.asc;
+                    const x = (allHeight - offsetY) / Math.tan(angle) + offsetX;
+                    if (horizontal === '0') {
+                        if (vertical === '0') {
+                            left = x + cellWidth / 2 - allWidth / 2 - (lastGap * Math.cos(angle)) / 2;
+                            top = y + cellHeight / 2 - allHeight / 2 + (lastGap * Math.cos(angle)) / 2;
+                        } else if (vertical === '1') {
+                            left = x + cellWidth / 2 - allWidth / 2 - (lastGap * Math.cos(angle)) / 2;
+                            top = y - (allHeight / 2 - rotatedHeight / 2) + (lastGap * Math.cos(angle)) / 2;
+                        } else if (vertical === '2') {
+                            left = x + cellWidth / 2 - allWidth / 2 - lastGap * Math.cos(angle);
+                            top = y + cellHeight - rotatedHeight / 2 - allHeight / 2 - lastGap * Math.cos(angle);
+                        }
+                    } else if (horizontal === '1') {
+                        if (vertical === '0') {
+                            left = x - (rotatedHeight * Math.sin(angle)) / 2 - (lastGap * Math.cos(angle)) / 2;
+                            top =
+                                y -
+                                allHeight +
+                                cellHeight / 2 -
+                                (rotatedHeight * Math.cos(angle)) / 2 -
+                                (lastGap * Math.cos(angle)) / 2;
+                        } else if (vertical === '1') {
+                            left = x;
+                            top = y - allHeight;
+                        } else if (vertical === '2') {
+                            left = x - rotatedHeight * Math.sin(angle) - lastGap * Math.cos(angle);
+                            top =
+                                y -
+                                allHeight +
+                                cellHeight -
+                                rotatedHeight * Math.cos(angle) -
+                                lastGap * Math.cos(angle);
+                        }
+                    } else if (horizontal === '2') {
+                        if (vertical === '0') {
+                            left = x + cellWidth - rotatedWidth / 2 - allWidth / 2 - (lastGap * Math.cos(angle)) / 2;
+                            top = y + cellHeight / 2 - allHeight / 2 - (lastGap * Math.cos(angle)) / 2;
+                        } else if (vertical === '1') {
+                            left = x + cellWidth - rotatedWidth * Math.cos(angle);
+                            top = y + rotatedHeight * Math.cos(angle);
+                        } else if (vertical === '2') {
+                            left = x + cellWidth - allWidth - lastGap * Math.cos(angle) + oneLineShift;
+                            top = y + cellHeight - lastGap * Math.cos(angle);
+                        }
+                    }
+                } else {
+                    left = PADDING + offsetX;
+                    if (horizontal === '0') {
+                        left = cellWidth / 2 + offsetX - size.width / 2;
+                    } else if (horizontal === '2') {
+                        left = cellWidth + offsetX - size.width;
+                    }
+
+                    top = cellHeight - PADDING + offsetY + size.asc - allHeight;
+                    if (vertical === '0') {
+                        top = cellHeight / 2 + offsetY - allHeight / 2 + size.asc;
+                    } else if (vertical === '1') {
+                        top = PADDING + offsetY + size.asc;
+                    }
+                }
+
+                piece.left = left;
+                piece.top = top;
+                decorate(piece, layout, {
+                    left,
+                    top,
+                    width: piece.width,
+                    asc: size.asc,
+                    desc: size.desc,
+                    fs: piece.fs ?? fontSize,
+                });
+                info.values.push(piece);
+                offsetX += piece.width;
+            }
+            offsetY += size.height;
+        }
+    }
+
+    info.type = 'plainWrap';
+
+    // The point the painter turns rotated text around.
+    if (rt !== 0) {
+        if (horizontal === '0') {
+            info.textLeftAll = cellWidth / 2;
+            if (vertical === '0') {
+                info.textTopAll = cellHeight / 2;
+            } else if (vertical === '1') {
+                info.textTopAll = rotatedHeight / 2;
+            } else if (vertical === '2') {
+                info.textTopAll = cellHeight - rotatedHeight / 2;
+            }
+        } else if (horizontal === '1') {
+            if (vertical === '0') {
+                info.textLeftAll = 0;
+                info.textTopAll = cellHeight / 2;
+            } else if (vertical === '1') {
+                info.textLeftAll = 0;
+                info.textTopAll = 0;
+            } else if (vertical === '2') {
+                info.textLeftAll = 0;
+                info.textTopAll = cellHeight;
+            }
+        } else if (horizontal === '2') {
+            if (vertical === '0') {
+                info.textLeftAll = cellWidth - rotatedWidth / 2;
+                info.textTopAll = cellHeight / 2;
+            } else if (vertical === '1') {
+                info.textLeftAll = cellWidth;
+                info.textTopAll = 0;
+            } else if (vertical === '2') {
+                info.textLeftAll = cellWidth;
+                info.textTopAll = cellHeight;
+            }
+        }
+    }
+    return info;
+}
+
+// One line of plain text, level or rotated. A level number or error is never cut at its cell's edge: as in Excel, a
+// General number drops decimals, then shows in E notation, and what still does not fit fills the cell with #.
+function plainText(
+    layout: TextLayout,
+    display: string,
+    rotation: number,
+    value: Literal | null,
+    fa: string,
+): CellTextInfo {
+    const { cellWidth, cellHeight, horizontal, vertical, fontset, renderCtx } = layout;
+    let text = display;
+    let measured = getMeasureText(text, renderCtx, fontset);
+    if (
+        rotation === 0 &&
+        !layout.totalsOnly &&
+        measured.width + PADDING > cellWidth &&
+        (typeof value === 'number' || isError(value))
+    ) {
+        const fits = (candidate: string) => getMeasureText(candidate, renderCtx, fontset).width + PADDING <= cellWidth;
+        text = '';
+        if (typeof value === 'number' && fa === 'General') {
+            // A candidate is as wide as or wider than the one with a decimal fewer, so the first that fails ends a
+            // run. A rounding to zero is skipped: it reads as another number.
+            const point = display.indexOf('.');
+            const exponent = display.indexOf('E');
+            const decimals = exponent < 0 && point >= 0 ? display.length - point - 1 : 0;
+            for (let d = 0; d < decimals; d += 1) {
+                const rounded = numberDisplay(value, d === 0 ? '0' : `0.${'0'.repeat(d)}`);
+                const candidate = d === 0 ? rounded : rounded.replace(/\.?0+$/, '');
+                if (candidate === '0') continue;
+                if (!fits(candidate)) break;
+                text = candidate;
+            }
+            // E notation only where no decimal fits. Excel's General shows at most five decimals in it, 1.23457E+11.
+            const scientific = text === '';
+            for (let d = 0; scientific && d < 6; d += 1) {
+                const format = d === 0 ? '0E+00' : `0.${'0'.repeat(d)}E+00`;
+                const candidate = numberDisplay(value, format).replace(/\.?0+E/, 'E');
+                if (!fits(candidate)) break;
+                text = candidate;
+            }
+        }
+        if (text === '') {
+            const hashes = Math.floor((cellWidth - PADDING * 2) / getMeasureText('#', renderCtx, fontset).width);
+            text = '#'.repeat(Math.max(0, hashes));
+        }
+        measured = getMeasureText(text, renderCtx, fontset);
+    }
+    const textWidth = measured.width;
+    const textHeight = measured.actualBoundingBoxDescent + measured.actualBoundingBoxAscent;
+
+    const rt = Math.abs(rotation);
+    const angle = (rt * Math.PI) / 180;
+    const width = textWidth * Math.cos(angle) + textHeight * Math.sin(angle);
+    const height = textWidth * Math.sin(angle) + textHeight * Math.cos(angle);
+
+    const info: CellTextInfo = {
+        values: [],
+        rotate: rotation,
+        textHeightAll: rt !== 0 ? height : height + textHeight / 2 - measured.actualBoundingBoxDescent - PADDING,
+        textWidthAll: width,
+    };
+    if (layout.totalsOnly) return info;
+
+    // Text turned up starts further right and lower, by the height and the width its turn takes.
+    const up = rotation >= 0 ? 1 : 0;
+    const turnLeft = textHeight * Math.sin(angle) * up;
+    const turnTop = textWidth * Math.sin(angle) * up;
+    const ascent = measured.actualBoundingBoxAscent * Math.cos(angle);
+
+    let left = PADDING + turnLeft;
+    if (horizontal === '0') {
+        left = cellWidth / 2 - width / 2 + turnLeft;
+    } else if (horizontal === '2') {
+        left = cellWidth - PADDING - width + turnLeft;
+    }
+
+    let top = cellHeight - PADDING - height + ascent + turnTop;
+    if (vertical === '0') {
+        top = cellHeight / 2 - height / 2 + ascent + turnTop;
+    } else if (vertical === '1') {
+        top = PADDING + ascent + turnTop;
+    }
+
+    const piece: CellTextWordGroup = { content: text, style: fontset, width, height, left, top };
+    decorate(piece, layout, {
+        left,
+        top,
+        width: textWidth,
+        asc: measured.actualBoundingBoxAscent,
+        desc: measured.actualBoundingBoxDescent,
+        fs: layout.fontSize,
+    });
+    info.type = 'plain';
+    info.values.push(piece);
+    info.textLeftAll = left;
+    info.textTopAll = top;
+    info.asc = measured.actualBoundingBoxAscent;
+    info.desc = measured.actualBoundingBoxDescent;
+    return info;
+}
+
+// Gives a piece its strike-through and underline segments, from the cell's decoration or, in a rich cell, its run's.
+// `box` is where the piece's text starts, on its baseline, with the line's ascent and descent.
+function decorate(
+    piece: CellTextWordGroup,
+    layout: TextLayout,
+    box: { left: number; top: number; width: number; asc: number; desc: number; fs: number },
 ) {
-    const { left, top, width, asc, desc, fs } = option;
-
-    if (wordGroup.wrap === true) {
-        return;
-    }
-
-    if (wordGroup.inline === true && wordGroup.style != null && typeof wordGroup.style !== 'string') {
-        cancelLine = wordGroup.style.cl;
-        underLine = wordGroup.style.un;
-    }
+    if (piece.wrap === true) return;
+    const { left, top, width, asc, desc, fs } = box;
+    const rich = piece.inline === true && typeof piece.style !== 'string' ? piece.style : undefined;
+    const cancelLine = rich ? rich.cl : layout.cancelLine;
+    const underLine = Number(rich ? rich.un : layout.underLine);
 
     if (Number(cancelLine) !== 0) {
-        wordGroup.cancelLine = {
+        piece.cancelLine = {
             startX: left,
             startY: top - asc / 2 + 1,
             endX: left + width,
@@ -246,41 +804,16 @@ export function drawLineInfo(
         };
     }
 
-    const nUnderline = Number(underLine);
-    if (nUnderline !== 0) {
-        wordGroup.underLine = [];
-        if (nUnderline === 1 || nUnderline === 2) {
-            wordGroup.underLine.push({
-                startX: left,
-                startY: top + 3,
-                endX: left + width,
-                endY: top + 3,
-                fs,
-            });
+    if (underLine !== 0) {
+        piece.underLine = [];
+        if (underLine === 1 || underLine === 2) {
+            piece.underLine.push({ startX: left, startY: top + 3, endX: left + width, endY: top + 3, fs });
         }
-
-        if (nUnderline === 2) {
-            wordGroup.underLine.push({
-                startX: left,
-                startY: top + desc,
-                endX: left + width,
-                endY: top + desc,
-                fs,
-            });
+        if (underLine === 2 || underLine === 3 || underLine === 4) {
+            piece.underLine.push({ startX: left, startY: top + desc, endX: left + width, endY: top + desc, fs });
         }
-
-        if (nUnderline === 3 || nUnderline === 4) {
-            wordGroup.underLine.push({
-                startX: left,
-                startY: top + desc,
-                endX: left + width,
-                endY: top + desc,
-                fs,
-            });
-        }
-
-        if (nUnderline === 4) {
-            wordGroup.underLine.push({
+        if (underLine === 4) {
+            piece.underLine.push({
                 startX: left,
                 startY: top + desc + 2,
                 endX: left + width,
@@ -289,1011 +822,4 @@ export function drawLineInfo(
             });
         }
     }
-}
-
-// Lays out the cell's text for the painter, or returns null when the cell has no value. Without `option.cellWidth`
-// it computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
-export function getCellTextInfo(
-    cell: Cell,
-    renderCtx: CanvasRenderingContext2D,
-    option: CellTextInfoOption,
-): CellTextInfo | null {
-    const cellWidth = option.cellWidth ?? 0;
-    const cellHeight = option.cellHeight ?? 0;
-    const linesFitIn = option.cellHeight ?? Number.POSITIVE_INFINITY;
-    const space_width = option.space_width ?? 2;
-    const space_height = option.space_height ?? 2;
-    const isMode = option.cellWidth == null ? 'onlyWidth' : '';
-
-    const horizonAlign = normalizedCellAttr(cell, 'ht');
-    const verticalAlign = normalizedCellAttr(cell, 'vt');
-
-    const wrap = cellWrapsText(cell);
-    // Signed degrees in [-90, 90], where positive turns the text up, or 'vertical' for stacked text.
-    const rtRaw = normalizedCellAttr(cell, 'rt');
-    const isVertical = rtRaw === 'vertical';
-    let rt: number = typeof rtRaw === 'number' && rtRaw >= -90 && rtRaw <= 90 ? rtRaw : 0;
-    const isRotateUp = rt >= 0 ? 1 : 0;
-
-    renderCtx.textAlign = 'start';
-
-    const textContent: CellTextInfo = { values: [] };
-
-    let fontset = '';
-    let cancelLine: string | number = '0';
-    let underLine: string | number = '0';
-    let fontSize = 11;
-    let isInline = false;
-    let value: string | number | boolean | undefined;
-    const inlineStringArr: InlineRun[] = [];
-    if (isInlineStringCell(cell)) {
-        for (const run of cell.ct.s) {
-            const runStyle = runStyleOf(run);
-            const { fc, cl, un, fs } = runStyle;
-            const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
-            const lines = (run.v ?? '').split(/\r\n|&#13;&#10;|\r|\n/);
-            for (const [index, line] of lines.entries()) {
-                const isLast = index === lines.length - 1;
-                if (line !== '' || isLast) {
-                    const words = wrap ? (line.match(WRAP_WORDS) ?? [line]) : [line];
-                    for (const word of words) inlineStringArr.push({ ...style, v: word });
-                }
-                if (!isLast) inlineStringArr.push({ ...style, wrap: true });
-            }
-        }
-        isInline = true;
-    } else {
-        fontset = getFontSet(cell);
-        renderCtx.font = fontset;
-
-        cancelLine = normalizedCellAttr(cell, 'cl');
-        underLine = normalizedCellAttr(cell, 'un');
-        fontSize = cellFontSize(cell.fs);
-
-        value = cell.m;
-        if (isNil(value)) {
-            value = cell.v;
-        }
-
-        if (isEmpty(value)) {
-            return null;
-        }
-    }
-
-    if (isVertical) {
-        renderCtx.textBaseline = 'top';
-
-        let textW_all = 0;
-        let textH_all = 0;
-        let colIndex = 0;
-        let textH_all_cache = 0;
-        const textH_all_Column: Record<number, CellTextWordGroup[]> = {};
-        const textH_all_ColumnHeight: number[] = [];
-        if (isInline) {
-            let preShareCell: InlineRun | null = null;
-            for (let i = 0; i < inlineStringArr.length; i += 1) {
-                const shareCell = inlineStringArr[i];
-                let value1 = shareCell.v ?? '';
-                let showValue = shareCell.v ?? '';
-                if (shareCell.wrap === true) {
-                    value1 = 'M';
-                    showValue = '';
-
-                    if (!isNil(preShareCell) && preShareCell.wrap !== true && i < inlineStringArr.length - 1) {
-                        textH_all_ColumnHeight.push(textH_all_cache);
-                        textH_all_cache = 0;
-                        colIndex += 1;
-
-                        preShareCell = shareCell;
-                        continue;
-                    }
-                }
-
-                const measureText = getMeasureText(value1, renderCtx, shareCell.fontset);
-
-                const textW = measureText.width + space_width;
-                const textH = measureText.actualBoundingBoxAscent + measureText.actualBoundingBoxDescent + space_height;
-
-                textH_all_cache += textH;
-
-                if (wrap && !shareCell.wrap) {
-                    if (textH_all_cache > cellHeight && !isNil(textH_all_Column[colIndex])) {
-                        textH_all_ColumnHeight.push(textH_all_cache - textH);
-                        textH_all_cache = textH;
-                        colIndex += 1;
-                    }
-                }
-
-                if (i === inlineStringArr.length - 1) {
-                    textH_all_ColumnHeight.push(textH_all_cache);
-                }
-
-                if (isNil(textH_all_Column[colIndex])) {
-                    textH_all_Column[colIndex] = [];
-                }
-
-                const item = {
-                    content: showValue,
-                    style: shareCell,
-                    width: textW,
-                    height: textH,
-                    left: 0,
-                    top: 0,
-                    colIndex,
-                    asc: measureText.actualBoundingBoxAscent,
-                    desc: measureText.actualBoundingBoxDescent,
-                    inline: true,
-                    wrap: false,
-                };
-
-                if (shareCell.wrap === true) {
-                    item.wrap = true;
-                }
-
-                textH_all_Column[colIndex].push(item);
-                preShareCell = shareCell;
-            }
-        } else {
-            const valueStr = String(value);
-            const measureText = getMeasureText(valueStr, renderCtx, fontset);
-            const textHeight = measureText.actualBoundingBoxDescent + measureText.actualBoundingBoxAscent;
-
-            const vArr: string[] = valueStr.length > 1 ? valueStr.split('') : [valueStr];
-            const oneWordWidth = getMeasureText(vArr[0], renderCtx, fontset).width;
-
-            for (let i = 0; i < vArr.length; i += 1) {
-                const textW = oneWordWidth + space_width;
-                const textH = textHeight + space_height;
-
-                textH_all_cache += textH;
-
-                if (wrap) {
-                    if (textH_all_cache > cellHeight && !isNil(textH_all_Column[colIndex])) {
-                        textH_all_ColumnHeight.push(textH_all_cache - textH);
-                        textH_all_cache = textH;
-                        colIndex += 1;
-                    }
-                }
-
-                if (i === vArr.length - 1) {
-                    textH_all_ColumnHeight.push(textH_all_cache);
-                }
-
-                if (isNil(textH_all_Column[colIndex])) {
-                    textH_all_Column[colIndex] = [];
-                }
-
-                textH_all_Column[colIndex].push({
-                    content: vArr[i],
-                    style: fontset,
-                    width: textW,
-                    height: textH,
-                    left: 0,
-                    top: 0,
-                    colIndex,
-                    asc: measureText.actualBoundingBoxAscent,
-                    desc: measureText.actualBoundingBoxDescent,
-                });
-            }
-        }
-
-        const textH_all_ColumWidth: number[] = [];
-        for (let i = 0; i < textH_all_ColumnHeight.length; i += 1) {
-            const columnHeight = textH_all_ColumnHeight[i];
-            const col = textH_all_Column[i];
-            let colMaxW = 0;
-            for (let c = 0; c < col.length; c += 1) {
-                const word = col[c];
-                colMaxW = Math.max(colMaxW, word.width);
-            }
-            textH_all_ColumWidth.push(colMaxW);
-            textW_all += colMaxW;
-            textH_all = Math.max(textH_all, columnHeight);
-        }
-
-        textContent.type = 'verticalWrap';
-        textContent.textWidthAll = textW_all;
-        textContent.textHeightAll = textH_all;
-
-        if (isMode === 'onlyWidth') {
-            return textContent;
-        }
-
-        let cumColumnWidth = 0;
-        for (let i = 0; i < textH_all_ColumnHeight.length; i += 1) {
-            const columnHeight = textH_all_ColumnHeight[i];
-            const columnWidth = textH_all_ColumWidth[i];
-
-            const col = textH_all_Column[i];
-            let cumWordHeight = 0;
-            for (let c = 0; c < col.length; c += 1) {
-                const word = col[c];
-
-                let left = space_width + cumColumnWidth;
-                if (horizonAlign === '0') {
-                    left = cellWidth / 2 + cumColumnWidth - textW_all / 2 + space_width * textH_all_ColumnHeight.length;
-                } else if (horizonAlign === '2') {
-                    left = cellWidth + cumColumnWidth - textW_all + space_width;
-                }
-
-                let top = cellHeight - space_height + cumWordHeight - columnHeight;
-                if (verticalAlign === '0') {
-                    top = cellHeight / 2 + cumWordHeight - columnHeight / 2;
-                } else if (verticalAlign === '1') {
-                    top = space_height + cumWordHeight;
-                }
-
-                cumWordHeight += word.height;
-
-                word.left = left;
-                word.top = top;
-
-                drawLineInfo(word, cancelLine, underLine, {
-                    width: columnWidth,
-                    height: word.height,
-                    left,
-                    top: top + word.height - space_height,
-                    asc: word.height,
-                    desc: 0,
-                    fs: fontSize,
-                });
-
-                textContent.values.push(word);
-            }
-
-            cumColumnWidth += columnWidth;
-        }
-    } else {
-        renderCtx.textBaseline = 'alphabetic';
-
-        if (wrap || isInline) {
-            let textW_all = 0;
-            let textH_all = 0;
-            let textW_all_inner = 0;
-
-            let splitIndex = 0;
-            const text_all_split: Record<number, CellTextWordGroup[]> = {};
-
-            textContent.rotate = rt;
-            rt = Math.abs(rt);
-
-            let anchor = 0;
-            let preStr = '';
-            let preTextHeight = 0;
-            let preTextWidth = 0;
-            let preMeasureText: MeasureTextMetrics | undefined;
-            let i = 1;
-            // Where a line may break: after a space or a multi-byte character. An overflow goes back to it.
-            let spaceOrTwoByte: {
-                index: number;
-                str: string;
-                width: number;
-                height: number;
-                asc: number;
-                desc: number;
-            } | null = null;
-            let spaceOrTwoByteIndex: number | null = null;
-            // A rich cell's word is measured once, however often the wrap pass goes back over it.
-            const measureRun = (sc: InlineRun): MeasureTextMetrics => {
-                if (sc.measureText == null) {
-                    sc.measureText = getMeasureText(sc.v ?? '', renderCtx, sc.fontset);
-                }
-                return sc.measureText;
-            };
-
-            // Puts a word of a rich cell on the line being filled. A word in the same style as the one
-            // before it joins that piece, so right-to-left text draws in its own order and the canvas
-            // kerns across the join.
-            const addWord = (sc: InlineRun) => {
-                const m = measureRun(sc);
-                const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-                const line = (text_all_split[splitIndex] ??= []);
-                const last = line.at(-1);
-                if (last && typeof last.style !== 'string' && sameInlineLook(last.style, sc)) {
-                    last.content += sc.v ?? '';
-                    last.width += m.width;
-                    last.height = Math.max(last.height, height);
-                    last.asc = Math.max(last.asc ?? 0, m.actualBoundingBoxAscent);
-                    last.desc = Math.max(last.desc ?? 0, m.actualBoundingBoxDescent);
-                    return;
-                }
-                line.push({
-                    content: sc.v ?? '',
-                    style: sc,
-                    width: m.width,
-                    height,
-                    left: 0,
-                    top: 0,
-                    splitIndex,
-                    asc: m.actualBoundingBoxAscent,
-                    desc: m.actualBoundingBoxDescent,
-                    inline: true,
-                    fs: sc.fs,
-                });
-            };
-
-            if (isInline) {
-                // The line being filled holds the items from anchor up to i. Its size grows with each item
-                // and starts again at a line break, so a long cell costs one pass.
-                let lineWidth = 0;
-                let lineHeight = 0;
-                while (i <= inlineStringArr.length) {
-                    const run = inlineStringArr[i - 1];
-                    if (run.wrap === true) {
-                        if (i - 1 > anchor) {
-                            for (let s = anchor; s < i - 1; s += 1) addWord(inlineStringArr[s]);
-                        } else {
-                            const measureText = getMeasureText('M', renderCtx, run.fontset);
-                            (text_all_split[splitIndex] ??= []).push({
-                                content: '',
-                                style: run,
-                                width: measureText.width,
-                                height: measureText.actualBoundingBoxAscent + measureText.actualBoundingBoxDescent,
-                                left: 0,
-                                top: 0,
-                                splitIndex,
-                                asc: measureText.actualBoundingBoxAscent,
-                                desc: measureText.actualBoundingBoxDescent,
-                                inline: true,
-                                wrap: true,
-                                fs: run.fs,
-                            });
-                        }
-                        splitIndex += 1;
-                        anchor = i;
-                        i += 1;
-                        lineWidth = 0;
-                        lineHeight = 0;
-                        spaceOrTwoByteIndex = null;
-                        continue;
-                    }
-
-                    const m = measureRun(run);
-                    lineWidth += m.width;
-                    lineHeight = Math.max(lineHeight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
-                    const rtPI = (rt * Math.PI) / 180;
-                    // The line's box, its height included, as it stands rotated.
-                    const width = lineWidth * Math.cos(rtPI) + lineHeight * Math.sin(rtPI);
-                    const height = lineWidth * Math.sin(rtPI) + lineHeight * Math.cos(rtPI);
-
-                    const word = run.v ?? '';
-                    if (word === ' ' || checkWordByteLength(word) === 2) {
-                        spaceOrTwoByteIndex = i;
-                    }
-
-                    // A rotated line runs out of the cell's height, a level one out of its width.
-                    const overflows = rt !== 0 ? height + space_height > cellHeight : width + space_width > cellWidth;
-                    if (wrap && overflows && !isNil(text_all_split[splitIndex])) {
-                        const end =
-                            !isNil(spaceOrTwoByteIndex) && spaceOrTwoByteIndex < i ? spaceOrTwoByteIndex : i - 1;
-                        for (let s = anchor; s < end; s += 1) addWord(inlineStringArr[s]);
-                        anchor = end;
-                        i = end + 1;
-                        splitIndex += 1;
-                        spaceOrTwoByteIndex = null;
-                        lineWidth = 0;
-                        lineHeight = 0;
-                    } else if (i === inlineStringArr.length) {
-                        for (let s = anchor; s < i; s += 1) addWord(inlineStringArr[s]);
-                        break;
-                    } else {
-                        text_all_split[splitIndex] ??= [];
-                        i += 1;
-                    }
-                }
-            } else {
-                const valueStr = String(value);
-                let parsedTextHeight = 0;
-                while (i <= valueStr.length) {
-                    const str = valueStr.substring(anchor, i);
-                    const measureText = getMeasureText(str, renderCtx, fontset);
-                    const textWidth = measureText.width;
-                    const textHeight = measureText.actualBoundingBoxAscent + measureText.actualBoundingBoxDescent;
-
-                    const width =
-                        textWidth * Math.cos((rt * Math.PI) / 180) + textHeight * Math.sin((rt * Math.PI) / 180);
-
-                    const height =
-                        textWidth * Math.sin((rt * Math.PI) / 180) + textHeight * Math.cos((rt * Math.PI) / 180);
-                    const lastWord = str.substr(str.length - 1, 1);
-                    if (lastWord === ' ' || checkWordByteLength(lastWord) === 2) {
-                        spaceOrTwoByte = {
-                            index: i,
-                            str,
-                            width,
-                            height,
-                            asc: measureText.actualBoundingBoxAscent,
-                            desc: measureText.actualBoundingBoxDescent,
-                        };
-                    }
-                    if (rt !== 0) {
-                        if (height + space_height > cellHeight && !isNil(text_all_split[splitIndex])) {
-                            if (!isNil(spaceOrTwoByte) && spaceOrTwoByte.index < i) {
-                                anchor = spaceOrTwoByte.index;
-
-                                i = spaceOrTwoByte.index + 1;
-
-                                text_all_split[splitIndex].push({
-                                    content: spaceOrTwoByte.str,
-                                    style: fontset,
-                                    width: spaceOrTwoByte.width,
-                                    height: spaceOrTwoByte.height,
-                                    left: 0,
-                                    top: 0,
-                                    splitIndex,
-                                    asc: spaceOrTwoByte.asc,
-                                    desc: spaceOrTwoByte.desc,
-                                    fs: fontSize,
-                                });
-
-                                splitIndex += 1;
-
-                                spaceOrTwoByte = null;
-                            } else {
-                                anchor = i - 1;
-
-                                text_all_split[splitIndex].push({
-                                    content: preStr,
-                                    style: fontset,
-                                    left: 0,
-                                    top: 0,
-                                    splitIndex,
-                                    height: preTextHeight,
-                                    width: preTextWidth,
-                                    asc: measureText.actualBoundingBoxAscent,
-                                    desc: measureText.actualBoundingBoxDescent,
-                                    fs: fontSize,
-                                });
-
-                                splitIndex += 1;
-                            }
-                        } else if (i === valueStr.length) {
-                            if (isNil(text_all_split[splitIndex])) {
-                                text_all_split[splitIndex] = [];
-                            }
-                            text_all_split[splitIndex].push({
-                                content: str,
-                                style: fontset,
-                                left: 0,
-                                top: 0,
-                                splitIndex,
-                                height: textHeight,
-                                width: textWidth,
-                                asc: measureText.actualBoundingBoxAscent,
-                                desc: measureText.actualBoundingBoxDescent,
-                                fs: fontSize,
-                            });
-                            break;
-                        } else {
-                            if (isNil(text_all_split[splitIndex])) {
-                                text_all_split[splitIndex] = [];
-                            }
-                            i += 1;
-                        }
-                    } else {
-                        if (width + space_width > cellWidth && !isNil(text_all_split[splitIndex])) {
-                            if (!isNil(spaceOrTwoByte) && spaceOrTwoByte.index < i) {
-                                anchor = spaceOrTwoByte.index;
-
-                                i = spaceOrTwoByte.index + 1;
-
-                                text_all_split[splitIndex].push({
-                                    content: spaceOrTwoByte.str,
-                                    style: fontset,
-                                    width: spaceOrTwoByte.width,
-                                    height: spaceOrTwoByte.height,
-                                    left: 0,
-                                    top: 0,
-                                    splitIndex,
-                                    asc: spaceOrTwoByte.asc,
-                                    desc: spaceOrTwoByte.desc,
-                                    fs: fontSize,
-                                });
-
-                                splitIndex += 1;
-                                spaceOrTwoByte = null;
-
-                                parsedTextHeight += preTextHeight;
-                                if (parsedTextHeight >= linesFitIn) break;
-                            } else {
-                                spaceOrTwoByte = null;
-                                anchor = i - 1;
-
-                                if (preMeasureText == null) break;
-                                text_all_split[splitIndex].push({
-                                    content: preStr,
-                                    style: fontset,
-                                    width: preTextWidth,
-                                    height: preTextHeight,
-                                    left: 0,
-                                    top: 0,
-                                    splitIndex,
-                                    asc: preMeasureText.actualBoundingBoxAscent,
-                                    desc: preMeasureText.actualBoundingBoxDescent,
-                                    fs: fontSize,
-                                });
-                                splitIndex += 1;
-
-                                parsedTextHeight += preTextHeight;
-                                if (parsedTextHeight >= linesFitIn) break;
-                            }
-                        } else if (i === valueStr.length) {
-                            if (isNil(text_all_split[splitIndex])) {
-                                text_all_split[splitIndex] = [];
-                            }
-                            text_all_split[splitIndex].push({
-                                content: str,
-                                style: fontset,
-                                width: textWidth,
-                                height: textHeight,
-                                left: 0,
-                                top: 0,
-                                splitIndex,
-                                asc: measureText.actualBoundingBoxAscent,
-                                desc: measureText.actualBoundingBoxDescent,
-                                fs: fontSize,
-                            });
-
-                            break;
-                        } else {
-                            if (isNil(text_all_split[splitIndex])) {
-                                text_all_split[splitIndex] = [];
-                            }
-                            i += 1;
-                        }
-                    }
-
-                    preStr = str;
-                    preTextHeight = textHeight;
-                    preTextWidth = textWidth;
-                    preMeasureText = measureText;
-                }
-            }
-
-            const split_all_size = [];
-            let oneLinemaxWordCount = 0;
-            const splitLen = Object.keys(text_all_split).length;
-            if (splitLen === 0) return textContent;
-            for (let j = 0; j < splitLen; j += 1) {
-                const splitLists = text_all_split[j];
-                if (isNil(splitLists)) {
-                    continue;
-                }
-                let sWidth = 0;
-                let sHeight = 0;
-                let maxDesc = 0;
-                let maxAsc = 0;
-                let lineHeight = 0;
-                let maxWordCount = 0;
-                for (let s = 0; s < splitLists.length; s += 1) {
-                    const sp = splitLists[s];
-                    const spDesc = sp.desc ?? 0;
-                    const spAsc = sp.asc ?? 0;
-                    sWidth += sp.width;
-                    sHeight = Math.max(sHeight, sp.height - spDesc);
-                    maxDesc = Math.max(maxDesc, spDesc);
-                    maxAsc = Math.max(maxAsc, spAsc);
-                    maxWordCount += 1;
-                }
-
-                lineHeight = sHeight / 2;
-                oneLinemaxWordCount = Math.max(oneLinemaxWordCount, maxWordCount);
-                if (rt !== 0) {
-                    sHeight += lineHeight;
-                    textW_all_inner = Math.max(textW_all_inner, sWidth);
-                    textH_all += sHeight;
-                } else {
-                    sHeight += lineHeight;
-                    textW_all = Math.max(textW_all, sWidth);
-                    textH_all += sHeight;
-                }
-
-                split_all_size.push({
-                    width: sWidth,
-                    height: sHeight,
-                    desc: maxDesc,
-                    asc: maxAsc,
-                    lineHeight,
-                    wordCount: maxWordCount,
-                });
-            }
-            let cumWordHeight = 0;
-            let cumColumnWidth = 0;
-            const rtPI = (rt * Math.PI) / 180;
-            const lastLine = split_all_size[splitLen - 1];
-            const lastLineSpaceHeight = lastLine.lineHeight;
-            textH_all = textH_all - lastLineSpaceHeight + lastLine.desc;
-            const rw = textH_all / Math.sin(rtPI) + textW_all_inner * Math.cos(rtPI);
-            const rh = textW_all_inner * Math.sin(rtPI);
-            let fixOneLineLeft = 0;
-
-            if (rt !== 0) {
-                if (splitLen === 1) {
-                    textW_all = textW_all_inner + 2 * (textH_all / Math.tan(rtPI));
-                    fixOneLineLeft = textH_all / Math.tan(rtPI);
-                } else {
-                    textW_all = textW_all_inner + textH_all / Math.tan(rtPI);
-                }
-                textContent.textWidthAll = rw;
-                textContent.textHeightAll = rh;
-            } else {
-                textContent.textWidthAll = textW_all;
-                textContent.textHeightAll = textH_all;
-            }
-
-            if (isMode === 'onlyWidth') {
-                return textContent;
-            }
-
-            if (rt !== 0 && Number(isRotateUp) === 1) {
-                renderCtx.textAlign = 'end';
-                for (let j = 0; j < splitLen; j += 1) {
-                    const splitLists = text_all_split[j];
-                    if (isNil(splitLists)) {
-                        continue;
-                    }
-                    const size = split_all_size[j];
-
-                    cumColumnWidth = 0;
-
-                    for (let c = splitLists.length - 1; c >= 0; c -= 1) {
-                        const wordGroup = splitLists[c];
-                        let left = 0;
-                        let top = 0;
-                        if (rt !== 0) {
-                            const y = cumWordHeight + size.asc;
-                            const x = cumWordHeight / Math.tan(rtPI) - cumColumnWidth + textW_all_inner;
-                            if (horizonAlign === '0') {
-                                // center
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left =
-                                        x + cellWidth / 2 - textW_all / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left = x + cellWidth / 2 - textW_all / 2;
-                                    top = y - (textH_all / 2 - rh / 2);
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left = x + cellWidth / 2 - textW_all / 2 + lastLineSpaceHeight * Math.cos(rtPI);
-                                    top =
-                                        y + cellHeight - rh / 2 - textH_all / 2 - lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            } else if (horizonAlign === '1') {
-                                // left
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left = x - (rh * Math.sin(rtPI)) / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y +
-                                        cellHeight / 2 +
-                                        (rh * Math.cos(rtPI)) / 2 -
-                                        (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left = x - rh * Math.sin(rtPI);
-                                    top = y + rh * Math.cos(rtPI);
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left = x + lastLineSpaceHeight * Math.cos(rtPI);
-                                    top = y + cellHeight - lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            } else if (horizonAlign === '2') {
-                                // right
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left =
-                                        x +
-                                        cellWidth -
-                                        rw / 2 -
-                                        (textW_all_inner / 2 + textH_all / 2 / Math.tan(rtPI)) +
-                                        (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left = x + cellWidth - textW_all + fixOneLineLeft;
-                                    top = y - textH_all;
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left = x + cellWidth - rw * Math.cos(rtPI) + lastLineSpaceHeight * Math.cos(rtPI);
-                                    top = y + cellHeight - rw * Math.sin(rtPI) - lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            }
-                        }
-
-                        wordGroup.left = left;
-                        wordGroup.top = top;
-
-                        drawLineInfo(wordGroup, cancelLine, underLine, {
-                            width: wordGroup.width,
-                            height: wordGroup.height,
-                            left: left - wordGroup.width,
-                            top,
-                            asc: size.asc,
-                            desc: size.desc,
-                            fs: wordGroup.fs ?? fontSize,
-                        });
-
-                        textContent.values.push(wordGroup);
-
-                        cumColumnWidth += wordGroup.width;
-                    }
-
-                    cumWordHeight += size.height;
-                }
-            } else {
-                for (let j = 0; j < splitLen; j += 1) {
-                    const splitLists = text_all_split[j];
-                    if (isNil(splitLists)) {
-                        continue;
-                    }
-                    const size = split_all_size[j];
-
-                    cumColumnWidth = 0;
-
-                    for (let c = 0; c < splitLists.length; c += 1) {
-                        const wordGroup = splitLists[c];
-                        let left = 0;
-                        let top = 0;
-                        if (rt !== 0) {
-                            const y = cumWordHeight + size.asc;
-                            const x = (textH_all - cumWordHeight) / Math.tan(rtPI) + cumColumnWidth;
-
-                            if (horizonAlign === '0') {
-                                // center
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left =
-                                        x + cellWidth / 2 - textW_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y + cellHeight / 2 - textH_all / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left =
-                                        x + cellWidth / 2 - textW_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top = y - (textH_all / 2 - rh / 2) + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left = x + cellWidth / 2 - textW_all / 2 - lastLineSpaceHeight * Math.cos(rtPI);
-                                    top =
-                                        y + cellHeight - rh / 2 - textH_all / 2 - lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            } else if (horizonAlign === '1') {
-                                // left
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left = x - (rh * Math.sin(rtPI)) / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y -
-                                        textH_all +
-                                        cellHeight / 2 -
-                                        (rh * Math.cos(rtPI)) / 2 -
-                                        (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left = x;
-                                    top = y - textH_all;
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left = x - rh * Math.sin(rtPI) - lastLineSpaceHeight * Math.cos(rtPI);
-                                    top =
-                                        y -
-                                        textH_all +
-                                        cellHeight -
-                                        rh * Math.cos(rtPI) -
-                                        lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            } else if (horizonAlign === '2') {
-                                // right
-                                if (verticalAlign === '0') {
-                                    // mid
-                                    left =
-                                        x +
-                                        cellWidth -
-                                        rw / 2 -
-                                        textW_all / 2 -
-                                        (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                    top =
-                                        y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
-                                    // top
-                                    left = x + cellWidth - rw * Math.cos(rtPI);
-                                    top = y + rh * Math.cos(rtPI);
-                                } else if (verticalAlign === '2') {
-                                    // bottom
-                                    left =
-                                        x +
-                                        cellWidth -
-                                        textW_all -
-                                        lastLineSpaceHeight * Math.cos(rtPI) +
-                                        fixOneLineLeft;
-                                    top = y + cellHeight - lastLineSpaceHeight * Math.cos(rtPI);
-                                }
-                            }
-
-                            drawLineInfo(wordGroup, cancelLine, underLine, {
-                                width: wordGroup.width,
-                                height: wordGroup.height,
-                                left,
-                                top,
-                                asc: size.asc,
-                                desc: size.desc,
-                                fs: wordGroup.fs ?? fontSize,
-                            });
-                        } else {
-                            left = space_width + cumColumnWidth;
-                            if (horizonAlign === '0') {
-                                left = cellWidth / 2 + cumColumnWidth - size.width / 2;
-                            } else if (horizonAlign === '2') {
-                                left = cellWidth + cumColumnWidth - size.width;
-                            }
-
-                            top = cellHeight - space_height + cumWordHeight + size.asc - textH_all;
-                            if (verticalAlign === '0') {
-                                top = cellHeight / 2 + cumWordHeight - textH_all / 2 + size.asc;
-                            } else if (verticalAlign === '1') {
-                                top = space_height + cumWordHeight + size.asc;
-                            }
-
-                            drawLineInfo(wordGroup, cancelLine, underLine, {
-                                width: wordGroup.width,
-                                height: wordGroup.height,
-                                left,
-                                top,
-                                asc: size.asc,
-                                desc: size.desc,
-                                fs: wordGroup.fs ?? fontSize,
-                            });
-                        }
-
-                        wordGroup.left = left;
-                        wordGroup.top = top;
-
-                        textContent.values.push(wordGroup);
-
-                        cumColumnWidth += wordGroup.width;
-                    }
-
-                    cumWordHeight += size.height;
-                }
-            }
-
-            textContent.type = 'plainWrap';
-
-            if (rt !== 0) {
-                if (horizonAlign === '0') {
-                    // center
-                    textContent.textLeftAll = cellWidth / 2;
-                    if (verticalAlign === '0') {
-                        // mid
-                        textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
-                        // top
-                        textContent.textTopAll = rh / 2;
-                    } else if (verticalAlign === '2') {
-                        // bottom
-                        textContent.textTopAll = cellHeight - rh / 2;
-                    }
-                } else if (horizonAlign === '1') {
-                    // left
-                    if (verticalAlign === '0') {
-                        // mid
-                        textContent.textLeftAll = 0;
-                        textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
-                        // top
-                        textContent.textLeftAll = 0;
-                        textContent.textTopAll = 0;
-                    } else if (verticalAlign === '2') {
-                        // bottom
-                        textContent.textLeftAll = 0;
-                        textContent.textTopAll = cellHeight;
-                    }
-                } else if (horizonAlign === '2') {
-                    // right
-                    if (verticalAlign === '0') {
-                        // mid
-                        textContent.textLeftAll = cellWidth - rw / 2;
-                        textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
-                        // top
-                        textContent.textLeftAll = cellWidth;
-                        textContent.textTopAll = 0;
-                    } else if (verticalAlign === '2') {
-                        // bottom
-                        textContent.textLeftAll = cellWidth;
-                        textContent.textTopAll = cellHeight;
-                    }
-                }
-            }
-        } else {
-            const valueStr = String(value);
-            const measureText = getMeasureText(valueStr, renderCtx, fontset);
-            const textWidth = measureText.width;
-            const textHeight = measureText.actualBoundingBoxDescent + measureText.actualBoundingBoxAscent;
-
-            textContent.rotate = rt;
-
-            rt = Math.abs(rt);
-            const rtPI = (rt * Math.PI) / 180;
-
-            const textWidthAll = textWidth * Math.cos(rtPI) + textHeight * Math.sin(rtPI);
-
-            const textHeightAll = textWidth * Math.sin(rtPI) + textHeight * Math.cos(rtPI);
-
-            if (rt !== 0) {
-                textContent.textHeightAll = textHeightAll;
-            } else {
-                textContent.textHeightAll =
-                    textHeightAll + textHeight / 2 - measureText.actualBoundingBoxDescent - space_height;
-            }
-            textContent.textWidthAll = textWidthAll;
-
-            if (isMode === 'onlyWidth') {
-                return textContent;
-            }
-
-            const width = textWidthAll;
-            const height = textHeightAll;
-
-            let left = space_width + textHeight * Math.sin(rtPI) * isRotateUp;
-            if (horizonAlign === '0') {
-                left = cellWidth / 2 - width / 2 + textHeight * Math.sin(rtPI) * isRotateUp;
-            } else if (horizonAlign === '2') {
-                left = cellWidth - space_width - width + textHeight * Math.sin(rtPI) * isRotateUp;
-            }
-
-            let top =
-                cellHeight -
-                space_height -
-                height +
-                measureText.actualBoundingBoxAscent * Math.cos(rtPI) +
-                textWidth * Math.sin(rtPI) * isRotateUp;
-            if (verticalAlign === '0') {
-                top =
-                    cellHeight / 2 -
-                    height / 2 +
-                    measureText.actualBoundingBoxAscent * Math.cos(rtPI) +
-                    textWidth * Math.sin(rtPI) * isRotateUp;
-            } else if (verticalAlign === '1') {
-                top =
-                    space_height +
-                    measureText.actualBoundingBoxAscent * Math.cos(rtPI) +
-                    textWidth * Math.sin(rtPI) * isRotateUp;
-            }
-
-            textContent.type = 'plain';
-
-            const wordGroup: CellTextWordGroup = {
-                content: valueStr,
-                style: fontset,
-                width,
-                height,
-                left,
-                top,
-            };
-
-            drawLineInfo(wordGroup, cancelLine, underLine, {
-                width: textWidth,
-                height: textHeight,
-                left,
-                top,
-                asc: measureText.actualBoundingBoxAscent,
-                desc: measureText.actualBoundingBoxDescent,
-                fs: fontSize,
-            });
-
-            textContent.values.push(wordGroup);
-
-            textContent.textLeftAll = left;
-            textContent.textTopAll = top;
-
-            textContent.asc = measureText.actualBoundingBoxAscent;
-            textContent.desc = measureText.actualBoundingBoxDescent;
-        }
-    }
-    return textContent;
 }

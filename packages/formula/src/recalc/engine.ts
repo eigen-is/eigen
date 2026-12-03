@@ -1,33 +1,39 @@
-// The engine as a host holds it: one workbook loaded from a description of its sheets, the writes of a cell, the
-// structural edits, the clock of each batch, the rows a sheet hides or filters, a recalc of what they reach, and reads
-// such as a cell's value and a walk of a sheet. A sheet is named by its id and a cell by its row and column from 0.
-// It changes the store only through the recalc. What a host can get wrong, such as a cell off the grid, is checked
-// here once, before anything changes, so a call that throws leaves the workbook as it was.
+// The engine as a host holds it: one workbook loaded from a description of its sheets, which the host writes,
+// edits, clocks and recalcs, and reads, such as a cell's value, a walk of a sheet or a formula compiled to be asked
+// at cells it is not in. A sheet is named by its id and a cell by its row and column from 0. It changes the store
+// only through the recalc. What a host can get wrong, such as a cell off the grid, is checked here once, so a call
+// that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
+import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
-import { SETTLED } from '../store/column';
+import { CellKind, KIND_MASK, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
-import { admit, admitRows, ChangeKind, isLine, Workbook } from '../store/workbook';
-import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
+import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
+import { GRID_COLUMNS, GRID_ROWS, isLine } from '../text/a1';
+import { sheetNameKey } from '../text/sheet-name';
 import type { Scalar } from '../values/value';
 import { EditRefusal } from './edit-plan';
 import type { EditResult, RecalcResult } from './recalc';
 import { Recalc } from './recalc';
+import type { Telling } from './telling';
+
+// Copies of some rows of a column, which a host may hand to another thread: `num` holds a number, and in its place a
+// text's id, an error's code or 1 for TRUE. `length` is the rows the column holds, whatever rows were copied.
+export type Given = { kind: Uint8Array; num: Float64Array; shape: Int32Array; length: number };
 
 export class Engine {
     private readonly workbook: Pick<
         Workbook,
-        'known' | 'sheets' | 'value' | 'shapes' | 'read' | 'checkId' | 'checkName' | 'slots'
+        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots' | 'hostText'
     >;
     private readonly calc: Recalc;
 
     // A load, with the clock its values were computed with and whether a full pass computed them all, as `settled`
-    // says of a walk. Then every value is trusted and a formula with no value is a blank result; else every formula
-    // is to be computed. Either way one this build cannot evaluate keeps the value it came with, #REF! with none.
+    // says of a walk: then a formula with no value is a blank result, and else every formula is to be computed.
     public constructor(sheets: readonly SheetSource[], now: number, seed: number, computed: boolean) {
         clocked(now, seed);
         const workbook = new Workbook(sheets, computed);
@@ -84,10 +90,18 @@ export class Engine {
     // push a cell that holds a value or a formula past the last line of the grid is refused.
     public editLines(edit: LineEdit): EditResult {
         const sheet = this.workbook.known(edit.sheet);
-        if (!isLine(edit.index, edit.rows ? GRID_ROWS : GRID_COLUMNS)) throw new RangeError(`No line ${edit.index}`);
-        counted(edit.count);
-        if (edit.insert && sheet.pushesOff(edit)) throw new EditRefusal('grid-end');
-        return this.calc.edit({ kind: ChangeKind.Lines, edit });
+        const lines = edit.rows ? GRID_ROWS : GRID_COLUMNS;
+        // A span starts past the line after the one before it, so the spans ascend and no two touch.
+        let free = 0;
+        for (const [first, last] of edit.spans) {
+            if (!isLine(first, lines) || !isLine(last, lines) || first < free || last < first)
+                throw new RangeError(`No lines ${first}:${last}`);
+            free = last + 2;
+        }
+        if (free === 0) throw new RangeError('No lines');
+        const lined = sheetEdit(edit);
+        if (edit.insert && sheet.pushesOff(lined)) throw new EditRefusal('grid-end');
+        return this.calc.edit({ kind: ChangeKind.Lines, edit: lined });
     }
 
     // Moves a block of cells, as a cut and paste does, over whatever it lands on. The whole block lies on the
@@ -103,15 +117,19 @@ export class Engine {
         return this.calc.edit({ kind: ChangeKind.Move, move });
     }
 
-    // Adds a sheet at a place among the tabs, from 0, read as a load that is not computed reads it. The result lists
-    // the formulas of the other sheets that were typed with its name.
-    public addSheet(source: SheetSource, place: number): EditResult {
-        // The source is the host's code, so what is refused is checked once it has run. Whatever values its formulas
-        // came with were computed against another workbook than this one.
-        const draft = this.workbook.read(source, false);
-        this.workbook.checkId(source.id);
-        this.workbook.checkName(source.name, null);
-        return this.calc.addSheet(draft, place);
+    // Adds sheets at places among the tabs from `place`, from 0, read and held as a load that is not computed takes
+    // them, so a formula of one that reads another keeps the value it came with.
+    public addSheets(sources: readonly SheetSource[], place: number): EditResult {
+        const ids = new Set<string>();
+        const names = new Set<string>();
+        for (const { id, name } of sources) {
+            this.workbook.checkId(id);
+            this.workbook.checkName(name, null);
+            if (ids.has(id) || names.has(sheetNameKey(name))) throw new Error(`Sheet ${id} is listed twice`);
+            ids.add(id);
+            names.add(sheetNameKey(name));
+        }
+        return this.calc.addSheets(sources, place);
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.
@@ -130,10 +148,43 @@ export class Engine {
         this.calc.edit({ kind: ChangeKind.MoveSheet, sheet, place });
     }
 
-    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. After
-    // `cap` formulas the pass stops, and the next one goes on.
-    public recalc(cap: number): RecalcResult {
-        return this.calc.pass(cap);
+    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. Once
+    // `halt` says so the pass stops, inside a formula too, and the next one goes on: `settled` tells whether it did.
+    public recalc(halt: (() => boolean) | null = null): RecalcResult {
+        return this.calc.pass(halt);
+    }
+
+    // The rows `top` to `bottom` of a column as copies, cut at the column's end, for a copy of the values kept
+    // elsewhere. `telling` takes the text behind each text id, shape id and error code the copies name.
+    public give(sheet: string, column: number, top: number, bottom: number, telling: Telling): Given {
+        const cells = this.workbook.known(sheet).columns[column];
+        const length = cells?.length ?? 0;
+        const end = Math.max(top, Math.min(bottom + 1, length));
+        if (cells === undefined || end === top) {
+            return { kind: new Uint8Array(0), num: new Float64Array(0), shape: new Int32Array(0), length };
+        }
+        const kind = cells.kind.slice(top, end);
+        const num = cells.num.slice(top, end);
+        const shape = cells.shape.slice(top, end);
+        const { ref } = cells;
+        const { strings, shapes } = this.workbook;
+        // Most rows of a column share the shape of the row before.
+        let last = 0;
+        for (let at = 0; at < kind.length; at += 1) {
+            const held = kind[at] & KIND_MASK;
+            if (held > CellKind.Number) {
+                const id = ref[top + at];
+                num[at] = id;
+                if (held === CellKind.Text) telling.text(id, strings.text(id));
+                else if (held === CellKind.Error) telling.error(id, this.workbook.error(id).text);
+            }
+            const id = shape[at];
+            if (id > 0 && id !== last) {
+                last = id;
+                telling.shape(id, shapes.shape(id).text, (this.calc.factsOf(id) & Fact.Kept) !== 0);
+            }
+        }
+        return { kind, num, shape, length };
     }
 
     // Whether every value is what a full pass computed: nothing written, edited, clocked or hidden since the last
@@ -148,29 +199,28 @@ export class Engine {
         return cells === undefined ? null : this.workbook.value(cells, row);
     }
 
+    // A formula's stored text compiled once to be asked at cells of a sheet: an ask is its value as if it sat in the
+    // cell, against the values held now, and stores nothing. A name no sheet had reads the sheet that has it then.
+    public compile(sheet: string, text: string): (row: number, column: number) => Scalar {
+        this.workbook.known(sheet);
+        const asked = this.calc.compile(text);
+        return (row, column) => asked(this.cell(sheet, row, column), row, column);
+    }
+
     // The stored text of the formula a cell holds, or null.
     public formulaOf(sheet: string, row: number, column: number): string | null {
-        const cells = this.workbook.known(sheet).columns[column];
-        const shape = cells === undefined || row >= cells.length ? 0 : cells.shape[row];
-        // A row that is no row, such as -1, reads nothing off the column, as its value does.
+        const shape = this.shapeAt(sheet, row, column);
         return shape > 0 ? this.workbook.shapes.shape(shape).text : null;
     }
 
     // Whether a cell holds a formula this build cannot evaluate, whose value is therefore given with it.
     public isGiven(sheet: string, row: number, column: number): boolean {
-        const cells = this.workbook.known(sheet).columns[column];
-        const shape = cells === undefined || row >= cells.length ? 0 : cells.shape[row];
+        const shape = this.shapeAt(sheet, row, column);
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
     }
 
-    // Whether a cell holds a formula that is still to be computed.
-    public isPending(sheet: string, row: number, column: number): boolean {
-        const cells = this.workbook.known(sheet).columns[column];
-        return cells !== undefined && row < cells.length && cells.kind[row] > SETTLED;
-    }
-
-    // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load
-    // takes them. The sink must not write to the engine: after a write, what the walk reports is not defined.
+    // Reports a block's cells that hold a value or a formula, column by column, as a load takes them; the sink must not
+    // write to the engine. A formula still to compute with a function this build lacks comes with no value to keep.
     public cells(
         sheet: string,
         cell: CellSink,
@@ -185,12 +235,14 @@ export class Engine {
         const last = Math.min(right, columns.length - 1);
         for (let c = left; c <= last; c += 1) {
             const column = columns[c];
-            const { kind, shape } = column;
+            const { kind, shape, pending } = column;
             const end = Math.min(bottom + 1, column.length);
             for (let row = top; row < end; row += 1) {
                 const id = shape[row];
                 if (kind[row] === 0 && id === 0) continue;
-                cell(row, c, workbook.value(column, row), id > 0 ? workbook.shapes.shape(id).text : null);
+                const stale = pending > 0 && kind[row] > SETTLED && (this.calc.factsOf(id) & Fact.Lacking) !== 0;
+                const text = id > 0 ? workbook.shapes.shape(id).text : null;
+                cell(row, c, stale ? null : workbook.value(column, row), text);
             }
         }
     }
@@ -219,6 +271,21 @@ export class Engine {
         return -1;
     }
 
+    // The first column from `column` toward `last`, to either side, where a row holds a value or a formula, or -1:
+    // nextCell's walk along a row, or lastCell's when `last` lies before `column`.
+    public nextInRow(sheet: string, row: number, column: number, last: number): number {
+        const { columns } = this.workbook.known(sheet);
+        if (!isLine(row, GRID_ROWS)) return -1;
+        const step = last < column ? -1 : 1;
+        const from = step > 0 ? Math.max(column, 0) : Math.min(column, columns.length - 1);
+        const end = step > 0 ? Math.min(last, columns.length - 1) : Math.max(last, 0);
+        for (let at = from; (end - at) * step >= 0; at += step) {
+            const cells = columns[at];
+            if (row < cells.length && (cells.kind[row] !== 0 || cells.shape[row] !== 0)) return at;
+        }
+        return -1;
+    }
+
     // The rows a column holds: one past its last cell that holds a value or a formula.
     public columnLength(sheet: string, column: number): number {
         return this.workbook.known(sheet).columns[column]?.length ?? 0;
@@ -241,6 +308,18 @@ export class Engine {
     // The rows every column of the workbook holds, together: what the cells cost, whatever room a column has.
     public slots(): number {
         return this.workbook.slots;
+    }
+
+    // The characters of the text the host wrote, typed or a kept formula's value, each counted per cell: the same on
+    // every reader whatever it computed, so a host weighs a batch with it against `MOST_TEXT`.
+    public hostText(): number {
+        return this.workbook.hostText;
+    }
+
+    // The shape id a cell holds, 0 for none. A row that is no row, such as -1, reads nothing, as its value does.
+    private shapeAt(sheet: string, row: number, column: number): number {
+        const cells = this.workbook.known(sheet).columns[column];
+        return cells === undefined || row >= cells.length ? 0 : cells.shape[row];
     }
 
     // The sheet of a cell a host names: it must exist, as the cell must on the grid, and its value be one to hold.

@@ -2,16 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHART_MAX_SIDE, readChartSpec } from '@workspace/lib/charts';
-import type { Sheet, SheetChart } from '@workspace/lib/sheets';
-import {
-    floatingItems,
-    REFERENCE_COLUMN_COUNT,
-    REFERENCE_ROW_COUNT,
-    SHEET_DEFAULT_COL_WIDTH,
-} from '@workspace/lib/sheets';
+import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
+import type { ChartRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { CHART_SPEC_PART_KEYS } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
-import type { TransformWarning } from '../../../lib/document/transform/protocol';
 import { MAX_MEDIA_PARTS } from '../../../lib/import/image-types';
 import { IMPORT_MESSAGES } from '../../../lib/import/messages';
 import { CHART_SHEET_SIZE, placeDrawings, readSheetDrawing } from '../../../lib/import/sheets/drawing';
@@ -124,12 +118,13 @@ function workbook({
     });
 }
 
-function read(bytes: Uint8Array): { sheets: Sheet[]; warnings: TransformWarning[] } {
-    const { sheets, warnings } = readXlsx(bytes, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
-    return { sheets, warnings };
-}
+const read = (bytes: Uint8Array, maxMediaBytes = MAX_DECOMPRESSED_BYTES) =>
+    readXlsx(bytes, { maxMediaBytes, reserved: [], sheetId: (index) => `sheet-${index}` });
 
-const chartsOf = (sheet: Sheet) => Object.values(sheet.charts ?? {});
+const chartsOf = (sheet: SheetContent) =>
+    Object.entries(sheet.records.chart ?? {}).map(([id, chart]) => ({ id, ...chart }));
+const imagesOf = (sheet: SheetContent) =>
+    Object.entries(sheet.records.image ?? {}).map(([id, image]) => ({ id, ...image }));
 
 describe('a worksheet chart', () => {
     // B is 140 px and C hidden, the rest Excel's 64 px default; row 2 is 40 px, the rest 20 px.
@@ -148,11 +143,11 @@ describe('a worksheet chart', () => {
                 charts: [column("'My Data'")],
             }),
         );
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Summary', 'My Data']);
+        expect(sheets.map((sheet) => sheet.fields.name)).toEqual(['Summary', 'My Data']);
         const [chart] = chartsOf(sheets[0]);
-        expect(chart).toMatchObject({ id: 'chart-0', x: 74, y: 20, width: 214, height: 105 });
+        expect(chart).toMatchObject({ id: 'sheet-0/chart-0', x: 74, y: 20, width: 214, height: 105 });
         expect(typeof chart.index).toBe('string');
-        expect(sheets[1].charts).toBeUndefined();
+        expect(sheets[1].records.chart).toBeUndefined();
         expect(warnings).toEqual([]);
     });
 
@@ -189,8 +184,8 @@ describe('a worksheet chart', () => {
             }),
         );
         const [first, second] = chartsOf(sheets[0]).sort((a, b) => a.id.localeCompare(b.id));
-        expect(first).toMatchObject({ id: 'chart-0', x: 68, y: 40, width: 300, height: 200 });
-        expect(second).toMatchObject({ id: 'chart-1', x: 50, y: 60, width: 400, height: 250 });
+        expect(first).toMatchObject({ id: 'sheet-0/chart-0', x: 68, y: 40, width: 300, height: 200 });
+        expect(second).toMatchObject({ id: 'sheet-0/chart-1', x: 50, y: 60, width: 400, height: 250 });
         expect(first.index < second.index).toBe(true);
         expect(readChartSpec(first).stored).toEqual(readChartSpec(second).stored);
     });
@@ -244,7 +239,7 @@ describe('a worksheet chart', () => {
                 charts: [column('data')],
             }),
         );
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Data', 'DATA (2)']);
+        expect(sheets.map((sheet) => sheet.fields.name)).toEqual(['Data', 'DATA (2)']);
         expect(readChartSpec(chartsOf(sheets[0])[0]).spec?.data).toMatchObject({
             source: 'range',
             categories: { sheetId: 'sheet-0' },
@@ -279,7 +274,7 @@ describe('a worksheet chart', () => {
                 more: [['rIdX', 'chartEx', '../charts/chartEx1.xml']],
             }),
         );
-        expect(chartsOf(sheets[0]).map((chart) => [chart.id, chart.y])).toEqual([['chart-0', 240]]);
+        expect(chartsOf(sheets[0]).map((chart) => [chart.id, chart.y])).toEqual([['sheet-0/chart-0', 240]]);
         expect(warnings).toEqual([{ code: 'charts-dropped', count: 3 }]);
     });
 
@@ -347,12 +342,21 @@ describe('a worksheet chart', () => {
             pkg.relationships('xl/worksheets/sheet1.xml'),
         );
         if (!drawing) throw new Error('no drawing');
-        const sheet: Sheet = { name: 'Data', id: 'sheet-0' };
+        const sheet: SheetContent = {
+            id: 'sheet-0',
+            fields: { name: 'Data', order: 'a0' },
+            cells: [],
+            looks: [],
+            bands: [],
+            rows: [],
+            columns: [],
+            records: {},
+        };
         const charged: number[] = [];
         placeDrawings([{ sheet, chartSheet: false, ...drawing }], {
             pkg,
             theme: drawingTheme(optional(() => pkg.part('xl/theme/theme1.xml'))),
-            sheetIds: new Map([['data', 'sheet-0']]),
+            sheetId: (name) => (name.toLowerCase() === 'data' ? 'sheet-0' : undefined),
             spend: () => true,
             charge: (_, text) => charged.push(text),
             mediaName: () => undefined,
@@ -361,7 +365,7 @@ describe('a worksheet chart', () => {
         const charts = chartsOf(sheet);
         expect(charts).toHaveLength(2);
         expect(Object.keys(JSON.parse(charts[0].specSeries))).not.toEqual([]);
-        const text = (chart: SheetChart) => CHART_SPEC_PART_KEYS.reduce((sum, key) => sum + chart[key].length, 0);
+        const text = (chart: ChartRecord) => CHART_SPEC_PART_KEYS.reduce((sum, key) => sum + chart[key].length, 0);
         expect(charged).toEqual(charts.map(text));
     });
 
@@ -445,8 +449,8 @@ const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const SVG_BYTES = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
 
 function readPictures(bytes: Uint8Array, maxMediaBytes = 1024 * 1024) {
-    const { sheets, media, warnings } = readXlsx(bytes, { maxMediaBytes });
-    const images = Object.values(sheets[0].images ?? {});
+    const { sheets, media, warnings } = read(bytes, maxMediaBytes);
+    const images = imagesOf(sheets[0]);
     return { sheet: sheets[0], images, media, warnings };
 }
 
@@ -565,10 +569,12 @@ describe('a worksheet picture', () => {
         const bytes = readFileSync(
             join(import.meta.dir, '../../fixtures/workbooks/markitdown-xlsx_multiple_images.xlsx'),
         );
-        const { sheets, media, warnings } = readXlsx(bytes, { maxMediaBytes: 1024 * 1024 });
+        const { sheets, media, warnings } = read(bytes, 1024 * 1024);
         expect(warnings).toEqual([]);
         const placed = sheets.map((sheet) =>
-            floatingItems(sheet).map(({ object }) => [object.x, object.y, object.width, object.height]),
+            [...imagesOf(sheet), ...chartsOf(sheet)]
+                .sort((a, b) => (a.index < b.index ? -1 : 1))
+                .map(({ x, y, width, height }) => [x, y, width, height]),
         );
         expect(placed).toEqual([
             [
@@ -578,7 +584,7 @@ describe('a worksheet picture', () => {
             [[0, 60, 300, 80]],
             [[0, 60, 300, 80]],
         ]);
-        const names = sheets.flatMap((sheet) => Object.values(sheet.images ?? {}).map((image) => image.mediaName));
+        const names = sheets.flatMap((sheet) => imagesOf(sheet).map((image) => image.mediaName));
         expect(media.map((item) => item.name)).toEqual(names);
         expect(media.map((item) => item.data.subarray(1, 4).toString())).toEqual(['PNG', 'PNG', 'PNG', 'PNG']);
     });
@@ -628,14 +634,14 @@ describe('a chart sheet', () => {
                 charts: [column('Data')],
             }),
         );
-        expect(sheets.map((sheet) => [sheet.name, sheet.id, sheet.celldata])).toEqual([
+        expect(sheets.map((sheet) => [sheet.fields.name, sheet.id, sheet.cells])).toEqual([
             ['Data', 'sheet-0', expect.any(Array)],
             ['Chart1', 'sheet-1', []],
             ['Notes', 'sheet-2', []],
         ]);
         expect(chartsOf(sheets[1])).toEqual([
             {
-                id: 'chart-0',
+                id: 'sheet-1/chart-0',
                 index: expect.any(String),
                 x: 0,
                 y: 0,
@@ -688,7 +694,7 @@ describe('a chart sheet', () => {
                 charts: [scatter('Data')],
             }),
         );
-        expect(unsupported.sheets.map((sheet) => [sheet.name, sheet.charts])).toEqual([
+        expect(unsupported.sheets.map((sheet) => [sheet.fields.name, sheet.records.chart])).toEqual([
             ['Chart1', undefined],
             ['Data', undefined],
         ]);
@@ -705,7 +711,7 @@ describe('a chart sheet', () => {
             }),
         );
         expect(sheets).toHaveLength(1);
-        expect(sheets[0]).toMatchObject({ name: 'Chart1', color: '#FF0000' });
+        expect(sheets[0].fields).toMatchObject({ name: 'Chart1', color: '#FF0000' });
         // The sheet its refs name is none of the workbook's, as an external ref's isn't: its caches come in inline.
         expect(readChartSpec(chartsOf(sheets[0])[0]).spec?.data).toMatchObject({
             source: 'inline',

@@ -1,5 +1,5 @@
-// The Custom number formats dialog: a pattern field with the format of the focus cell, a live preview on a
-// sample value, and presets. Apply sets the pattern on the selection through handleNumberFormat.
+// The Custom number formats dialog, opened from Format > Number: a pattern field that opens on the anchor cell's
+// format, a live preview on its number or a sample value, and presets. Apply sets the pattern on the selection.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { Input } from '@workspace/ui/components/input';
@@ -10,8 +10,8 @@ import { useAnchorCell } from './useAnchorCell';
 
 export function CustomNumberFormats() {
     const anchor = useAnchorCell();
-    const anchorFa = anchor?.ct?.fa;
-    const sampleValue = typeof anchor?.v === 'number' ? anchor.v : 1234.56;
+    const anchorFa = anchor?.look.fa;
+    const sampleValue = typeof anchor?.value === 'number' ? anchor.value : 1234.56;
     const [opened] = useState(anchorFa && anchorFa !== 'General' && anchorFa !== '@' ? anchorFa : '#,##0.00');
     const [pattern, setPattern] = useState(opened);
     const problemId = useId();

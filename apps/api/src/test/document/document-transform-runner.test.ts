@@ -57,11 +57,12 @@ function pngMedia(buffers: ArrayBuffer[]): ExportMedia[] {
 }
 
 function makeImportRequest(directive: TestDirective = {}, data: ArrayBuffer = new ArrayBuffer(0)): TestRequest {
-    return { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: 0, data, test: directive };
+    const job = { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: 0 } as const;
+    return { ...job, current: undefined, data, test: directive };
 }
 
 function makeCompactRequest(directive: TestDirective = {}): TestRequest {
-    return { kind: 'compact', documentType: 'eigensheets', snapshot: null, batches: '[]', test: directive };
+    return { kind: 'compact', documentType: 'eigensheets', snapshot: undefined, entries: [], test: directive };
 }
 
 // The production limits per kind. Tests about lifecycle rather than admission run
@@ -229,12 +230,12 @@ describe('DocumentTransformRunner', () => {
     test('a running compaction is priced at its whole deadline, which a heavy fold can use', async () => {
         const runner = makeRunner();
         const compaction = runner.run(makeCompactRequest({ behavior: 'sleep', ms: 100 }), COMPACT_OPTIONS);
-        const exports = Array.from({ length: 3 }, () =>
-            runner.run(makeExportRequest({ behavior: 'export-ok' }), EXPORT_OPTIONS),
-        );
-        // 60_000 for the compaction and 2 × 30_000 queued is 120_000, the bound, so a third export still admits and a
-        // fourth predicts 150_000.
-        expect(() => runner.run(makeExportRequest({ behavior: 'export-ok' }), EXPORT_OPTIONS)).toThrow(ApiError);
+        const priced = (admissionCostMs: number) =>
+            runner.run(makeExportRequest({ behavior: 'export-ok' }), { ...EXPORT_OPTIONS, admissionCostMs });
+        // The compaction's deadline and the first export's cost add up to the 120_000 bound, so the second export
+        // admits at the bound and a third, 1 ms past it, does not: the compaction is priced at no less and no more.
+        const exports = [priced(120_000 - COMPACT_OPTIONS.deadlineMs), priced(1)];
+        expect(() => priced(1)).toThrow(ApiError);
         await Promise.all([compaction, ...exports]);
         await runner.close();
     });

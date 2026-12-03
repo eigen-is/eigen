@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bindSheet, offGrid, printA1, printStored } from '../../text';
+import { bindSheet, printA1, printStored, repointSheet } from '../../text';
 import { ShapeTable } from '../../text/shapes';
 import { sheetName, tree } from './support';
 
@@ -29,6 +29,19 @@ describe('bindSheet', () => {
     });
 });
 
+describe('repointSheet', () => {
+    test('points every reference to one sheet at another, names and errors on it too, and no other', () => {
+        const before = tree('=Sheet2!A1+SUM(Sheet2!A:A)+Sheet2!Rate+Sheet2!#REF!+Sheet3!A1+A1+"[s2]!A1"', 'A1');
+        expect(printStored(repointSheet(before, 's2', 'k'))).toBe(
+            '=[k]!RC+SUM([k]!C:C)+[k]!Rate+[k]!#REF!+[s3]!RC+RC+"[s2]!A1"',
+        );
+    });
+    test('returns the same tree when nothing names the sheet', () => {
+        const before = tree('=Sheet3!A1+A1', 'A1');
+        expect(repointSheet(before, 's2', 'k')).toBe(before);
+    });
+});
+
 describe('a deleted sheet needs no rewrite', () => {
     const before = tree('=Sheet2!A1+SUM(Sheet2!A:A)', 'A1');
     const without = (id: string) => (id === 's2' ? undefined : sheetName(id));
@@ -39,35 +52,5 @@ describe('a deleted sheet needs no rewrite', () => {
     test('a new sheet of the same name has another id, so they stay #REF!', () => {
         const names = (id: string) => (id === 'n9' ? 'Sheet2' : without(id));
         expect(printA1(bindSheet(before, 'Sheet2', 'n9'), 0, 0, names)).toBe('=#REF!+SUM(#REF!)');
-    });
-});
-
-describe('offGrid: a copy keeps the stored text and only checks where it lands', () => {
-    const refs = (text: string, host: string) => {
-        const table = new ShapeTable();
-        return table.shape(table.internTree(tree(text, host))).refs;
-    };
-    test.each<[string, string, [number, number], boolean[]]>([
-        ['=A1', 'B2', [0, 0], [true]],
-        ['=A1', 'B2', [0, 1], [true]],
-        ['=A1', 'B2', [1, 0], [true]],
-        ['=A1', 'B2', [3, 3], [false]],
-        ['=$A$1+A$1+$A1', 'B2', [0, 0], [false, true, true]],
-        ['=SUM(A1:B2)', 'C3', [1, 1], [true]],
-        ['=SUM(A:B)+SUM(1:2)', 'D4', [9, 2], [true, false]],
-        ['=SUM(A:B)+SUM(1:2)', 'D4', [2, 9], [false, true]],
-        ['=XFD1+A1048576', 'A1', [0, 1], [true, false]],
-        ['=XFD1+A1048576', 'A1', [1, 0], [false, true]],
-        ['=SUM(A1:A2)', 'A1', [1048575, 0], [true]],
-        ['=SUM(A2:A1)', 'A1', [1048575, 0], [true]],
-        ['=SUM(A1:A2)', 'A1', [1048574, 0], [false]],
-        ['=SUM(A1:B1)', 'A1', [0, 16383], [true]],
-        ['=SUM(B1:A1)', 'A1', [0, 16383], [true]],
-        ['=SUM(A1:B1)', 'A1', [0, 16382], [false]],
-        ['=Sheet2!A1', 'B2', [0, 0], [true]],
-    ])('%s typed at %s and copied to %p', (text, host, [row, column], expected) => {
-        const found = refs(text, host);
-        expect(found.map((reference) => offGrid(reference, row, column))).toEqual(expected);
-        expect(printA1(tree(text, host), row, column, sheetName).includes('#REF!')).toBe(expected.includes(true));
     });
 });

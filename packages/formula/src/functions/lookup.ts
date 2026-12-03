@@ -1,13 +1,14 @@
 // The functions that work on where cells are. ROW and COLUMN look at a reference without reading it, and INDEX
 // gives back a part of what it was given, so A1:INDEX(B:B,5) is a range. The lookups each search one row or one
-// column of a table and pick their result at the position that search found.
+// column of a table and pick their result at the position that search found. CHOOSECOLS and FILTER build an
+// array of the rows or columns they keep.
 
 import { columnLabel, GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import { quoteSheetName } from '../text/sheet-name';
-import { NA, REF, VALUE } from '../values/errors';
+import { CALC, NA, REF, VALUE } from '../values/errors';
 import { rectangle } from '../values/rectangle';
 import type { Plain, Reference } from '../values/value';
-import type { Table } from './registry';
+import type { Room, Table } from './registry';
 import {
     ANYWHERE,
     apiece,
@@ -20,6 +21,7 @@ import {
     HERE,
     INTEGER,
     LAZY,
+    LAZY_VALUE,
     NEARLY,
     NUMBER,
     optional,
@@ -29,9 +31,11 @@ import {
     REFERENCE,
     ROOM,
     refusing,
+    rest,
     skippable,
     TABLE,
     TEXT,
+    WHOLES,
 } from './registry';
 
 // VLOOKUP when `down`, else HLOOKUP: the key is searched in the first column or row, a blank key as the number 0.
@@ -44,6 +48,19 @@ function tableLookup(key: Plain | null, table: Table, index: number, sorted: boo
     return down ? table.at(at, index - 1) : table.at(index - 1, at);
 }
 
+// CHOOSEROWS when `rows`, else CHOOSECOLS: each number counts from 1, or back from the end when it is negative, and
+// one that is 0 or past the table's size is #VALUE!, as is no number at all.
+function choose(table: Table, numbers: readonly number[], room: Room, rows: boolean) {
+    const size = rows ? table.rows : table.columns;
+    const picks: number[] = [];
+    for (const number of numbers) {
+        const at = Math.trunc(number);
+        if (at === 0 || Math.abs(at) > size) return VALUE;
+        picks.push(at > 0 ? at - 1 : size + at);
+    }
+    return picks.length === 0 ? VALUE : room.pick(table, picks, rows);
+}
+
 export const LOOKUP = [
     fn('ROW', [HERE, ROOM], (reference, room) =>
         room.series(reference.top + 1, reference.bottom - reference.top + 1, 1),
@@ -52,7 +69,20 @@ export const LOOKUP = [
         room.series(reference.left + 1, 1, reference.right - reference.left + 1),
     ),
     fn('ROWS', [refusing(TABLE, REF)], (table) => table.rows),
+    fn('CHOOSECOLS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, false)),
+    fn('CHOOSEROWS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, true)),
     fn('COLUMNS', [refusing(TABLE, REF)], (table) => table.columns),
+    // The include is a column as high as the array, whose rows it keeps, or a row as wide, whose columns it keeps.
+    // What is kept is values, never a reference; with nothing kept the call answers the last argument, read.
+    fn('FILTER', [TABLE, TABLE, optional(LAZY_VALUE, CALC), ROOM], (array, include, empty, room) => {
+        const rows = include.columns === 1 && include.rows === array.rows;
+        if (!rows && (include.rows !== 1 || include.columns !== array.columns)) return VALUE;
+        const kept = include.truths();
+        if (!(kept instanceof Uint8Array)) return kept;
+        const picks: number[] = [];
+        for (let at = 0; at < kept.length; at += 1) if (kept[at] === 1) picks.push(at);
+        return picks.length === 0 ? empty : room.pick(array, picks, rows);
+    }),
     fn('AREAS', [areas(REFERENCE)], (reference) => {
         let count = 0;
         for (let area: Reference | null = reference; area !== null; area = area.next) count += 1;

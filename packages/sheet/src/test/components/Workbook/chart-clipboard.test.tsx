@@ -1,6 +1,7 @@
-// A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and marks no
-// cells copied, ⌘X deletes it too, and ⌘V with a chart focused pastes one, linked to its cells in the workbook it
-// was copied from and inline anywhere else.
+// A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and the look it
+// stores, and marks no cells copied. A chart showing #REF! copies nothing, and a text field keeps its own ⌘C. ⌘X
+// deletes the chart it copied, and ⌘V pastes a chart item as a new chart, which keeps its ranges when this workbook
+// copied it.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import {
     FLAT_CHART_LOOK,
@@ -10,21 +11,20 @@ import {
     sampleChartSpec,
 } from '@workspace/lib/charts';
 import { buildChartClipboardItem, readEigenClipboard, writeEigenClipboard } from '@workspace/lib/clipboard';
-import type { SheetChart } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook, ChartSpec } from '@workspace/lib/types/chart';
-import { CHART_SPEC_PART_KEYS } from '@workspace/lib/types/chart';
-import { readElementFromFields, serializeFill } from '@workspace/lib/vector';
+import { serializeFill } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
+type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 const copyModule = await import('../../../state/events/copy');
 const clipboardModule = await import('../../../state/modules/clipboard');
-type Sheet = import('../../../state').Sheet;
-type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
@@ -38,8 +38,7 @@ const rangeSpec = (values: CellRangeRef): ChartSpec => ({
     },
 });
 
-const chart: SheetChart = {
-    id: 'c1',
+const chart: ChartRecord = {
     index: 'a0',
     x: 300,
     y: 10,
@@ -47,8 +46,6 @@ const chart: SheetChart = {
     height: 300,
     ...newChartSpecParts(rangeSpec(ref([1, 2], [1, 1]))),
 };
-
-const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v, m: String(v) } });
 
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -74,42 +71,27 @@ const ROUGH: ChartLook = {
 };
 
 async function mount({
-    allowEdit = true,
     spec = rangeSpec(ref([1, 2], [1, 1])),
     look = {} as Partial<ChartLook>,
-    forged = {} as Record<string, string>,
+    allowEdit = true,
 } = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        cells: { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65 },
+        records: { chart: { c1: { ...chart, ...newChartSpecParts(spec), ...look } } },
+    });
     const workbook = createRef<WorkbookInstance>();
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 20,
-            column: 10,
-            celldata: [
-                cell(0, 0, 'Team'),
-                cell(0, 1, 'Points'),
-                cell(1, 0, 'Ajax'),
-                cell(1, 1, 42),
-                cell(2, 0, 'PSV'),
-                cell(2, 1, 65),
-            ],
-            config: {},
-            charts: { c1: { ...chart, ...newChartSpecParts(spec), ...look, ...forged } },
-        },
-    ];
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data, allowEdit }));
+        root.render(createElement(Workbook, { ...data, ref: workbook, allowEdit }));
     });
     cleanups.push(async () => {
         await act(async () => root.unmount());
         container.remove();
     });
-    const charts = () => Object.values(workbook.current?.getAllSheets()[0].charts ?? {});
     const select = async () => {
         const box = container.querySelector<HTMLElement>('[data-floating-id="c1"] > *');
         if (!box) throw new Error('no chart');
@@ -119,8 +101,11 @@ async function mount({
         });
         return box;
     };
+    const charts = () => [...(workbook.current?.book().sheet('s1')?.records('chart') ?? [])];
+    // The one chart the test did not begin with.
+    const pasted = () => charts().find(([id]) => id !== 'c1')?.[1] ?? {};
     const undo = () => act(async () => workbook.current?.undo());
-    return { charts, select, undo };
+    return { select, charts, pasted, undo };
 }
 
 // The key as the workbook sees it, then the native event the browser fires after it.
@@ -137,6 +122,27 @@ async function shortcut(code: 'KeyC' | 'KeyX' | 'KeyV', clipboardData = new Data
     return { event, clipboardData };
 }
 
+// A chart item as another app, such as Docs or a canvas, writes one.
+function written(parts: Record<string, string>, look: Partial<ChartLook> = {}) {
+    const item = buildChartClipboardItem({ chart: parts, box: { width: 320.5, height: 200 }, look });
+    if (!item) throw new Error('no item');
+    const clipboardData = new DataTransfer();
+    writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
+    return clipboardData;
+}
+
+// ⌘C as the workbook sees it, then the native copy event the browser fires after it.
+async function copyShortcut() {
+    const target = document.activeElement ?? document.body;
+    const clipboardData = new DataTransfer();
+    const event = new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true });
+    await act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', metaKey: true, bubbles: true }));
+        target.dispatchEvent(event);
+    });
+    return { event, clipboardData };
+}
+
 test('⌘C on a selected chart writes the chart with its cells as inline data, and marks no cells copied', async () => {
     const copied = spyOn(copyModule, 'handleCopy');
     try {
@@ -144,7 +150,7 @@ test('⌘C on a selected chart writes the chart with its cells as inline data, a
         await select();
         // The pending copy is one per process, and an earlier file's cell copy can still sit in it.
         clipboardModule.consumePendingCopy();
-        const { event, clipboardData } = await shortcut('KeyC');
+        const { event, clipboardData } = await copyShortcut();
         expect(event.defaultPrevented).toBe(true);
         expect(copied).not.toHaveBeenCalled();
         expect(clipboardModule.consumePendingCopy()).toBeNull();
@@ -165,7 +171,7 @@ test('⌘C on a selected chart writes the chart with its cells as inline data, a
 test('a chart showing #REF! copies nothing', async () => {
     const { select } = await mount({ spec: rangeSpec(ref([1, 2], [0, 1])) });
     await select();
-    const { event, clipboardData } = await shortcut('KeyC');
+    const { event, clipboardData } = await copyShortcut();
     expect(event.defaultPrevented).toBe(false);
     expect(readEigenClipboard(clipboardData)).toBeNull();
 });
@@ -181,6 +187,19 @@ test('⌘C in a text field while a chart is selected leaves the copy to the fiel
     expect(event.defaultPrevented).toBe(false);
 });
 
+test('⌘C carries the look the chart stores, and a chart storing none copies flat', async () => {
+    const rough = await mount({ look: ROUGH });
+    await rough.select();
+    const { clipboardData } = await copyShortcut();
+    expect(readEigenClipboard(clipboardData)?.items[0]).toMatchObject({ type: 'chart', look: ROUGH });
+    await cleanups.shift()?.();
+
+    const flat = await mount();
+    await flat.select();
+    const copied = await copyShortcut();
+    expect(readEigenClipboard(copied.clipboardData)?.items[0]).toMatchObject({ look: FLAT_CHART_LOOK });
+});
+
 test('⌘X copies the chart and deletes it as one undo step; a viewer’s only copies', async () => {
     const { select, charts, undo } = await mount();
     await select();
@@ -188,52 +207,39 @@ test('⌘X copies the chart and deletes it as one undo step; a viewer’s only c
     expect(readEigenClipboard(clipboardData)?.items).toHaveLength(1);
     expect(charts()).toEqual([]);
     await undo();
-    expect(charts()).toEqual([chart]);
+    expect(charts().map(([id]) => id)).toEqual(['c1']);
 
     const viewer = await mount({ allowEdit: false });
     await viewer.select();
     const cut = await shortcut('KeyX');
     expect(readEigenClipboard(cut.clipboardData)?.items).toHaveLength(1);
-    expect(viewer.charts()).toEqual([chart]);
+    expect(viewer.charts().map(([id]) => id)).toEqual(['c1']);
 });
 
-test('⌘V in the workbook the chart came from pastes a duplicate linked to its cells, one undo step', async () => {
-    const { select, charts, undo } = await mount();
+test('⌘V of this workbook’s own copy pastes a chart linked to the same cells, one undo step', async () => {
+    const { select, charts, pasted, undo } = await mount();
     await select();
     const { clipboardData } = await shortcut('KeyC');
     const { event } = await shortcut('KeyV', clipboardData);
     expect(event.defaultPrevented).toBe(true);
-    const pasted = charts().find((c) => c.id !== 'c1');
-    expect(pasted).toMatchObject({ width: 400, height: 300 });
-    expect(pasted && readChartSpec(pasted).stored).toEqual(readChartSpec(chart).stored);
+    expect(pasted()).toMatchObject({ width: 400, height: 300 });
+    expect(readChartSpec(pasted()).stored).toEqual(readChartSpec(chart).stored);
+    expect(readChartSpec(pasted()).spec?.data.source).toBe('range');
     await undo();
-    expect(charts()).toEqual([chart]);
-});
-
-// The item carries the eight parts, and a paste of this workbook's own copy takes the chart's parts, ranges and all.
-test('a copy carries the eight parts and no other key, and its paste here keeps the ranges', async () => {
-    const { select, charts } = await mount({ forged: { specFuture: '{"later":true}' } });
-    await select();
-    const { clipboardData } = await shortcut('KeyC');
-    const [item] = readEigenClipboard(clipboardData)?.items ?? [];
-    expect(item?.type === 'chart' && Object.keys(item.parts)).toEqual([...CHART_SPEC_PART_KEYS]);
-    await shortcut('KeyV', clipboardData);
-    const [source, pasted] = charts();
-    expect(CHART_SPEC_PART_KEYS.map((key) => pasted?.[key])).toEqual(CHART_SPEC_PART_KEYS.map((key) => source?.[key]));
-    expect(readChartSpec(pasted ?? {}).spec?.data.source).toBe('range');
-    expect(Object.keys(pasted ?? {})).not.toContain('specFuture');
+    expect(charts()).toHaveLength(1);
 });
 
 test('⌘X then ⌘V in the same workbook moves the chart and keeps its ranges', async () => {
     const { select, charts } = await mount();
     await select();
+    const before = charts()[0][1];
     const { clipboardData } = await shortcut('KeyX');
     expect(charts()).toEqual([]);
     // The cut chart's focus went with it; the cell input takes the paste.
     (document.querySelector<HTMLElement>('#sheet-rich-text-editor') ?? document.body).focus();
     const { event } = await shortcut('KeyV', clipboardData);
     expect(event.defaultPrevented).toBe(true);
-    expect(charts().map((c) => readChartSpec(c).stored)).toEqual([readChartSpec(chart).stored]);
+    expect(charts().map(([, chart]) => readChartSpec(chart).stored)).toEqual([readChartSpec(before).stored]);
 });
 
 test('⌘V in another workbook pastes the inline chart', async () => {
@@ -246,78 +252,18 @@ test('⌘V in another workbook pastes the inline chart', async () => {
     const target = await mount();
     await target.select();
     await shortcut('KeyV', clipboardData);
-    const pasted = target.charts().find((c) => c.id !== 'c1');
-    expect(pasted && readChartSpec(pasted).stored).toEqual(
+    expect(readChartSpec(target.pasted()).stored).toEqual(
         inline?.type === 'chart' ? readChartSpec(inline.parts).stored : {},
     );
 });
 
-test('a chart item another app wrote pastes as an inline chart at its size', async () => {
-    const chart = newChartSpecParts(sampleChartSpec('pie'));
-    const item = buildChartClipboardItem({ chart, box: { width: 320.5, height: 200 }, look: {} });
-    if (!item) throw new Error('no item');
-    const clipboardData = new DataTransfer();
-    writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
-    const { select, charts } = await mount();
+test('a chart item another app wrote pastes as an inline chart at its size, with its look', async () => {
+    const parts = newChartSpecParts(sampleChartSpec('pie'));
+    const { select, pasted } = await mount();
     await select();
-    await shortcut('KeyV', clipboardData);
-    expect(charts().find((c) => c.id !== 'c1')).toMatchObject({
-        ...newChartSpecParts(sampleChartSpec('pie')),
-        width: 320.5,
-        height: 200,
-    });
-});
-
-test('⌘C carries the look the chart stores, and a chart storing none copies flat', async () => {
-    const rough = await mount({ look: ROUGH });
-    await rough.select();
-    const { clipboardData } = await shortcut('KeyC');
-    expect(readEigenClipboard(clipboardData)?.items[0]).toMatchObject({ type: 'chart', look: ROUGH });
-    await cleanups.shift()?.();
-
-    const flat = await mount();
-    await flat.select();
-    const copied = await shortcut('KeyC');
-    expect(readEigenClipboard(copied.clipboardData)?.items[0]).toMatchObject({ look: FLAT_CHART_LOOK });
-});
-
-test('a chart from Docs or Vector pastes with its look and copies back out with it', async () => {
-    const parts = newChartSpecParts(sampleChartSpec('column'));
-    const item = buildChartClipboardItem({ chart: parts, box: { width: 320, height: 200 }, look: ROUGH });
-    if (!item) throw new Error('no item');
-    const clipboardData = new DataTransfer();
-    writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
-    const { select, charts } = await mount();
-    await select();
-    await shortcut('KeyV', clipboardData);
-    const pasted = charts().find((c) => c.id !== 'c1');
-    expect(pasted && readChartLook(pasted)).toEqual(ROUGH);
-
+    await shortcut('KeyV', written(parts, ROUGH));
+    expect(pasted()).toMatchObject({ ...parts, width: 320.5, height: 200 });
+    expect(readChartLook(pasted())).toEqual(ROUGH);
     const back = await shortcut('KeyC');
     expect(readEigenClipboard(back.clipboardData)?.items[0]).toMatchObject({ type: 'chart', parts, look: ROUGH });
-});
-
-// Every host's copy is the eight parts as text, so a chart passing through Sheets reads the same where it lands. A
-// part that doesn't parse keeps its text, and a key that is no part is left behind.
-test('a chart from Docs or a canvas pasted here and copied on lands on a canvas with every part it had', async () => {
-    const parts = { ...newChartSpecParts(sampleChartSpec('column')), specTitle: '{"text":' };
-    const docAttrs = { ...parts, specPoints: null, width: 320, caption: '' };
-    const canvasElement = { ...parts, specFuture: '{"later":true}', type: 'chart', id: 'e1' };
-    for (const source of [docAttrs, canvasElement]) {
-        const item = buildChartClipboardItem({ chart: source, box: { width: 320, height: 200 }, look: {} });
-        if (!item) throw new Error('no item');
-        const clipboardData = new DataTransfer();
-        writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
-        const { select } = await mount();
-        await select();
-        await shortcut('KeyV', clipboardData);
-        const back = await shortcut('KeyC');
-        const copied = readEigenClipboard(back.clipboardData)?.items[0];
-        if (copied?.type !== 'chart') throw new Error('no copy');
-        const pastedOnCanvas = { id: 'e2', type: 'chart', ...newChartSpecParts(copied.parts) };
-        const landed = readElementFromFields(new Map(Object.entries(pastedOnCanvas)));
-        expect(landed).toMatchObject(newChartSpecParts(item.parts));
-        expect(Object.keys(landed ?? {})).not.toContain('specFuture');
-        await cleanups.shift()?.();
-    }
 });

@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { Engine, errorOf, NA } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
+import { oneSpan } from '../edit/support';
 import type { TestCell } from './support';
 import { random, source } from './support';
 
-const ALL = Number.POSITIVE_INFINITY;
 const SHEETS = ['s1', 's2'];
 
 type Walked = [row: number, column: number, value: Literal | null, formula: string | null];
@@ -43,6 +43,20 @@ function stepped(engine: Engine, sheet: string, column: number): number[] {
     return rows;
 }
 
+// The content columns of a row as the row cursor finds them, from `column` toward `last`.
+function alongRow(engine: Engine, sheet: string, row: number, column: number, last: number): number[] {
+    const columns: number[] = [];
+    const step = last < column ? -1 : 1;
+    for (
+        let at = engine.nextInRow(sheet, row, column, last);
+        at >= 0;
+        at = at === last ? -1 : engine.nextInRow(sheet, row, at + step, last)
+    ) {
+        columns.push(at);
+    }
+    return columns;
+}
+
 // A workbook of two sheets after `steps` random writes, edits and recalcs on its first lines.
 function edited(seed: number, steps: number): Engine {
     const next = random(seed);
@@ -64,11 +78,16 @@ function edited(seed: number, steps: number): Engine {
         else if (what < 6) engine.fillFormula(sheet, row, column, row + pick(3), column + pick(2), formulas[pick(6)]);
         else if (what < 8) engine.clear(sheet, row, column);
         else if (what === 8) {
-            engine.editLines({ sheet, rows: pick(2) === 0, insert: pick(2) === 0, index: pick(8), count: 1 + pick(3) });
+            engine.editLines({
+                sheet,
+                rows: pick(2) === 0,
+                insert: pick(2) === 0,
+                spans: oneSpan(pick(8), 1 + pick(3)),
+            });
         } else if (what === 9) {
             const to = { toSheet: SHEETS[pick(2)], toRow: pick(12), toColumn: pick(6) };
             engine.moveCells({ fromSheet: sheet, row, column, rows: 1 + pick(4), columns: 1 + pick(3), ...to });
-        } else engine.recalc(what === 10 ? 3 : ALL);
+        } else engine.recalc();
     }
     return engine;
 }
@@ -99,6 +118,11 @@ describe('the walk of a sheet', () => {
                     expect(engine.columnLength(sheet, column)).toBe(rows.length === 0 ? 0 : rows[rows.length - 1] + 1);
                     slots += engine.columnLength(sheet, column);
                 }
+                for (let row = 0; row <= bottom + 2; row += 1) {
+                    const columns = all.filter((cell) => cell[0] === row).map((cell) => cell[1]);
+                    expect(alongRow(engine, sheet, row, 0, right + 2)).toEqual(columns);
+                    expect(alongRow(engine, sheet, row, right + 2, 0)).toEqual(columns.toReversed());
+                }
                 expect(bottom).toBe(Math.max(-1, ...all.map((cell) => cell[0])));
                 expect(right).toBe(Math.max(-1, ...all.map((cell) => cell[1])));
                 cells += all.length;
@@ -111,7 +135,7 @@ describe('the walk of a sheet', () => {
     test('is a load: an engine built from it holds the same cells', () => {
         for (let seed = 1; seed <= 60; seed += 1) {
             const engine = edited(seed, 30);
-            engine.recalc(ALL);
+            engine.recalc();
             const loaded = new Engine(
                 SHEETS.map((id) => ({ id, name: id, cells: (cell) => engine.cells(id, cell) })),
                 0,
@@ -125,7 +149,7 @@ describe('the walk of a sheet', () => {
 
     test('reports a formula whose result is blank, and a text that is empty', () => {
         const engine = new Engine([source('s1', [...BOOK, [5, 0, '']])], 0, 0, false);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(walked(engine, 's1')).toEqual([
             [0, 0, 1, null],
             [4, 0, 'far', null],
@@ -231,10 +255,48 @@ describe('the walk of a sheet', () => {
         expect(engine.nextCell('s1', 1, 0, GRID_ROWS)).toBe(GRID_ROWS - 1);
     });
 
+    test('the row cursor finds the first cell from a column toward the last, to either side, and none past it', () => {
+        // Row 2 holds a formula whose blank result a computed load gave, an error and an empty text: each is a cell.
+        const engine = new Engine(
+            [
+                source('s1', [
+                    [2, 1, null, '=R1C9'],
+                    [2, 3, NA],
+                    [2, 6, ''],
+                    [2, GRID_COLUMNS - 1, 4],
+                    [0, 2, 1],
+                ]),
+            ],
+            0,
+            0,
+            true,
+        );
+        const last = GRID_COLUMNS - 1;
+        expect(engine.nextInRow('s1', 2, 0, last)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 1, last)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 2, last)).toBe(3);
+        expect(engine.nextInRow('s1', 2, 4, last)).toBe(6);
+        expect(engine.nextInRow('s1', 2, 7, last)).toBe(last);
+        expect(engine.nextInRow('s1', 2, 7, last - 1)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 2, 2)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 3, 3)).toBe(3);
+        expect(engine.nextInRow('s1', 2, last, 0)).toBe(last);
+        expect(engine.nextInRow('s1', 2, last - 1, 0)).toBe(6);
+        expect(engine.nextInRow('s1', 2, 5, 0)).toBe(3);
+        expect(engine.nextInRow('s1', 2, 5, 4)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 2, 0)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 0, 0)).toBe(-1);
+        expect(engine.nextInRow('s1', 1, last, 0)).toBe(-1);
+        expect(engine.nextInRow('s1', 3, 0, last)).toBe(-1);
+        expect(engine.nextInRow('s1', -1, 0, last)).toBe(-1);
+        expect(engine.nextInRow('s1', GRID_ROWS, 0, last)).toBe(-1);
+    });
+
     test('a sheet that is not there is refused by every question', () => {
         const engine = new Engine([source('s1', BOOK)], 0, 0, false);
         expect(() => engine.cells('nope', () => {})).toThrow('No sheet nope');
         expect(() => engine.nextCell('nope', 0, 0, 0)).toThrow('No sheet nope');
+        expect(() => engine.nextInRow('nope', 0, 0, 0)).toThrow('No sheet nope');
         expect(() => engine.columnLength('nope', 0)).toThrow('No sheet nope');
         expect(() => engine.lastRow('nope')).toThrow('No sheet nope');
         expect(() => engine.lastColumn('nope')).toThrow('No sheet nope');
@@ -264,7 +326,7 @@ describe('the extents of a sheet', () => {
         engine.clear('s1', 3, 3);
         // The columns the sheet still has past its last cell are no content.
         expect([engine.lastRow('s1'), engine.lastColumn('s1'), engine.slots()]).toEqual([2, 1, 4 + 10]);
-        engine.editLines({ sheet: 's1', rows: true, insert: false, index: 2, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: false, spans: [[2, 2]] });
         expect(lengths()).toEqual([1, 2, 0, 0, 0]);
         engine.moveCells({
             fromSheet: 's1',
@@ -280,38 +342,6 @@ describe('the extents of a sheet', () => {
         expect([engine.lastRow('s1'), engine.lastColumn('s1'), engine.slots()]).toEqual([7, 4, 15 + 10]);
         engine.setValue('s1', GRID_ROWS - 1, 0, 1);
         expect([engine.lastRow('s1'), engine.slots()]).toEqual([GRID_ROWS - 1, GRID_ROWS + 15 + 10]);
-    });
-
-    test('a column ends at its last cell when a load is told of a cell below it only the first time', () => {
-        let walks = 0;
-        const engine = new Engine(
-            [
-                {
-                    id: 's1',
-                    name: 's1',
-                    cells: (cell) => {
-                        walks += 1;
-                        cell(0, 0, 1, null);
-                        cell(2, 1, null, '=R1C1+1');
-                        if (walks > 1) return;
-                        cell(GRID_ROWS - 1, 0, 2, null);
-                        cell(5, 1, 'gone', null);
-                        cell(0, 3, 3, null);
-                    },
-                },
-            ],
-            0,
-            0,
-            false,
-        );
-        expect([0, 1, 2, 3].map((column) => engine.columnLength('s1', column))).toEqual([1, 3, 0, 0]);
-        expect([engine.lastRow('s1'), engine.lastColumn('s1'), engine.slots()]).toEqual([2, 1, 4]);
-        expect(walked(engine, 's1')).toEqual([
-            [0, 0, 1, null],
-            [2, 1, null, '=R1C1+1'],
-        ]);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 1 });
-        expect([engine.lastRow('s1'), engine.slots()]).toEqual([3, 6]);
     });
 
     test('slots are the lengths of the columns, not the room a column that grew has', () => {

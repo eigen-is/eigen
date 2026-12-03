@@ -26,7 +26,7 @@ export const Sheet: React.FC = () => {
     const rafIdRef = useRef(0);
     // Sizing the canvas clears its bitmap, even to the same size, so whatever sizes it forgets the frame.
     const drawnRef = useRef<DrawnFrame | undefined>(undefined);
-    // Latched by the 0×0 guards below so the rAF redraw skips a hidden surface.
+    // Set by resize, so the redraw skips a hidden surface.
     const visibleRef = useRef(true);
 
     const resize = useCallback(() => {
@@ -47,11 +47,13 @@ export const Sheet: React.FC = () => {
         });
     }, [refs.canvas, setContext]);
 
-    // Window resize covers devicePixelRatio changes, the observer container-only ones (panels, un-hiding).
-    // No feedback loop: the placeholder is sized by its flex parent, canvas and overlay are absolute.
+    // Window resize covers devicePixelRatio changes, the observer container-only ones (panels, un-hiding), and the
+    // first call sizes the canvas before the observer's first delivery. No feedback loop: the placeholder is sized by
+    // its flex parent, canvas and overlay are absolute.
     useEffect(() => {
         const placeholder = placeholderRef.current;
         if (!placeholder) return;
+        resize();
         window.addEventListener('resize', resize);
         const observer = new ResizeObserver(resize);
         observer.observe(placeholder);
@@ -61,20 +63,8 @@ export const Sheet: React.FC = () => {
         };
     }, [resize]);
 
-    // Init sizing, before the observer's first delivery. Same 0×0 skip: a remount while hidden would pin blank.
-    useEffect(() => {
-        const placeholder = placeholderRef.current;
-        const canvas = refs.canvas.current;
-        if (!placeholder || !canvas) return;
-        visibleRef.current = placeholder.clientWidth > 0 && placeholder.clientHeight > 0;
-        if (!visibleRef.current) return;
-        drawnRef.current = undefined;
-        setContext((draftCtx) => updateContextWithCanvas(draftCtx, canvas, placeholder));
-    }, [refs.canvas, setContext]);
-
     const scheduleRedraw = useCallback(() => {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = requestAnimationFrame(() => {
+        const draw = () => {
             if (!visibleRef.current) return;
             const ctx = contextRef.current;
             const canvas = refs.canvas.current;
@@ -89,12 +79,13 @@ export const Sheet: React.FC = () => {
                 drawFrame(canvas, ctx, scroll, freeze);
             }
             drawnRef.current = { ctx, scroll };
-        });
+        };
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = requestAnimationFrame(draw);
     }, [refs.canvas, refs.globalCache]);
 
-    // A loaded font and a restored canvas each need a whole redraw, though neither changes the context. A font
-    // that finishes loading changes the text's widths, and the font watcher drops the cached measurements before
-    // it calls the grid. A canvas whose bitmap the browser dropped comes back blank.
+    // A loaded font changes the text's widths and a canvas whose bitmap the browser dropped comes back blank, so
+    // each redraws whole, though neither changes the context.
     useEffect(() => {
         const canvas = refs.canvas.current;
         const drawWhole = () => {
@@ -126,9 +117,7 @@ export const Sheet: React.FC = () => {
         return () => cancelAnimationFrame(rafIdRef.current);
     }, []);
 
-    // eigen-paper: the workbook surface keeps its light rendering in dark mode
-    // (globals.css convention) — canvas, headers, and every overlay painting on
-    // the grid resolve theme tokens to light values.
+    // eigen-paper keeps the grid, its headers and its overlays light in dark mode, as paper is.
     return (
         <div className="eigen-paper flex flex-1 flex-col min-h-0 relative bg-muted">
             <div ref={placeholderRef} className="w-full h-full block" />

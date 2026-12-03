@@ -4,8 +4,6 @@ import { CALC, DIV0, Engine, NA, VALUE } from '../../index';
 import type { Cells } from '../recalc/support';
 import { at, engineOf, evaluate, stored, valueAt } from '../recalc/support';
 
-const ALL = Number.POSITIVE_INFINITY;
-
 // One number added to a sum over and over, one addition at a time.
 function added(sum: number, value: number, times: number): number {
     let total = sum;
@@ -24,7 +22,7 @@ describe('an array costs the cells that exist, wherever they lie', () => {
                 A4: '=SUM(Sheet1!B1:XFD1048576+1)',
             },
         });
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(1);
         expect(valueAt(engine, 'A6')).toBe(3);
         expect(valueAt(engine, 'A1', 's2')).toBe(2);
@@ -32,16 +30,16 @@ describe('an array costs the cells that exist, wherever they lie', () => {
         expect(valueAt(engine, 'A3', 's2')).toBe(1);
         expect(valueAt(engine, 'A4', 's2')).toBe(1048576 * 16383 + 2);
         engine.clear('s1', 0, 0);
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         engine.setValue('s1', 2, 0, 5);
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(valueAt(engine, 'A6')).toBe(6);
     });
 
     test('a wide reference with one cell at each end is computed at once', () => {
         const started = performance.now();
         const engine = engineOf({ s1: { A1: 1, KN1048576: 2, KP1: '=A:KN+1', KP2: '=SUM(A:KN+1)' } });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'KP1')).toBe(2);
         expect(valueAt(engine, 'KP2')).toBe(1048576 * 300 + 3);
         expect(performance.now() - started).toBeLessThan(2000);
@@ -53,7 +51,7 @@ describe('an array costs the cells that exist, wherever they lie', () => {
             s2: { A1048576: 3, XFD1: 4 },
         });
         const started = performance.now();
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(7);
         expect(valueAt(engine, 'A2')).toBe(2);
         expect(performance.now() - started).toBeLessThan(2000);
@@ -87,7 +85,9 @@ describe('an array costs the cells that exist, wherever they lie', () => {
 
     test('the whole sheet as an array, with nothing on it', () => {
         expect(evaluate('=SUM(--(Sheet2!A1:XFD1048576=""))')).toBe(2 ** 34 - 1);
-        expect(evaluate('=SUM(0.5,--(Sheet2!A1:XFD1048576=""))')).toBe(2 ** 34 - 0.5);
+        // A sum that is no whole number adds each element on its own, past the work one formula may do.
+        expect(evaluate('=SUM(0.5,--(Sheet2!A1:XFD1048576=""))')).toBe(CALC);
+        expect(evaluate('=SUM(0.5,0*(Sheet2!A1:XFD1048576=""))')).toBe(0.5);
     });
 });
 
@@ -135,7 +135,7 @@ describe('a shorter array is #N/A past its end, whatever the sheet holds', () =>
             );
         for (const reported of [false, true]) {
             const engine = load(reported);
-            engine.recalc(ALL);
+            engine.recalc();
             expect(engine.valueOf('s1', 0, 7)).toBe(11);
         }
     });
@@ -166,7 +166,7 @@ describe('a sum over an array is the sum of its written elements, one by one', (
         ['=SUM(--(Sheet2!A:Q=""),0.5)', 17825792.5],
     ])('Excel: %s is %p', (formula, expected) => {
         const engine = engineOf({ s1: { A1: formula }, s2: {} });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(expected);
     });
 
@@ -306,19 +306,19 @@ describe('the bound on what one array stores', () => {
 
     test('more than 2^24 stored elements is #CALC!, on a load and after any edits', () => {
         const loaded = engineOf({ s1: { A1: blanks, A2: '=1+1' }, s2: diagonal(2048) });
-        expect(loaded.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        loaded.recalc();
         expect(valueAt(loaded, 'A1')).toBe(CALC);
         expect(valueAt(loaded, 'A2')).toBe(2);
 
         const edited = engineOf({ s1: { A1: blanks }, s2: diagonal(40) });
-        edited.recalc(ALL);
+        edited.recalc();
         expect(valueAt(edited, 'A1')).toBe(2 ** 34 - 40);
         for (let i = 40; i < 2060; i += 1) edited.setValue('s2', 2 * i + 1, 2 * i + 1, 1);
         for (let i = 2048; i < 2060; i += 1) edited.clear('s2', 2 * i + 1, 2 * i + 1);
-        edited.recalc(ALL);
+        edited.recalc();
         expect(valueAt(edited, 'A1')).toBe(CALC);
         for (let i = 40; i < 2048; i += 1) edited.clear('s2', 2 * i + 1, 2 * i + 1);
-        edited.recalc(ALL);
+        edited.recalc();
         expect(valueAt(edited, 'A1')).toBe(2 ** 34 - 40);
     });
 
@@ -333,7 +333,7 @@ describe('the bound on what one array stores', () => {
             s1: { A1: `=SUM(Sheet2!A1:A4097+${row})`, A2: `=SUM(Sheet2!A1:A4096+${row})` },
             s2: cells,
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(CALC);
         expect(valueAt(engine, 'A2')).toBe(2 * 4096 * 4096);
     });
@@ -349,7 +349,7 @@ describe('the bound on what one array stores', () => {
             },
             s2: row,
         });
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(CALC);
         expect(valueAt(engine, 'A3')).toBe(CALC);
         expect(valueAt(engine, 'A2')).toBe(160432128);
@@ -378,7 +378,7 @@ describe('the bound on what one array stores', () => {
             },
             s2: long,
         });
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(CALC);
         expect(valueAt(engine, 'A2')).toBe(2 * 2048 * 31000);
         expect(valueAt(engine, 'A3')).toBe(2 * 2048 * 31000);
@@ -391,10 +391,10 @@ describe('the bound on what one array stores', () => {
         const cells: Record<string, Literal> = {};
         for (let i = 0; i < 4096; i += 1) cells[label(i, 0)] = 'a'.repeat(32765);
         const engine = engineOf({ s1: { A1: '=SUM(LEN(Sheet2!A1:A4096&""))' }, s2: cells });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(4096 * 32765);
         engine.setValue('s2', 7, 0, 'a'.repeat(32766));
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(CALC);
     });
 
@@ -411,7 +411,7 @@ describe('the bound on what one array stores', () => {
                 D1: 'b'.repeat(20000),
             },
         });
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(valueAt(engine, 'A2')).toBe(CALC);
         expect(valueAt(engine, 'A3')).toBe(700 * 20000 + 9 + 90 * 2 + 601 * 3);
         expect(valueAt(engine, 'A4')).toBe(CALC);
@@ -433,7 +433,7 @@ describe('the bound on what one array stores', () => {
             },
             s2: { A1: 1, A2: 2, A3: 4, J1: 2, J2: 5, J3: 6, Q1048576: 5 },
         });
-        expect(engine.recalc(ALL)).toMatchObject({ loops: [], stopped: false });
+        engine.recalc();
         expect(['A1', 'A2', 'A3', 'A4'].map((label) => valueAt(engine, label))).toEqual([CALC, CALC, CALC, CALC]);
         expect(valueAt(engine, 'A5')).toBe(3);
         expect(valueAt(engine, 'A6')).toBe('122546');
@@ -445,7 +445,7 @@ describe('the bound on what one array stores', () => {
             s1: { A1: '=CORREL(Sheet2!A1:I932068,Sheet2!J1:R932068)', A2: '=CORREL(Sheet2!A1:I3,Sheet2!J1:R3)' },
             s2: { A1: 1, A2: 2, A3: 4, J1: 2, J2: 5, J3: 6, Q1048576: 5 },
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(valueAt(engine, 'A2'));
         expect(valueAt(engine, 'A2')).toBeCloseTo(51 / Math.sqrt(42 * 78), 13);
     });
@@ -468,7 +468,7 @@ describe('the bound on what one array stores', () => {
             0,
             false,
         );
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(1048576);
     });
 
@@ -482,7 +482,7 @@ describe('the bound on what one array stores', () => {
             },
             s2: cells,
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(0);
         expect(valueAt(engine, 'A2')).toBe(17500000);
     });
@@ -517,7 +517,7 @@ describe('a value is the same on a fresh load as after any history', () => {
     }
 
     function answers(engine: Engine): unknown[] {
-        engine.recalc(ALL);
+        engine.recalc();
         return FORMULAS.map((_, i) => engine.valueOf('s1', i, 0));
     }
 
@@ -541,7 +541,7 @@ describe('a value is the same on a fresh load as after any history', () => {
                     edited.setValue('s2', row, column, value);
                     final.set(label(row, column), value);
                 }
-                if (next() < 0.08) edited.recalc(next() < 0.5 ? 3 : ALL);
+                if (next() < 0.08) edited.recalc();
             }
             const fresh = engineOf({ s1: formulas, s2: Object.fromEntries(final) });
             const withBlanks = new Engine(

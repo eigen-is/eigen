@@ -5,9 +5,9 @@
 // again: so an id means one shape only for as long as a cell holds it.
 
 import type { SheetNamed } from '../edit/sheets';
-import { bindSheets, breakSheets } from '../edit/sheets';
+import { bindSheets } from '../edit/sheets';
 import { parseStored } from './parser';
-import { printStored, storedKey } from './printer';
+import { storedKey } from './printer';
 import type { FormulaNode } from './tree';
 import { NodeKind, SheetKind } from './tree';
 
@@ -18,10 +18,16 @@ export type Shape = {
     readonly refs: readonly FormulaNode[];
     // Whether a reference names a sheet that did not exist, so it must be bound when one of that name appears.
     readonly namesSheet: boolean;
+    // Whether it reads another workbook or a span of sheets, so a cell keeps the value it is given: no pass writes it.
+    readonly kept: boolean;
 };
 
 // What the slot of a forgotten shape holds until a new shape takes it.
-const FORGOTTEN: Shape = { text: '', tree: null, refs: [], namesSheet: false };
+const FORGOTTEN: Shape = { text: '', tree: null, refs: [], namesSheet: false, kept: false };
+
+// What `collect` finds beside the references: a sheet named that did not exist, and a reference this build keeps.
+const NAMES_SHEET = 1;
+const KEPT = 2;
 
 export class ShapeTable {
     private readonly ids = new Map<string, number>();
@@ -56,19 +62,13 @@ export class ShapeTable {
             const parsed = parseStored(text);
             if ('reason' in parsed) return this.add(text, null);
             const key = storedKey(parsed);
-            if (typeof key !== 'string') return this.add(text, collect(parsed, []) ? null : parsed);
+            if (typeof key !== 'string') return this.add(text, collect(parsed, []) & NAMES_SHEET ? null : parsed);
             typed = this.keyed(key, parsed);
         }
         const { tree, namesSheet } = this.shapes[typed - 1];
         if (tree === null || !namesSheet) return typed;
-        // What names a held sheet is the shape bound to it, or #REF! in its place where an id makes that too long:
-        // a name in quotes and the least that follows it are never shorter than #REF!, so that fits as the key did.
         const bound = bindSheets(tree, named);
-        if (bound === tree) return typed;
-        const id = this.internTree(bound);
-        if (id !== 0) return id;
-        const broken = breakSheets(tree, named);
-        return this.keyed(printStored(broken), broken);
+        return bound === null ? typed : this.keyed(bound.key, bound.tree);
     }
 
     // The id of a tree already parsed, such as a formula an edit rewrote: its stored text is the key. 0, with
@@ -97,9 +97,9 @@ export class ShapeTable {
 
     private add(text: string, tree: FormulaNode | null): number {
         const refs: FormulaNode[] = [];
-        const namesSheet = tree !== null && collect(tree, refs);
+        const found = tree === null ? 0 : collect(tree, refs);
         const id = this.free.pop() ?? this.shapes.length + 1;
-        this.shapes[id - 1] = { text, tree, refs, namesSheet };
+        this.shapes[id - 1] = { text, tree, refs, namesSheet: (found & NAMES_SHEET) !== 0, kept: (found & KEPT) !== 0 };
         this.facts[id] = -1;
         this.ids.set(text, id);
         this.gave = true;
@@ -107,18 +107,27 @@ export class ShapeTable {
     }
 }
 
+// The reference leaves of a tree, in the order a walk of its leaves meets them, as a shape lists its own.
+export function referencesOf(tree: FormulaNode): FormulaNode[] {
+    const refs: FormulaNode[] = [];
+    collect(tree, refs);
+    return refs;
+}
+
+// Whether a reference or a name on a sheet of this kind is one this build cannot evaluate: another workbook, or a
+// span of sheets. A formula that holds one keeps the value it is given.
+export function keeps(sheetKind: number): boolean {
+    return sheetKind === SheetKind.External || sheetKind === SheetKind.Span;
+}
+
 // A sum of thousands of terms is a chain that deep down its left operands, so that side is read in a loop.
-function collect(node: FormulaNode, refs: FormulaNode[]): boolean {
+function collect(node: FormulaNode, refs: FormulaNode[]): number {
     const rights: FormulaNode[] = [];
     let first = node;
     for (; first.kind === NodeKind.Binary; first = first.children[0]) rights.push(first.children[1]);
     if (first.kind === NodeKind.Ref) refs.push(first);
-    let namesSheet = first.sheetKind === SheetKind.Name;
-    for (const child of first.children) {
-        if (collect(child, refs)) namesSheet = true;
-    }
-    for (let i = rights.length - 1; i >= 0; i -= 1) {
-        if (collect(rights[i], refs)) namesSheet = true;
-    }
-    return namesSheet;
+    let found = first.sheetKind === SheetKind.Name ? NAMES_SHEET : keeps(first.sheetKind) ? KEPT : 0;
+    for (const child of first.children) found |= collect(child, refs);
+    for (let i = rights.length - 1; i >= 0; i -= 1) found |= collect(rights[i], refs);
+    return found;
 }

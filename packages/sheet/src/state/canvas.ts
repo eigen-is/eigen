@@ -2,20 +2,20 @@
 // lines and the borders. drawMain runs them over one rect of one pane, and each pane, or part of one, is its own call
 // with its own offsets.
 
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
+import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { Context } from './context';
-import { getFlowdata } from './context';
-import { getComputeMap } from './modules/condition-format';
-import { clearMeasureTextCache, defaultFont } from './modules/text';
-import { validationLookup } from './modules/validation-rules';
+import { conditionalStyles } from './modules/condition-format';
+import { clearMeasureTextCache, defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
 import { drawFilterUI } from './render/filter-ui';
 import { mainVisibleRange } from './render/geometry';
 import { drawColumnHeader, drawRowHeader } from './render/headers';
-import { computeCellOverflowMap } from './render/overflow';
+import { inViewLookup } from './render/in-view';
+import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
 import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
 import type { RenderPass } from './render/types';
-import { getSheetIndex } from './utils';
 
 // The measured-text cache survives the multi-pass draw bursts; 100ms without a
 // drawMain call invalidates it.
@@ -58,10 +58,8 @@ export class Canvas {
         offsetLeft: number;
         offsetTop: number;
     }) {
-        const flowdata = getFlowdata(this.sheetCtx);
-        if (flowdata == null) {
-            return;
-        }
+        const sheet = this.sheetCtx.book.sheet(this.sheetCtx.currentSheetId);
+        if (!sheet) return;
 
         clearTimeout(renderCacheClearTimeout);
 
@@ -71,7 +69,6 @@ export class Canvas {
         renderCtx.save();
         renderCtx.scale(this.sheetCtx.devicePixelRatio, this.sheetCtx.devicePixelRatio);
 
-        // Table render area: start/end row/column indices
         const { start: rowStart, end: rowEnd } = mainVisibleRange(
             this.sheetCtx.visibledatarow,
             scrollHeight,
@@ -83,25 +80,67 @@ export class Canvas {
             drawWidth,
         );
 
-        // Table render area: start/end coordinates
         const lastRowBottom = this.sheetCtx.visibledatarow[rowEnd];
         const lastColRight = this.sheetCtx.visibledatacolumn[colEnd];
 
-        // Initialize table canvas area
         renderCtx.fillStyle = '#ffffff';
         renderCtx.fillRect(offsetLeft - 1, offsetTop - 1, lastColRight - scrollWidth, lastRowBottom - scrollHeight);
         renderCtx.font = defaultFont();
         renderCtx.fillStyle = canvasColors(this.canvasElement).cellText;
 
-        const sheetIndex = getSheetIndex(this.sheetCtx, this.sheetCtx.currentSheetId);
-        const validationAt = validationLookup(
-            sheetIndex == null ? undefined : this.sheetCtx.sheets[sheetIndex].dataValidations,
-            { row: [rowStart, rowEnd], column: [colStart, colEnd] },
+        // The records over the window, read once: the text overflow reads merges and rules past its sides too.
+        const window: Rect = [rowStart, colStart, rowEnd, colEnd];
+        const lastColumn = this.sheetCtx.visibledatacolumn.length - 1;
+        const reach: Rect = [
+            rowStart,
+            Math.max(0, colStart - OVERFLOW_REACH_COLUMNS),
+            rowEnd,
+            Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS),
+        ];
+        // The overflow walks the merges along its reach as a list; the cells in view ask of one through the grid.
+        const merges = sheet.mergesIn(reach);
+        const mergeAt = inViewLookup(
+            window,
+            merges.map((merge) => ({ ranges: [merge], value: merge })),
         );
+        const validationAt = inViewLookup(
+            window,
+            sheet.rulesIn('validation', reach).map(({ rule, ranges }) => ({ ranges, value: rule.rule })),
+        );
+        // A cell's first comment by id has its mark: the list comes by id, and a later item wins.
+        const commentAt = inViewLookup(
+            window,
+            sheet
+                .commentsIn(window)
+                .toReversed()
+                .map(({ id, row, column }) => ({ ranges: [[row, column, row, column] as const], value: id })),
+        );
+        // A cell's look in view is one read of a grid laid out from the spans, not two searches of the bands.
+        const lookSpans = [...sheet.lookSpans(window)];
+        const width = colEnd - colStart + 1;
+        const looks = new Array<Readonly<CellAttrs>>((rowEnd - rowStart + 1) * width);
+        for (const { r0, c0, r1, c1, look } of lookSpans) {
+            for (let r = r0; r <= r1; r += 1) {
+                const from = (r - rowStart) * width - colStart;
+                looks.fill(look, from + c0, from + c1 + 1);
+            }
+        }
+        const lookAt = (r: number, c: number) => looks[(r - rowStart) * width + c - colStart];
+        const lookups = { sheetCtx: this.sheetCtx, sheet, renderCtx, mergeAt, validationAt, lookSpans, lookAt };
+        const cellOverflowMap = computeCellOverflowMap(lookups, merges, colStart, colEnd, rowStart, rowEnd);
+        // The rules style the window and the cells outside it that paint into it: a merge's first cell, and a cell
+        // whose text spills in.
+        const styled: Rect[] = [window];
+        const outside = (row: number, column: number) => {
+            if (!covers(window, row, column)) styled.push([row, column, row, column]);
+        };
+        for (const merge of merges) if (meets(merge, window)) outside(merge[0], merge[1]);
+        for (const [row, sources] of Object.entries(cellOverflowMap)) {
+            for (const column of Object.keys(sources ?? {})) outside(Number(row), Number(column));
+        }
 
         const pass: RenderPass = {
-            sheetCtx: this.sheetCtx,
-            renderCtx,
+            ...lookups,
             offsetLeft,
             offsetTop,
             scrollWidth,
@@ -113,32 +152,22 @@ export class Canvas {
             rowEnd,
             colStart,
             colEnd,
-            flowdata,
-            cfCompute: getComputeMap(this.sheetCtx),
-            validationAt,
-            cellOverflowMap: computeCellOverflowMap(
-                this.sheetCtx,
-                renderCtx,
-                validationAt,
-                colStart,
-                colEnd,
-                rowStart,
-                rowEnd,
-            ),
+            cfCompute: conditionalStyles(this.sheetCtx, styled),
+            commentAt,
+            cellOverflowMap,
             drawGridLines: this.sheetCtx.showGridLines,
             gridLines: new Path2D(),
         };
 
         const cells = collectVisibleCells(pass);
-        const mergedCells = renderCells(pass, cells);
-        renderMergedCells(pass, mergedCells);
+        renderMergedCells(pass, renderCells(pass, cells));
         renderCtx.lineWidth = 1;
         renderCtx.strokeStyle = canvasColors(this.canvasElement).gridLine;
         renderCtx.stroke(pass.gridLines);
         drawCellBorders(pass);
 
-        // Clear right gray area when last column is rendered to prevent overflow
-        if (colEnd === this.sheetCtx.visibledatacolumn.length - 1) {
+        // Text that spills past the last column would paint over the gray beyond the grid.
+        if (colEnd === lastColumn) {
             renderCtx.clearRect(
                 lastColRight - scrollWidth + offsetLeft - 1,
                 offsetTop - 1,

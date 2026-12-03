@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
-import { isLegacy } from '../../text';
+import { isLegacy } from '../../text/xlsx';
 import { treeA1 } from './support';
 import { bar, fileOf, read } from './xlsx-support';
 
@@ -81,15 +81,11 @@ const OUR_MARK: Record<number, string> = {
     15: 'as 14: the same 40',
     19: 'as 14: the same 3',
     22: 'as 14: the same 400',
-    47: 'a range handed to a function the engine lacks: backlog',
-    48: 'as 47',
 };
 
 // Where this build shows another formula bar than Excel for the plain <f>, by row.
 const OUR_BAR: Record<number, string> = {
     44: '=TYPE(A1:A10)',
-    47: '=NORM.S.DIST(A1:A3,TRUE)',
-    48: '=SUM(NORM.S.DIST(A1:A3,TRUE))',
     49: '=@TRANSPOSE(A1:A3)',
     50: '=SUM(@TRANSPOSE(A1:A3)*@A1:A3)',
 };

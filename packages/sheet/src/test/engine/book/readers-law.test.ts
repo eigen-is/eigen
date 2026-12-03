@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellContent, CellRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import type { Batch, CellContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import {
     batchOf,
     LATER,
@@ -25,7 +28,7 @@ import { modelOf } from './model';
 // The shapes a computed load must meet before its first pass, on every sheet of the start: a formula that holds
 // #REF! until its switch turns, one that reads it, one that always holds #REF!, a loop and a reader of it, the clock
 // and a draw, and a formula that waits for a sheet named `LATER`. The switch is R21C5.
-const TRAP: readonly Placed<CellRecord>[] = [
+const TRAP: readonly Placed<ListedCell>[] = [
     [20, 2, { f: '=IF(R21C5,5,#REF!)' }],
     [21, 2, { f: '=IFERROR(R[-1]C,7)' }],
     [22, 2, { f: '=#REF!+R21C5' }],
@@ -40,15 +43,12 @@ const TRAP: readonly Placed<CellRecord>[] = [
 const TRAP_BLOCK: Rect = [20, 2, 28, 4];
 const SWITCH = /^=IF\(R(\d+)C(\d+),5,#REF!\)$/;
 const LOOP = /^=R\[1\]C\+R\d+C\d+$/;
-const CAPS = [1, 2, 5, Number.MAX_SAFE_INTEGER];
 const SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 200);
 const LAW_7_SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 100);
 // Four cells on the grid's last row hold more slots than the limit, as each column then holds every row.
-const PAST_SLOTS: Op = {
-    kind: 'input',
-    sheet: 's0',
+const PAST_SLOTS: Op = inputOp('s0', {
     cells: [1, 2, 3, 4].map((column) => [GRID_ROWS - 1, column, { v: 1 }] as const),
-};
+});
 
 type Landed = { refused: RefusalKey; inverse?: undefined } | { refused?: undefined; inverse: Op[] };
 
@@ -70,12 +70,12 @@ function pick<T>(random: Random, list: readonly T[]): T {
 
 // A random book with the trap on every sheet, to be computed whole, and half the time its computed fold.
 function startOf(random: Random): Book {
-    const base = randomBookContent(random);
+    const base = listedBook(randomBookContent(random));
     const sheets = base.sheets.map((sheet) => ({
         ...sheet,
         cells: [...sheet.cells, ...TRAP].sort((a, b) => a[1] - b[1] || a[0] - b[0]),
     }));
-    const start = { ...base, computed: false, sheets };
+    const start = bookFrom({ ...base, computed: false, sheets });
     return random() < 0.5 ? decoded(fold(encodeBook(start), [])) : start;
 }
 
@@ -111,7 +111,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
             null,
             { f: '=RAND()>0.5' },
         ]);
-        return tagged('switch', { kind: 'input', sheet: id, cells: [[row, column, content]] });
+        return tagged('switch', inputOp(id, { cells: [[row, column, content]] }));
     };
     const loopOp = (): Op => {
         const { id } = someSheet(random, model);
@@ -119,7 +119,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
         if (loops.length === 0) return randomInputOp(random, model);
         const [row, column] = pick(random, loops);
         const content = pick<CellContent>(random, [{ v: 1 }, { f: '=R[-1]C' }, { f: '=R[-1]C*2' }]);
-        return tagged('loop', { kind: 'input', sheet: id, cells: [[row + 1, column, content]] });
+        return tagged('loop', inputOp(id, { cells: [[row + 1, column, content]] }));
     };
     const chooser: (() => Op)[] = [
         switchOp,
@@ -139,8 +139,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
                 sheet: id,
                 rows: random() < 0.7,
                 insert,
-                index,
-                count: 1 + below(random, 2),
+                spans: [[index, index + below(random, 2)]],
             });
         },
         () => tagged('move', randomMoveOp(random, model)),
@@ -162,12 +161,12 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
 function withoutValues(inverse: readonly Op[]): Op[] {
     return inverse.map((op): Op => {
         if (op.kind !== 'sheet' || !('add' in op)) return op;
-        const cells = op.add.cells.map(([row, column, cell]): Placed<CellRecord> => {
+        const bare = ([row, column, cell]: Placed<ListedCell>): Placed<ListedCell> => {
             if (cell.f === undefined) return [row, column, cell];
             const { v: _, e: __, ...rest } = cell;
             return [row, column, rest];
-        });
-        return { ...op, add: { ...op.add, cells } };
+        };
+        return sheetAdd(addedSheets(op).map((sheet) => ({ ...sheet, cells: sheet.cells.map(bare) })));
     });
 }
 
@@ -204,14 +203,13 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                     const model = modelOf(replay.content());
                     const tags = new Map<Op, string>();
                     if (folds.includes(at)) {
-                        const cap = pick(random, CAPS);
-                        const stops = { n: 0 };
-                        snapshot = fold(snapshot, log.slice(since), cap, stops);
+                        snapshot = fold(snapshot, log.slice(since));
                         since = at;
                         const content = decoded(snapshot);
                         expect(content.computed).toBe(true);
-                        if (stops.n > 0) count(counts, 'capped fold');
-                        const cells = content.sheets.flatMap((sheet) => sheet.cells.map(([, , cell]) => cell));
+                        const cells = listedBook(content).sheets.flatMap((sheet) =>
+                            sheet.cells.map(([, , cell]) => cell),
+                        );
                         if (cells.some(({ f, v, e }) => f !== undefined && e === 1 && v === '#REF!'))
                             count(counts, 'fold holds #REF!');
                         if (cells.some(({ f }) => f === '=NOW()+R21C5' || f === '=RAND()'))
@@ -253,7 +251,6 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
             const floors: [string, number][] = [
                 ['start computed', SEEDS / 3],
                 ['start not computed', SEEDS / 3],
-                ['capped fold', SEEDS / 4],
                 ['fold holds #REF!', SEEDS * 0.8],
                 ['fold holds clock', SEEDS * 0.8],
                 ['after load landed', SEEDS / 2],
@@ -302,7 +299,7 @@ describe('engine/book — LAW 7: every reader refuses alike', () => {
                     taking: [],
                 };
                 for (let at = 0; at < length; at += 1) {
-                    if (at === folded) loaded = new Workbook(decoded(fold(encodeBook(start), log, pick(random, CAPS))));
+                    if (at === folded) loaded = new Workbook(decoded(fold(encodeBook(start), log)));
                     // Batches of its own, landed and taken back newest first with the clock they found.
                     const { now, seed: drawn } = taking.content();
                     const own: Op[][] = [];
@@ -364,14 +361,12 @@ describe('engine/book — a kept formula typed with no value', () => {
                 columns: [],
                 records: {},
             };
-            const book = new Workbook({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet] });
-            applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 0, { f: "='[b.xlsx]S'!R1C1" }]] }]);
+            const book = new Workbook(bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet] }));
+            applyOps(book, [inputOp('a', { cells: [[0, 0, { f: "='[b.xlsx]S'!R1C1" }]] })]);
             if (pass) bytes(book);
-            return applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 0, { v: 1 }]] }]);
+            return applyOps(book, [inputOp('a', { cells: [[0, 0, { v: 1 }]] })]);
         });
         expect(inverses[1]).toEqual(inverses[0]);
-        expect(inverses[0]).toEqual([
-            { kind: 'input', sheet: 'a', cells: [[0, 0, { v: '#REF!', e: 1, f: "='[b.xlsx]S'!R1C1" }]] },
-        ]);
+        expect(inverses[0]).toEqual([inputOp('a', { cells: [[0, 0, { v: '#REF!', e: 1, f: "='[b.xlsx]S'!R1C1" }]] })]);
     });
 });

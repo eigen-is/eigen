@@ -6,8 +6,9 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { Cell, Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
-import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { SheetChart, SheetImage } from '@workspace/lib/sheets';
+import { floatingOf, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xml';
@@ -16,7 +17,7 @@ import { toTransferableBuffer, toTransferableText } from '../../../../lib/docume
 import type { OfficeImages, OfficeMedia } from '../../../../lib/export/export-image';
 import { officeImages } from '../../../../lib/export/export-image';
 import { drawingOf } from '../../../../lib/export/sheets/xlsx/drawing';
-import { readXlsx, xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
+import { readXlsx } from '../../../../lib/import/sheets/from-xlsx';
 import { A_NS, EMU_PER_PX, parseOoxml, XDR_NS } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE } from '../../../../lib/ooxml/ooxml-chart';
 import type { PackagePart } from '../../../../lib/ooxml/opc';
@@ -24,7 +25,10 @@ import { DRAWING_CONTENT_TYPE, pxToColumnWidth } from '../../../../lib/ooxml/spr
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { withDataLabels } from '../../../fixtures/chart-parts';
+import { importedSheets } from '../../../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx, xlsxFixture } from '../../../fixtures/xlsx';
 
 // A sheet's charts as its drawing part, read back by Eigen's own xlsx reader: each chart over the same pixels of the
@@ -47,8 +51,6 @@ const RANGE_SPEC = newChartSpecParts({
     },
 });
 
-const byId = (...charts: SheetChart[]) => Object.fromEntries(charts.map((chart) => [chart.id, chart]));
-
 const RANGED: SheetChart = { id: 'ranged', index: 'a1', x: 50, y: 30, width: 400, height: 300, ...RANGE_SPEC };
 const INLINE: SheetChart = {
     id: 'inline',
@@ -60,26 +62,55 @@ const INLINE: SheetChart = {
     ...newChartSpecParts(sampleChartSpec('line')),
 };
 
-const text = (value: string): Cell => ({ v: value, m: value });
-const DATA: (Cell | null)[][] = [
-    [text('Region'), text('Sales')],
-    [text('North'), { v: 1, m: '1' }],
-    [text('South'), { v: 2, m: '2' }],
-    [text('East'), { v: 3, m: '3' }],
-];
 const DATA_XML =
     '<row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Sales</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>1</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>South</t></is></c><c r="B3"><v>2</v></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>East</t></is></c><c r="B4"><v>3</v></c></row>';
 
 // B is 140 px and C hidden; row 2 is 40 px and row 4 hidden; the rest 100 by 20.
-const SUMMARY: Sheet = {
-    id: 'sheet-0',
-    name: 'Summary',
-    defaultColWidth: 100,
-    defaultRowHeight: 20,
-    config: { columnlen: { 1: 140 }, colhidden: { 2: 0 }, rowlen: { 1: 40 }, rowhidden: { 3: 0 } },
-    charts: byId(RANGED, INLINE),
+// Each floating object is a record under its id.
+const recordsOf = <T extends { id: string }>(objects: readonly T[]) =>
+    Object.fromEntries(objects.map(({ id, ...record }) => [id, record]));
+function summary({ charts = [RANGED, INLINE], images = [] }: { charts?: SheetChart[]; images?: SheetImage[] } = {}) {
+    return {
+        id: 'sheet-0',
+        name: 'Summary',
+        fields: { defaultColWidth: 100, defaultRowHeight: 20 },
+        columns: [
+            [[1, 1], { size: 140 }],
+            [[2, 2], { hidden: 1 }],
+        ],
+        rows: [
+            [[1, 1], { size: 40 }],
+            [[3, 3], { hidden: 1 }],
+        ],
+        records: { chart: recordsOf(charts), image: recordsOf(images) },
+    } satisfies SheetSpec;
+}
+const MY_DATA_SPEC: SheetSpec = {
+    id: 'sheet-1',
+    name: 'My Data',
+    cells: { A1: 'Region', B1: 'Sales', A2: 'North', B2: 1, A3: 'South', B3: 2, A4: 'East', B4: 3 },
 };
-const MY_DATA: Sheet = { id: 'sheet-1', name: 'My Data', data: DATA };
+const pictured = (images: SheetImage[]): SheetSpec => ({
+    id: 'pictures',
+    name: 'Pictures',
+    records: { image: recordsOf(images) },
+});
+
+// The first sheet's drawing, the workbook's charts reading the book's cells.
+function drawingIn(
+    specs: SheetSpec[],
+    number: number,
+    pictures: OfficeImages,
+    lost: (code: CountedWarningCode) => void,
+) {
+    const book = bookOf(...specs);
+    return drawingOf(book.sheets()[0], number, {
+        book,
+        sheetName: (id) => book.sheet(id)?.fields.name,
+        pictures,
+        lost,
+    });
+}
 
 // The geometry above as SpreadsheetML, which X1's worksheet writes.
 const GEOMETRY = `<sheetFormatPr defaultColWidth="${pxToColumnWidth(100, DIGIT)}" defaultRowHeight="15"/><cols><col min="2" max="2" width="${pxToColumnWidth(140, DIGIT)}" customWidth="1"/><col min="3" max="3" width="${pxToColumnWidth(100, DIGIT)}" hidden="1"/></cols>`;
@@ -90,9 +121,13 @@ function xml([, body]: PackagePart): string {
 }
 
 // The workbook with Summary's drawing, read back.
-function roundTrip(sheets: Sheet[]): { sheets: Sheet[]; warnings: TransformWarning[]; lost: CountedWarningCode[] } {
+function roundTrip(specs: SheetSpec[]): {
+    sheets: SheetContent[];
+    warnings: TransformWarning[];
+    lost: CountedWarningCode[];
+} {
     const lost: CountedWarningCode[] = [];
-    const drawing = drawingOf(sheets[0], 1, sheets, noPictures(), (code) => lost.push(code));
+    const drawing = drawingIn(specs, 1, noPictures(), (code) => lost.push(code));
     if (!drawing) throw new Error('no drawing');
     const bytes = xlsxFixture({
         sheets: [
@@ -110,11 +145,20 @@ function roundTrip(sheets: Sheet[]): { sheets: Sheet[]; warnings: TransformWarni
             ...drawing.parts.map((part) => ({ name: part[0], data: xml(part) })),
         ],
     });
-    const read = readXlsx(bytes, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+    const read = readXlsx(bytes, {
+        maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        reserved: [],
+        sheetId: (index) => `sheet-${index}`,
+    });
     return { sheets: read.sheets, warnings: read.warnings, lost };
 }
 
-const boxOf = ({ x, y, width, height }: SheetFloatingObject) => ({ x, y, width, height });
+const boxOf = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
+    x,
+    y,
+    width,
+    height,
+});
 
 function noPictures(): OfficeImages {
     return officeImages([], 'xl/media');
@@ -142,11 +186,11 @@ const ABOVE: SheetImage = { ...BELOW, id: 'above', index: 'a2', x: 120, angle: 3
 
 describe('drawingOf', () => {
     test('each chart reads back over the same pixels with the same spec, in paint order', () => {
-        const { sheets, warnings, lost } = roundTrip([SUMMARY, MY_DATA]);
+        const { sheets, warnings, lost } = roundTrip([summary(), MY_DATA_SPEC]);
         expect(warnings).toEqual([]);
         expect(lost).toEqual([]);
-        expect(sheets[0].defaultColWidth).toBe(100);
-        const charts = Object.values(sheets[0].charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        expect(sheets[0].fields.defaultColWidth).toBe(100);
+        const charts = Object.values(sheets[0].records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         const written = [INLINE, RANGED];
         expect(charts.map(boxOf)).toEqual(written.map(boxOf));
         expect(charts.map((chart) => readChartSpec(chart).spec).map((spec) => spec && seriesIdsByPlace(spec))).toEqual(
@@ -161,11 +205,11 @@ describe('drawingOf', () => {
             's-1',
         ]);
         const { sheets, lost } = roundTrip([
-            { ...SUMMARY, charts: byId({ ...RANGED, ...newChartSpecParts(labelled) }) },
-            MY_DATA,
+            summary({ charts: [{ ...RANGED, ...newChartSpecParts(labelled) }] }),
+            MY_DATA_SPEC,
         ]);
         expect(lost).toEqual([]);
-        const [back] = Object.values(sheets[0].charts ?? {});
+        const [back] = Object.values(sheets[0].records.chart ?? {});
         const read = readChartSpec(back).spec;
         expect(read && seriesIdsByPlace(read)).toEqual(labelled);
     });
@@ -182,9 +226,10 @@ describe('drawingOf', () => {
             seriesFillStyle: 'none' as const,
             seriesStrokeWidth: 1.5,
         };
-        const styled: Sheet = { ...SUMMARY, charts: byId(INLINE, { ...RANGED, ...look }) };
-        const { sheets } = roundTrip([styled, MY_DATA]);
-        const [inline, ranged] = Object.values(sheets[0].charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const { sheets } = roundTrip([summary({ charts: [INLINE, { ...RANGED, ...look }] }), MY_DATA_SPEC]);
+        const [inline, ranged] = Object.values(sheets[0].records.chart ?? {}).sort((a, b) =>
+            a.index.localeCompare(b.index),
+        );
         expect(ranged).toMatchObject(look);
         const { seed: _, ...flat } = FLAT_CHART_LOOK;
         expect(inline).toMatchObject(flat);
@@ -192,12 +237,12 @@ describe('drawingOf', () => {
 
     test("a line series' own width reads back as it was, the axes keeping theirs", () => {
         const look = { axisWidth: 1, seriesStrokeWidth: 3 };
-        const { sheets } = roundTrip([{ ...SUMMARY, charts: byId({ ...INLINE, ...look }) }, MY_DATA]);
-        expect(Object.values(sheets[0].charts ?? {})).toEqual([expect.objectContaining(look)]);
+        const { sheets } = roundTrip([summary({ charts: [{ ...INLINE, ...look }] }), MY_DATA_SPEC]);
+        expect(Object.values(sheets[0].records.chart ?? {})).toEqual([expect.objectContaining(look)]);
     });
 
     test('a two-cell anchor names the cells its corners land in, past hidden tracks', () => {
-        const drawing = drawingOf(SUMMARY, 1, [SUMMARY, MY_DATA], noPictures(), () => {});
+        const drawing = drawingIn([summary(), MY_DATA_SPEC], 1, noPictures(), () => {});
         const root = drawing && parseOoxml(xml(drawing.parts[0]));
         if (!root) throw new Error('no drawing');
         const corners = xmlElements(root).map(cellsOf);
@@ -214,8 +259,22 @@ describe('drawingOf', () => {
         ]);
     });
 
+    test("a corner past the grid's last column lands in it, the rest its offset", () => {
+        // Columns A to XFC take 240 + 16,380 * 100 px, so XFD starts at 1,638,240.
+        const far = { ...INLINE, x: 1_638_270 };
+        const drawing = drawingIn([summary({ charts: [far] }), MY_DATA_SPEC], 1, noPictures(), () => {});
+        const root = drawing && parseOoxml(xml(drawing.parts[0]));
+        if (!root) throw new Error('no drawing');
+        expect(xmlElements(root).map(cellsOf)).toEqual([
+            [
+                [16383, 30, 0, 0],
+                [16383, 330, 10, 0],
+            ],
+        ]);
+    });
+
     test('names its parts after the sheet, with their content types, the same bytes every time', () => {
-        const write = () => drawingOf(SUMMARY, 3, [SUMMARY, MY_DATA], noPictures(), () => {});
+        const write = () => drawingIn([summary(), MY_DATA_SPEC], 3, noPictures(), () => {});
         const drawing = write();
         expect(drawing?.path).toBe('xl/drawings/drawing3.xml');
         expect(drawing?.parts.map(([path, , type]) => [path, type])).toEqual([
@@ -230,12 +289,12 @@ describe('drawingOf', () => {
 
     test("a chart whose spec doesn't parse is left out and counted, and a sheet without charts has no drawing", () => {
         const lost: CountedWarningCode[] = [];
-        const broken: Sheet = { ...SUMMARY, charts: byId({ ...INLINE, id: 'bad', specChart: '{' }) };
-        expect(drawingOf(broken, 1, [broken], noPictures(), (code) => lost.push(code))).toBeUndefined();
+        const bad: SheetChart = { ...INLINE, id: 'bad', specChart: '{' };
+        expect(drawingIn([summary({ charts: [bad] })], 1, noPictures(), (code) => lost.push(code))).toBeUndefined();
         expect(lost).toEqual(['charts-dropped']);
-        expect(drawingOf(MY_DATA, 2, [MY_DATA], noPictures(), () => {})).toBeUndefined();
-        const mixed: Sheet = { ...SUMMARY, charts: { ...SUMMARY.charts, ...broken.charts } };
-        expect(drawingOf(mixed, 1, [mixed, MY_DATA], noPictures(), (code) => lost.push(code))?.parts).toHaveLength(4);
+        expect(drawingIn([MY_DATA_SPEC], 2, noPictures(), () => {})).toBeUndefined();
+        const mixed = summary({ charts: [RANGED, INLINE, bad] });
+        expect(drawingIn([mixed, MY_DATA_SPEC], 1, noPictures(), (code) => lost.push(code))?.parts).toHaveLength(4);
         expect(lost).toEqual(['charts-dropped', 'charts-dropped']);
     });
 
@@ -243,8 +302,7 @@ describe('drawingOf', () => {
         const hatched = solidFill('#ff0000', 'hachure');
         const lostFor = (look: Partial<SheetChart>) => {
             const lost: CountedWarningCode[] = [];
-            const sheet: Sheet = { ...SUMMARY, charts: byId({ ...INLINE, ...look }) };
-            drawingOf(sheet, 1, [sheet], noPictures(), (code) => lost.push(code));
+            drawingIn([summary({ charts: [{ ...INLINE, ...look }] })], 1, noPictures(), (code) => lost.push(code));
             return lost;
         };
         expect(lostFor({})).toEqual([]);
@@ -280,16 +338,20 @@ describe('drawingOf', () => {
                 series: [{ id: 's-1', name: 'Sales', values }],
             },
         });
-        const pie: Sheet = { ...SUMMARY, charts: byId({ ...RANGED, ...spec }) };
-        const drawing = drawingOf(pie, 1, [pie, MY_DATA], noPictures(), () => {});
+        const drawing = drawingIn(
+            [summary({ charts: [{ ...RANGED, ...spec }] }), MY_DATA_SPEC],
+            1,
+            noPictures(),
+            () => {},
+        );
         const part = drawing ? xml(drawing.parts[2]) : '';
         expect(part.match(/<c:dPt>/g)?.length ?? 0).toBe(slices);
         expect(part.length).toBeLessThan(10_000);
     });
 
     test("a chart naming a sheet the workbook doesn't hold keeps its other refs", () => {
-        const { sheets } = roundTrip([SUMMARY]);
-        const ranged = Object.values(sheets[0].charts ?? {}).find((chart) => chart.y === 30);
+        const { sheets } = roundTrip([summary()]);
+        const ranged = Object.values(sheets[0].records.chart ?? {}).find((chart) => chart.y === 30);
         expect((ranged && readChartSpec(ranged).spec)?.data).toMatchObject({ source: 'range', categories: null });
     });
 });
@@ -298,9 +360,9 @@ describe('a picture', () => {
     test('is an xdr:pic over its cells in paint order among the charts, turned as it turns, related once', () => {
         const lost: CountedWarningCode[] = [];
         const gone: SheetImage = { ...BELOW, id: 'gone', index: 'a3', mediaName: 'gone.png' };
-        const sheet: Sheet = { ...SUMMARY, images: { below: BELOW, above: ABOVE, gone } };
         const pictures = officeImages([PNG], 'xl/media');
-        const drawing = drawingOf(sheet, 1, [sheet, MY_DATA], pictures, (code) => lost.push(code));
+        const sheet = summary({ images: [BELOW, ABOVE, gone] });
+        const drawing = drawingIn([sheet, MY_DATA_SPEC], 1, pictures, (code) => lost.push(code));
         const root = drawing && parseOoxml(xml(drawing.parts[0]));
         if (!root) throw new Error('no drawing');
         expect(lost).toEqual(['images-dropped']);
@@ -324,8 +386,12 @@ describe('a picture', () => {
 
     // DrawingML writes a turn within one turn, so an angle that rounds up to a full turn is upright.
     test('a hair short of a full turn is upright, with no rot', () => {
-        const sheet: Sheet = { id: 'fixture-4', name: 'Pictures', images: { below: { ...BELOW, angle: -0.000_001 } } };
-        const drawing = drawingOf(sheet, 1, [sheet], officeImages([PNG], 'xl/media'), () => {});
+        const drawing = drawingIn(
+            [pictured([{ ...BELOW, angle: -0.000_001 }])],
+            1,
+            officeImages([PNG], 'xl/media'),
+            () => {},
+        );
         const root = drawing && parseOoxml(xml(drawing.parts[0]));
         if (!root) throw new Error('no drawing');
         expect(descendant(root, A_NS, 'xfrm')?.attributes['rot']).toBeUndefined();
@@ -335,9 +401,8 @@ describe('a picture', () => {
         const lost: CountedWarningCode[] = [];
         const drawn: SheetImage = { ...BELOW, mediaName: 'drawing.svg' };
         const webp: SheetImage = { ...BELOW, id: 'webp', index: 'a1', mediaName: 'still.webp' };
-        const sheet: Sheet = { id: 'fixture-3', name: 'Pictures', images: { below: drawn, webp } };
         const pictures = officeImages([SVG, { ...PNG, name: 'still.webp', contentType: 'image/webp' }], 'xl/media');
-        const drawing = drawingOf(sheet, 2, [sheet], pictures, (code) => lost.push(code));
+        const drawing = drawingIn([pictured([drawn, webp])], 2, pictures, (code) => lost.push(code));
         expect(lost).toEqual(['images-dropped']);
         expect(pictures.files.map(({ name }) => name)).toEqual(['xl/media/image1.png', 'xl/media/image1.svg']);
         const part = drawing ? xml(drawing.parts[0]) : '';
@@ -348,8 +413,12 @@ describe('a picture', () => {
     test('turned sideways, is anchored over its box turned a quarter, as Excel and LibreOffice place it', () => {
         const upright: SheetImage = { ...BELOW, x: 100, y: 100, width: 200, height: 50, angle: 0 };
         const placed = (angle: number) => {
-            const sheet: Sheet = { id: 'fixture-2', name: 'Pictures', images: { below: { ...upright, angle } } };
-            const drawing = drawingOf(sheet, 1, [sheet], officeImages([PNG], 'xl/media'), () => {});
+            const drawing = drawingIn(
+                [pictured([{ ...upright, angle }])],
+                1,
+                officeImages([PNG], 'xl/media'),
+                () => {},
+            );
             const root = drawing && parseOoxml(xml(drawing.parts[0]));
             if (!root) throw new Error('no drawing');
             const [anchor] = xmlElements(root);
@@ -378,24 +447,17 @@ describe('a picture', () => {
     });
 
     test('a sheet of pictures only has a drawing, and one whose media is all missing none', () => {
-        const sheet: Sheet = { id: 'fixture-1', name: 'Pictures', images: { below: BELOW } };
-        expect(drawingOf(sheet, 1, [sheet], officeImages([PNG], 'xl/media'), () => {})?.parts).toHaveLength(2);
-        expect(drawingOf(sheet, 1, [sheet], noPictures(), () => {})).toBeUndefined();
+        const sheet = pictured([BELOW]);
+        expect(drawingIn([sheet], 1, officeImages([PNG], 'xl/media'), () => {})?.parts).toHaveLength(2);
+        expect(drawingIn([sheet], 1, noPictures(), () => {})).toBeUndefined();
     });
 });
 
 describe('the workbook', () => {
-    // My Data's cells as a stored sheet holds them, beside its dense data.
-    const stored: Sheet = {
-        ...MY_DATA,
-        celldata: DATA.flatMap((row, r) => row.map((v, c) => ({ r, c, v }))),
-    };
-
     test("writes each sheet's drawing beside it, and the import lands each chart where it was, a turned one upright", async () => {
         const turned: SheetChart = { ...RANGED, angle: 30, color: '#AA0000', strokeColor: '#00AA00' };
-        const summary: Sheet = { ...SUMMARY, charts: byId(INLINE, turned) };
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx([summary, stored], { warnings });
+        const bytes = exportXlsx(bookOf(summary({ charts: [INLINE, turned] }), MY_DATA_SPEC), { warnings });
         expect(warnings).toEqual([{ code: 'charts-simplified', count: 1 }]);
         const zip = openZip(bytes);
         const part = (path: string) => new TextDecoder().decode(zip.read(path) ?? new Uint8Array());
@@ -410,8 +472,8 @@ describe('the workbook', () => {
         // Its labels and axes in the stored look's colors.
         expect(part('xl/charts/chart1_2.xml')).toContain('<a:srgbClr val="AA0000">');
         expect(part('xl/charts/chart1_2.xml')).toContain('<a:srgbClr val="00AA00">');
-        const [read] = xlsxToSheets(bytes);
-        const charts = Object.values(read.charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const [read] = importedSheets(bytes);
+        const charts = Object.values(read.records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(charts.map(boxOf)).toEqual([INLINE, turned].map(boxOf));
         expect(charts.map((chart) => chart.angle ?? 0)).toEqual([0, 0]);
         expect(charts.map((chart) => readChartSpec(chart).spec).map((spec) => spec && seriesIdsByPlace(spec))).toEqual(
@@ -420,11 +482,19 @@ describe('the workbook', () => {
     });
 
     test('a chart names its sheet as the workbook writes it, and stacks in paint order among the images', async () => {
-        const image = { id: 'picture', index: 'a0V', x: 0, y: 0, width: 10, height: 10, mediaName: 'a.png' };
-        const summary: Sheet = { ...SUMMARY, images: { picture: image } };
-        const history: Sheet = { ...stored, name: 'History' };
-        const [read] = xlsxToSheets(exportXlsx([summary, history]));
-        const charts = Object.values(read.charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const image: SheetImage = {
+            id: 'picture',
+            index: 'a0V',
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            mediaName: 'a.png',
+        };
+        const [read] = importedSheets(
+            exportXlsx(bookOf(summary({ images: [image] }), { ...MY_DATA_SPEC, name: 'History' })),
+        );
+        const charts = Object.values(read.records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(charts.map(boxOf)).toEqual([INLINE, RANGED].map(boxOf));
         expect(readChartSpec(charts[1]).spec?.data).toMatchObject({
             source: 'range',
@@ -446,12 +516,19 @@ describe('pictures read back by the import', () => {
             angle: 90,
         };
         const drawn: SheetImage = { ...BELOW, id: 'drawn', index: 'a4', mediaName: 'drawing.svg', angle: 200 };
-        const summary: Sheet = { ...SUMMARY, images: { below: BELOW, above: ABOVE, sideways, drawn } };
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx([summary, MY_DATA], { media: [PNG, SVG], warnings });
+        const bytes = exportXlsx(bookOf(summary({ images: [BELOW, ABOVE, sideways, drawn] }), MY_DATA_SPEC), {
+            media: [PNG, SVG],
+            warnings,
+        });
         expect(warnings).toEqual([]);
-        const { sheets, media } = readXlsx(bytes, { maxMediaBytes: 1024 * 1024 });
-        const items = floatingItems(sheets[0]);
+        const { sheets, media } = readXlsx(bytes, {
+            maxMediaBytes: 1024 * 1024,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const { image = {}, chart = {} } = sheets[0].records;
+        const items = floatingOf(new Map(Object.entries(image)), new Map(Object.entries(chart)));
         expect(items.map(({ kind, object }) => [kind, boxOf(object), object.angle ?? 0])).toEqual([
             ['chart', boxOf(INLINE), 0],
             ['image', boxOf(BELOW), 0],
@@ -461,11 +538,8 @@ describe('pictures read back by the import', () => {
             ['image', boxOf(drawn), 200],
         ]);
         const named = new Map(media.map((item) => [item.name, item]));
-        const bytesOf = (object: SheetFloatingObject) =>
-            'mediaName' in object && typeof object.mediaName === 'string'
-                ? [...(named.get(object.mediaName)?.data ?? [])]
-                : [];
-        expect(items.filter(({ kind }) => kind === 'image').map(({ object }) => bytesOf(object))).toEqual([
+        const bytesOf = (object: ImageRecord) => [...(named.get(object.mediaName)?.data ?? [])];
+        expect(items.flatMap((item) => (item.kind === 'image' ? [bytesOf(item.object)] : []))).toEqual([
             [...PIXEL_PNG],
             [...PIXEL_PNG],
             [...PIXEL_PNG],

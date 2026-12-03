@@ -1,6 +1,6 @@
-// The popover a filtered column's header button opens: sort ascending or descending, and filter the column by color,
-// by a condition or by its values, with a tree of dates for a date column. Apply saves the column's filter through the
-// filter module, which hides the rows that fail it.
+// The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
+// column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
+// choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away.
 
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -8,40 +8,27 @@ import { Input } from '@workspace/ui/components/input';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { cn } from '@workspace/ui/lib/utils';
-// `difference` from the bare entry, not /compat: the compat one spreads the second array
-// into call arguments, which is the V8 argument-limit crash a blanks bucket used to trip.
+// `difference` from the bare entry, not /compat: the compat one spreads its second array into call arguments, which
+// passes V8's argument limit on a date with many rows.
 import { difference } from 'es-toolkit';
-import { concat, debounce, omit, union, xor } from 'es-toolkit/compat';
+import { debounce, omit, union, xor } from 'es-toolkit/compat';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
+import type { FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
-    api,
-    clearFilter,
+    conditionHiddenRows,
     FILTER_CONDITION_ITEMS,
     filterConditionArity,
     getFilterColumnColors,
     getFilterColumnValues,
-    getFilterConditionHiddenRows,
-    saveFilter,
-    sortFilterRange,
+    SLOW_RULE_FILTER,
+    shownFilterRect,
 } from '../../state';
+import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 
 type ColorKind = 'bgColors' | 'fcColors';
-
-// The menu's sections top to bottom, with `|` for a divider.
-const FILTER_MENU_ITEMS = [
-    'sort-by-asc',
-    'sort-by-desc',
-    '|',
-    'filter-by-color',
-    '|',
-    'filter-by-condition',
-    '|',
-    'filter-by-value',
-];
 
 const menuItemClass =
     'relative flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-hidden select-none hover:bg-accent hover:text-accent-foreground';
@@ -52,7 +39,7 @@ const FilterValueItem: React.FC<{
     onChange: (item: FilterValue, checked: boolean) => void;
     isItemVisible: (item: FilterValue) => boolean;
 }> = ({ item, isChecked, onChange, isItemVisible }) => {
-    const checked = useMemo(() => isChecked(item.key), [isChecked, item.key]);
+    const checked = isChecked(item.key);
     if (!isItemVisible(item)) return null;
     return (
         <label className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm">
@@ -73,7 +60,7 @@ const DateSelectTreeItem: React.FC<{
     isItemVisible: (item: FilterDate) => boolean;
 }> = ({ item, depth = 0, initialExpand, onExpand, isChecked, onChange, isItemVisible }) => {
     const [expand, setExpand] = useState(initialExpand(item.key));
-    const checked = useMemo(() => isChecked(item.key), [isChecked, item.key]);
+    const checked = isChecked(item.key);
     if (!isItemVisible(item)) return null;
     const hasChildren = item.children && item.children.length > 0;
     return (
@@ -110,7 +97,11 @@ const DateSelectTreeItem: React.FC<{
                         key={v.key}
                         item={v}
                         depth={depth + 1}
-                        {...{ initialExpand, onExpand, isChecked, onChange, isItemVisible }}
+                        initialExpand={initialExpand}
+                        onExpand={onExpand}
+                        isChecked={isChecked}
+                        onChange={onChange}
+                        isItemVisible={isItemVisible}
                     />
                 ))}
         </div>
@@ -130,56 +121,52 @@ const DateSelectTree: React.FC<{
             <DateSelectTreeItem
                 key={v.key}
                 item={v}
-                {...{ initialExpand, onExpand, isChecked, onChange, isItemVisible }}
+                initialExpand={initialExpand}
+                onExpand={onExpand}
+                isChecked={isChecked}
+                onChange={onChange}
+                isItemVisible={isItemVisible}
             />
         ))}
     </>
 );
 
-const rowMap = (rows: number[]) => Object.fromEntries(rows.map((r) => [r, 0]));
+// The condition the menu offers under a name, or none: a peer can store any name.
+const conditionNamed = (name: string | undefined) =>
+    FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
 
 export const FilterMenu: React.FC = () => {
-    const { context, setContext } = useContext(WorkbookContext);
-    const contextRef = useRef<Context>(context);
+    const { context, getContext, setContext } = useContext(WorkbookContext);
     const { filterContextMenu } = context;
-    const { startRow, startCol, endRow, endCol, col } = filterContextMenu || {
-        startRow: null,
-        startCol: null,
-        endRow: null,
-        endCol: null,
-        col: null,
-    };
+    const col = filterContextMenu?.col;
     const [data, setData] = useState<{
         dates: FilterDate[];
         dateRowMap: Record<string, number[]>;
         values: FilterValue[];
         valueRowMap: Record<string, number[]>;
-        visibleRows: number[];
         flattenValues: string[];
     }>({
         dates: [],
         dateRowMap: {},
         values: [],
         valueRowMap: {},
-        visibleRows: [],
         flattenValues: [],
     });
     const [datesUncheck, setDatesUncheck] = useState<string[]>([]);
     const [valuesUncheck, setValuesUncheck] = useState<string[]>([]);
     const dateTreeExpandState = useRef<Record<string, boolean>>({});
-    const hiddenRows = useRef<number[]>([]);
     const [showValues, setShowValues] = useState<string[]>([]);
     const [searchText, setSearchText] = useState('');
     const [filterColors, setFilterColors] = useState<{
         bgColors: FilterColor[];
         fcColors: FilterColor[];
-    }>({ bgColors: [], fcColors: [] });
+        late: boolean;
+    }>({ bgColors: [], fcColors: [], late: false });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
     const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    contextRef.current = context;
 
     // Bridge the gap between the trigger and the portaled PopoverContent so the cursor
     // can cross the side-offset without unmounting the submenu.
@@ -220,7 +207,7 @@ export const FilterMenu: React.FC = () => {
     const searchValues = useMemo(
         () =>
             debounce((text: string) => {
-                setShowValues(data.flattenValues.filter((v) => v.toLowerCase().indexOf(text.toLowerCase()) > -1));
+                setShowValues(data.flattenValues.filter((v) => v.toLowerCase().includes(text.toLowerCase())));
             }, 300),
         [data.flattenValues],
     );
@@ -232,20 +219,17 @@ export const FilterMenu: React.FC = () => {
     const selectAll = useCallback(() => {
         setDatesUncheck([]);
         setValuesUncheck([]);
-        hiddenRows.current = [];
     }, []);
 
     const clearAll = useCallback(() => {
         setDatesUncheck(Object.keys(data.dateRowMap));
         setValuesUncheck(Object.keys(data.valueRowMap));
-        hiddenRows.current = data.visibleRows;
-    }, [data.dateRowMap, data.valueRowMap, data.visibleRows]);
+    }, [data.dateRowMap, data.valueRowMap]);
 
     const inverseSelect = useCallback(() => {
         setDatesUncheck((prev) => xor(prev, Object.keys(data.dateRowMap)));
         setValuesUncheck((prev) => xor(prev, Object.keys(data.valueRowMap)));
-        hiddenRows.current = xor(hiddenRows.current, data.visibleRows);
-    }, [data.dateRowMap, data.valueRowMap, data.visibleRows]);
+    }, [data.dateRowMap, data.valueRowMap]);
 
     const onColorSelectChange = useCallback((key: ColorKind, color: string, checked: boolean) => {
         setFilterColors((prev) => ({
@@ -254,16 +238,57 @@ export const FilterMenu: React.FC = () => {
         }));
     }, []);
 
-    const sortData = useCallback(
-        (asc: boolean) => {
-            if (col == null) return;
-            setContext((draftCtx) => {
-                const errMsg = sortFilterRange(draftCtx, startRow, startCol, endRow, endCol, col, asc);
-                if (errMsg != null) draftCtx.warning = errMsg;
+    // The rows below the header sort, by this column.
+    const sortData = (ascending: boolean) =>
+        setContext((ctx, _, derive) => {
+            const menu = ctx.filterContextMenu;
+            const rect = shownFilterRect(ctx);
+            if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
+        });
+
+    // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets. The rows of
+    // the values and colors are read again here, as a peer may have moved them since the menu opened.
+    const applyFilter = () =>
+        setContext((ctx, apply) => {
+            const menu = ctx.filterContextMenu;
+            const sheet = ctx.book.sheet(ctx.currentSheetId);
+            const rect = shownFilterRect(ctx);
+            ctx.filterContextMenu = undefined;
+            if (!menu || !sheet || !rect) return;
+            const [top, , bottom] = rect;
+            if (conditionName === 'none') {
+                const { valueRowMap, dateRowMap } = getFilterColumnValues(ctx, menu.col, top, bottom);
+                const hidden = [
+                    ...valuesUncheck.flatMap((key) => valueRowMap[key] ?? []),
+                    ...datesUncheck.flatMap((day) => dateRowMap[day] ?? []),
+                ];
+                filterColumn(ctx, apply, menu.col, hidden);
+            } else {
+                const values = conditionValues.slice(0, filterConditionArity(conditionName));
+                const condition = { name: conditionName, values };
+                filterColumn(
+                    ctx,
+                    apply,
+                    menu.col,
+                    conditionHiddenRows(sheet, menu.col, top, bottom, condition),
+                    condition,
+                );
+            }
+        });
+
+    const applyColors = () =>
+        setContext((ctx, apply) => {
+            const menu = ctx.filterContextMenu;
+            const rect = shownFilterRect(ctx);
+            ctx.filterContextMenu = undefined;
+            if (!menu || !rect) return;
+            const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
+            const hidden = (['bgColors', 'fcColors'] as const).flatMap((kind) => {
+                const unticked = new Set(filterColors[kind].flatMap(({ checked, color }) => (checked ? [] : [color])));
+                return now[kind].flatMap(({ color, rows }) => (unticked.has(color) ? rows : []));
             });
-        },
-        [col, setContext, startRow, startCol, endRow, endCol],
-    );
+            filterColumn(ctx, apply, menu.col, hidden);
+        });
 
     useEffect(() => {
         if (!filterContextMenu) return;
@@ -271,25 +296,33 @@ export const FilterMenu: React.FC = () => {
         setShowSubMenu(false);
         dateTreeExpandState.current = {};
         const menu = filterContextMenu;
-        const saved = api.getSheet(contextRef.current).filter?.[menu.col - menu.startCol];
-        hiddenRows.current = Object.keys(saved?.rowhidden ?? {}).map(Number);
-        const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow, menu.startCol);
-        setData(omit(res, ['datesUncheck', 'valuesUncheck']));
-        setDatesUncheck(res.datesUncheck);
-        setValuesUncheck(res.valuesUncheck);
-        setShowValues(res.flattenValues);
-        const savedCondition = saved?.byCondition;
-        setConditionName(savedCondition?.conditionName ?? 'none');
+        // The menu reads the workbook as it opens, not at each version.
+        const opened = getContext();
+        const sheet = opened.book.sheet(opened.currentSheetId);
+        const rect = shownFilterRect(opened);
+        if (!rect) return;
+        const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
+        const listed = getFilterColumnValues(opened, menu.col, rect[0], rect[2]);
+        setData(omit(listed, ['datesUncheck', 'valuesUncheck']));
+        setDatesUncheck(listed.datesUncheck);
+        setValuesUncheck(listed.valuesUncheck);
+        setShowValues(listed.flattenValues);
+        const savedCondition = saved?.condition;
+        setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
         setConditionExpanded(savedCondition != null);
-    }, [filterContextMenu]);
+    }, [filterContextMenu, getContext]);
 
+    // The colors are read again at each version, as a cell or a rule's answers change, so the menu offers them once
+    // they land.
     useEffect(() => {
-        if (col == null) return;
-        setFilterColors(getFilterColumnColors(contextRef.current, col, startRow, endRow));
-    }, [col, endRow, startRow]);
+        const rect = shownFilterRect(context);
+        if (col == null || !rect) return;
+        setFilterColors(getFilterColumnColors(context, col, rect[0], rect[2]));
+    }, [col, context]);
 
     if (!filterContextMenu) return null;
+    const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
 
     return (
         <Popover open onOpenChange={(open) => !open && close()}>
@@ -312,353 +345,212 @@ export const FilterMenu: React.FC = () => {
                 className="flex w-auto min-w-96 flex-col p-1 text-sm"
                 onContextMenu={(e) => e.stopPropagation()}
             >
-                {FILTER_MENU_ITEMS.map((name, i) => {
-                    if (name === '|') {
-                        // biome-ignore lint/suspicious/noArrayIndexKey: divider in static config menu
-                        return <div key={`divider-${i}`} className="h-px my-1 bg-border" />;
-                    }
-                    if (name === 'sort-by-asc') {
-                        return (
-                            <button
-                                type="button"
-                                key={name}
-                                className={cn(menuItemClass, 'w-full')}
-                                onClick={() => sortData(true)}
-                            >
-                                Ascending sort
-                            </button>
-                        );
-                    }
-                    if (name === 'sort-by-desc') {
-                        return (
-                            <button
-                                type="button"
-                                key={name}
-                                className={cn(menuItemClass, 'w-full')}
-                                onClick={() => sortData(false)}
-                            >
-                                Descending sort
-                            </button>
-                        );
-                    }
-                    if (name === 'filter-by-color') {
-                        return (
-                            <Popover key={name} open={showSubMenu} onOpenChange={setShowSubMenu}>
-                                <PopoverAnchor asChild>
-                                    <button
-                                        type="button"
-                                        className={cn(menuItemClass, 'w-full justify-between gap-2')}
-                                        onMouseEnter={openSubMenu}
-                                        onMouseLeave={closeSubMenu}
-                                        onClick={openSubMenu}
-                                    >
-                                        <span>Filter by color</span>
-                                        <ChevronRight className="size-3.5" aria-hidden="true" />
-                                    </button>
-                                </PopoverAnchor>
-                                <PopoverContent
-                                    side="right"
-                                    align="start"
-                                    sideOffset={4}
-                                    className="w-auto p-2 text-sm"
-                                    onMouseEnter={openSubMenu}
-                                    onMouseLeave={closeSubMenu}
-                                >
-                                    {filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
-                                        <div className="px-2 py-1 text-muted-foreground">
-                                            This column contains only one color
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-2">
-                                            {(
-                                                [
-                                                    {
-                                                        key: 'bgColors',
-                                                        title: 'Filter by cell color',
-                                                        colors: filterColors.bgColors,
-                                                    },
-                                                    {
-                                                        key: 'fcColors',
-                                                        title: 'Filter by font color',
-                                                        colors: filterColors.fcColors,
-                                                    },
-                                                ] as const
-                                            ).map(({ key, title, colors }) =>
-                                                colors.length > 1 ? (
-                                                    <div key={key}>
-                                                        <div className="px-1 py-1 text-xs text-muted-foreground">
-                                                            {title}
-                                                        </div>
-                                                        <div className="flex flex-col gap-1">
-                                                            {colors.map((v) => (
-                                                                <label
-                                                                    key={v.color}
-                                                                    className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm"
-                                                                >
-                                                                    <span
-                                                                        className="size-4 rounded border"
-                                                                        style={{ backgroundColor: v.color }}
-                                                                    />
-                                                                    <Checkbox
-                                                                        checked={v.checked}
-                                                                        onCheckedChange={(c) =>
-                                                                            onColorSelectChange(key, v.color, !!c)
-                                                                        }
-                                                                    />
-                                                                </label>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                ) : null,
-                                            )}
-                                            <Button
-                                                size="sm"
-                                                onClick={() => {
-                                                    if (col == null) return;
-                                                    setContext((draftCtx) => {
-                                                        const uncheckedRows = Object.values(filterColors)
-                                                            .flat()
-                                                            .flatMap((v) => (v.checked ? [] : v.rows));
-                                                        const rowHidden = rowMap(uncheckedRows);
-                                                        saveFilter(
-                                                            draftCtx,
-                                                            Object.keys(rowHidden).length > 0,
-                                                            rowHidden,
-                                                            undefined,
-                                                            startRow,
-                                                            endRow,
-                                                            col,
-                                                            startCol,
-                                                            endCol,
-                                                        );
-                                                        hiddenRows.current = [];
-                                                        draftCtx.filterContextMenu = undefined;
-                                                    });
-                                                }}
-                                            >
-                                                Apply
-                                            </Button>
-                                        </div>
-                                    )}
-                                </PopoverContent>
-                            </Popover>
-                        );
-                    }
-                    if (name === 'filter-by-condition') {
-                        const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
-                        return (
-                            <div key={name}>
-                                <button
-                                    type="button"
-                                    className={cn(menuItemClass, 'w-full justify-between gap-2')}
-                                    onClick={() => setConditionExpanded((prev) => !prev)}
-                                >
-                                    <span>Filter by condition</span>
-                                    {conditionExpanded ? (
-                                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                                    ) : (
-                                        <ChevronRight className="size-3.5" aria-hidden="true" />
-                                    )}
-                                </button>
-                                {conditionExpanded && (
-                                    <div className="px-2 pt-1 pb-1.5 space-y-1.5">
-                                        <Select
-                                            value={conditionName}
-                                            onValueChange={(v) =>
-                                                setConditionName(
-                                                    FILTER_CONDITION_ITEMS.find((item) => item.name === v)?.name ??
-                                                        'none',
-                                                )
-                                            }
-                                        >
-                                            <SelectTrigger size="sm" className="w-full">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="none">None</SelectItem>
-                                                {FILTER_CONDITION_ITEMS.map((item) => (
-                                                    <SelectItem key={item.name} value={item.name}>
-                                                        {item.label}
-                                                    </SelectItem>
+                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={() => sortData(true)}>
+                    Ascending sort
+                </button>
+                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={() => sortData(false)}>
+                    Descending sort
+                </button>
+                <div className="h-px my-1 bg-border" />
+                <Popover open={showSubMenu} onOpenChange={setShowSubMenu}>
+                    <PopoverAnchor asChild>
+                        <button
+                            type="button"
+                            className={cn(menuItemClass, 'w-full justify-between gap-2')}
+                            onMouseEnter={openSubMenu}
+                            onMouseLeave={closeSubMenu}
+                            onClick={openSubMenu}
+                        >
+                            <span>Filter by color</span>
+                            <ChevronRight className="size-3.5" aria-hidden="true" />
+                        </button>
+                    </PopoverAnchor>
+                    <PopoverContent
+                        side="right"
+                        align="start"
+                        sideOffset={4}
+                        className="w-auto p-2 text-sm"
+                        onMouseEnter={openSubMenu}
+                        onMouseLeave={closeSubMenu}
+                    >
+                        {filterColors.late ? (
+                            <div className="max-w-64 px-2 py-1 text-muted-foreground">{SLOW_RULE_FILTER}</div>
+                        ) : filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
+                            <div className="px-2 py-1 text-muted-foreground">This column contains only one color</div>
+                        ) : (
+                            <div className="space-y-2">
+                                {(
+                                    [
+                                        {
+                                            key: 'bgColors',
+                                            title: 'Filter by cell color',
+                                            colors: filterColors.bgColors,
+                                        },
+                                        {
+                                            key: 'fcColors',
+                                            title: 'Filter by font color',
+                                            colors: filterColors.fcColors,
+                                        },
+                                    ] as const
+                                ).map(({ key, title, colors }) =>
+                                    colors.length > 1 ? (
+                                        <div key={key}>
+                                            <div className="px-1 py-1 text-xs text-muted-foreground">{title}</div>
+                                            <div className="flex flex-col gap-1">
+                                                {colors.map((v) => (
+                                                    <label
+                                                        key={v.color}
+                                                        className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm"
+                                                    >
+                                                        <span
+                                                            className="size-4 rounded border"
+                                                            style={{ backgroundColor: v.color }}
+                                                        />
+                                                        <Checkbox
+                                                            checked={v.checked}
+                                                            onCheckedChange={(c) =>
+                                                                onColorSelectChange(key, v.color, !!c)
+                                                            }
+                                                        />
+                                                    </label>
                                                 ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {arity >= 1 && (
-                                            <Input
-                                                className="h-8"
-                                                placeholder="Enter filter value"
-                                                value={conditionValues[0]}
-                                                onKeyDown={(e) => e.stopPropagation()}
-                                                onChange={(e) =>
-                                                    setConditionValues([e.target.value, conditionValues[1]])
-                                                }
-                                            />
-                                        )}
-                                        {arity === 2 && (
-                                            <Input
-                                                className="h-8"
-                                                placeholder="Enter filter value"
-                                                value={conditionValues[1]}
-                                                onKeyDown={(e) => e.stopPropagation()}
-                                                onChange={(e) =>
-                                                    setConditionValues([conditionValues[0], e.target.value])
-                                                }
-                                            />
-                                        )}
-                                    </div>
+                                            </div>
+                                        </div>
+                                    ) : null,
                                 )}
+                                <Button size="sm" onClick={applyColors}>
+                                    Apply
+                                </Button>
                             </div>
-                        );
-                    }
-                    if (name === 'filter-by-value') {
-                        return (
-                            // min-h-0 lets this section absorb the popover's viewport clamp; only the list scrolls.
-                            <div key={name} className="mt-1 flex min-h-0 flex-col px-1">
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <div className="text-xs">
-                                        <button
-                                            type="button"
-                                            className="underline-offset-2 hover:underline"
-                                            onClick={selectAll}
-                                        >
-                                            Check all
-                                        </button>
-                                        {' - '}
-                                        <button
-                                            type="button"
-                                            className="underline-offset-2 hover:underline"
-                                            onClick={clearAll}
-                                        >
-                                            Clear
-                                        </button>
-                                        {' - '}
-                                        <button
-                                            type="button"
-                                            className="underline-offset-2 hover:underline"
-                                            onClick={inverseSelect}
-                                        >
-                                            Inverse
-                                        </button>
-                                    </div>
-                                    <FilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                                </div>
-                                <Input
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                    placeholder="Filter by values"
-                                    className="h-7 mb-1.5"
-                                    value={searchText}
-                                    onChange={(e) => {
-                                        setSearchText(e.target.value);
-                                        searchValues(e.target.value);
-                                    }}
-                                />
-                                <div className="min-h-0 overflow-y-auto">
-                                    <DateSelectTree
-                                        dates={data.dates}
-                                        onExpand={onExpand}
-                                        initialExpand={initialExpand}
-                                        isChecked={(key) => datesUncheck.find((v) => v.match(key) != null) == null}
-                                        onChange={(item, checked) => {
-                                            const rows = hiddenRows.current;
-                                            hiddenRows.current = checked
-                                                ? difference(rows, item.rows)
-                                                : union(rows, item.rows);
-                                            setDatesUncheck((prev) =>
-                                                checked
-                                                    ? difference(prev, item.dateValues)
-                                                    : union(prev, item.dateValues),
-                                            );
-                                        }}
-                                        isItemVisible={(item) =>
-                                            showValues.length === data.flattenValues.length
-                                                ? true
-                                                : showValues.findIndex((v) => v.match(item.key) != null) > -1
-                                        }
-                                    />
-                                    {data.values.map((v) => (
-                                        <FilterValueItem
-                                            key={v.key}
-                                            item={v}
-                                            isChecked={(key) => !valuesUncheckSet.has(key)}
-                                            onChange={(item, checked) => {
-                                                const rows = hiddenRows.current;
-                                                hiddenRows.current = checked
-                                                    ? difference(rows, item.rows)
-                                                    : concat(rows, item.rows);
-                                                setValuesUncheck((prev) =>
-                                                    checked ? prev.filter((v) => v !== item.key) : [...prev, item.key],
-                                                );
-                                            }}
-                                            isItemVisible={(item) =>
-                                                showValues.length === data.flattenValues.length
-                                                    ? true
-                                                    : showValuesSet.has(item.text)
-                                            }
-                                        />
+                        )}
+                    </PopoverContent>
+                </Popover>
+                <div className="h-px my-1 bg-border" />
+                <div>
+                    <button
+                        type="button"
+                        className={cn(menuItemClass, 'w-full justify-between gap-2')}
+                        onClick={() => setConditionExpanded((prev) => !prev)}
+                    >
+                        <span>Filter by condition</span>
+                        {conditionExpanded ? (
+                            <ChevronDown className="size-3.5" aria-hidden="true" />
+                        ) : (
+                            <ChevronRight className="size-3.5" aria-hidden="true" />
+                        )}
+                    </button>
+                    {conditionExpanded && (
+                        <div className="px-2 pt-1 pb-1.5 space-y-1.5">
+                            <Select value={conditionName} onValueChange={(v) => setConditionName(conditionNamed(v))}>
+                                <SelectTrigger size="sm" className="w-full">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="none">None</SelectItem>
+                                    {FILTER_CONDITION_ITEMS.map((item) => (
+                                        <SelectItem key={item.name} value={item.name}>
+                                            {item.label}
+                                        </SelectItem>
                                     ))}
-                                </div>
-                            </div>
-                        );
-                    }
-                    return null;
-                })}
+                                </SelectContent>
+                            </Select>
+                            {arity >= 1 && (
+                                <Input
+                                    className="h-8"
+                                    placeholder="Enter filter value"
+                                    value={conditionValues[0]}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                    onChange={(e) => setConditionValues([e.target.value, conditionValues[1]])}
+                                />
+                            )}
+                            {arity === 2 && (
+                                <Input
+                                    className="h-8"
+                                    placeholder="Enter filter value"
+                                    value={conditionValues[1]}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                    onChange={(e) => setConditionValues([conditionValues[0], e.target.value])}
+                                />
+                            )}
+                        </div>
+                    )}
+                </div>
+                <div className="h-px my-1 bg-border" />
+                {/* min-h-0 lets this section absorb the popover's viewport clamp; only the list scrolls. */}
+                <div className="mt-1 flex min-h-0 flex-col px-1">
+                    <div className="flex items-center justify-between mb-1.5">
+                        <div className="text-xs">
+                            <button type="button" className="underline-offset-2 hover:underline" onClick={selectAll}>
+                                Check all
+                            </button>
+                            {' - '}
+                            <button type="button" className="underline-offset-2 hover:underline" onClick={clearAll}>
+                                Clear
+                            </button>
+                            {' - '}
+                            <button
+                                type="button"
+                                className="underline-offset-2 hover:underline"
+                                onClick={inverseSelect}
+                            >
+                                Inverse
+                            </button>
+                        </div>
+                        <FilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    </div>
+                    <Input
+                        onKeyDown={(e) => e.stopPropagation()}
+                        placeholder="Filter by values"
+                        className="h-7 mb-1.5"
+                        value={searchText}
+                        onChange={(e) => {
+                            setSearchText(e.target.value);
+                            searchValues(e.target.value);
+                        }}
+                    />
+                    <div className="min-h-0 overflow-y-auto">
+                        <DateSelectTree
+                            dates={data.dates}
+                            onExpand={onExpand}
+                            initialExpand={initialExpand}
+                            isChecked={(key) => !datesUncheck.some((day) => day.startsWith(key))}
+                            onChange={(item, checked) =>
+                                setDatesUncheck((prev) =>
+                                    checked ? difference(prev, item.dateValues) : union(prev, item.dateValues),
+                                )
+                            }
+                            isItemVisible={(item) =>
+                                showValues.length === data.flattenValues.length ||
+                                showValues.some((shown) => shown.startsWith(item.key))
+                            }
+                        />
+                        {data.values.map((v) => (
+                            <FilterValueItem
+                                key={v.key}
+                                item={v}
+                                isChecked={(key) => !valuesUncheckSet.has(key)}
+                                onChange={(item, checked) =>
+                                    setValuesUncheck((prev) =>
+                                        checked ? prev.filter((v) => v !== item.key) : [...prev, item.key],
+                                    )
+                                }
+                                isItemVisible={(item) =>
+                                    showValues.length === data.flattenValues.length || showValuesSet.has(item.text)
+                                }
+                            />
+                        ))}
+                    </div>
+                </div>
                 <div className="h-px my-1 bg-border" />
                 <div className="flex items-center justify-between px-1 py-1">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                            setContext((draftCtx) => {
-                                clearFilter(draftCtx);
-                            });
-                        }}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => setContext(clearFilter)}>
                         Clear filter
                     </Button>
                     <div className="flex items-center gap-2">
                         <Button variant="outline" size="sm" onClick={close}>
                             Cancel
                         </Button>
-                        <Button
-                            size="sm"
-                            onClick={() => {
-                                if (col == null) return;
-                                setContext((draftCtx) => {
-                                    // A selected condition takes precedence over the by-values
-                                    // checkboxes — one filter mode per column, like Google Sheets.
-                                    const byCondition =
-                                        conditionName === 'none'
-                                            ? undefined
-                                            : {
-                                                  conditionName,
-                                                  values: conditionValues.slice(0, filterConditionArity(conditionName)),
-                                              };
-                                    const rowHidden = byCondition
-                                        ? getFilterConditionHiddenRows(
-                                              draftCtx,
-                                              col,
-                                              startRow,
-                                              endRow,
-                                              startCol,
-                                              byCondition,
-                                          )
-                                        : rowMap(hiddenRows.current);
-                                    saveFilter(
-                                        draftCtx,
-                                        byCondition != null || hiddenRows.current.length > 0,
-                                        rowHidden,
-                                        byCondition,
-                                        startRow,
-                                        endRow,
-                                        col,
-                                        startCol,
-                                        endCol,
-                                    );
-                                    hiddenRows.current = [];
-                                    draftCtx.filterContextMenu = undefined;
-                                });
-                            }}
-                        >
+                        <Button size="sm" onClick={applyFilter}>
                             Apply
                         </Button>
                     </div>

@@ -4,20 +4,11 @@
 // `getContext()`. A host render changes none of this, so the parts behind a memo stay as they are.
 
 import React from 'react';
-import type { Context, GlobalCache, PatchOptions, RefValues } from '../state';
+import type { Context, GlobalCache, RefValues } from '../state';
 import { defaultContext } from '../state';
-
-export type SetContextOptions = {
-    // Skip patch generation entirely: no op emitted to peers AND no undo entry.
-    noHistory?: boolean;
-    // Emit the op but record no undo entry, so a technical fixup (such as a paste height correction) stays one ⌘Z.
-    // Unlike noHistory, peers still get the op.
-    noUndo?: boolean;
-} & PatchOptions;
+import type { Recipe } from '../state/session';
 
 const defaultGlobalCache: GlobalCache = {
-    undoList: [],
-    redoList: [],
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set(),
@@ -38,7 +29,7 @@ const defaultWorkbook = defaultContext(defaultRefs);
 const WorkbookContext = React.createContext<{
     context: Context;
     getContext: () => Context;
-    setContext: (recipe: (ctx: Context) => void, options?: SetContextOptions) => void;
+    setContext: (recipe: Recipe) => void;
     aspectLocked: boolean;
     refs: RefValues;
     handleUndo: () => void;

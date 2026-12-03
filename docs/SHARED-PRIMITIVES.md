@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2538 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2552 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -372,12 +372,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSEProvider` | `@workspace/ui/components/sse-provider` | packages/ui/src/components/sse-provider/sse-provider.tsx |
 | `UploadProvider` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
 
-## Contexts, schemas & classes (19)
+## Contexts, schemas & classes (20)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `EditRefusal` | `@workspace/formula` | packages/formula/src/recalc/edit-plan.ts |
 | `Engine` | `@workspace/formula` | packages/formula/src/recalc/engine.ts |
+| `Telling` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `AppError` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `CommandPaletteContext` | `@workspace/lib/command-palette` | packages/lib/src/core/command-palette/hooks/use-command-palette.ts |
 | `ChartNode` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
@@ -730,21 +731,25 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (493)
+## Types (495)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `CellSink` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
 | `EditResult` | `@workspace/formula` | packages/formula/src/recalc/recalc.ts |
 | `FormulaError` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `Given` | `@workspace/formula` | packages/formula/src/recalc/engine.ts |
 | `LineEdit` | `@workspace/formula` | packages/formula/src/edit/transform.ts |
 | `Literal` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
 | `Move` | `@workspace/formula` | packages/formula/src/edit/move.ts |
+| `News` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `RecalcResult` | `@workspace/formula` | packages/formula/src/recalc/recalc.ts |
 | `Rewrite` | `@workspace/formula` | packages/formula/src/recalc/edit-plan.ts |
 | `SheetSource` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
+| `Tell` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `Table` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
 | `TableFinder` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
@@ -808,20 +813,16 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CellMatrix` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `CellWithRowAndCol` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatConditionName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DataValidationRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DefaultConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `FloatingRecordItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `InlineStringSegment` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `MergeCell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `Op` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `Range` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `RangeRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `SheetFloatingItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingKind` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingObject` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetImage` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -829,6 +830,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SingleRange` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SettingWithCopy` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-setting-with-copy.ts |
 | `Count` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
+| `ListedBook` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `ListedCell` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `ListedSheet` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `ActivityLines` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `Address` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `AddressObject` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1199,7 +1203,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
 | `MountFormValues` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
-| `BeginGesture` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `CoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
 | `MergedValue` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `PropertyHistory` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
@@ -1228,15 +1231,18 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1346)
+## Utilities & constants (1357)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `CALC` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `CellKind` | `@workspace/formula` | packages/formula/src/store/column.ts |
+| `compareValues` | `@workspace/formula` | packages/formula/src/values/compare.ts |
 | `DIV0` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `ERROR` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `errorOf` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `FUNCTIONS` | `@workspace/formula` | packages/formula/src/functions/library.ts |
+| `KIND_MASK` | `@workspace/formula` | packages/formula/src/store/column.ts |
 | `NA` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `NAME` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `NULL` | `@workspace/formula` | packages/formula/src/values/errors.ts |
@@ -1244,29 +1250,38 @@ rather than inlining `queryClient.invalidateQueries`.
 | `REF` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `SPILL` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberFormatError` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `EXCEL_FUTURE_FUNCTIONS` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
+| `FUNCTION_ARITY` | `@workspace/formula/names` | packages/formula/src/functions/computed-names.ts |
 | `isExcelFunction` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
 | `bindSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `columnIndex` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `columnLabel` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `dateSerial` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
+| `daysInMonth` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
+| `editOf` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
+| `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GONE` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `keptFrom` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
+| `keptSpans` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `LAST_SERIAL` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `mapIndex` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `mapSpan` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `MAX_ARGUMENTS` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MAX_NESTING` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MAX_STORED_LENGTH` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `MOST_TEXT` | `@workspace/formula/text` | packages/formula/src/store/workbook.ts |
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
-| `offGrid` | `@workspace/formula/text` | packages/formula/src/edit/leaves.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
@@ -1276,12 +1291,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `quoteSheetName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `rangeToA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `referencesOf` | `@workspace/formula/text` | packages/formula/src/text/shapes.ts |
 | `RefFlag` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `repointSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `resolveTables` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
+| `serialDate` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
+| `sheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `SheetKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `sheetNameKey` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
+| `spanEnd` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `storedKey` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `storedText` | `@workspace/formula/text` | packages/formula/src/text/typed.ts |
 | `toA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
@@ -1926,43 +1946,37 @@ rather than inlining `queryClient.invalidateQueries`.
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
-| `BORDER_SIDE_CSS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
+| `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_STYLES` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `borderInfoExtent` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `borderSidesToCss` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `cellFontName` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
 | `cellFontSize` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
-| `cloneSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `coalescedRanges` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `columnIndexToLabel` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `columnLabelToIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `compareRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `decodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `decodeSheetsWorkbook` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `encodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `floatingItems` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
-| `forEachInRect` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
+| `fittedRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
+| `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isCurrentSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `isOpBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isPatchOp` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
+| `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
-| `isStructuralBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `MAX_GRID_SLOTS` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `MAX_RULE_RANGES` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `MAX_SHEET_NAME_LENGTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `MAX_VALIDATIONS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `mergedBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `mergeEdgeSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `nextFloatingIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `nextRuleOrder` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `parseCellKey` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
+| `rangesAfter` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `rangesOverlap` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `readSheetsLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `readBatches` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `readEntry` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readSheetsSnapshotJson` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `REFERENCE_COLUMN_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `REFERENCE_ROW_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
@@ -1972,28 +1986,26 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SHEET_DEFAULT_FONT` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
 | `SHEET_DEFAULT_FONT_SIZE` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `SHEET_DEFAULT_ROW_HEIGHT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `SHEET_KEYED_MAPS` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SHEET_NAME_END_QUOTES` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_NAME_FORBIDDEN` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
-| `SHEET_NAME_RULE` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_ROW_HEADER_WIDTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetColumnsWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultColWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetFitsGrid` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
-| `sheetKeyedMaps` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `sheetRowsHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetsBatchOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetsLogStartsWith` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetsOpLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetTrackAt` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `wellFormedConditionalFormats` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `wellFormedValidations` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `writeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
 | `countCalls` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
+| `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `bookFrom` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `cellsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `isSheetContent` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `listedBook` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `listedOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `runsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `sheetAdd` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `sheetsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
+| `withSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `waitUntil` | `@workspace/lib/test/wait-until` | packages/lib/src/test/wait-until.ts |
 | `fetchImportBlob` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `postImportBytes` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
@@ -2177,6 +2189,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
+| `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `ARROW_LABEL_PAD` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `ARROW_SHAPES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
@@ -2429,6 +2442,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `textBoxDefaults` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
 | `textBoxFitHeight` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
 | `textBoxOverrides` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
+| `textFace` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `textualDefaults` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/textual.ts |
 | `topmostIndex` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
 | `TRANSPARENT_COLOR` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |

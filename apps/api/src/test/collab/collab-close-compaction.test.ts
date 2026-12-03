@@ -1,24 +1,19 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
-import type { Op, Sheet } from '@workspace/lib/sheets';
-import {
-    decodeSheetsWorkbook,
-    encodeSheetsSnapshot,
-    readSheetsLog,
-    readSheetsSnapshotJson,
-    sheetsOpLog,
-    sheetsStateMap,
-    writeSheetsSnapshot,
-} from '@workspace/lib/sheets';
+import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Op } from '@workspace/lib/sheets/ops';
+import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { FormulaEngine } from '@workspace/sheet/engine';
+import { loadBook } from '@workspace/sheet/engine';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { inputOp, workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { CLOSE_LINGER_MS, CollabDocument } from '../../lib/collab/collab-document';
 import { readYjsStateFromFile } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core/errors';
-import { compactSheetsSnapshot, readSheetsFromDoc } from '../../lib/document/sheets';
+import { compactBook } from '../../lib/document/sheets';
 import type { DocumentTransformRequest, DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import { toTransferableText, toTransformError } from '../../lib/document/transform/protocol';
 import { BUSY_MESSAGE, documentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
@@ -29,8 +24,8 @@ import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import { createTestUser, driveGet, getTestContext } from '../setup';
 
-// A workbook's op log folds into its snapshot when the close timer fires: the server replays the log in the transform
-// process and swaps the result in, unless anything touched the document meanwhile.
+// A workbook's log folds into its snapshot when the close timer fires: the server lands the log's entries in the
+// transform process and swaps the result in, unless anything touched the entries it folded meanwhile.
 
 type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: Uint8Array[] };
 
@@ -56,12 +51,15 @@ const USER_IDLE_MS = 5 * 60_000;
 // One macrotask drains every pending promise continuation, fake timers or not.
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const SHEETS: Sheet[] = [{ id: 'sheet-1', name: 'Sheet1', order: 0, celldata: [], config: {} }];
-const edit = (r: number, c: number, v: string | number): Op[] => [
-    { op: 'replace', id: 'sheet-1', path: ['data', r, c], value: { v, m: String(v) } },
-];
-// The row op's value is malformed, so the replay rejects the whole batch.
-const POISON: Op[] = [{ op: 'insertRowCol', id: 'sheet-1', path: [], value: { type: 'row', index: -1 } }];
+// The stored book: one empty sheet, of generation 1.
+const SNAPSHOT = encodeBook({ ...workbookOf({ id: 'sheet-1' }).content(), g: 1 });
+// A log entry: one batch's text, written on the stored book's generation.
+const entry = (...ops: Op[]): string => JSON.stringify({ g: 1, now: 45_000, seed: 1, ops });
+const typed = (r: number, c: number, v: string | number): Op =>
+    inputOp('sheet-1', { cells: [[r, c, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]] });
+const edit = (r: number, c: number, v: string | number): string => entry(typed(r, c, v));
+// The book refuses the delete of its last sheet, and with it the whole batch.
+const POISON = entry(typed(5, 5, 'lost'), { kind: 'sheet', delete: ['sheet-1'] });
 
 type StubbedRun = {
     request: DocumentTransformRequest;
@@ -84,20 +82,16 @@ function stubRunner() {
     return { runs, state, restore: () => (documentTransformRunner.run = original) };
 }
 
-// As the child answers, with the deadline the runner gives it.
+// As the child answers, with the deadline the runner gives it: a state no book loads from fails the run.
 function succeed(run: StubbedRun): void {
     if (run.request.kind !== 'compact') throw new Error(`unexpected ${run.request.kind} job`);
     const deadlineAt = Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
-    try {
-        const { snapshot, dropped, folded } = compactSheetsSnapshot(
-            run.request.snapshot,
-            run.request.batches,
-            deadlineAt,
-        );
-        run.settle({ ok: true, result: { snapshot: toTransferableText(snapshot), dropped, folded }, warnings: [] });
-    } catch (err) {
-        run.settle({ ok: false, error: toTransformError(err) });
+    const fold = compactBook(run.request.snapshot, run.request.entries, deadlineAt);
+    if (typeof fold === 'string') {
+        run.settle({ ok: false, error: toTransformError(new Error(`no workbook loads (${fold})`)) });
+        return;
     }
+    run.settle({ ok: true, result: { ...fold, snapshot: toTransferableText(fold.snapshot) }, warnings: [] });
 }
 
 function fail(run: StubbedRun): void {
@@ -112,12 +106,12 @@ function shutDown(run: StubbedRun): void {
     run.settle({ ok: false, error: { code: 'shutdown', message: 'Server is shutting down' } });
 }
 
-// The frame a socket sends for an edit that appends the batch to the op log.
-function socketEdit(doc: Y.Doc, batch: Op[]): Uint8Array {
+// The frame a socket sends for an edit that appends the batch to the log.
+function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
     const client = new Y.Doc();
     Y.applyUpdate(client, Y.encodeStateAsUpdate(doc));
     const before = Y.encodeStateVector(client);
-    sheetsOpLog(client).push([batch]);
+    batchLog(client).push([batch]);
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(client, before));
@@ -126,84 +120,51 @@ function socketEdit(doc: Y.Doc, batch: Op[]): Uint8Array {
 
 // The first sheet's stored cells as [row, column, value].
 function snapshotValues(doc: Y.Doc): [number, number, unknown][] {
-    const snapshot = readSheetsSnapshotJson(doc);
-    if (!snapshot) throw new Error('no snapshot');
-    return (decodeSheetsWorkbook(snapshot).sheets[0].celldata ?? []).map(({ r, c, v }) => [r, c, v?.v]);
+    const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
+    if (!book) throw new Error('no book snapshot');
+    return listedBook(book).sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
 }
 
-// The workbook as a tab opening the doc shows it: the snapshot with every batch left in the log replayed.
-function liveSheets(doc: Y.Doc) {
-    return readSheetsFromDoc(doc, { recalc: false }).sheets.map(({ id, name, order, celldata }) => ({
-        id,
-        name,
-        order,
-        celldata: (celldata ?? []).map(({ r, c, v }) => ({ r, c, f: v?.f, v: v?.v })),
-    }));
+// The workbook as a tab opening the doc shows it: the snapshot with every batch left in the log landed and every
+// formula computed, as the text that says the same for equal books.
+function liveBook(doc: Y.Doc): string {
+    const book = loadBook(readSheetsSnapshotJson(doc), readBatches(doc));
+    if (typeof book === 'string') throw new Error(`refused: ${book}`);
+    book.engine.recalc();
+    return encodeBook(book.content());
 }
 
 // A log of formulas over a column of values, then `count` structural batches, each with a cell edit after it: row
 // inserts and deletes on the formulas' sheet, a rename and a new sheet now and then.
-function structuralLog(count: number): Op[][] {
-    const values = [1, 2, 3, 4, 5, 6].map((v, r) => edit(r, 0, v)[0]);
-    const formulas: Op[] = [
-        { op: 'replace', id: 'sheet-1', path: ['data', 0, 1], value: { f: '=SUM(A1:A6)', v: 21, m: '21' } },
-        { op: 'replace', id: 'sheet-1', path: ['data', 1, 1], value: { f: '=A3*2', v: 6, m: '6' } },
-    ];
-    const log: Op[][] = [[...values, ...formulas]];
+function structuralLog(count: number): string[] {
+    const values = [1, 2, 3, 4, 5, 6].map((v, r) => typed(r, 0, v));
+    const log = [entry(...values, typed(0, 1, '=SUM(R1C1:R6C1)'), typed(1, 1, '=R3C1*2'))];
     for (let i = 0; i < count; i++) {
         if (i % 5 === 2) {
-            log.push([{ op: 'renameSheet', id: 'sheet-1', path: [], value: { name: `Renamed${i}` } }]);
+            log.push(
+                entry({ kind: 'record', sheet: 'sheet-1', type: 'sheet', id: 'sheet-1', set: { name: `Renamed${i}` } }),
+            );
         } else if (i % 5 === 4) {
-            const value: Sheet = { id: `sheet-x${i}`, name: `Added${i}`, order: i, celldata: [], config: {} };
-            log.push([{ op: 'addSheet', id: value.id, path: [], value }]);
-        } else if (i % 2 === 0) {
-            const value = { type: 'row', index: 1, count: 1, direction: 'lefttop' };
-            log.push([{ op: 'insertRowCol', id: 'sheet-1', path: [], value }]);
+            const add = listedBook(workbookOf({ id: `sheet-x${i}`, name: `Added${i}` }).content()).sheets[0];
+            log.push(entry(sheetAdd([add])));
         } else {
-            log.push([{ op: 'deleteRowCol', id: 'sheet-1', path: [], value: { type: 'row', start: 2, end: 2 } }]);
+            log.push(entry({ kind: 'lines', sheet: 'sheet-1', rows: true, insert: i % 2 === 0, spans: [[1, 1]] }));
         }
         log.push(edit(i % 6, 0, i * 10));
     }
     return log;
 }
 
-// A second sheet whose formula reads a sheet named Slow, which no sheet is yet, and the rename that makes the first
-// sheet it. Only that rename's recompute evaluates the formula.
-const READS_SLOW: Op[] = [
-    {
-        op: 'addSheet',
-        id: 'sheet-reader',
-        path: [],
-        value: {
-            id: 'sheet-reader',
-            name: 'Reader',
-            order: 1,
-            config: {},
-            celldata: [{ r: 0, c: 0, v: { f: '=Slow!A1' } }],
-        },
-    },
-];
-const RENAMES_SLOW: Op[] = [{ op: 'renameSheet', id: 'sheet-1', path: [], value: { name: 'Slow' } }];
-
-// Until the returned restore, the clock moves on by a whole compaction deadline while the engine evaluates a formula
-// reading Slow, so the batch that does is the one that runs past the fold's deadline.
-function slowSheetClock(): () => void {
+// Until the returned restore, the clock jumps a whole compaction deadline at its `at`-th reading. The fold reads it
+// once at its start and once after each entry it lands, so the jump ends the fold's landing after `at - 1` entries.
+function clockJumpsAt(at: number): () => void {
     const realNow = performance.now.bind(performance);
-    const evaluate = FormulaEngine.prototype.evaluate;
-    let late = 0;
-    const clock = spyOn(performance, 'now').mockImplementation(() => realNow() + late);
-    const evaluates = spyOn(FormulaEngine.prototype, 'evaluate').mockImplementation(function (
-        this: FormulaEngine,
-        formula,
-        ...rest
-    ) {
-        if (formula.includes('Slow!')) late += TRANSFORM_LIMITS.compact.deadlineMs;
-        return evaluate.call(this, formula, ...rest);
+    let readings = 0;
+    const clock = spyOn(performance, 'now').mockImplementation(() => {
+        readings += 1;
+        return realNow() + (readings >= at ? TRANSFORM_LIMITS.compact.deadlineMs : 0);
     });
-    return () => {
-        evaluates.mockRestore();
-        clock.mockRestore();
-    };
+    return () => clock.mockRestore();
 }
 
 describe('CollabDocument compacts a workbook at close', () => {
@@ -226,13 +187,13 @@ describe('CollabDocument compacts a workbook at close', () => {
 
     // A workbook built outside the registry, with a snapshot and the given log. The drive's close is counted and
     // does nothing, so the test reads the document after it. The timers are fake from here on.
-    async function openLingeringSheet(fileName: string, batches: unknown[], computed = false) {
+    async function openLingeringSheet(fileName: string, entries: unknown[]) {
         const created = await home.drive.create(mountId, rootId, fileName, 'sheets', home.user);
         const { path } = await home.drive.resolveFile(mountId, created.id);
         const doc = await CollabDocument.open(home.drive, path);
         doc.doc.transact(() => {
-            sheetsStateMap(doc.doc).set('snapshot', encodeSheetsSnapshot(SHEETS, { computed }));
-            sheetsOpLog(doc.doc).push(batches);
+            doc.doc.getMap('state').set('snapshot', SNAPSHOT);
+            batchLog(doc.doc).push(entries);
         });
 
         let closes = 0;
@@ -251,7 +212,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         return {
             id: created.id,
             doc,
-            ops: sheetsOpLog(doc.doc),
+            ops: batchLog(doc.doc),
             closes: () => closes,
             touches: () => touches,
             nextClose: () => new Promise<void>((resolve) => (onClose = resolve)),
@@ -276,8 +237,8 @@ describe('CollabDocument compacts a workbook at close', () => {
         const open = () => home.drive.getCollabDocument(mountId, created.id);
         const seeded = await open();
         seeded.doc.transact(() => {
-            sheetsStateMap(seeded.doc).set('snapshot', encodeSheetsSnapshot(SHEETS, { computed: true }));
-            sheetsOpLog(seeded.doc).push([edit(0, 0, 1)]);
+            seeded.doc.getMap('state').set('snapshot', SNAPSHOT);
+            batchLog(seeded.doc).push([edit(0, 0, 1)]);
         });
         let onClose = () => {};
         const originalClose = home.drive.closeCollabDocument.bind(home.drive);
@@ -307,8 +268,8 @@ describe('CollabDocument compacts a workbook at close', () => {
         };
     }
 
-    // The op log of the newest version, read from its data.db as a restore reads it.
-    async function newestVersionOps(fileId: string): Promise<Op[][]> {
+    // The log of the newest version, read from its data.db as a restore reads it.
+    async function newestVersionOps(fileId: string): Promise<unknown[]> {
         const [newest] = await home.drive.listVersions(mountId, fileId);
         if (!newest) throw new Error('no version');
         const { mount } = await home.drive.resolveFile(mountId, fileId);
@@ -316,37 +277,39 @@ describe('CollabDocument compacts a workbook at close', () => {
         try {
             const doc = new Y.Doc();
             Y.applyUpdate(doc, readYjsStateFromFile(await mount.downloadToTemp(newest.id, tempId)));
-            return readSheetsLog(doc);
+            return batchLog(doc).toArray();
         } finally {
             await mount.cleanupTemp(tempId);
         }
     }
 
-    test('the close stores the replayed log as the snapshot, empties the log and keeps the computed flag', async () => {
+    test('the close stores the log landed on the snapshot, computed, and empties the log', async () => {
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
-        const sheet = await openLingeringSheet('compaction-stores', [edit(0, 0, 7), POISON, edit(0, 1, 'x'), POISON]);
+        const sheet = await openLingeringSheet('compaction-stores', [
+            edit(0, 0, 7),
+            POISON,
+            edit(0, 1, '=R1C1*2'),
+            POISON,
+        ]);
         try {
             const closed = sheet.nextClose();
             lingerOut(sheet.doc);
             jest.useRealTimers();
             await closed;
 
-            const snapshot = readSheetsSnapshotJson(sheet.doc.doc);
-            if (!snapshot) throw new Error('no snapshot');
-            // The workbook was stored uncomputed, and the compaction never recalculates.
-            const { sheets, computed } = decodeSheetsWorkbook(snapshot);
-            expect(computed).toBe(false);
-            expect(sheets[0].celldata?.map(({ r, c, v }) => [r, c, v?.v])).toEqual([
+            const book = decodeBook(readSheetsSnapshotJson(sheet.doc.doc) ?? '');
+            // The fold computes what the log wrote, so the next reader trusts the stored values.
+            expect(book?.computed).toBe(true);
+            expect(snapshotValues(sheet.doc.doc)).toEqual([
                 [0, 0, 7],
-                [0, 1, 'x'],
+                [0, 1, 14],
             ]);
-            // The batches the replay rejected are gone with the others, and one line names how many.
+            // The batches the book refused are gone with the others, as every reader skips them: nothing is logged.
             expect(sheet.ops.length).toBe(0);
             // Only the sheets lines: a loaded machine also logs slow requests.
-            const sheetsLines = warn.mock.calls
-                .map((args) => String(args[0]))
-                .filter((line) => line.startsWith('[sheets]'));
-            expect(sheetsLines).toEqual([`[sheets] compaction dropped 2 op batches path=${sheet.id}`]);
+            expect(
+                warn.mock.calls.map((args) => String(args[0])).filter((line) => line.startsWith('[sheets]')),
+            ).toEqual([]);
         } finally {
             warn.mockRestore();
             sheet.restore();
@@ -355,10 +318,10 @@ describe('CollabDocument compacts a workbook at close', () => {
     }, 30_000);
 
     // A peer can store anything as a log entry, a BigInt included, which no JSON carries to the transform process.
-    test('a close folds a log with entries that are no op batches, which change nothing', async () => {
-        const bigIntValue = [{ op: 'replace', id: 'sheet-1', path: ['data', 0, 2], value: { v: 1n } }];
-        const bigIntBeside = [{ op: 'replace', id: 'sheet-1', path: ['data', 0, 2], value: 1, extra: 1n }];
-        const forged = [[1n], 42, [null], 'abc', [{ op: 'replace', id: 'sheet-1' }], bigIntValue, bigIntBeside];
+    test('a close folds a log with entries that are no batches, which change nothing', async () => {
+        const noOps = JSON.stringify({ g: 1, now: 45_000, seed: 1 });
+        const unknownOp = JSON.stringify({ g: 1, now: 45_000, seed: 1, ops: [{ kind: 'paint', sheet: 'sheet-1' }] });
+        const forged = [[1n], 42, [null], 'abc', { g: 1, now: 45_000, seed: 1, ops: [] }, noOps, unknownOp];
         const sheet = await openLingeringSheet('compaction-forged', [edit(0, 0, 7), ...forged, edit(0, 1, 'x')]);
         try {
             const closed = sheet.nextClose();
@@ -366,8 +329,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             jest.useRealTimers();
             await closed;
 
-            const { sheets } = decodeSheetsWorkbook(readSheetsSnapshotJson(sheet.doc.doc) ?? '');
-            expect(sheets[0].celldata?.map(({ r, c, v }) => [r, c, v?.v])).toEqual([
+            expect(snapshotValues(sheet.doc.doc)).toEqual([
                 [0, 0, 7],
                 [0, 1, 'x'],
             ]);
@@ -378,7 +340,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     }, 30_000);
 
-    test('a version keeps the log before the swap, with the batch the replay drops', async () => {
+    test('a version keeps the log before the swap, with the batch the book refuses', async () => {
         const stub = stubRunner();
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         const sheet = await openLingeringSheet('compaction-version', [edit(0, 0, 7), POISON]);
@@ -456,7 +418,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         try {
             expect(await sheet.closeOnce(succeed)).toBe(true);
             const [first] = await home.drive.listVersions(mountId, sheet.id);
-            sheetsOpLog((await sheet.open()).doc).push([edit(0, 1, 2)]);
+            batchLog((await sheet.open()).doc).push([edit(0, 1, 2)]);
             expect(await sheet.closeOnce(succeed)).toBe(true);
 
             const versions = await home.drive.listVersions(mountId, sheet.id);
@@ -635,6 +597,14 @@ describe('CollabDocument compacts a workbook at close', () => {
     test('a batch that lands among the folded ones drops the swap, and the document lingers again', async () => {
         const stub = stubRunner();
         const sheet = await openLingeringSheet('compaction-prefix-insert', [edit(0, 0, 1), edit(0, 1, 2)]);
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
         try {
             const before = readSheetsSnapshotJson(sheet.doc.doc);
             const versionsBefore = (await home.drive.listVersions(mountId, sheet.id)).length;
@@ -643,16 +613,18 @@ describe('CollabDocument compacts a workbook at close', () => {
             const offline = new Y.Doc();
             Y.applyUpdate(offline, Y.encodeStateAsUpdate(sheet.doc.doc));
             const held = Y.encodeStateVector(offline);
-            sheetsOpLog(offline).insert(1, [edit(0, 2, 3)]);
+            batchLog(offline).insert(1, [edit(0, 2, 3)]);
             Y.applyUpdate(sheet.doc.doc, Y.encodeStateAsUpdate(offline, held));
             succeed(stub.runs[0]);
+            await versionSaved;
             await tick();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(before);
             expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1), edit(0, 2, 3), edit(0, 1, 2)]);
             expect(sheet.closes()).toBe(0);
-            // A stale result takes no version.
-            expect(await home.drive.listVersions(mountId, sheet.id)).toHaveLength(versionsBefore);
+            // The swap itself finds the result stale, after the version, which keeps the log as it is.
+            expect(await home.drive.listVersions(mountId, sheet.id)).toHaveLength(versionsBefore + 1);
+            home.drive.saveVersion = originalSave;
 
             const closed = sheet.nextClose();
             jest.advanceTimersByTime(CLOSE_LINGER_MS);
@@ -667,6 +639,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             ]);
             expect(sheet.ops.length).toBe(0);
         } finally {
+            home.drive.saveVersion = originalSave;
             stub.restore();
             sheet.restore();
             sheet.doc.destruct();
@@ -676,13 +649,13 @@ describe('CollabDocument compacts a workbook at close', () => {
     test('a new snapshot during the version, such as a replacing import, drops the swap', async () => {
         const stub = stubRunner();
         const sheet = await openLingeringSheet('compaction-prefix-replaced', [edit(0, 0, 1)]);
-        const imported = encodeSheetsSnapshot(SHEETS, { computed: true });
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
         const originalSave = home.drive.saveVersion.bind(home.drive);
         let saved = () => {};
         const versionSaved = new Promise<void>((resolve) => (saved = resolve));
         home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
             // A log as long as the one the run folded, but not its batches.
-            writeSheetsSnapshot(sheet.doc.doc, imported, null);
+            writeBookSnapshot(sheet.doc.doc, imported, readSheetsSnapshotJson(sheet.doc.doc), null);
             sheet.ops.push([edit(0, 1, 2)]);
             const version = await originalSave(...args);
             saved();
@@ -705,22 +678,113 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     });
 
-    // The fold stops the batch that runs past its deadline, stores the ones before it, and the next close folds on.
-    test('a batch past the fold deadline stays in the log, and the snapshot with the rest reads as the whole log', async () => {
+    test('a replaced state with an empty log during the version drops the swap too', async () => {
         const stub = stubRunner();
-        const log = [READS_SLOW, ...structuralLog(3), RENAMES_SLOW, edit(0, 0, 5)];
-        const sheet = await openLingeringSheet('compaction-timed', log, true);
+        const sheet = await openLingeringSheet('compaction-replaced-empty', [edit(0, 0, 1)]);
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            writeBookSnapshot(sheet.doc.doc, imported, readSheetsSnapshotJson(sheet.doc.doc), null);
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
         try {
-            const whole = liveSheets(sheet.doc.doc);
+            lingerOut(sheet.doc);
+            succeed(stub.runs[0]);
+            await versionSaved;
+            await tick();
+
+            expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
+            expect(sheet.ops.length).toBe(0);
+            expect(sheet.closes()).toBe(0);
+        } finally {
+            home.drive.saveVersion = originalSave;
+            stub.restore();
+            sheet.restore();
+            sheet.doc.destruct();
+        }
+    });
+
+    // A writer that replaces the snapshot and leaves the log, as the import still does, leaves the log as the run read it.
+    test('a snapshot replaced during the version with the log kept drops the swap too', async () => {
+        const stub = stubRunner();
+        const sheet = await openLingeringSheet('compaction-snapshot-replaced', [edit(0, 0, 1)]);
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            sheet.doc.doc.getMap('state').set('snapshot', imported);
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
+        try {
+            lingerOut(sheet.doc);
+            succeed(stub.runs[0]);
+            await versionSaved;
+            await tick();
+
+            expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
+            expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
+            expect(sheet.closes()).toBe(0);
+        } finally {
+            home.drive.saveVersion = originalSave;
+            stub.restore();
+            sheet.restore();
+            sheet.doc.destruct();
+        }
+    });
+
+    test('a snapshot replaced during the run with the log kept drops the swap', async () => {
+        const stub = stubRunner();
+        const sheet = await openLingeringSheet('compaction-run-replaced', [edit(0, 0, 1)]);
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
+        try {
+            lingerOut(sheet.doc);
+            sheet.doc.doc.getMap('state').set('snapshot', imported);
+            succeed(stub.runs[0]);
+            await versionSaved;
+            await tick();
+
+            expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
+            expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
+            expect(sheet.closes()).toBe(0);
+        } finally {
+            home.drive.saveVersion = originalSave;
+            stub.restore();
+            sheet.restore();
+            sheet.doc.destruct();
+        }
+    });
+
+    // The fold lands entries for the first half of its run, stores those, and the next close folds on.
+    test('the entries past the fold deadline stay in the log, and the snapshot with the rest reads as the whole log', async () => {
+        const stub = stubRunner();
+        const log = [...structuralLog(3), edit(0, 0, 5)];
+        const sheet = await openLingeringSheet('compaction-timed', log);
+        try {
+            const whole = liveBook(sheet.doc.doc);
             const closed = sheet.nextClose();
             lingerOut(sheet.doc);
             jest.useRealTimers();
-            const restore = slowSheetClock();
+            const restore = clockJumpsAt(5);
             succeed(stub.runs[0]);
             restore();
             await closed;
-            expect(sheet.ops.toArray()).toEqual(log.slice(log.indexOf(RENAMES_SLOW)));
-            expect(liveSheets(sheet.doc.doc)).toEqual(whole);
+            expect(sheet.ops.toArray()).toEqual(log.slice(4));
+            expect(liveBook(sheet.doc.doc)).toBe(whole);
             expect(sheet.closes()).toBe(1);
 
             const closedAgain = sheet.nextClose();
@@ -730,7 +794,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             succeed(stub.runs[1]);
             await closedAgain;
             expect(sheet.ops.length).toBe(0);
-            expect(liveSheets(sheet.doc.doc)).toEqual(whole);
+            expect(liveBook(sheet.doc.doc)).toBe(whole);
         } finally {
             stub.restore();
             sheet.restore();
@@ -738,25 +802,22 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     });
 
-    test('a first batch that alone runs past the deadline fails the fold, and the log stays whole', async () => {
+    test('a fold whose time runs out on its first entry still folds that entry, so every close moves on', async () => {
         const stub = stubRunner();
-        const warn = spyOn(console, 'warn').mockImplementation(() => {});
-        const log = [[...READS_SLOW, ...RENAMES_SLOW], edit(0, 0, 5)];
-        const sheet = await openLingeringSheet('compaction-timed-first', log, true);
+        const log = [edit(0, 0, 1), edit(0, 0, 5)];
+        const sheet = await openLingeringSheet('compaction-timed-first', log);
         try {
             const closed = sheet.nextClose();
             lingerOut(sheet.doc);
             jest.useRealTimers();
-            const restore = slowSheetClock();
+            const restore = clockJumpsAt(2);
             succeed(stub.runs[0]);
             restore();
             await closed;
-            expect(sheet.ops.toArray()).toEqual(log);
+            expect(sheet.ops.toArray()).toEqual(log.slice(1));
+            expect(snapshotValues(sheet.doc.doc)).toEqual([[0, 0, 1]]);
             expect(sheet.closes()).toBe(1);
-            const failed = warn.mock.calls.filter((args) => String(args[0]).startsWith('[sheets] compaction failed'));
-            expect(failed.map((args) => String(args[0]))).toEqual([`[sheets] compaction failed path=${sheet.id}:`]);
         } finally {
-            warn.mockRestore();
             stub.restore();
             sheet.restore();
             sheet.doc.destruct();
@@ -766,16 +827,16 @@ describe('CollabDocument compacts a workbook at close', () => {
     test('a log that folds inside the deadline folds whole, however many structural batches it holds', async () => {
         const stub = stubRunner();
         const log = structuralLog(25);
-        const sheet = await openLingeringSheet('compaction-timed-whole', log, true);
+        const sheet = await openLingeringSheet('compaction-timed-whole', log);
         try {
-            const whole = liveSheets(sheet.doc.doc);
+            const whole = liveBook(sheet.doc.doc);
             const closed = sheet.nextClose();
             lingerOut(sheet.doc);
             jest.useRealTimers();
             succeed(stub.runs[0]);
             await closed;
             expect(sheet.ops.length).toBe(0);
-            expect(liveSheets(sheet.doc.doc)).toEqual(whole);
+            expect(liveBook(sheet.doc.doc)).toBe(whole);
             expect(sheet.closes()).toBe(1);
         } finally {
             stub.restore();
@@ -817,6 +878,23 @@ describe('CollabDocument compacts a workbook at close', () => {
             const gaveUp = warn.mock.calls.filter((args) => String(args[0]).includes('gave up'));
             expect(gaveUp).toHaveLength(1);
             expect(String(gaveUp[0][0])).toContain(sheet.id);
+        } finally {
+            sheet.restore();
+            warn.mockRestore();
+            stub.restore();
+        }
+    }, 30_000);
+
+    test('a compaction that succeeds starts the failure count over', async () => {
+        const stub = stubRunner();
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        const sheet = await registeredSheet('compaction-success-resets', stub);
+        try {
+            for (let i = 0; i < 2; i++) expect(await sheet.closeOnce(fail)).toBe(true);
+            expect(await sheet.closeOnce(succeed)).toBe(true);
+            batchLog((await sheet.open()).doc).push([edit(0, 0, 2)]);
+            for (let i = 0; i < 3; i++) expect(await sheet.closeOnce(fail)).toBe(true);
+            expect(await sheet.closeOnce(fail)).toBe(false);
         } finally {
             sheet.restore();
             warn.mockRestore();
@@ -869,7 +947,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             for (let i = 0; i < 3; i++) expect(await sheet.closeOnce(fail)).toBe(true);
             expect(await sheet.closeOnce(fail)).toBe(false);
         };
-        const pushEdit = async () => sheetsOpLog((await sheet.open()).doc).push([edit(0, 0, 2)]);
+        const pushEdit = async () => batchLog((await sheet.open()).doc).push([edit(0, 0, 2)]);
         try {
             await giveUp();
             const { path } = await home.drive.resolveFile(mountId, sheet.id);
@@ -880,6 +958,9 @@ describe('CollabDocument compacts a workbook at close', () => {
 
             for (let i = 0; i < 2; i++) expect(await sheet.closeOnce(fail)).toBe(true);
             expect(await sheet.closeOnce(fail)).toBe(false);
+            // The import still writes the old state's snapshot, which no book loads from, so the version is a book's.
+            const { doc } = await sheet.open();
+            writeBookSnapshot(doc, SNAPSHOT, readSheetsSnapshotJson(doc), null);
             const version = await home.drive.saveVersion(mountId, sheet.id);
             await home.drive.restoreContainer(mountId, sheet.id, version.name, home.user);
             await pushEdit();
@@ -891,14 +972,20 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     }, 60_000);
 
-    test('the batches cross to the transform process as JSON text', async () => {
+    test('the entries cross to the transform process as their texts, null where an entry is no text', async () => {
         const stub = stubRunner();
-        const sheet = await openLingeringSheet('compaction-json-batches', [edit(0, 0, 1), edit(0, 1, 2)]);
+        const sheet = await openLingeringSheet('compaction-entries', [
+            edit(0, 0, 1),
+            42,
+            [edit(0, 2, 3)],
+            edit(0, 1, 2),
+        ]);
         try {
             lingerOut(sheet.doc);
             const [run] = stub.runs;
             if (run.request.kind !== 'compact') throw new Error(`unexpected ${run.request.kind} job`);
-            expect(run.request.batches).toBe(JSON.stringify([edit(0, 0, 1), edit(0, 1, 2)]));
+            expect(run.request.snapshot).toBe(SNAPSHOT);
+            expect(run.request.entries).toEqual([edit(0, 0, 1), null, null, edit(0, 1, 2)]);
             const closed = sheet.nextClose();
             succeed(run);
             await closed;
@@ -910,18 +997,26 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     });
 
-    test('a snapshot in an older format is left as it is, and the document closes with no run', async () => {
+    test('a snapshot no book loads from fails the run, and the document closes as it was', async () => {
         const stub = stubRunner();
-        const sheet = await openLingeringSheet('compaction-older-format', [edit(0, 0, 1)]);
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        const sheet = await openLingeringSheet('compaction-no-book', [edit(0, 0, 1)]);
         try {
-            const older = JSON.stringify(SHEETS);
-            sheetsStateMap(sheet.doc.doc).set('snapshot', older);
+            const older = JSON.stringify({ version: 2, computed: true, sheets: [] });
+            sheet.doc.doc.getMap('state').set('snapshot', older);
+            const closed = sheet.nextClose();
             lingerOut(sheet.doc);
-            expect(stub.runs).toHaveLength(0);
+            jest.useRealTimers();
+            succeed(stub.runs[0]);
+            await closed;
             expect(sheet.closes()).toBe(1);
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(older);
             expect(sheet.ops.length).toBe(1);
+            const failed = warn.mock.calls.filter((args) => String(args[0]).startsWith('[sheets] compaction failed'));
+            expect(failed).toHaveLength(1);
+            expect(String(failed[0][1])).toContain('unreadable');
         } finally {
+            warn.mockRestore();
             stub.restore();
             sheet.restore();
             sheet.doc.destruct();
@@ -970,12 +1065,12 @@ describe('CollabDocument compacts a workbook at close', () => {
                 ownerHome.user,
             );
             const collab = await ownerHome.drive.getCollabDocument(mountId, created.id);
-            sheetsStateMap(collab.doc).set('snapshot', encodeSheetsSnapshot(SHEETS, { computed: true }));
-            // The op log at each close, read before the destruct.
+            collab.doc.getMap('state').set('snapshot', SNAPSHOT);
+            // The log at each close, read before the destruct.
             const opsAtClose: number[] = [];
             const originalClose = ownerHome.drive.closeCollabDocument.bind(ownerHome.drive);
             ownerHome.drive.closeCollabDocument = async (...args: Parameters<typeof originalClose>) => {
-                opsAtClose.push(sheetsOpLog(collab.doc).length);
+                opsAtClose.push(batchLog(collab.doc).length);
                 return originalClose(...args);
             };
 
@@ -1027,13 +1122,13 @@ describe('a version restore on an open workbook', () => {
         home = await getHome(ctx.alice.user.id);
     });
 
-    test('a version restore puts back the snapshot and the log in one update', async () => {
+    test("a version restore writes the version's book, its log landed, and empties the log in one update", async () => {
         const created = await home.drive.create(mountId, rootId, 'restore-one-update', 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, created.id);
-        const stored = encodeSheetsSnapshot(SHEETS, { computed: true });
-        writeSheetsSnapshot(collab.doc, stored, null);
+        writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push([edit(0, 0, 1)]);
         const version = await home.drive.saveVersion(mountId, created.id);
-        sheetsOpLog(collab.doc).push([edit(0, 0, 1)]);
+        batchLog(collab.doc).push([edit(0, 0, 2), edit(1, 0, 3)]);
 
         let updates = 0;
         const count = () => updates++;
@@ -1042,8 +1137,60 @@ describe('a version restore on an open workbook', () => {
         collab.doc.off('update', count);
 
         expect(updates).toBe(1);
-        expect(readSheetsSnapshotJson(collab.doc)).toBe(stored);
-        expect(sheetsOpLog(collab.doc).length).toBe(0);
+        expect(snapshotValues(collab.doc)).toEqual([[0, 0, 1]]);
+        expect(batchLog(collab.doc).length).toBe(0);
+        // The next generation, so a batch written on the state before the restore lands nowhere.
+        expect(decodeBook(readSheetsSnapshotJson(collab.doc) ?? '')?.g).toBe(2);
+        batchLog(collab.doc).push([edit(4, 4, 'stale')]);
+        expect(snapshotValues(collab.doc)).toEqual([[0, 0, 1]]);
+        expect(liveBook(collab.doc)).not.toContain('stale');
         await home.drive.closeCollabDocument(mountId, created.id);
+    }, 30_000);
+});
+
+describe('a version restore on a workbook nobody has open', () => {
+    let home: Home;
+    let mountId: string;
+    let rootId: string;
+
+    beforeAll(async () => {
+        const ctx = await getTestContext();
+        mountId = 'default';
+        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        rootId = root.id;
+        home = await getHome(ctx.alice.user.id);
     });
+
+    test('a socket that connects during the restore keeps the document open, and it gets the restored book', async () => {
+        const created = await home.drive.create(mountId, rootId, 'restore-while-joining', 'sheets', home.user);
+        const collab = await home.drive.getCollabDocument(mountId, created.id);
+        writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push([edit(0, 0, 1)]);
+        const version = await home.drive.saveVersion(mountId, created.id);
+        batchLog(collab.doc).push([edit(0, 0, 2)]);
+        await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
+
+        // The socket joins once the restore opened the document and built the book, before the book is written.
+        const { mount } = await home.drive.resolveFile(mountId, created.id);
+        const conn = makeSpyConn();
+        const save = mount.snapshotContainerDataDb.bind(mount);
+        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementationOnce(async (...args) => {
+            (await home.drive.getCollabDocument(mountId, created.id)).subscribe(home.user, conn);
+            return save(...args);
+        });
+        try {
+            await home.drive.restoreContainer(mountId, created.id, version.name, home.user);
+            expect(home.drive.hasCollabDocument(mountId, created.id)).toBe(true);
+            const live = await home.drive.getCollabDocument(mountId, created.id);
+            expect(live.connectionCount).toBe(1);
+            expect(snapshotValues(live.doc)).toEqual([[0, 0, 1]]);
+            expect(batchLog(live.doc).length).toBe(0);
+            // The sync step 1 at the subscribe, then the restored book as an update.
+            expect(conn.sent.length).toBeGreaterThan(1);
+            live.unsubscribe(conn);
+        } finally {
+            spy.mockRestore();
+            await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
+        }
+    }, 30_000);
 });

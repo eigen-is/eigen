@@ -6,14 +6,22 @@ import { afterAll, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { CellContent, InputOp, Op, Rect } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { inputOfBlocks } from '../../../engine/book/apply-input';
+import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
+import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { randomAnyOp, randomBookContent, randomLinesOp, randomMoveOp } from './batches';
 import { below, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
+
+// What the blocks of a sheet hold, as the op that writes it back: none on a sheet a batch deleted.
+function blocksOf(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
+    const part = book.sheets.get(sheet);
+    return part && inputOfBlocks(book, sheet, part.extras, rects);
+}
 
 const SEEDS = Number(process.env['BLOCKS_LAW_SEEDS'] ?? 8);
 const STEPS = 20;
@@ -148,9 +156,9 @@ function rectSet(random: () => number, row0: number): Rect[] {
     return rects;
 }
 
-function inputOp(random: () => number, sheet: string, row0: number): InputOp {
+function randomInput(random: () => number, sheet: string, row0: number): InputOp {
     const rects = rectSet(random, row0);
-    const op: InputOp = { kind: 'input', sheet, runs: rects.map((rect) => [rect, contentFor(random, rect)]) };
+    const op: InputOp = inputOp(sheet, { runs: rects.map((rect) => [rect, contentFor(random, rect)]) });
     for (const [r] of op.runs ?? []) if (r[0] > r[2] || r[1] > r[3]) throw new Error(`bad rect ${r}`);
     if (random() < 0.3) {
         const cell: [number, number] = [rects[0][0], rects[0][1]];
@@ -204,8 +212,8 @@ function land(book: Workbook, model: Model, op: Op, now: number): [Model, Op[] |
 test('engine/book — the law of blocks: inputs over disjoint rectangle sets land as the model says', () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed += 1) {
         const random = randomOf(seed * 7919 + 13);
-        const content = randomBookContent(random);
-        const first = content.sheets[0];
+        const listed = listedBook(randomBookContent(random));
+        const first = listed.sheets[0];
         const row0 = 60 + below(random, 10);
         if (random() < 0.5) {
             const links = Array.from({ length: GRID_COLUMNS }, (_, c): [number, number, CellContent] => [
@@ -216,9 +224,10 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             const cells = [...first.cells.filter(([r]) => r !== row0), ...links].sort(
                 (a, b) => a[1] - b[1] || a[0] - b[0],
             );
-            content.sheets[0] = { ...first, cells };
+            listed.sheets[0] = { ...first, cells };
             bump(stat, 'books with a link row');
         }
+        const content = bookFrom(listed);
         const book = new Workbook(content);
         let model = modelOf(content);
         expectReads(book, model);
@@ -226,7 +235,7 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             const now = model.now;
             const draw = random();
             let op: Op;
-            if (draw < 0.6) op = inputOp(random, first.id, row0);
+            if (draw < 0.6) op = randomInput(random, first.id, row0);
             else if (draw < 0.72) op = randomMoveOp(random, model);
             else if (draw < 0.82) op = randomLinesOp(random, model);
             else op = randomAnyOp(random, model);
@@ -250,16 +259,18 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             // inputOfBlocks against the model, and as the inverse of a clear.
             if (random() < 0.5) {
                 const rects = rectSet(random, row0);
-                const held = inputOfBlocks(book, first.id, rects);
+                const held = blocksOf(book, first.id, rects);
                 const expected = cellsOf(model, first.id, rects);
                 const got = new Map<string, CellContent>();
                 for (const [[t, l, b, r], c] of held?.runs ?? []) {
                     for (let row = t; row <= b; row += 1)
-                        for (let col = l; col <= r; col += 1) if (c) got.set(`${row},${col}`, c);
+                        for (let col = l; col <= r; col += 1)
+                            if (c && held) got.set(`${row},${col}`, textContent(held, c));
                 }
-                for (const [row, col, c] of held?.cells ?? []) if (c) got.set(`${row},${col}`, c);
+                for (const [row, col, c] of held?.cells ?? [])
+                    if (c && held) got.set(`${row},${col}`, textContent(held, c));
                 expect([...got.keys()].sort()).toEqual([...expected.keys()].sort());
-                const clear: InputOp = { kind: 'input', sheet: first.id, runs: rects.map((rect) => [rect, null]) };
+                const clear: InputOp = inputOp(first.id, { runs: rects.map((rect) => [rect, null]) });
                 const b0 = bytes(book);
                 const undo = applyOps(book, [clear]);
                 if (held) applyOps(book, [held]);

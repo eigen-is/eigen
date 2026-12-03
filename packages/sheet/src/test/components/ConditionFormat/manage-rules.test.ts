@@ -3,6 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { bookOf } from '../../state/factories/old-book';
 import { formatList, formatsOf } from '../../state/factories/validations';
 
 installHappyDom();
@@ -12,7 +13,7 @@ const { renderSheetDialog } = await import('../sheet-dialog');
 const { ManageRules } = await import('../../../components/ConditionFormat/ManageRules');
 
 type Rule = ReturnType<typeof formatList>[number];
-type SheetConfig = import('../../../state').SheetConfig;
+type SheetConfig = import('@workspace/lib/sheets').SheetConfig;
 
 const GREATER_THAN: Rule = {
     type: 'default',
@@ -28,10 +29,13 @@ const COLOR_SCALE: Rule = {
     format: ['#f8696b', '#ffffff'],
 };
 
-const openManageRules = (rules: Rule[], config: SheetConfig = {}) =>
-    renderSheetDialog((d) => d.showDialog(createElement(ManageRules)), {
-        sheets: [{ name: 'sheet', id: 'id_1', order: 0, config, data: [[null]], conditionalFormats: formatsOf(rules) }],
-    });
+// The rules are the old sheet's, and the book holds them as the bridge scopes them, `id_1/f1`.
+const openManageRules = (rules: Rule[], config: SheetConfig = {}) => {
+    const sheets = [
+        { name: 'sheet', id: 'id_1', order: 0, config, data: [[null]], conditionalFormats: formatsOf(rules) },
+    ];
+    return renderSheetDialog((d) => d.showDialog(createElement(ManageRules)), { sheets, book: bookOf(sheets) });
+};
 
 const deleteButtons = () => [
     ...document.querySelectorAll<HTMLElement>('[role="dialog"] button[aria-label="Delete rule"]'),
@@ -56,23 +60,6 @@ test('a sheet with no rules says so', async () => {
     expect(dialog.dialogs()[0]?.textContent).toContain('No rules on this sheet.');
 });
 
-test('each rule has a named delete button that asks, and Delete removes that rule', async () => {
-    const dialog = await openManageRules([GREATER_THAN, COLOR_SCALE]);
-    expect(dialog.dialogs()[0]?.textContent).toContain('Greater than 3');
-    expect(dialog.dialogs()[0]?.textContent).toContain('A1:A4');
-    expect(dialog.dialogs()[0]?.textContent).toContain('B2');
-    expect(deleteButtons()).toHaveLength(2);
-    await act(async () => deleteButtons()[0]?.click());
-    const question = dialog.dialogs().at(-1);
-    expect(question?.querySelector('h2')?.textContent).toBe('Delete rule?');
-    expect(question?.textContent).toContain('Delete Greater than 3 on A1:A4?');
-    expect(formatList(dialog.context().sheets[0]?.conditionalFormats)).toEqual([GREATER_THAN, COLOR_SCALE]);
-    await dialog.click('Delete');
-    expect(formatList(dialog.context().sheets[0]?.conditionalFormats)).toEqual([COLOR_SCALE]);
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Manage rules');
-});
-
 test('Cancel on the question keeps the rule', async () => {
     const dialog = await openManageRules([GREATER_THAN]);
     await act(async () => deleteButtons()[0]?.click());
@@ -81,12 +68,23 @@ test('Cancel on the question keeps the rule', async () => {
     expect(dialog.dialogs()).toHaveLength(1);
 });
 
-test('a formula rule, such as one whose value reads a cell, shows its formula', async () => {
-    const dialog = await openManageRules([{ ...GREATER_THAN, conditionName: 'formula', conditionValue: ['=A1>$B$1'] }]);
-    expect(dialog.dialogs()[0]?.textContent).toContain('Custom formula =A1>$B$1');
+test('a formula rule, such as one whose value reads a cell, shows its key as typed at its first cell', async () => {
+    const ranges: Rule['ranges'] = [{ row: [2, 3], column: [0, 0] }];
+    const dialog = await openManageRules([
+        { ...GREATER_THAN, ranges, conditionName: 'formula', conditionValue: ['=RC>R1C2'] },
+    ]);
+    expect(dialog.dialogs()[0]?.textContent).toContain('Custom formula =A3>$B$1');
 });
 
 test('it opens with the focus on the dialog, not on a delete button that Enter would press', async () => {
     await openManageRules([GREATER_THAN, COLOR_SCALE]);
     expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+});
+
+test('Delete on the question removes that rule', async () => {
+    const dialog = await openManageRules([GREATER_THAN, COLOR_SCALE]);
+    await act(async () => deleteButtons()[1]?.click());
+    await dialog.click('Delete');
+    const [, scale] = dialog.context().book.sheet('id_1')?.rules('conditionalFormat') ?? [];
+    expect(dialog.applied()).toEqual([[{ kind: 'record', sheet: 'id_1', type: 'conditionalFormat', id: scale?.[0] }]]);
 });

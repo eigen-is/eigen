@@ -6,7 +6,7 @@
 // engine what it computes.
 
 import { expect } from 'bun:test';
-import type { FormulaNode, LineEdit, Move } from '@workspace/formula/text';
+import type { FormulaNode, Move } from '@workspace/formula/text';
 import {
     bindSheet,
     ERROR_LITERALS,
@@ -15,21 +15,23 @@ import {
     GRID_ROWS,
     NodeKind,
     parseStored,
+    repointSheet,
     SheetKind,
+    sheetEdit,
     sheetNameKey,
     storedKey,
     transformLines,
     transformMove,
 } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import { compareRules } from '@workspace/lib/sheets';
+import { compareRules, MAX_RULE_RANGES, rangesAfter } from '@workspace/lib/sheets';
 import type {
     Batch,
     CellAttrs,
     CellContent,
-    CellRecord,
     FieldsOf,
     FormatOp,
+    InputContent,
     InputOp,
     LineAttrs,
     LinesOp,
@@ -40,6 +42,7 @@ import type {
     Records,
     RecordType,
     Rect,
+    ReorderOp,
     Run,
     SheetContent,
     SheetFields,
@@ -47,8 +50,11 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { outsideOf } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
 import type { Book } from './book-fixtures';
@@ -83,7 +89,7 @@ const LAST_COLUMN = GRID_COLUMNS - 1;
 export function modelOf(content: Book): Model {
     const model: Model = { g: content.g, now: content.now, seed: content.seed, looks: [{}], sheets: new Map() };
     const sheets = content.sheets.map(({ id, fields }) => ({ id, name: fields.name }));
-    for (const sheet of content.sheets) model.sheets.set(sheet.id, sheetOf(model, sheet, sheets));
+    for (const sheet of listedBook(content).sheets) model.sheets.set(sheet.id, sheetOf(model, sheet, sheets));
     return model;
 }
 
@@ -114,13 +120,13 @@ export function modelAfter(model: Model, batch: Pick<Batch, 'now' | 'seed' | 'op
 // but those this build cannot evaluate, as the model computes none.
 export function contentOfModel(model: Model): Book {
     const sheets = [...model.sheets.values()].sort((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
-    return {
+    return bookFrom({
         g: model.g,
         now: model.now,
         seed: model.seed,
         computed: !sheets.some(({ cells }) => [...cells.values()].some(({ f }) => f !== undefined && !isKept(f))),
         sheets: sheets.map((sheet) => {
-            const cells = [...sheet.cells].map(([place, cell]): Placed<CellRecord> => [...placeOf(place), cell]);
+            const cells = [...sheet.cells].map(([place, cell]): Placed<ListedCell> => [...placeOf(place), cell]);
             cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
             sheet.looks.tidy();
             const flat = sheet.looks.flat(true);
@@ -145,28 +151,28 @@ export function contentOfModel(model: Model): Book {
                 records: listed(sheet.records),
             };
         }),
-    };
+    });
 }
 
 // Every place of the workbook reads as the model does: content, look, line keys, records, fields, tab order and the
 // clock. A formula's value is the engine's, so it is left out on the workbook's side, but for a given one, which
 // reads as given once every formula is computed.
 export function expectReads(book: Workbook, model: Model): void {
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
-    const content = book.content();
+    book.engine.recalc();
+    const content = listedBook(book.content());
     const read = {
         ...content,
         sheets: content.sheets.map((sheet) => ({
             ...sheet,
-            cells: sheet.cells.map(([row, column, cell]): Placed<CellRecord> => [row, column, held(cell)]),
+            cells: sheet.cells.map(([row, column, cell]): Placed<ListedCell> => [row, column, held(cell)]),
         })),
     };
-    const expected = contentOfModel(model);
+    const expected = listedBook(contentOfModel(model));
     expect(read).toEqual({ ...expected, computed: true });
 }
 
 // A sheet as it enters, its formulas bound to `sheets`.
-function sheetOf(model: Model, content: SheetContent, sheets: readonly Named[]): ModelSheet {
+function sheetOf(model: Model, content: ListedSheet, sheets: readonly Named[]): ModelSheet {
     const sheet: ModelSheet = {
         id: content.id,
         fields: content.fields,
@@ -363,9 +369,46 @@ function applyOne(model: Model, op: Op): RefusalKey | null {
             return applyLines(model, op);
         case 'move':
             return applyMove(model, op);
+        case 'reorder':
+            return applyReorder(model, op);
         case 'sheet':
             return applySheet(model, op);
     }
+}
+
+// Each cell of the rectangle takes what the cell its line comes from held, and the look it wore but for the borders,
+// which stay with the place; a comment goes with its cell. A merge the rectangle touches refuses it.
+function applyReorder(model: Model, { sheet: id, rect, rows, order }: ReorderOp): RefusalKey | null {
+    const sheet = model.sheets.get(id);
+    if (!sheet) return null;
+    if ([...sheet.records.merge.values()].some((merge) => meets(merge.rect, rect))) return 'merge-cut';
+    const [top, left, bottom, right] = rect;
+    const from = (row: number, column: number): [number, number] =>
+        rows ? [top + order[row - top], column] : [row, left + order[column - left]];
+    const cells = new Map(sheet.cells);
+    const looks = sheet.looks.clone();
+    for (let row = top; row <= bottom; row += 1) {
+        for (let column = left; column <= right; column += 1) {
+            const [r, c] = from(row, column);
+            const cell = cells.get(key(r, c));
+            if (cell) sheet.cells.set(key(row, column), cell);
+            else sheet.cells.delete(key(row, column));
+            const kept = model.looks[looks.look(row, column)];
+            const look: CellAttrs = { ...model.looks[looks.look(r, c)] };
+            for (const name of ['bdt', 'bdb', 'bdl', 'bdr', 'bdd'] as const) {
+                if (kept[name] === undefined) delete look[name];
+                else look[name] = kept[name];
+            }
+            const worn = lookId(model, look);
+            sheet.looks.format([row, column, row, column], () => worn);
+        }
+    }
+    for (const [comment, { row, column }] of sheet.records.comment) {
+        if (!inside(row, column, rect)) continue;
+        const at = rows ? order.indexOf(row - top) : order.indexOf(column - left);
+        sheet.records.comment.set(comment, rows ? { row: top + at, column } : { row, column: left + at });
+    }
+    return null;
 }
 
 // An op on a sheet the workbook does not hold is skipped alone, whatever its kind.
@@ -373,18 +416,22 @@ function applyInput(model: Model, op: InputOp): null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const named = namedOf(model);
+    const { texts = [] } = op;
+    const authored = ({ f, ...rest }: InputContent): CellContent => (f === undefined ? rest : { ...rest, f: texts[f] });
     const put = (row: number, column: number, content: CellContent | null) => {
         if (content === null) sheet.cells.delete(key(row, column));
         else sheet.cells.set(key(row, column), content);
     };
     for (const [[top, left, bottom, right], content] of op.runs ?? []) {
-        const cell = content && entering(content, named);
+        const cell = content && entering(authored(content), named);
         for (let row = top; row <= bottom; row += 1) {
             for (let column = left; column <= right; column += 1) put(row, column, cell);
         }
     }
     // A listed cell inside a run lands after it, so the cell wins.
-    for (const [row, column, content] of op.cells ?? []) put(row, column, content && entering(content, named));
+    for (const [row, column, content] of op.cells ?? []) {
+        put(row, column, content && entering(authored(content), named));
+    }
     return null;
 }
 
@@ -463,7 +510,14 @@ function applyRecord(model: Model, op: RecordOp): RefusalKey | null {
         [...sheet.records.merge].some(([id, merge]) => id !== op.id && meets(merge.rect, rect));
     if (op.whole) {
         if (op.type === 'merge' && overlaps(op.set.rect)) return 'merge-overlap';
-        if (op.type === 'filterColumn' && !sheet.records.filter.has(op.set.filter)) return null;
+        if (op.type === 'filterColumn') {
+            const { filter, column } = op.set;
+            if (!sheet.records.filter.has(filter)) return null;
+            // A column holds one record: a new one takes the place of another on its filter and column.
+            for (const [id, other] of sheet.records.filterColumn) {
+                if (other.filter === filter && other.column === column) sheet.records.filterColumn.delete(id);
+            }
+        }
         // A new filter takes the place of the live one, whose columns go with it.
         if (op.type === 'filter') for (const id of [...sheet.records.filter.keys()]) removeFilter(sheet, id);
         return put(sheet, op.type, op.id, op.set);
@@ -528,7 +582,7 @@ function rewrite(
 }
 
 // Where a line stands after the edit, or -1 for a deleted one.
-function lineAfter({ insert, index, count }: LinesOp, line: number): number {
+function lineAfter({ insert, index, count }: OneSpan, line: number): number {
     if (line < index) return line;
     if (insert) return line + count;
     return line < index + count ? -1 : line - count;
@@ -537,7 +591,7 @@ function lineAfter({ insert, index, count }: LinesOp, line: number): number {
 // The lines `start` to `end` after the edit, or null when none is left, worked out line by line: the first and the
 // last of them that the edit leaves, where they stand after it, so an insert between them grows the span. With `open`,
 // an end on the axis's last line stays there: the lines that enter there join the span.
-function spanAfter(op: LinesOp, start: number, end: number, open: boolean): [number, number] | null {
+function spanAfter(op: OneSpan, start: number, end: number, open: boolean): [number, number] | null {
     const last = op.rows ? LAST_ROW : LAST_COLUMN;
     const first = lineAfter(op, start) < 0 ? op.index + op.count : start;
     const final = lineAfter(op, end) < 0 ? op.index - 1 : end;
@@ -546,12 +600,26 @@ function spanAfter(op: LinesOp, start: number, end: number, open: boolean): [num
 }
 
 // A rule's or a chart's range over the whole axis, Excel's `A:A`, names the axis rather than lines, so it stays whole.
-function rangeAfter(op: LinesOp, start: number, end: number): [number, number] | null {
+function rangeAfter(op: OneSpan, start: number, end: number): [number, number] | null {
     const whole = start === 0 && end === (op.rows ? LAST_ROW : LAST_COLUMN);
     return whole ? [start, end] : spanAfter(op, start, end, true);
 }
 
-function applyLines(model: Model, op: LinesOp): RefusalKey | null {
+// One span of lines as an op of its own: `like` is the line the new lines look like, none for plain.
+type OneSpan = { sheet: string; rows: boolean; insert: boolean; index: number; count: number; like?: number };
+
+// A lines op is its spans one by one, each as the model has always applied one: deleted from the last, inserted from
+// the first. So the workbook, which takes all the spans at once, is held to the sequence.
+function applyLines(model: Model, { sheet, rows, insert, spans, like }: LinesOp): RefusalKey | null {
+    for (const [index, last] of insert ? spans : spans.toReversed()) {
+        const beside = like === undefined ? undefined : like === 'after' || index === 0 ? index : index - 1;
+        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside });
+        if (refusal) return refusal;
+    }
+    return null;
+}
+
+function applySpan(model: Model, op: OneSpan): RefusalKey | null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const { rows, insert, index, count } = op;
@@ -578,7 +646,7 @@ function applyLines(model: Model, op: LinesOp): RefusalKey | null {
             [...conditionalFormat.values(), ...validation.values()].some(({ ranges }) => ranges.some(rangeOff));
         if (blocked) return 'grid-end';
     }
-    const edit: LineEdit = { insert, index, count, sheet: op.sheet, rows };
+    const edit = sheetEdit({ insert, spans: [[index, index + count - 1]], sheet: op.sheet, rows });
     const refusal =
         rewrite(model.sheets.values(), (tree, host, row, column) =>
             host === sheet && lineAfter(op, rows ? row : column) < 0
@@ -684,8 +752,8 @@ function applyLines(model: Model, op: LinesOp): RefusalKey | null {
 
 // The formula of every rule through the lines edit, before the ranges move. A rule's formula is read at the top left
 // of its first range: when the edit deletes that line, at the first line it leaves of the first range it leaves.
-function linesOfRules(model: Model, op: LinesOp): RefusalKey | null {
-    const edit: LineEdit = { insert: op.insert, index: op.index, count: op.count, sheet: op.sheet, rows: op.rows };
+function linesOfRules(model: Model, op: OneSpan): RefusalKey | null {
+    const edit = sheetEdit({ ...op, spans: [[op.index, op.index + op.count - 1]] });
     for (const sheet of model.sheets.values()) {
         const here = sheet.id === op.sheet;
         for (const [id, rule] of sheet.records.conditionalFormat) {
@@ -718,7 +786,7 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     const to = model.sheets.get(op.toSheet);
     if (!from || !to) return null;
     const block = op.from;
-    const [top, left, bottom, right] = block;
+    const [top, left] = block;
     const down = op.toRow - top;
     const across = op.toColumn - left;
     // A block moved onto itself changes nothing, whatever it cuts.
@@ -727,6 +795,11 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     const target = shifted(block);
     const carried = [...from.records.merge].filter(([, { rect }]) => meets(rect, block));
     if (carried.some(([, { rect }]) => !within(rect, block))) return 'merge-cut';
+    const cuts: RuleCut[] = [];
+    const ruleRefusal =
+        cutRules(model, 'conditionalFormat', op, move(op), cuts) ?? cutRules(model, 'validation', op, move(op), cuts);
+    if (ruleRefusal) return ruleRefusal;
+    const cut = new Set(cuts.flatMap(({ type, before }) => (type === 'conditionalFormat' ? [before] : [])));
     const covered = [...to.records.merge].filter(
         ([id, { rect }]) => meets(rect, target) && !(from === to && carried.some(([other]) => other === id)),
     );
@@ -736,28 +809,18 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
         ([id, { row, column }]) =>
             inside(row, column, target) && !(from === to && brought.some(([other]) => other === id)),
     );
-    const move: Move = {
-        fromSheet: op.sheet,
-        row: top,
-        column: left,
-        rows: bottom - top + 1,
-        columns: right - left + 1,
-        toSheet: op.toSheet,
-        toRow: op.toRow,
-        toColumn: op.toColumn,
-    };
     // The sheets refuse one by one, the one the block leaves first and the one it lands on next, as every reader asks
     // them; the engine moves the cells after. Where the block lands a cut refuses first, then a rule.
     for (const sheet of new Set([from, to, ...model.sheets.values()])) {
         if (sheet === to && covered.some(([, { rect }]) => !within(rect, target))) return 'merge-cut';
-        const refusal = moveOfRules(sheet, op, move);
+        const refusal = moveOfRules(sheet, move(op), cut);
         if (refusal) return refusal;
     }
     // A formula the block lands on is gone, so it is not asked.
     const refusal = rewrite(model.sheets.values(), (tree, host, row, column) =>
         host === to && inside(row, column, target) && !(host === from && inside(row, column, block))
             ? null
-            : transformMove(tree, move, host.id, row, column).tree,
+            : transformMove(tree, move(op), host.id, row, column).tree,
     );
     if (refusal) return refusal;
 
@@ -804,74 +867,227 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
             sheet.records.chart.set(id, next);
         }
     }
-    // On one sheet the rule ranges wholly in the block go along too.
-    if (from !== to) return null;
-    const moved = (ranges: readonly Rect[]): Rect[] =>
-        ranges.map((range) => (within(range, block) ? shifted(range) : range));
-    for (const [id, validation] of from.records.validation) {
-        from.records.validation.set(id, { ...validation, ranges: moved(validation.ranges) });
+    // Each rule the block cut or landed on is its pieces now, wherever its id was.
+    for (const { type, before } of cuts) for (const held of model.sheets.values()) held.records[type].delete(before);
+    for (const { type, sheet, id, record } of cuts) if (record) setRule(sheet, type, id, record);
+    return null;
+}
+
+type RuleKind = 'conditionalFormat' | 'validation';
+// A piece of a rule a move cut: the rule's id before, and the sheet, id and record it is after, none when no cell is left.
+type RuleCut = {
+    type: RuleKind;
+    before: string;
+    sheet: ModelSheet;
+    id: string;
+    record: Records[RuleKind] | undefined;
+};
+
+function setRule(sheet: ModelSheet, type: RuleKind, id: string, record: Records[RuleKind]): void {
+    if (type === 'validation' && 'rule' in record) sheet.records.validation.set(id, record);
+    if (type === 'conditionalFormat' && 'type' in record) sheet.records.conditionalFormat.set(id, record);
+}
+
+// The engine's move of the op's block.
+function move(op: MoveOp): Move {
+    const [top, left, bottom, right] = op.from;
+    const rows = bottom - top + 1;
+    return {
+        fromSheet: op.sheet,
+        row: top,
+        column: left,
+        rows,
+        columns: right - left + 1,
+        toSheet: op.toSheet,
+        toRow: op.toRow,
+        toColumn: op.toColumn,
+    };
+}
+
+// The rules of a type the block cuts or lands on, in order of id: a rule keeps its cells outside the block and where it
+// lands, and its cells in the block go along, into the rule itself on one sheet; to another sheet they are the rule
+// there when all of it goes, else a rule `${id}.${n}`, n the first count no rule of the type holds, the id cut to 55
+// characters. A formula is read from where the first cell of its new ranges was before the move.
+function cutRules(model: Model, type: RuleKind, op: MoveOp, moved: Move, cuts: RuleCut[]): RefusalKey | null {
+    const block = op.from;
+    const down = op.toRow - block[0];
+    const across = op.toColumn - block[1];
+    const target: Rect = [block[0] + down, block[1] + across, block[2] + down, block[3] + across];
+    const sheets = [...model.sheets.values()];
+    const ids = new Set<string>();
+    for (const sheet of sheets) {
+        for (const [id, { ranges }] of sheet.records[type]) {
+            const met =
+                (sheet.id === op.sheet && ranges.some((range) => meets(range, block))) ||
+                (sheet.id === op.toSheet && ranges.some((range) => meets(range, target)));
+            if (met) ids.add(id);
+        }
     }
-    for (const [id, rule] of from.records.conditionalFormat) {
-        from.records.conditionalFormat.set(id, { ...rule, ranges: moved(rule.ranges) });
+    const taken = new Set<string>();
+    for (const id of [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+        const on = sheets.find((sheet) => sheet.records[type].has(id));
+        const rule = on?.records[type].get(id);
+        if (!on || !rule) continue;
+        const goes: Rect[] = [];
+        if (on.id === op.sheet) {
+            for (const [t, l, b, r] of rule.ranges) {
+                const both: Rect = [
+                    Math.max(t, block[0]),
+                    Math.max(l, block[1]),
+                    Math.min(b, block[2]),
+                    Math.min(r, block[3]),
+                ];
+                if (both[0] <= both[2] && both[1] <= both[3])
+                    goes.push([both[0] + down, both[1] + across, both[2] + down, both[3] + across]);
+            }
+        }
+        const cleared = [...(on.id === op.sheet ? [block] : []), ...(on.id === op.toSheet ? [target] : [])];
+        const to = model.sheets.get(op.toSheet);
+        if (!to) return null;
+        const pieces: [ModelSheet, string, Rect[]][] = [];
+        if (op.sheet === op.toSheet) pieces.push([on, id, rangesAfter(rule.ranges, cleared, goes)]);
+        else {
+            const stays = rangesAfter(rule.ranges, cleared, []);
+            const landed = rangesAfter([], [], goes);
+            if (stays.length > 0 || landed.length === 0) pieces.push([on, id, stays]);
+            if (landed.length > 0) {
+                let next = id;
+                const held = (name: string) => taken.has(name) || sheets.some((sheet) => sheet.records[type].has(name));
+                for (let n = 1; stays.length > 0 && (next === id || held(next)); n += 1)
+                    next = `${id.slice(0, 55)}.${n}`;
+                taken.add(next);
+                pieces.push([to, next, landed]);
+            }
+        }
+        for (const [sheet, piece, ranges] of pieces) {
+            if (ranges.length > MAX_RULE_RANGES) return 'too-many-records';
+            let record: Records[RuleKind] | undefined;
+            if (ranges.length > 0) {
+                // Read at a cell the move leaves in place, as the store picks it, else where its first cell was.
+                const [stays] = sheet === to ? ranges.flatMap((range) => outsideOf(range, target)) : ranges;
+                const [row, column] = ranges[0];
+                const [hostRow, hostColumn] = stays ? [stays[0], stays[1]] : [row - down, column - across];
+                const placed = { ...rule, ranges };
+                const keyed =
+                    'type' in placed
+                        ? ruleThrough(placed, (tree) => transformMove(tree, moved, on.id, hostRow, hostColumn).tree)
+                        : placed;
+                if (keyed === 'key-too-long') return keyed;
+                record = keyed;
+            }
+            cuts.push({ type, before: id, sheet, id: piece, record });
+        }
     }
     return null;
 }
 
-// The formula of every rule of a sheet through the move, before the ranges move. A rule's formula is read at the top left of its
-// first range. When the block leaves the rule's sheet with cells of the rule but without its first range whole, the
-// formula stays with the cells the block leaves, so it is read at the first of those; a rule the block holds whole on
-// a sheet it leaves for another keeps its text.
-function moveOfRules(sheet: ModelSheet, op: MoveOp, move: Move): RefusalKey | null {
-    const block = op.from;
-    const leaves = sheet.id === op.sheet;
+// The formula of every rule of a sheet the move did not cut through it, read at the top left of its first range.
+function moveOfRules(sheet: ModelSheet, moved: Move, cut: ReadonlySet<string>): RefusalKey | null {
     for (const [id, rule] of sheet.records.conditionalFormat) {
-        const [first] = rule.ranges;
-        const goesAlong = leaves && op.sheet === op.toSheet && within(first, block);
-        let host: [number, number] | undefined = [first[0], first[1]];
-        if (leaves && !goesAlong) {
-            host = undefined;
-            for (const [top, left, bottom, right] of rule.ranges) {
-                if (!inside(top, left, block)) host = [top, left];
-                else if (right > block[3]) host = [top, block[3] + 1];
-                else if (bottom > block[2]) host = [block[2] + 1, left];
-                if (host) break;
-            }
-        }
-        if (!host) continue;
-        const [row, column] = host;
-        const next = ruleThrough(rule, (tree) => transformMove(tree, move, sheet.id, row, column).tree);
+        if (cut.has(id)) continue;
+        const [[row, column]] = rule.ranges;
+        const next = ruleThrough(rule, (tree) => transformMove(tree, moved, sheet.id, row, column).tree);
         if (next === 'key-too-long') return next;
         sheet.records.conditionalFormat.set(id, next);
     }
     return null;
 }
 
+// A sheet op is its sheets one by one, in list order, each as the model has always applied one.
 function applySheet(model: Model, op: SheetOp): RefusalKey | null {
     if ('delete' in op) {
-        if (!model.sheets.has(op.delete)) return null;
-        const others = [...model.sheets.values()].filter((sheet) => sheet.id !== op.delete);
-        if (others.every((sheet) => sheet.fields.hide)) return 'last-sheet';
-        model.sheets.delete(op.delete);
+        for (const id of op.delete) {
+            if (!model.sheets.has(id)) continue;
+            const others = [...model.sheets.values()].filter((sheet) => sheet.id !== id);
+            if (others.every((sheet) => sheet.fields.hide)) return 'last-sheet';
+            model.sheets.delete(id);
+        }
         return null;
     }
+    if ('copy' in op) return copySheet(model, op);
+    for (const add of addedSheets(op)) {
+        const refusal = addSheet(model, add);
+        if (refusal) return refusal;
+    }
+    return null;
+}
+
+// The sheet as the model lists it, under the copy's id and order and its own name: its records take ids `id.n`, counted as they
+// are listed, but its comments, which stay; a filter's columns name the new filter, and a chart reads the copy where
+// it read the sheet copied, as does a formula or a formula rule. A sheet that is gone copies nothing.
+function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): RefusalKey | null {
+    const source = listedBook(contentOfModel(model)).sheets.find(({ id }) => id === op.copy);
+    if (!source) return null;
+    const repoint = (tree: FormulaNode) => repointSheet(tree, op.copy, op.id);
+    const cells: Placed<ListedCell>[] = [];
+    for (const [row, column, cell] of source.cells) {
+        const tree = cell.f === undefined ? null : parseStored(cell.f);
+        const next = tree && !('reason' in tree) ? repoint(tree) : tree;
+        if (next === tree || !next || 'reason' in next) {
+            cells.push([row, column, cell]);
+            continue;
+        }
+        const key = storedKey(next);
+        if (typeof key !== 'string') return 'key-too-long';
+        cells.push([row, column, { ...cell, f: key }]);
+    }
+    let made = 0;
+    const renamed = new Map<string, string>();
+    const minted = <R>(type: string, records: { [id: string]: R } | undefined, change = (record: R) => record) =>
+        records &&
+        Object.fromEntries(
+            Object.entries(records).map(([old, record]) => {
+                const next = `${op.id}.${made++}`;
+                renamed.set(`${type} ${old}`, next);
+                return [next, change(record)];
+            }),
+        );
+    const { records } = source;
+    const copied: SheetContent['records'] = {
+        merge: minted('merge', records.merge),
+        filter: minted('filter', records.filter),
+    };
+    copied.filterColumn = minted('filterColumn', records.filterColumn, (column) => ({
+        ...column,
+        filter: renamed.get(`filter ${column.filter}`) ?? column.filter,
+    }));
+    copied.conditionalFormat = minted('conditionalFormat', records.conditionalFormat);
+    for (const [id, rule] of Object.entries(copied.conditionalFormat ?? {})) {
+        const through = ruleThrough(rule, repoint);
+        if (through === 'key-too-long') return through;
+        if (copied.conditionalFormat) copied.conditionalFormat[id] = through;
+    }
+    copied.validation = minted('validation', records.validation);
+    copied.image = minted('image', records.image);
+    copied.chart = minted('chart', records.chart, (chart) =>
+        mapChartRefs(chart, (ref) => (ref.sheetId === op.copy ? { ...ref, sheetId: op.id } : ref)),
+    );
+    if (Object.values(copied.chart ?? {}).some(exceedsChartSpecBytes)) return 'key-too-long';
+    const fields = { ...source.fields, order: op.order };
+    return addSheet(model, { ...source, id: op.id, fields, cells, records: copied }, true);
+}
+
+function addSheet(model: Model, add: ListedSheet, copy = false): RefusalKey | null {
     // A sheet whose id the workbook holds is skipped alone.
-    if (model.sheets.has(op.add.id)) return null;
+    if (model.sheets.has(add.id)) return null;
     // One whose records bring an id the book holds for their type is refused.
     const ids = (records: SheetContent['records']) =>
         Object.entries(records).flatMap(([type, of]) => Object.keys(of ?? {}).map((id) => `${type} ${id}`));
     const held = new Set([...model.sheets.values()].flatMap((sheet) => ids(listed(sheet.records))));
-    if (ids(op.add.records).some((id) => held.has(id))) return 'id-in-use';
-    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it.
+    if (ids(add.records).some((id) => held.has(id))) return 'id-in-use';
+    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it. A copy always
+    // takes one, in place of the suffix its source's name ends in.
     const taken = new Set([...model.sheets.values()].map((sheet) => sheetNameKey(sheet.fields.name)));
-    let name = op.add.fields.name;
-    for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
+    const base = copy ? add.fields.name.replace(/ \(\d+\)$/, '') : add.fields.name;
+    let name = base;
+    for (let n = 2; taken.has(sheetNameKey(name)) || (copy && n === 2); n += 1) {
         const suffix = ` (${n})`;
-        name = `${op.add.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        name = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
     }
     // The new sheet's formulas enter as a load's do. A formula of the workbook typed with the new sheet's name binds to
     // it, and is refused where that is too long a text.
-    const sheet = sheetOf(model, { ...op.add, fields: { ...op.add.fields, name } }, [
-        { id: op.add.id, name },
+    const sheet = sheetOf(model, { ...add, fields: { ...add.fields, name } }, [
+        { id: add.id, name },
         ...namedOf(model),
     ]);
     const refusal = rewrite(model.sheets.values(), (tree) => bindSheet(tree, name, sheet.id));

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL } from '@workspace/formula/text';
 import { FLAT_CHART_LOOK } from '../../charts';
 import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
@@ -14,10 +14,13 @@ import {
     MAX_STYLE_RUNS,
     MAX_TEXT_LENGTH,
 } from '../../sheets/limits';
-import type { Batch, CellAttrKey, Op, Rect, SheetContent } from '../../sheets/ops';
-import { LOOK_KEYS } from '../../sheets/ops';
-import { isSheetContent, readBatch } from '../../sheets/ops-validate';
+import type { Batch, CellAttrKey, Op, Rect } from '../../sheets/ops';
+import { keepsRecord, LOOK_KEYS } from '../../sheets/ops';
+import { readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
+import { costRatio } from '../cost-ratio';
+import type { ListedSheet } from '../sheet-runs';
+import { sheetAdd } from '../sheet-runs';
 
 const CLOCK = { now: 46000.5, seed: -7 };
 const batchOf = (...ops: unknown[]) => ({ g: 0, ...CLOCK, ops });
@@ -37,20 +40,59 @@ const SPEC = {
 const RANGE: Rect = [0, 0, 5, 0];
 
 const input = (fields: object) => ({ kind: 'input', sheet: 's1', ...fields });
-const cell = (content: unknown) => input({ cells: [[0, 0, content]] });
+// One cell of an input: a formula it holds is the op's one text.
+const cell = (content: object) => {
+    if (!('f' in content)) return input({ cells: [[0, 0, content]] });
+    const { f, ...rest } = content;
+    return input({ texts: [f], cells: [[0, 0, { ...rest, f: 0 }]] });
+};
 const record = (type: string, fields: object) => ({ kind: 'record', sheet: 's1', type, id: 'r1', ...fields });
 const lines = (fields: object) => ({
     kind: 'lines',
     sheet: 's1',
     rows: true,
     insert: true,
-    index: 5,
-    count: 1,
+    spans: [[5, 5]],
     ...fields,
 });
-const added = (fields: object) => ({ kind: 'sheet', add: { ...SHEET, ...fields } });
+// A cell as a run holds it, as `runCell` writes one: a record only where `keepsRecord` says, else a value bare or a
+// formula as its array.
+const runCellOf = (cell: unknown) => {
+    if (!isRecord(cell) || keepsRecord(cell)) return cell;
+    const { f, v, e } = cell;
+    return f === undefined ? v : [f, v, e].filter((part) => part !== undefined);
+};
+// Cells listed by their places, as written, in runs down the columns, a run going on while its column and rows do.
+const runsOf = (cells: readonly (readonly unknown[])[]) => {
+    const runs: unknown[][] = [];
+    for (const [row, column, cell] of cells) {
+        const run = runs.at(-1);
+        if (run && run[0] === column && typeof row === 'number' && row === Number(run[1]) + run.length - 2)
+            run.push(runCellOf(cell));
+        else runs.push([column, row, runCellOf(cell)]);
+    }
+    return runs;
+};
+// A `sheet` op that adds these sheets as written, their cells in runs, each formula text of their cells listed once
+// in its `texts`.
+const sheetsAdded = (...sheets: { cells: readonly (readonly unknown[])[] }[]) => {
+    const texts: string[] = [];
+    const named = (cell: unknown) => {
+        if (!isRecord(cell) || typeof cell['f'] !== 'string') return cell;
+        const at = texts.indexOf(cell['f']);
+        return { ...cell, f: at < 0 ? texts.push(cell['f']) - 1 : at };
+    };
+    const add = sheets.map((sheet) => ({ ...sheet, cells: runsOf(sheet.cells.map((entry) => entry.map(named))) }));
+    return { kind: 'sheet', ...(texts.length > 0 && { texts }), add };
+};
+const added = (fields: object) => sheetsAdded({ ...SHEET, ...fields });
+// Whether a sheet, its cells listed one by one, is one an add holds, as a snapshot does.
+const isSheetContent = (value: unknown) => {
+    if (!isRecord(value) || !Array.isArray(value['cells'])) return accepts({ kind: 'sheet', add: [value] });
+    return accepts(sheetsAdded({ ...value, cells: value['cells'] }));
+};
 
-const SHEET: SheetContent = {
+const SHEET: ListedSheet = {
     id: 's2',
     fields: { name: 'Sheet2', order: 'a1', frozenRows: 1, grid: 0, defaultColWidth: 80 },
     cells: [
@@ -165,7 +207,7 @@ const EXAMPLES: Batch[] = [
             { kind: 'record', sheet: 's1', type: 'chart', id: 'c1', set: { fill: null, x: 10 } },
             { kind: 'record', sheet: 's1', type: 'sheet', id: 's1', set: { name: 'Sales', frozenRows: 1 } },
             { kind: 'record', sheet: 's1', type: 'image', id: 'i1' },
-            { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 2, like: 4 },
+            { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[5, 6]], like: 'before' },
             { kind: 'move', sheet: 's1', from: [0, 0, 3, 3], toSheet: 's2', toRow: 10, toColumn: 0 },
         ],
     },
@@ -186,9 +228,10 @@ const EXAMPLES: Batch[] = [
             {
                 kind: 'input',
                 sheet: 's1',
+                texts: ['=R[-1]C*2'],
                 cells: [
                     [0, 3, { v: 1 }],
-                    [1, 3, { f: '=R[-1]C*2' }],
+                    [1, 3, { f: 0 }],
                     [0, 4, { v: 'x', link: { type: 'webpage', address: 'https://eigen.is' } }],
                     [1, 4, null],
                 ],
@@ -199,18 +242,24 @@ const EXAMPLES: Batch[] = [
         g: 0,
         ...CLOCK,
         ops: [
-            { kind: 'input', sheet: 's1', runs: [[[1, 0, 100000, 0], { f: '=R[-1]C+1' }]] },
+            { kind: 'input', sheet: 's1', texts: ['=R[-1]C+1'], runs: [[[1, 0, 100000, 0], { f: 0 }]] },
             { kind: 'format', sheet: 's1', ranges: [[1, 1, 1, 1]], clear: ['link', 'fc', 'un'] },
         ],
     },
     {
         g: 3,
         ...CLOCK,
+        ops: [sheetAdd([SHEET]), { kind: 'sheet', delete: ['s1'] }],
+    },
+    {
+        g: 0,
+        ...CLOCK,
         ops: [
-            { kind: 'sheet', add: SHEET },
-            { kind: 'sheet', delete: 's1' },
+            { kind: 'reorder', sheet: 's1', rect: [1, 0, 4, 3], rows: true, order: [2, 0, 1, 3] },
+            { kind: 'reorder', sheet: 's1', rect: [0, 2, 9, 3], rows: false, order: [1, 0] },
         ],
     },
+    { g: 0, ...CLOCK, ops: [{ kind: 'sheet', copy: 's1', id: 's2', order: 'a1' }] },
 ];
 
 describe('readBatch', () => {
@@ -263,16 +312,16 @@ describe('readBatch', () => {
 
 describe('1. ids', () => {
     test('are text of at most MAX_ID_LENGTH', () => {
-        expect(accepts({ kind: 'sheet', delete: 'a'.repeat(MAX_ID_LENGTH) })).toBe(true);
-        expect(accepts({ kind: 'sheet', delete: 'a'.repeat(MAX_ID_LENGTH + 1) })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: '' })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 1 })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['a'.repeat(MAX_ID_LENGTH)] })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['a'.repeat(MAX_ID_LENGTH + 1)] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [''] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [1] })).toBe(false);
         expect(accepts(record('merge', { id: 'b'.repeat(MAX_ID_LENGTH + 1) }))).toBe(false);
     });
 
     test('of a sheet hold no bracket', () => {
         for (const id of ['a[1', 'a]', '[']) {
-            expect(accepts({ kind: 'sheet', delete: id })).toBe(false);
+            expect(accepts({ kind: 'sheet', delete: [id] })).toBe(false);
             expect(accepts(input({ sheet: id, cells: [[0, 0, null]] }))).toBe(false);
             expect(accepts(added({ id }))).toBe(false);
             expect(accepts({ kind: 'move', sheet: 's1', from: [0, 0, 0, 0], toSheet: id, toRow: 0, toColumn: 0 })).toBe(
@@ -430,7 +479,7 @@ describe('3. closed shapes', () => {
         expect(accepts(record('merge', { set: { rect: [0, 0, 1, 1], extra: 1 } }))).toBe(false);
         expect(accepts(added({ fields: { name: 'S', order: 'a0', zoom: 1 } }))).toBe(false);
         expect(accepts({ ...added({}), extra: 1 })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 's1', extra: 1 })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1'], extra: 1 })).toBe(false);
     });
 
     test('refuse a prototype key in place of a listed one', () => {
@@ -470,15 +519,165 @@ describe('4. values and formulas', () => {
         expect(accepts(cell({ v: '#N/A' }))).toBe(true);
     });
 
-    test('a formula starts with = and is at most MAX_STORED_LENGTH, parsed or not', () => {
+    test('a formula starts with = and is at most 8,192 characters, parsed or not, where a text value is 131,072', () => {
         expect(accepts(cell({ f: '=1' }))).toBe(true);
         expect(accepts(cell({ f: '=(' }))).toBe(true);
-        expect(accepts(cell({ f: `=${'1'.repeat(MAX_STORED_LENGTH - 1)}` }))).toBe(true);
-        expect(accepts(cell({ f: `=${'1'.repeat(MAX_STORED_LENGTH)}` }))).toBe(false);
+        expect(accepts(cell({ f: `=${'1'.repeat(8191)}` }))).toBe(true);
+        expect(accepts(cell({ f: `=${'1'.repeat(8192)}` }))).toBe(false);
+        expect(accepts(cell({ v: 'x'.repeat(131_072) }))).toBe(true);
+        expect(accepts(cell({ v: 'x'.repeat(131_073) }))).toBe(false);
         expect(accepts(cell({ f: '1' }))).toBe(false);
         expect(accepts(cell({ f: '' }))).toBe(false);
         expect(accepts(cell({ f: '=NOW()', v: 4, e: undefined }))).toBe(true);
         expect(accepts(cell({ f: '=1/0', v: '#DIV/0!', e: 1 }))).toBe(true);
+    });
+
+    test('an input lists each formula text once, and a cell names its text by index', () => {
+        const filled = {
+            texts: ['=R[-1]C+1', '=1'],
+            runs: [[[0, 0, 9, 0], { f: 0 }]],
+            cells: [[0, 1, { f: 1, v: 2 }]],
+        };
+        expect(accepts(input(filled))).toBe(true);
+        // A text no cell names is refused, so an op has one form and no text a reader parses for nothing.
+        expect(accepts(input({ ...filled, texts: ['=R[-1]C+1', '=1', '=2'] }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { v: 1 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1', '=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        // One text named twice does not stand for another named never.
+        expect(
+            accepts(
+                input({
+                    texts: ['=1', '=2'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(input({ ...filled, texts: ['=R[-1]C+1'] }))).toBe(false);
+        expect(accepts(input({ ...filled, texts: undefined }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: -1 }]] }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: 0.5 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0.5 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: -1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(input({ texts: ['=1'], runs: [[[0, 0, 1, 1], { f: 1 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        // The text is the cell's no more: a formula said in place is no input.
+        expect(accepts(input({ cells: [[0, 0, { f: '=1' }]] }))).toBe(false);
+        expect(accepts(input({ texts: [], cells: [[0, 0, { v: 1 }]] }))).toBe(false);
+        expect(accepts(input({ texts: ['1'], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+        expect(accepts(input({ texts: [`=${'1'.repeat(8192)}`], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+        expect(accepts(input({ texts: [1], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+    });
+
+    test('a sheet add lists each formula text of all its sheets once, and a cell names its text by index', () => {
+        const other = { ...SHEET, id: 's3', cells: [[0, 0, { f: '=A1*2' }] as const, [1, 0, { f: '=B1' }] as const] };
+        const op = sheetsAdded(SHEET, other);
+        expect(op.texts).toEqual(['=A1*2', '=B1']);
+        expect(accepts(op)).toBe(true);
+        const [first, second] = op.add;
+        const withTexts = (texts: unknown, cells?: readonly (readonly unknown[])[]) => ({
+            ...op,
+            texts,
+            add: [first, { ...second, cells: cells ? runsOf(cells) : second.cells }],
+        });
+        // A text no cell names, a text twice, an index past the list or not a count: each is refused.
+        expect(accepts(withTexts(['=A1*2', '=B1', '=C1']))).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=A1*2'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(accepts(withTexts(['=A1*2', '=B1'], [[0, 0, { f: 2 }]]))).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: -1 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                withTexts(
+                    ['=A1*2', '=B1'],
+                    [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1.5 }],
+                    ],
+                ),
+            ),
+        ).toBe(false);
+        expect(accepts(withTexts(['=A1*2'], [[0, 0, { f: 0 }]]))).toBe(true);
+        // The text is the cell's no more: a formula said in place, or with no texts to name, is no add.
+        expect(accepts({ kind: 'sheet', add: [SHEET] })).toBe(false);
+        expect(accepts({ ...op, texts: undefined })).toBe(false);
+        expect(accepts(withTexts([], [[0, 0, { v: 1 }]]))).toBe(false);
+        expect(accepts(withTexts(['1', '=B1']))).toBe(false);
+        expect(accepts(withTexts([`=${'1'.repeat(8192)}`, '=B1']))).toBe(false);
+        // A sheet with no formula needs no texts.
+        expect(accepts(sheetsAdded({ ...SHEET, cells: [[0, 0, { v: 1 }]] }))).toBe(true);
     });
 
     test('rich text stands with neither a value nor a formula', () => {
@@ -489,6 +688,10 @@ describe('4. values and formulas', () => {
         expect(accepts(cell({ s: [{ v: 'a' }], f: '=1' }))).toBe(false);
         expect(accepts(cell({ s: [{ v: 'a', bg: '#000' }] }))).toBe(false);
         expect(accepts(cell({ s: [{ bl: 1 }] }))).toBe(false);
+        // A run's text is a string: an array has a length too, which the bound on the joined text would read.
+        expect(accepts(cell({ s: [{ v: ['a'] }] }))).toBe(false);
+        expect(accepts(input({ runs: [[[0, 0, 1, 1], { s: [{ v: ['a', 'b'] }] }]] }))).toBe(false);
+        expect(accepts(added({ cells: [[0, 0, { s: [{ v: ['a'] }] }]] }))).toBe(false);
         expect(accepts(cell({ s: [{ v: 'x'.repeat(MAX_TEXT_LENGTH) }, { v: 'y' }] }))).toBe(false);
     });
 
@@ -568,18 +771,40 @@ describe('6. format', () => {
                 [7, 0, 7, LAST_COLUMN],
             ]),
         ).toBe(false);
-        // The spans of a line format may still overlap.
-        const lines = {
-            kind: 'format',
-            sheet: 's1',
-            lines: 'rows',
-            spans: [
-                [0, 4],
-                [2, 6],
-            ],
-            set: { hidden: 1 },
-        };
-        expect(accepts(lines)).toBe(true);
+        // The spans of a line format share no line either, and stand in the one form a lines op lists them in.
+        const hide = (spans: unknown) => ({ kind: 'format', sheet: 's1', lines: 'rows', spans, set: { hidden: 1 } });
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [2, 6],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [5, 6],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [6, 8],
+                    [0, 4],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [6, 8],
+                ]),
+            ),
+        ).toBe(true);
     });
 
     test('has exactly one of ranges or lines with spans', () => {
@@ -674,10 +899,27 @@ describe('6. format', () => {
 
 describe('7. sheet', () => {
     test('has exactly one of add and delete', () => {
-        expect(accepts({ kind: 'sheet', add: SHEET, delete: 's1' })).toBe(false);
+        expect(accepts({ ...sheetsAdded(SHEET), delete: ['s1'] })).toBe(false);
         expect(accepts({ kind: 'sheet' })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 's1' })).toBe(true);
-        expect(accepts({ kind: 'sheet', add: SHEET })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['s1'] })).toBe(true);
+        expect(accepts(sheetsAdded(SHEET))).toBe(true);
+        // Texts belong to an add alone: with no sheet to name them, or on a delete, they are refused.
+        expect(accepts({ kind: 'sheet', texts: ['=1'] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1'], texts: ['=1'] })).toBe(false);
+    });
+
+    test('lists its sheets: at least one, none twice, and never one sheet bare', () => {
+        const other = { ...SHEET, id: 's3' };
+        expect(accepts(sheetsAdded(SHEET, other))).toBe(true);
+        expect(accepts(sheetsAdded(SHEET, SHEET))).toBe(false);
+        expect(accepts(sheetsAdded())).toBe(false);
+        expect(accepts({ kind: 'sheet', add: SHEET })).toBe(false);
+        expect(accepts(sheetsAdded(SHEET, { ...other, cells: [[0, 0, {}]] }))).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 's2'] })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 's1'] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: 's1' })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 'a[1'] })).toBe(false);
     });
 });
 
@@ -793,7 +1035,8 @@ describe('8. record', () => {
         );
         expect(accepts(formula(['=A1>1']))).toBe(true);
         expect(accepts(formula(['A1>1']))).toBe(false);
-        expect(accepts(formula([`=${'1'.repeat(MAX_STORED_LENGTH)}`]))).toBe(false);
+        expect(accepts(formula([`=${'1'.repeat(8191)}`]))).toBe(true);
+        expect(accepts(formula([`=${'1'.repeat(8192)}`]))).toBe(false);
     });
 
     test('a conditional format changes only whole, so a field edit never leaves a rule of no kind', () => {
@@ -820,7 +1063,17 @@ describe('8. record', () => {
 
     test('an image names a media file and never a path', () => {
         expect(accepts(record('image', { set: { mediaName: 'a.png' } }))).toBe(true);
-        for (const mediaName of ['', '.', '..', '../a.png', 'a/b.png', 'a\\b', 'a\nb']) {
+        expect(accepts(record('image', { set: { mediaName: 'x'.repeat(MAX_SHORT_TEXT) } }))).toBe(true);
+        for (const mediaName of [
+            '',
+            '.',
+            '..',
+            '../a.png',
+            'a/b.png',
+            'a\\b',
+            'a\nb',
+            'x'.repeat(MAX_SHORT_TEXT + 1),
+        ]) {
             expect(accepts(record('image', { set: { mediaName } }))).toBe(false);
         }
     });
@@ -930,34 +1183,140 @@ describe('9. a sheet name', () => {
 });
 
 describe('10. lines', () => {
-    test('count is at least 1 and the lines end on the grid', () => {
-        expect(accepts(lines({ count: 0 }))).toBe(false);
-        expect(accepts(lines({ index: GRID_ROWS - 3, count: 3 }))).toBe(true);
-        expect(accepts(lines({ index: GRID_ROWS - 3, count: 4 }))).toBe(false);
-        expect(accepts(lines({ rows: false, index: GRID_COLUMNS - 1, count: 1 }))).toBe(true);
-        expect(accepts(lines({ rows: false, index: GRID_COLUMNS, count: 1 }))).toBe(false);
-        expect(accepts(lines({ index: -1 }))).toBe(false);
+    test('the spans end on the grid of their axis', () => {
+        expect(accepts(lines({ spans: [[GRID_ROWS - 3, GRID_ROWS - 1]] }))).toBe(true);
+        expect(accepts(lines({ spans: [[GRID_ROWS - 3, GRID_ROWS]] }))).toBe(false);
+        expect(accepts(lines({ rows: false, spans: [[GRID_COLUMNS - 1, GRID_COLUMNS - 1]] }))).toBe(true);
+        expect(accepts(lines({ rows: false, spans: [[GRID_COLUMNS, GRID_COLUMNS]] }))).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    rows: false,
+                    spans: [
+                        [0, 0],
+                        [GRID_COLUMNS - 1, GRID_COLUMNS],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(lines({ spans: [[-1, 0]] }))).toBe(false);
+        expect(accepts(lines({ spans: [[0.5, 1]] }))).toBe(false);
         expect(accepts(lines({ rows: 1 }))).toBe(false);
         expect(accepts(lines({ insert: 'yes' }))).toBe(false);
     });
 
-    test('like stands only on an insert, as index − 1 or index', () => {
-        expect(accepts(lines({ like: 4 }))).toBe(true);
-        expect(accepts(lines({ like: 5 }))).toBe(true);
-        expect(accepts(lines({ like: 6 }))).toBe(false);
-        expect(accepts(lines({ like: 3 }))).toBe(false);
-        expect(accepts(lines({ insert: false, like: 5 }))).toBe(false);
-        expect(accepts(lines({ index: 0, like: -1 }))).toBe(false);
-        expect(accepts(lines({ index: 0, like: 0 }))).toBe(true);
+    test('the spans stand in one form: at least one, each in order, ascending, no two sharing a line or touching', () => {
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [9, 9],
+                    ],
+                }),
+            ),
+        ).toBe(true);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [0, 0],
+                        [2, 2],
+                        [4, 4],
+                    ],
+                }),
+            ),
+        ).toBe(true);
+        expect(accepts(lines({ spans: [] }))).toBe(false);
+        expect(accepts(lines({ spans: [[5, 3]] }))).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [9, 9],
+                        [3, 5],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [5, 9],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [4, 4],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [6, 9],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [3, 5],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(lines({ spans: [[3, 5, 7]] }))).toBe(false);
+        expect(accepts(lines({ spans: [3, 5] }))).toBe(false);
+        expect(accepts(lines({ spans: [[3, 5], null] }))).toBe(false);
+    });
+
+    test('an op in the single-span form the list form replaced is no op', () => {
+        const old = { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 1 };
+        expect(accepts(old)).toBe(false);
+        expect(accepts({ ...old, spans: [[5, 5]] })).toBe(false);
+        expect(accepts(lines({ like: 4 }))).toBe(false);
+    });
+
+    test('the most spans an axis can list is every other line of it', () => {
+        const everyOther = (lines: number) => Array.from({ length: lines / 2 }, (_, at) => [2 * at, 2 * at]);
+        expect(accepts(lines({ insert: false, spans: everyOther(GRID_ROWS) }))).toBe(true);
+        expect(accepts(lines({ insert: false, rows: false, spans: everyOther(GRID_COLUMNS) }))).toBe(true);
+        expect(accepts(lines({ insert: false, rows: false, spans: everyOther(GRID_COLUMNS + 2) }))).toBe(false);
+    });
+
+    test('like stands only on an insert, as the line before or the line after', () => {
+        expect(accepts(lines({ like: 'before' }))).toBe(true);
+        expect(accepts(lines({ like: 'after' }))).toBe(true);
+        expect(accepts(lines({ like: 'beside' }))).toBe(false);
+        expect(accepts(lines({ insert: false, like: 'before' }))).toBe(false);
+        expect(accepts(lines({ spans: [[0, 0]], like: 'before' }))).toBe(true);
     });
 });
 
 describe('11. the batch budget', () => {
     const text = 'x'.repeat(100_000);
     const cells = Array.from({ length: Math.ceil(MAX_BATCH_JSON / text.length) }, (_, row) => [row, 0, { v: text }]);
-    const deletes = Array.from({ length: MAX_BATCH_JSON / 20 }, (_, index) => ({ kind: 'sheet', delete: `d${index}` }));
+    // A batch of one sheet op whose text is `length` code units long, padded where the parse drops it.
+    const padded = (length: number) => {
+        const batch = JSON.stringify(batchOf({ kind: 'sheet', delete: ['s1'] }));
+        return `${batch}${' '.repeat(length - batch.length)}`;
+    };
 
-    test('refuses a batch past MAX_BATCH_JSON as JSON writes it, to the code unit', () => {
+    test('refuses a text past MAX_BATCH_JSON as it is written, to the code unit', () => {
         expect(read(batchOf(input({ cells })))).toBeNull();
         const sized = (length: number) => {
             const last = (v: string) => batchOf(input({ cells: [...cells.slice(0, -1), [cells.length, 0, { v }]] }));
@@ -965,48 +1324,249 @@ describe('11. the batch budget', () => {
         };
         expect(sized(MAX_BATCH_JSON)).not.toBeNull();
         expect(sized(MAX_BATCH_JSON + 1)).toBeNull();
+        expect(readBatch(padded(MAX_BATCH_JSON))).not.toBeNull();
+        expect(readBatch(padded(MAX_BATCH_JSON + 1))).toBeNull();
     });
 
-    test('leaves the content of a sheet add out of the count, and counts every other op beside it', () => {
-        expect(read(batchOf(added({ cells })))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), { kind: 'sheet', delete: 's1' }))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), cell({ v: 1 })))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), input({ cells })))).toBeNull();
-        expect(read(batchOf(added({}), ...deletes))).toBeNull();
-        expect(read(batchOf(added({}), ...deletes.slice(0, 1000)))).not.toBeNull();
+    test('counts code units, not bytes: a text at the cap with a wide character in it reads', () => {
+        const batch = JSON.stringify(batchOf(input({ cells: [[0, 0, { v: '漢' }]] })));
+        const text = `${batch}${' '.repeat(MAX_BATCH_JSON - batch.length)}`;
+        expect(new TextEncoder().encode(text).length).toBeGreaterThan(MAX_BATCH_JSON);
+        expect(readBatch(text)).not.toBeNull();
     });
 
-    test('weighs the ops beside a sheet add as they parse, however the text spells the add', () => {
-        const big = Array.from({ length: 300_000 }, (_, row) => [row, 0, { v: 1e20 }]);
-        const exponents = JSON.stringify(batchOf(added({ cells: big }), ...deletes));
-        expect(readBatch(exponents.replaceAll('100000000000000000000', '1e20'))).toBeNull();
-        const lone = String.fromCharCode(0xd800);
-        const texts = Array.from({ length: 40 }, (_, row) => [row, 0, { v: lone.repeat(100_000) }]);
-        const surrogates = JSON.stringify(batchOf(added({ cells: texts }), ...deletes));
-        expect(readBatch(surrogates.replaceAll('\\ud800', lone))).toBeNull();
+    test('counts a sheet add like any op, its content too', () => {
+        expect(read(batchOf(added({ cells })))).toBeNull();
+        expect(read(batchOf(added({ cells: cells.slice(0, -1) })))).not.toBeNull();
     });
 
-    test('spends nothing on what the parse drops, such as padding or a repeated key', () => {
-        const batch = JSON.stringify(batchOf(added({ cells })));
-        expect(readBatch(batch.replace('"ops":', `"ops":${' '.repeat(MAX_BATCH_JSON)}`))).not.toBeNull();
-        const pad = (value: unknown) => `${JSON.stringify(value)}${' '.repeat(MAX_BATCH_JSON)}`;
-        expect(readBatch(pad(batchOf({ kind: 'sheet', delete: 's1' })))).not.toBeNull();
-        expect(readBatch(pad(batchOf()))).not.toBeNull();
-        const repeated = ',"delete":"s1"'.repeat(400_000);
-        expect(readBatch(`{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${repeated}}]}`)).not.toBeNull();
+    test('weighs the text, not what the parse makes of it, such as a short number, padding or a repeated key', () => {
+        const big = Array.from({ length: 500_000 }, (_, row) => [row, 0, { v: 1e20 }]);
+        const exponents = JSON.stringify(batchOf(input({ cells: big })));
+        expect(exponents.length).toBeGreaterThan(MAX_BATCH_JSON);
+        expect(readBatch(exponents.replaceAll('100000000000000000000', '1e20'))).not.toBeNull();
+        const batch = JSON.stringify(batchOf());
+        expect(readBatch(batch.replace('"ops":', `"ops":${' '.repeat(MAX_BATCH_JSON)}`))).toBeNull();
+        const repeated = (count: number) =>
+            `{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${',"delete":["s1"]'.repeat(count)}}]}`;
+        expect(readBatch(repeated(1_000_000))).not.toBeNull();
+        expect(readBatch(repeated(1_200_000))).toBeNull();
     });
 
-    test('refuses a batch that adds more sheets than a workbook holds', () => {
-        const adds = (count: number) =>
-            Array.from({ length: count }, (_, index) =>
-                added({ id: `s${index}`, fields: { name: `n${index}`, order: 'a0' } }),
-            );
-        expect(read(batchOf(...adds(MAX_SHEETS)))).not.toBeNull();
-        expect(read(batchOf(...adds(MAX_SHEETS + 1)))).toBeNull();
+    test('refuses a text past the budget unparsed, so a forged 60 MB entry costs nothing', async () => {
+        const forged = [
+            `[${'{},'.repeat(20_000_000)}{}]`,
+            `{"g":0,"now":1,"seed":0,"ops":[${'{},'.repeat(20_000_000)}{}]}`,
+        ];
+        const parse = spyOn(JSON, 'parse');
+        try {
+            for (const text of forged) expect(readBatch(text)).toBeNull();
+            expect(parse).not.toHaveBeenCalled();
+        } finally {
+            parse.mockRestore();
+        }
+        // Nor is it read: a walk of its text costs about what reading an honest batch of a sixth of its size does.
+        const cells = Array.from({ length: 500_000 }, (_, row) => [row, 0, { v: 1 }]);
+        const honest = JSON.stringify(batchOf(input({ cells })));
+        expect(readBatch(honest)).not.toBeNull();
+        for (const text of forged) {
+            const ratio = await costRatio({ run: () => readBatch(text) }, { run: () => readBatch(honest) });
+            expect(ratio).toBeLessThan(0.01);
+        }
+    });
+
+    test('leaves how many sheets a batch adds to the book, which weighs them', () => {
+        const adds = Array.from({ length: MAX_SHEETS + 1 }, (_, index) =>
+            added({ id: `s${index}`, fields: { name: `n${index}`, order: 'a0' } }),
+        );
+        expect(read(batchOf(...adds))).not.toBeNull();
+    });
+});
+
+describe('12. a reorder and a copy', () => {
+    const reorder = (fields: object) => ({
+        kind: 'reorder',
+        sheet: 's1',
+        rect: [0, 0, 2, 5],
+        rows: true,
+        order: [1, 2, 0],
+        ...fields,
+    });
+    const copy = (fields: object) => ({ kind: 'sheet', copy: 's1', id: 's2', order: 'a1', ...fields });
+
+    test('a reorder lists every line of its rectangle once, along its axis', () => {
+        expect(accepts(reorder({}))).toBe(true);
+        expect(accepts(reorder({ rows: false, order: [5, 4, 3, 2, 1, 0] }))).toBe(true);
+        expect(accepts(reorder({ order: [1, 0] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 0, 3] }))).toBe(false);
+        expect(accepts(reorder({ rows: false }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 1, 0] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 3] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, -1] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 0.5] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, '0'] }))).toBe(false);
+        expect(accepts(reorder({ order: {} }))).toBe(false);
+    });
+
+    test('a reorder that leaves every line where it stands is no op: an op has one form', () => {
+        expect(accepts(reorder({ order: [0, 1, 2] }))).toBe(false);
+        expect(accepts(reorder({ rect: [4, 4, 4, 9], order: [0] }))).toBe(false);
+    });
+
+    test('a reorder keeps the closed shape: its rectangle on the grid and no key past its own', () => {
+        expect(accepts(reorder({ rect: [0, 0, GRID_ROWS, 0], order: [1, 0] }))).toBe(false);
+        expect(accepts(reorder({ rows: 1 }))).toBe(false);
+        expect(accepts(reorder({ like: 'before' }))).toBe(false);
+        expect(accepts(reorder({ sheet: 'a[b' }))).toBe(false);
+    });
+
+    test('a copy names a sheet and a new id, short enough for every id it mints, and an order key', () => {
+        expect(accepts(copy({}))).toBe(true);
+        expect(accepts(copy({ id: 'x'.repeat(MAX_ID_LENGTH - 9) }))).toBe(true);
+        expect(accepts(copy({ id: 'x'.repeat(MAX_ID_LENGTH - 8) }))).toBe(false);
+        expect(accepts(copy({ id: 's1' }))).toBe(false);
+        expect(accepts(copy({ id: 'a]' }))).toBe(false);
+        expect(accepts(copy({ order: 'not a key' }))).toBe(false);
+        expect(accepts(copy({ name: 'Copy' }))).toBe(false);
+        expect(accepts(copy({ add: [] }))).toBe(false);
+        expect(accepts({ kind: 'sheet', copy: 's1', order: 'a1' })).toBe(false);
+    });
+
+    test('a copy is the one op of its batch: every reader builds it whole, so pairs of copies and deletes cannot pile up', () => {
+        const remove = { kind: 'sheet', delete: ['s2'] };
+        expect(read(batchOf(copy({})))).not.toBeNull();
+        expect(read(batchOf(copy({}), remove))).toBeNull();
+        expect(read(batchOf(reorder({}), copy({})))).toBeNull();
+        expect(read(batchOf(copy({}), copy({ id: 's3' })))).toBeNull();
+    });
+
+    test(`a forged reorder at the budget reads: a whole column of ${GRID_ROWS} rows, and a 16 MB batch of them`, () => {
+        const reversed = Array.from({ length: GRID_ROWS }, (_, at) => GRID_ROWS - 1 - at);
+        const whole = JSON.stringify(batchOf(reorder({ rect: [0, 0, GRID_ROWS - 1, LAST_COLUMN], order: reversed })));
+        // Two of them are past the bound; as many smaller ones as fit are read whole.
+        const quarter = Array.from({ length: GRID_ROWS / 4 }, (_, at) => GRID_ROWS / 4 - 1 - at);
+        const op = reorder({ rect: [0, 0, GRID_ROWS / 4 - 1, LAST_COLUMN], order: quarter });
+        const many = Array.from({ length: Math.floor(MAX_BATCH_JSON / JSON.stringify(op).length) }, () => op);
+        const sixteen = JSON.stringify(batchOf(...many));
+        expect(whole.length).toBeLessThan(MAX_BATCH_JSON);
+        expect(sixteen.length).toBeLessThanOrEqual(MAX_BATCH_JSON);
+        expect(sixteen.length).toBeGreaterThan(MAX_BATCH_JSON * 0.9);
+        expect(readBatch(whole)).not.toBeNull();
+        expect(readBatch(sixteen)).not.toBeNull();
     });
 });
 
 describe('the sheet content', () => {
+    test('has its cells in runs down the columns, ascending, inside the grid, no cell twice', () => {
+        const runs = (cells: unknown[], texts?: string[]) =>
+            accepts({ kind: 'sheet', ...(texts && { texts }), add: [{ ...SHEET, records: {}, cells }] });
+        expect(
+            runs([
+                [0, 0, 1, 'a', true],
+                [0, 5, 2],
+                [3, LAST_ROW, 3],
+            ]),
+        ).toBe(true);
+        // Two runs that touch are one run, so an op has one form.
+        expect(
+            runs([
+                [0, 0, 1],
+                [0, 1, 2],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [0, 0, 1],
+                [0, 2, 2],
+                [1, 3, 3],
+            ]),
+        ).toBe(true);
+        expect(
+            runs([
+                [0, 0, 1, 2],
+                [0, 1, 3],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [0, 5, 1],
+                [0, 0, 2],
+            ]),
+        ).toBe(false);
+        expect(
+            runs([
+                [1, 0, 1],
+                [0, 0, 2],
+            ]),
+        ).toBe(false);
+        expect(runs([[0, LAST_ROW, 1, 2]])).toBe(false);
+        expect(runs([[LAST_COLUMN + 1, 0, 1]])).toBe(false);
+        for (const run of [[0, 0], [0], [], [0, 0.5, 1], [-1, 0, 1], [0, '0', 1], 7, { 0: 0, 1: 0, 2: 1 }]) {
+            expect(runs([run])).toBe(false);
+        }
+    });
+
+    test('has each cell of a run a value, a formula by index with its value, or a record', () => {
+        const cell = (held: unknown, texts = ['=1']) =>
+            accepts({
+                kind: 'sheet',
+                texts,
+                add: [
+                    {
+                        ...SHEET,
+                        records: {},
+                        cells: [
+                            [0, 0, held],
+                            [1, 0, [0]],
+                        ],
+                    },
+                ],
+            });
+        expect(cell(0)).toBe(true);
+        expect(cell([0, 2])).toBe(true);
+        expect(cell([0, '#N/A', 1])).toBe(true);
+        expect(cell({ v: 1, link: { type: 'sheet', address: 's1' } })).toBe(true);
+        expect(cell({ f: 0, v: 2, qp: 1 })).toBe(true);
+        for (const held of [null, [], [1], [0.5], [0, null], [0, 2, 1], [0, '#N/A', 2], [0, '#N/A', 1, 1], [0, {}]]) {
+            expect(cell(held)).toBe(false);
+        }
+        expect(cell('x'.repeat(MAX_TEXT_LENGTH))).toBe(true);
+        expect(cell('x'.repeat(MAX_TEXT_LENGTH + 1))).toBe(false);
+        expect(cell({ f: 1, v: 2 })).toBe(false);
+        expect(cell({ f: '=1', v: 2 })).toBe(false);
+        expect(cell({ v: 1, x: 1 })).toBe(false);
+    });
+
+    test('has each cell in the one form a workbook writes: a record only for what no shorter form says', () => {
+        const cell = (held: unknown) =>
+            accepts({ kind: 'sheet', texts: ['=1'], add: [{ ...SHEET, records: {}, cells: [[0, 0, [0], held]] }] });
+        for (const held of [{ v: 1 }, { v: 'a' }, { f: 0 }, { f: 0, v: 2 }, { f: 0, v: '#N/A', e: 1 }]) {
+            expect(cell(held)).toBe(false);
+        }
+        const link = { type: 'sheet', address: 's1' };
+        for (const held of [
+            { v: '#N/A', e: 1 },
+            { v: 1, spill: 1 },
+            { v: 'a', qp: 1 },
+            { f: 0, v: 2, link },
+            { s: [{ v: 'a' }] },
+        ]) {
+            expect(cell(held)).toBe(true);
+        }
+    });
+
+    test('refuses the old per-cell form, which would read as runs across the rows', () => {
+        const old = (cells: unknown[], texts?: string[]) =>
+            accepts({ kind: 'sheet', ...(texts && { texts }), add: [{ ...SHEET, records: {}, cells }] });
+        expect(
+            old([
+                [0, 0, { v: 'A1' }],
+                [1, 0, { v: 'A2' }],
+            ]),
+        ).toBe(false);
+        expect(old([[3, 2, { f: 0, v: 2 }]], ['=1+1'])).toBe(false);
+    });
+
     test('is valid whole', () => {
         expect(isSheetContent(SHEET)).toBe(true);
         expect(isSheetContent(JSON.parse(JSON.stringify(SHEET)))).toBe(true);
@@ -1100,7 +1660,7 @@ describe('the sheet content', () => {
     });
 
     test('has at most one filter, and every filter column names it', () => {
-        const records = (list: SheetContent['records']) => isSheetContent({ ...SHEET, records: list });
+        const records = (list: ListedSheet['records']) => isSheetContent({ ...SHEET, records: list });
         const filter = { rect: [0, 0, 20, 4] satisfies Rect };
         const column = (name: string) => ({ filter: name, column: 2, rows: [] });
         expect(records({ filter: { f1: filter }, filterColumn: { c1: column('f1'), c2: column('f1') } })).toBe(true);

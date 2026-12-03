@@ -1,11 +1,10 @@
-// The Workbook: the sheet editor's root component and the context every part of the grid reads. It loads the host's
-// sheets once, as it mounts. Each edit runs as a recipe through setContextWithProduce, which applies it, records the
-// tab's undo entry and sends its ops through onOp before it returns; React only renders the result. A host's hooks stay
-// in a ref read at call time, so a host render writes nothing. It also owns undo and redo, the clipboard listeners, the
-// imperative API a host reaches through its ref, and the menu bar over the grid with a host's pane, such as comments.
+// The Workbook: the sheet editor's root component and the context every part of the grid reads. It runs the Session
+// a host's document loads into and renders the Context the Session commits; an edit runs as a recipe through
+// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
+// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
 import { formatWithLabels, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
-import { chartSpecTexts, isSketchCapped, newChartSpecParts, readChartSpec } from '@workspace/lib/charts';
+import { isSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import {
     buildImageClipboardItem,
     buildTextClipboardItem,
@@ -15,7 +14,10 @@ import {
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
-import type { SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { cellFontSize } from '@workspace/lib/sheets';
+import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
+import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type {
     EigenClipboardChartItem,
     EigenClipboardData,
@@ -23,74 +25,70 @@ import type {
     EigenClipboardTextItem,
 } from '@workspace/lib/types/clipboard';
 import { isTypingTarget } from '@workspace/ui/hooks/is-typing-target';
-import { isEqual } from 'es-toolkit/compat';
-import { enablePatches, produce, produceWithPatches } from 'immer';
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { SetContextOptions } from '../../context';
+import { AlertTriangle } from 'lucide-react';
+import React, {
+    useCallback,
+    useEffect,
+    useImperativeHandle,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from 'react';
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
-import { createArrayResolver } from '../../engine/cell-resolver';
+import type { Book } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
-import type {
-    ChartPanelState,
-    Context,
-    GlobalCache,
-    Hooks,
-    Op,
-    RefValues,
-    Settings,
-    Sheet as SheetType,
-} from '../../state';
+import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
 import {
-    applySheetView,
     COPY_ACTION_TABLE_MARKER,
+    cancelNormalSelected,
+    createFilterOptions,
     defaultContext,
-    deleteActiveObject,
-    deriveView,
-    filterPatch,
-    firstVisibleSheetId,
-    getFlowdata,
-    getSheetIndex,
     handleGlobalKeyDown,
-    handlePaste,
-    initSheetData,
-    pasteChart,
-    patchToOp,
-    pushEntry,
-    recordEntry,
-    redoEntry,
-    runStyleOf,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
-    stepNewestEntry,
-    undoEntry,
-    warmFormulaGraphOnIdle,
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
+import type { Recipe } from '../../state/session';
+import { mayEdit, Session } from '../../state/session';
+import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
+import { pasteCells } from '../../state/writers/paste/paste';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
 import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
-
-enablePatches();
+import { ComputingChip } from './computing-chip';
 
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
 type AdditionalProps = {
-    // The sheets after each change, with the sheet the tab shows.
-    onChange?: (data: SheetType[], currentSheetId: string) => void;
-    onOp?: (op: Op[]) => void;
+    // The book after each change, with the sheet the tab shows. A document that could not be loaded hands none.
+    onChange?: (book: Book, currentSheetId: string) => void;
     toolbarLeftItems?: React.ReactNode;
     toolbarRightItems?: React.ReactNode;
     // A host's pane, such as its comments, under the menu bar and beside the grid. Its keys are its own.
     rightSlot?: React.ReactNode;
 };
 
-const CUT_BY_PEER_NOTICE = {
-    undo: "This spreadsheet was replaced or edited by someone else, so this can't be undone anymore.",
-    redo: "This spreadsheet was replaced or edited by someone else, so this can't be redone anymore.",
+// Why a document could not be loaded, as the banner over the blank grid says it.
+const REFUSAL_NOTICE: Record<RefusalKey, string> = {
+    unreadable: 'This spreadsheet was saved in a format this version of Eigen cannot read.',
+    'too-many-cells': 'This spreadsheet has more cells than Eigen can open.',
+    'too-many-formats': 'This spreadsheet has more cell formatting than Eigen can open.',
+    'too-much-text': 'This spreadsheet holds more text than Eigen can open.',
+    'too-many-records':
+        'This spreadsheet has more merged cells, rules, comments, images or charts on one sheet than Eigen can open.',
+    'too-many-sheets': 'This spreadsheet has more sheets than Eigen can open.',
+    'grid-end': 'This spreadsheet has cells past the last row or column Eigen can open.',
+    'key-too-long': 'This spreadsheet has a text that is longer than Eigen can open.',
+    'merge-overlap': 'This spreadsheet has merged cells that overlap.',
+    'merge-cut': 'This spreadsheet has merged cells that are cut in two.',
+    'id-in-use': 'This spreadsheet has two items with the same name inside the file.',
+    'last-sheet': 'This spreadsheet has no sheet to show.',
 };
 
 // The copied cells as a text item, its box in pixels from the row and column edges. The first cell's font size goes
@@ -104,30 +102,34 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
             width: ctx.visibledatacolumn[c2] - (c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1]),
             height: ctx.visibledatarow[r2] - (r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1]),
         },
-        typography: { fontSize: runStyleOf(getFlowdata(ctx)?.[r1]?.[c1]).fs },
+        typography: { fontSize: cellFontSize(ctx.book.sheet(ctx.currentSheetId)?.look(r1, c1).fs) },
     });
 }
 
-// The image or chart the person selected on the current sheet. It is read from ctx.sheets, not from the editable
-// current sheet, so a viewer's panel and copy see it too.
-function activeFloating(ctx: Context): { image?: SheetImage; chart?: SheetChart } {
-    const sheet = ctx.sheets.find(({ id }) => id === ctx.currentSheetId);
+// The image or chart the person selected on the current sheet, for the app's panels and the copy. A record keeps its
+// reference while it is unchanged.
+function activeFloating(ctx: Context): { image?: Readonly<ImageRecord>; chart?: Readonly<ChartRecord> } {
     const { activeObject } = ctx;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     return {
-        image: activeObject?.kind === 'image' ? sheet?.images?.[activeObject.id] : undefined,
-        chart: activeObject?.kind === 'chart' ? sheet?.charts?.[activeObject.id] : undefined,
+        image: activeObject?.kind === 'image' ? sheet?.records('image').get(activeObject.id) : undefined,
+        chart: activeObject?.kind === 'chart' ? sheet?.records('chart').get(activeObject.id) : undefined,
     };
 }
+
+// A cut of the selected image or chart, once the copy listener has written it to the clipboard.
+const cutActiveObject: Recipe = (ctx, apply) => {
+    if (ctx.activeObject) deleteFloatingObject(ctx, apply, ctx.activeObject);
+};
 
 export const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
     (
         {
             onChange,
-            onOp,
             toolbarLeftItems,
             toolbarRightItems,
             rightSlot,
-            data,
+            stored,
             allowEdit = true,
             hooks,
             commentCards,
@@ -139,8 +141,6 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         hooksRef.current = hooks ?? {};
         const { resolveMediaPath } = useMediaResolver();
         const globalCache = useRef<GlobalCache>({
-            undoList: [],
-            redoList: [],
             scrollLeft: 0,
             scrollTop: 0,
             scrollListeners: new Set(),
@@ -166,126 +166,31 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [],
         );
 
-        // Sheets are copied one level deep and their cells stay shared, as a deep copy of a large import is slow.
-        // The init writes only a sheet's own fields, so the cells, which immer freezes, are never written.
-        const [context, setContext] = useState(() => {
-            const ctx = defaultContext(refs);
-            ctx.allowEdit = allowEdit;
-            ctx.commentCards = commentCards;
-            ctx.sheets = data.map((sheet) => ({ ...sheet }));
-            for (const sheet of ctx.sheets) initSheetData(sheet);
-            ctx.currentSheetId = firstVisibleSheetId(ctx) ?? '';
-            applySheetView(ctx);
-            return ctx;
-        });
-        // The workbook with every write so far: a write lands here at its call and React renders it a moment later, so
-        // a read outside render, such as the host's getFlowdata or a paste, sees an edit made just before.
-        const contextRef = useRef(context);
-        const getContext = useCallback(() => contextRef.current, []);
-        const commit = useCallback((next: Context) => {
-            const viewed = deriveView(contextRef.current, next);
-            contextRef.current = viewed;
-            setContext(viewed);
-        }, []);
+        // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
+        // worker, that a Session hands over in its place.
+        const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
+        useEffect(() => session.run(setSession), [session]);
+        // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
+        // call and React renders it a moment later, so a read outside render sees a change made just before.
+        const context = useSyncExternalStore(session.subscribe, session.context);
+        const getContext = session.context;
 
-        // The formula graph is built off the interaction path, so the first edit on a large workbook doesn't wait
-        // seconds for it.
-        useEffect(() => warmFormulaGraphOnIdle(getContext), [getContext]);
+        const setContext = session.step;
+        const handleUndo = useCallback(() => session.undo(false), [session]);
+        const handleRedo = useCallback(() => session.undo(true), [session]);
 
-        const setContextWithProduce = useCallback(
-            (recipe: (ctx: Context) => void, options: SetContextOptions = {}) => {
-                const base = contextRef.current;
-                // The scroll position lives in globalCache, so a scroll tick doesn't render every reader of the
-                // context. A recipe that reads it, such as a click on a cell, gets it copied in here.
-                const withScroll = (ctx: Context) => {
-                    ctx.scrollLeft = globalCache.current.scrollLeft;
-                    ctx.scrollTop = globalCache.current.scrollTop;
-                    recipe(ctx);
-                };
-
-                // A write that records no history, such as a drag that moves the selection, skips the patches, which
-                // cost time on every change and which the selection would never ship anyway.
-                if (options.noHistory) {
-                    commit(produce(base, withScroll));
-                    return;
-                }
-
-                const [result, patches, inversePatches] = produceWithPatches(base, withScroll);
-                commit(result);
-                const filteredPatches = filterPatch(patches);
-                const filteredInversePatches = filterPatch(inversePatches);
-                if (filteredInversePatches.length === 0) return;
-                const entry = recordEntry(base, result, filteredPatches, filteredInversePatches, options);
-                // A noUndo write still reaches peers, which need the fix it makes, but it records no undo entry. A
-                // paste whose images upload afterwards then stays one undo step.
-                if (!options.noUndo) {
-                    const { undoList, undoGesture } = globalCache.current;
-                    const last = undoList.at(-1);
-                    if (undoGesture && last?.gesture === undoGesture) {
-                        const [patch] = entry.patches;
-                        const previous = last.patches.at(-1);
-                        // A field typed key by key keeps its first old value and its latest new one.
-                        if (
-                            entry.patches.length === 1 &&
-                            patch.op === 'replace' &&
-                            previous?.op === 'replace' &&
-                            isEqual(previous.path, patch.path)
-                        ) {
-                            last.patches[last.patches.length - 1] = patch;
-                        } else {
-                            last.patches.push(...entry.patches);
-                            last.inversePatches.unshift(...entry.inversePatches);
-                        }
-                    } else {
-                        pushEntry(undoList, { ...entry, gesture: undoGesture });
-                    }
-                    globalCache.current.redoList = [];
-                    globalCache.current.cutByPeer = undefined;
-                }
-                onOp?.(patchToOp(base, result, filteredPatches, entry.options));
-            },
-            [commit, onOp],
-        );
-
-        const stepHistory = useCallback(
-            (kind: 'undo' | 'redo') => {
-                const ctx = contextRef.current;
-                if (ctx.allowEdit === false) return;
-                const { undoList, redoList, cutByPeer } = globalCache.current;
-                const step =
-                    kind === 'undo'
-                        ? stepNewestEntry(ctx, undoList, redoList, undoEntry)
-                        : stepNewestEntry(ctx, redoList, undoList, redoEntry);
-                if (!step) {
-                    if (cutByPeer?.[kind]) {
-                        setContextWithProduce(
-                            (draft) => {
-                                draft.warning = CUT_BY_PEER_NOTICE[kind];
-                            },
-                            { noHistory: true },
-                        );
-                    }
-                    return;
-                }
-                commit(step.ctx);
-                if (step.ops.length > 0) onOp?.(step.ops);
-            },
-            [commit, onOp, setContextWithProduce],
-        );
-        const handleUndo = useCallback(() => stepHistory('undo'), [stepHistory]);
-        const handleRedo = useCallback(() => stepHistory('redo'), [stepHistory]);
-
-        // A changed right opens or closes the grid's controls, and a card's new colour repaints its corner mark.
-        // Both take a new context, which every reader and the painter follow.
+        // A changed right or card color takes a new context, so the grid's controls and the corner mark follow. A right
+        // taken mid-edit closes the edit, which could never be written.
+        const editable = mayEdit(context, allowEdit);
         useEffect(() => {
-            setContextWithProduce(
-                (ctx) => {
-                    ctx.allowEdit = allowEdit;
-                    ctx.commentCards = commentCards;
-                },
-                { noHistory: true },
-            );
-        }, [allowEdit, commentCards, setContextWithProduce]);
+            setContext((ctx) => {
+                ctx.commentCards = commentCards;
+                if (ctx.allowEdit === editable) return;
+                ctx.allowEdit = editable;
+                if (!editable) cancelNormalSelected(ctx);
+                createFilterOptions(ctx);
+            });
+        }, [editable, commentCards, setContext]);
 
         useEffect(() => {
             if (context.selections != null) {
@@ -294,13 +199,15 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         }, [context.currentSheetId, context.selections]);
 
         // Tells the app which image or chart is selected, for its properties panel. The item is memoized on the record,
-        // whose reference immer keeps while it is unchanged, so the app's setState bails out when nothing moved.
-        const { image: activeImage, chart: activeChart } = activeFloating(context);
-        const activeItem = useMemo((): SheetFloatingItem | null => {
-            if (activeImage) return { kind: 'image', object: activeImage };
-            if (activeChart) return { kind: 'chart', object: activeChart };
+        // so the app's setState bails out when nothing moved.
+        const { image: imageRecord, chart: chartRecord } = activeFloating(context);
+        const activeId = context.activeObject?.id;
+        const activeItem = useMemo((): FloatingRecordItem | null => {
+            if (activeId === undefined) return null;
+            if (imageRecord) return { kind: 'image', id: activeId, object: imageRecord };
+            if (chartRecord) return { kind: 'chart', id: activeId, object: chartRecord };
             return null;
-        }, [activeImage, activeChart]);
+        }, [activeId, imageRecord, chartRecord]);
         useEffect(() => {
             hooksRef.current.onActiveObjectChange?.(activeItem);
         }, [activeItem]);
@@ -308,33 +215,35 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         // Rebuilt on every sheet change while a chart is selected: a renamed sheet renames its data range,
         // and an edited cell its slices. Memoized, so the app's setState bails out when nothing changed.
         const chartPanel = useMemo((): ChartPanelState | null => {
-            if (!activeChart) return null;
-            const { spec } = readChartSpec(activeChart);
+            if (activeId === undefined || !chartRecord) return null;
+            const { spec } = readChartSpec(chartRecord);
             const data = spec?.data;
-            const resolver = createArrayResolver(context.sheets);
-            const resolved = data?.source === 'range' ? resolveRangeChartData(data, resolver) : data;
+            const resolved = data?.source === 'range' ? resolveRangeChartData(data, context.book) : data;
             return {
-                chart: activeChart,
+                id: activeId,
+                chart: chartRecord,
                 sheetId: context.currentSheetId,
-                sheets: context.sheets.map(({ id, name }) => ({ id: id ?? '', name })),
+                sheets: sheetNames(context.book),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
-                seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, resolver)) : [],
+                seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
             };
-        }, [activeChart, context.currentSheetId, context.sheets]);
+        }, [activeId, chartRecord, context.currentSheetId, context.book]);
         useEffect(() => {
             hooksRef.current.onChartPanelChange?.(chartPanel);
         }, [chartPanel]);
 
-        // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard.
+        // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard. A
+        // read-only grid pastes nothing, so no hook uploads an image that can't land.
         const pasteClipboard = useCallback(
             (clipboardData: DataTransfer) => {
+                if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
-                const pasteCells = (cells: DataTransfer) =>
-                    setContextWithProduce((draftCtx) => handlePaste(draftCtx, cells, hooks.onPasteImageFile));
+                const toCells = (cells: DataTransfer) =>
+                    setContext((ctx, apply) => pasteCells(ctx, apply, cells, hooks.onPasteImageFile));
 
                 // A copy of cells marks its HTML with COPY_ACTION_TABLE_MARKER, and the classifier then reports no
-                // Eigen or SVG content, so the paste goes to handlePaste, which knows its own copy.
+                // Eigen or SVG content, so the paste goes to the cells, which know their own copy.
                 const paste = classifyPaste(clipboardData, { internalMarkerText: COPY_ACTION_TABLE_MARKER });
 
                 // An SVG goes before the split into Eigen items, so a Vector selection lands as one image.
@@ -359,67 +268,56 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (paste.eigen) {
                     // Image and chart items become floating objects and text items land in cells, in one paste.
                     // The app inserts the images itself, so they paste only when its hook is set.
-                    const { onPasteEigenImage } = hooks;
-                    const imageItems = onPasteEigenImage
+                    const { onPasteEigenImages } = hooks;
+                    const imageItems = onPasteEigenImages
                         ? paste.eigen.items.filter((item): item is EigenClipboardImageItem => item.type === 'image')
                         : [];
                     // Empty carriers must not paste as blank cells over existing content.
-                    const textParts = paste.eigen.items
+                    const texts = paste.eigen.items
                         .filter(
                             (item): item is EigenClipboardTextItem =>
                                 item.type === 'text' && clipboardTextItemHasContent(item),
                         )
                         .map((item) => item.text);
-                    const chartItems = paste.eigen.items.filter(
+                    const charts = paste.eigen.items.filter(
                         (item): item is EigenClipboardChartItem => item.type === 'chart',
                     );
-                    if (imageItems.length > 0 || chartItems.length > 0 || textParts.length > 0) {
-                        for (const item of imageItems) onPasteEigenImage?.(item);
+                    if (imageItems.length > 0 || charts.length > 0 || texts.length > 0) {
+                        if (imageItems.length > 0) onPasteEigenImages?.(imageItems);
                         // This workbook's own copy keeps the ranges it was copied with.
                         const copied = globalCache.current.copiedChart;
-                        if (chartItems.length > 0) {
-                            setContextWithProduce((draftCtx) => {
-                                for (const { parts, width, height, look } of chartItems) {
-                                    const own = copied && isEqual(copied.inline, parts);
-                                    const texts = (own && chartSpecTexts(copied.chart)) || parts;
-                                    const fields = newChartSpecParts(texts);
-                                    pasteChart(draftCtx, crypto.randomUUID(), fields, { width, height }, look);
-                                }
-                            });
-                        }
-                        if (textParts.length > 0) {
+                        if (charts.length > 0) setContext((ctx, apply) => pasteCharts(ctx, apply, charts, copied));
+                        if (texts.length > 0) {
                             const text = new DataTransfer();
-                            text.setData('text/plain', textParts.join('\n'));
-                            pasteCells(text);
+                            text.setData('text/plain', texts.join('\n'));
+                            toCells(text);
                         }
                         return;
                     }
                 }
 
-                pasteCells(clipboardData);
+                toCells(clipboardData);
             },
-            [setContextWithProduce],
+            [getContext, setContext],
         );
 
         const providerValue = useMemo(
             () => ({
                 context,
                 getContext,
-                setContext: setContextWithProduce,
+                setContext,
                 aspectLocked,
                 handleUndo,
                 handleRedo,
                 pasteClipboard,
                 refs,
             }),
-            [context, getContext, handleRedo, handleUndo, aspectLocked, pasteClipboard, refs, setContextWithProduce],
+            [context, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         useEffect(() => {
-            if (context.sheets.length > 0) {
-                onChange?.(context.sheets, context.currentSheetId);
-            }
-        }, [context.sheets, context.currentSheetId, onChange]);
+            if (context.refusal === undefined) onChange?.(context.book, context.currentSheetId);
+        }, [context.book, context.currentSheetId, context.refusal, onChange]);
 
         const onKeyDown = useCallback(
             (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -428,37 +326,43 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!(e.target instanceof Node && e.currentTarget.contains(e.target))) return;
                 if (slot.current?.contains(e.target)) return;
                 const { nativeEvent } = e;
-                // Undo and redo are writes, and a write must not start inside another's recipe, so they run ahead of
-                // the grid's handler. An open cell editor leaves the keys to the browser, which undoes the typing.
-                if (contextRef.current.editingCellPosition.length === 0) {
-                    if (matchesKeyboardEvent(nativeEvent, SHEET_HOTKEYS.undo)) {
-                        handleUndo();
-                        e.stopPropagation();
-                        return;
-                    }
-                    if (matchesKeyboardEvent(nativeEvent, SHEET_HOTKEYS.redo)) {
-                        handleRedo();
-                        e.stopPropagation();
-                        return;
-                    }
-                    if (matchesKeyboardEvent(nativeEvent, SHEET_HOTKEYS.redoAlt)) {
-                        handleRedo();
-                        e.stopPropagation();
-                        e.preventDefault();
-                        return;
-                    }
-                }
                 // The bar sits inside this div, and its other keys are its own: the Enter or Space that opens one of
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
-                setContextWithProduce((draftCtx) => {
+                setContext((draftCtx, apply) => {
                     const input = cellInput.current;
                     if (!input) return;
-                    handleGlobalKeyDown(draftCtx, input, nativeEvent);
+                    handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [handleRedo, handleUndo, setContextWithProduce],
+            [setContext, allowEdit],
         );
+
+        // Undo and redo are caught on the page before any handler, so they reach the Session from the grid and from a
+        // control that left the focus on the page. A text field, the cell editor included, keeps its own.
+        const onUndoKey = useCallback(
+            (e: KeyboardEvent) => {
+                const { undo, redo, redoAlt } = SHEET_HOTKEYS;
+                const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(e, keys));
+                if (!again && !matchesKeyboardEvent(e, undo)) return;
+                const { activeElement } = document;
+                const onGrid = activeElement === cellInput.current && getContext().editingCellPosition.length === 0;
+                const inWorkbook =
+                    !isTypingTarget() &&
+                    (activeElement === document.body || !!workbookContainer.current?.contains(activeElement));
+                if (!onGrid && !inWorkbook) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (again) handleRedo();
+                else handleUndo();
+            },
+            [getContext, handleUndo, handleRedo],
+        );
+
+        useEffect(() => {
+            document.addEventListener('keydown', onUndoKey, true);
+            return () => document.removeEventListener('keydown', onUndoKey, true);
+        }, [onUndoKey]);
 
         const onCopy = useCallback(
             (e: ClipboardEvent) => {
@@ -476,7 +380,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // A text field beside a selected chart or image (the chart panel's title, the image panel's
                 // width) copies its own text.
                 const floating = !isTypingTarget();
-                const ctx = contextRef.current;
+                const ctx = getContext();
                 const { chart, image } = activeFloating(ctx);
                 // A selected chart copies itself with its ranges read into inline data, which every other app can draw,
                 // and a paste here keeps the ranges. One that draws #REF! or too much data copies nothing.
@@ -486,7 +390,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     e.preventDefault();
                     writeEigenClipboard(e, { version: 1, items: [item] });
                     globalCache.current.copiedChart = { inline: item.parts, chart };
-                    if (e.type === 'cut' && ctx.allowEdit !== false) setContextWithProduce(deleteActiveObject);
+                    if (e.type === 'cut') setContext(cutActiveObject);
                     return;
                 }
                 // A selected image wins over the pending cell copy. It goes out as the Eigen clipboard item alone, as
@@ -504,7 +408,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                             box: { width: image.width, height: image.height, angle: image.angle },
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
-                        if (e.type === 'cut' && ctx.allowEdit !== false) setContextWithProduce(deleteActiveObject);
+                        if (e.type === 'cut') setContext(cutActiveObject);
                         return;
                     }
                 }
@@ -522,7 +426,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 };
                 writeEigenClipboard(e, eigenData, pending.plainText, pending.html);
             },
-            [resolveMediaPath, setContextWithProduce],
+            [getContext, resolveMediaPath, setContext],
         );
 
         const onPaste = useCallback(
@@ -536,13 +440,13 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         (activeElement?.matches('[data-floating-id]') &&
                             workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
-                    contextRef.current.editingCellPosition.length === 0
+                    getContext().editingCellPosition.length === 0
                 ) {
                     e.preventDefault();
                     pasteClipboard(e.clipboardData);
                 }
             },
-            [pasteClipboard],
+            [getContext, pasteClipboard],
         );
 
         useEffect(() => {
@@ -558,11 +462,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         useImperativeHandle(
             ref,
-            () => generateAPIs(getContext, setContextWithProduce, handleUndo, handleRedo, globalCache.current),
-            [getContext, setContextWithProduce, handleUndo, handleRedo],
+            () => generateAPIs(getContext, setContext, handleUndo, handleRedo, session.beginGesture),
+            [getContext, setContext, handleUndo, handleRedo, session],
         );
-
-        if (getSheetIndex(context, context.currentSheetId) == null) return null;
 
         return (
             <WorkbookContext.Provider value={providerValue}>
@@ -601,12 +503,22 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 <li>Move left: Shift, Tab.</li>
                             </ul>
                         </section>
+                        {context.refusal !== undefined && (
+                            <div className="flex shrink-0 items-center justify-center gap-2 border-b bg-destructive/10 app-gutter-x py-1.5 text-xs text-destructive">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                    {REFUSAL_NOTICE[context.refusal]} It is shown blank and read-only, so nothing gets
+                                    overwritten.
+                                </span>
+                            </div>
+                        )}
                         <WorkbookMenuBar ref={menuBar} leftItems={toolbarLeftItems} rightItems={toolbarRightItems} />
                         <div className="flex min-h-0 flex-1">
-                            <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="relative flex min-w-0 flex-1 flex-col">
                                 <FxEditor />
                                 <Sheet />
                                 <SheetTab />
+                                <ComputingChip />
                             </div>
                             <div ref={slot} className="contents">
                                 {rightSlot}

@@ -3,11 +3,13 @@
 // the records as they were. Cases that pin a rule of today's `rowcol.test.ts` (merges, frozen panes, filters, rules,
 // charts) are ported from it.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as formulaText from '@workspace/formula/text';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import type { LinesOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
 import {
     applyRecordOps,
@@ -22,6 +24,7 @@ import {
     keyOfRule,
     LAST_COLUMN,
     LAST_ROW,
+    moveBlock,
     ref,
     rowsAt,
     storeOf,
@@ -441,12 +444,58 @@ describe('the formula of a conditional format', () => {
         expect(store.records('S', 'conditionalFormat').get('r')).toBe(before);
     });
 
+    test('a rule on another sheet that spells the edited sheet only in a text stays the same record', () => {
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', { conditionalFormat: { r: formulaRule([column([0, 3])], '="[S]!R5C1"&R5C1') } }],
+        ]);
+        const before = store.records('T', 'conditionalFormat').get('r');
+        expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]);
+        expect(store.records('T', 'conditionalFormat').get('r')).toBe(before);
+    });
+
+    test('a rule on another sheet whose formula names the edited sheet is read where the rule stands', () => {
+        const onT = { conditionalFormat: { r: formulaRule([column([6, 9])], keyOf('=S!A5+S!$A$5+A5', 6, 0)) } };
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', onT],
+        ]);
+        expect(editLines(store, rowsAt(false, 4, 1)).map((op) => [op.type, op.whole])).toEqual([
+            ['conditionalFormat', 1],
+        ]);
+        expect(typedAt(String(keyOfRule(store.records('T', 'conditionalFormat').get('r'))), 6, 0)).toBe(
+            '=S!#REF!+S!#REF!+A5',
+        );
+        roundTrips({}, rowsAt(false, 4, 1), {}, onT);
+    });
+
+    test('an edit on a sheet no rule names parses no rule of the forty on another sheet', async () => {
+        const long = `=1${'+1'.repeat(4000)}`;
+        const rules = Object.fromEntries(
+            Array.from({ length: 40 }, (_, i) => [`r${i}`, formulaRule([column([i, i])], long)]),
+        );
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', { conditionalFormat: rules }],
+        ]);
+        const move: MoveOp = { kind: 'move', sheet: 'S', from: [0, 0, 1, 1], toSheet: 'S', toRow: 4, toColumn: 4 };
+        const parses = await countCalls(
+            0,
+            (count) => count(spyOn(formulaText, 'parseStored')),
+            () => {
+                expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]);
+                expect(moveBlock(store, move)).toEqual([]);
+            },
+        );
+        expect(parses).toBe(0);
+    });
+
     test('a key the edit would take past the stored bound refuses the edit and writes nothing', () => {
         const inner = `SUM(${Array.from({ length: 200 }, () => keyOf('=A9', 0, 0).slice(1)).join(',')})`;
         const groups = Math.floor((MAX_STORED_LENGTH - 6) / (inner.length + 1));
         const long = `=SUM(${Array.from({ length: groups }, () => inner).join(',')})`;
         const store = storeOf({ conditionalFormat: { r: formulaRule([column([0, 0])], long) } });
-        expect(store.planLines(rowsAt(true, 1, 1000))).toBe('key-too-long');
+        expect(store.planLines(new LineMap(rowsAt(true, 1, 1000)))).toBe('key-too-long');
         expect(keyOfRule(store.records('S', 'conditionalFormat').get('r'))).toBe(long);
     });
 });
@@ -510,9 +559,9 @@ describe('charts and images', () => {
         while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
         const big = padded(length);
         const store = storeOf({ chart: { c: big } });
-        expect(store.planLines(rowsAt(true, 0, 1_000_000))).toBe('key-too-long');
+        expect(store.planLines(new LineMap(rowsAt(true, 0, 1_000_000)))).toBe('key-too-long');
         expect(store.records('S', 'chart').get('c')).toBe(big);
-        expect(typeof store.planLines(rowsAt(true, 0, 1))).toBe('object');
+        expect(typeof store.planLines(new LineMap(rowsAt(true, 0, 1)))).toBe('object');
     });
 });
 
@@ -595,7 +644,9 @@ describe('what an insert would push off the grid', () => {
     ];
     for (const [name, records, rows, count, blocks] of cases) {
         test(`${name}: ${blocks ? 'blocks' : 'passes'}`, () => {
-            expect(storeOf(records).wouldPush(rows ? rowsAt(true, 0, count) : columnsAt(true, 0, count))).toBe(blocks);
+            expect(
+                storeOf(records).wouldPush(new LineMap(rows ? rowsAt(true, 0, count) : columnsAt(true, 0, count))),
+            ).toBe(blocks);
         });
     }
 });

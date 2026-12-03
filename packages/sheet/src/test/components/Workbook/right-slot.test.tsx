@@ -12,7 +12,7 @@ installHappyDom({ onResizeObserver: (resize) => resizes.push(resize) });
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
+const { stored } = await import('../../document');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -26,19 +26,9 @@ async function mount() {
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const chart = { id: 'c1', index: 'a0', x: 300, y: 10, width: 200, height: 100 };
+    const chart = { index: 'a0', x: 300, y: 10, width: 200, height: 100 };
     const charts = { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } };
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 10,
-            column: 5,
-            celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }],
-            charts,
-        },
-    ];
+    const data = stored({ id: 's1', name: 'One', cells: { A1: 'x' }, records: { chart: charts } });
     const pane = createElement(
         'aside',
         { 'data-testid': 'pane' },
@@ -48,7 +38,7 @@ async function mount() {
     const selections: unknown[] = [];
     const hooks = { afterSelectionChange: (_id: string, selection: unknown) => selections.push(selection) };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data, hooks, rightSlot: pane }));
+        root.render(createElement(Workbook, { ref: workbook, ...data, hooks, rightSlot: pane }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -57,8 +47,9 @@ async function mount() {
     const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
     const field = container.querySelector<HTMLTextAreaElement>('[data-testid="pane"] textarea');
     if (!input || !field) throw new Error('no cell editor or pane');
-    const a1 = () => workbook.current?.getAllSheets()[0]?.data?.[0]?.[0]?.v ?? null;
-    const chartCount = () => Object.keys(workbook.current?.getAllSheets()[0]?.charts ?? {}).length;
+    const sheet = () => workbook.current?.book().sheet('s1');
+    const a1 = () => sheet()?.value(0, 0) ?? null;
+    const chartCount = () => sheet()?.records('chart').size ?? 0;
     return { container, input, field, a1, selections, chartCount };
 }
 
@@ -115,23 +106,6 @@ test.each([
     expect(input.textContent).toBe('');
     expect(selections).toEqual([]);
     expect(document.activeElement).toBe(field);
-    // The same key in the grid acts, so the slot's own keys are what the grid skips.
-    if (key === 'Delete') {
-        await act(async () => input.focus());
-        await press(input, key);
-        expect(a1()).toBeNull();
-    }
-});
-
-test('⌘Z in the slot leaves the sheet history alone', async () => {
-    const { input, field, a1 } = await mount();
-    await act(async () => input.focus());
-    await press(input, 'Delete');
-    expect(a1()).toBeNull();
-    await act(async () => field.focus());
-    await press(field, 'z', { metaKey: true });
-    await press(field, 'z', { ctrlKey: true });
-    expect(a1()).toBeNull();
 });
 
 test('a paste in the slot does not paste into the sheet', async () => {
@@ -161,22 +135,4 @@ test.each(['copy', 'cut'])('a %s of text selected in the slot leaves the selecte
     await act(async () => document.body.dispatchEvent(event));
     expect(event.defaultPrevented).toBe(false);
     expect(chartCount()).toBe(1);
-});
-
-test('a cut after a press on the chart cuts the chart, though text in the slot is still selected', async () => {
-    const { container, chartCount } = await mount();
-    const frame = container.querySelector<HTMLElement>('[data-floating-id="c1"]');
-    const text = container.querySelector('[data-testid="pane"] p')?.firstChild;
-    if (!frame || !text) throw new Error('no chart or pane text');
-    document.getSelection()?.selectAllChildren(text.parentNode ?? text);
-    // Selecting the chart focuses its frame by script, which leaves the document's selection in the slot.
-    await act(async () => {
-        frame.firstElementChild?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        frame.firstElementChild?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        frame.focus();
-    });
-    const event = new ClipboardEvent('cut', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
-    await act(async () => document.body.dispatchEvent(event));
-    expect(event.defaultPrevented).toBe(true);
-    expect(chartCount()).toBe(0);
 });

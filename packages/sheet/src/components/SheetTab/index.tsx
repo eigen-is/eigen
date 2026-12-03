@@ -1,5 +1,5 @@
 // The sheet tab strip below the grid: the add-sheet button, the list of all sheets, the tabs themselves, the scroll
-// buttons that bring a tab into view and the selection's count and sum. Adding a sheet first commits an open cell edit.
+// buttons that bring a tab into view and the selection's count and sum.
 
 import {
     ChoiceMenuItems,
@@ -8,109 +8,57 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { cn } from '@workspace/ui/lib/utils';
-import { isEqual } from 'es-toolkit/compat';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import type React from 'react';
-import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import {
-    addSheet,
-    calcSelectionInfo,
-    cancelNormalSelected,
-    changeSheet,
-    deselectFloatingObject,
-    sheetOrder,
-    updateCell,
-} from '../../state';
+import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
+import { addSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
+
+const SCROLL_DELTA = 150;
 
 const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
 
 export const SheetTab: React.FC = () => {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { context, setContext } = useContext(WorkbookContext);
     const tabContainerRef = useRef<HTMLDivElement>(null);
-    const [isShowScrollBtn, setIsShowScrollBtn] = useState<boolean>(false);
-    const [isShowBoundary, setIsShowBoundary] = useState<boolean>(true);
-
-    const [calInfo, setCalInfo] = useState<{
-        numberC: number;
-        count: number;
-        sum: string;
-        max: string;
-        min: string;
-        average: string;
-    }>({
-        numberC: 0,
-        count: 0,
-        sum: '0',
-        max: '0',
-        min: '0',
-        average: '',
-    });
+    const [overflows, setOverflows] = useState(false);
+    const [atStart, setAtStart] = useState(true);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: the sum reads the selection's cells, which only these two change
-    useEffect(() => {
-        const info = calcSelectionInfo(context);
-        setCalInfo((shown) => (isEqual(shown, info) ? shown : info));
-    }, [context.selections, context.sheets]);
-
-    const scrollDelta = 150;
+    const selectionInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
 
     const scrollBy = useCallback((amount: number) => {
         const container = tabContainerRef.current;
-        if (container?.scrollLeft == null) return;
+        if (!container) return;
 
-        const { scrollLeft } = container;
-        if (scrollLeft + amount <= 0) setIsShowBoundary(true);
-        else if (scrollLeft > 0) setIsShowBoundary(false);
-
+        setAtStart(container.scrollLeft + amount <= 0);
         container.scrollBy({
             left: amount,
             behavior: 'smooth',
         });
     }, []);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: workbook-file change is the trigger — re-checks whether tab scroll buttons are needed
+    // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
+    // a tab with its name. A version of the book can add a tab, which is then observed too.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new book can hold a tab element not yet observed
     useEffect(() => {
-        const tabCurrent = tabContainerRef.current;
-        if (!tabCurrent) return;
-        setIsShowScrollBtn(tabCurrent.scrollWidth - 2 > tabCurrent.clientWidth);
-    }, [context.sheets]);
-
-    const onAddSheetClick = useCallback(
-        () =>
-            setTimeout(() => {
-                setContext((draftCtx) => {
-                    if (draftCtx.editingCellPosition.length > 0) {
-                        updateCell(
-                            draftCtx,
-                            draftCtx.editingCellPosition[0],
-                            draftCtx.editingCellPosition[1],
-                            refs.cellInput.current,
-                        );
-                    }
-                });
-                setContext(
-                    (draftCtx) => {
-                        addSheet(draftCtx);
-                    },
-                    { addSheetOp: true },
-                );
-                const tabCurrent = tabContainerRef.current;
-                if (tabCurrent) {
-                    setIsShowScrollBtn(tabCurrent.scrollWidth > tabCurrent.clientWidth);
-                }
-            }),
-        [refs.cellInput, setContext],
-    );
+        const container = tabContainerRef.current;
+        if (!container) return;
+        const observer = new ResizeObserver(() => setOverflows(container.scrollWidth - 2 > container.clientWidth));
+        observer.observe(container);
+        for (const tab of container.children) observer.observe(tab);
+        return () => observer.disconnect();
+    }, [context.book]);
 
     const stats = [
-        calInfo.count ? `Count: ${calInfo.count}` : null,
-        calInfo.numberC && calInfo.sum ? `Sum: ${calInfo.sum}` : null,
-        calInfo.numberC && calInfo.average ? `Average: ${calInfo.average}` : null,
-        calInfo.numberC && calInfo.max ? `Max: ${calInfo.max}` : null,
-        calInfo.numberC && calInfo.min ? `Min: ${calInfo.min}` : null,
+        selectionInfo.count ? `Count: ${selectionInfo.count}` : null,
+        selectionInfo.numberC && selectionInfo.sum ? `Sum: ${selectionInfo.sum}` : null,
+        selectionInfo.numberC && selectionInfo.average ? `Average: ${selectionInfo.average}` : null,
+        selectionInfo.numberC && selectionInfo.max ? `Max: ${selectionInfo.max}` : null,
+        selectionInfo.numberC && selectionInfo.min ? `Min: ${selectionInfo.min}` : null,
     ].filter((s): s is string => s !== null);
 
     return (
@@ -119,12 +67,16 @@ export const SheetTab: React.FC = () => {
             onContextMenu={(e) => e.preventDefault()}
         >
             {context.allowEdit && (
-                <button type="button" className={iconButtonClass} onClick={onAddSheetClick} aria-label="New sheet">
+                <button
+                    type="button"
+                    className={iconButtonClass}
+                    onClick={() => setContext(addSheet)}
+                    aria-label="New sheet"
+                >
                     <Plus width={16} height={16} aria-hidden="true" />
                 </button>
             )}
-            {/* Pure navigation (saves scroll + sets currentSheetId) — available to viewers too,
-                since on mobile the tab strip is hidden and this is the only way to switch sheets. */}
+            {/* Viewers get it too: on mobile the tab strip is hidden, and this is the only way to switch sheets. */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <button type="button" className={iconButtonClass} aria-label="All sheets">
@@ -134,21 +86,21 @@ export const SheetTab: React.FC = () => {
                 <DropdownMenuContent side="top" align="start" collisionPadding={8}>
                     <ChoiceMenuItems
                         value={context.currentSheetId}
-                        options={context.sheets
-                            .filter((s) => s.hide !== 1)
-                            .sort((s1, s2) => sheetOrder(s1) - sheetOrder(s2))
-                            .map((singleSheet) => ({
-                                value: singleSheet.id,
+                        options={context.book
+                            .sheets()
+                            .filter(({ fields }) => fields.hide !== 1)
+                            .map(({ id, fields }) => ({
+                                value: id,
                                 label: (
                                     <>
-                                        {!!singleSheet.color && (
+                                        {!!fields.color && (
                                             <span
                                                 className="size-2.5 shrink-0 rounded-full"
-                                                style={{ backgroundColor: singleSheet.color }}
+                                                style={{ backgroundColor: fields.color }}
                                                 aria-hidden="true"
                                             />
                                         )}
-                                        {singleSheet.name}
+                                        {fields.name}
                                     </>
                                 ),
                             }))}
@@ -165,39 +117,37 @@ export const SheetTab: React.FC = () => {
 
             <div className="hidden min-w-0 flex-1 gap-0.5 sm:flex">
                 <div className="relative flex min-w-0 flex-1">
-                    {!isShowBoundary && (
+                    {!atStart && (
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
-                        {[...context.sheets]
-                            .sort((a, b) => sheetOrder(a) - sheetOrder(b))
-                            .map((sheet) => (
-                                <SheetItem key={sheet.id} id={sheet.id} sheet={sheet} />
-                            ))}
+                        {context.book.sheets().map((sheet) => (
+                            <SheetItem key={sheet.id} sheet={sheet} />
+                        ))}
                     </div>
-                    {isShowBoundary && isShowScrollBtn && (
+                    {atStart && overflows && (
                         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-2 bg-gradient-to-l from-muted to-transparent" />
                     )}
                 </div>
-                {isShowScrollBtn && (
-                    <button
-                        type="button"
-                        className={cn(iconButtonClass, 'w-5')}
-                        onClick={() => scrollBy(-scrollDelta)}
-                        aria-label="Scroll tabs left"
-                    >
-                        <ChevronsLeft width={12} height={12} aria-hidden="true" />
-                    </button>
-                )}
-                {isShowScrollBtn && (
-                    <button
-                        type="button"
-                        className={cn(iconButtonClass, 'w-5')}
-                        onClick={() => scrollBy(scrollDelta)}
-                        aria-label="Scroll tabs right"
-                    >
-                        <ChevronsRight width={12} height={12} aria-hidden="true" />
-                    </button>
+                {overflows && (
+                    <>
+                        <button
+                            type="button"
+                            className={cn(iconButtonClass, 'w-5')}
+                            onClick={() => scrollBy(-SCROLL_DELTA)}
+                            aria-label="Scroll tabs left"
+                        >
+                            <ChevronsLeft width={12} height={12} aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            className={cn(iconButtonClass, 'w-5')}
+                            onClick={() => scrollBy(SCROLL_DELTA)}
+                            aria-label="Scroll tabs right"
+                        >
+                            <ChevronsRight width={12} height={12} aria-hidden="true" />
+                        </button>
+                    </>
                 )}
             </div>
 

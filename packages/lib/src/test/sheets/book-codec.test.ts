@@ -4,9 +4,10 @@ import { isRecord } from '../../core/guards';
 import type { BookContent } from '../../sheets/book-codec';
 import { decodeBook, encodeBook } from '../../sheets/book-codec';
 import { MAX_RECORDS_PER_TYPE, MAX_SHEETS } from '../../sheets/limits';
-import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '../../sheets/ops';
-import { isSheetContent } from '../../sheets/ops-validate';
-import { encodeSheetsSnapshot } from '../../sheets/snapshot-codec';
+import type { CellAttrs, LineAttrs, Placed, Rect, SheetContent, Span } from '../../sheets/ops';
+import { isSheetList } from '../../sheets/ops-validate';
+import type { ListedCell, ListedSheet } from '../sheet-runs';
+import { bookFrom, sheetsOf } from '../sheet-runs';
 
 // A seeded random number generator, so a failing case can be run again.
 function random(seed: number): () => number {
@@ -68,7 +69,7 @@ const NUMBERS = [0, 1, -1, 0.1, 1e21, -2.5e-7, 46000.5, Number.MAX_SAFE_INTEGER,
 const SCALARS = [...NUMBERS, ...TEXTS, true, false];
 
 // One cell of every kind the snapshot stores, in turn.
-const CELL_KINDS: ((next: () => number) => CellRecord)[] = [
+const CELL_KINDS: ((next: () => number) => ListedCell)[] = [
     (next) => ({ v: pick(next, NUMBERS) }),
     (next) => ({ v: pick(next, TEXTS) }),
     (next) => ({ v: next() < 0.5 }),
@@ -136,7 +137,7 @@ function spans(next: () => number, count: number): [Span, LineAttrs][] {
     return out;
 }
 
-function randomSheet(next: () => number, index: number): SheetContent {
+function randomSheet(next: () => number, index: number): ListedSheet {
     const looks = Array.from({ length: below(next, 5) }, () => ({
         ...pick(next, LOOK_PARTS),
         ...pick(next, LOOK_PARTS),
@@ -168,7 +169,7 @@ function randomSheet(next: () => number, index: number): SheetContent {
         id: `s${index}`,
         fields,
         cells: places(next, below(next, 60)).map(
-            ([row, column]): Placed<CellRecord> => [row, column, pick(next, CELL_KINDS)(next)],
+            ([row, column]): Placed<ListedCell> => [row, column, pick(next, CELL_KINDS)(next)],
         ),
         looks,
         bands,
@@ -179,13 +180,13 @@ function randomSheet(next: () => number, index: number): SheetContent {
 }
 
 function randomBook(next: () => number): BookContent {
-    return {
+    return bookFrom({
         g: next() < 0.1 ? Number.MAX_SAFE_INTEGER : below(next, 1_000_000),
         now: next() < 0.1 ? LAST_SERIAL + 0.999 : next() * LAST_SERIAL,
         seed: next() < 0.1 ? -(2 ** 31) : below(next, 2 ** 32) - 2 ** 31,
         computed: next() < 0.5,
         sheets: Array.from({ length: 1 + below(next, 3) }, (_, index) => randomSheet(next, index)),
-    };
+    });
 }
 
 // The same JSON value with every object's keys in the reverse order.
@@ -199,49 +200,44 @@ function reversed(value: unknown): unknown {
     );
 }
 
-const BOOK: BookContent = {
-    g: 3,
-    now: 46000.25,
-    seed: -7,
-    computed: true,
-    sheets: [
-        {
-            id: 's1',
-            fields: { name: 'Sheet1', order: 'a0', frozenRows: 1 },
-            cells: [
-                [0, 0, { v: 'Total' }],
-                [1, 0, { v: 12.5 }],
-                [2, 0, { f: '=SUM(R1C:R[-1]C)', v: 12.5 }],
-                [4, 0, { f: '=R[-1]C+1' }],
-                [0, 1, { v: true }],
-                [1, 1, { f: '=NA()', v: '#N/A', e: 1 }],
-                [2, 1, { v: '#DIV/0!', e: 1 }],
-                [3, 1, { s: [{ v: 'a', bl: 1 }, { v: 'b' }] }],
-                [4, 1, { v: 'eigen', link: LINK }],
-                [5, 1, { f: '=R[-1]C+1', v: 2, qp: 1 }],
-            ],
-            looks: [{ bl: 1 }, { bg: '#eee', bdt: { style: 1, color: '#000' } }],
-            bands: [0, 2, 0, 1, 10, 0, 3, 1, 0, 2, 5, 0],
-            rows: [[[0, 0], { size: 30, custom: 1 }]],
-            columns: [[[2, 2], { hidden: 1 }]],
-            records: RECORDS,
-        },
-        {
-            id: 's2',
-            fields: { name: 'Sheet2', order: 'a1' },
-            cells: [
-                [0, 0, { f: '=[s1]!R1C1', v: 'Total' }],
-                [1, 0, { f: '=SUM(R1C:R[-1]C)', v: 0 }],
-                [2, 0, { v: 3, spill: 1 }],
-            ],
-            looks: [],
-            bands: [],
-            rows: [],
-            columns: [],
-            records: {},
-        },
-    ],
-};
+const LISTED: ListedSheet[] = [
+    {
+        id: 's1',
+        fields: { name: 'Sheet1', order: 'a0', frozenRows: 1 },
+        cells: [
+            [0, 0, { v: 'Total' }],
+            [1, 0, { v: 12.5 }],
+            [2, 0, { f: '=SUM(R1C:R[-1]C)', v: 12.5 }],
+            [4, 0, { f: '=R[-1]C+1' }],
+            [0, 1, { v: true }],
+            [1, 1, { f: '=NA()', v: '#N/A', e: 1 }],
+            [2, 1, { v: '#DIV/0!', e: 1 }],
+            [3, 1, { s: [{ v: 'a', bl: 1 }, { v: 'b' }] }],
+            [4, 1, { v: 'eigen', link: LINK }],
+            [5, 1, { f: '=R[-1]C+1', v: 2, qp: 1 }],
+        ],
+        looks: [{ bl: 1 }, { bg: '#eee', bdt: { style: 1, color: '#000' } }],
+        bands: [0, 2, 0, 1, 10, 0, 3, 1, 0, 2, 5, 0],
+        rows: [[[0, 0], { size: 30, custom: 1 }]],
+        columns: [[[2, 2], { hidden: 1 }]],
+        records: RECORDS,
+    },
+    {
+        id: 's2',
+        fields: { name: 'Sheet2', order: 'a1' },
+        cells: [
+            [0, 0, { f: '=[s1]!R1C1', v: 'Total' }],
+            [1, 0, { f: '=SUM(R1C:R[-1]C)', v: 0 }],
+            [2, 0, { v: 3, spill: 1 }],
+        ],
+        looks: [],
+        bands: [],
+        rows: [],
+        columns: [],
+        records: {},
+    },
+];
+const BOOK = bookFrom({ g: 3, now: 46000.25, seed: -7, computed: true, sheets: LISTED });
 const TEXT = encodeBook(BOOK);
 const parsed = (): Record<string, unknown> => JSON.parse(TEXT);
 // The example's text with one part of it written anew.
@@ -258,7 +254,7 @@ describe('law 4: a round trip', () => {
         const next = random(1);
         for (let round = 0; round < 500; round += 1) {
             const book = randomBook(next);
-            for (const sheet of book.sheets) expect(isSheetContent(sheet)).toBe(true);
+            expect(isSheetList(book.sheets, new Uint8Array(book.formulas.length))).toBe(true);
             const text = encodeBook(book);
             const decoded = decodeBook(text);
             expect(decoded).toEqual(book);
@@ -315,10 +311,10 @@ describe('canonical', () => {
     });
 
     test('writes a book built in another key order as the example', () => {
-        const [first, second] = BOOK.sheets;
+        const [first, second] = LISTED;
         const records = Object.fromEntries(Object.entries(first.records).reverse());
         const cells = first.cells.map(
-            ([row, column, { v, e, f, s, link, qp }]): Placed<CellRecord> => [
+            ([row, column, { v, e, f, s, link, qp }]): Placed<ListedCell> => [
                 row,
                 column,
                 {
@@ -331,50 +327,39 @@ describe('canonical', () => {
                 },
             ],
         );
-        const book: BookContent = {
-            sheets: [
-                {
-                    records,
-                    columns: first.columns,
-                    rows: first.rows,
-                    bands: first.bands,
-                    looks: [{ bl: 1 }, { bdt: { color: '#000', style: 1 }, bg: '#eee' }],
-                    cells,
-                    fields: { frozenRows: 1, order: 'a0', name: 'Sheet1' },
-                    id: 's1',
-                },
-                second,
-            ],
-            computed: true,
-            seed: -7,
-            now: 46000.25,
-            g: 3,
-        };
+        const { texts, sheets } = sheetsOf([
+            {
+                records,
+                columns: first.columns,
+                rows: first.rows,
+                bands: first.bands,
+                looks: [{ bl: 1 }, { bdt: { color: '#000', style: 1 }, bg: '#eee' }],
+                cells,
+                fields: { frozenRows: 1, order: 'a0', name: 'Sheet1' },
+                id: 's1',
+            },
+            second,
+        ]);
+        const book: BookContent = { sheets, formulas: texts, computed: true, seed: -7, now: 46000.25, g: 3 };
         expect(encodeBook(book)).toBe(TEXT);
     });
 
     test('writes -0 as 0, and a key set to undefined as no key', () => {
-        const sheet = (cell: CellRecord): BookContent => ({
-            ...BOOK,
-            sheets: [{ ...BOOK.sheets[1], cells: [[0, 0, cell]] }],
-        });
+        const sheet = (cell: ListedCell): BookContent =>
+            bookFrom({ ...BOOK, sheets: [{ ...LISTED[1], cells: [[0, 0, cell]] }] });
         expect(encodeBook(sheet({ v: -0 }))).toBe(encodeBook(sheet({ v: 0 })));
         expect(encodeBook({ ...sheet({ v: 1 }), now: -0 })).toBe(encodeBook({ ...sheet({ v: 1 }), now: 0 }));
         expect(encodeBook(sheet({ v: 1, link: undefined, qp: undefined }))).toBe(encodeBook(sheet({ v: 1 })));
         expect(encodeBook(sheet({ v: 1, f: undefined }))).toBe(encodeBook(sheet({ v: 1 })));
         const decoded = decodeBook(encodeBook(sheet({ v: -0 })));
-        expect(Object.is(decoded?.sheets[0].cells[0][2].v, 0)).toBe(true);
+        expect(Object.is(decoded?.sheets[0].cells[0][2], 0)).toBe(true);
     });
 });
 
 describe('refusal', () => {
     test('of another tag, today’s eigensheets/2 included', () => {
-        const old = encodeSheetsSnapshot(
-            [{ id: 's1', name: 'Sheet1', order: 0, celldata: [{ r: 0, c: 0, v: { v: 1 } }] }],
-            {
-                computed: true,
-            },
-        );
+        const old =
+            '{"f":"eigensheets/2","computed":true,"styles":[],"borders":[],"sheets":[{"id":"s1","name":"Sheet1","order":0,"cells":[[0,0,-1,{"v":1}]]}]}';
         expect(decodeBook(old)).toBeNull();
         expect(decodeBook(old.replace('eigensheets/2', 'eigensheets/3'))).toBeNull();
         for (const tag of [undefined, 'eigensheets/2', 'eigensheets/4', 'eigensheets/3 ', 3]) {
@@ -466,6 +451,13 @@ describe('refusal', () => {
         const twin = { ...BOOK.sheets[1], fields: { name: 'Twin', order: 'a2' } };
         expect(decodeBook(encodeBook({ ...BOOK, sheets: [...BOOK.sheets, { ...twin, id: 's1' }] }))).toBeNull();
         expect(decodeBook(encodeBook({ ...BOOK, sheets: [...BOOK.sheets, { ...twin, id: 's3' }] }))).not.toBeNull();
+    });
+
+    test('of two sheets whose names a formula reads as one, in another case too', () => {
+        const third = (name: string) => ({ ...BOOK.sheets[1], id: 's3', fields: { name, order: 'a2' } });
+        const named = (name: string) => decodeBook(encodeBook({ ...BOOK, sheets: [...BOOK.sheets, third(name)] }));
+        for (const name of ['Sheet1', 'SHEET2', 'sheet1']) expect(named(name)).toBeNull();
+        expect(named('Sheet3')).not.toBeNull();
     });
 
     test('of two sheets that hold a record of one type under one id', () => {
@@ -605,7 +597,7 @@ describe('never throws', () => {
                 refused += 1;
                 continue;
             }
-            for (const sheet of decoded.sheets) expect(isSheetContent(sheet)).toBe(true);
+            expect(isSheetList(decoded.sheets, new Uint8Array(decoded.formulas.length))).toBe(true);
             expect(decodeBook(encodeBook(decoded))).toEqual(decoded);
         }
         expect(refused).toBeGreaterThan(5_000);

@@ -1,20 +1,15 @@
-// The Sheets editor page: the Workbook grid over its collab document, with the toolbar, find, and the comments column
-// or the image and chart panel in the workbook's right slot. SheetEditor is what the sheet route renders for one open
-// workbook, and the grid it mounts takes its data and op log from useSheet.
+// The Sheets editor page the sheet route renders for one open workbook: the Workbook grid over its collab document,
+// with the toolbar, find and replace, and the comments column or the image and chart panel in the workbook's right slot.
+// The grid edits, and replace and File › Import are offered, where the person may write. An image goes in once its
+// upload has settled, so the sheet never stores a name that is not yet a file, and its upload chip shows it meanwhile.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
-import {
-    isPendingMediaName,
-    useCopyToMediaFolder,
-    useMediaResolver,
-    useUploadFile,
-    useZombieMediaSweep,
-} from '@workspace/lib/drive';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
-import { columnIndexToLabel } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -22,8 +17,9 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
-import type { ChartPanelState, Sheet, WorkbookInstance } from '@workspace/sheet';
+import type { ChartPanelState, WorkbookInstance } from '@workspace/sheet';
 import { ChartPanelSections, Workbook } from '@workspace/sheet';
+import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
@@ -47,8 +43,9 @@ import { readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
+import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
-import { AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { anchoredComments, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
@@ -81,16 +78,15 @@ export function SheetEditor({
     const paneRef = useRef<HTMLDivElement>(null);
     const [imagePickerOpen, setImagePickerOpen] = useState(false);
     // The panel checkbox and the grips both read Keep aspect ratio, so it lives here, one level above both.
-    const [activeObject, setActiveObject] = useState<SheetFloatingItem | null>(null);
+    const [activeObject, setActiveObject] = useState<FloatingRecordItem | null>(null);
     const [aspectLocked, setAspectLocked] = useAspectLock(
-        activeObject ? [activeObject.object.id] : [],
+        activeObject ? [activeObject.id] : [],
         activeObject?.kind === 'image',
     );
     const [chartPanel, setChartPanel] = useState<ChartPanelState | null>(null);
 
     const {
-        initialData,
-        loadFailed,
+        stored,
         synced,
         offline,
         loaded,
@@ -98,30 +94,31 @@ export function SheetEditor({
         storageGone,
         loadError,
         unsyncedEdits,
-        handleOp,
         docRef,
         provider,
-    } = useSheet(ownerId, path.mountId, path.id, workbookRef);
+    } = useSheet(ownerId, path.mountId, path.id);
 
     const auth = useAuth();
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
-    const { resolveMediaUrlByPath, startUpload } = useMediaResolver();
+    const { resolveMediaUrlByPath } = useMediaResolver();
+    const uploads = useUpload();
     const { isMobile } = useLayout();
     const [addOpen, setAddOpen] = useState(false);
     const [addInitialTitle, setAddInitialTitle] = useState('');
     const [addTargetCell, setAddTargetCell] = useState<{ r: number; c: number } | null>(null);
-    const [sheets, setSheets] = useState<readonly Sheet[]>([]);
+    const [book, setBook] = useState<Book | null>(null);
     const [currentSheetId, setCurrentSheetId] = useState('');
-    const handleWorkbookChange = useCallback((next: readonly Sheet[], shown: string) => {
-        setSheets(next);
-        setCurrentSheetId(shown);
+    const handleWorkbookChange = useCallback((next: Book, sheetId: string) => {
+        setBook(next);
+        setCurrentSheetId(sheetId);
     }, []);
-    // Every Workbook onChange sets new sheets. The search controller keys on them, so an open search
-    // runs again after each change to the document.
-    const searchController = useSheetSearchController(workbookRef, sheets, canWrite);
-    const activeComments = useMemo(() => anchoredComments(sheets, currentSheetId), [sheets, currentSheetId]);
+    const searchController = useSheetSearchController(workbookRef, book, canWrite);
+    const activeComments = useMemo(
+        () => anchoredComments(book?.sheets() ?? [], currentSheetId),
+        [book, currentSheetId],
+    );
     const { lifecycle, column } = useCommentsColumn({
         ownerId,
         mountId: path.mountId,
@@ -130,9 +127,9 @@ export function SheetEditor({
         mediaFolderId,
         doc: docRef.current,
         activeCardIds: activeComments.ids,
-        // The workbook names its sheets once it loaded, and it always holds one, so the active set counts from then. A
-        // failed load shows default cells that anchor nothing, so every comment would read as deleted.
-        ready: sheets.length > 0 && !loadFailed,
+        // The workbook hands its book over once it loaded, so the active set counts from then. A document it could
+        // not load hands none: its blank cells anchor nothing, so every comment would read as deleted.
+        ready: book !== null,
         // A list row, an activity row and a landing jump to the comment's first cell. The jump centers the cell, so it
         // stays in view as a thread narrows the grid.
         reveal: (cardId) => {
@@ -166,51 +163,58 @@ export function SheetEditor({
         return fitImageSize(intrinsic, { width: rect?.width ?? 0, height: rect?.height ?? 0 });
     }, []);
 
+    // The upload shows in the corner's chip with its progress and a cancel, since the image goes in only once it
+    // settles. A grid that takes no edit by then, as while a sort waits or the document loads again, fails the chip.
     const handleImageFile = useCallback(
         async (file: File) => {
             if (!mediaFolderId || !file.type.startsWith('image/')) return;
-            const { pendingName, promise } = startUpload(file);
-
-            // The image goes in before the upload is awaited: a swap that ran first would find nothing to rename, and
-            // the zombie sweep would later delete the placeholder.
+            const controller = new AbortController();
+            const chip = uploads.createUpload(file.name, () => controller.abort());
+            const upload = uploadFile
+                .mutateAsync({
+                    parentId: mediaFolderId,
+                    file,
+                    onProgress: chip.updateProgress,
+                    signal: controller.signal,
+                })
+                .catch(() => null);
             const bitmap = await createImageBitmap(file).catch(() => null);
             const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
             bitmap?.close();
             const { width, height } = fitToPane(intrinsic);
-            workbookRef.current?.insertImage(pendingName, width, height);
-
-            const result = await promise;
-            if (result) workbookRef.current?.replaceImageMediaName(pendingName, result.name);
-            else workbookRef.current?.removeImageByMediaName(pendingName);
+            const stored = await upload;
+            if (!stored) chip.error();
+            else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }])) chip.complete();
+            else chip.error('Not added to the sheet');
         },
-        [mediaFolderId, startUpload, fitToPane],
+        [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in
-    // under a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
-    const handlePasteEigenImage = useCallback(
-        async (item: EigenClipboardImageItem) => {
+    // A copied image lands at the size and angle it had. One from another document goes in once its copy into this
+    // sheet's media folder settles; a name a stored image can't hold is forged, and is dropped.
+    const handlePasteEigenImages = useCallback(
+        (items: EigenClipboardImageItem[]) => {
             if (!mediaFolderId) return;
-            const { width, height, angle } = item;
-            if (needsReUpload(item.sourceParentId, mediaFolderId)) {
-                const pendingName = `pending:${crypto.randomUUID()}`;
-                workbookRef.current?.insertImage(pendingName, width, height, angle);
-                const result = await reUploadImage(
-                    item.sourcePathId,
-                    item.sourceOwnerId,
-                    item.sourceMountId,
+            const near: EigenClipboardImageItem[] = [];
+            for (const item of items) {
+                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
+                if (!isMediaName(mediaName)) continue;
+                if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
+                    near.push(item);
+                    continue;
+                }
+                void reUploadImage(
+                    sourcePathId,
+                    sourceOwnerId,
+                    sourceMountId,
                     mediaFolderId,
                     uploadFile.mutateAsync,
-                    item.mediaName,
-                );
-                if (!result) {
-                    workbookRef.current?.removeImageByMediaName(pendingName);
-                    return;
-                }
-                workbookRef.current?.replaceImageMediaName(pendingName, result.mediaName);
-                return;
+                    mediaName,
+                ).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                });
             }
-            workbookRef.current?.insertImage(item.mediaName, width, height, angle);
+            workbookRef.current?.insertImages(near);
         },
         [mediaFolderId, uploadFile.mutateAsync],
     );
@@ -225,26 +229,6 @@ export function SheetEditor({
         },
         [mediaFolderId, uploadFile.mutateAsync, handleImageFile],
     );
-
-    // A tab closed during an upload leaves an image with a pending name behind. The sweep removes those
-    // images without an undo step, and skips a name that a finished upload has already replaced.
-    useZombieMediaSweep({
-        ready: synced,
-        scan: () => {
-            const workbook = workbookRef.current;
-            if (!workbook) return [];
-            const names: string[] = [];
-            for (const sheet of workbook.getAllSheets()) {
-                for (const img of Object.values(sheet.images ?? {})) {
-                    if (isPendingMediaName(img.mediaName)) names.push(img.mediaName);
-                }
-            }
-            return names;
-        },
-        remove: (names) => {
-            for (const name of names) workbookRef.current?.removeImageByMediaName(name);
-        },
-    });
 
     const handleImageFromDevice = useCallback(
         (files: readonly File[]) => {
@@ -270,7 +254,7 @@ export function SheetEditor({
             // the copy, misses the new file, and would size the image from the default box.
             const intrinsic = await readImageSizeFromUrl(resolveMediaUrlByPath(copied));
             const { width, height } = fitToPane(intrinsic);
-            workbookRef.current?.insertImage(copied.name, width, height);
+            workbookRef.current?.insertImages([{ mediaName: copied.name, width, height }]);
         },
         [mediaFolderId, copyToMediaFolder, resolveMediaUrlByPath, fitToPane],
     );
@@ -279,11 +263,12 @@ export function SheetEditor({
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
+            let anchored = false;
             await createCard({ title: addInitialTitle, ...patch, attachments, assignee }, (created) => {
-                const grid = workbookRef.current?.getFlowdata();
-                const existing = grid?.[cell.r]?.[cell.c]?.commentCardIds ?? [];
-                workbookRef.current?.setCellFormat(cell.r, cell.c, 'commentCardIds', [...existing, created.id]);
+                anchored = workbookRef.current?.anchorComment(cell.r, cell.c, created.id) ?? false;
             });
+            // A grid that took no anchor, as while an undo or a sort waits, keeps the dialog open with what was typed.
+            if (!anchored) return;
             setAddTargetCell(null);
             setAddOpen(false);
         },
@@ -294,16 +279,16 @@ export function SheetEditor({
     const handleObjectTransform = useCallback(
         (fields: TransformFields) => {
             if (activeObject) {
-                workbookRef.current?.updateFloatingBox({ kind: activeObject.kind, id: activeObject.object.id }, fields);
+                workbookRef.current?.updateFloatingBox({ kind: activeObject.kind, id: activeObject.id }, fields);
             }
         },
         [activeObject],
     );
-    const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
     const objectHistory = useMemo(
         () => ({ undo: () => workbookRef.current?.undo(), redo: () => workbookRef.current?.redo() }),
         [],
     );
+    const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
 
     const leftItems = useMemo(
         () => <ToolbarLeftItems path={path} canWrite={canWrite} onAccessDialogOpen={onAccessDialogOpen} />,
@@ -349,17 +334,12 @@ export function SheetEditor({
                   onAspectLockChange={setAspectLocked}
                   onChange={handleObjectTransform}
                   onArrange={(op) =>
-                      workbookRef.current?.reorderFloatingObject(
-                          { kind: activeObject.kind, id: activeObject.object.id },
-                          op,
-                      )
+                      workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
                   }
-                  beginGesture={beginObjectGesture}
                   history={objectHistory}
+                  beginGesture={beginObjectGesture}
               >
-                  {chartPanel && (
-                      <ChartPanelSections key={chartPanel.chart.id} panel={chartPanel} workbook={workbookRef} />
-                  )}
+                  {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
               </FloatingObjectPanel>
           ));
     // The find bar floats clear of whatever holds the slot, plus its own 16px gutter.
@@ -384,15 +364,6 @@ export function SheetEditor({
                 />
             )}
             <div className="flex h-full w-full flex-col overflow-hidden">
-                {/* A sheet that failed to decode shows blank. Without this banner it would look like lost data. */}
-                {loadFailed && (
-                    <div className="flex shrink-0 items-center justify-center gap-2 border-b bg-destructive/10 app-gutter-x py-1.5 text-xs text-destructive">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                            This spreadsheet could not be loaded. It is shown read-only so nothing gets overwritten.
-                        </span>
-                    </div>
-                )}
                 <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                     {/* On a phone the column covers the workbook, which stays mounted so its document survives the
                         visit. The find bar floats in this wrapper, so it hides with the workbook. */}
@@ -411,13 +382,12 @@ export function SheetEditor({
                                 <div ref={paneRef} className="relative h-full w-full" {...imageDropProps}>
                                     <FileDropOverlay visible={isDragging} label="Drop images to add" icon={ImageIcon} />
                                     {/* Set by the same sync that latches `loaded`; the check only narrows the type. */}
-                                    {initialData && (
+                                    {stored && (
                                         <Workbook
                                             ref={workbookRef}
-                                            data={initialData}
+                                            stored={stored}
                                             onChange={handleWorkbookChange}
-                                            onOp={handleOp}
-                                            allowEdit={canWrite && !loadFailed}
+                                            allowEdit={canWrite}
                                             toolbarLeftItems={leftItems}
                                             toolbarRightItems={rightItems}
                                             rightSlot={rightSlot}
@@ -434,7 +404,7 @@ export function SheetEditor({
                                                 ...(canWrite && mediaFolderId
                                                     ? {
                                                           onInsertImage: () => setImagePickerOpen(true),
-                                                          onPasteEigenImage: handlePasteEigenImage,
+                                                          onPasteEigenImages: handlePasteEigenImages,
                                                           onPasteImageFile: handleImageFile,
                                                           onPasteSvgFile: handlePasteSvgFile,
                                                       }
@@ -447,8 +417,8 @@ export function SheetEditor({
                                                 commentLifecycle: lifecycle,
                                                 ...(canWrite ? { onDeleteComment: deleteCard } : {}),
                                                 getCommentInfo: (r: number, c: number) => {
-                                                    const grid = workbookRef.current?.getFlowdata();
-                                                    const cardId = grid?.[r]?.[c]?.commentCardIds?.[0];
+                                                    const sheet = workbookRef.current?.book().sheet(currentSheetId);
+                                                    const cardId = sheet?.comments(r, c)[0];
                                                     const card = cardId ? cards[cardId] : undefined;
                                                     if (!card) return null;
                                                     const entry = allComments.find(

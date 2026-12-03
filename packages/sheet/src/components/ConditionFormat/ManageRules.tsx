@@ -1,9 +1,9 @@
 // The Manage rules dialog, opened from the Format menu: the current sheet's conditional-format rules in their order,
-// each with its range, a plain-English description and a swatch of its style. Its delete button per rule asks first,
-// then removes that rule by its id, so the dialog is a list with only Close in its footer.
+// as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
+// button per rule asks first, then deletes the rule, so the dialog is a list with only Close in its footer.
 
-import type { ConditionalFormatRule, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
-import { orderedRules } from '@workspace/lib/sheets';
+import { parseStored, printA1 } from '@workspace/formula/text';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
@@ -13,7 +13,7 @@ import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
-import { deleteSheetRule, findSheet } from '../../state';
+import { deleteRules } from '../../state/writers/data';
 import { RULE_COPY } from './ConditionRules';
 
 // A rule the dialog made lists under the label it was made with. The others come from a file or from a value that reads
@@ -30,9 +30,10 @@ const RULE_LABELS: Record<string, string> = {
 export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
-    const rules = orderedRules(findSheet(context, context.currentSheetId)?.conditionalFormats);
+    const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
+    const sheetName = (id: string) => context.book.sheet(id)?.fields.name;
     // The rule whose delete is being asked about.
-    const [deleting, setDeleting] = useState<[string, ConditionalFormatRule]>();
+    const [deleting, setDeleting] = useState<[string, Readonly<ConditionalFormatRecord>]>();
 
     return (
         <FormDialog
@@ -52,10 +53,8 @@ export function ManageRules() {
                         <div key={id} className="flex items-center gap-3 px-3 py-2 text-sm">
                             <RuleSwatch rule={rule} />
                             <div className="flex-1 min-w-0">
-                                <div className="font-medium truncate">{describeRule(rule)}</div>
-                                <div className="text-xs text-muted-foreground truncate">
-                                    {rule.ranges.map((range) => rangeToA1(range)).join(', ')}
-                                </div>
+                                <div className="font-medium truncate">{describeRule(rule, sheetName)}</div>
+                                <div className="text-xs text-muted-foreground truncate">{rangesText(rule.ranges)}</div>
                             </div>
                             <TooltipButton
                                 icon={Trash2}
@@ -76,23 +75,28 @@ export function ManageRules() {
                 description={
                     deleting && (
                         <>
-                            Delete <strong>{describeRule(deleting[1])}</strong> on{' '}
-                            {deleting[1].ranges.map((range) => rangeToA1(range)).join(', ')}? Its cells lose this
-                            formatting.
+                            Delete <strong>{describeRule(deleting[1], sheetName)}</strong> on{' '}
+                            {rangesText(deleting[1].ranges)}? Its cells lose this formatting.
                         </>
                     )
                 }
                 confirmText="Delete"
                 destructive
                 onConfirm={() => {
-                    if (deleting) setContext((ctx) => deleteSheetRule(ctx, deleting[0]));
+                    if (deleting) setContext((ctx, apply) => deleteRules(ctx, apply, [deleting[0]]));
                 }}
             />
         </FormDialog>
     );
 }
 
-function RuleSwatch({ rule }: { rule: ConditionalFormatRule }) {
+function rangesText(ranges: readonly Rect[]): string {
+    return ranges
+        .map(([top, left, bottom, right]) => rangeToA1({ row: [top, bottom], column: [left, right] }))
+        .join(', ');
+}
+
+function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     if (rule.type === 'default') {
         return (
             <div
@@ -122,22 +126,27 @@ function RuleSwatch({ rule }: { rule: ConditionalFormatRule }) {
     );
 }
 
-function describeRule(rule: ConditionalFormatRule): string {
+function describeRule(rule: Readonly<ConditionalFormatRecord>, sheetName: (id: string) => string | undefined): string {
     switch (rule.type) {
         case 'colorGradation':
             return 'Color scale';
         case 'dataBar':
             return 'Data bar';
         case 'default':
-            return describeDefaultRule(rule);
+            return describeDefaultRule(rule, sheetName);
     }
 }
 
-function describeDefaultRule(rule: DefaultConditionalFormatRule): string {
+function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, sheetName: (id: string) => string | undefined): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
-    const values = rule.conditionValue ?? [];
-
+    const values = rule.conditionValue;
     switch (rule.conditionName) {
+        // A formula rule holds its stored key, which reads as typed at the rule's first cell.
+        case 'formula': {
+            const key = String(values[0]);
+            const tree = parseStored(key);
+            return `${label} ${'reason' in tree ? key.slice(1) : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], sheetName)}`;
+        }
         case 'greaterThan':
         case 'greaterThanOrEqual':
         case 'lessThan':
@@ -146,7 +155,6 @@ function describeDefaultRule(rule: DefaultConditionalFormatRule): string {
         case 'notEqual':
         case 'textContains':
         case 'occurrenceDate':
-        case 'formula':
             return values[0] != null ? `${label} ${values[0]}` : label;
         case 'between':
         case 'notBetween':

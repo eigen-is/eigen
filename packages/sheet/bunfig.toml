@@ -1,2 +1,2 @@
 [test]
-preload = ["./src/test/engine/parser/index.test.ts"]
+preload = ["./src/test/workers.ts"]

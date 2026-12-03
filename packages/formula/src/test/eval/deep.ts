@@ -55,7 +55,7 @@ export function deepest(shape: string) {
     const typed: Cells = cells;
     const engine = engineOf({ s1: typed });
     try {
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
     } catch (thrown) {
         return thrown instanceof Error ? thrown.name : 'thrown';
     }

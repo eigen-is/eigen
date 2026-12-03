@@ -1,9 +1,9 @@
-// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging. Its items run
-// the same toolbar handlers as the format toolbar; conditional formatting has its own file. A command row leads with
-// its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
+// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging; conditional
+// formatting has its own file. Its items write through the same writers as the format toolbar. A command row leads
+// with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
 
 import { formatForDisplay } from '@tanstack/react-hotkeys';
-import { getFontFamily } from '@workspace/lib/constants/fonts';
+import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BorderType } from '@workspace/lib/sheets';
 import {
     ChoiceMenuItems,
@@ -41,37 +41,16 @@ import {
 import { Fragment, useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import type { Context, RunStyle } from '../../state';
-import {
-    FONT_ARRAY,
-    getFlowdata,
-    HORIZONTAL_ALIGNS,
-    handleBold,
-    handleBorder,
-    handleClearFormat,
-    handleFont,
-    handleHorizontalAlign,
-    handleItalic,
-    handleMerge,
-    handleNumberFormat,
-    handleStrikeThrough,
-    handleTextBackground,
-    handleTextColor,
-    handleTextSize,
-    handleUnderline,
-    handleVerticalAlign,
-    NUMBER_MENU_PRESETS,
-    SHEET_HOTKEYS,
-    updateFormat,
-    VERTICAL_ALIGNS,
-} from '../../state';
+import type { RunStyle } from '../../state';
+import { HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
+import type { MergeType } from '../../state/writers/looks';
+import { clearFormat, drawBorders, formatCells, mergeCells, toggleLook } from '../../state/writers/looks';
 import { CustomCurrencies } from '../FormatDialogs/CustomCurrencies';
 import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
 import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 import { CustomBorder } from './CustomBorder';
 import { ConditionalFormattingSubmenu } from './conditional-formatting-menu';
-import { useFormatCells } from './use-format-cells';
 
 const HORIZONTAL_ALIGN_OPTIONS = [
     { value: 'left', label: 'Left', icon: AlignLeft },
@@ -85,10 +64,11 @@ const VERTICAL_ALIGN_OPTIONS = [
     { value: 'bottom', label: 'Bottom', icon: AlignVerticalJustifyEnd },
 ] as const;
 
+// Each is the cell's `tb`; Overflow is what a cell without one does.
 const WRAP_OPTIONS = [
-    { label: 'Overflow', value: 'overflow' },
-    { label: 'Wrap', value: 'wrap' },
-    { label: 'Clip', value: 'clip' },
+    { label: 'Overflow', value: undefined },
+    { label: 'Wrap', value: '2' },
+    { label: 'Clip', value: '0' },
 ];
 
 // Each preset is the cell's `rt`: signed degrees in [-90, 90], up being counterclockwise, or 'vertical'. 0 clears it.
@@ -123,23 +103,17 @@ const BORDER_GROUPS: { text: string; value: BorderType }[][] = [
     ],
 ];
 
-const MERGES = [
+const MERGES: { text: string; value: MergeType }[] = [
     { text: 'Merge all', value: 'merge-all' },
     { text: 'Merge horizontally', value: 'merge-horizontal' },
     { text: 'Merge vertically', value: 'merge-vertical' },
     { text: 'Unmerge', value: 'merge-cancel' },
 ];
 
-// Sets one property of every selected cell, such as its wrapping or rotation.
-function setCellProperty(ctx: Context, input: HTMLDivElement, attr: 'tb' | 'rt', value: string | number) {
-    const flowdata = getFlowdata(ctx);
-    if (flowdata) updateFormat(ctx, input, flowdata, attr, value);
-}
-
 function NumberFormatSubmenu() {
-    const format = useFormatCells();
+    const { setContext } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const activeFa = useAnchorCell()?.ct?.fa ?? 'General';
+    const activeFa = useAnchorCell()?.look.fa ?? 'General';
 
     const customItems = [
         { text: 'Custom currency', dialog: <CustomCurrencies /> },
@@ -167,7 +141,11 @@ function NumberFormatSubmenu() {
                                     </>
                                 ),
                             }))}
-                            onChange={(value) => format((ctx, input) => handleNumberFormat(ctx, input, value))}
+                            onChange={(value) =>
+                                setContext((ctx, apply) =>
+                                    formatCells(ctx, apply, { fa: value === 'General' ? undefined : value }),
+                                )
+                            }
                         />
                     </Fragment>
                 ))}
@@ -183,8 +161,8 @@ function NumberFormatSubmenu() {
 }
 
 function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
-    const format = useFormatCells();
-    const anchorColor = useAnchorCell()?.fc;
+    const { setContext } = useContext(WorkbookContext);
+    const anchorColor = useAnchorCell()?.look.fc;
 
     return (
         <DropdownMenuSub>
@@ -192,19 +170,19 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
                 <Type className="h-4 w-4" /> Text
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                <DropdownMenuItem onClick={() => format(handleBold)}>
+                <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}>
                     <Bold className="h-4 w-4" /> Bold
                     <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => format(handleItalic)}>
+                <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}>
                     <Italic className="h-4 w-4" /> Italic
                     <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.italic)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => format(handleUnderline)}>
+                <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'un'))}>
                     <Underline className="h-4 w-4" /> Underline
                     <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.underline)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => format(handleStrikeThrough)}>
+                <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'cl'))}>
                     <Strikethrough className="h-4 w-4" /> Strikethrough
                 </DropdownMenuItem>
 
@@ -215,10 +193,10 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
                         <TypeOutline className="h-4 w-4" /> Font
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="sheet-mousedown-cancel max-h-[50vh] overflow-y-auto">
-                        {FONT_ARRAY.map((font) => (
+                        {EIGEN_FONT_NAMES.map((font) => (
                             <DropdownMenuItem
                                 key={font}
-                                onClick={() => format((ctx, input) => handleFont(ctx, input, font))}
+                                onClick={() => setContext((ctx, apply) => formatCells(ctx, apply, { ff: font }))}
                             >
                                 <span style={{ fontFamily: getFontFamily(font) }}>{font}</span>
                             </DropdownMenuItem>
@@ -232,7 +210,9 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
                     value={caretColor ?? anchorColor ?? ''}
                     resetLabel="Default"
                     contentClassName="sheet-mousedown-cancel"
-                    onChange={(color) => format((ctx, input) => handleTextColor(ctx, input, color))}
+                    onChange={(color) =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { fc: color || undefined }))
+                    }
                 />
             </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -241,8 +221,8 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
 
 // The anchor cell's alignment is checked, as Docs' Format › Align and indent checks the paragraph's.
 function AlignmentSubmenu() {
-    const format = useFormatCells();
-    const cell = useAnchorCell();
+    const { setContext } = useContext(WorkbookContext);
+    const look = useAnchorCell()?.look;
 
     return (
         <DropdownMenuSub>
@@ -251,7 +231,7 @@ function AlignmentSubmenu() {
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 <ChoiceMenuItems
-                    value={cell?.ht == null ? undefined : HORIZONTAL_ALIGNS[cell.ht]}
+                    value={look?.ht == null ? undefined : HORIZONTAL_ALIGNS[look.ht]}
                     options={HORIZONTAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
@@ -260,11 +240,13 @@ function AlignmentSubmenu() {
                             </>
                         ),
                     }))}
-                    onChange={(value) => format((ctx, input) => handleHorizontalAlign(ctx, input, value))}
+                    onChange={(value) =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { ht: HORIZONTAL_ALIGNS.indexOf(value) }))
+                    }
                 />
                 <DropdownMenuSeparator />
                 <ChoiceMenuItems
-                    value={cell?.vt == null ? undefined : VERTICAL_ALIGNS[cell.vt]}
+                    value={look?.vt == null ? undefined : VERTICAL_ALIGNS[look.vt]}
                     options={VERTICAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
@@ -273,7 +255,9 @@ function AlignmentSubmenu() {
                             </>
                         ),
                     }))}
-                    onChange={(value) => format((ctx, input) => handleVerticalAlign(ctx, input, value))}
+                    onChange={(value) =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { vt: VERTICAL_ALIGNS.indexOf(value) }))
+                    }
                 />
             </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -281,7 +265,7 @@ function AlignmentSubmenu() {
 }
 
 function WrappingSubmenu() {
-    const format = useFormatCells();
+    const { setContext } = useContext(WorkbookContext);
 
     return (
         <DropdownMenuSub>
@@ -291,8 +275,8 @@ function WrappingSubmenu() {
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 {WRAP_OPTIONS.map(({ label, value }) => (
                     <DropdownMenuItem
-                        key={value}
-                        onClick={() => format((ctx, input) => setCellProperty(ctx, input, 'tb', value))}
+                        key={label}
+                        onClick={() => setContext((ctx, apply) => formatCells(ctx, apply, { tb: value }))}
                     >
                         {label}
                     </DropdownMenuItem>
@@ -303,7 +287,7 @@ function WrappingSubmenu() {
 }
 
 function RotationSubmenu() {
-    const format = useFormatCells();
+    const { setContext } = useContext(WorkbookContext);
 
     return (
         <DropdownMenuSub>
@@ -314,7 +298,7 @@ function RotationSubmenu() {
                 {ROTATIONS.map(({ label, value }) => (
                     <DropdownMenuItem
                         key={label}
-                        onClick={() => format((ctx, input) => setCellProperty(ctx, input, 'rt', value))}
+                        onClick={() => setContext((ctx, apply) => formatCells(ctx, apply, { rt: value || undefined }))}
                     >
                         {label}
                     </DropdownMenuItem>
@@ -325,7 +309,7 @@ function RotationSubmenu() {
 }
 
 function FontSizeSubmenu() {
-    const format = useFormatCells();
+    const { setContext } = useContext(WorkbookContext);
 
     return (
         <DropdownMenuSub>
@@ -336,7 +320,7 @@ function FontSizeSubmenu() {
                 {FONT_SIZES.map((size) => (
                     <DropdownMenuItem
                         key={size}
-                        onClick={() => format((ctx, input) => handleTextSize(ctx, input, size))}
+                        onClick={() => setContext((ctx, apply) => formatCells(ctx, apply, { fs: size }))}
                     >
                         {size}
                     </DropdownMenuItem>
@@ -347,8 +331,8 @@ function FontSizeSubmenu() {
 }
 
 function FillColorItem() {
-    const format = useFormatCells();
-    const fillColor = useAnchorCell()?.bg ?? '';
+    const { setContext } = useContext(WorkbookContext);
+    const fillColor = useAnchorCell()?.look.bg ?? '';
 
     return (
         <ColorPickerMenuItem
@@ -357,15 +341,15 @@ function FillColorItem() {
             value={fillColor}
             resetLabel="Default"
             contentClassName="sheet-mousedown-cancel"
-            onChange={(color) => format((ctx, input) => handleTextBackground(ctx, input, color))}
+            onChange={(color) => setContext((ctx, apply) => formatCells(ctx, apply, { bg: color || undefined }))}
         />
     );
 }
 
 function BordersSubmenu() {
     const { setContext } = useContext(WorkbookContext);
-    const [customColor, setCustomColor] = useState('#000000');
-    const [customStyle, setCustomStyle] = useState('1');
+    const [color, setColor] = useState('#000000');
+    const [style, setStyle] = useState('1');
 
     return (
         <DropdownMenuSub>
@@ -379,7 +363,11 @@ function BordersSubmenu() {
                         {group.map(({ text, value }) => (
                             <DropdownMenuItem
                                 key={value}
-                                onClick={() => setContext((ctx) => handleBorder(ctx, value, customColor, customStyle))}
+                                onClick={() =>
+                                    setContext((ctx, apply) =>
+                                        drawBorders(ctx, apply, value, { color, style: Number(style) }),
+                                    )
+                                }
                             >
                                 {text}
                             </DropdownMenuItem>
@@ -391,9 +379,9 @@ function BordersSubmenu() {
                     <DropdownMenuSubTrigger>Custom border…</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="sheet-mousedown-cancel">
                         <CustomBorder
-                            onPick={(color?: string, style?: string) => {
-                                if (color) setCustomColor(color);
-                                if (style) setCustomStyle(style);
+                            onPick={(pickedColor, pickedStyle) => {
+                                setColor(pickedColor);
+                                setStyle(pickedStyle);
                             }}
                         />
                     </DropdownMenuSubContent>
@@ -413,7 +401,10 @@ function MergeCellsSubmenu() {
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 {MERGES.map(({ text, value }) => (
-                    <DropdownMenuItem key={value} onClick={() => setContext((ctx) => handleMerge(ctx, value))}>
+                    <DropdownMenuItem
+                        key={value}
+                        onClick={() => setContext((ctx, apply) => mergeCells(ctx, apply, value))}
+                    >
                         {text}
                     </DropdownMenuItem>
                 ))}
@@ -447,7 +438,7 @@ export function FormatMenu({ caret }: { caret: RunStyle | null }) {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem onClick={() => setContext(handleClearFormat)}>
+            <DropdownMenuItem onClick={() => setContext(clearFormat)}>
                 <RemoveFormatting className="h-4 w-4" /> Clear formatting
                 <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
             </DropdownMenuItem>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NUM } from '../../index';
+import { CALC, NUM } from '../../index';
 import { evaluate } from '../recalc/support';
 
 function random(seed: number): () => number {
@@ -95,5 +95,13 @@ describe('one value added many times is the sum a loop of additions gives, bit f
             if (literal(start, value, times) === 0 && start !== -reached) snapped += 1;
         }
         expect(snapped).toBeGreaterThan(3);
+    });
+});
+
+describe('one value added more often than a formula may work', () => {
+    test('is one multiplication while every sum is a whole number a double holds, and #CALC! past it', () => {
+        expect(evaluate('=SUM(2^52,--(Sheet2!A1:XFD1048576=""))')).toBe(2 ** 52 + 2 ** 34 - 1);
+        expect(evaluate('=SUM(-(2^52),-(Sheet2!A1:XFD1048576=""))')).toBe(-(2 ** 52) - 2 ** 34 + 1);
+        expect(evaluate('=SUM(2^53-2^33,--(Sheet2!A1:XFD1048576=""))')).toBe(CALC);
     });
 });

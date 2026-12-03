@@ -1,22 +1,34 @@
-// The grid's side of the system clipboard. A copy or a cut of cells builds what the clipboard carries, an HTML table of
-// the cells' values and styles and the same cells as TSV, and keeps it here as the pending copy. The Workbook's copy
+// The grid's side of the system clipboard. A copy of cells builds what the clipboard carries, an HTML table of the
+// cells' values and styles and the same cells as TSV, and keeps it here as the pending copy. The Workbook's copy
 // listener takes it and puts it on the clipboard. A menu row has no copy event of its own, so it fires one, for cells
 // and for a selected image or chart alike.
 
 import { cellsToTsv } from '@workspace/lib/clipboard';
 import { escapeHtml } from '@workspace/lib/html';
-import { borderSidesToCss, mergedBorderSides } from '@workspace/lib/sheets';
+import type { CellBorderSides } from '@workspace/lib/sheets';
+import {
+    borderSidesToCss,
+    lookBorderSides,
+    mergeEdgeSides,
+    sheetDefaultColWidth,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Sheet } from '../../engine/book/handle';
 import { numberText } from '../../engine/format';
 import type { Context } from '../context';
-import type { CellMatrix } from '../types';
-import { getSheetIndex, styleObjectToCss } from '../utils';
+import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
-import { getCellValue, getStyleByCell } from './cell';
-import { getComputeMap } from './condition-format';
+import { getStyleByCell, scalarText } from './cell';
+import type { RuleRead } from './condition-format';
+import { conditionalStyles } from './condition-format';
 import { hexColor } from './inline-string';
 
 // Marks clipboard HTML as copied from a sheet.
 export const COPY_ACTION_TABLE_MARKER = 'sheet-copy-action-table';
+
+export const SLOW_RULE_COPY =
+    'The copy left out some conditional format colors that were still being worked out. Copy again in a moment to include them.';
 
 type PendingCopy = { html: string; plainText: string; cellText: string };
 
@@ -41,30 +53,26 @@ export function copyActiveObject(cut: boolean) {
     document.execCommand(cut ? 'cut' : 'copy');
 }
 
-// A copy or cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
-// the text unquoted, since a consumer reads it as text rather than as TSV.
-export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
+// A copy or a cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
+// the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule whose answers are still on
+// their way leaves the colors of those cells out, and the copy says so.
+export function copy(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
-    const index = getSheetIndex(ctx, sheetId);
-    if (index == null) return;
-    const sheet = ctx.sheets[index];
-    const d = sheet.data;
-    if (!d) return;
+    const sheet = ctx.book.sheet(sheetId);
+    if (!sheet) return;
     const lines = carriedLines(ctx, sheetId, ranges);
     if (!lines) return;
     const { rows, columns } = lines;
 
-    const rect: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const range of ranges) {
-        rect[0] = Math.min(rect[0], range.row[0]);
-        rect[1] = Math.max(rect[1], range.row[1]);
-        rect[2] = Math.min(rect[2], range.column[0]);
-        rect[3] = Math.max(rect[3], range.column[1]);
-    }
-    // A td spans its merge, so the perimeter is read off the master.
-    const borderInfoCompute = mergedBorderSides(sheet.config?.borderInfo, sheet.config?.merge, rect);
-    const cfCompute = getComputeMap(ctx);
+    const rect: Rect = [
+        Math.min(...ranges.map(({ row }) => row[0])),
+        Math.min(...ranges.map(({ column }) => column[0])),
+        Math.max(...ranges.map(({ row }) => row[1])),
+        Math.max(...ranges.map(({ column }) => column[1])),
+    ];
+    const read: RuleRead = { late: false };
+    const cfCompute = conditionalStyles(ctx, [rect], read);
 
     let colgroup = '';
     let body = '';
@@ -76,32 +84,29 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         text.push(textRow);
 
         for (const [j, c] of columns.entries()) {
-            if (i === 0) {
-                colgroup += `<colgroup width="${finiteOr(sheet.config?.columnlen?.[c], 72)}px"></colgroup>`;
-            }
+            if (i === 0)
+                colgroup += `<colgroup width="${sheet.column(c).size ?? sheetDefaultColWidth(sheet.fields)}px"></colgroup>`;
 
-            const cell = d[r]?.[c];
-            // A merge writes one td, so the other cells it covers have none.
-            if (cell?.mc && cell.mc.rs == null) {
+            const merge = sheet.merge(r, c);
+            // A merge writes one td, on its first cell, so the other cells it covers have none.
+            if (merge && (merge[0] !== r || merge[1] !== c)) {
                 textRow.push('');
                 continue;
             }
 
-            let style = j === 0 ? `height:${finiteOr(sheet.config?.rowlen?.[r], 19)}px;` : '';
-            if (cell) style += styleObjectToCss(getStyleByCell(ctx, d, r, c, cfCompute));
-            const border = borderInfoCompute[`${r}_${c}`];
+            let style = j === 0 ? `height:${sheet.row(r).size ?? sheetDefaultRowHeight(sheet.fields)}px;` : '';
+            style += styleObjectToCss(getStyleByCell(ctx, r, c, cfCompute));
+            const border = merge ? mergeBorders(sheet, merge, rect) : (lookBorderSides(sheet.look(r, c)) ?? {});
             // A border's color comes from a collaborator or an xlsx, so only a plain color reaches the copied HTML.
-            if (border) {
-                for (const decl of borderSidesToCss(border, (color) => hexColor(color) ?? 'transparent')) {
-                    style += `${decl};`;
-                }
+            for (const decl of borderSidesToCss(border, (color) => hexColor(color) ?? 'transparent')) {
+                style += `${decl};`;
             }
-            const span = cell?.mc ? `rowspan="${finiteOr(cell.mc.rs, 1)}" colspan="${finiteOr(cell.mc.cs, 1)}"` : '';
+            const span = merge ? `rowspan="${merge[2] - merge[0] + 1}" colspan="${merge[3] - merge[1] + 1}"` : '';
 
-            const shown = copiedCellText(d, r, c);
-            textRow.push(shown);
+            const cellText = copiedCellText(sheet, r, c);
+            textRow.push(cellText);
             // The style lands inside an attribute, which the HTML parser decodes before CSS sees it.
-            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(shown)}</td>`;
+            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(cellText)}</td>`;
         }
 
         body += '</tr>';
@@ -117,20 +122,30 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         plainText: cellsToTsv(text),
         cellText: text.map((row) => row.join('\t')).join('\n'),
     };
+    if (read.late) ctx.warning = SLOW_RULE_COPY;
 }
 
-// A stored row height, column width or merge span can be any value a collaborator wrote.
-function finiteOr(value: unknown, fallback: number): number {
-    return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+// A merge's td carries the sides of its cells on its outer edge, the cells inside the copied rectangle read row by row,
+// the diagonal its first cell's alone.
+function mergeBorders(sheet: Sheet, merge: Rect, [top, left, bottom, right]: Rect): CellBorderSides {
+    const sides: CellBorderSides = {};
+    for (let r = Math.max(merge[0], top); r <= Math.min(merge[2], bottom); r += 1) {
+        for (let c = Math.max(merge[1], left); c <= Math.min(merge[3], right); c += 1) {
+            const own = lookBorderSides(sheet.look(r, c));
+            if (own) Object.assign(sides, mergeEdgeSides(own, merge, r, c));
+        }
+    }
+    return sides;
 }
 
 // The text a copy writes for a cell, in its td and in the TSV. A width format such as w0 shows the raw value, and
 // every other cell its display text.
-function copiedCellText(d: CellMatrix, r: number, c: number): string {
-    const cell = d[r]?.[c];
-    if (cell == null) return '';
-    if (/^(w|W)((0?)|(0\.0+))$/.test(cell.ct?.fa ?? '')) return String(getCellValue(r, c, d) ?? '');
+function copiedCellText(sheet: Sheet, r: number, c: number): string {
+    const value = sheet.value(r, c);
+    if (value === null) return '';
+    const fa = sheet.look(r, c).fa ?? 'General';
+    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return scalarText(sheet, r, c);
     // General cuts a number to 11 characters; the clipboard carries Excel's 15 significant digits instead.
-    if (typeof cell.v === 'number' && (cell.ct?.fa ?? 'General') === 'General') return numberText(cell.v);
-    return String(getCellValue(r, c, d, 'm') ?? getCellValue(r, c, d) ?? '');
+    if (typeof value === 'number' && fa === 'General') return numberText(value);
+    return sheet.display(r, c);
 }

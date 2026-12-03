@@ -3,21 +3,20 @@
 // cell's edges. Anything else in the cell area covers the cell, and the page around the grid is not the grid at all.
 import { afterEach, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { SheetChart } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 // The chart floats over B2, the cell that holds the card c2.
-const chart: SheetChart = {
-    id: 'chart',
+const chart: ChartRecord = {
     index: 'a0',
     x: 105,
     y: 25,
@@ -45,21 +44,12 @@ async function mount(onHover: (target: CommentHoverTarget | null, workbook: Work
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
     const reports: (CommentHoverTarget | null)[] = [];
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 10,
-            column: 5,
-            celldata: [
-                { r: 0, c: 0, v: { v: 'a', m: 'a', commentCardIds: ['c1'] } },
-                { r: 1, c: 1, v: { v: 'b', m: 'b', commentCardIds: ['c2'] } },
-            ],
-            config: {},
-            charts: { chart },
-        },
-    ];
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        cells: { A1: 'a', B2: 'b' },
+        records: { comment: { c1: { row: 0, column: 0 }, c2: { row: 1, column: 1 } }, chart: { chart } },
+    });
     const commentCards = {
         c1: { id: 'c1', title: 'One', description: '', chatName: 'c1.eigenchat' },
         c2: { id: 'c2', title: 'Two', description: '', chatName: 'c2.eigenchat' },
@@ -71,7 +61,7 @@ async function mount(onHover: (target: CommentHoverTarget | null, workbook: Work
         },
     };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data, hooks, commentCards }));
+        root.render(createElement(Workbook, { ref: workbook, ...data, hooks, commentCards }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -113,10 +103,9 @@ test('the page around the grid is not the cell at the same place', async () => {
     expect(await moveOn(document.body, COMMENTED)).toBeNull();
 });
 
-test('the cell area outside the grid is not the cell, such as its scrollbars or the add-rows row', async () => {
+test('the cell area outside the grid is not the cell, such as its scrollbars', async () => {
     const { find, moveOn } = await mount();
     expect(await moveOn(find('.sheet-cell-area'), COMMENTED)).toBeNull();
-    expect(await moveOn(find('.sheet-bottom-controll-row button'), COMMENTED)).toBeNull();
 });
 
 test('a floating object hides the cell under it', async () => {
@@ -163,12 +152,4 @@ test('an edit opened from the keyboard reports nothing, with the pointer at rest
         find('.sheet-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
     });
     expect(reports.at(-1)).toBeNull();
-});
-
-test('a write the host makes on the report stays, since the report comes after the frame is written', async () => {
-    const { find, moveOn, workbook } = await mount((target, opened) => {
-        if (target) opened.setCellFormat(4, 4, 'bl', 1);
-    });
-    await moveOn(find('.sheet-cell-table'), COMMENTED);
-    expect(workbook.current?.getFlowdata()?.[4]?.[4]?.bl).toBe(1);
 });

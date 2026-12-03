@@ -1,11 +1,12 @@
 // The edit law, as a run others can start with a seed and a count: random workbooks of adversarial shapes, driven
-// through the public engine by writes, structural edits, recalcs that stop and undo, each step held against the
+// through the public engine by writes, structural edits, recalcs and undo, each step held against the
 // model of edit-model.ts and a fresh engine loaded from it.
 
 import type { Engine as EngineType, LineEdit, Move, Rewrite, SheetSource } from '../../index';
-import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, GRID_ROWS } from '../../text';
-import { random } from '../edit/support';
+import { EditRefusal, Engine, REF } from '../../index';
+import { GRID_COLUMNS, GRID_ROWS, mapIndex, sheetEdit as onAxis } from '../../text';
+import { oneSpan, random } from '../edit/support';
+import { spanFault } from '../store/support';
 import type { Applied, Cell, Formula, Kept, Model, ModelSheet, Ref } from './edit-model';
 import {
     applyAdd,
@@ -26,8 +27,7 @@ import {
     textOf,
     written,
 } from './edit-model';
-
-const NO_CAP = Number.POSITIVE_INFINITY;
+import { addSheet, pendingAt } from './support';
 
 // Which lines a workbook uses: the first ones, or the first and the last ones of the rows or of the columns.
 export const Edge = { None: 0, Rows: 1, Columns: 2 } as const;
@@ -103,8 +103,7 @@ export type Counts = {
     unflagged: number;
     compared: number;
     values: number;
-    loops: number;
-    stopped: number;
+    refs: number;
     undone: number;
     rewrites: number;
     several: number;
@@ -158,8 +157,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         unflagged: 0,
         compared: 0,
         values: 0,
-        loops: 0,
-        stopped: 0,
+        refs: 0,
         undone: 0,
         rewrites: 0,
         several: 0,
@@ -252,7 +250,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             model = [...model, { id, name: `Sheet${id.slice(1)}`, cells }];
         }
         const engine: EngineType = new Engine(sourcesOf(model), 0, 0, false);
-        if (pick(2) === 0) engine.recalc(NO_CAP);
+        if (pick(2) === 0) engine.recalc();
         // Whether something was written since the last edit or recalc, and how many edits since the last recalc.
         let unmarked = false;
         let edits = 0;
@@ -269,6 +267,15 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (engine.slots() !== slots) fail(`${engine.slots()} slots, the columns hold ${slots}`);
             counts.slots += 1;
         };
+        // The spans each column keeps its pending rows in, which the pass and every read of an area walk.
+        const spanned = () => {
+            for (const sheet of engine['calc']['workbook'].sheets) {
+                sheet.columns.forEach((column, c) => {
+                    const fault = spanFault(column);
+                    if (fault !== null) fail(`${sheet.id} column ${c}: ${fault}`);
+                });
+            }
+        };
         slotted();
         // The cells of every sheet that hold something in the model or could in the engine.
         const everyCell = (visit: (sheet: ModelSheet, row: number, column: number, cell: Cell | undefined) => void) => {
@@ -281,6 +288,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         };
         const inputs = () => {
             slotted();
+            spanned();
             everyCell((sheet, row, column, cell) => {
                 const text = cell === undefined ? null : textOf(cell, row, column);
                 const held = engine.formulaOf(sheet.id, row, column);
@@ -293,9 +301,9 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         };
         // Right after an edit: a formula that is not flagged already holds what a fresh load computes.
         const unflagged = () => {
-            const { engine: loaded } = fresh(model);
+            const loaded = fresh(model);
             everyCell((sheet, row, column, cell) => {
-                if (cell === undefined || cell.formula === null || engine.isPending(sheet.id, row, column)) return;
+                if (cell === undefined || cell.formula === null || pendingAt(engine, sheet.id, row, column)) return;
                 const shown = show(engine.valueOf(sheet.id, row, column));
                 const expected = show(loaded.valueOf(sheet.id, row, column));
                 if (shown !== expected)
@@ -303,31 +311,31 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 counts.unflagged += 1;
             });
         };
-        const settled = (loops: readonly { sheet: string; row: number; column: number }[]) => {
+        const settled = () => {
             const loaded = fresh(model);
             everyCell((sheet, row, column) => {
-                const shown = show(engine.valueOf(sheet.id, row, column));
-                const expected = show(loaded.engine.valueOf(sheet.id, row, column));
+                const value = engine.valueOf(sheet.id, row, column);
+                const shown = show(value);
+                const expected = show(loaded.valueOf(sheet.id, row, column));
                 if (shown !== expected) fail(`${sheet.id} ${row},${column} is ${shown}, fresh ${expected}`);
-                if (engine.isPending(sheet.id, row, column)) fail(`${sheet.id} ${row},${column} is still pending`);
+                if (pendingAt(engine, sheet.id, row, column)) fail(`${sheet.id} ${row},${column} is still pending`);
                 counts.values += 1;
+                // A loop holds #REF!, as do its readers.
+                if (value === REF) counts.refs += 1;
             });
-            const found = loops.map((cell) => `${cell.sheet}!${cell.row},${cell.column}`).sort();
-            if (found.join(' ') !== loaded.loops.join(' '))
-                fail(`loops ${found.join(' ')}, fresh ${loaded.loops.join(' ')}`);
-            counts.loops += found.length;
             counts.compared += 1;
             if (edits > 1) counts.several += 1;
             edits = 0;
         };
-        const recalc = (cap: number) => {
+        const recalc = () => {
             const before = new Map<string, string>();
             everyCell((sheet, row, column, cell) => {
                 if (cell !== undefined)
                     before.set(`${sheet.id}!${row},${column}`, show(engine.valueOf(sheet.id, row, column)));
             });
-            log.push(`recalc ${cap}`);
-            const result = engine.recalc(cap);
+            log.push('recalc');
+            const result = engine.recalc();
+            spanned();
             const listed = new Set<string>();
             for (let at = 0; at < result.changed.length; at += 4) {
                 // A pass names a sheet by its place among the tabs, which the host gave it.
@@ -343,8 +351,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     fail(`${key} changed unlisted`);
             }
             unmarked = false;
-            if (result.stopped) counts.stopped += 1;
-            else settled(result.loops);
+            settled();
         };
 
         const cover = (applied: Applied, rewrites: readonly Rewrite[]) => {
@@ -405,7 +412,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     // What the sheet itself holds was bound as it entered, which no rewrite reports.
                     const added = applyAdd(model, op.sheet, op.place);
                     applied = { ...added, kept: added.kept.filter((cell) => cell.sheet !== op.sheet.id) };
-                    ({ rewrites } = engine.addSheet(handed(op.sheet), op.place));
+                    ({ rewrites } = addSheet(engine, handed(op.sheet), op.place));
                     removed = removed.filter((sheet) => sheet.id !== op.sheet.id);
                     break;
                 }
@@ -437,10 +444,14 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         const lineEdit = (): Op => {
             const onRows = pick(2) === 0;
             const index = pick(8) === 0 ? 40 : one(onRows ? rows : columns);
-            return {
-                kind: 'lines',
-                edit: { insert: pick(2) === 0, index, count: 1 + pick(3), sheet: present(), rows: onRows },
-            };
+            // One span, or a few that never touch.
+            const end = (onRows ? GRID_ROWS : GRID_COLUMNS) - 1;
+            const spans: [number, number][] = [[index, Math.min(index + pick(3), end)]];
+            for (let more = pick(2) === 0 ? 0 : pick(4); more > 0; more -= 1) {
+                const first = spans[spans.length - 1][1] + 2 + pick(3);
+                if (first <= end) spans.push([first, Math.min(first + pick(3), end)]);
+            }
+            return { kind: 'lines', edit: { insert: pick(2) === 0, spans, sheet: present(), rows: onRows } };
         };
         const blockMove = (): Op => {
             const fromSheet = present();
@@ -502,9 +513,11 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             const gone = removed.length > 0 ? one(removed).id : 's0';
             const from = { fromSheet: present(), row: one(rows), column: one(columns), rows: 1, columns: 1 };
             const refused = one([
-                () => engine.editLines({ insert: true, index: one(rows), count: 1, sheet: gone, rows: true }),
-                () => engine.editLines({ insert: false, index: -1 - pick(3), count: 1, sheet: present(), rows: true }),
-                () => engine.editLines({ insert: true, index: one(columns), count: 0, sheet: present(), rows: false }),
+                () => engine.editLines({ insert: true, spans: oneSpan(one(rows), 1), sheet: gone, rows: true }),
+                () =>
+                    engine.editLines({ insert: false, spans: oneSpan(-1 - pick(3), 1), sheet: present(), rows: true }),
+                () =>
+                    engine.editLines({ insert: true, spans: oneSpan(one(columns), 0), sheet: present(), rows: false }),
                 () => engine.moveCells({ ...from, toSheet: gone, toRow: one(rows), toColumn: one(columns) }),
                 () => engine.moveCells({ ...from, toSheet: present(), toRow: GRID_ROWS, toColumn: one(columns) }),
                 () => engine.moveCells({ ...from, rows: 2, toSheet: present(), toRow: GRID_ROWS - 1, toColumn: 0 }),
@@ -520,7 +533,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 () => engine.renameSheet(gone, 'Later'),
                 () => engine.removeSheet(gone),
                 () => engine.moveSheet(gone, 0),
-                () => engine.addSheet(handed({ ...one(model), name: 'Later' }), 0),
+                () => addSheet(engine, handed({ ...one(model), name: 'Later' }), 0),
             ]);
             log.push('refused');
             let threw = false;
@@ -551,8 +564,9 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 case 'lines': {
                     const { edit } = op;
                     engine.editLines({ ...edit, insert: !edit.insert });
-                    const line = (at: number) =>
-                        at < edit.index ? at : edit.insert ? at - edit.count : at + edit.count;
+                    // A block the edit closed up over deleted lines held one formula on them too.
+                    const { axis } = onAxis({ ...edit, insert: !edit.insert });
+                    const line = (at: number) => mapIndex(axis, at);
                     back = (rewrite) => {
                         if (rewrite.sheet !== edit.sheet) return rewrite;
                         return edit.rows
@@ -598,7 +612,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     break;
                 case 'remove': {
                     const place = before.findIndex((sheet) => sheet.id === op.id);
-                    engine.addSheet(handed(before[place]), place);
+                    addSheet(engine, handed(before[place]), place);
                     break;
                 }
                 case 'rename':
@@ -623,10 +637,10 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (op.kind === 'add') removed = [...removed.filter((sheet) => sheet.id !== op.sheet.id), op.sheet];
             if (op.kind === 'remove') removed = removed.filter((sheet) => sheet.id !== op.id);
             model = before;
-            log.push(`recalc ${NO_CAP}`);
-            const { loops } = engine.recalc(NO_CAP);
+            log.push('recalc');
+            engine.recalc();
             inputs();
-            settled(loops);
+            settled();
             counts.undone += 1;
         };
 
@@ -659,24 +673,24 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             } else if (drawn < 10) {
                 if (pick(5) === 0) refuse();
                 perform(anyEdit());
-            } else if (drawn < 12) recalc(NO_CAP);
-            else if (drawn < 14) recalc(1 + pick(8));
+            } else if (drawn < 14) recalc();
             else {
                 // An edit, taken back, and done again. What was written before it is computed first, as undo's
                 // one recalc holds against a fresh load only the values the inputs give.
-                if (unmarked) recalc(NO_CAP);
+                if (unmarked) recalc();
                 const before = model;
                 const op = anyEdit();
                 const done = perform(op);
                 if (done === null) continue;
-                if (pick(2) === 0) recalc(NO_CAP);
+                if (pick(2) === 0) recalc();
                 undo(op, before, done.applied, done.rewrites);
                 perform(op);
-                recalc(NO_CAP);
+                recalc();
             }
             slotted();
+            spanned();
         }
-        recalc(NO_CAP);
+        recalc();
         counts.workbooks += 1;
     }
     return counts;

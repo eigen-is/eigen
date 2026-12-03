@@ -1,16 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
-import { EditRefusal, Engine } from '../../index';
-import { sheetFinder, storedText } from '../../text';
+import { EditRefusal, Engine, REF } from '../../index';
+import { sheetFinder } from '../../text';
+import { oneSpan } from '../edit/support';
+import { keyOf } from '../text/support';
+import { addSheet } from './support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
-// passes ran to the end, the values and the loops of an engine that loads the same cells fresh and computes them
+// passes ran to the end, the values of an engine that loads the same cells fresh and computes them
 // all. The books are small sheets whose formulas read each other across sheets, by reference, by a name no sheet
 // has yet, by a reference worked out as they run and by the place of a sheet among the tabs, while the sheets they
 // read are removed, added back under their id, renamed and moved, and new sheets shift every place. A book is
 // loaded again as computed now and then and written before its first pass, and passes are capped.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 7;
 const COLUMNS = 5;
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f'];
@@ -81,17 +83,18 @@ function run(seed: number, steps: number, counts: Counts): void {
         ];
         const typed = of(kinds)();
         if (/![A-Z$]/.test(typed)) bump('cross-sheet formulas');
-        return storedText(typed, row, column, sheetFinder(tabs));
+        return keyOf(typed, row, column, sheetFinder(tabs));
     };
+    // A source reports each place once, as a walk of the engine does: a later pick of a place replaces the earlier.
     const cellsOf = (count: number): Held[] => {
-        const cells: Held[] = [];
+        const cells = new Map<number, Held>();
         for (let i = 0; i < count; i += 1) {
             const row = pick(ROWS);
             const column = pick(COLUMNS);
-            if (pick(3) === 0) cells.push([row, column, pick(9), null]);
-            else cells.push([row, column, null, formula(row, column)]);
+            if (pick(3) === 0) cells.set(row * COLUMNS + column, [row, column, pick(9), null]);
+            else cells.set(row * COLUMNS + column, [row, column, null, formula(row, column)]);
         }
-        return cells;
+        return [...cells.values()];
     };
     const source = (tab: Tab, cells: readonly Held[]): SheetSource => ({
         id: tab.id,
@@ -127,8 +130,15 @@ function run(seed: number, steps: number, counts: Counts): void {
             from.cells(tab.id, (row, column, value) => void values.push(`${row},${column} ${shown(value)}`));
             return `${tab.id}: ${values.join(' | ')}`;
         });
-    const loopsOf = (loops: readonly { sheet: string; row: number; column: number }[]) =>
-        loops.map((loop) => `${loop.sheet} ${loop.row},${loop.column}`);
+    // The sheets that hold #REF!, which a loop holds.
+    const refs = (from: Engine) =>
+        tabs.filter((tab) => {
+            let found = false;
+            from.cells(tab.id, (_row, _column, value) => {
+                if (value === REF) found = true;
+            });
+            return found;
+        }).length;
 
     let fresh = false;
     for (let step = 0; step < steps; step += 1) {
@@ -150,8 +160,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                     sheet: tab.id,
                     rows: pick(2) === 0,
                     insert: pick(2) === 0,
-                    index: pick(4),
-                    count: 1,
+                    spans: oneSpan(pick(4), 1),
                 });
                 bump('line edits');
             } else if (what < 16) {
@@ -184,7 +193,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 const place = pick(tabs.length + 1);
                 tabs.splice(place, 0, added);
                 try {
-                    engine.addSheet(source(added, back !== undefined && pick(3) > 0 ? back : cellsOf(5)), place);
+                    addSheet(engine, source(added, back !== undefined && pick(3) > 0 ? back : cellsOf(5)), place);
                 } catch (thrown) {
                     tabs.splice(place, 1);
                     throw thrown;
@@ -211,7 +220,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 tab.filtered = pick(2) === 0 ? [] : [1, 2];
                 engine.setRowsOut(tab.id, tab.hidden, tab.filtered);
             } else if (what < 28) {
-                if (engine.recalc(1 + pick(4)).stopped) bump('stopped passes');
+                engine.recalc();
                 continue;
             }
             if (wasFresh && what < 26) bump('written before the first pass of a computed load');
@@ -224,15 +233,14 @@ function run(seed: number, steps: number, counts: Counts): void {
         }
         if (pick(3) > 0) continue;
         const before = engine.settled();
-        const result = engine.recalc(NO_CAP);
+        const result = engine.recalc();
         if (before) expect({ seed, step, changed: result.changed }).toEqual({ seed, step, changed: [] });
         expect({ seed, step, settled: engine.settled() }).toEqual({ seed, step, settled: true });
         const loaded = new Engine(held(false), now, clock, false);
-        const loops = loopsOf(loaded.recalc(NO_CAP).loops);
+        loaded.recalc();
         expect({ seed, step, values: read(engine) }).toEqual({ seed, step, values: read(loaded) });
-        expect({ seed, step, loops: loopsOf(result.loops) }).toEqual({ seed, step, loops });
         bump('compares');
-        if (new Set(result.loops.map((loop) => loop.sheet)).size > 1) bump('loops on several sheets');
+        if (refs(engine) > 1) bump('#REF! on several sheets');
         if (pick(6) === 0) {
             engine = new Engine(held(true), now, clock, true);
             fresh = true;
@@ -257,10 +265,9 @@ describe('who reads a sheet', () => {
             'places shifted by an add': 1200,
             renames: 2000,
             'sheet moves': 2400,
-            'stopped passes': 1400,
             'computed loads': 1800,
             'written before the first pass of a computed load': 1500,
-            'loops on several sheets': 3400,
+            '#REF! on several sheets': 3400,
             refused: 1300,
         };
         for (const [what, floor] of Object.entries(floors)) {

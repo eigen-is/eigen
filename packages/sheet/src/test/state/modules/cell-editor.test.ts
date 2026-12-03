@@ -5,8 +5,11 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
-import { updateCell } from '../../../state/modules/cell';
-import { openCellEditor } from '../../../state/modules/cell-editor';
+import { cellTextHtml, openCellEditor } from '../../../state/modules/cell-editor';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 installHappyDom();
@@ -34,7 +37,7 @@ function contextWith(cell: Cell | null): Context {
         ],
         visibledatarow: [20, 40],
         visibledatacolumn: [74, 148],
-    }) as Context;
+    }) as SheetsContext;
     ctx.editingCellPosition = [];
     ctx.getRefs().cellInput.current = input;
     return ctx;
@@ -125,21 +128,90 @@ test('a formula formatted as a date opens as its formula', () => {
     expect(input.textContent).toBe('=DATE(2026,1,B1)');
 });
 
-test('an edit of a formula formatted as a date keeps the formula and the format', () => {
-    const ctx = contextWith(DATED);
-    const data = ctx.sheets[0].data;
-    if (!data) throw new Error('no data');
-    data[0][1] = { v: 7, m: '7', ct: { fa: 'General', t: 'n' } };
-    openCellEditor(ctx, 0, 0, { caret: 'end' });
-    input.innerText = '=DATE(2026,2,B1)';
-    updateCell(ctx, 0, 0, input);
-    expect(data[0][0]?.f).toBe('=DATE(2026,2,B1)');
-    expect(data[0][0]?.m).toBe('07/02/2026');
-    expect(data[0][0]?.ct).toEqual({ fa: 'dd/MM/yyyy', t: 'd' });
-});
-
 test('a date with no formula still opens as the date it shows', () => {
     const date = { v: 46026, m: '04/01/2026', ct: { fa: 'dd/MM/yyyy', t: 'd' } };
     openCellEditor(contextWith(date), 0, 0, { caret: 'end' });
     expect(input.textContent).toBe('04/01/2026');
 });
+
+// A cell's text and its runs' styles come from the book, which any collaborator or an uploaded xlsx wrote, and the
+// editor and the formula bar take them through innerHTML: a stored-XSS vector against every viewer were they not escaped.
+function opened(spec: SheetSpec, r = 0, c = 0): HTMLDivElement {
+    const ctx = bookContext(workbookOf(spec, { name: 'Two', cells: { A1: 3 } }));
+    ctx.getRefs().cellInput.current = input;
+    openCellEditor(ctx, r, c);
+    return input;
+}
+
+test("a rich cell of the book opens as its runs, each run's text escaped", () => {
+    const box = opened({ cells: { A1: { s: [{ v: '<img src=q onerror=alert(1)>' }, { v: 'bold', bl: 1 }] } } });
+    expect(box.querySelector('img')).toBeNull();
+    expect([...box.querySelectorAll('span')].map((span) => span.textContent)).toEqual([
+        '<img src=q onerror=alert(1)>',
+        'bold',
+    ]);
+    expect(box.querySelectorAll('span')[1].style.fontWeight).toBe('bold');
+});
+
+test("a run's style cannot close its own attribute", () => {
+    const box = opened({ cells: { A1: { s: [{ v: 'x', fc: "red' onload='alert(1)" }] } } });
+    expect(box.innerHTML).not.toContain('onload=');
+    expect(/style="([^"]*)"/.exec(box.innerHTML)?.[1]).not.toMatch(/['"<>]/);
+});
+
+test('a formula of the book opens as it is typed at its cell, a reference to another sheet by its name', () => {
+    const box = opened(
+        {
+            name: 'One',
+            cells: { B3: '=IFERROR(A3/Two!A1,"No <input> yet")', A3: 6 },
+        },
+        2,
+        1,
+    );
+    expect(box.querySelector('.sheet-formula-text-func')).not.toBeNull();
+    expect(box.textContent).toBe('=IFERROR(A3/Two!A1,"No <input> yet")');
+});
+
+test('a formula a peer stored that does not parse opens as text, its markup escaped', () => {
+    const box = opened({ cells: { A1: { f: '=x<img src=q onerror=alert(1)>' } } });
+    expect(box.querySelector('img')).toBeNull();
+    expect(box.textContent).toBe('x<img src=q onerror=alert(1)>');
+});
+
+test('a reference to a sheet whose name holds markup opens with the name as text', () => {
+    const name = '<img src=q onerror=alert(1)>';
+    const ctx = bookContext(workbookOf({ cells: { A1: `='${name}'!A1&"<b>"` } }, { name, cells: { A1: 3 } }));
+    ctx.getRefs().cellInput.current = input;
+    openCellEditor(ctx, 0, 0);
+    expect(input.querySelector('img, b')).toBeNull();
+    expect(input.textContent).toBe(`='${name}'!A1&"<b>"`);
+});
+
+test('a cell shows in the bar as a person edits it: a formula, a date and a percent as shown, a number as held', () => {
+    const sheet = cellsOfFirst({
+        cells: { A1: 0.5, A2: 1234.5678, A3: 46026, A4: true, A5: '<b>text</b>', A6: '=A1*2', A8: 0.1 + 0.2 },
+        looks: [
+            ['A1', { fa: '0%' }],
+            ['A2', { fa: '#,##0.00' }],
+            ['A3', { fa: 'yyyy-mm-dd' }],
+        ],
+    });
+    const shown = [0, 1, 2, 3, 4, 6, 7].map((row) => cellTextHtml(sheet, row, 0));
+    expect(shown).toEqual([
+        '50%',
+        '1234.5678',
+        '2026-01-04',
+        'TRUE',
+        '&lt;b&gt;text&lt;/b&gt;',
+        '',
+        '0.30000000000000004',
+    ]);
+    const formula = document.createElement('div');
+    formula.innerHTML = cellTextHtml(sheet, 5, 0);
+    expect(formula.textContent).toBe('=A1*2');
+});
+
+function cellsOfFirst(spec: SheetSpec) {
+    const [sheet] = bookContext(workbookOf(spec, { name: 'Two' })).book.sheets();
+    return sheet;
+}

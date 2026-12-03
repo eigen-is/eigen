@@ -1,9 +1,11 @@
 // Each sheet shortcut has one definition: the key that runs it and the label its menu row shows both come from it.
 // The table below spells every shortcut out, so a changed definition fails a key test and a label test here.
 import { afterEach, expect, test } from 'bun:test';
-import { formatForDisplay, parseHotkey } from '@tanstack/react-hotkeys';
+import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { openSubmenu } from '@workspace/ui/test/menu-rows';
+import { stored } from '../../document';
+import { workers } from '../../workers';
 
 installHappyDom();
 
@@ -11,7 +13,6 @@ const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DocSearchProvider } = await import('@workspace/ui/components/search/doc-search-provider');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -21,11 +22,10 @@ afterEach(async () => {
 });
 
 async function mount() {
+    const workbook = createRef<WorkbookInstance>();
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const workbook = createRef<WorkbookInstance>();
-    const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
     const controller = { search: () => [], highlightAll: () => {}, reveal: () => {}, canReplace: true };
     await act(async () => {
         root.render(
@@ -33,7 +33,7 @@ async function mount() {
                 controller,
                 children: createElement(Workbook, {
                     ref: workbook,
-                    data,
+                    ...stored({ id: 's1', name: 'One', cells: { A1: 'x' } }),
                     hooks: {},
                 }),
             }),
@@ -46,27 +46,8 @@ async function mount() {
     const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
     if (!input) throw new Error('no cell editor');
     input.focus();
-    const a1 = () => workbook.current?.getAllSheets()[0]?.data?.[0]?.[0];
+    const a1 = () => workbook.current?.book().sheet('s1')?.value(0, 0) ?? null;
     return { container, input, a1 };
-}
-
-// A keydown as the hotkey's own keys type it on a QWERTY layout.
-async function press(target: HTMLElement, hotkey: string) {
-    const { key, ctrl, meta, shift, alt } = parseHotkey(hotkey);
-    await act(async () => {
-        target.dispatchEvent(
-            new KeyboardEvent('keydown', {
-                key: shift ? key : key.toLowerCase(),
-                code: `Key${key}`,
-                ctrlKey: ctrl,
-                metaKey: meta,
-                shiftKey: shift,
-                altKey: alt,
-                bubbles: true,
-                cancelable: true,
-            }),
-        );
-    });
 }
 
 async function openMenu(container: HTMLElement, label: string) {
@@ -123,41 +104,6 @@ test('Format shows the clear formatting shortcut', async () => {
     expect(shortcutRows()).toEqual([['Clear formatting', formatForDisplay('Mod+\\')]]);
 });
 
-test("⌘\\ clears the selection's formatting, as Format › Clear formatting does", async () => {
-    const { input, a1 } = await mount();
-    await press(input, 'Mod+B');
-    expect(a1()?.bl).toBe(1);
-    await press(input, 'Mod+\\');
-    expect(a1()?.bl).toBeFalsy();
-});
-
-test('⌘Z undoes in the grid, and ⇧⌘Z and ⌘Y redo', async () => {
-    const { input, a1 } = await mount();
-    await press(input, 'Mod+B');
-    expect(a1()?.bl).toBe(1);
-    await press(input, 'Mod+Z');
-    expect(a1()?.bl).toBeFalsy();
-    await press(input, 'Mod+Shift+Z');
-    expect(a1()?.bl).toBe(1);
-    await press(input, 'Mod+Z');
-    await press(input, 'Mod+Y');
-    expect(a1()?.bl).toBe(1);
-});
-
-// In an open cell editor the browser undoes the typing, as in Google Sheets. The sheet's history stays put.
-test('⌘Z, ⇧⌘Z and ⌘Y in an open cell editor leave the sheet history alone', async () => {
-    const { input, a1 } = await mount();
-    await press(input, 'Mod+B');
-    await press(input, 'Mod+I');
-    await press(input, 'Mod+Z');
-    expect([a1()?.bl, a1()?.it ?? 0]).toEqual([1, 0]);
-    await act(async () => {
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', code: 'F2', bubbles: true, cancelable: true }));
-    });
-    for (const hotkey of ['Mod+Z', 'Mod+Shift+Z', 'Mod+Y']) await press(input, hotkey);
-    expect([a1()?.bl, a1()?.it ?? 0]).toEqual([1, 0]);
-});
-
 // Enter and Space open a focused bar menu. They belong to the bar, so the grid must not open its cell editor too.
 test('Enter or Space on a focused bar menu leaves the cell editor closed', async () => {
     const { container } = await mount();
@@ -175,20 +121,105 @@ test('Enter or Space on a focused bar menu leaves the cell editor closed', async
     }
 });
 
-// Google Sheets hands the focus back to the grid after a menu command, so the next key acts on the selection. Radix
-// would leave it on the menu's trigger, whose keys the grid leaves to the bar.
-test('after a menu command the grid has the focus, and its keys act on the selection', async () => {
-    const { container, input, a1 } = await mount();
-    const insert = [...container.querySelectorAll<HTMLElement>('button[aria-haspopup="menu"]')].find(
-        (button) => button.textContent === 'Insert',
-    );
-    if (!insert) throw new Error('no Insert menu');
-    insert.focus();
-    await openMenu(container, 'Insert');
-    await openSubmenu('Row');
-    await clickRow('Insert 1 row above');
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(document.activeElement === input).toBe(true);
-    await press(input, 'Mod+B');
-    expect(a1()?.bl).toBe(1);
+const press = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
+    act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    });
+
+// The frame the Session lands the worker's posts in.
+const nextFrame = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+// A grid that may edit, A1 typed over with "y". The load opens the grid for edits in a frame after the mount. The
+// worker's posts land after the key, as a browser's do: the test's frame runs at once, inside the key's own step.
+async function typedOver() {
+    const mounted = await mount();
+    await nextFrame();
+    const key = async (key: string, init: KeyboardEventInit = {}) => {
+        workers.keep(true);
+        await press(mounted.input, key, init);
+        workers.keep(false);
+        await act(async () => workers.deliver());
+    };
+    await key('y');
+    mounted.input.textContent = 'y';
+    await key('Enter');
+    return { ...mounted, key };
+}
+
+// The grid's undo and redo keys step the book back and forth, as the Edit menu's rows do. happy-dom's platform is not a
+// Mac, so Mod is Ctrl.
+test('Mod+Z undoes an edit on the grid, and Mod+Shift+Z and Ctrl+Y redo it', async () => {
+    const { key, a1 } = await typedOver();
+    expect(a1()).toBe('y');
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await key('z', { code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(a1()).toBe('y');
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await key('y', { code: 'KeyY', ctrlKey: true });
+    expect(a1()).toBe('y');
+});
+
+test("the Edit menu's Undo and Redo are on only while there is a step to take", async () => {
+    const { container, input, key } = await typedOver();
+    const steps = async () => {
+        await nextFrame();
+        await openMenu(container, 'Edit');
+        const rows = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+        const on = (label: string) =>
+            !rows.find((row) => row.textContent?.trim().startsWith(label))?.hasAttribute('data-disabled');
+        const shown = [on('Undo'), on('Redo')];
+        await press(rows[0] as HTMLElement, 'Escape');
+        return shown;
+    };
+    expect(await steps()).toEqual([true, false]);
+    input.focus();
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(await steps()).toEqual([false, true]);
+});
+
+// An open cell editor leaves the undo keys to the browser, which undoes the typing: the book keeps its last edit and the
+// worker is asked for no step.
+test('Mod+Z in an open cell editor undoes no edit of the book', async () => {
+    const { container, input, key, a1 } = await typedOver();
+    await key('q');
+    input.textContent = 'q';
+    await key('z', { code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('y');
+    expect(workers.started.at(-1)?.taken.filter((message) => message.t === 'undo')).toEqual([]);
+    expect(container.querySelector<HTMLElement>('.sheet-input-box')?.style.zIndex).toBe('19');
+});
+
+// A control that closes and leaves the focus on the page, such as the font size box after Enter or the filter menu
+// after Apply, still leaves the undo keys to the book.
+test('with the focus on the page, Mod+Z undoes and Mod+Shift+Z and Ctrl+Y redo', async () => {
+    const { input, a1 } = await typedOver();
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+    const onPage = async (init: KeyboardEventInit) => {
+        workers.keep(true);
+        await press(document.body, init.code === 'KeyY' ? 'y' : 'z', init);
+        workers.keep(false);
+        await act(async () => workers.deliver());
+    };
+    await onPage({ code: 'KeyZ', ctrlKey: true });
+    expect(a1()).toBe('x');
+    await onPage({ code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(a1()).toBe('y');
+    await onPage({ code: 'KeyZ', ctrlKey: true });
+    await onPage({ code: 'KeyY', ctrlKey: true });
+    expect(a1()).toBe('y');
+});
+
+test('a text field of the toolbar keeps Mod+Z for its own typing', async () => {
+    const { container, a1 } = await typedOver();
+    const box = container.querySelector<HTMLInputElement>('input[aria-label="Font size"]');
+    if (!box) throw new Error('no font size box');
+    box.focus();
+    workers.keep(true);
+    await press(box, 'z', { code: 'KeyZ', ctrlKey: true });
+    workers.keep(false);
+    await act(async () => workers.deliver());
+    expect(a1()).toBe('y');
 });

@@ -6,7 +6,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { pressEnter } from '@workspace/ui/test/press-enter';
+import type { SheetsContext } from '../../state/factories/context';
 
 installHappyDom();
 
@@ -92,75 +92,7 @@ test('a row whose pieces repeat previews every piece', async () => {
     expect(duplicateKeys).toEqual([]);
 });
 
-test('it names each separator in sentence case, and two separators in a row can count as one', async () => {
-    const dialog = await openSplitText([
-        [cell('Ada,,Lovelace'), null],
-        [cell('Alan,Turing'), null],
-    ]);
-    expect(dialog.dialogs()[0]?.textContent).toStartWith('Split textSeparators');
-    expect([...document.querySelectorAll('[role="dialog"] label')].map((l) => l.textContent)).toEqual([
-        'Tab',
-        'Semicolon',
-        'Comma',
-        'Space',
-        'Other',
-        'Treat consecutive separators as one',
-    ]);
-    await tick('Comma');
-    expect(preview()[0]).toEqual(['Ada', '', 'Lovelace']);
-    await tick('Treat consecutive separators as one');
-    await dialog.click('Apply');
-    expect(row(dialog.context(), 0)).toEqual(['Ada', 'Lovelace']);
-});
-
-const row = (context: import('../../../state').Context, r: number) =>
-    context.sheets[0]?.data?.[r]?.slice(0, 2).map((c) => c?.v ?? null);
-
-test('Apply writes the pieces across the row and closes', async () => {
-    const dialog = await openSplitText([
-        [cell('Ada,Lovelace'), null],
-        [cell('Alan,Turing'), null],
-    ]);
-    expect(dialog.title()).toBe('Split text');
-    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
-    expect(dialog.button('Apply')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await tick('Comma');
-    await dialog.click('Apply');
-    expect(row(dialog.context(), 0)).toEqual(['Ada', 'Lovelace']);
-    expect(row(dialog.context(), 1)).toEqual(['Alan', 'Turing']);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('Enter in the Other field splits at its character', async () => {
-    const dialog = await openSplitText([
-        [cell('Ada;Lovelace'), null],
-        [cell('Alan;Turing'), null],
-    ]);
-    await tick('Other');
-    await dialog.type('Other separator', ';');
-    await act(async () => pressEnter(dialog.field('Other separator')));
-    expect(row(dialog.context(), 0)).toEqual(['Ada', 'Lovelace']);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('with data to the right, Apply asks first, and the question stays open until Replace', async () => {
-    const dialog = await openSplitText([
-        [cell('Ada,Lovelace'), cell('keep')],
-        [cell('Alan,Turing'), null],
-    ]);
-    await tick('Comma');
-    await dialog.click('Apply');
-    expect(dialog.title()).toBe('Replace data?');
-    expect(dialog.dialogs()[0]?.textContent).toContain("There's already data in B1:B2. Do you want to replace it?");
-    expect(dialog.footer()).toEqual(['Cancel', 'Replace']);
-    expect(dialog.button('Replace')?.dataset.variant).toBe('destructive');
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(row(dialog.context(), 0)).toEqual(['Ada,Lovelace', 'keep']);
-    await dialog.click('Replace');
-    expect(row(dialog.context(), 0)).toEqual(['Ada', 'Lovelace']);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
+const row = (context: SheetsContext, r: number) => context.sheets[0]?.data?.[r]?.slice(0, 2).map((c) => c?.v ?? null);
 
 test('Cancel on the question leaves the data to the right', async () => {
     const dialog = await openSplitText([

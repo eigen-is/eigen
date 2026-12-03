@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
 import { weasyPrintPython } from '../pdf-test-helpers';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
@@ -31,11 +32,25 @@ beforeAll(async () => {
     seedSheetsDoc(collab.doc, buildGoldenSheets(), buildGoldenOps());
 });
 
-function exportRequest(format: string) {
+function exportRequest(format: string, path = sheetsPath) {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsPath.id}/export/${format}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${path.id}/export/${format}`,
     );
+}
+
+async function sheetsFile(fileName: string, seed: (doc: Y.Doc) => void): Promise<DrivePath> {
+    const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+    const path = await drivePost<DrivePath>(
+        ctx.alice.user.sessionToken,
+        ctx.alice.user.id,
+        mountId,
+        `folder/${root.id}/create/sheets`,
+        { fileName },
+    );
+    const home = await getHome(ctx.alice.user.id);
+    seed((await home.drive.getCollabDocument(mountId, path.id)).doc);
+    return path;
 }
 
 describe('Sheets export route — response contract', () => {
@@ -68,19 +83,47 @@ describe('Sheets export route — response contract', () => {
 
         const buffer = Buffer.from(await res.arrayBuffer());
         expect(buffer.subarray(0, 2).toString()).toBe('PK');
-        const sheets = xlsxToSheets(buffer);
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Dashboard', 'Data', 'Empty']);
-        const cell = (r: number, c: number) => sheets[0].celldata?.find((entry) => entry.r === r && entry.c === c)?.v;
-        expect(cell(1, 0)?.v).toBe('Region 1');
-        expect(cell(1, 1)?.v).toBe(48);
+        const sheets = importedSheets(buffer);
+        expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
+        expect(cellAt(sheets[0], 'A2')?.v).toBe('Region 1');
+        expect(cellAt(sheets[0], 'B2')?.v).toBe(48);
         // The server-side recalc ran before the workbook was built.
-        expect(cell(1, 5)).toMatchObject({ f: '=SUM(B2:E2)', v: GOLDEN_ROW1_TOTAL });
+        expect(formulaAt(sheets[0], 'F2')).toBe('=SUM(B2:E2)');
+        expect(cellAt(sheets[0], 'F2')?.v).toBe(GOLDEN_ROW1_TOTAL);
     }, 60_000);
 
     test('an unsupported format is rejected with 400', async () => {
         const res = await exportRequest('docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
+    }, 60_000);
+});
+
+// A workbook no book loads from is refused with the reason, on every format: an old v2 snapshot, which no reader opens
+// any more, and a snapshot that is no workbook at all.
+describe('Sheets export route — a workbook the book cannot open', () => {
+    test.each(['html', 'xlsx'])(
+        'refuses the %s export of an old v2 snapshot with 409',
+        async (format) => {
+            const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
+                doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
+            );
+            const res = await exportRequest(format, old);
+            expect(res.status).toBe(409);
+            expect(await res.text()).toContain('This workbook does not open (unreadable) and cannot be exported');
+        },
+        60_000,
+    );
+
+    test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
+        const old = await sheetsFile('Old Snapshot again', (doc) =>
+            doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
+        );
+        const corrupt = await sheetsFile('Corrupt', (doc) => doc.getMap('state').set('snapshot', '{"f":"no format"}'));
+        const refused = await exportRequest('html', old);
+        const held = await exportRequest('html', corrupt);
+        expect(held.status).toBe(409);
+        expect(await held.text()).toBe(await refused.text());
     }, 60_000);
 });
 

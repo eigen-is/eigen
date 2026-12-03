@@ -2,7 +2,7 @@
 // grid reads them too, and the theme's. A canvas can't take var(), so they are read off the canvas
 // element, inside the light-pinned .eigen-paper, once per synchronous draw burst (a redraw is at
 // most four freeze-region passes); the microtask flush makes a theme switch re-resolve on the next
-// redraw.
+// redraw. A cell's own colors come from its look.
 
 export type CanvasColors = {
     gridLine: string;

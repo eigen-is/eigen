@@ -1,14 +1,6 @@
-// Anchor geometry for popups that follow a cell but render outside the grid.
-// The body overlay layer is a sticky 0×0 anchor at the cell area's scrollport
-// origin, and OverlayRegion translates its content by the pane's scroll — so an
-// overlay child at sheet-content coordinates paints at (content − pane scroll)
-// from that origin. A portaled dialog is position:fixed and needs the same
-// point in viewport coordinates instead.
-//
-// content* is in sheet-content coordinates, as ctx.visibledatacolumn / visibledatarow
-// give them. area* is the client rect origin of the cell area — where the overlay layer
-// sticks; it already excludes the row and column headers, which sit outside that element.
-// fixed* is the anchor pane's freeze-pinned scroll per axis; null follows the scroll bus.
+// Where a popup that follows a cell but renders outside the grid sits in the viewport, such as the link dialog, which
+// is position:fixed. A point in sheet pixels, less the pane's scroll, measured from the cell area's corner on screen,
+// gives it. A frozen axis takes its pane's fixed scroll instead of the live one.
 
 export type ViewportPoint = {
     left: number;

@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { handleNumberFormat } from '../../state';
+import { formatCells } from '../../state/writers/looks';
 import type { FormatPreview } from './format-pattern';
 
 // `error` says what is wrong with the format as typed, and `missing` what an empty one lacks. The fields get the
@@ -31,7 +31,7 @@ export function FormatDialog({
     missing?: string;
     children: (problem: string | undefined) => ReactNode;
 }) {
-    const { setContext, refs } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
 
     return (
@@ -41,11 +41,7 @@ export function FormatDialog({
                 changed={changed}
                 onSubmit={() => {
                     if (error ?? missing) return false;
-                    setContext((ctx) => {
-                        const cellInput = refs.cellInput.current;
-                        if (!cellInput) return;
-                        handleNumberFormat(ctx, cellInput, pattern);
-                    });
+                    setContext((ctx, apply) => formatCells(ctx, apply, { fa: pattern }));
                 }}
             >
                 <FormatFields error={error} missing={missing}>

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { engineOf, valueAt } from '../recalc/support';
 
-const ALL = Number.POSITIVE_INFINITY;
 const ROWS = 20_000;
 
 // What a run costs in the two things a copy of a range into an array of values costs: the elements pushed onto
@@ -42,7 +41,7 @@ function lookupTable(): Record<string, Literal> {
 describe('an operator reads a range where it lies', () => {
     test('arithmetic over 20,000 rows makes no array of values: its numbers are read from the column', () => {
         const engine = engineOf({ s1: { ...lookupTable(), E1: `=SUM(C1:C${ROWS}*2)`, E2: `=SUM(-C1:C${ROWS})` } });
-        const { pushed } = counted(() => engine.recalc(ALL));
+        const { pushed } = counted(() => engine.recalc());
         expect(valueAt(engine, 'E1')).toBe(ROWS * (ROWS + 1));
         expect(valueAt(engine, 'E2')).toBe((-ROWS * (ROWS + 1)) / 2);
         expect(pushed).toBeLessThan(ROWS / 10);
@@ -58,7 +57,7 @@ describe('an operator reads a range where it lies', () => {
                 E4: `=SUMPRODUCT((A1:A${ROWS}=E1)*(B1:B${ROWS}=E2)*C1:C${ROWS})`,
             },
         });
-        const { pushed, uppered } = counted(() => engine.recalc(ALL));
+        const { pushed, uppered } = counted(() => engine.recalc());
         // Row 199 is the first that is 49 past a multiple of 50 and 3 past a multiple of 7, and every 350th after.
         expect(valueAt(engine, 'E3')).toBe(199);
         let sum = 0;
@@ -71,7 +70,7 @@ describe('an operator reads a range where it lies', () => {
 
     test('an ordering of 20,000 texts reads their keys from the string table too', () => {
         const engine = engineOf({ s1: { ...lookupTable(), E1: 'key 25', E3: `=SUMPRODUCT(--(A1:A${ROWS}<E1))` } });
-        const { uppered } = counted(() => engine.recalc(ALL));
+        const { uppered } = counted(() => engine.recalc());
         // Of every 50 keys, 18 sort below "KEY 25": 0, 1, 10 to 19, 2 and 20 to 24.
         expect(valueAt(engine, 'E3')).toBe((ROWS / 50) * 18);
         expect(uppered).toBeLessThan(100);

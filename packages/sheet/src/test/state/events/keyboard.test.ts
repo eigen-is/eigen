@@ -7,18 +7,17 @@
 // happy-dom at module scope the way events/mouse-cell.test.ts does.
 
 import { describe, expect, spyOn, test } from 'bun:test';
-import { Window } from 'happy-dom';
+import type { Op } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
-import type { Cell, DataValidationRule, SingleRange } from '../../../state/types';
-import { contextFactory, selectionFactory } from '../factories/context';
+import type { Cell, DataValidationRule } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
+import { contextFactory, loaded, selectionFactory } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-const win = new Window();
-g.window = win;
-g.document = win.document;
+const win = installHappyDom();
 
 const anchor = win.document.createElement('div');
 anchor.id = 'sheet-validation-list-anchor';
@@ -27,12 +26,12 @@ win.document.body.appendChild(anchor);
 const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
 
 function listContext(rule: DataValidationRule | null = LIST) {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheetFocused = true;
     ctx.editingCellPosition = [];
     ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
     if (rule) ctx.sheets[0].dataValidations = validationsByCell({ '1_1': rule });
-    return ctx;
+    return loaded(ctx);
 }
 
 // The shortcut modifier: ⌘ on a Mac, Ctrl elsewhere, as the hotkey matcher reads the platform.
@@ -46,12 +45,13 @@ type KeyOptions = {
     code?: string;
     cellInput?: HTMLDivElement;
     target?: EventTarget;
+    apply?: (ops: Op[]) => boolean;
 };
 
 function keyDown(
     ctx: Context,
     key: string,
-    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target }: KeyOptions = {},
+    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target, apply = () => true }: KeyOptions = {},
 ) {
     let prevented = false;
     const input = cellInput ?? (win.document.createElement('div') as unknown as HTMLDivElement);
@@ -69,7 +69,7 @@ function keyDown(
         },
         stopPropagation() {},
     } as unknown as KeyboardEvent;
-    handleGlobalKeyDown(ctx, input, e);
+    handleGlobalKeyDown(ctx, apply, input, e, ctx.allowEdit);
     return prevented;
 }
 
@@ -147,80 +147,6 @@ describe('handleGlobalKeyDown — Ctrl+Shift+F focus toggle', () => {
     });
 });
 
-// Ctrl+D / Ctrl+R copy the edge cell whole: a formula shifts with the engine's reference
-// rules, a value keeps its type and format.
-describe('handleGlobalKeyDown — Ctrl+D / Ctrl+R fill', () => {
-    const formulas = ['=$B1', '=Z1', '=AA1', '=LOG10(B1)', '=ATAN2(B1,C1)', '=B$1', '=IF(B1="A1",1,2)'];
-    const values: Cell[] = [
-        { v: 45306, m: '2024-01-15', ct: { fa: 'yyyy-MM-dd', t: 'd' } },
-        { v: 0.5, m: '50%', ct: { fa: '0%', t: 'n' } },
-        { v: '007', m: '007', ct: { fa: '@', t: 's' }, qp: 1 },
-    ];
-    const sources: Cell[] = [
-        ...formulas.map((f): Cell => ({ f, v: 0, m: '0', ct: { fa: 'General', t: 'n' } })),
-        ...values,
-    ];
-    const FIRST = 30;
-
-    function fillContext(seed: (data: (Cell | null)[][]) => void, selection: SingleRange) {
-        const data = Array.from({ length: 12 }, (_, r) =>
-            Array.from({ length: 40 }, (_, c): Cell | null => ({
-                v: r * 100 + c,
-                m: `${r * 100 + c}`,
-                ct: { fa: 'General', t: 'n' },
-            })),
-        );
-        seed(data);
-        const ctx = contextFactory({
-            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
-            selections: [{ ...selection, row_focus: selection.row[0], column_focus: selection.column[0] }],
-        }) as Context;
-        ctx.sheetFocused = true;
-        ctx.editingCellPosition = [];
-        return ctx;
-    }
-
-    test('Ctrl+D shifts formulas down and copies values whole', () => {
-        const ctx = fillContext((data) => data[0].splice(FIRST, sources.length, ...sources), {
-            row: [0, 2],
-            column: [FIRST, FIRST + sources.length - 1],
-        });
-        keyDown(ctx, 'd', { mod: true });
-        const row = ctx.sheets[0].data![2];
-        expect(formulas.map((_, i) => row[FIRST + i]?.f)).toEqual([
-            '=$B3',
-            '=Z3',
-            '=AA3',
-            '=LOG10(B3)',
-            '=ATAN2(B3,C3)',
-            '=B$1',
-            '=IF(B3="A1",1,2)',
-        ]);
-        expect(values.map((_, i) => row[FIRST + formulas.length + i])).toEqual(values);
-    });
-
-    test('Ctrl+R shifts formulas right and copies values whole', () => {
-        const ctx = fillContext(
-            (data) => {
-                for (const [i, cell] of sources.entries()) data[i][FIRST] = cell;
-            },
-            { row: [0, sources.length - 1], column: [FIRST, FIRST + 2] },
-        );
-        keyDown(ctx, 'r', { mod: true });
-        const column = ctx.sheets[0].data!.map((row) => row[FIRST + 2]);
-        expect(formulas.map((_, i) => column[i]?.f)).toEqual([
-            '=$B1',
-            '=AB1',
-            '=AC1',
-            '=LOG10(D1)',
-            '=ATAN2(D1,E1)',
-            '=D$1',
-            '=IF(D1="A1",1,2)',
-        ]);
-        expect(values.map((_, i) => column[formulas.length + i])).toEqual(values);
-    });
-});
-
 // Ctrl+Arrow stops on a rich-text cell, which keeps its text in its runs with no `v`.
 describe('handleGlobalKeyDown — Ctrl+Arrow over rich text', () => {
     test('Ctrl+Down stops on a rich cell below a gap', () => {
@@ -230,7 +156,7 @@ describe('handleGlobalKeyDown — Ctrl+Arrow over rich text', () => {
             // No `row` or `column`: a loaded sheet has neither until a row or column is inserted.
             sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
             selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         keyDown(ctx, 'ArrowDown', { mod: true });
@@ -252,7 +178,7 @@ describe('handleGlobalKeyDown — Ctrl+Arrow in each direction', () => {
         const ctx = contextFactory({
             sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
             selections: [{ row: [2, 2], column: [2, 2], row_focus: 2, column_focus: 2 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         return ctx;
@@ -305,29 +231,56 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
     function editing(text: string) {
         const ctx = listContext(null);
         ctx.editingCellPosition = [1, 1];
-        const cellInput = win.document.createElement('div');
-        cellInput.textContent = text;
-        return { ctx, cellInput: cellInput as unknown as HTMLDivElement };
+        const cellInput = win.document.createElement('div') as unknown as HTMLDivElement;
+        cellInput.innerText = text;
+        ctx.getRefs().cellInput.current = cellInput;
+        const applied: Op[][] = [];
+        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) > 0 };
     }
 
-    test('Tab commits the edit and moves right', () => {
-        const { ctx, cellInput } = editing('42');
-        expect(keyDown(ctx, 'Tab', { cellInput })).toBe(true);
-        expect(ctx.sheets[0].data?.[1][1]?.v).toBe(42);
+    test('Tab types the edit into its cell, ends it and moves right', () => {
+        const { ctx, cellInput, applied, apply } = editing('42');
+        expect(keyDown(ctx, 'Tab', { cellInput, apply })).toBe(true);
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: 42 }]] }]]);
+        expect(ctx.warning).toBeUndefined();
         expect(ctx.editingCellPosition).toEqual([]);
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 2 });
     });
 
-    test('Shift+Tab commits the edit and moves left', () => {
-        const { ctx, cellInput } = editing('north');
-        keyDown(ctx, 'Tab', { cellInput, shiftKey: true });
-        expect(ctx.sheets[0].data?.[1][1]?.v).toBe('north');
+    test('Shift+Tab types the edit the same way and moves left', () => {
+        const { ctx, cellInput, applied, apply } = editing('north');
+        keyDown(ctx, 'Tab', { cellInput, shiftKey: true, apply });
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: 'north' }]] }]]);
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 0 });
+    });
+
+    // A reload makes the grid read-only for a moment; the edit waits for it, its text kept.
+    test('a read-only grid that still holds an open edit types nothing and keeps the edit open where it is', () => {
+        for (const key of ['Tab', 'Enter']) {
+            const { ctx, cellInput, applied, apply } = editing('42');
+            ctx.allowEdit = false;
+            keyDown(ctx, key, { cellInput, apply });
+            expect(applied).toEqual([]);
+            expect(ctx.editingCellPosition).toEqual([1, 1]);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 1 });
+        }
+    });
+
+    test('a formula too long to store is refused with the edit kept open where it is, as in Excel', () => {
+        for (const key of ['Tab', 'Enter']) {
+            const { ctx, cellInput, applied, apply } = editing(`=${'1+'.repeat(5_000)}1`);
+            keyDown(ctx, key, { cellInput, apply });
+            expect(applied).toEqual([]);
+            expect(ctx.warning).toBe('This formula is too long.');
+            expect(ctx.editingCellPosition).toEqual([1, 1]);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 1 });
+        }
     });
 });
 
-// Ctrl+Shift+; puts the date and time into the closed editor. Nothing is written until the edit commits.
-describe('handleGlobalKeyDown — the date shortcut', () => {
+// Ctrl+; puts the date into the closed editor and Ctrl+Shift+; the time, as in Excel. Nothing is written until the
+// edit commits.
+describe('handleGlobalKeyDown — the date and time shortcuts', () => {
     function filled() {
         const ctx = listContext(null);
         const data = ctx.sheets[0].data;
@@ -339,10 +292,24 @@ describe('handleGlobalKeyDown — the date shortcut', () => {
 
     test('opens with the date and leaves the cell as it was, so Escape restores it', () => {
         const { ctx, cellInput } = filled();
-        keyDown(ctx, ':', { ctrlKey: true, shiftKey: true, cellInput });
+        keyDown(ctx, ';', { mod: true, cellInput });
         expect(ctx.editingCellPosition).toEqual([1, 1]);
-        expect(cellInput.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+        expect(cellInput.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(ctx.sheets[0].data?.[1][1]?.v).toBe('keep');
+    });
+
+    test('with Shift opens with the time, whichever key the layout reports', () => {
+        for (const key of [':', ';']) {
+            const { ctx, cellInput } = filled();
+            keyDown(ctx, key, { mod: true, shiftKey: true, cellInput });
+            expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
+        }
+    });
+
+    test('a layout that types : without Shift opens with the time too', () => {
+        const { ctx, cellInput } = filled();
+        keyDown(ctx, ':', { mod: true, cellInput });
+        expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
     });
 
     test('a typed key opens the filled cell empty, for the key to type over, and writes nothing', () => {
@@ -368,7 +335,7 @@ describe('handleGlobalKeyDown — the date shortcut', () => {
 // confirms a composition after compositionend, so with isComposing false.
 describe('handleGlobalKeyDown — a key during a composition', () => {
     function closedOn(cell: Cell | null) {
-        const ctx = contextFactory({ selections: selectionFactory([1, 1], [1, 1], 1, 1) }) as Context;
+        const ctx = contextFactory({ selections: selectionFactory([1, 1], [1, 1], 1, 1) }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         const data = ctx.sheets[0].data;
@@ -396,7 +363,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             },
             stopPropagation() {},
         } as unknown as KeyboardEvent;
-        handleGlobalKeyDown(ctx, cellInput, e);
+        handleGlobalKeyDown(ctx, () => true, cellInput, e, ctx.allowEdit);
         return prevented;
     }
 
@@ -445,14 +412,15 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
         expect(ctx.selections?.[0].row_focus).toBe(1);
     });
 
-    test('the real Enter after the composition commits and moves down', () => {
-        const { ctx, cellInput, cell } = closedOn(null);
+    test('the real Enter after the composition ends the edit and moves down', () => {
+        const { ctx, cellInput } = closedOn(null);
         imeKey(ctx, cellInput, 'Process', false);
         cellInput.textContent = '日本語';
         imeKey(ctx, cellInput, 'Enter', true);
-        keyDown(ctx, 'Enter', { cellInput });
+        const applied: Op[][] = [];
+        keyDown(ctx, 'Enter', { cellInput, apply: (ops) => applied.push(ops) > 0 });
         expect(ctx.editingCellPosition).toEqual([]);
-        expect(cell()?.v).toBe('日本語');
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: '日本語' }]] }]]);
         expect(ctx.selections?.[0].row_focus).toBe(2);
     });
 });
@@ -492,19 +460,64 @@ describe('handleGlobalKeyDown — no selection', () => {
 describe('handleGlobalKeyDown — letter shortcuts', () => {
     function lettersContext() {
         const ctx = contextFactory({
-            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data: [[{ v: 'a', m: 'a' }]] }],
+            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data: [[{ v: 'Item 1', m: 'Item 1' }]] }],
             selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         return ctx;
     }
 
-    test('⌘B, ⌘I and ⌘U bold, italicize and underline the selected cell', () => {
-        const ctx = lettersContext();
-        for (const letter of ['b', 'i', 'u']) expect(keyDown(ctx, letter, { mod: true })).toBe(true);
-        const cell = ctx.sheets[0].data?.[0][0];
-        expect([cell?.bl, cell?.it, cell?.un]).toEqual([1, 1, 1]);
+    test('⌘B, ⌘I and ⌘U turn their style on over the selection, and ⌘\\ clears its formatting', () => {
+        const written = ['b', 'i', 'u', '\\'].map((letter) => {
+            const applied: Op[][] = [];
+            keyDown(lettersContext(), letter, { mod: true, apply: (ops) => applied.push(ops) > 0 });
+            const op = applied[0]?.[0];
+            return op?.kind === 'format' && 'ranges' in op ? [op.set, op.clear?.length] : op;
+        });
+        expect(written).toEqual([
+            [{ bl: 1 }, 0],
+            [{ it: 1 }, 0],
+            [{ un: 1 }, 0],
+            [{}, LOOK_KEYS.length],
+        ]);
+    });
+
+    // The first selected line fills the rest, a copy with no series; one line alone takes the line before it, as in Excel.
+    test('⌘D fills the selection down from its first row, and ⌘R right from its first column', () => {
+        const filled = (letter: string, row: number[], column: number[]) => {
+            const ctx = lettersContext();
+            ctx.selections = [{ row, column, row_focus: row[0], column_focus: column[0] }];
+            const applied: Op[][] = [];
+            keyDown(ctx, letter, { mod: true, apply: (ops) => applied.push(ops) > 0 });
+            // The selection stays, and its active cell with it, as in Excel.
+            expect(ctx.selections).toEqual([{ row, column, row_focus: row[0], column_focus: column[0] }]);
+            const input = applied[0]?.find((op) => op.kind === 'input');
+            if (!input) return undefined;
+            const cells = input.cells?.map(([r, c, content]) => [[r, c, r, c], content]) ?? [];
+            return [...(input.runs ?? []), ...cells];
+        };
+        expect(filled('d', [0, 2], [0, 0])).toEqual([[[1, 0, 2, 0], { v: 'Item 1' }]]);
+        expect(filled('d', [1, 1], [0, 0])).toEqual([[[1, 0, 1, 0], { v: 'Item 1' }]]);
+        expect(filled('r', [0, 0], [0, 2])).toEqual([[[0, 1, 0, 2], { v: 'Item 1' }]]);
+        expect(filled('r', [0, 0], [1, 1])).toEqual([[[0, 1, 0, 1], { v: 'Item 1' }]]);
+        expect(filled('d', [0, 0], [0, 0])).toBeUndefined();
+        expect(filled('r', [0, 0], [0, 0])).toBeUndefined();
+    });
+
+    test('a read-only grid says nothing for the same keys and writes nothing', () => {
+        for (const letter of ['b', 'i', 'u', 'd', 'r']) {
+            const ctx = lettersContext();
+            ctx.allowEdit = false;
+            keyDown(ctx, letter, { mod: true });
+            expect(ctx.warning).toBeUndefined();
+        }
+    });
+
+    test('Delete empties the selection', () => {
+        const batches: Op[][] = [];
+        keyDown(lettersContext(), 'Delete', { apply: (ops) => batches.push(ops) > 0 });
+        expect(batches).toEqual([[{ kind: 'input', sheet: 'id_1', runs: [[[0, 0, 0, 0], null]] }]]);
     });
 
     test('⌘V lets the browser fire its paste', () => {
@@ -523,11 +536,10 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         expect(ctx.copyState?.copyRange).toEqual([{ row: [0, 0], column: [0, 0] }]);
     });
 
-    test('⌘X on Dvorak cuts and does not bold', () => {
+    test('⌘X on Dvorak cuts, and does not bold', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'x', { mod: true, code: 'KeyB' });
-        expect(ctx.copyState?.cut).toBe(true);
-        expect(ctx.sheets[0].data?.[0][0]?.bl).toBeUndefined();
+        expect([ctx.copyState?.cut, ctx.warning]).toEqual([true, undefined]);
     });
 });
 

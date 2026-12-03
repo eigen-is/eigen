@@ -1,0 +1,133 @@
+// The filter menu reads the book: a column's values and dates, its colors, and the rows the other columns' filters
+// hide.
+
+import { describe, expect, test } from 'bun:test';
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { shownFilterRect } from '../../../state/modules/filter';
+import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter-menu';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
+
+// A filter over A1:B6, its header on row 0. Column B's filter hides row 3.
+function filtered() {
+    return bookContext(
+        workbookOf({
+            cells: {
+                A1: 'Head',
+                A2: 5,
+                A3: 45_000,
+                A4: 'hidden by B',
+                A5: 0.5,
+                A6: '=1/0',
+                B4: 'x',
+            },
+            looks: [
+                ['A3', { fa: 'yyyy-mm-dd', bg: '#ff0000' }],
+                ['A5', { fa: '0%', fc: '#00ff00' }],
+            ],
+            rows: [[[4, 4], { hidden: 1 }]],
+            records: {
+                filter: { f: { rect: [0, 0, 5, 1] } },
+                filterColumn: {
+                    b: { filter: 'f', column: 1, rows: [[3, 3]] },
+                    a: { filter: 'f', column: 0, rows: [[1, 1]] },
+                },
+            },
+        }),
+    );
+}
+
+describe('the filter menu reads the book', () => {
+    test('one value shown two ways lists once for each way, with its rows', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 0.5, A3: 0.5, A4: 0.5 },
+                looks: [['A3', { fa: '0%' }]],
+                records: { filter: { f: { rect: [0, 0, 3, 0] } } },
+            }),
+        );
+        const { values, flattenValues } = getFilterColumnValues(ctx, 0, 0, 3);
+        expect(values.map(({ text, rows }) => [text, rows])).toEqual([
+            ['0.5', [1, 3]],
+            ['50%', [2]],
+        ]);
+        expect(flattenValues).toEqual(['0.5', '50%']);
+    });
+
+    test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 1, A3: { v: '1' }, A4: 'null', A6: 1 },
+                records: { filter: { f: { rect: [0, 0, 5, 0] } } },
+            }),
+        );
+        const { values, valueRowMap } = getFilterColumnValues(ctx, 0, 0, 5);
+        expect(values.map(({ key, text }) => [text, valueRowMap[key]])).toEqual([
+            ['1', [1, 2, 5]],
+            ['null', [3]],
+            ['(Null)', [4]],
+        ]);
+    });
+
+    test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
+        const { values, valuesUncheck, dates, visibleRows } = getFilterColumnValues(filtered(), 0, 0, 5);
+        expect(visibleRows).toEqual([1, 2, 4, 5]);
+        expect(values.map(({ value, text }) => [value, text])).toEqual([
+            [5, '5'],
+            [0.5, '50%'],
+            ['#DIV/0!', '#DIV/0!'],
+        ]);
+        expect(valuesUncheck).toEqual(['[5,"5"]']);
+        expect(dates.map(({ text, children }) => [text, children[0].text, children[0].children[0].text])).toEqual([
+            ['2023', 'March', '15'],
+        ]);
+    });
+
+    test("the rows other columns hide stay out, and its own column's spans uncheck the values on them", () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 1, A3: 2, A4: 3, A5: 4, A6: 5, A7: 6, A8: 7 },
+                records: {
+                    filter: { f: { rect: [0, 0, 7, 1] } },
+                    filterColumn: {
+                        a: {
+                            filter: 'f',
+                            column: 0,
+                            rows: [
+                                [1, 2],
+                                [5, 5],
+                            ],
+                        },
+                        b: { filter: 'f', column: 1, rows: [[2, 3]] },
+                        c: { filter: 'f', column: 2, rows: [[7, 7]] },
+                    },
+                },
+            }),
+        );
+        const { visibleRows, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
+        expect(visibleRows).toEqual([1, 4, 5, 6]);
+        expect(valuesUncheck).toEqual(['[1,"1"]', '[5,"5"]']);
+    });
+
+    test('the colors list each fill and text color, unchecked where a row is hidden by hand or by a filter', () => {
+        const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
+        expect(bgColors.map(({ color, checked, rows }) => [color, checked, rows])).toEqual([
+            ['#ffffff', false, [1, 3, 4, 5]],
+            ['#ff0000', true, [2]],
+        ]);
+        expect(fcColors.map(({ color, checked }) => [color, checked])).toEqual([
+            ['#000000', false],
+            ['#00ff00', false],
+        ]);
+    });
+
+    test('a range past the shown grid is read to its last row and column, never one past them', () => {
+        const ctx = bookContext(
+            workbookOf({ records: { filter: { f: { rect: [2, 1, GRID_ROWS - 1, GRID_COLUMNS - 1] } } } }),
+        );
+        const rows = ctx.visibledatarow.length;
+        const columns = ctx.visibledatacolumn.length;
+        expect(rows).toBeLessThan(GRID_ROWS);
+        expect(shownFilterRect(ctx)).toEqual([2, 1, rows - 1, columns - 1]);
+    });
+});

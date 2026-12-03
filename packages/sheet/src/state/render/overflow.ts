@@ -1,12 +1,11 @@
-// Text-overflow geometry: which text cells spill across their empty
-// neighbours, as in Google Sheets and Excel.
+// Text-overflow geometry: which text cells spill across their empty neighbors, as in Google Sheets and Excel. The
+// painter works the spans out once a pass, row by row, and asks of a cell whether text from another covers it.
 
-import { cellDisplay, cellValue } from '../../engine/format';
-import type { Cell } from '../../engine/types';
-import type { Context } from '../context';
-import { getFlowdata, getSheetConfig } from '../context';
-import { normalizedCellAttr } from '../modules/cell';
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
+import type { Sheet } from '../../engine/book/handle';
+import { horizontalAlign } from '../../engine/format';
 import { getCellTextInfo } from '../modules/text';
+import { textPartsAt } from './cell-text';
 import { colEndX, colStartX } from './geometry';
 import type { CellOverflowItem, CellOverflowMap, RenderPass } from './types';
 
@@ -17,45 +16,95 @@ export const OVERFLOW_REACH_COLUMNS = 256;
 // needs 4px more than its own width to show whole.
 const TEXT_INSET = 4;
 
-// A value of any kind stops a spill, a space or a formula's empty result included, and so does a merge; style doesn't.
-function blocksOverflow(cell: Cell | null | undefined): boolean {
-    if (!cell) return false;
-    const display = cellDisplay(cell);
-    return cell.mc != null || cell.f != null || (display != null && display !== '');
+// The spans of the rows in view that have one, from the merges along the overflow's reach.
+export function computeCellOverflowMap(
+    pass: Pick<RenderPass, 'sheetCtx' | 'sheet' | 'validationAt' | 'renderCtx'>,
+    merges: readonly Rect[],
+    colStart: number,
+    colEnd: number,
+    rowStart: number,
+    rowEnd: number,
+): CellOverflowMap {
+    const { sheetCtx, sheet, validationAt, renderCtx } = pass;
+    const map: CellOverflowMap = {};
+    // A row past the last one that holds a cell has no source to spill.
+    const last = Math.min(rowEnd, sheet.extent().lastRow);
+    for (let r = rowStart; r <= last; r += 1) {
+        const spans = rowOverflowSpans(
+            sheet,
+            merges.filter(([top, , bottom]) => top <= r && r <= bottom),
+            r,
+            sheetCtx.visibledatacolumn,
+            colStart,
+            colEnd,
+            // A tick box shows a glyph; its label never spills.
+            (c, look) =>
+                validationAt(r, c)?.type === 'checkbox'
+                    ? 0
+                    : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
+        );
+        if (spans) map[r] = spans;
+    }
+    return map;
 }
 
-function spillsText(cell: Cell | null | undefined): cell is Cell {
-    const value = cellValue(cell);
-    return (
-        !!cell && cell.mc == null && normalizedCellAttr(cell, 'tb') === '1' && typeof value === 'string' && value !== ''
-    );
+// The spilling text across column c of row r: its source column, its span, and whether c is the last column of the
+// span the view paints. Where two spans cross c, the first that ends there wins, else the last.
+export function overflowAt(map: CellOverflowMap, r: number, c: number, colEnd: number) {
+    let found: { source: number; stc: number; edc: number; last: boolean } | undefined;
+    for (const [source, { stc, edc }] of Object.entries(map[r] ?? {})) {
+        if (c < stc || c > edc) continue;
+        found = { source: Number(source), stc, edc, last: c === edc || c === colEnd };
+        if (found.last) break;
+    }
+    return found;
 }
 
-// The columns one row's spilling text covers, keyed by source column; only spans
-// reaching colStart..colEnd. Past the view's edges only the first value can reach
-// in, since it blocks everything behind it.
-export function rowOverflowSpans(
+// The columns one row's spilling text covers, by source column, only the spans that reach the view. Past the view's
+// edges only the first value can reach in, since it blocks everything behind it. `merges` are the ones across the row.
+function rowOverflowSpans(
+    sheet: Sheet,
+    merges: readonly Rect[],
     r: number,
-    row: (Cell | null)[],
     edges: number[],
     colStart: number,
     colEnd: number,
-    textWidth: (cell: Cell, c: number) => number,
-    colhidden?: Record<string, number>,
+    textWidth: (c: number, look: Readonly<CellAttrs>) => number,
 ): Record<number, CellOverflowItem> | undefined {
+    const lastColumn = edges.length - 1;
+    // The first cell from `from` toward `to` that stops a spill, or -1. A value of any kind stops one, a space or a
+    // formula's empty result included, and so does a merge; style doesn't. An empty text is no value.
+    const blocker = (from: number, to: number) => {
+        const step = to < from ? -1 : 1;
+        let found = sheet.nextInRow(r, from, to);
+        while (found >= 0 && sheet.value(r, found) === '' && !sheet.hasFormula(r, found)) {
+            found = found === to ? -1 : sheet.nextInRow(r, found + step, to);
+        }
+        for (const [, left, , right] of merges) {
+            const near = step > 0 ? Math.max(left, from) : Math.min(right, from);
+            if (near < left || near > right || (to - near) * step < 0) continue;
+            if (found < 0 || (found - near) * step > 0) found = near;
+        }
+        return found;
+    };
+    const blocks = (c: number) => blocker(c, c) >= 0;
     let spans: Record<number, CellOverflowItem> | undefined;
 
     const consider = (c: number) => {
-        const cell = row[c];
-        if (!spillsText(cell) || colhidden?.[c] != null) return;
-        const align = normalizedCellAttr(cell, 'ht');
-        const spillsLeft = align !== '1' && c > 0 && !blocksOverflow(row[c - 1]);
-        const spillsRight = align !== '2' && c < row.length - 1 && !blocksOverflow(row[c + 1]);
+        const value = sheet.value(r, c);
+        if (typeof value !== 'string' || value === '' || sheet.column(c).hidden) return;
+        if (merges.some(([, left, , right]) => left <= c && c <= right)) return;
+        const look = sheet.look(r, c);
+        // Text overflows unless set to clip ('0') or wrap ('2'), as in Google Sheets and Excel.
+        if ((look.tb || '1') !== '1') return;
+        const align = horizontalAlign(look, value);
+        const spillsLeft = align !== '1' && c > 0 && !blocks(c - 1);
+        const spillsRight = align !== '2' && c < lastColumn && !blocks(c + 1);
         if (!spillsLeft && !spillsRight) return;
 
         const start = colStartX(edges, c, 0);
         const end = colEndX(edges, c, 0);
-        const width = textWidth(cell, c);
+        const width = textWidth(c, look);
         const extra = width + TEXT_INSET - (end - start);
         if (extra <= 0) return;
 
@@ -63,8 +112,8 @@ export function rowOverflowSpans(
         const textEnd = align === '1' ? end + extra : align === '2' ? end : end + extra / 2;
         let stc = c;
         let edc = c;
-        while (stc > 0 && textStart < colStartX(edges, stc, 0) && !blocksOverflow(row[stc - 1])) stc -= 1;
-        while (edc < row.length - 1 && textEnd > colEndX(edges, edc, 0) && !blocksOverflow(row[edc + 1])) edc += 1;
+        while (stc > 0 && textStart < colStartX(edges, stc, 0) && !blocks(stc - 1)) stc -= 1;
+        while (edc < lastColumn && textEnd > colEndX(edges, edc, 0) && !blocks(edc + 1)) edc += 1;
 
         if (stc < edc && stc <= colEnd && edc >= colStart) {
             spans ??= {};
@@ -72,90 +121,21 @@ export function rowOverflowSpans(
         }
     };
 
-    for (let c = Math.max(0, colStart - 1); c >= Math.max(0, colStart - OVERFLOW_REACH_COLUMNS); c -= 1) {
-        if (blocksOverflow(row[c])) {
-            consider(c);
-            break;
-        }
+    if (colStart > 0) {
+        const before = blocker(colStart - 1, Math.max(0, colStart - OVERFLOW_REACH_COLUMNS));
+        if (before >= 0) consider(before);
     }
-    for (let c = colStart; c <= colEnd; c += 1) consider(c);
-    for (let c = colEnd + 1; c <= Math.min(row.length - 1, colEnd + OVERFLOW_REACH_COLUMNS); c += 1) {
-        if (blocksOverflow(row[c])) {
-            consider(c);
-            break;
-        }
+    for (
+        let c = sheet.nextInRow(r, colStart, colEnd);
+        c >= 0;
+        c = c === colEnd ? -1 : sheet.nextInRow(r, c + 1, colEnd)
+    ) {
+        consider(c);
+    }
+    if (colEnd < lastColumn) {
+        const after = blocker(colEnd + 1, Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS));
+        if (after >= 0) consider(after);
     }
 
     return spans;
-}
-
-export function computeCellOverflowMap(
-    sheetCtx: Context,
-    canvas: CanvasRenderingContext2D,
-    validationAt: RenderPass['validationAt'],
-    colStart: number,
-    colEnd: number,
-    rowStart: number,
-    rowEnd: number,
-): CellOverflowMap {
-    const flowdata = getFlowdata(sheetCtx);
-    const map: CellOverflowMap = {};
-    if (!flowdata) return map;
-
-    const colhidden = getSheetConfig(sheetCtx)?.colhidden;
-    for (let r = rowStart; r <= rowEnd; r += 1) {
-        const row = flowdata[r];
-        if (row == null) continue;
-        map[r] = rowOverflowSpans(
-            r,
-            row,
-            sheetCtx.visibledatacolumn,
-            colStart,
-            colEnd,
-            // A tick box shows a glyph; its label never spills.
-            (cell, c) =>
-                validationAt(r, c)?.type === 'checkbox'
-                    ? 0
-                    : (getCellTextInfo(cell, canvas, { r, c })?.textWidthAll ?? 0),
-            colhidden,
-        );
-    }
-    return map;
-}
-
-export function overflowColIn(map: CellOverflowMap, r: number, c: number, colEnd: number) {
-    let colIn = false;
-    let colLast = false;
-    let rowIndex: number | undefined;
-    let colIndex: number | undefined;
-    let stc: number | undefined;
-    let edc: number | undefined;
-
-    const row = map[r];
-    if (row) {
-        for (const ckey of Object.keys(row)) {
-            const mapItem = row[Number(ckey)];
-            if (c >= mapItem.stc && c <= mapItem.edc) {
-                colIn = true;
-                rowIndex = r;
-                colIndex = Number(ckey);
-                stc = mapItem.stc;
-                edc = mapItem.edc;
-
-                if (c === mapItem.edc || c === colEnd) {
-                    colLast = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    return {
-        colIn,
-        colLast,
-        rowIndex,
-        colIndex,
-        stc,
-        edc,
-    };
 }

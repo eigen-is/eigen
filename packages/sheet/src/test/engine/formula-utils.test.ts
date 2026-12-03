@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { checkBracketNum, formulaOperators, iscelldata } from '../../engine/formula-utils';
+import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 
 // ─── formulaOperators ───────────────────────────────────────────────────────
 
@@ -99,29 +99,3 @@ describe('engine/formula-utils — iscelldata', () => {
 });
 
 // ─── checkBracketNum ────────────────────────────────────────────────────────
-
-describe('engine/formula-utils — checkBracketNum', () => {
-    test('balanced simple expression', () => {
-        expect(checkBracketNum('SUM(A1:A3)')).toBe(true);
-    });
-
-    test('balanced nested expression', () => {
-        expect(checkBracketNum('SUM(A1, MAX(B1, C1))')).toBe(true);
-    });
-
-    test('unbalanced — missing close', () => {
-        expect(checkBracketNum('SUM(A1:A3')).toBe(false);
-    });
-
-    test('unbalanced — extra close', () => {
-        expect(checkBracketNum('SUM(A1:A3))')).toBe(false);
-    });
-
-    test('brackets inside quotes are excluded', () => {
-        expect(checkBracketNum('CONCAT("(", A1)')).toBe(true);
-    });
-
-    test('no brackets at all', () => {
-        expect(checkBracketNum('A1+B1')).toBe(true);
-    });
-});

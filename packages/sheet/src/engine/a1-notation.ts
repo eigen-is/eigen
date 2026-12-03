@@ -1,72 +1,33 @@
-// A1 notation, the text form of a cell or a range such as Sheet1!$A$1:B3: parsing it, writing it, and the rules a
-// sheet name follows in it. The formula parser's helpers own the low-level pieces, and this module re-exports
-// them. The API imports it too, for example to read an Office chart's refs, so it stays free of React and the sheet's
+// A1 text as the editor's older code and the API's xlsx code write and read it: a cell or a rectangle as A1, and a
+// sheet name quoted or bare before its `!`. How two sheet names compare and which sheet a name reads belong to the
+// formula grammar (`findSheetByName`), and so does a range (`parseA1Range`). It stays free of React and the sheet's
 // state.
 
-import {
-    columnIndexToLabel,
-    columnLabelToIndex,
-    REFERENCE_COLUMN_COUNT,
-    REFERENCE_ROW_COUNT,
-} from '@workspace/lib/sheets';
-import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { rowIndexToLabel, rowLabelToIndex, SHEET_NAME_PREFIX, unquoteSheetName } from './parser/helper/cell';
+import { columnIndexToLabel } from '@workspace/lib/sheets';
 
-export {
-    extractLabel,
-    findSheetByName,
-    misreadBare,
-    quoteSheetName,
-    rowIndexToLabel,
-    rowLabelToIndex,
-    sheetFinder,
-    sheetNameKey,
-    sheetRefName,
-    toLabel,
-    unquoteSheetName,
-} from './parser/helper/cell';
-
-export type CellRef = { col: number; row: number };
-
-export type A1Range = {
-    sheet?: string;
-    start: CellRef;
-    end: CellRef;
-};
-
-const RANGE_REGEXP = new RegExp(
-    `^(?:${SHEET_NAME_PREFIX})?([$])?([A-Za-z]+)([$])?([0-9]+)(?::([$])?([A-Za-z]+)([$])?([0-9]+))?$`,
-);
-
-export function parseA1Range(range: string): A1Range | null {
-    const match = range.match(RANGE_REGEXP);
-    if (!match) return null;
-
-    const [, sheetRaw, , startCol, , startRow, , endCol, , endRow] = match;
-
-    const startColIndex = columnLabelToIndex(startCol);
-    const startRowIndex = rowLabelToIndex(startRow);
-    if (startColIndex < 0 || startRowIndex < 0) return null;
-
-    const sheet = sheetRaw == null ? undefined : unquoteSheetName(sheetRaw);
-    const start: CellRef = { col: startColIndex, row: startRowIndex };
-
-    if (endCol == null || endRow == null) {
-        return { sheet, start, end: { ...start } };
-    }
-
-    const endColIndex = columnLabelToIndex(endCol);
-    const endRowIndex = rowLabelToIndex(endRow);
-    if (endColIndex < 0 || endRowIndex < 0) return null;
-
-    return { sheet, start, end: { col: endColIndex, row: endRowIndex } };
+export function rowIndexToLabel(row: number): string {
+    return row >= 0 ? `${row + 1}` : '';
 }
 
-// A range's rows and columns as a CellRangeRef holds them, each pair in order, or null for one past Excel's grid.
-export function a1RangeRef({ start, end }: A1Range): Pick<CellRangeRef, 'row' | 'column'> | null {
-    const row: [number, number] = [Math.min(start.row, end.row), Math.max(start.row, end.row)];
-    const column: [number, number] = [Math.min(start.col, end.col), Math.max(start.col, end.col)];
-    return row[1] < REFERENCE_ROW_COUNT && column[1] < REFERENCE_COLUMN_COUNT ? { row, column } : null;
+const SIMPLE_SHEET_NAME = '[A-Za-z0-9_\\u00C0-\\u02AF]+';
+export const SHEET_NAME_PREFIX = `(${SIMPLE_SHEET_NAME}|'(?:(?!').|'')*')!`;
+
+export function unquoteSheetName(raw: string): string {
+    return raw.replace(/^'|'$/g, '').replace(/''/g, "'");
+}
+
+// Inverse of unquoteSheetName: single-quote wrap with embedded quotes doubled.
+export function quoteSheetName(name: string): string {
+    return `'${name.replace(/'/g, "''")}'`;
+}
+
+const SIMPLE_NAME = new RegExp(`^${SIMPLE_SHEET_NAME}$`);
+// A name Excel would read as something else when bare: a number, an A1 or R1C1 cell, a boolean.
+const MISREAD_BARE = /^\d|^[A-Z]{1,3}\d+$|^R\d|^R?C\d|^(?:R|C|RC|TRUE|FALSE)$/i;
+
+// The name as a ref's sheet prefix spells it: bare when Excel reads it as one, quoted otherwise, which is always legal.
+export function sheetRefName(name: string): string {
+    return SIMPLE_NAME.test(name) && !MISREAD_BARE.test(name) ? name : quoteSheetName(name);
 }
 
 export function toA1(row: number, col: number): string {

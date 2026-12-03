@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import { spansFrom } from '../../edit/map';
 import type { Edit } from '../../text';
-import { GONE, mapIndex, mapSpan } from '../../text';
+import { editOf, GONE, mapIndex, mapSpan } from '../../text';
 
 const ROWS = 1048576;
 const COLUMNS = 16384;
 
-const insert = (index: number, count: number, lines = 10): Edit => ({ insert: true, index, count, lines });
-const remove = (index: number, count: number, lines = 10): Edit => ({ insert: false, index, count, lines });
+const insert = (index: number, count: number, lines = 10): Edit => editOf(true, [[index, index + count - 1]], lines);
+const remove = (index: number, count: number, lines = 10): Edit => editOf(false, [[index, index + count - 1]], lines);
 
 type After = [number, number] | null;
 
@@ -19,8 +20,8 @@ function spanAfter(edit: Edit, start: number, end: number): After {
 // pushed past the last one cut off, or the deleted lines spliced out.
 function linesAfter(edit: Edit): (number | null)[] {
     const lines: (number | null)[] = Array.from({ length: edit.lines }, (_, i) => i);
-    if (!edit.insert) lines.splice(edit.index, edit.count);
-    else lines.splice(edit.index, 0, ...new Array<null>(edit.count).fill(null));
+    if (!edit.insert) lines.splice(edit.at[0], edit.before[1]);
+    else lines.splice(edit.at[0], 0, ...new Array<null>(edit.before[1]).fill(null));
     return lines.slice(0, edit.lines);
 }
 
@@ -30,7 +31,7 @@ function slowIndex(edit: Edit, i: number): number {
 
 // A new line joins the span when the lines on both sides of it belong to it.
 function slowSpan(edit: Edit, start: number, end: number): After {
-    const between = edit.insert && start < edit.index && edit.index <= end;
+    const between = edit.insert && start < edit.at[0] && edit.at[0] <= end;
     const places = linesAfter(edit).flatMap((line, place) =>
         (line === null ? between : line >= start && line <= end) ? [place] : [],
     );
@@ -205,4 +206,20 @@ test('a span that is gone leaves the caller’s span as it was', () => {
     const into = { start: 3, end: 5 };
     expect(mapSpan(remove(3, 3), into.start, into.end, into)).toBe(false);
     expect(into).toEqual({ start: 3, end: 5 });
+});
+
+describe('spansFrom walks on from its last answer', () => {
+    test('it counts the spans up to each line, for lines that ascend by steps and by jumps', () => {
+        const spans: [number, number][] = [];
+        for (let line = 3; line < 3000; line += 3) spans.push([line, line]);
+        const edit = editOf(false, spans, 4000);
+        let hint = 0;
+        for (const step of [0, 1, 2, 3, 14, 1, 50, 0, 600, 7, 2000]) {
+            for (let line = 0, at = 0; at < 3; at += 1, line += step) {
+                const i = Math.min(3999, (hint === 0 ? 0 : edit.at[hint - 1]) + line);
+                hint = spansFrom(edit, i, hint);
+                expect(hint).toBe(edit.at.filter((first) => first <= i).length);
+            }
+        }
+    });
 });

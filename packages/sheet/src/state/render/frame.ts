@@ -1,8 +1,8 @@
-// One frame of the sheet canvas: the panes of cells, the row and column headers and the freeze lines,
-// painted in one order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone,
-// scrollFrame moves the pixels of each pane that scrolled and repaints only what came into view, plus a
-// thin band at the pane's ends. Every painter places the sheet on the canvas by a plain offset, and the
-// panes paint apart, each pane of cells clipped to its own rect, so both give the same picture.
+// One frame of the sheet canvas: the panes of cells, the row and column headers and the freeze lines, painted in one
+// order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone, scrollFrame moves the
+// pixels of each pane that scrolled and repaints what came into view, plus a thin band at the pane's ends. Every
+// painter places the sheet by a plain offset, and each pane of cells is clipped to its own rect, so both give the same
+// picture.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { Canvas } from '../canvas';
@@ -15,9 +15,8 @@ export type ScrollPos = { scrollLeft: number; scrollTop: number };
 // is in device pixels, so it lands on whole pixels.
 export type Box = { x0: number; y0: number; x1: number; y1: number };
 
-// One painter call: a pane of cells, or a header strip, over `box`, showing the sheet from `left` and `top`.
-// `paint` is where its pixels land: the painters draw one pixel above and left of `box`, and a header stops
-// one pixel short of the cells. A frozen pane follows the scroll on one axis or on none.
+// One painter call over `box`, showing the sheet from `left` and `top`. `paint` is where its pixels land, since the
+// painters draw one pixel above and left of `box` and a header stops one pixel short of the cells.
 type Layer = {
     kind: 'cells' | 'columnHeader' | 'rowHeader';
     box: Box;
@@ -30,16 +29,14 @@ type Layer = {
 
 // What a scroll does to the frame: the pixels to copy, each from `shiftX`, `shiftY` device pixels away,
 // then the boxes to repaint.
-export type ScrollPlan = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
+type ScrollPlan = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
 
-// A painter draws its first and last row or column a little differently, such as a header's fill that
-// reaches two pixels further. So a scroll moves only the pixels this far inside a pane's ends, and
-// repaints the rest. In CSS pixels.
+// A painter draws a pane's first and last line a little differently, so a scroll moves only the pixels this far inside
+// its ends and repaints the rest. In CSS pixels.
 const EDGE = 4;
 
-// A repaint draws this far past the box it fixes, so the cells whose border or fill reaches into it are
-// drawn too. A column letter is centered on its column and can be wider than a narrow one, such as XFD,
-// so the column headers draw further. In CSS pixels.
+// A repaint draws this far past its box, so a cell whose border or fill reaches in is drawn too; a column letter such
+// as XFD can be wider than its column, so the headers reach further. In CSS pixels.
 const MARGIN = 8;
 const HEADER_MARGIN = 32;
 
@@ -77,9 +74,8 @@ export function scrollFrame(
     return true;
 }
 
-// The copies and repaints of a scroll from `from` to `to` on a canvas of `width` by `height` device pixels,
-// or undefined when the frame must be drawn whole: the scroll moved by part of a device pixel, or so far
-// that most of the canvas would be repainted anyway.
+// The copies and repaints of a scroll on a canvas of `width` by `height` device pixels, or undefined when the frame
+// must be drawn whole: the scroll moved by part of a device pixel, or by more than half the canvas.
 export function planScroll(
     ctx: Context,
     freeze: Freeze | undefined,
@@ -103,7 +99,7 @@ export function planScroll(
         if (shiftX === 0 && shiftY === 0) continue;
         const area = intersect(coveredPixels(layer.paint, dpr), bounds);
         if (!area) continue;
-        // A pixel shared with a neighbouring layer, at a fractional pixel ratio, is repainted, never copied:
+        // A pixel shared with a neighboring layer, at a fractional pixel ratio, is repainted, never copied:
         // two layers would each copy it. Only the ends across the scroll look different from the pane's middle.
         const whole = intersect(wholePixels(layer.paint, dpr), bounds);
         const inside = whole && shrink(whole, shiftX ? edge : 0, shiftY ? edge : 0, bounds);
@@ -117,9 +113,7 @@ export function planScroll(
     return plan;
 }
 
-// The frame's painter calls, in paint order: the main pane, the frozen rows, the frozen columns and their
-// corner, then the column headers and the row headers. Each band of columns or rows has where it starts on
-// the canvas, how long it is, the sheet position it shows there, and whether it follows the scroll.
+// The frame's painter calls in paint order: the panes of cells, main first, then the column and row headers.
 function frameLayers(ctx: Context, scroll: ScrollPos, freeze: Freeze | undefined): Layer[] {
     const rows = freeze?.rows;
     const cols = freeze?.columns;
@@ -253,10 +247,8 @@ function copyBox(
     renderCtx.restore();
 }
 
-// Paints `box`, in device pixels, as drawFrame would: cleared, then every layer that reaches it, in order.
-// Each layer is drawn a margin past the box, so the parts it draws differently at the ends of a partial
-// paint fall outside it. Skia antialiases a glyph or a rounded stroke that the clip cuts a shade
-// differently at the cut; the next whole frame paints over that.
+// Paints `box`, in device pixels, as drawFrame would. Each layer is drawn a margin past the box, so what it draws
+// differently at the ends of a partial paint falls outside it.
 function repaint(
     painter: Canvas,
     renderCtx: CanvasRenderingContext2D,

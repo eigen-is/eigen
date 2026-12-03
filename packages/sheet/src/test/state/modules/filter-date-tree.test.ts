@@ -8,9 +8,10 @@
 import { describe, expect, test } from 'bun:test';
 import { parseCellInput } from '../../../engine/format';
 import type { Context } from '../../../state/context';
-import type { FilterDate } from '../../../state/modules/filter';
-import { getFilterColumnValues } from '../../../state/modules/filter';
+import type { FilterDate } from '../../../state/modules/filter-menu';
+import { getFilterColumnValues } from '../../../state/modules/filter-menu';
 import type { Cell } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 function date(iso: string): Cell {
@@ -42,7 +43,7 @@ function dateContext(): Context {
                 column: 1,
             },
         ],
-    }) as Context;
+    }) as SheetsContext;
 }
 
 type LabelTree = { text: string; children: LabelTree[] };
@@ -57,7 +58,7 @@ function leaf(text: string): LabelTree {
 
 describe('getFilterColumnValues date tree', () => {
     test('labels read as year > full month name > bare day', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4, 0);
+        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
         expect(dates.map(labels)).toEqual([
             {
                 text: '2024',
@@ -71,7 +72,7 @@ describe('getFilterColumnValues date tree', () => {
     });
 
     test('keys and values keep the padded ISO parts the check state is tracked by', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4, 0);
+        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
         const [year] = dates;
         expect([year.key, year.value]).toEqual(['2024', '2024']);
         const [august] = year.children;

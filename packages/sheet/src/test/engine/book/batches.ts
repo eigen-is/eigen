@@ -21,8 +21,8 @@ import type {
     RecordOp,
     RecordType,
     Rect,
+    ReorderOp,
     Run,
-    SheetContent,
     SheetFields,
     SheetOp,
     Span,
@@ -30,6 +30,9 @@ import type {
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
+import { inputOp } from '../../book';
 import type { Book, Random } from './book-fixtures';
 import { below, FORMULAS, randomBook, randomSheet } from './book-fixtures';
 import { decoded, fold } from './bytes';
@@ -84,8 +87,8 @@ export function randomBookContent(random: Random): Book {
 }
 
 function uncomputedBook(random: Random): Book {
-    const book = randomBook(random);
-    return {
+    const book = listedBook(randomBook(random));
+    return bookFrom({
         ...book,
         sheets: book.sheets.map((sheet) => {
             const cells = sheet.cells.map(([row, column, cell]): (typeof sheet.cells)[number] => {
@@ -106,7 +109,7 @@ function uncomputedBook(random: Random): Book {
             ]);
             return { ...sheet, cells, records: { ...sheet.records, filter: { [filter]: { rect } } } };
         }),
-    };
+    });
 }
 
 // A batch of one to `most` ops, each drawn by `make` against the model as it is before the batch.
@@ -117,7 +120,14 @@ export function batchOf<O extends Op>(
     most = 4,
 ): Omit<Batch, 'ops'> & { ops: O[] } {
     const ops = Array.from({ length: 1 + below(random, most) }, () => make(random, model));
-    return { g: model.g, now: 40_000 + below(random, 90_000) / 7, seed: below(random, 2 ** 31), ops };
+    // A copy of a sheet is read only as the one op of its batch.
+    const copy = ops.find((op) => op.kind === 'sheet' && 'copy' in op);
+    return {
+        g: model.g,
+        now: 40_000 + below(random, 90_000) / 7,
+        seed: below(random, 2 ** 31),
+        ops: copy ? [copy] : ops,
+    };
 }
 
 export function randomOp(random: Random, model: Model): Op {
@@ -137,9 +147,51 @@ export function randomAnyOp(random: Random, model: Model): Op {
     if (draw < 0.36) return randomFormatOp(random, model);
     if (draw < 0.47) return randomLinesOp(random, model);
     if (draw < 0.52) return randomEndOp(random, model);
-    if (draw < 0.66) return randomMoveOp(random, model);
+    if (draw < 0.63) return randomMoveOp(random, model);
+    if (draw < 0.66) return randomReorderOp(random, model);
     if (draw < 0.7) return randomMergeOp(random, model);
-    return draw < 0.89 ? randomRecordOp(random, model) : randomSheetOp(random, model);
+    if (draw < 0.88) return randomRecordOp(random, model);
+    return draw < 0.9 ? randomCopyOp(random, model) : randomSheetOp(random, model);
+}
+
+// A sort's reorder of a small rectangle by rows or by columns, now and then over a merge, a comment or a sheet the book
+// does not hold.
+export function randomReorderOp(random: Random, model: Model): ReorderOp {
+    const held = someSheet(random, model);
+    const sheet = random() < 0.04 ? 'nosheet' : held.id;
+    const merges = [...held.records.merge.values()];
+    const comments = [...held.records.comment.values()];
+    let rect = smallRect(random);
+    if (merges.length > 0 && random() < 0.15) {
+        const [top, left] = pick(random, merges).rect;
+        rect = [top, left, top + 2, left + 2];
+    } else if (comments.length > 0 && random() < 0.3) {
+        const { row, column } = pick(random, comments);
+        rect = [Math.max(0, row - 1), Math.max(0, column - 1), row + 2, column + 1];
+    }
+    const rows = random() < 0.7;
+    // On the grid, and a line alone has no other order: the rectangle takes one more.
+    const [top, left] = rect;
+    const bottom = Math.min(GRID_ROWS - 1, rect[2]);
+    const right = Math.min(GRID_COLUMNS - 1, rect[3]);
+    rect = [top, left, bottom, right];
+    if (rows && top === bottom) rect = top === 0 ? [0, left, 1, right] : [top - 1, left, bottom, right];
+    if (!rows && left === right) rect = left === 0 ? [top, 0, bottom, 1] : [top, left - 1, bottom, right];
+    const lines = rows ? rect[2] - rect[0] + 1 : rect[3] - rect[1] + 1;
+    const order = Array.from({ length: lines }, (_, at) => at);
+    for (let at = lines - 1; at > 0; at -= 1) {
+        const other = below(random, at + 1);
+        [order[at], order[other]] = [order[other], order[at]];
+    }
+    if (order.every((from, at) => from === at)) [order[0], order[1]] = [order[1], order[0]];
+    return { kind: 'reorder', sheet, rect, rows, order };
+}
+
+// A copy of a sheet, now and then of one the book does not hold or under an id it holds.
+export function randomCopyOp(random: Random, model: Model): SheetOp {
+    const copy = sheetId(random, model);
+    const id = random() < 0.05 ? someSheet(random, model).id : `c${below(random, 1_000_000)}`;
+    return { kind: 'sheet', copy, id: id === copy ? `${id}c` : id, order: pick(random, ORDERS) };
 }
 
 // A merge made over a cell of a merge of its sheet, which the store refuses, or made fresh where a sheet holds none.
@@ -224,11 +276,13 @@ export function randomInputOp(random: Random, model: Model): InputOp {
                 content(random, model),
             ],
         );
-    const op: InputOp = { kind: 'input', sheet: sheetId(random, model), cells };
+    const sheet = sheetId(random, model);
+    let runs: (readonly [Rect, CellContent | null])[] = [];
+    let listed = cells;
     // The rectangles of the runs stand in columns of their own, right of the cells, so they are disjoint. Now and then
     // a listed cell lies in a corner of the first run and wins over it; it lists last, its column right of the rest.
     if (random() < 0.4) {
-        op.runs = Array.from({ length: 1 + below(random, 2) }, (_, at) => {
+        runs = Array.from({ length: 1 + below(random, 2) }, (_, at) => {
             const [top, left, bottom, right] = smallRect(random, 14, 2);
             const filled = pick<() => CellContent | null>(random, [
                 () => null,
@@ -244,13 +298,13 @@ export function randomInputOp(random: Random, model: Model): InputOp {
         });
         // The cell inside the run takes no draw of its own, so the other draws stay.
         const draw = random();
-        if (draw < 0.3) delete op.cells;
-        else if (draw < 0.45) cells.push([op.runs[0][0][2], op.runs[0][0][1], cells[0][2]]);
+        if (draw < 0.3) listed = [];
+        else if (draw < 0.45) cells.push([runs[0][0][2], runs[0][0][1], cells[0][2]]);
     }
-    return op;
+    return inputOp(sheet, { runs, cells: listed });
 }
 
-// A line format over spans that may overlap, or a cell format over one to five rectangles that share no cell: single
+// A line format over spans that ascend and never touch, or a cell format over one to five rectangles that share no cell: single
 // cells, small blocks, whole columns, whole rows or the whole sheet. Now and then it sets or clears a link, over
 // blocks that hold rich, marked and plain cells, or clears every look key it does not set, as a paste does.
 export function randomFormatOp(random: Random, model: Model): FormatOp {
@@ -259,10 +313,11 @@ export function randomFormatOp(random: Random, model: Model): FormatOp {
         const set = pick(random, [...LINE_PARTS, undefined]);
         const free = (['size', 'custom', 'hidden'] as const).filter((name) => set?.[name] === undefined);
         const clear = set === undefined ? [pick(random, free)] : free.filter(() => random() < 0.3);
-        const spans = Array.from({ length: 1 + below(random, 3) }, (): Span => {
-            const first = below(random, 16);
-            return [first, first + below(random, 4)];
-        });
+        const spans: Span[] = [];
+        for (let first = below(random, 12), more = 1 + below(random, 3); more > 0; more -= 1) {
+            spans.push([first, first + below(random, 4)]);
+            first = spans[spans.length - 1][1] + 2 + below(random, 4);
+        }
         return { kind: 'format', sheet, lines: random() < 0.5 ? 'rows' : 'columns', spans, set, clear };
     }
     // The model writes a link cell by cell, so a link goes over blocks of a few hundred cells at most.
@@ -437,8 +492,15 @@ export function randomLinesOp(random: Random, model: Model): LinesOp {
     const place = random();
     const end = (rows ? GRID_ROWS : GRID_COLUMNS) - count;
     const index = place < 0.1 ? 0 : place < 0.3 ? end - below(random, 4) : below(random, rows ? 20 : 9);
-    const op: LinesOp = { kind: 'lines', sheet: sheetId(random, model), rows, insert, index, count };
-    if (insert && random() < 0.7) op.like = index > 0 && random() < 0.6 ? index - 1 : index;
+    // One span, or a few that never touch, as a selection of several ranges or the rows a filter shows.
+    const spans: Span[] = [[index, index + count - 1]];
+    for (let more = random() < 0.5 ? 0 : below(random, 4); more > 0; more -= 1) {
+        const first = spans[spans.length - 1][1] + 2 + below(random, 3);
+        const last = first + below(random, 3);
+        if (last <= end + count - 1) spans.push([first, last]);
+    }
+    const op: LinesOp = { kind: 'lines', sheet: sheetId(random, model), rows, insert, spans };
+    if (insert && random() < 0.7) op.like = random() < 0.6 ? 'before' : 'after';
     return op;
 }
 
@@ -453,7 +515,7 @@ export function randomEndOp(random: Random, model: Model): InputOp | FormatOp | 
     const filter = [...records.filter.keys()][0] ?? 'nofilter';
     return pick<() => InputOp | FormatOp | RecordOp>(random, [
         () => ({ kind: 'input', sheet, cells: [[row, below(random, 4), random() < 0.5 ? { link: LINK } : { qp: 1 }]] }),
-        () => ({ kind: 'input', sheet, cells: [[below(random, 9), column, content(random, model)]] }),
+        () => inputOp(sheet, { cells: [[below(random, 9), column, content(random, model)]] }),
         () => ({ kind: 'format', sheet, lines: 'rows', spans: [[row, row]], set: { size: 30 } }),
         () => ({ kind: 'format', sheet, lines: 'columns', spans: [[column, column]], set: { hidden: 1 } }),
         () => ({ kind: 'format', sheet, ranges: [[row, 0, row, 2]], set: { bl: 1 } }),
@@ -524,8 +586,8 @@ export function randomLineReaderOp(random: Random, model: Model): InputOp {
     const top = 3 + below(random, 12);
     const left = 1 + below(random, 8);
     const f = pick(random, READERS);
-    if (random() < 0.7) return { kind: 'input', sheet, cells: [[top, left, { f }]] };
-    return { kind: 'input', sheet, runs: [[[top, left, top + 1 + below(random, 4), left + below(random, 2)], { f }]] };
+    if (random() < 0.7) return inputOp(sheet, { cells: [[top, left, { f }]] });
+    return inputOp(sheet, { runs: [[[top, left, top + 1 + below(random, 4), left + below(random, 2)], { f }]] });
 }
 
 // Formulas that leave out the rows a sheet hides or filters, over the rows the random line formats hide and the
@@ -552,8 +614,8 @@ export function randomRowReaderOp(random: Random, model: Model): InputOp {
     const top = 3 + below(random, 12);
     const left = 4 + below(random, 6);
     const f = pick(random, ROW_READERS);
-    if (random() < 0.7) return { kind: 'input', sheet, cells: [[top, left, { f }]] };
-    return { kind: 'input', sheet, runs: [[[top, left, top + 1 + below(random, 3), left], { f }]] };
+    if (random() < 0.7) return inputOp(sheet, { cells: [[top, left, { f }]] });
+    return inputOp(sheet, { runs: [[[top, left, top + 1 + below(random, 3), left], { f }]] });
 }
 
 // An op that changes which rows a sheet hides or filters, among the rows the row readers read: rows hidden or
@@ -594,8 +656,8 @@ export function randomRowsOutOp(random: Random, model: Model): FormatOp | Record
             return { kind: 'record', sheet, type: 'filterColumn', id, set, whole: 1 };
         },
         () => ({ kind: 'record', sheet, type: 'filter', id: filter ?? `${sheet}fr` }),
-        () => ({ kind: 'lines', sheet, rows: true, insert: true, index: first, count: 1 + below(random, 2) }),
-        () => ({ kind: 'lines', sheet, rows: true, insert: false, index: first, count: 1 + below(random, 2) }),
+        () => ({ kind: 'lines', sheet, rows: true, insert: true, spans: [[first, first + below(random, 2)]] }),
+        () => ({ kind: 'lines', sheet, rows: true, insert: false, spans: [[first, first + below(random, 2)]] }),
     ])();
 }
 
@@ -674,7 +736,7 @@ export function chartRefsOn(model: Model, sheet: string): Rect[] {
 
 // A sheet copied whole under a new id, as a writer copies one: its records take ids of their own, as an id names one
 // record of its type in the whole book, and a filter's columns the new id of their filter.
-export function copyOf(sheet: SheetContent, id: string): SheetContent {
+export function copyOf(sheet: ListedSheet, id: string): ListedSheet {
     let made = 0;
     const fresh = () => `${id}.${made++}`;
     const { records } = sheet;
@@ -720,7 +782,7 @@ export function randomLandingReaderOp(random: Random, model: Model): InputOp {
         return [at * 5 + below(random, 5), 12 + below(random, 4), { f }];
     });
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    return { kind: 'input', sheet: sheetId(random, model), cells };
+    return inputOp(sheetId(random, model), { cells });
 }
 
 // An add of a random sheet with something of every part, now and then under an id the book holds, with record ids a
@@ -728,7 +790,21 @@ export function randomLandingReaderOp(random: Random, model: Model): InputOp {
 // hidden; or a delete of a sheet, shown or
 // hidden, the last shown one, one that formulas read, or one the book does not hold.
 export function randomSheetOp(random: Random, model: Model): SheetOp {
-    if (random() < 0.4) return { kind: 'sheet', delete: sheetId(random, model) };
+    // One sheet or a few in one op, no id twice.
+    if (random() < 0.4) {
+        const ids = new Set([sheetId(random, model)]);
+        while (random() < 0.3) ids.add(sheetId(random, model));
+        return { kind: 'sheet', delete: [...ids] };
+    }
+    const add = [addedSheet(random, model)];
+    while (random() < 0.3) {
+        const next = addedSheet(random, model);
+        if (add.every(({ id }) => id !== next.id)) add.push(next);
+    }
+    return sheetAdd(add);
+}
+
+function addedSheet(random: Random, model: Model): ListedSheet {
     const id = random() < 0.05 ? someSheet(random, model).id : `n${below(random, 1_000_000)}`;
     // A writer that copies a sheet mints new ids for its records; now and then one keeps the ids of a sheet the book
     // holds.
@@ -748,5 +824,5 @@ export function randomSheetOp(random: Random, model: Model): SheetOp {
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     const fields: SheetFields = { ...sheet.fields, name, order: pick(random, ORDERS) };
     if (random() < 0.2) fields.hide = 1;
-    return { kind: 'sheet', add: { ...sheet, id, cells, fields } };
+    return { ...sheet, id, cells, fields };
 }

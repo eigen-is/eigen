@@ -87,6 +87,34 @@ describe('disjoint', () => {
             expect(disjoint(rects)).toBe(!anyMeet);
         }
     });
+
+    test('agrees with meets on long lists, which it sweeps, rows far apart and shared by many', () => {
+        let state = 17;
+        const next = (most: number) => {
+            state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+            return state % most;
+        };
+        const seen = { disjoint: 0, meet: 0 };
+        for (let round = 0; round < 300; round += 1) {
+            const span = round % 2 === 0 ? 1_048_576 : 900;
+            const rects = Array.from({ length: 33 + next(60) }, (_, index): Rect => {
+                const [top, left] =
+                    round % 3 === 0 ? [2 * (index % 9), 3 * Math.floor(index / 9)] : [next(span), next(60)];
+                return [top, left, top + next(round % 3 === 0 ? 2 : 40), left + next(3)];
+            });
+            const anyMeet = rects.some((a, i) => rects.some((b, j) => i < j && meets(a, b)));
+            expect(disjoint(rects)).toBe(!anyMeet);
+            seen[anyMeet ? 'meet' : 'disjoint'] += 1;
+        }
+        expect(Math.min(seen.disjoint, seen.meet)).toBeGreaterThan(50);
+    });
+
+    test('a rectangle that reaches below every other meets the ones already swept', () => {
+        // 64 rectangles: the last one's bottom ranks last of 128, a place a power of two.
+        const rects: Rect[] = Array.from({ length: 63 }, (_, row): Rect => [row, 0, row, 0]);
+        expect(disjoint([...rects, [0, 0, 100, 0]])).toBe(false);
+        expect(disjoint([...rects, [63, 0, 100, 0]])).toBe(true);
+    });
 });
 
 describe('apart', () => {

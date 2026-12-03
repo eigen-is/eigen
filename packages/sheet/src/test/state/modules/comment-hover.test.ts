@@ -4,13 +4,13 @@
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { SheetsContext } from '../factories/context';
 
 installHappyDom();
 
-const { workbookContextFactory } = await import('../factories/context');
-const { commentHoverAt } = await import('../../../state/modules/comment-hover');
-type Context = import('../../../state').Context;
-type Sheet = import('../../../state').Sheet;
+const { loaded, workbookContextFactory } = await import('../factories/context');
+const { commentHoverAt, hasComment } = await import('../../../state/modules/comment-hover');
+type Sheet = import('@workspace/lib/sheets').Sheet;
 
 const LEFT = 300;
 const TOP = 200;
@@ -18,7 +18,7 @@ const COLUMN = 74;
 const ROW = 20;
 const FROZEN = { type: 'rangeBoth', range: { row_focus: 1, column_focus: 0 } } as const;
 
-function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): Context {
+function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): SheetsContext {
     const size = 40;
     const ctx = workbookContextFactory({
         visibledatarow: Array.from({ length: size }, (_, i) => (i + 1) * ROW),
@@ -32,11 +32,11 @@ function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): Conte
     for (const [r, c] of cardsAt) data[r][c] = { commentCardIds: ['c1'] };
     ctx.sheets[0].data = data;
     ctx.sheets[0].frozen = frozen;
-    return ctx;
+    return loaded(ctx);
 }
 
 // Rows 3 to 5 of columns B and C, with the card on the merge's first cell as the grid stores it.
-function mergedGrid(firstRow = 2): Context {
+function mergedGrid(firstRow = 2): SheetsContext {
     const ctx = grid();
     const data = ctx.sheets[0].data;
     if (!data) throw new Error('no data');
@@ -44,7 +44,8 @@ function mergedGrid(firstRow = 2): Context {
         for (let c = 1; c < 3; c++) data[r][c] = { mc: { r: firstRow, c: 1 } };
     }
     data[firstRow][1] = { mc: { r: firstRow, c: 1, rs: 3, cs: 2 }, commentCardIds: ['c1'] };
-    return ctx;
+    ctx.sheets[0].config = { merge: { [`${firstRow}_1`]: { r: firstRow, c: 1, rs: 3, cs: 2 } } };
+    return loaded(ctx);
 }
 
 function cellArea(scrollLeft = 0, scrollTop = 0) {
@@ -59,7 +60,7 @@ function cellArea(scrollLeft = 0, scrollTop = 0) {
 }
 
 // The hover the event reports, the pointer at (viewX, viewY) in the cell area and on its table, as a plain rect.
-function hoverAt(ctx: Context, viewX: number, viewY: number, area = cellArea()) {
+function hoverAt(ctx: SheetsContext, viewX: number, viewY: number, area = cellArea()) {
     const event = new MouseEvent('mousemove', { clientX: LEFT + viewX, clientY: TOP + viewY, bubbles: true });
     area.firstElementChild?.dispatchEvent(event);
     const hover = commentHoverAt(ctx, event, area);
@@ -179,5 +180,12 @@ describe('no comment', () => {
         const ctx = grid([[0, 0]]);
         ctx.editingCellPosition = [5, 5];
         expect(hoverAt(ctx, 5, 5)).toBeNull();
+    });
+});
+
+describe('hasComment', () => {
+    test('a cell holds a comment where a card sits, and no other cell does', () => {
+        const ctx = grid([[2, 1]]);
+        expect([hasComment(ctx, 2, 1), hasComment(ctx, 2, 2), hasComment(ctx, 0, 0)]).toEqual([true, false, false]);
     });
 });

@@ -1,17 +1,15 @@
 // The formula bar above the grid: the name box and the fx box. The fx box shows the focus cell's formula as
-// colored references, its rich text or its value, and editing in it edits that cell: Enter commits, Escape
+// colored references, its rich text or its value, and editing in it edits that cell: Enter ends the edit, Escape
 // cancels, F4 cycles the reference at the caret, and a typed key reruns handleFormulaInput so the cell
 // editor and the reference highlights follow.
 
-import { escapeHtml } from '@workspace/lib/html';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { richText } from '../../engine/format';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
-    getFlowdata,
-    getFormulaHtml,
+    cellTextHtml,
+    editedCellLook,
     handleFormulaInput,
     handleGlobalEnter,
     imeOwnsKey,
@@ -21,9 +19,7 @@ import {
     openCellEditor,
     typesIntoEditor,
     updateFunctionHint,
-    valueShowEs,
 } from '../../state';
-
 import { ContentEditable } from '../SheetOverlay/ContentEditable';
 import { FormulaHint } from '../SheetOverlay/FormulaHint';
 import { FormulaSearch } from '../SheetOverlay/FormulaSearch';
@@ -34,42 +30,27 @@ export function FxEditor() {
     const { context, setContext, refs } = useContext(WorkbookContext);
     const [focused, setFocused] = useState(false);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
-    const [isOnHiddenRowCol, setIsOnHiddenRowCol] = useState<boolean>(false);
     const selection = context.selections?.at(-1);
     const recentText = useRef('');
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: re-renders fx box only on real cell/sheet/selection changes — derived helpers are read fresh from `context`
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the box follows the book, the sheet, the selection and an edit's end, and reads the rest fresh from `context`
     useEffect(() => {
-        setIsOnHiddenRowCol(isSelectionOnHiddenRowCol(context));
         // An open edit owns the box: the text in it is the user's, and a collaborative update
         // landing mid-keystroke must not overwrite it with the cell's stored content.
         if (context.editingCellPosition.length > 0) return;
         const fxInput = refs.fxInput.current;
-        if (!fxInput) return;
-        const d = getFlowdata(context);
-        let html = '';
-        if (selection) {
-            const r = selection.row_focus;
-            const c = selection.column_focus;
-            if (r == null || c == null) return;
+        const sheet = context.book.sheet(context.currentSheetId);
+        if (!fxInput || !sheet) return;
+        const r = selection?.row_focus;
+        const c = selection?.column_focus;
+        if (selection && (r == null || c == null)) return;
+        // Markup cellTextHtml built or escaped: render, do not escape again.
+        fxInput.innerHTML = r == null || c == null ? '' : cellTextHtml(sheet, r, c);
+    }, [context.book, context.currentSheetId, context.selections, context.editingCellPosition]);
 
-            const cell = d?.[r]?.[c];
-            if (cell) {
-                const rich = richText(cell);
-                if (rich !== undefined) html = escapeHtml(rich);
-                // Colored spans, escaped at their leaves: render, do not escape again.
-                else if (cell.f) html = getFormulaHtml(r, c, d) ?? '';
-                else html = escapeHtml(String(valueShowEs(r, c, d) ?? ''));
-            }
-        }
-        fxInput.innerHTML = html;
-    }, [context.sheets, context.currentSheetId, context.selections, context.editingCellPosition]);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: callback only refreshed when sheet/selection-shape changes — derived helpers (allowEdit, etc.) are read fresh from `context`
+    // biome-ignore lint/correctness/useExhaustiveDependencies: refreshed when the sheet, the selection or the right to edit changes; the rest is read from `context`
     const onFocus = useCallback(() => {
-        if (context.allowEdit === false) {
-            return;
-        }
+        if (!context.allowEdit) return;
         if ((context.selections?.length ?? 0) > 0 && !context.cellSelectMoving) {
             setFocused(true);
             setContext((draftCtx) => {
@@ -78,46 +59,46 @@ export function FxEditor() {
                 openCellEditor(draftCtx, last.row_focus, last.column_focus);
             });
         }
-    }, [context.selections, context.sheets, context.currentSheetId, setContext]);
+    }, [context.selections, context.book, context.currentSheetId, context.allowEdit, setContext]);
 
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: refs.fxInput, enabled: focused });
+    const editing = context.editingCellPosition.length > 0;
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (context.allowEdit === false) {
-                return;
-            }
+            // An edit open as the grid stops editing, as while the document loads again, still closes on Escape.
+            if (!context.allowEdit && e.key !== 'Escape') return;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             const { key } = e;
             // The key arrives on the fx box itself, so its ref is unset only once the box unmounts.
             const fxInput = refs.fxInput.current;
             if (!fxInput) return;
             recentText.current = fxInput.innerText;
-            if (imeOwnsKey(e.nativeEvent, context.editingCellPosition.length > 0)) return;
+            if (imeOwnsKey(e.nativeEvent, editing)) return;
             if (key === 'ArrowLeft' || key === 'ArrowRight') {
                 e.stopPropagation();
             }
 
             if (formulaAutocomplete.handleKeyDown(e)) return;
 
-            if (key === 'F4' && context.editingCellPosition.length > 0) {
+            if (key === 'F4' && editing) {
                 // The browser's default stays suppressed even when the caret isn't on a reference.
                 e.preventDefault();
                 cycleReferenceInEditor(fxInput, refs.cellInput.current, setContext);
                 return;
             }
 
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 if (draftCtx.editingCellPosition.length > 0) {
                     switch (key) {
                         case 'Enter': {
-                            handleGlobalEnter(draftCtx, fxInput, e.nativeEvent);
+                            handleGlobalEnter(draftCtx, apply, e.nativeEvent);
                             e.stopPropagation();
                             break;
                         }
                         case 'Escape': {
                             cancelNormalSelected(draftCtx);
-                            moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
+                            moveHighlightCell(draftCtx, 'down', 0);
                             e.preventDefault();
                             e.stopPropagation();
                             break;
@@ -131,20 +112,12 @@ export function FxEditor() {
                 }
             });
         },
-        [
-            context.allowEdit,
-            context.editingCellPosition.length,
-            formulaAutocomplete.handleKeyDown,
-            refs.cellInput,
-            refs.fxInput,
-            setContext,
-        ],
+        [context.allowEdit, editing, formulaAutocomplete.handleKeyDown, refs.cellInput, refs.fxInput, setContext],
     );
 
-    const [editingRow, editingColumn] = context.editingCellPosition;
-    const editingCell = getFlowdata(context)?.[editingRow]?.[editingColumn];
+    const editingLook = editedCellLook(context);
     const onChange = useCallback(() => {
-        if (refs.fxInput.current) loadCellFont(editingCell, refs.fxInput.current.innerText);
+        if (refs.fxInput.current) loadCellFont(editingLook, refs.fxInput.current.innerText);
         const e = lastKeyDownEventRef.current;
         if (!e?.keyCode || !typesIntoEditor(e)) return;
 
@@ -153,12 +126,12 @@ export function FxEditor() {
             if (!fxInput) return;
             handleFormulaInput(draftCtx, refs.cellInput.current, fxInput, e.keyCode, recentText.current);
         });
-    }, [editingCell, refs.cellInput, refs.fxInput, setContext]);
+    }, [editingLook, refs.cellInput, refs.fxInput, setContext]);
 
-    const allowEdit = context.allowEdit !== false && !isOnHiddenRowCol;
+    const allowEdit = context.allowEdit && !isSelectionOnHiddenRowCol(context);
 
     return (
-        // eigen-paper: the formula bar reads like the grid — light in dark mode too (globals.css)
+        // eigen-paper: the formula bar reads like the grid, light in dark mode too.
         <aside className="eigen-paper">
             <div className="flex flex-row h-7 border-b border-border bg-muted">
                 <NameBox />
@@ -175,7 +148,6 @@ export function FxEditor() {
                         onKeyDown={onKeyDown}
                         onChange={onChange}
                         onBlur={() => setFocused(false)}
-                        tabIndex={0}
                         allowEdit={allowEdit}
                     />
                     <FormulaSearch

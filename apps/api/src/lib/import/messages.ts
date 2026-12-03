@@ -28,8 +28,10 @@ export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: 
     },
 };
 
-// The refusal only a spreadsheet has: a row or column past the grid, or more cells than the cap.
+// The refusals only a spreadsheet has: a row or column past the grid, or more cells than the cap, and more text in
+// its cells than a workbook holds, in the words the editor uses for a workbook it does not open.
 export const TOO_MANY_CELLS = 'Spreadsheet has too many cells';
+export const TOO_MUCH_TEXT = 'This spreadsheet holds more text than Eigen can open';
 
 // The zip's and the XML's messages speak of archives and markup; the user uploaded a document, a spreadsheet or a
 // presentation, so a refusal is told in the format's words. An out-of-memory passes as it is: the transform process

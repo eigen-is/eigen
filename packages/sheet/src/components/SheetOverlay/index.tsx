@@ -1,41 +1,32 @@
-// The DOM layer over the grid canvas: the headers, the scrolling cell area with its overlays, such as the cell editor,
-// the selections and the cards, and the add-rows footer. It turns the pointer's presses and moves on the cell area into
-// the state handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer
-// is on. A press that closes an app-bar menu is marked first, so it puts no reference into a formula.
+// The DOM layer over the grid canvas: the headers and the scrolling cell area with its overlays, such as the cell
+// editor, the selections and the cards. It turns the pointer's presses and moves on the cell area into the state
+// handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer is on. A
+// press that closes an app-bar menu is marked first, so it puts no reference into a formula.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { Button } from '@workspace/ui/components/button';
-import { Input } from '@workspace/ui/components/input';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
+import { debounce } from 'es-toolkit/compat';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import './index.css';
-import { debounce } from 'es-toolkit/compat';
 import { toast } from 'sonner';
-import type { SetContextOptions } from '../../context';
+import './index.css';
 import { WorkbookContext } from '../../context';
-import { MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
-import { cellDisplay } from '../../engine/format';
-import type { Context, GlobalCache } from '../../state';
 import {
     commentHoverAt,
     computeOverlayRegions,
     freezeOf,
     getCellHyperlink,
     getCellRowColumn,
-    getFlowdata,
-    getRangetxt,
-    getSheetConfig,
-    getSheetIndex,
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
     handleOverlayMouseUp,
     overlayRegionForCell,
+    reachView,
     selectAll,
+    selectionName,
     showLinkCard,
-    tryInsertRowCol,
 } from '../../state';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
@@ -48,8 +39,6 @@ import { OverlayRegion } from './OverlayRegion';
 import { OverlayVisuals } from './OverlayVisuals';
 import { RowHeader } from './RowHeader';
 
-const DEFAULT_ADD_ROWS = 50;
-
 export const SheetOverlay: React.FC = () => {
     const { context, getContext, setContext, refs } = useContext(WorkbookContext);
     const {
@@ -58,9 +47,14 @@ export const SheetOverlay: React.FC = () => {
         anchor: cellMenuAnchor,
     } = useSheetContextMenu('cell');
     // A long press opens the cell menu on touch. The cell surface has a single menu, so bind carries no item.
-    const cellAreaLongPress = useLongPress<null>((_item, x, y) => cellAreaLongPressOpen(x, y));
+    const cellAreaLongPress = useLongPress<null>((_item, x, y) => cellAreaLongPressOpen(x, y)).bind(null);
+    const {
+        onContextMenu: cornerContextMenu,
+        openAtPoint: cornerOpenAt,
+        anchor: cornerMenuAnchor,
+    } = useSheetContextMenu('corner');
+    const cornerLongPress = useLongPress<null>((_item, x, y) => cornerOpenAt(x, y)).bind(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const bottomAddRowInputRef = useRef<HTMLInputElement>(null);
     const [lastRangeText, setLastRangeText] = useState('');
     const [lastCellValue, setLastCellValue] = useState('');
     const cellAreaMouseDown = useCallback(
@@ -70,13 +64,14 @@ export const SheetOverlay: React.FC = () => {
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (e.target instanceof Element && e.target.closest('.sheet-mousedown-cancel')) return;
             if (e.button !== 2) {
-                setContext((draftCtx) => {
+                setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
                     const cellInput = refs.cellInput.current;
                     const cellArea = refs.cellArea.current;
                     if (!cellInput || !cellArea) return;
                     const consumed = handleCellAreaMouseDown(
                         draftCtx,
+                        apply,
                         refs.globalCache,
                         nativeEvent,
                         cellInput,
@@ -86,13 +81,7 @@ export const SheetOverlay: React.FC = () => {
 
                     // Focusing the off-screen cell input scrolls the cell area, and the scroll or the focus shift
                     // closes a menu this mousedown just opened.
-                    if (
-                        !consumed &&
-                        !draftCtx.validationListOpen &&
-                        draftCtx.selections?.[0] != null &&
-                        Object.keys(draftCtx.selections[0]).length > 0 &&
-                        refs.cellInput.current
-                    ) {
+                    if (!consumed && !draftCtx.validationListOpen && draftCtx.selections?.[0] != null) {
                         setTimeout(() => {
                             refs.cellInput.current?.focus();
                         });
@@ -115,48 +104,37 @@ export const SheetOverlay: React.FC = () => {
         [refs.cellArea, setContext],
     );
 
-    // Never setContext here: it would re-render every context consumer on each scroll tick.
+    // No setContext on a scroll tick, which would re-render every context consumer, but where the tick reaches the end
+    // of the axis it moved on, so the grid grows a screen past it: an axis that stands at its end grows nothing.
     const onCellAreaScroll = useCallback(() => {
         const el = refs.cellArea.current;
         if (!el) return;
-        refs.globalCache.scrollLeft = el.scrollLeft;
-        refs.globalCache.scrollTop = el.scrollTop;
-        for (const follow of refs.globalCache.scrollListeners) follow();
-    }, [refs.cellArea, refs.globalCache]);
+        const cache = refs.globalCache;
+        const grows =
+            (el.scrollTop > cache.scrollTop && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) ||
+            (el.scrollLeft > cache.scrollLeft && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+        cache.scrollLeft = el.scrollLeft;
+        cache.scrollTop = el.scrollTop;
+        for (const follow of cache.scrollListeners) follow();
+        if (grows) setContext((ctx) => reachView(ctx));
+    }, [refs.cellArea, refs.globalCache, setContext]);
 
-    const onLeftTopClick = useCallback(() => {
-        setContext((draftCtx) => {
-            selectAll(draftCtx);
-        });
-    }, [setContext]);
+    const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
+    // A pointer on a link shows its card at once. Off a link the card closes only after a pause, unless the pointer
+    // went onto the card.
     const debouncedShowLinkCard = useMemo(
         () =>
-            debounce((globalCache: GlobalCache, r: number, c: number, skip = false) => {
-                if (skip || globalCache.linkCard?.mouseEnter) return;
+            debounce((r: number, c: number) => {
+                if (refs.globalCache.linkCard?.mouseEnter) return;
                 setContext((draftCtx) => {
                     showLinkCard(draftCtx, r, c);
                 });
             }, 800),
-        [setContext],
+        [refs.globalCache, setContext],
     );
 
     useEffect(() => () => debouncedShowLinkCard.cancel(), [debouncedShowLinkCard]);
-
-    const overShowLinkCard = useCallback(
-        (ctx: Context, globalCache: GlobalCache, e: MouseEvent, cellArea: HTMLDivElement) => {
-            const rc = getCellRowColumn(ctx, e, cellArea);
-            if (rc == null) return;
-            const link = getCellHyperlink(ctx, rc.r, rc.c);
-            if (link == null) {
-                debouncedShowLinkCard(globalCache, rc.r, rc.c);
-            } else {
-                showLinkCard(ctx, rc.r, rc.c);
-                debouncedShowLinkCard(globalCache, rc.r, rc.c, true);
-            }
-        },
-        [debouncedShowLinkCard],
-    );
 
     const pendingMouseMoveRef = useRef<MouseEvent | null>(null);
     const mouseMoveRafRef = useRef(0);
@@ -170,42 +148,43 @@ export const SheetOverlay: React.FC = () => {
                 const ev = pendingMouseMoveRef.current;
                 if (!ev) return;
                 pendingMouseMoveRef.current = null;
-                setContext(
-                    (draftCtx) => {
-                        const container = containerRef.current;
-                        const cellArea = refs.cellArea.current;
-                        const cellInput = refs.cellInput.current;
-                        if (!container || !cellArea || !cellInput) return;
-                        // Skip link-card hover detection during active selection drag, and while the pointer is
-                        // over a menu or dialog portaled above the grid: the cell under it is not hovered.
-                        if (
-                            !draftCtx.selectionActive &&
-                            !draftCtx.scrolling &&
-                            ev.target instanceof Node &&
-                            cellArea.contains(ev.target)
-                        ) {
-                            overShowLinkCard(draftCtx, refs.globalCache, ev, cellArea);
-                        }
-                        handleOverlayMouseMove(
-                            draftCtx,
-                            refs.globalCache,
-                            ev,
-                            cellInput,
-                            cellArea,
-                            container,
-                            refs.fxInput.current,
-                        );
-                    },
-                    { noHistory: true },
-                );
+                setContext((draftCtx) => {
+                    const container = containerRef.current;
+                    const cellArea = refs.cellArea.current;
+                    const cellInput = refs.cellInput.current;
+                    if (!container || !cellArea || !cellInput) return;
+                    // Skip link-card hover detection during active selection drag, and while the pointer is
+                    // over a menu or dialog portaled above the grid: the cell under it is not hovered.
+                    const hovered =
+                        !draftCtx.selectionActive &&
+                        !draftCtx.scrolling &&
+                        ev.target instanceof Node &&
+                        cellArea.contains(ev.target);
+                    const rc = hovered ? getCellRowColumn(draftCtx, ev, cellArea) : null;
+                    if (rc && getCellHyperlink(draftCtx, rc.r, rc.c) != null) {
+                        showLinkCard(draftCtx, rc.r, rc.c);
+                        debouncedShowLinkCard.cancel();
+                    } else if (rc) {
+                        debouncedShowLinkCard(rc.r, rc.c);
+                    }
+                    handleOverlayMouseMove(
+                        draftCtx,
+                        refs.globalCache,
+                        ev,
+                        cellInput,
+                        cellArea,
+                        container,
+                        refs.fxInput.current,
+                    );
+                });
                 // Outside the recipe, because a host's report sets its state.
                 const cellArea = refs.cellArea.current;
                 if (cellArea) refs.hooks.current.onCommentHover?.(commentHoverAt(getContext(), ev, cellArea));
             });
         },
         [
+            debouncedShowLinkCard,
             getContext,
-            overShowLinkCard,
             refs.cellArea,
             refs.cellInput,
             refs.fxInput,
@@ -223,12 +202,13 @@ export const SheetOverlay: React.FC = () => {
 
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const container = containerRef.current;
                 if (!cellArea || !container) return;
                 handleOverlayMouseUp(
                     draftCtx,
+                    apply,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,
@@ -241,27 +221,6 @@ export const SheetOverlay: React.FC = () => {
         [refs.cellArea, refs.cellInput, refs.fxInput, refs.globalCache, setContext],
     );
 
-    const handleBottomAddRow = useCallback(() => {
-        const ctx = getContext();
-        const count = Number(bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS);
-        if (!Number.isInteger(count) || count < 1 || count > MAX_SHEET_ROW_COUNT) {
-            setContext((draftCtx) => {
-                draftCtx.warning = `Enter a number of rows from 1 to ${MAX_SHEET_ROW_COUNT}`;
-            });
-            return;
-        }
-        const data = getFlowdata(ctx);
-        if (!data) return;
-        const insertRowColOp: SetContextOptions['insertRowColOp'] = {
-            type: 'row',
-            index: data.length - 1,
-            count,
-            direction: 'rightbottom',
-            id: ctx.currentSheetId,
-        };
-        setContext((draftCtx) => tryInsertRowCol(draftCtx, insertRowColOp, false), { insertRowColOp });
-    }, [getContext, setContext]);
-
     // The field is cleared once shown, so the same refusal again warns again.
     useEffect(() => {
         if (!context.warning) return;
@@ -271,15 +230,16 @@ export const SheetOverlay: React.FC = () => {
         });
     }, [context.warning, setContext]);
 
-    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: syncScroll updates that on every recipe,
-    // which would rewind a scroll in progress.
+    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
+    // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
         const req = context.scrollRequest;
         const el = refs.cellArea.current;
         if (!req || !el) return;
         if (req.left != null) el.scrollLeft = req.left;
         if (req.top != null) el.scrollTop = req.top;
-    }, [context.scrollRequest, refs.cellArea]);
+        onCellAreaScroll();
+    }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
     // The filter dropdown is position:fixed, so it detaches from its column icon once the grid scrolls.
     useEffect(() => {
@@ -310,40 +270,20 @@ export const SheetOverlay: React.FC = () => {
         };
     }, [onMouseUp]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; the sheet's merge config is read but stable per sheet
-    const rangeText = useMemo(() => {
-        const lastSelection = context.selections?.at(-1);
-        if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
-        const rf = lastSelection.row_focus;
-        const cf = lastSelection.column_focus;
-        const merge = getSheetConfig(context)?.merge;
-        if (merge != null && `${rf}_${cf}` in merge) {
-            return getRangetxt(context, context.currentSheetId, {
-                column: [cf, cf],
-                row: [rf, rf],
-            });
-        }
-
-        const rawRangeTxt = getRangetxt(context, context.currentSheetId, lastSelection);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; a merge changes the book
+    const rangeText = useMemo(
         // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
-        return rawRangeTxt.replace(/([A-Z]+)(\d+)/g, '$1. $2');
-    }, [context.currentSheetId, context.selections]);
-
-    const cellValue = () => {
-        const selection = context.selections?.at(-1);
-        const sheetIndex = getSheetIndex(context, context.currentSheetId);
-        if (!selection || sheetIndex == null) return '';
-        const cell = context.sheets[sheetIndex].data?.[selection.row_focus ?? 0]?.[selection.column_focus ?? 0];
-        return cellDisplay(cell) ?? '';
-    };
-
-    const computedCellValue = cellValue();
+        () => selectionName(context).replace(/([A-Z]+)(\d+)/g, '$1. $2'),
+        [context.book, context.currentSheetId, context.selections],
+    );
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
     const freeze = freezeOf(context);
     const regions = computeOverlayRegions(freeze, context.cellmainWidth, context.cellmainHeight);
     const lastSel = context.selections?.at(-1);
+    const sheet = context.book.sheet(context.currentSheetId);
+    const computedCellValue = lastSel && sheet ? sheet.display(lastSel.row_focus ?? 0, lastSel.column_focus ?? 0) : '';
     const focusRegion = overlayRegionForCell(regions, freeze, lastSel?.row_focus ?? 0, lastSel?.column_focus ?? 0);
     const linkRegion = context.linkCard
         ? overlayRegionForCell(regions, freeze, context.linkCard.r, context.linkCard.c)
@@ -352,8 +292,8 @@ export const SheetOverlay: React.FC = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional one-shot snapshot on focus toggle — adding rangeText/cellValue as deps would re-snapshot on every selection change and overwrite the cached "last" values
     useEffect(() => {
         if (context.sheetFocused) {
-            setLastRangeText(String(rangeText));
-            setLastCellValue(String(cellValue()));
+            setLastRangeText(rangeText);
+            setLastCellValue(computedCellValue);
         }
     }, [context.sheetFocused]);
 
@@ -374,13 +314,16 @@ export const SheetOverlay: React.FC = () => {
             <div className="sheet-col-header-wrap">
                 <div
                     className="sheet-left-top"
+                    {...cornerLongPress}
                     onClick={onLeftTopClick}
+                    onContextMenu={cornerContextMenu}
                     tabIndex={0}
                     style={{
                         width: SHEET_ROW_HEADER_WIDTH - 1.5,
                         height: SHEET_COLUMN_HEADER_HEIGHT - 1.5,
                     }}
                 />
+                {cornerMenuAnchor}
                 <ColumnHeader />
             </div>
             <div className="sheet-row-body">
@@ -392,7 +335,13 @@ export const SheetOverlay: React.FC = () => {
                     onDoubleClick={cellAreaDoubleClick}
                     onContextMenu={cellAreaContextMenu}
                     onScroll={onCellAreaScroll}
-                    {...cellAreaLongPress.bind(null)}
+                    {...cellAreaLongPress}
+                    // A press on an image or a chart is its own, and a long press there opens the object's menu.
+                    onPointerDown={(e) => {
+                        if (!(e.target instanceof Element && e.target.closest('[data-floating-id]'))) {
+                            cellAreaLongPress.onPointerDown(e);
+                        }
+                    }}
                     // A hovered glyph also stands the drag handles' cursors down.
                     data-glyph-hover={context.cellGlyphHover}
                     style={{
@@ -400,8 +349,7 @@ export const SheetOverlay: React.FC = () => {
                         height: context.cellmainHeight,
                         cursor: context.cellSelectExtending
                             ? 'crosshair'
-                            : context.filterButtonHover != null ||
-                                (context.allowEdit !== false && context.cellGlyphHover != null)
+                            : context.filterButtonHover != null || (context.allowEdit && context.cellGlyphHover != null)
                               ? 'pointer'
                               : 'default',
                     }}
@@ -413,7 +361,7 @@ export const SheetOverlay: React.FC = () => {
                         </OverlayRegion>
                         {regions.map(({ pane, ...rect }) => (
                             <OverlayRegion key={pane} {...rect}>
-                                <OverlayVisuals containerRef={containerRef} />
+                                <OverlayVisuals containerRef={containerRef} pane={pane} />
                                 {pane === 'main' && <FloatingObjects />}
                             </OverlayRegion>
                         ))}
@@ -481,47 +429,6 @@ export const SheetOverlay: React.FC = () => {
                                         width: context.ch_width,
                                     }}
                                 />
-                                {/* No eigen-paper-chrome: this control sits on the light-pinned paper, where
-                                    dark-themed controls would be illegible. */}
-                                <div
-                                    id="sheet-bottom-controll-row"
-                                    className="sheet-bottom-controll-row flex items-center gap-2"
-                                    onMouseDown={(e) => e.stopPropagation()}
-                                    onMouseUp={(e) => e.stopPropagation()}
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                    onKeyUp={(e) => e.stopPropagation()}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onDoubleClick={(e) => e.stopPropagation()}
-                                    style={{
-                                        left: context.scrollLeft,
-                                        display: context.allowEdit ? undefined : 'none',
-                                    }}
-                                >
-                                    <Button variant="outline" size="sm" onClick={handleBottomAddRow}>
-                                        Add
-                                    </Button>
-                                    <Input
-                                        ref={bottomAddRowInputRef}
-                                        type="text"
-                                        aria-label="Rows to add"
-                                        className="h-8 w-16"
-                                        placeholder={DEFAULT_ADD_ROWS.toString()}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') handleBottomAddRow();
-                                        }}
-                                    />
-                                    <span className="text-sm text-muted-foreground">(more rows at bottom)</span>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="ml-2"
-                                        onClick={() => {
-                                            if (refs.cellArea.current) refs.cellArea.current.scrollTop = 0;
-                                        }}
-                                    >
-                                        Back to the top
-                                    </Button>
-                                </div>
                             </div>
                         </div>
                     </div>

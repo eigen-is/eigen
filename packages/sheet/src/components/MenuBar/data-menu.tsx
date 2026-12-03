@@ -1,5 +1,5 @@
 // The menu bar's Data menu: sorting the selection, a filter, data validation and splitting text into columns. Each
-// item runs its action on the workbook or opens its dialog.
+// item opens its dialog or calls its writer.
 
 import {
     DropdownMenuItem,
@@ -12,8 +12,7 @@ import { ArrowDownAZ, Columns2, Funnel, FunnelX, ShieldCheck } from 'lucide-reac
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import type { Context } from '../../state';
-import { clearFilter, createFilter, sortSelection } from '../../state';
+import { clearFilter, createFilter, sortSelection } from '../../state/writers/data';
 import { CustomSort } from '../CustomSort';
 import { DataValidation } from '../DataValidation';
 import { SplitColumn } from '../SplitColumn';
@@ -22,9 +21,7 @@ export function DataMenu() {
     const { context, setContext } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
 
-    const dispatch = (fn: (ctx: Context) => void) => () => setContext(fn);
-
-    const filterActive = context.sheets.find(({ id }) => id === context.currentSheetId)?.filterRange != null;
+    const filterActive = (context.book.sheet(context.currentSheetId)?.records('filter').size ?? 0) > 0;
     // A sort works on one selected range.
     const selection = context.selections?.length === 1 ? context.selections[0] : undefined;
 
@@ -35,8 +32,10 @@ export function DataMenu() {
                     <ArrowDownAZ className="h-4 w-4" /> Sort range
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem onClick={dispatch((ctx) => sortSelection(ctx, true))}>Ascending</DropdownMenuItem>
-                    <DropdownMenuItem onClick={dispatch((ctx) => sortSelection(ctx, false))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, true))}>
+                        Ascending
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, false))}>
                         Descending
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -48,7 +47,7 @@ export function DataMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem onClick={dispatch((ctx) => (filterActive ? clearFilter(ctx) : createFilter(ctx)))}>
+            <DropdownMenuItem onClick={() => setContext(filterActive ? clearFilter : createFilter)}>
                 {filterActive ? (
                     <>
                         <FunnelX className="h-4 w-4" /> Clear filter

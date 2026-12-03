@@ -71,8 +71,6 @@ export class ReverseIndex {
         // The table is asked which shapes no block holds when it gave out an id, or a sheet that held formulas changed.
         let unheld = shapes.added;
         const relist = new Set<string>();
-        // Per sheet to list again, what its listing is made of, which the changed sheets enter first.
-        const lists = new Map<string, Listed>();
         for (const [sheet, whole] of this.changed) {
             const had = this.held.get(sheet);
             const old = had?.blocks ?? [];
@@ -89,7 +87,7 @@ export class ReverseIndex {
             }
             const blocks = this.found(sheet, whole ? undefined : had?.blocks);
             for (let b = 4; b < blocks.length; b += 5) holders[blocks[b]] += 1;
-            const filed = this.filed(sheet, blocks, workbook, factsOf, lists);
+            const filed = this.filed(sheet, blocks, workbook, factsOf);
             this.held.set(sheet, { blocks, filed });
             for (const key of filed.keys()) {
                 const hosts = readers.get(key);
@@ -99,10 +97,8 @@ export class ReverseIndex {
             }
         }
         for (const id of relist) {
-            const list = lists.get(id) ?? { hosts: [], entries: [], areas: [] };
+            const list: Listed = { hosts: [], entries: [], areas: [] };
             for (const host of readers.get(id) ?? []) {
-                // A changed sheet entered what it reads as it was filed: here, a million blocks took 1.27× as long.
-                if (this.changed.has(host)) continue;
                 const { blocks = [], filed } = this.held.get(host) ?? {};
                 for (const b of filed?.get(id) ?? []) {
                     if (shapes.facts[blocks[b + 4]] & Fact.Kept) continue;
@@ -224,7 +220,7 @@ export class ReverseIndex {
     }
 
     // The blocks of a sheet as its columns hold them, only in the columns of `kept` when its formulas only got another
-    // shape. A method though called once: inline, the million-row pair insert took 6.7 ms against 4.4.
+    // shape. A method though called once, as inline it slowed the rebuild.
     private found(sheet: Sheet, kept: readonly number[] | undefined): number[] {
         const blocks: number[] = [];
         const { columns } = sheet;
@@ -273,14 +269,13 @@ export class ReverseIndex {
         return blocks;
     }
 
-    // The blocks of a sheet under each thing they read, as where they start in its list, and what each reference reads
-    // entered in the list of the sheet it reads. A method though called once, as `found` is and for the same speed.
+    // The blocks of a sheet under each thing they read, as where they start in its list. A method though called once,
+    // as `found` is and for the same reason.
     private filed(
         sheet: Sheet,
         blocks: readonly number[],
         { shapes }: Workbook,
         factsOf: (shape: number) => number,
-        lists: Map<string, Listed>,
     ): Map<Key, number[]> {
         const filed = new Map<Key, number[]>();
         // Most blocks of a sheet read what the block before read, its own sheet.
@@ -307,16 +302,13 @@ export class ReverseIndex {
                     continue;
                 }
                 file(read, b);
-                if (facts & Fact.Kept) continue;
-                let list = lists.get(read);
-                if (list === undefined) lists.set(read, (list = { hosts: [], entries: [], areas: [] }));
-                this.enter(list, sheet, blocks, b, ref);
             }
         }
         return filed;
     }
 
-    // Enters what one reference of a block reads into the list of the sheet it reads: about one entry.
+    // Enters what one reference of a block reads into the list of the sheet it reads: about one entry. A method though
+    // called once, as `found` is and for the same reason.
     private enter(
         { hosts, entries, areas }: Listed,
         host: Sheet,

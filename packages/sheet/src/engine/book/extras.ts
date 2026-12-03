@@ -6,17 +6,14 @@
 
 import type { Literal } from '@workspace/formula';
 import { errorOf } from '@workspace/formula';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { CellContent, LinesOp, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import { isError } from '@workspace/formula/format';
+import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text';
+import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { LineMap } from './record-lines';
 import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;
-
-// A cell's place: its column times the grid's rows plus its row, so the places ascend in column order.
-function placeOf(row: number, column: number): number {
-    return column * GRID_ROWS + row;
-}
 
 // The text a rich cell shows, which is the value the engine holds for it.
 export function textOf(runs: readonly Run[]): string {
@@ -24,18 +21,19 @@ export function textOf(runs: readonly Run[]): string {
 }
 
 // What an op would say a cell holds, null for an empty cell: its rich runs in place of its value, which stands beside
-// no formula or beside one whose value is given, an error as its text.
-export function contentOf(
+// no formula or beside one whose value is given, an error as its text. The formula is its text, or an input op's index
+// of it.
+export function contentOf<F extends string | number>(
     value: Literal | null,
-    formula: string | null,
+    formula: F | null,
     given: boolean,
     extra: Extra | undefined,
-): CellContent | null {
+): CellContent<F> | null {
     if (value === null && formula === null && extra === undefined) return null;
-    const content: CellContent = {};
+    const content: CellContent<F> = {};
     if (extra?.s) content.s = extra.s;
     else if (formula === null || given) {
-        if (typeof value === 'object' && value !== null) {
+        if (isError(value)) {
             content.v = value.text;
             content.e = 1;
         } else if (value !== null) content.v = value;
@@ -48,30 +46,36 @@ export function contentOf(
 
 // The value a cell of this content holds, or null for none: the joined text of rich runs, an error literal, or the
 // value as it is. Beside a formula it is the value given with it.
-export function literalOf({ v, e, s }: CellContent): Literal | null {
+export function literalOf({ v, e, s }: Pick<CellContent, 'v' | 'e' | 's'>): Literal | null {
     if (s) return textOf(s);
     if (v === undefined) return null;
     return e && typeof v === 'string' ? errorOf(v) : v;
 }
 
+// What the limits count of what a cell holds beyond its value, in units of about the bytes of one rich-text run: an
+// entry weighs two, its link three more and each run of its text one; a cell with none of the three weighs nothing.
+export function unitsOf({ s, link, qp }: Extra): number {
+    return s || link || qp ? 2 + (link ? 3 : 0) + (s?.length ?? 0) : 0;
+}
+
 export class Extras {
     private places: number[] = [];
-    private held: Extra[] = [];
+    private entries: Extra[] = [];
 
-    // `total` counts the units of the entries of every sheet of the workbook: each write here adds what it changed.
-    public constructor(private readonly total: { extras: number }) {}
+    // `held` counts the units of the entries of every sheet of the workbook: each write here adds what it changed.
+    public constructor(private readonly held: { extras: number }) {}
 
-    // What the limits count of this sheet's entries, in units of `EXTRA_WEIGHT`, walked.
+    // What the limits count of this sheet's entries, in the units of `unitsOf`, walked.
     public weight(): number {
         let units = 0;
-        for (const extra of this.held) units += unitsOf(extra);
+        for (const extra of this.entries) units += unitsOf(extra);
         return units;
     }
 
     public at(row: number, column: number): Extra | undefined {
         const place = placeOf(row, column);
         const at = this.search(place);
-        return this.places[at] === place ? this.held[at] : undefined;
+        return this.places[at] === place ? this.entries[at] : undefined;
     }
 
     // The entries of a block in column order.
@@ -98,7 +102,7 @@ export class Extras {
                 if (next !== column || row > rects[live[block]][2]) block = sweep.after(row) - 1;
                 if (block >= 0 && rects[live[block]][2] >= row) {
                     column = next;
-                    visit(row, column, this.held[at], live[block]);
+                    visit(row, column, this.entries[at], live[block]);
                     at += 1;
                 } else {
                     column = -1;
@@ -114,16 +118,17 @@ export class Extras {
     public write(row: number, column: number, extra: Extra): void {
         const place = placeOf(row, column);
         const at = this.search(place);
-        const old = this.places[at] === place ? this.held[at] : undefined;
+        const old = this.places[at] === place ? this.entries[at] : undefined;
         const replaced = old ? 1 : 0;
         const entry = entryOf(extra);
-        this.total.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+        if (!old && !entry) return;
+        this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
         if (entry) {
             this.places.splice(at, replaced, place);
-            this.held.splice(at, replaced, entry);
+            this.entries.splice(at, replaced, entry);
         } else {
             this.places.splice(at, replaced);
-            this.held.splice(at, replaced);
+            this.entries.splice(at, replaced);
         }
     }
 
@@ -148,46 +153,53 @@ export class Extras {
         this.take(target);
         const shift = placeOf(toRow, toColumn) - placeOf(top, left);
         const places: number[] = [];
-        const held: Extra[] = [];
+        const entries: Extra[] = [];
         let at = 0;
         // Both lists ascend, and a block shifted whole still does, so one pass merges them.
         for (const [row, column, extra] of block) {
-            this.total.extras += unitsOf(extra);
+            this.held.extras += unitsOf(extra);
             const place = placeOf(row, column) + shift;
             for (; at < this.places.length && this.places[at] < place; at += 1) {
                 places.push(this.places[at]);
-                held.push(this.held[at]);
+                entries.push(this.entries[at]);
             }
             places.push(place);
-            held.push(extra);
+            entries.push(extra);
         }
         for (; at < this.places.length; at += 1) {
             places.push(this.places[at]);
-            held.push(this.held[at]);
+            entries.push(this.entries[at]);
         }
         this.places = places;
-        this.held = held;
+        this.entries = entries;
     }
 
     // Whether the insert would push an entry off the grid's end.
-    public wouldPush({ rows, count }: LinesOp): boolean {
-        const last = this.places.at(-1) ?? -1;
-        if (!rows) return last >= placeOf(0, GRID_COLUMNS - count);
-        return this.places.some((place) => place % GRID_ROWS >= GRID_ROWS - count);
+    public wouldPush({ rows, axis }: LineMap): boolean {
+        const pushed = firstPushed(axis);
+        if (!rows) return (this.places.at(-1) ?? -1) >= placeOf(0, pushed);
+        return this.places.some((place) => place % GRID_ROWS >= pushed);
     }
 
-    // The new lines hold nothing, and the entries of deleted lines go with them.
-    public lines({ rows, insert, index, count }: LinesOp): void {
-        const last = index + count - 1;
-        if (!insert) this.take(rows ? [index, 0, last, GRID_COLUMNS - 1] : [0, index, GRID_ROWS - 1, last]);
-        const shift = insert ? count : -count;
-        const { places } = this;
+    // The new lines hold nothing, and the entries of deleted lines go with them: one pass takes every entry through
+    // all the spans, and the places still ascend.
+    public lines({ rows, axis }: LineMap): void {
+        const { places, entries } = this;
+        let kept = 0;
         for (let at = 0; at < places.length; at += 1) {
             const row = places[at] % GRID_ROWS;
-            if (rows ? row >= index : (places[at] - row) / GRID_ROWS >= index) {
-                places[at] += rows ? shift : shift * GRID_ROWS;
+            const column = (places[at] - row) / GRID_ROWS;
+            const line = mapIndex(axis, rows ? row : column);
+            if (line === GONE) {
+                this.held.extras -= unitsOf(entries[at]);
+                continue;
             }
+            places[kept] = rows ? placeOf(line, column) : placeOf(row, line);
+            entries[kept] = entries[at];
+            kept += 1;
         }
+        places.length = kept;
+        entries.length = kept;
     }
 
     // Puts in each cell the sweep covers what `to` makes of its entry and its rectangle's place, `to` of none where it
@@ -215,10 +227,10 @@ export class Extras {
             }
         }
         const order = changed.map((_, at) => at).sort((a, b) => changed[a] - changed[b]);
-        const { places, held } = this;
+        const { places, entries } = this;
         const size = places.length;
         const laid: number[] = [];
-        const laidHeld: Extra[] = [];
+        const laidEntries: Extra[] = [];
         const stretches: { first: number; after: number; from: number; until: number; shift: number }[] = [];
         let shift = 0;
         for (let change = 0; change < order.length; ) {
@@ -228,26 +240,26 @@ export class Extras {
             for (; change < order.length; change += 1) {
                 const place = changed[order[change]];
                 if (after < size && places[after] < place) break;
-                const old = places[after] === place ? held[after] : undefined;
+                const old = places[after] === place ? entries[after] : undefined;
                 if (old) after += 1;
                 const entry = old ? to(old, owners[order[change]]) : blanks[owners[order[change]]];
-                this.total.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+                this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
                 if (entry) {
                     laid.push(place);
-                    laidHeld.push(entry);
+                    laidEntries.push(entry);
                 }
             }
             shift += laid.length - from - (after - first);
             stretches.push({ first, after, from, until: laid.length, shift });
         }
-        if (shift > 0) for (const list of [places, held]) list.length = size + shift;
+        if (shift > 0) for (const list of [places, entries]) list.length = size + shift;
         // The entries after a stretch, up to the next one, move by its shift: those that move back first, in order,
         // then those that move on, from the last, so none is written over before it moved.
         const slide = (at: number) => {
             const { after, shift } = stretches[at];
             const end = stretches[at + 1]?.first ?? size;
             places.copyWithin(after + shift, after, end);
-            held.copyWithin(after + shift, after, end);
+            entries.copyWithin(after + shift, after, end);
         };
         for (let at = 0; at < stretches.length; at += 1) if (stretches[at].shift < 0) slide(at);
         for (let at = stretches.length - 1; at >= 0; at -= 1) if (stretches[at].shift > 0) slide(at);
@@ -256,32 +268,32 @@ export class Extras {
         for (const { first, from, until, shift } of stretches) {
             for (let k = from; k < until; k += 1) {
                 places[first + moved + k - from] = laid[k];
-                held[first + moved + k - from] = laidHeld[k];
+                entries[first + moved + k - from] = laidEntries[k];
             }
             moved = shift;
         }
-        for (const list of [places, held]) list.length = size + shift;
+        for (const list of [places, entries]) list.length = size + shift;
     }
 
     // Takes the entries of a block out and returns them, in column order.
     private take([top, left, bottom, right]: Rect): Placed<Extra>[] {
-        const { places, held } = this;
+        const { places, entries } = this;
         const taken: Placed<Extra>[] = [];
         let kept = 0;
         for (let at = 0; at < places.length; at += 1) {
             const row = places[at] % GRID_ROWS;
             const column = (places[at] - row) / GRID_ROWS;
             if (row >= top && row <= bottom && column >= left && column <= right) {
-                this.total.extras -= unitsOf(held[at]);
-                taken.push([row, column, held[at]]);
+                this.held.extras -= unitsOf(entries[at]);
+                taken.push([row, column, entries[at]]);
                 continue;
             }
             places[kept] = places[at];
-            held[kept] = held[at];
+            entries[kept] = entries[at];
             kept += 1;
         }
         places.length = kept;
-        held.length = kept;
+        entries.length = kept;
         return taken;
     }
 
@@ -298,14 +310,13 @@ export class Extras {
     }
 }
 
+// A cell's place: its column times the grid's rows plus its row, so the places ascend in column order.
+function placeOf(row: number, column: number): number {
+    return column * GRID_ROWS + row;
+}
+
 // The entry of a cell that holds what is given, with only the keys it holds; none when it holds none of the three.
 function entryOf({ s, link, qp }: Extra): Extra | undefined {
     if (!s && !link && !qp) return undefined;
     return Object.freeze({ ...(s && { s }), ...(link && { link }), ...(qp && { qp }) });
-}
-
-// What the limits count of what a cell holds beyond its value, in units of about the bytes of one rich-text run: an
-// entry weighs two, its link three more and each run of its text one; a cell with none of the three weighs nothing.
-export function unitsOf({ s, link, qp }: Extra): number {
-    return s || link || qp ? 2 + (link ? 3 : 0) + (s?.length ?? 0) : 0;
 }

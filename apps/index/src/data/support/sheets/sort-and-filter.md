@@ -20,20 +20,21 @@ A sort moves each cell's contents, its formatting, and its link. Borders, data v
 2. Open the **Data** menu and hover over **Sort range**.
 3. Choose **Ascending** to sort A to Z (or smallest to largest), or **Descending** to sort Z to A (or largest to smallest).
 
-**Sort range** works on one selected range, so it stays grayed out until exactly one range is selected. Sheets sorts by the first column of your selection. It sorts the rows from the first to the last one with a value in that column, the first row included, so empty rows above or below them stay where they are. To keep a header row in place, use **Custom sort**. You can also right-click a cell in the range and choose **Sort range A → Z** or **Sort range Z → A**.
+**Sort range** works on one selected range, so it stays grayed out until exactly one range is selected. Sheets sorts by the first column of your selection, the first row included. Rows with an empty cell in that column go to the bottom, whichever way you sort, and rows with the same value keep their order. To keep a header row in place, use **Custom sort**. You can also right-click a cell in the range and choose **Sort range A → Z** or **Sort range Z → A**.
 
 ### Custom sort
 
-**Custom sort** lets you choose which column to sort by, and whether your data has a header row.
+**Custom sort** lets you choose which columns to sort by, and whether your data has a header row.
 
 1. Highlight the range you want to sort.
 2. Open the **Data** menu, hover over **Sort range**, and click **Custom sort**.
 3. Tick **Data has a header row** if the first row contains column names. Sheets leaves that row in place and uses the column names in the **Sort by** dropdown.
 4. Choose the column to sort by from the **Sort by** dropdown.
 5. Select **Ascending** or **Descending**.
-6. Click **Sort**.
+6. To sort rows that have the same value in that column by another column, click **Add another sort column**, then choose its column and direction. Add as many as you need, or remove one with its **×** button.
+7. Click **Sort**.
 
-As with a quick sort, the rows that move are those from the first to the last one with a value in the first column of your selection.
+As with a quick sort, rows with an empty cell in a sort column go to the bottom.
 
 <div class="eigen-callout">
 
@@ -50,7 +51,9 @@ A filter adds a dropdown arrow to each column header in your data. Click an arro
 1. Click any cell in your data.
 2. Open the **Data** menu and click **Create filter**.
 
-A dropdown arrow appears in each header cell of the data range. The range is highlighted with a blue border.
+The filter covers the whole table around that cell, up to the first empty row and column. A dropdown arrow appears in each header cell of the data range. The range is highlighted with a blue border.
+
+To filter only some columns, select their header cells first. The filter takes those columns and every row of the table below them.
 
 You can also right-click a cell and choose **Create a filter**.
 

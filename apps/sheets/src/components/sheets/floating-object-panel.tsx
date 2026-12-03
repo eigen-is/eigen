@@ -1,6 +1,11 @@
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+// The right-side panel for the selected image or chart, in the canvas panel's order: X/Y/W/H/° and Keep aspect ratio
+// (the checkbox the corner grips follow), a chart's own sections, then Arrange. It shows the record the workbook hands
+// the editor, and every edit is one op through the workbook's writers, a field typed or a slider dragged one undo step.
+// Delete is the menu's and the keyboard's, as on a canvas, and a viewer gets a disabled read-out.
+
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { ZOp } from '@workspace/lib/vector';
-import type { BeginGesture, PropertyHistory, TransformFields } from '@workspace/ui/components/properties-panel';
+import type { PropertyHistory, TransformFields } from '@workspace/ui/components/properties-panel';
 import {
     PropertiesPanel,
     PropertyGestureContext,
@@ -12,23 +17,20 @@ import {
 import type { ReactNode } from 'react';
 
 type FloatingObjectPanelProps = {
-    item: SheetFloatingItem;
+    item: FloatingRecordItem;
     canWrite: boolean;
     aspectLocked: boolean;
     onAspectLockChange: (locked: boolean) => void;
     onChange: (fields: TransformFields) => void;
     onArrange: (op: ZOp) => void;
-    // The workbook's undo gesture, so a typed field is one undo step.
-    beginGesture: BeginGesture;
     // The workbook's undo and redo: a typed field keeps the caret outside the workbook's keydown, so it hands ⌘Z over.
     history: PropertyHistory;
+    // Holds the workbook's join of the edits a control makes until the release it returns, so they undo as one step.
+    beginGesture: () => () => void;
     // A chart's own sections, between its Transform and Arrange.
     children?: ReactNode;
 };
 
-// Right-side panel for the selected image or chart, in the canvas panel's order: X/Y/W/H/° and Keep aspect
-// ratio (the checkbox the corner grips follow), a chart's own sections, then Arrange. Delete is the menu's and the
-// keyboard's, as on a canvas. Every edit is one op through the workbook's writers. A viewer gets a disabled read-out.
 export function FloatingObjectPanel({
     item: { kind, object },
     canWrite,
@@ -36,8 +38,8 @@ export function FloatingObjectPanel({
     onAspectLockChange,
     onChange,
     onArrange,
-    beginGesture,
     history,
+    beginGesture,
     children,
 }: FloatingObjectPanelProps) {
     return (

@@ -4,16 +4,17 @@
 // the mouse or the keyboard.
 
 import { expect, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import type { SheetsContext } from '../../state/factories/context';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomNumberFormats } = await import('../../../components/FormatDialogs/CustomNumberFormats');
-type Context = import('../../../state').Context;
 
 const PATTERN = 'Number format';
 
@@ -47,7 +48,13 @@ const presetRow = (text: string) =>
     );
 const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
-const formats = (context: Context) => context.sheets[0]?.data?.[0]?.map((c) => c?.ct?.fa);
+// The number format the last batch written set.
+const written = (batches: Op[][]) => {
+    const op = batches.at(-1)?.[0];
+    return op?.kind === 'format' && 'ranges' in op ? op.set?.fa : undefined;
+};
+
+const formats = (context: SheetsContext) => context.sheets[0]?.data?.[0]?.map((c) => c?.ct?.fa);
 
 test('Custom number formats keeps the dialog contract', async () => {
     const form = sheetDialogForm((d) => d.showDialog(createElement(CustomNumberFormats)), A1_FORMATTED);
@@ -75,7 +82,9 @@ test('Apply sets the pattern on the selection and closes', async () => {
     await dialog.type(PATTERN, '0.0');
     expect(dialog.dialogs()[0]?.textContent).toContain('Preview: 1234.5');
     await dialog.click('Apply');
-    expect(formats(dialog.context())).toEqual(['0.0', '0.0']);
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 1]], set: { fa: '0.0' }, clear: [] }],
+    ]);
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
@@ -83,7 +92,7 @@ test('Enter in the pattern field applies it', async () => {
     const dialog = await openNumberFormats();
     await dialog.type(PATTERN, '0%');
     await act(async () => pressEnter(dialog.field(PATTERN)));
-    expect(formats(dialog.context())).toEqual(['0%', '0%']);
+    expect(written(dialog.applied())).toBe('0%');
     expect(dialog.dialogs()).toHaveLength(0);
 });
 

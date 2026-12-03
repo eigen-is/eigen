@@ -3,14 +3,13 @@ import type { SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { ShapeTable } from '../../text/shapes';
+import { addSheet } from './support';
 
 // The work law of an edit: what it costs is counted, not timed, as the blocks it visits, each a read of a shape
 // out of the shape table by the plan of the edit or by the index, and as the entries the index lists again, each
 // twelve numbers of a list made into an `Int32Array`. An edit visits the blocks on the sheets it names and the
 // blocks that name them, and lists again what the formulas of those sheets read: so neither grows with the sheets
 // of the book, nor with the blocks of a sheet the edit does not name.
-
-const NO_CAP = Number.POSITIVE_INFINITY;
 
 type Typed = readonly [row: number, column: number, value: number | null, formula: string | null];
 type Work = Record<string, readonly [visited: number, listed: number]>;
@@ -28,7 +27,7 @@ function source(id: string, cells: readonly Typed[]): SheetSource {
 // What each step visits and lists, once a clock had the first pass build the index.
 function work(engine: Engine, steps: Readonly<Record<string, () => void>>): Work {
     engine.setClock(0, 0);
-    engine.recalc(NO_CAP);
+    engine.recalc();
     const shape = ShapeTable.prototype.shape;
     const Plain = Int32Array;
     let visited = 0;
@@ -53,7 +52,7 @@ function work(engine: Engine, steps: Readonly<Record<string, () => void>>): Work
             listed = 0;
             step();
             // The pass after it brings the index up to date, and computes: a formula it runs reads its shape too.
-            engine.recalc(NO_CAP);
+            engine.recalc();
             counted[what] = [visited, listed];
         }
     } finally {
@@ -90,9 +89,9 @@ function ring(sheets: number): Work {
         'a typed formula': () => engine.setFormula('e', 4, 1, '=R1C1*3'),
         'a formula typed over a formula': () => engine.setFormula('e', 0, 1, '=RC[-1]+2'),
         'a formula cleared': () => engine.clear('e', 4, 1),
-        'a row insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: true, index: 0, count: 1 }),
-        'a row delete': () => void engine.editLines({ sheet: 'e', insert: false, rows: true, index: 0, count: 1 }),
-        'a column insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: false, index: 0, count: 1 }),
+        'a row insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[0, 0]] }),
+        'a row delete': () => void engine.editLines({ sheet: 'e', insert: false, rows: true, spans: [[0, 0]] }),
+        'a column insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: false, spans: [[0, 0]] }),
         'a move on one sheet': () => {
             engine.moveCells({
                 fromSheet: 'e',
@@ -119,11 +118,11 @@ function ring(sheets: number): Work {
         },
         'rows left out': () => engine.setRowsOut('e', [0, 0], []),
         'a clock': () => engine.setClock(1, 1),
-        'a sheet add': () => void engine.addSheet(source('added', [[0, 0, null, '=[e]!R1C1+[gone]!R1C1']]), 1),
+        'a sheet add': () => void addSheet(engine, source('added', [[0, 0, null, '=[e]!R1C1+[gone]!R1C1']]), 1),
         'a sheet rename': () => void engine.renameSheet('added', 'Renamed'),
         'a sheet move': () => engine.moveSheet('added', 0),
         'a sheet delete': () => engine.removeSheet('added'),
-        'a sheet that comes back': () => void engine.addSheet(source('added', [[0, 0, 2, null]]), 0),
+        'a sheet that comes back': () => void addSheet(engine, source('added', [[0, 0, 2, null]]), 0),
     });
 }
 
@@ -155,7 +154,7 @@ describe('what an edit visits and lists', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const move = { fromSheet: 'a', row: 0, column: 0, rows: 1, columns: 1, toSheet: 'b', toRow: 4, toColumn: 4 };
         expect(engine.moveCells(move).rewrites).toEqual([
             { sheet: 'c', top: 0, left: 0, bottom: 0, right: 0, formula: '=[b]!R5C5+[b]!R1C1', lost: null },
@@ -168,7 +167,7 @@ describe('what an edit visits and lists', () => {
             const sources = [source('hub', [[0, 0, 1, null]])];
             for (let at = 0; at < sheets; at += 1) sources.push(source(`t${at}`, [[0, 1, null, '=[hub]!R1C1+1']]));
             const engine = new Engine(sources, 0, 0, false);
-            const insert = () => void engine.editLines({ sheet: 't3', insert: true, rows: true, index: 0, count: 1 });
+            const insert = () => void engine.editLines({ sheet: 't3', insert: true, rows: true, spans: [[0, 0]] });
             return work(engine, { insert })['insert'];
         };
         const [visited, listed] = hub(10);
@@ -184,10 +183,9 @@ describe('what an edit visits and lists', () => {
             const engine = new Engine([source('a', cells), source('b', [[0, 0, 1, null]])], 0, 0, false);
             return work(engine, {
                 'a typed value': () => engine.setValue('b', 3, 3, 1),
-                'a row insert': () =>
-                    void engine.editLines({ sheet: 'b', insert: true, rows: true, index: 0, count: 1 }),
+                'a row insert': () => void engine.editLines({ sheet: 'b', insert: true, rows: true, spans: [[0, 0]] }),
                 'a column delete': () => {
-                    engine.editLines({ sheet: 'b', insert: false, rows: false, index: 0, count: 1 });
+                    engine.editLines({ sheet: 'b', insert: false, rows: false, spans: [[0, 0]] });
                 },
                 'a move': () => {
                     engine.moveCells({
@@ -201,7 +199,7 @@ describe('what an edit visits and lists', () => {
                         toColumn: 4,
                     });
                 },
-                'a sheet add': () => void engine.addSheet(source('c', [[0, 0, 1, null]]), 0),
+                'a sheet add': () => void addSheet(engine, source('c', [[0, 0, 1, null]]), 0),
                 'a sheet move': () => engine.moveSheet('c', 2),
                 'a sheet rename': () => void engine.renameSheet('c', 'Sea'),
                 'a sheet delete': () => engine.removeSheet('c'),
@@ -241,9 +239,9 @@ describe('what a load and a sheet add ask of the shapes', () => {
             const engine = new Engine([distinct('a', shapes, 0)], 0, 0, false);
             // A clock has the first pass build the index.
             engine.setClock(0, 0);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             const cells = [...Array(rows).keys()].map((row): Typed => [row, 1, null, '=R1C1*2']);
-            return asked(() => void engine.addSheet(source('b', cells), 1));
+            return asked(() => void addSheet(engine, source('b', cells), 1));
         };
         expect(add(1000, 1)).toBe(add(10, 1));
         expect(add(10, 1000)).toBe(add(10, 1));
@@ -278,15 +276,15 @@ describe('the readers of a key', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         for (let k = 0; k < 1000; k += 1) {
-            engine.addSheet(source(`x${k}`, [[0, 0, null, '=[t0]!R1C1+1']]), 1);
-            engine.recalc(NO_CAP);
+            addSheet(engine, source(`x${k}`, [[0, 0, null, '=[t0]!R1C1+1']]), 1);
+            engine.recalc();
             engine.removeSheet(`x${k}`);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             // A formula on t0 that reads another sheet no sheet is, each time.
             engine.setFormula('t0', 3, 3, `=[q${k}]!R1C1+1`);
-            engine.recalc(NO_CAP);
+            engine.recalc();
         }
         // What the index holds is private, and only its size is in question here.
         const index = Reflect.get(Reflect.get(engine, 'calc'), 'index');

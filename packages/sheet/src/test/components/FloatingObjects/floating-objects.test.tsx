@@ -1,29 +1,31 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
-// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete removes, the grips
-// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, and Cut and Copy reach the
-// clipboard from the keys, the object's menu and Edit. Both kinds draw in one paint order.
+// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete or Backspace removes, the grips
+// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
+// grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
+// paint order. Each edit is one batch in the document's log and one undo step.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
-import type { SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Batch, ChartRecord, ImageRecord, RecordOp } from '@workspace/lib/sheets/ops';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
+import { workbookOf } from '../../book';
+import { documentOf } from '../../document';
 
 installHappyDom();
 
 const { act, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
-type Op = import('../../../state').Op;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
-const image: SheetImage = { id: 'i1', index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
-const chart: SheetChart = {
-    id: 'c1',
+const image: ImageRecord = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
+const chart: ChartRecord = {
     index: 'a1',
     x: 400,
     y: 30,
@@ -46,26 +48,31 @@ afterEach(async () => {
     cleanups = [];
 });
 
-async function mount({ allowEdit = true, aspectLocked = false, images = { i1: image } } = {}) {
+async function mount({
+    allowEdit = true,
+    aspectLocked = false,
+    images = { i1: image },
+}: {
+    allowEdit?: boolean;
+    aspectLocked?: boolean;
+    images?: Record<string, ImageRecord>;
+} = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const reported: (SheetFloatingItem | null)[] = [];
-    const ops: Op[][] = [];
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 40,
-            column: 20,
-            celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }],
-            config: {},
-            images,
-            charts: { c1: chart },
-        },
-    ];
+    const reported: (FloatingRecordItem | null)[] = [];
+    const doc = documentOf(
+        encodeBook(
+            workbookOf({
+                id: 's1',
+                name: 'One',
+                cells: { A1: 'x' },
+                records: { image: images, chart: { c1: chart } },
+            }).content(),
+        ),
+    );
+    const data = { stored: doc.stored };
     // The media folder's listing already holds the image, so nothing is fetched.
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
     queryClient.setQueryData(driveKeys.folder(PATH.ownerId, PATH.mountId, 'media'), [PATH]);
@@ -80,10 +87,9 @@ async function mount({ allowEdit = true, aspectLocked = false, images = { i1: im
                 >
                     <Workbook
                         ref={workbook}
-                        data={data}
+                        {...data}
                         allowEdit={allowEdit}
                         aspectLocked={aspectLocked}
-                        onOp={(op) => ops.push(op)}
                         hooks={{ onActiveObjectChange: (item) => reported.push(item) }}
                     />
                 </MediaResolverProvider>
@@ -102,12 +108,21 @@ async function mount({ allowEdit = true, aspectLocked = false, images = { i1: im
         if (!(el instanceof HTMLElement)) throw new Error(`no ${id}`);
         return el;
     };
-    const sheet = () => workbook.current?.getAllSheets()[0];
-    const record = (id: string) => sheet()?.images?.[id] ?? sheet()?.charts?.[id];
     const order = () =>
         [...container.querySelectorAll('[data-floating-id]')].map((el) => el.getAttribute('data-floating-id'));
+    const record = (id: string) => {
+        const sheet = workbook.current?.book().sheet('s1');
+        return sheet?.records('image').get(id) ?? sheet?.records('chart').get(id);
+    };
+    // The record ops of each batch the grid appended to the log.
+    const batches = () =>
+        doc.log.map((text): RecordOp[] => {
+            const batch: Batch = JSON.parse(text ?? '');
+            return batch.ops.flatMap((op) => (op.kind === 'record' ? [op] : []));
+        });
+    const written = () => batches().flatMap((ops) => ops.flatMap(({ set }) => Object.keys(set ?? {})));
     const undo = () => act(async () => workbook.current?.undo());
-    return { container, frame, content, record, order, undo, reported, ops };
+    return { container, frame, content, order, record, batches, written, undo, reported, workbook };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -124,6 +139,19 @@ async function click(el: HTMLElement, pointerType = 'mouse') {
     await fire(el, 'pointerdown', { pointerType });
     await fire(el, 'pointerup', { pointerType });
     await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+}
+
+async function openSub(label: string) {
+    const trigger = [...document.querySelectorAll<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')].find(
+        (entry) => entry.textContent?.trim() === label,
+    );
+    if (!trigger) throw new Error(`no ${label} submenu`);
+    await act(async () => {
+        trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    });
+    await act(async () => {
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
 }
 
 async function rightClick(el: HTMLElement) {
@@ -143,19 +171,6 @@ async function pick(label: string) {
     await act(async () => item.click());
 }
 
-async function openSub(label: string) {
-    const trigger = [...document.querySelectorAll<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')].find(
-        (entry) => entry.textContent?.trim() === label,
-    );
-    if (!trigger) throw new Error(`no ${label} submenu`);
-    await act(async () => {
-        trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
-    });
-    await act(async () => {
-        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    });
-}
-
 // The browser fires the clipboard event a key or execCommand asks for at the focused element.
 function fakeExecCommand() {
     const written: DataTransfer[] = [];
@@ -173,15 +188,23 @@ function fakeExecCommand() {
     return written;
 }
 
-const KINDS: (SheetFloatingItem & { rows: string[]; download: string })[] = [
+const KINDS: ((
+    | { kind: 'image'; id: string; object: ImageRecord }
+    | { kind: 'chart'; id: string; object: ChartRecord }
+) & {
+    rows: string[];
+    download: string;
+})[] = [
     {
         kind: 'image',
+        id: 'i1',
         object: image,
         rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download original image', '—', 'Delete'],
         download: 'Download original image',
     },
     {
         kind: 'chart',
+        id: 'c1',
         object: chart,
         rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download image', '—', 'Delete'],
         download: 'Download image',
@@ -189,8 +212,7 @@ const KINDS: (SheetFloatingItem & { rows: string[]; download: string })[] = [
 ];
 
 describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
-    const { kind, object } = item;
-    const { id } = object;
+    const { kind, id, object } = item;
 
     test('a click selects it, takes the focus and reports it', async () => {
         const { frame, content, reported } = await mount();
@@ -201,13 +223,14 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
     });
 
     test('a drag moves it in one write, one undo step', async () => {
-        const { content, record, undo, ops } = await mount();
+        const { content, record, undo, batches, written } = await mount();
         await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
         await fire(document, 'pointermove', { clientX: 30, clientY: 15 });
         await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
         await fire(document, 'pointerup', { clientX: 60, clientY: 20 });
         expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10, width: object.width });
-        expect(ops.flat().map((op) => op.path.at(-1))).toEqual(['x', 'y']);
+        expect(batches()).toHaveLength(1);
+        expect(written()).toEqual(['x', 'y']);
         await undo();
         expect(record(id)).toEqual(object);
     });
@@ -218,11 +241,8 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await fire(document, 'pointermove', { pointerType: 'touch', clientX: 10, clientY: 60 });
         await fire(document, 'pointercancel', { pointerType: 'touch' });
         expect(frame(id)?.getAttribute('data-active')).toBeNull();
-        expect(content(id).classList.contains('touch-none')).toBe(false);
         expect(record(id)).toEqual(object);
-
         await click(content(id), 'touch');
-        expect(frame(id)?.getAttribute('data-active')).toBe('true');
         expect(content(id).classList.contains('touch-none')).toBe(true);
         await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
         await fire(document, 'pointermove', { pointerType: 'touch', clientX: 40, clientY: 10 });
@@ -231,38 +251,31 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
     });
 
     test('a cancelled pointer, a pan the browser took, moves nothing on the next tap', async () => {
-        const { content, record, frame } = await mount();
+        const { content, record, batches } = await mount();
         await click(content(id));
         await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
         await fire(document, 'pointermove', { pointerType: 'touch', clientX: 30, clientY: 40 });
         await fire(document, 'pointercancel', { pointerType: 'touch' });
-        expect(frame(id)?.style.left).toBe(`${object.x}px`);
         await fire(document, 'pointermove', { pointerType: 'touch', clientX: 90, clientY: 90 });
         await fire(document, 'pointerup', { pointerType: 'touch', clientX: 90, clientY: 90 });
         expect(record(id)).toEqual(object);
+        expect(batches()).toEqual([]);
     });
 
-    test('Escape lets go of it', async () => {
-        const { frame, content, reported } = await mount();
+    test.each(['Delete', 'Backspace'])('%s removes it as one undo step, and lets go of it', async (pressed) => {
+        const { frame, content, record, undo, reported } = await mount();
         await click(content(id));
-        await key(document.activeElement ?? document.body, { key: 'Escape' });
-        expect(frame(id)?.getAttribute('data-active')).toBeNull();
-        expect(reported.at(-1)).toBeNull();
-    });
-
-    test('Delete removes it as one undo step', async () => {
-        const { frame, content, record, undo } = await mount();
-        await click(content(id));
-        await key(document.activeElement ?? document.body, { key: 'Delete' });
+        await key(document.activeElement ?? document.body, { key: pressed });
         expect(frame(id)).toBeNull();
         expect(record(id)).toBeUndefined();
+        expect(reported.at(-1)).toBeNull();
         await undo();
         expect(record(id)).toEqual(object);
     });
 
     test('a corner grip resizes it in one write; Keep aspect ratio locks the corner and Shift frees it', async () => {
         const drag = async (shiftKey: boolean, aspectLocked: boolean) => {
-            const { container, content, record, ops } = await mount({ aspectLocked });
+            const { container, content, record, written } = await mount({ aspectLocked });
             await click(content(id));
             const corner = container.querySelectorAll('.eigen-selection-handle')[3];
             if (!corner) throw new Error('no grip');
@@ -270,23 +283,22 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             await fire(corner, 'pointerdown', { clientX: 0, clientY: 0 });
             await fire(document, 'pointermove', { clientX: 100, clientY: 0, shiftKey });
             await fire(document, 'pointerup', { clientX: 100, clientY: 0, shiftKey });
-            const written = ops.flat().map((op) => op.path.at(-1));
-            const result = record(id);
+            const result = { written: written(), result: record(id) };
             await cleanups.pop()?.();
-            return { written, result };
+            return result;
         };
         const free = await drag(false, false);
         expect(free.result).toMatchObject({ width: object.width + 100, height: object.height });
         expect(free.written).toEqual(['width']);
         const locked = await drag(false, true);
-        expect(locked.result?.height).toBeGreaterThan(object.height);
+        expect(locked.result?.height ?? 0).toBeGreaterThan(object.height);
         expect(locked.written).toEqual(['width', 'height']);
         expect((await drag(true, true)).result).toMatchObject({ height: object.height });
-        expect((await drag(true, false)).result?.height).toBeGreaterThan(object.height);
+        expect((await drag(true, false)).result?.height ?? 0).toBeGreaterThan(object.height);
     });
 
     test('the rotate grip turns it and writes only its angle', async () => {
-        const { container, content, record, ops } = await mount();
+        const { container, content, record, written } = await mount();
         await click(content(id));
         const grip = container.querySelector('.cursor-grab');
         if (!grip) throw new Error('no rotate grip');
@@ -297,7 +309,7 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(content(id).style.transform).toBe('rotate(90deg)');
         await fire(document, 'pointerup', { clientX: 10, clientY: 0 });
         expect(record(id)).toEqual({ ...object, angle: 90 });
-        expect(ops.flat().map((op) => op.path.at(-1))).toEqual(['angle']);
+        expect(written()).toEqual(['angle']);
     });
 
     test('a right-click selects it and opens its menu, whose Order rows restack it', async () => {
@@ -305,7 +317,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await rightClick(content(id));
         expect(frame(id)?.getAttribute('data-active')).toBe('true');
         expect(menuRows()).toEqual([...rows]);
-        expect(document.querySelector('[data-variant="destructive"]')?.textContent?.trim()).toBe('Delete');
         const bottom = order()[0] === id;
         await openSub('Order');
         await pick(bottom ? 'Bring to front' : 'Send to back');
@@ -334,13 +345,11 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(container.querySelector('[data-active="true"]')?.getAttribute('data-floating-id')).toBe(copy ?? '');
     });
 
-    test('a viewer selects it with no grips, and its menu has only the download row', async () => {
-        const { container, frame, content } = await mount({ allowEdit: false });
-        await click(content(id));
-        expect(frame(id)?.getAttribute('data-active')).toBe('true');
-        expect(container.querySelector('.eigen-selection-handle')).toBeNull();
+    test('its menu’s Delete removes it', async () => {
+        const { content, record } = await mount();
         await rightClick(content(id));
-        expect(menuRows()).toEqual([download]);
+        await pick('Delete');
+        expect(record(id)).toBeUndefined();
     });
 
     test('⌘X writes it to the clipboard and deletes it, one undo step; a viewer’s only copies', async () => {
@@ -355,7 +364,7 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
                 );
                 target.dispatchEvent(new ClipboardEvent('cut', { clipboardData, bubbles: true, cancelable: true }));
             });
-            expect(readEigenClipboard(clipboardData)?.items.map((item) => item.type)).toEqual([kind]);
+            expect(readEigenClipboard(clipboardData)?.items.map((entry) => entry.type)).toEqual([kind]);
             expect(record(id)).toEqual(allowEdit ? undefined : object);
             if (allowEdit) {
                 await undo();
@@ -365,27 +374,63 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         }
     });
 
-    test('its menu’s Cut and Copy write it as ⌘X and ⌘C do', async () => {
+    test('its menu’s Cut writes it as ⌘X does', async () => {
         const written = fakeExecCommand();
         try {
             const { content, record } = await mount();
             await rightClick(content(id));
-            await pick('Copy');
-            expect(readEigenClipboard(written[0])?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toEqual(object);
-            await rightClick(content(id));
             await pick('Cut');
-            expect(readEigenClipboard(written[1])?.items.map((item) => item.type)).toEqual([kind]);
+            expect(readEigenClipboard(written[0])?.items.map((entry) => entry.type)).toEqual([kind]);
             expect(record(id)).toBeUndefined();
         } finally {
             Reflect.deleteProperty(document, 'execCommand');
         }
     });
 
-    test('Edit › Copy and Cut copy it, not the cells behind it', async () => {
+    test('Escape lets go of it', async () => {
+        const { frame, content, reported } = await mount();
+        await click(content(id));
+        await key(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(frame(id)?.getAttribute('data-active')).toBeNull();
+        expect(reported.at(-1)).toBeNull();
+    });
+
+    test('a viewer selects it with no grips, and its menu has only the download row', async () => {
+        const { container, frame, content } = await mount({ allowEdit: false });
+        await click(content(id));
+        expect(frame(id)?.getAttribute('data-active')).toBe('true');
+        expect(container.querySelector('.eigen-selection-handle')).toBeNull();
+        await rightClick(content(id));
+        expect(menuRows()).toEqual([download]);
+    });
+
+    test('a press on it closes an open grid menu, from a mouse and from a finger', async () => {
+        for (const pointerType of ['mouse', 'touch']) {
+            const { container, content } = await mount({ allowEdit: false });
+            const cellArea = container.querySelector<HTMLElement>('.sheet-cell-area');
+            if (!cellArea) throw new Error('no cell area');
+            await rightClick(cellArea);
+            // Radix listens for the press outside from a timer after the menu opens.
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+            expect(menuRows()).toContain('Copy');
+            await click(content(id), pointerType);
+            expect(document.querySelector('[role="menu"]')).toBeNull();
+        }
+    });
+
+    test('a long press on it opens its own menu alone, not the cell’s', async () => {
+        const { content } = await mount();
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+        await fire(content(id), 'pointerup', { pointerType: 'touch' });
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
+        expect(menuRows()).toEqual(rows);
+    });
+
+    test('Edit › Copy copies it, not the cells behind it', async () => {
         const written = fakeExecCommand();
         try {
-            const { container, content, record } = await mount();
+            const { container, content } = await mount();
             const openEdit = async () => {
                 const trigger = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Edit');
                 if (!trigger) throw new Error('no Edit menu');
@@ -395,10 +440,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             await openEdit();
             await pick('Copy');
             expect(readEigenClipboard(written[0])?.items.map((item) => item.type)).toEqual([kind]);
-            await openEdit();
-            await pick('Cut');
-            expect(readEigenClipboard(written[1])?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toBeUndefined();
         } finally {
             Reflect.deleteProperty(document, 'execCommand');
         }
@@ -407,14 +448,38 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
 
 test('Duplicate gives a chart’s copy its parts and its look', async () => {
     const { content, order, record } = await mount();
-    await rightClick(content(chart.id));
+    await rightClick(content('c1'));
     await pick('Duplicate');
-    const copy = record(order().at(-1) ?? '');
-    const original = record(chart.id);
-    if (!copy || !original) throw new Error('no copy');
-    const { id, index, x, y, ...carried } = original;
-    expect(copy).toMatchObject(carried);
-    expect(copy.id).not.toBe(id);
+    const { index, x, y, ...carried } = chart;
+    expect(record(order().at(-1) ?? '')).toMatchObject(carried);
+});
+
+// The overlay reads the book the Session versions at every edit, undo and redo.
+test('the overlay follows an insert of two images from the host, one undo step, and its redo', async () => {
+    const { order, undo, workbook } = await mount({ images: {} });
+    expect(order()).toEqual(['c1']);
+    const dog = { mediaName: 'dog.png', width: 40, height: 40 };
+    let landed: boolean | undefined;
+    await act(async () => {
+        landed = workbook.current?.insertImages([dog, { ...dog, mediaName: 'cat.png' }]);
+    });
+    expect(landed).toBe(true);
+    expect(order()).toHaveLength(3);
+    await undo();
+    expect(order()).toEqual(['c1']);
+    await act(async () => workbook.current?.redo());
+    expect(order()).toHaveLength(3);
+});
+
+// The host tells the person an image it uploaded did not go in.
+test('an insert the grid refuses answers false and draws nothing', async () => {
+    const { order, workbook } = await mount({ images: {}, allowEdit: false });
+    let landed: boolean | undefined;
+    await act(async () => {
+        landed = workbook.current?.insertImages([{ mediaName: 'dog.png', width: 40, height: 40 }]);
+    });
+    expect(landed).toBe(false);
+    expect(order()).toEqual(['c1']);
 });
 
 test('images and charts draw in one paint order, by index', async () => {

@@ -1,10 +1,9 @@
 // The one adder: the sum of what a walk hands out, as adding number by number in written order gives it. A stretch
-// of equal elements of an array, such as the million blank rows under a column's cells, is added in a few steps
-// that give the answer of a loop of single additions bit for bit: while the sum stays between two powers of two,
-// every addition rounds the same way.
+// of equal elements of an array, such as the million blank rows under a column's cells, is one multiplication while
+// every sum on the way is a whole number a double holds exactly, and else a loop of single additions, each spent
+// as work.
 
 import type { Recalc } from '../recalc/recalc';
-import { CALC } from '../values/errors';
 import type { Walk } from './walk';
 
 // `start` and everything the walk still hands out, added on to it, with the sum before the last addition left in
@@ -39,17 +38,14 @@ function addRow(walk: Walk, recalc: Recalc, start: number): number {
         equal &&= num[i] === num[from];
     }
     if (equal) {
-        walk.before = repeated(sum, num[from], cells * rows - 1);
+        walk.before = repeated(recalc, sum, num[from], cells * rows - 1);
         return walk.before + num[from];
     }
     // A row of different numbers that stands for many written rows is added that many times over.
-    if (!recalc.spend((rows - 1) * (to - from))) {
-        walk.fail(CALC);
-        return sum;
-    }
+    recalc.spend((rows - 1) * (to - from));
     for (let row = 0; row < rows; row += 1) {
         for (let i = from; i < to; i += 1) {
-            walk.before = reps === null ? sum : repeated(sum, num[i], reps[i] - 1);
+            walk.before = reps === null ? sum : repeated(recalc, sum, num[i], reps[i] - 1);
             sum = walk.before + num[i];
         }
     }
@@ -57,31 +53,15 @@ function addRow(walk: Walk, recalc: Recalc, start: number): number {
 }
 
 // `start` after `value` was added to it `times` times, one addition at a time.
-function repeated(start: number, value: number, times: number): number {
-    let sum = start;
-    let left = times;
-    while (left > 0) {
-        const once = sum + value;
-        if (once === sum) return once;
-        const twice = once + value;
-        const step = twice - once;
-        const size = Math.abs(sum);
-        // The power of two at or under the sum: the logarithm can be off by one, which the comparisons mend.
-        let low = size === 0 ? 0 : 2 ** Math.floor(Math.log2(size));
-        if (low > size) low /= 2;
-        else if (low * 2 <= size) low *= 2;
-        const reached = Math.abs(twice);
-        // Two equal steps that stay between the same powers of two, on the same side of zero, are the step of
-        // every addition up to the next power: there the spacing of doubles changes, so that one is made singly.
-        if (once - sum === step && reached >= low && reached < 2 * low && twice > 0 === sum > 0) {
-            const span = reached > size ? 2 * low - size : size - low;
-            const steps = Math.min(left, Math.ceil(span / Math.abs(step)) - 1);
-            sum += steps * step;
-            left -= steps;
-        } else {
-            sum = once;
-            left -= 1;
-        }
-    }
+function repeated(recalc: Recalc, start: number, value: number, times: number): number {
+    if (times === 0) return start;
+    const once = start + value;
+    // A sum the value does not move stays, as 0 added to -0 is 0 and then the same.
+    if (once === start) return once;
+    const whole = Number.isInteger(start) && Number.isInteger(value);
+    if (whole && Math.abs(start) + times * Math.abs(value) <= 2 ** 53) return start + times * value;
+    recalc.spend(times);
+    let sum = once;
+    for (let i = 1; i < times; i += 1) sum += value;
     return sum;
 }

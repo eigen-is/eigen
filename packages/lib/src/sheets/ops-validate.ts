@@ -1,8 +1,8 @@
 // The one door where ops someone else wrote, such as a peer's batch in the log or a sheet in a stored snapshot, become
-// ops the workbook trusts. `readBatch` parses a batch's text, and each check is pure and reads one op: every place on
-// the grid, every object holding only the keys its type lists, every text, list and key within its bound. A batch with
-// one op that fails is not read at all, so every reader skips the same batches. What an op reads from the book, such as
-// whether its sheet or a column's filter exists, is the applier's to check.
+// ops the workbook trusts. `readBatch` bounds a batch's text before it parses it, and each check is pure and reads one
+// op: every place on the grid, every object holding only the keys its type lists, every text, list and key within its
+// bound. A batch with one op that fails is not read at all, so every reader skips the same batches. What an op reads
+// from the book, such as whether its sheet or a column's filter exists, is the applier's to check.
 
 import { ERROR_LITERALS, GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '../charts/limits';
@@ -18,7 +18,6 @@ import {
     MAX_ORDER_KEY,
     MAX_RECORDS_PER_TYPE,
     MAX_RUNS_PER_CELL,
-    MAX_SHEETS,
     MAX_SHORT_TEXT,
     MAX_STYLE_RUNS,
     MAX_TEXT_LENGTH,
@@ -30,8 +29,10 @@ import type {
     CellRecord,
     ChartRecord,
     ConditionalFormatRecord,
+    DefaultRuleRecord,
     FormatOp,
     ImageRecord,
+    InputContent,
     InputOp,
     LineAttrs,
     LinesOp,
@@ -40,12 +41,14 @@ import type {
     RecordOp,
     Records,
     Rect,
+    ReorderOp,
     Run,
     RunStyle,
     SheetContent,
     SheetFields,
     SheetOp,
 } from './ops';
+import { keepsRecord } from './ops';
 import { MAX_RULE_RANGES } from './range-rules';
 import { disjoint } from './rect';
 import { isSheetName } from './sheet-name';
@@ -65,32 +68,36 @@ type Table<T> = {
     readonly of?: T;
 };
 
-// A batch of ops from its JSON text when the text parses, fits the batch budget and every op in it is valid, else null.
-// The budget is read before any op, so a text past it costs no more than its parse and one write of its other ops.
+// A batch of ops from its JSON text when the text is within MAX_BATCH_JSON, parses and every op in it is valid, else
+// null. The length is read before the parse, so a text past it costs nothing. A copy of a sheet is a few bytes that
+// every reader builds whole, so it stands alone in its batch: copies and deletes of them cannot pile up in one.
 export function readBatch(text: string): Batch | null {
+    if (text.length > MAX_BATCH_JSON) return null;
     let value: unknown;
     try {
         value = JSON.parse(text);
     } catch {
         return null;
     }
-    if (!isRecord(value) || !Array.isArray(value['ops'])) return null;
-    // A sheet's add is left out of the budget, since `fits` bounds it. The ops are read raw here and checked after.
-    const isAdd = (op: unknown): op is Record<string, unknown> => isRecord(op) && op['kind'] === 'sheet' && 'add' in op;
-    const ops: unknown[] = value['ops'];
-    if (ops.filter(isAdd).length > MAX_SHEETS) return null;
-    // Past the budget the parsed batch is weighed as JSON writes it, since a text can spell a value shorter.
-    const weighed =
-        text.length <= MAX_BATCH_JSON ||
-        JSON.stringify({ ...value, ops: ops.map((op) => (isAdd(op) ? { ...op, add: null } : op)) }).length <=
-            MAX_BATCH_JSON;
-    return weighed && isOf(value, BATCH) ? value : null;
+    if (!isOf(value, BATCH)) return null;
+    return value.ops.length === 1 || !value.ops.some((op) => op.kind === 'sheet' && 'copy' in op) ? value : null;
 }
 
-// A sheet whole, as a `sheet` op adds it and a snapshot holds it. Its caller hands it a value built from `JSON.parse`,
-// so no getter, hole or `undefined` can stand in it.
-export function isSheetContent(value: unknown): value is SheetContent {
-    return isOf(value, SHEET_CONTENT) && isBands(value.bands, value.looks.length);
+// Sheets whole, as a snapshot lists them and a `sheet` op adds them: at least one, no id twice, and every formula names
+// one of the texts beside them by index, which it marks in `named`. Its caller hands it a value built from
+// `JSON.parse`, so no getter, hole or `undefined` can stand in it.
+export function isSheetList(value: unknown, named: Uint8Array): value is SheetContent[] {
+    if (!Array.isArray(value) || value.length === 0) return false;
+    for (const sheet of value) {
+        if (!isOf(sheet, SHEET_CONTENT) || !isBands(sheet.bands, sheet.looks.length) || !isCellRuns(sheet.cells, named))
+            return false;
+    }
+    return new Set(value.map(({ id }) => id)).size === value.length;
+}
+
+// Formula texts as an op or a snapshot lists them: each a stored key, and none twice.
+export function isTexts(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every(isStoredKey) && new Set(value).size === value.length;
 }
 
 // The generation and the clock as a batch carries them, and a snapshot its last batch's.
@@ -102,6 +109,11 @@ export function isNow(value: unknown): value is number {
     return isFiniteNumber(value) && value >= 0 && value < LAST_SERIAL + 1;
 }
 
+// The name of a file in the sheet's media folder an image record refers to, never a path.
+export function isMediaName(value: unknown): value is string {
+    return isShort(value) && isSafeFileName(value);
+}
+
 // A draw's seed is read as a signed 32-bit integer.
 export function isSeed(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= -(2 ** 31) && value < 2 ** 31;
@@ -111,14 +123,17 @@ function isOp(value: unknown): value is Op {
     if (!isRecord(value)) return false;
     switch (value['kind']) {
         case 'input':
-            return isOf(value, INPUT) && (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0;
+            return (
+                isOf(value, INPUT) &&
+                (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0 &&
+                namesAll(value.texts, (named) => namesInputs(named, value.runs, value.cells))
+            );
         case 'format':
             if (!('lines' in value)) return isOf(value, CELL_FORMAT) && namesKeys(value.set, value.clear);
-            // Every span is held to the rows, the longer line, so columns hold it to theirs here.
             return (
                 isOf(value, LINE_FORMAT) &&
                 namesKeys(value.set, value.clear) &&
-                (value.lines === 'rows' || value.spans.every(([, last]) => last < GRID_COLUMNS))
+                endsOn(value.spans, value.lines === 'rows')
             );
         case 'record': {
             if (!isOf(value, RECORD_OP)) return false;
@@ -127,22 +142,39 @@ function isOp(value: unknown): value is Op {
             if (type === 'sheet') return sheet === id && whole === undefined && kind.change(set);
             return whole === 1 ? kind.whole(set) : set === undefined || kind.change(set);
         }
-        case 'lines': {
-            if (!isOf(value, LINES)) return false;
-            const { rows, insert, index, count, like } = value;
-            if (index + count > (rows ? GRID_ROWS : GRID_COLUMNS)) return false;
-            return like === undefined || (insert && (like === index - 1 || like === index));
-        }
+        case 'lines':
+            return isOf(value, LINES) && endsOn(value.spans, value.rows) && (value.insert || value.like === undefined);
         case 'move': {
             if (!isOf(value, MOVE)) return false;
             const [top, left, bottom, right] = value.from;
             return isRow(value.toRow + bottom - top) && isColumn(value.toColumn + right - left);
         }
+        case 'reorder': {
+            if (!isOf(value, REORDER)) return false;
+            const [top, left, bottom, right] = value.rect;
+            return isOrder(value.order, value.rows ? bottom - top + 1 : right - left + 1);
+        }
         case 'sheet':
-            return 'add' in value ? isOf(value, SHEET_ADD) : isOf(value, SHEET_DELETE);
+            if ('copy' in value) return isOf(value, SHEET_COPY) && value.copy !== value.id;
+            if (!('add' in value)) return isOf(value, SHEET_DELETE);
+            if (!isOf(value, SHEET_ADD)) return false;
+            return namesAll(value.texts, (named) => isSheetList(value.add, named));
         default:
             return false;
     }
+}
+
+// A reorder's order: every line of its rectangle once, and not each where it stands, so an op has one form.
+function isOrder(value: unknown, lines: number): boolean {
+    if (!Array.isArray(value) || value.length !== lines) return false;
+    const seen = new Uint8Array(lines);
+    let moved = false;
+    for (const [at, from] of value.entries()) {
+        if (!isCount(from, lines - 1) || seen[from] === 1) return false;
+        seen[from] = 1;
+        moved ||= from !== at;
+    }
+    return moved;
 }
 
 // A format names a key, and never one it both sets and clears, which would read as either by which a reader applies
@@ -152,9 +184,34 @@ function namesKeys(set: object | undefined, clear: readonly string[] = []): bool
     return clear.length > 0 || (set !== undefined && Object.keys(set).length > 0);
 }
 
+// Every formula of an op names one of its texts, which `read` marks, and every text is named: with no text twice, an op
+// has one form.
+function namesAll(texts: readonly string[] = [], read: (named: Uint8Array) => boolean): boolean {
+    const named = new Uint8Array(texts.length);
+    return read(named) && named.every(isOne);
+}
+
+// The runs and cells of an input, each formula marked in `named`.
+function namesInputs(named: Uint8Array, runs: InputOp['runs'] = [], cells: InputOp['cells'] = []): boolean {
+    const name = (content: InputContent | null) => content?.f === undefined || names(content.f, named);
+    return runs.every(([, content]) => name(content)) && cells.every(([, , content]) => name(content));
+}
+
+// Whether a formula's index names one of the texts, marking it named.
+function names(index: unknown, named: Uint8Array): boolean {
+    if (!isCount(index, named.length - 1)) return false;
+    named[index] = 1;
+    return true;
+}
+
+// The texts of an op: at least one.
+function isTextList(value: unknown): boolean {
+    return isTexts(value) && value.length > 0;
+}
+
 // `v` with `e` is an error literal, `s` stands with neither `v` nor `f`, and `spill` stands on a value with no `f`. An
 // empty cell is null in an input and absent from a sheet's cells, so a cell names a key.
-function isCell(value: unknown, fields: Table<CellRecord>): boolean {
+function isCell<T extends CellContent<string | number> & { spill?: 1 }>(value: unknown, fields: Table<T>): value is T {
     if (!isOf(value, fields)) return false;
     const { v, e, f, s, link, qp, spill } = value;
     if (v === undefined && f === undefined && s === undefined && link === undefined && qp === undefined) return false;
@@ -163,8 +220,8 @@ function isCell(value: unknown, fields: Table<CellRecord>): boolean {
     return spill === undefined || (f === undefined && v !== undefined);
 }
 
-function isContentOrNull(value: unknown): boolean {
-    return value === null || isCell(value, CONTENT);
+function isInputContent(value: unknown): boolean {
+    return value === null || isCell(value, INPUT_CONTENT);
 }
 
 // A snapshot writes the negative zero as zero, so a reader that replayed it and one that loaded it would differ.
@@ -188,14 +245,14 @@ function isRichText(value: unknown): boolean {
 }
 
 // A list of placed cells, sorted by column then row with no place twice.
-function isCellList(value: unknown, isCellAt: Check): boolean {
+function isCellList(value: unknown): boolean {
     if (!Array.isArray(value)) return false;
     let lastRow = -1;
     let lastColumn = -1;
     for (const entry of value) {
         if (!Array.isArray(entry) || entry.length !== 3) return false;
         const [row, column, cell] = entry;
-        if (!isRow(row) || !isColumn(column) || !isCellAt(cell)) return false;
+        if (!isRow(row) || !isColumn(column) || !isInputContent(cell)) return false;
         if (column < lastColumn || (column === lastColumn && row <= lastRow)) return false;
         lastRow = row;
         lastColumn = column;
@@ -203,11 +260,41 @@ function isCellList(value: unknown, isCellAt: Check): boolean {
     return true;
 }
 
+// A sheet's cells as runs down its columns, each inside the grid, ascending with no cell twice, and no two that touch,
+// as two runs that touch are one: so a sheet has the one form a workbook writes.
+function isCellRuns(value: unknown, named: Uint8Array): boolean {
+    if (!Array.isArray(value)) return false;
+    let lastColumn = -1;
+    let free = 0;
+    for (const run of value) {
+        if (!Array.isArray(run) || run.length < 3) return false;
+        const column = run[0];
+        const top = run[1];
+        if (!isColumn(column) || !isRow(top) || !isRow(top + run.length - 3)) return false;
+        if (column < lastColumn || (column === lastColumn && top <= free)) return false;
+        for (let at = 2; at < run.length; at += 1) if (!isRunCell(run[at], named)) return false;
+        lastColumn = column;
+        free = top + run.length - 2;
+    }
+    return true;
+}
+
+// A cell of a run: a value, a formula as `[index, value?, 1?]` with an error value beside the 1, or a record for
+// what neither says.
+function isRunCell(cell: unknown, named: Uint8Array): boolean {
+    if (typeof cell !== 'object' || cell === null) return isScalar(cell);
+    if (!Array.isArray(cell))
+        return isCell(cell, CELL_RECORD) && keepsRecord(cell) && (cell.f === undefined || names(cell.f, named));
+    const [f, v, e] = cell;
+    if (cell.length > 3 || !names(f, named) || (cell.length > 1 && !isScalar(v))) return false;
+    return cell.length < 3 || (e === 1 && typeof v === 'string' && ERRORS.has(v));
+}
+
 function isRuns(value: unknown): boolean {
     if (!Array.isArray(value)) return false;
     const rects: Rect[] = [];
     for (const run of value) {
-        if (!Array.isArray(run) || run.length !== 2 || !isRect(run[0]) || !isContentOrNull(run[1])) return false;
+        if (!Array.isArray(run) || run.length !== 2 || !isRect(run[0]) || !isInputContent(run[1])) return false;
         rects.push(run[0]);
     }
     return disjoint(rects);
@@ -245,6 +332,28 @@ function isAscending(value: unknown, count: number, spanOf: (item: unknown) => u
     return true;
 }
 
+// The spans of a line op: at least one, ascending, and no two touching, as two that touch are one span. So an op has
+// one form, and the most spans it can list is every other line of its axis.
+function isLineSpans(value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0) return false;
+    let free = 0;
+    for (const span of value) {
+        if (!isSpan(span, GRID_ROWS) || span[0] < free) return false;
+        free = span[1] + 2;
+    }
+    return true;
+}
+
+// Every span of a line op is held to the rows, the longer line, so columns hold the last one to theirs here.
+function endsOn(spans: readonly (readonly number[])[], rows: boolean): boolean {
+    return rows || spans[spans.length - 1][1] < GRID_COLUMNS;
+}
+
+// The ids a `sheet` op deletes: at least one, and none twice.
+function isSheetIds(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && value.every(isSheetId) && new Set(value).size === value.length;
+}
+
 // A line run's span, when the run is a span beside the attributes of its lines.
 function lineRunSpan(run: unknown): unknown {
     return Array.isArray(run) && run.length === 2 && isOf(run[1], LINE) ? run[0] : undefined;
@@ -265,9 +374,9 @@ function isSheetRecords(value: unknown): boolean {
             count += 1;
             const record = records[id];
             if (count > MAX_RECORDS_PER_TYPE || !isId(id) || !RECORD_KINDS[type].whole(record)) return false;
-            if (type === 'merge' && isRecord(record) && isRect(record.rect)) merges.push(record.rect);
+            if (type === 'merge' && isRecord(record) && isRect(record['rect'])) merges.push(record['rect']);
             if (type === 'filter') filters.add(id);
-            if (type === 'filterColumn' && isRecord(record) && isId(record.filter)) named.add(record.filter);
+            if (type === 'filterColumn' && isRecord(record) && isId(record['filter'])) named.add(record['filter']);
         }
     }
     return disjoint(merges) && filters.size <= 1 && [...named].every((filter) => filters.has(filter));
@@ -413,7 +522,7 @@ const RUN_STYLE: Fields<RunStyle> = {
     cl: [isOne, false],
     un: [isOne, false],
 };
-const RUN = table<Run>({ ...RUN_STYLE, v: [(value) => typeof value === 'string', true] });
+const RUN = table<Run>({ ...RUN_STYLE, v: [isText, true] });
 const BORDER_SIDE = table<BorderSide>({
     style: [(value) => isCount(value, Number.MAX_SAFE_INTEGER) && Object.hasOwn(BORDER_STYLES, value), true],
     color: [isColor, true],
@@ -445,8 +554,12 @@ const CONTENT_FIELDS: Fields<CellContent> = {
     link: [(value) => isOf(value, LINK), false],
     qp: [isOne, false],
 };
-const CONTENT = table(CONTENT_FIELDS);
-const CELL_RECORD = table<CellRecord>({ ...CONTENT_FIELDS, spill: [isOne, false] });
+const INPUT_CONTENT_FIELDS: Fields<InputContent> = {
+    ...CONTENT_FIELDS,
+    f: [(value) => isCount(value, Number.MAX_SAFE_INTEGER), false],
+};
+const INPUT_CONTENT = table(INPUT_CONTENT_FIELDS);
+const CELL_RECORD = table<CellRecord>({ ...INPUT_CONTENT_FIELDS, spill: [isOne, false] });
 
 type CellFormatOp = Extract<FormatOp, { ranges: unknown }>;
 type LineFormatOp = Extract<FormatOp, { lines: unknown }>;
@@ -463,8 +576,9 @@ const BATCH = table<Batch>({
 const INPUT = table<InputOp>({
     kind: [(value) => value === 'input', true],
     sheet: [isSheetId, true],
+    texts: [isTextList, false],
     runs: [isRuns, false],
-    cells: [(value) => isCellList(value, isContentOrNull), false],
+    cells: [isCellList, false],
 });
 const CELL_FORMAT = table<CellFormatOp>({
     kind: [(value) => value === 'format', true],
@@ -478,10 +592,7 @@ const LINE_FORMAT = table<LineFormatOp>({
     kind: [(value) => value === 'format', true],
     sheet: [isSheetId, true],
     lines: [(value) => value === 'rows' || value === 'columns', true],
-    spans: [
-        (value) => Array.isArray(value) && value.length > 0 && value.every((span) => isSpan(span, GRID_ROWS)),
-        true,
-    ],
+    spans: [isLineSpans, true],
     set: [(value) => isOf(value, LINE), false],
     clear: [(value) => isKeyList(value, LINE), false],
 });
@@ -498,9 +609,8 @@ const LINES = table<LinesOp>({
     sheet: [isSheetId, true],
     rows: [isBoolean, true],
     insert: [isBoolean, true],
-    index: [isRow, true],
-    count: [(value) => isCount(value, GRID_ROWS) && value > 0, true],
-    like: [isRow, false],
+    spans: [isLineSpans, true],
+    like: [(value) => value === 'before' || value === 'after', false],
 });
 const MOVE = table<MoveOp>({
     kind: [(value) => value === 'move', true],
@@ -510,13 +620,30 @@ const MOVE = table<MoveOp>({
     toRow: [isRow, true],
     toColumn: [isColumn, true],
 });
+const REORDER = table<ReorderOp>({
+    kind: [(value) => value === 'reorder', true],
+    sheet: [isSheetId, true],
+    rect: [isRect, true],
+    rows: [isBoolean, true],
+    order: [Array.isArray, true],
+});
+const SHEET_COPY = table<Extract<SheetOp, { copy: unknown }>>({
+    kind: [(value) => value === 'sheet', true],
+    copy: [isSheetId, true],
+    // The copy's records take ids `${id}.${n}`, n counting them, which must fit an id too: eight digits is far past
+    // what a book can hold.
+    id: [(value) => isSheetId(value) && value.length <= MAX_ID_LENGTH - 9, true],
+    order: [isOrderKey, true],
+});
 const SHEET_ADD = table<Extract<SheetOp, { add: unknown }>>({
     kind: [(value) => value === 'sheet', true],
-    add: [isSheetContent, true],
+    texts: [isTextList, false],
+    // Its sheets are read against its texts once the rest holds.
+    add: [Array.isArray, true],
 });
 const SHEET_DELETE = table<Extract<SheetOp, { delete: unknown }>>({
     kind: [(value) => value === 'sheet', true],
-    delete: [isSheetId, true],
+    delete: [isSheetIds, true],
 });
 
 const SHEET_FIELDS: Fields<SheetFields> = {
@@ -534,7 +661,6 @@ const SHEET = table(SHEET_FIELDS);
 const SHEET_CONTENT = table<SheetContent>({
     id: [isSheetId, true],
     fields: [(value) => isOf(value, SHEET), true],
-    cells: [(value) => isCellList(value, (cell) => isCell(cell, CELL_RECORD)), true],
     looks: [
         (value) => Array.isArray(value) && value.length <= MAX_STYLE_RUNS && value.every((look) => isOf(look, LOOK)),
         true,
@@ -544,6 +670,8 @@ const SHEET_CONTENT = table<SheetContent>({
     rows: [(value) => isAscending(value, GRID_ROWS, lineRunSpan), true],
     columns: [(value) => isAscending(value, GRID_COLUMNS, lineRunSpan), true],
     records: [isSheetRecords, true],
+    // Its formula indexes are read against the texts beside it once the rest holds.
+    cells: [Array.isArray, true],
 });
 
 const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {
@@ -566,7 +694,6 @@ const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {
     belowAverage: true,
     formula: true,
 };
-type DefaultRule = Extract<ConditionalFormatRecord, { type: 'default' }>;
 const DATA_BAR = table<Extract<ConditionalFormatRecord, { type: 'dataBar' }>>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
@@ -579,11 +706,11 @@ const COLOR_GRADATION = table<Extract<ConditionalFormatRecord, { type: 'colorGra
     type: [(value) => value === 'colorGradation', true],
     format: [(value) => isListOf(value, isColor), true],
 });
-const COLORS = table<DefaultRule['format']>({
+const COLORS = table<DefaultRuleRecord['format']>({
     textColor: [(value) => value === null || isShort(value), false],
     cellColor: [(value) => value === null || isShort(value), false],
 });
-const DEFAULT_RULE = table<DefaultRule>({
+const DEFAULT_RULE = table<DefaultRuleRecord>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
     type: [(value) => value === 'default', true],
@@ -655,7 +782,7 @@ const FIELDS: { readonly [T in Exclude<keyof Records, 'conditionalFormat' | 'cha
         order: [isOrderKey, true],
         rule: [(value) => isOf(value, RULE), true],
     },
-    image: { ...FLOATING, mediaName: [(value) => isShort(value) && isSafeFileName(value), true] },
+    image: { ...FLOATING, mediaName: [isMediaName, true] },
 };
 
 // How a record op's `set` is read for each type: as a whole record, or as a change of some of its fields.

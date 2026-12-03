@@ -2,8 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { CALC, DIV0, errorOf, NA, REF, VALUE } from '../../index';
 import { engineOf, evaluate, valueAt } from '../recalc/support';
 
-const ALL = Number.POSITIVE_INFINITY;
-
 describe('an operator over arrays answers what its elements answer one by one', () => {
     test('of two errors the left one is the answer, in every family of operators', () => {
         for (const op of ['+', '-', '*', '/', '^', '&', '=', '<>', '<', '>=']) {
@@ -76,7 +74,7 @@ describe('an operator over arrays answers what its elements answer one by one', 
                 C4: '=-A1',
             },
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'C1')).toBe(0);
         expect(Object.is(valueAt(engine, 'C2'), 0)).toBe(true);
         expect(valueAt(engine, 'C3')).toBe(0);
@@ -97,18 +95,6 @@ describe('an operator over arrays answers what its elements answer one by one', 
         expect(evaluate('=LEN(INDEX(+A1:B5000,1,2))', cells)).toBe(30_000);
     });
 
-    test('a range and the array of the answers each count their elements against the cap of a pass', () => {
-        const cells: Record<string, string | number> = { C1: '=SUM(A1:A100*2)', C2: '=1+1' };
-        for (let row = 1; row <= 100; row += 1) cells[`A${row}`] = row;
-        // The first formula costs 1, the 100 cells of its range and the 100 elements it makes.
-        const under = engineOf({ s1: cells });
-        expect(under.recalc(202).stopped).toBe(false);
-        const at = engineOf({ s1: cells });
-        expect(at.recalc(201).stopped).toBe(true);
-        expect(valueAt(at, 'C1')).toBe(10_100);
-        expect(valueAt(at, 'C2')).toBe(null);
-    });
-
     test('the cells of a range on the left are computed before the right operand is evaluated', () => {
         const engine = engineOf({ s1: { E1: '=SUM(A1:A2+C1:C2)', A1: '=1', A2: '=2', C1: '=3', C2: '=4' } });
         // E1 comes last in the pass, so each cell is computed as the pass reaches it. The second sheet reads first.
@@ -116,8 +102,8 @@ describe('an operator over arrays answers what its elements answer one by one', 
             s1: { A1: '=SUM(Sheet2!A1:A2+Sheet2!C1:C2)' },
             s2: { A1: '=1', A2: '=2', C1: '=3', C2: '=4' },
         });
-        expect(engine.recalc(ALL).changed).toEqual([0, 0, 0, 1, 0, 2, 0, 1, 0, 4, 0, 0]);
-        expect(first.recalc(ALL).changed).toEqual([1, 0, 0, 1, 1, 2, 0, 1, 0, 0, 0, 0]);
+        expect(engine.recalc().changed).toEqual([0, 0, 0, 1, 0, 2, 0, 1, 0, 4, 0, 0]);
+        expect(first.recalc().changed).toEqual([1, 0, 0, 1, 1, 2, 0, 1, 0, 0, 0, 0]);
     });
 
     test('the references of two arrays are read element by element, the left one first', () => {
@@ -126,14 +112,13 @@ describe('an operator over arrays answers what its elements answer one by one', 
             s2: { A1: '=1', A2: '=2', C1: '=3', C2: '=4' },
         });
         // A1, C1, A2, C2 of the second sheet, each a run of its own, then the formula.
-        expect(engine.recalc(ALL).changed).toEqual([1, 0, 0, 0, 1, 2, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 0, 0, 0, 0]);
+        expect(engine.recalc().changed).toEqual([1, 0, 0, 0, 1, 2, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 0, 0, 0, 0]);
         expect(valueAt(engine, 'A1')).toBe(10);
     });
 
     test('a range that holds the formula that reads it puts that formula on a loop', () => {
         const engine = engineOf({ s1: { A1: 1, A2: '=SUM(A1:A3*2)', A3: 3, B1: '=SUM(A1:A3=A2)' } });
-        const { loops } = engine.recalc(ALL);
-        expect(loops).toEqual([{ sheet: 's1', row: 1, column: 0 }]);
+        engine.recalc();
         expect(valueAt(engine, 'A2')).toBe(REF);
         expect(valueAt(engine, 'B1')).toBe(REF);
     });

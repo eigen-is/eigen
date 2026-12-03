@@ -4,9 +4,13 @@
 // at its arguments is static, as `Table.over` is: the wrapper has the class, and a body only an instance, whose
 // type has no member that reaches a cell the call does not name.
 
+import { CellKind, KIND_MASK } from '../store/column';
+import { ColumnIndex, numbersBefore } from '../store/column-index';
+import { toBoolean } from '../values/coerce';
 import type { FormulaError } from '../values/errors';
-import { CALC, NA, NUM, VALUE } from '../values/errors';
+import { NA, NUM, VALUE } from '../values/errors';
 import { snapSum } from '../values/precision';
+import { rankAmong } from '../values/statistics';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
 import {
     arrayOf,
@@ -47,7 +51,7 @@ export class Frame {
     public readonly pairs = new Pairs();
     private readonly readers: Numbers[] = [];
     private readonly tables: Table[] = [];
-    private readonly lists: string[][] = [];
+    private readonly lists: Texts[] = [];
     private readonly numberLists: number[][] = [];
     private asked: Book | null = null;
 
@@ -68,8 +72,8 @@ export class Frame {
         return this.asked;
     }
 
-    public texts(param: number): string[] {
-        return (this.lists[param] ??= []);
+    public texts(param: number): Texts {
+        return (this.lists[param] ??= new Texts());
     }
 
     public wholes(param: number): number[] {
@@ -78,6 +82,27 @@ export class Frame {
 
     public numbers(param: number): Numbers {
         return (this.readers[param] ??= new Numbers(this.ctx, this));
+    }
+}
+
+// Texts in written order, a range row by row. Empty texts side by side are one entry that stands for `counts[i]`
+// of them, so the blanks below the rows a range stores cost one; any other text stands for itself once.
+export class Texts {
+    public readonly texts: string[] = [];
+    public readonly counts: number[] = [];
+
+    public static clear(texts: Texts): void {
+        texts.texts.length = 0;
+        texts.counts.length = 0;
+    }
+
+    public static add(texts: Texts, text: string, count: number): void {
+        const last = texts.texts.length - 1;
+        if (text === '' && last >= 0 && texts.texts[last] === '') texts.counts[last] += count;
+        else {
+            texts.texts.push(text);
+            texts.counts.push(count);
+        }
     }
 }
 
@@ -104,8 +129,6 @@ export class Numbers {
     // carried: its value, the cells counted and, of a sum, the sum before its last addition.
     private range: Reference | null = null;
     private carry: Carry | null = null;
-    // The carry's mark when it was taken, which moves when a formula computed meanwhile takes it for another range.
-    private mark = 0;
     private prior = 0;
     private priorCount = 0;
     private priorBefore = 0;
@@ -140,7 +163,6 @@ export class Numbers {
     public static fromCarry(numbers: Numbers, range: Reference, carry: Carry): Numbers {
         numbers.range = range;
         numbers.carry = carry;
-        numbers.mark = carry.mark;
         return numbers;
     }
 
@@ -186,10 +208,7 @@ export class Numbers {
     // Every number in written order, one that is written many times over as often: a list of the body's own.
     public list(): Float64Array {
         const size = this.count();
-        if (!this.ctx.recalc.room(size)) {
-            this.frame.failed = CALC;
-            return new Float64Array(0);
-        }
+        this.ctx.recalc.room(size);
         const list = new Float64Array(size);
         const { walk } = this.start();
         let at = 0;
@@ -205,6 +224,23 @@ export class Numbers {
         return list;
     }
 
+    // Every number in ascending order, for reading alone: the order its column keeps, or else the list, sorted.
+    public sorted(): ArrayLike<number> {
+        return this.order() ?? this.list().sort();
+    }
+
+    // The rank from 1 of `value` among the numbers, or 0 when none equals it: numbers equal in the 15 digits a
+    // comparison reads take the first of their ranks, or with `shared` the mean of them.
+    public rank(value: number, ascending: boolean, shared: boolean): number {
+        const order = this.order();
+        if (order === null) return rankAmong(this.list(), value, ascending, shared);
+        const before = numbersBefore(order, value, false);
+        const ties = numbersBefore(order, value, true) - before;
+        if (ties === 0) return 0;
+        const ahead = ascending ? before : order.length - before - ties;
+        return shared ? ahead + (ties + 1) / 2 : ahead + 1;
+    }
+
     // Whether `value` is one of the numbers.
     public holds(value: number): boolean {
         const { walk } = this.start();
@@ -212,6 +248,30 @@ export class Numbers {
         while (walk.next()) for (let i = walk.from; i < walk.to; i += 1) found ||= walk.num[i] === value;
         this.done();
         return found;
+    }
+
+    // The order of the column when the numbers are every number of one column, spent as the list is. Null for
+    // several arguments, a union, cells passed over, and a range that is the lesser part or leaves a number out.
+    private order(): Float64Array | null {
+        const { frame, ctx } = this;
+        const held = frame.held[this.from];
+        if (this.to - this.from !== 1 || this.matched || this.multiplied || frame.skips !== 0) return null;
+        if (this.family.kinds !== Families.Numbers.kinds || !isReference(held) || held.next !== null) return null;
+        const column = held.left === held.right ? ctx.workbook.sheets[held.sheet].columns[held.left] : undefined;
+        if (column === undefined) return null;
+        const { kind, length } = column;
+        const { top } = held;
+        const cells = Math.min(held.bottom + 1, length) - top;
+        if (length - cells > cells) return null;
+        for (let row = 0; row < top; row += 1) {
+            if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
+        }
+        for (let row = top + cells; row < length; row += 1) {
+            if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
+        }
+        const order = ColumnIndex.numbers(column);
+        ctx.recalc.room(order.length);
+        return order;
     }
 
     private start(): Evaluator {
@@ -225,10 +285,14 @@ export class Numbers {
     // The walk of an answer from where the carry of the range knows it to: the whole range when it knows none, the
     // rows below when it knows some, and nothing when it knows them all.
     private resume(answer: Answer): Evaluator {
-        const { carry, range, ctx } = this;
+        const { carry, range, ctx, family, frame } = this;
         // A formula computed between the look and the body may have taken the carry for another range or carried it
         // past this one's last row: then the walk goes from the top and carries nothing.
-        const kept = carry !== null && range !== null && carry.mark === this.mark && carry.settled === range.bottom + 1;
+        const kept =
+            carry !== null &&
+            range !== null &&
+            carry.isOf(range, family, frame.skips, ctx.recalc.era) &&
+            carry.settled === range.bottom + 1;
         if (!kept) this.carry = null;
         const end = kept ? carry.ends[answer] : -1;
         if (!kept || end <= range.top) {
@@ -241,8 +305,8 @@ export class Numbers {
         this.priorCount = carry.counts[answer];
         this.priorBefore = carry.before;
         const { walk } = ctx;
-        if (end > range.bottom) walk.start(this.frame.held, 0, 0, this.family, this.frame.skips);
-        else walk.below({ ...range, top: end }, this.family, this.frame.skips);
+        if (end > range.bottom) walk.start(frame.held, 0, 0, family, frame.skips);
+        else walk.below({ ...range, top: end }, family, frame.skips);
         return ctx;
     }
 
@@ -289,7 +353,8 @@ export class Pairs {
         // Past the last cell of both ranges every place is a blank, which pairs with nothing.
         const used = Math.max(placesOf(ctx, first), placesOf(ctx, second));
         // Two lists are made, and each may be as long as an array is.
-        if (!ctx.recalc.room(used) || !ctx.recalc.spend(used)) return CALC;
+        ctx.recalc.room(used);
+        ctx.recalc.spend(used);
         if (pairs.first.length < used) {
             pairs.first = new Float64Array(used);
             pairs.second = new Float64Array(used);
@@ -396,6 +461,38 @@ export class Table {
         return value;
     }
 
+    // Every value as a number, row by row: a list of the body's own. A value that is no number, a blank too, is
+    // #VALUE!, and the first error or such value is the answer.
+    public numbers(): Float64Array | FormulaError {
+        const { rows, columns } = this;
+        this.ctx.recalc.room(rows * columns);
+        const numbers = new Float64Array(rows * columns);
+        for (let row = 0; row < rows; row += 1) {
+            for (let column = 0; column < columns; column += 1) {
+                const value = this.at(row, column);
+                if (typeof value !== 'number') return isError(value) ? value : VALUE;
+                numbers[row * columns + column] = value;
+            }
+        }
+        return numbers;
+    }
+
+    // Every value as a truth, row by row, 1 for TRUE, as a BOOLEAN parameter reads one: a number is TRUE unless it
+    // is 0, a blank is FALSE and a text must spell TRUE or FALSE. The first error is the answer.
+    public truths(): Uint8Array | FormulaError {
+        const { rows, columns } = this;
+        this.ctx.recalc.room(rows * columns);
+        const truths = new Uint8Array(rows * columns);
+        for (let row = 0; row < rows; row += 1) {
+            for (let column = 0; column < columns; column += 1) {
+                const truth = toBoolean(this.at(row, column));
+                if (typeof truth !== 'boolean') return truth;
+                truths[row * columns + column] = truth ? 1 : 0;
+            }
+        }
+        return truths;
+    }
+
     // A rectangle of the table, for a row that may answer with one: a table of #N/A when it does not lie inside the
     // table. It is good until `part` is asked again.
     public part(top: number, left: number, rows: number, columns: number): Table {
@@ -436,7 +533,8 @@ export class Table {
     }
 }
 
-// Where a body that builds an array gets it: asked of the pass before the array exists, and #CALC! over its bound.
+// Where a body that builds an array gets it, asked of the pass before the array exists, and spends the work of a
+// search that can walk a text again: the formula is #CALC! past either.
 export class Room {
     private readonly ctx: Evaluator;
 
@@ -444,13 +542,38 @@ export class Room {
         this.ctx = ctx;
     }
 
+    public spend(units: number): void {
+        this.ctx.recalc.spend(units);
+    }
+
     // `first`, `first` + 1 and so on, down `rows` when there are several and else along `columns`.
     public series(first: number, rows: number, columns: number): Scalar | ArrayValue {
         const count = rows * columns;
         if (count === 1) return first;
-        if (!this.ctx.recalc.room(count)) return CALC;
+        this.ctx.recalc.room(count);
         const numbers = new Float64Array(count);
         for (let i = 0; i < count; i += 1) numbers[i] = first + i;
         return arrayOf(rows, columns, numbers);
+    }
+
+    // The numbers, row by row, `columns` to a row, as a value or an array.
+    public block(rows: number, columns: number, numbers: Float64Array): Scalar | ArrayValue {
+        this.ctx.recalc.room(rows * columns);
+        return arrayOf(rows, columns, numbers);
+    }
+
+    // The rows of a table at `picks`, or its columns, in that order: each from 0 and inside the table. It reads the
+    // cells it keeps and no other, so a few columns of a wide range cost their own cells.
+    public pick(table: Table, picks: readonly number[], rows: boolean): Scalar | ArrayValue {
+        const across = rows ? table.columns : picks.length;
+        const down = rows ? picks.length : table.rows;
+        this.ctx.recalc.room(across * down);
+        const picked: Scalar[] = new Array(across * down);
+        for (let row = 0; row < down; row += 1) {
+            for (let column = 0; column < across; column += 1) {
+                picked[row * across + column] = rows ? table.at(picks[row], column) : table.at(row, picks[column]);
+            }
+        }
+        return arrayOf(down, across, picked);
     }
 }

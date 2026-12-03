@@ -24,8 +24,8 @@ import {
     normalizeSelection,
     overlayAnchorToViewport,
     overlayRegionForCell,
-    saveHyperlink,
 } from '../../state';
+import { saveLink } from '../../state/writers/looks';
 import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
@@ -97,7 +97,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                 }
                 onSubmit={() => {
                     if (!validity.isValid) return false;
-                    setContext((ctx) => saveHyperlink(ctx, r, c, linkText, linkType, linkAddress));
+                    setContext((ctx, apply) => saveLink(ctx, apply, link, linkText, linkType, linkAddress));
                 }}
             >
                 <LinkTextField value={linkText} onValueChange={setLinkText} autoFocus />
@@ -112,8 +112,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                 return;
                             }
                             if (value === 'sheet') {
-                                if (!linkText) setLinkText(context.sheets[0].name);
-                                setLinkAddress(context.sheets[0].name);
+                                const { name } = context.book.sheets()[0].fields;
+                                if (!linkText) setLinkText(name);
+                                setLinkAddress(name);
                             } else {
                                 setLinkAddress('');
                             }
@@ -155,9 +156,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {context.sheets.map((sheet) => (
-                                    <SelectItem key={sheet.id} value={sheet.name}>
-                                        {sheet.name}
+                                {context.book.sheets().map(({ id, fields }) => (
+                                    <SelectItem key={id} value={fields.name}>
+                                        {fields.name}
                                     </SelectItem>
                                 ))}
                             </SelectContent>

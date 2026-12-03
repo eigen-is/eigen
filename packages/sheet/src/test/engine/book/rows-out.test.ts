@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal } from '@workspace/formula';
 import { REF } from '@workspace/formula';
-import type { CellRecord, Op, Placed, RecordOp, SheetContent } from '@workspace/lib/sheets/ops';
+import type { Op, Placed, RecordOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes, decoded } from './bytes';
 
@@ -13,19 +16,19 @@ import { bytes, decoded } from './bytes';
 // content does. Column A of sheet `a` holds 1, 2, 4, 8, 16 and 32, and column C four totals of it.
 
 const TOTALS = ['=SUBTOTAL(109,R1C1:R6C1)', '=SUBTOTAL(9,R1C1:R6C1)', '=AGGREGATE(9,5,R1C1:R6C1)', '=SUM(R1C1:R6C1)'];
-const CELLS: Placed<CellRecord>[] = [
-    ...[1, 2, 4, 8, 16, 32].map((v, row): Placed<CellRecord> => [row, 0, { v }]),
-    ...TOTALS.map((f, row): Placed<CellRecord> => [row, 2, { f }]),
+const CELLS: Placed<ListedCell>[] = [
+    ...[1, 2, 4, 8, 16, 32].map((v, row): Placed<ListedCell> => [row, 0, { v }]),
+    ...TOTALS.map((f, row): Placed<ListedCell> => [row, 2, { f }]),
 ];
 const FILTER = { f: { rect: [0, 0, 20, 1] as const } };
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     const fields = { name: id, order: 'a0' };
     return { id, fields, cells: CELLS, looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 1, seed: 1, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets });
 }
 
 // The four totals, once every formula is computed, and the same from a book loaded fresh from the content.
@@ -47,7 +50,7 @@ function filterColumn(id: string, rows: [number, number][], column = 0): RecordO
     return { kind: 'record', sheet: 'a', type: 'filterColumn', id, set: { filter: 'f', column, rows }, whole: 1 };
 }
 
-const HIDDEN_AND_FILTERED: Partial<SheetContent> = {
+const HIDDEN_AND_FILTERED: Partial<ListedSheet> = {
     rows: [[[1, 1], { hidden: 1 }]],
     records: { filter: FILTER, filterColumn: { k: { filter: 'f', column: 0, rows: [[3, 3]] } } },
 };
@@ -85,22 +88,22 @@ describe('engine/book — a load says the rows a sheet hides and filters with it
 
     test('a computed load is settled and trusts its values: a book with hidden rows pays no pass at its open', () => {
         const cells = CELLS.map(
-            ([row, column, cell]): Placed<CellRecord> => [row, column, cell.f ? { ...cell, v: 'held' } : cell],
+            ([row, column, cell]): Placed<ListedCell> => [row, column, cell.f ? { ...cell, v: 'held' } : cell],
         );
         const book = new Workbook({ ...bookOf(sheetOf('a', { ...HIDDEN_AND_FILTERED, cells })), computed: true });
         expect(book.engine.settled()).toBe(true);
-        expect(book.engine.recalc(Number.MAX_SAFE_INTEGER).changed).toEqual([]);
+        expect(book.engine.recalc().changed).toEqual([]);
         // A batch that types a cell, and one that changes a record but no row, leave the engine its rows.
         applyOps(book, [
             { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9, column: 9 }, whole: 1 },
         ]);
         expect([book.engine.settled(), book.content().computed]).toEqual([true, true]);
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[9, 9, { v: 1 }]] }]);
-        book.engine.recalc(Number.MAX_SAFE_INTEGER);
+        applyOps(book, [inputOp('a', { cells: [[9, 9, { v: 1 }]] })]);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 2)).toBe('held');
         // The rows the load brought are the engine's: a formula typed now reads them.
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 4, { f: TOTALS[0] }]] }]);
-        book.engine.recalc(Number.MAX_SAFE_INTEGER);
+        applyOps(book, [inputOp('a', { cells: [[0, 4, { f: TOTALS[0] }]] })]);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 4)).toBe(53);
     });
 
@@ -150,13 +153,13 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
 
     test('rows inserted above a hidden and a filtered row, and those rows deleted', () => {
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED)));
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: true, index: 0, count: 2 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: true, spans: [[0, 1]] }]);
         // The totals moved two rows down with the numbers they read.
         expect(book.engine.formulaOf('a', 2, 2)).toBe('=SUBTOTAL(109,R3C1:R8C1)');
         totals(book);
         expect([2, 3, 4, 5].map((row) => book.engine.valueOf('a', row, 2))).toEqual([53, 53, 53, 63]);
         // The hidden row goes, with the 2 and the second total on it.
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: false, index: 3, count: 1 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[3, 3]] }]);
         totals(book);
         expect([2, 3, 4].map((row) => book.engine.valueOf('a', row, 2))).toEqual([53, 53, 61]);
     });
@@ -170,18 +173,18 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
             ),
         );
         expect(totals(book)).toEqual([55, 55, 55, 63]);
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: false, insert: false, index: 1, count: 1 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: false, insert: false, spans: [[1, 1]] }]);
         expect(totals(book, 'a', 1)).toEqual([63, 63, 63, 63]);
     });
 
     // The rows the batch leaves hidden are the rows it found hidden, and other cells sit on them.
     test('a batch that inserts a row above a hidden one, shows it and hides the row above', () => {
         const book = new Workbook(bookOf(sheetOf('a', { rows: [[[1, 1], { hidden: 1 }]] })));
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 4, { f: '=SUBTOTAL(109,C1:C1)' }]] }]);
+        applyOps(book, [inputOp('a', { cells: [[0, 4, { f: '=SUBTOTAL(109,C1:C1)' }]] })]);
         totals(book);
         expect(book.engine.valueOf('a', 0, 4)).toBe(61);
         applyOps(book, [
-            { kind: 'lines', sheet: 'a', rows: true, insert: true, index: 1, count: 1 },
+            { kind: 'lines', sheet: 'a', rows: true, insert: true, spans: [[1, 1]] },
             show(2, 2),
             hide(1, 1),
         ]);
@@ -204,11 +207,11 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
     test('a sheet deleted and added back by the inverse, for a total on another sheet', () => {
         const reader = sheetOf('b', {
             fields: { name: 'b', order: 'a1' },
-            cells: TOTALS.map((f, row): Placed<CellRecord> => [row, 2, { f: f.replace('R1C1', '[a]!R1C1') }]),
+            cells: TOTALS.map((f, row): Placed<ListedCell> => [row, 2, { f: f.replace('R1C1', '[a]!R1C1') }]),
         });
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED), reader));
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'a' }]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['a'] }]);
         expect(totals(book, 'b')).toEqual([REF, REF, REF, REF]);
         applyOps(book, inverse);
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);
@@ -218,7 +221,8 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
     test('a refused batch that hid a row before it was refused leaves every total', () => {
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED)));
         const before = bytes(book);
-        const refused = () => applyOps(book, [hide(4, 5), filterColumn('j', [[0, 0]]), { kind: 'sheet', delete: 'a' }]);
+        const refused = () =>
+            applyOps(book, [hide(4, 5), filterColumn('j', [[0, 0]]), { kind: 'sheet', delete: ['a'] }]);
         expect(refused).toThrow(Refusal);
         expect(bytes(book)).toBe(before);
         expect(totals(book)).toEqual([53, 53, 53, 63]);
@@ -228,12 +232,12 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
     test('a refused batch that showed a row and deleted its sheet takes both back', () => {
         const reader = sheetOf('b', {
             fields: { name: 'b', order: 'a1' },
-            cells: TOTALS.map((f, row): Placed<CellRecord> => [row, 2, { f: f.replace('R1C1', '[a]!R1C1') }]),
+            cells: TOTALS.map((f, row): Placed<ListedCell> => [row, 2, { f: f.replace('R1C1', '[a]!R1C1') }]),
         });
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED), reader));
         const before = bytes(book);
         const refused = () =>
-            applyOps(book, [show(1, 1), { kind: 'sheet', delete: 'a' }, { kind: 'sheet', delete: 'b' }]);
+            applyOps(book, [show(1, 1), { kind: 'sheet', delete: ['a'] }, { kind: 'sheet', delete: ['b'] }]);
         expect(refused).toThrow(Refusal);
         expect(bytes(book)).toBe(before);
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);
@@ -255,9 +259,9 @@ describe('engine/book — while a filter leaves a row out, SUBTOTAL 1 to 11 leav
             bookOf(
                 sheetOf('a', {
                     cells: [
-                        ...[1, 2, 4, 8, 16, 32].map((v, at): Placed<CellRecord> => [at + 1, 0, { v }]),
+                        ...[1, 2, 4, 8, 16, 32].map((v, at): Placed<ListedCell> => [at + 1, 0, { v }]),
                         [8, 0, { v: 64 }],
-                        ...READS.map((f, row): Placed<CellRecord> => [row, 3, { f }]),
+                        ...READS.map((f, row): Placed<ListedCell> => [row, 3, { f }]),
                     ],
                 }),
             ),

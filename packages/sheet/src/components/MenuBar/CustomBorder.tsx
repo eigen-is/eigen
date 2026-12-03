@@ -1,3 +1,6 @@
+// The Custom border submenu of Format > Borders: a border color and a line style, each style drawn as a short line.
+// Every pick hands both to onPick and keeps the menu open, so the color and the style can be set in turn.
+
 import {
     DropdownMenuItem,
     DropdownMenuSub,
@@ -7,9 +10,8 @@ import {
 import { ColorPickerMenuItem } from '@workspace/ui/components/media';
 import { useState } from 'react';
 
-// The border-style vocabulary is owned by BORDER_STYLES (@workspace/lib/sheets), keyed by the
-// same ordinals in `text`. Only the SVG preview geometry is local — double (7) and slantDashDot
-// (12) are intentionally absent, they have no single-stroke preview.
+// Each `text` is a BORDER_STYLES ordinal. Double (7) and slantDashDot (12) have no single-stroke line to draw, so
+// they are not offered.
 const BORDER_STYLE_PREVIEWS = [
     { text: '1', strokeDasharray: '1,0', strokeWidth: '1' },
     { text: '2', strokeDasharray: '1,5', strokeWidth: '1' },
@@ -24,25 +26,22 @@ const BORDER_STYLE_PREVIEWS = [
     { text: '13', strokeDasharray: '2,0', strokeWidth: '3' },
 ];
 
-type Props = {
-    onPick: (changeColor?: string, changeStyle?: string) => void;
-};
-
-export function CustomBorder({ onPick }: Props) {
-    const [changeColor, setChangeColor] = useState('#000000');
-    const [changeStyle, setChangeStyle] = useState('1');
+export function CustomBorder({ onPick }: { onPick: (color: string, style: string) => void }) {
+    const [color, setColor] = useState('#000000');
+    const [style, setStyle] = useState('1');
+    const preview = BORDER_STYLE_PREVIEWS.find((s) => s.text === style);
 
     return (
         <>
             <ColorPickerMenuItem
                 label="Border color"
-                value={changeColor}
+                value={color}
                 showReset={false}
                 keepMenuOpen
                 contentClassName="sheet-mousedown-cancel"
-                onChange={(color) => {
-                    setChangeColor(color);
-                    onPick(color, changeStyle);
+                onChange={(picked) => {
+                    setColor(picked);
+                    onPick(picked, style);
                 }}
             />
 
@@ -51,20 +50,8 @@ export function CustomBorder({ onPick }: Props) {
                     <div className="flex items-center gap-2 w-full">
                         <span>Border style</span>
                         <svg className="ml-auto" height="6" width="50">
-                            <g
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth={
-                                    BORDER_STYLE_PREVIEWS.find((s) => s.text === changeStyle)?.strokeWidth ?? '1'
-                                }
-                            >
-                                <path
-                                    strokeDasharray={
-                                        BORDER_STYLE_PREVIEWS.find((s) => s.text === changeStyle)?.strokeDasharray ??
-                                        '1,0'
-                                    }
-                                    d="M0 3 l50 0"
-                                />
+                            <g fill="none" stroke="currentColor" strokeWidth={preview?.strokeWidth ?? '1'}>
+                                <path strokeDasharray={preview?.strokeDasharray ?? '1,0'} d="M0 3 l50 0" />
                             </g>
                         </svg>
                     </div>
@@ -73,8 +60,8 @@ export function CustomBorder({ onPick }: Props) {
                     <DropdownMenuItem
                         onSelect={(e) => e.preventDefault()}
                         onClick={() => {
-                            setChangeStyle('1');
-                            onPick(changeColor, '1');
+                            setStyle('1');
+                            onPick(color, '1');
                         }}
                     >
                         Default
@@ -84,8 +71,8 @@ export function CustomBorder({ onPick }: Props) {
                             key={item.text}
                             onSelect={(e) => e.preventDefault()}
                             onClick={() => {
-                                setChangeStyle(item.text);
-                                onPick(changeColor, item.text);
+                                setStyle(item.text);
+                                onPick(color, item.text);
                             }}
                         >
                             <svg height="10" width="80">

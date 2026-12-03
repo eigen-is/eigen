@@ -1,6 +1,6 @@
 # eigen|formula⟩ compared with HyperFormula, IronCalc and Univer
 
-This folder compares eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's 524 functions. The numbers below come from a run on 2026-11-17, apart from the speed and correctness figures it kept from earlier runs: those of HyperFormula, IronCalc and Univer from the run on 2026-11-14. A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`. Apart from that one count, no number here is typed by hand.
+This folder compares eigen|formula⟩, Eigen's formula engine (`@workspace/formula`), with three other formula engines that run in JavaScript: [HyperFormula](https://hyperformula.handsontable.com/), [IronCalc](https://www.ironcalc.com/) and [Univer](https://univer.ai/). IronCalc is written in Rust and runs as WebAssembly. Univer is a toolkit for office documents, and its formula engine is one of its parts. It measures three things, in this order of importance: speed, correctness and coverage. A last section times the whole Sheets app in a browser against Google Sheets and Excel for the web. [formulajs](https://formulajs.info) is not compared: it is a library of functions, not an engine, so it reads no formula text, holds no cells and recalculates nothing; it implements 406 of Excel's 524 functions. The numbers below come from one run on 2026-12-02. A script wrote them into `results.json`, a second drew the chart from that file, and a third wrote this README from that file and from `notes.md`, and the whole-app table and the chart on the Sheets About page. Apart from that one count, no number here is typed by hand. The whole-app figures were timed by hand in a browser and written into the `app` block of `results.json`, and they come into this README from there like the rest.
 
 ```sh
 cd packages/formula/benchmark
@@ -13,7 +13,7 @@ bun ../../../apps/api/src/scripts/benchmark-charts.ts   # draws speed.svg from r
 bun readme.ts                # writes this README from results.json and notes.md
 
 # After a new version of another engine, and before a release: every engine, overnight.
-bun run.ts                   # about three hours; then the chart and README steps above
+bun run.ts                   # about two hours; then the chart and README steps above
 ```
 
 A run with `--engines ours` measures speed on both runtimes and correctness for eigen|formula⟩ only. It keeps the speed and correctness figures of the other engines from `results.json`, with the version and date they were measured with, works out every ratio again, and this README then says which figures were kept from which run. It refuses to run when `results.json` comes from another machine or another version of Bun or Node, since a ratio across two machines measures the machines. It warns when another engine's installed version is not the one its figures came from: run that engine again with `--engines ours,<engine>`.
@@ -24,9 +24,9 @@ A run with `--engines ours` measures speed on both runtimes and correctness for 
 
 ## The results in three lines
 
-- Speed on Bun: eigen|formula⟩ was faster than HyperFormula in 16 of the 17 workloads both ran, where HyperFormula took from 0.72× to 899× of our time; HyperFormula was as fast or faster in: edit a cell with 3 dependents. eigen|formula⟩ was faster than IronCalc in 17 of the 17 workloads both ran, where IronCalc took from 2.8× to 3,459× of our time. eigen|formula⟩ was faster than Univer in 17 of the 17 workloads both ran, where Univer took from 13× to 11,108× of our time.
+- Speed on Bun: eigen|formula⟩ was faster than HyperFormula in 17 of the 17 workloads both ran, where HyperFormula took from 3.0× to 937× of our time. eigen|formula⟩ was faster than IronCalc in 17 of the 17 workloads both ran, where IronCalc took from 2.9× to 3,497× of our time. eigen|formula⟩ was faster than Univer in 17 of the 17 workloads both ran, where Univer took from 13× to 52,905× of our time.
 - Correctness: of 17,584 answers recorded in Excel, eigen|formula⟩ gave Excel's answer on 92.0%, HyperFormula on 55.4%, IronCalc on 74.3% and Univer on 82.6%.
-- Coverage: of Excel's 524 functions, eigen|formula⟩ has 219, HyperFormula 384, IronCalc 492 and Univer 495.
+- Coverage: of Excel's 524 functions, eigen|formula⟩ has 231, HyperFormula 384, IronCalc 492 and Univer 495.
 
 ## Speed at a glance
 
@@ -36,23 +36,23 @@ Each bar is an engine's median time on one workload divided by ours, on a log sc
 
 | | workload | eigen\|formula⟩ | HyperFormula | IronCalc | Univer |
 |---|---|---:|---:|---:|---:|
-| T1 | load and compute 300,000 formulas | 1.0× | 5.3× | 8.3× | 32× |
-| T2 | edit a cell with 3 dependents | 1.0× | 0.72× | 736× | 11,108× |
-| T3 | edit a cell read by 100,000 formulas | 1.0× | 12× | 4.2× | 1,082× at 1/10 size |
-| T4 | load a chain of 100,000 formulas | 1.0× | 5.5× | 7.6× | 60× |
-| T5 | edit the start of a chain of 100,000 | 1.0× | 12× | 2.8× | 260× |
-| T6 | 200 sums of 90,000 cells each | 1.0× | 76× | 18× | 128× |
-| T7 | running total down 20,000 rows | 1.0× | 6.8× | 211× | 226× at 1/10 size |
-| T8 | exact VLOOKUP, 2,000 over 100,000 rows | 1.0× | 611× | 2,896× | 346× at 1/10 size |
-| T9 | approximate VLOOKUP, 2,000 over 100,000 rows | 1.0× | 610× | 543× | 13× |
-| T10 | exact MATCH, 2,000 over 100,000 rows | 1.0× | 333× | 423× | 59× |
-| T11 | approximate MATCH, 2,000 over 100,000 rows | 1.0× | 332× | 404× | 644× at 1/10 size |
-| T12 | exact XLOOKUP, 2,000 over 100,000 rows | 1.0× | 899× | 2,611× | 3,453× |
-| T13 | SUMIFS, 200 over 100,000 rows | 1.0× | 108× | 41× | 74× |
-| T14 | COUNTIFS, 200 over 100,000 rows | 1.0× | 110× | 85× | 91× |
-| T15 | text functions on 100,000 rows | 1.0× | 2.8× | 4.5× | 15× |
-| T16 | insert a row near the top | 1.0× | 7.5× | 3,459× | 10,182× |
-| T17 | memory after loading 300,000 formulas | 1.0× | 16× | 24× | 51× |
+| T1 | load and compute 300,000 formulas | 1.0× | 5.4× | 8.3× | 32× |
+| T2 | edit a cell with 3 dependents | 1.0× | 3.4× | 3,497× | 52,905× |
+| T3 | edit a cell read by 100,000 formulas | 1.0× | 14× | 4.5× | 1,063× at 1/10 size |
+| T4 | load a chain of 100,000 formulas | 1.0× | 5.7× | 7.8× | 62× |
+| T5 | edit the start of a chain of 100,000 | 1.0× | 12× | 2.9× | 268× |
+| T6 | 200 sums of 90,000 cells each | 1.0× | 79× | 19× | 138× |
+| T7 | running total down 20,000 rows | 1.0× | 7.3× | 212× | 217× at 1/10 size |
+| T8 | exact VLOOKUP, 2,000 over 100,000 rows | 1.0× | 599× | 3,000× | 354× at 1/10 size |
+| T9 | approximate VLOOKUP, 2,000 over 100,000 rows | 1.0× | 625× | 589× | 13× |
+| T10 | exact MATCH, 2,000 over 100,000 rows | 1.0× | 337× | 447× | 61× |
+| T11 | approximate MATCH, 2,000 over 100,000 rows | 1.0× | 339× | 426× | 666× at 1/10 size |
+| T12 | exact XLOOKUP, 2,000 over 100,000 rows | 1.0× | 937× | 2,877× | 3,576× |
+| T13 | SUMIFS, 200 over 100,000 rows | 1.0× | 112× | 47× | 81× |
+| T14 | COUNTIFS, 200 over 100,000 rows | 1.0× | 113× | 89× | 86× |
+| T15 | text functions on 100,000 rows | 1.0× | 3.0× | 4.7× | 16× |
+| T16 | insert a row near the top | 1.0× | 6.3× | 2,984× | 9,196× |
+| T17 | memory after loading 300,000 formulas | 1.0× | 16× | 24× | 50× |
 
 ## Words used in this README
 
@@ -107,114 +107,177 @@ The workloads:
 
 ### On Bun
 
-Bun 1.4.4: 5 rounds, at most 3 runs in each process. The load averages over 1, 5 and 15 minutes were 2.97 10.49 9.70 when the run started, before it waited for a quiet machine, and 3.52 8.32 8.95 at its end; the highest 1-minute load seen after a kept run was 3.94, and 3 runs were taken again because the machine got busy during them. The run took 121 seconds.
+Bun 1.4.5: 5 rounds, at most 3 runs in each process. The load averages over 1, 5 and 15 minutes were 2.82 3.22 3.99 when the run started, before it waited for a quiet machine, and 2.23 3.02 3.34 at its end; the highest 1-minute load seen after a kept run was 5.84, and 1 runs were taken again because the machine got busy during them. The run took 3,372 seconds.
 
 | workload | eigen\|formula⟩ | HyperFormula | ratio | IronCalc | ratio | Univer | ratio |
 |---|---|---|---|---|---|---|---|
-| load and compute 300,000 formulas | 306.7 / 311.3 | 1,625 / 1,651 | 5.3× | 2,559 / 2,573 | 8.3× | 9,787 / 9,893 | 32× |
-| edit a cell with 3 dependents | 0.34 / 0.34 | 0.24 / 0.25 | 0.72× | 251.7 / 253.6 | 736× | 3,781 / 3,830 | 11,108× |
-| edit a cell read by 100,000 formulas | 12.0 / 12.3 | 149.8 / 151.9 | 12× | 48.7 / 51.5 | 4.2× | too slow: one run took 274 s; see the row at a tenth of the size |  |
-| load a chain of 100,000 formulas | 52.2 / 52.6 | 280.5 / 287.0 | 5.5× | 394.8 / 397.6 | 7.6× | 3,133 / 3,147 | 60× |
-| edit the start of a chain of 100,000 | 11.6 / 11.8 | 139.6 / 140.6 | 12× | 31.9 / 32.7 | 2.8× | 3,026 / 3,061 | 260× |
-| 200 sums of 90,000 cells each | 37.7 / 39.0 | 2,933 / 2,946 | 76× | 703.6 / 705.5 | 18× | 4,951 / 4,972 | 128× |
-| running total down 20,000 rows | 16.9 / 17.4 | 114.4 / 117.7 | 6.8× | 3,670 / 3,674 | 211× | too slow: one run took 150 s; see the row at a tenth of the size |  |
-| exact VLOOKUP, 2,000 over 100,000 rows | 22.4 / 22.9 | 13,842 / 13,981 | 611× | 65,905 / 66,313 | 2,896× | too slow: one run took 172 s; see the row at a tenth of the size |  |
-| approximate VLOOKUP, 2,000 over 100,000 rows | 22.2 / 22.9 | 13,834 / 13,946 | 610× | 12,250 / 12,412 | 543× | 286.0 / 287.8 | 13× |
-| exact MATCH, 2,000 over 100,000 rows | 21.8 / 22.7 | 7,508 / 7,567 | 333× | 9,575 / 9,613 | 423× | 1,332 / 1,340 | 59× |
-| approximate MATCH, 2,000 over 100,000 rows | 22.3 / 22.7 | 7,447 / 7,548 | 332× | 9,099 / 9,184 | 404× | too slow: one run took 276 s; see the row at a tenth of the size |  |
-| exact XLOOKUP, 2,000 over 100,000 rows | 22.6 / 23.7 | 21,200 / 21,290 | 899× | 61,606 / 61,837 | 2,611× | 81,633 / 81,779 | 3,453× |
-| SUMIFS, 200 over 100,000 rows | 64.5 / 64.7 | 6,944 / 6,967 | 108× | 2,619 / 2,650 | 41× | 4,725 / 4,764 | 74× |
-| COUNTIFS, 200 over 100,000 rows | 51.8 / 52.2 | 5,681 / 5,721 | 110× | 4,437 / 4,464 | 85× | 4,481 / 4,729 | 91× |
-| text functions on 100,000 rows | 413.7 / 425.9 | 1,190 / 1,212 | 2.8× | 1,879 / 1,906 | 4.5× | 6,248 / 6,337 | 15× |
-| insert a row near the top | 1.33 / 1.40 | 9.92 / 10.4 | 7.5× | 4,827 / 4,841 | 3,459× | 14,042 / 14,248 | 10,182× |
-| memory after loading 300,000 formulas | 9.7 MB | 152.6 MB | 16× | 229.0 MB | 24× | 491.6 MB | 51× |
-| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 1.24 / 1.25 | not run at this size |  | not run at this size |  | 1,348 / 1,354 | 1,082× |
-| running total down 2,000 rows, a tenth of the size for Univer | 2.33 / 2.35 | not run at this size |  | not run at this size |  | 526.9 / 531.6 | 226× |
-| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 4.75 / 5.04 | not run at this size |  | not run at this size |  | 1,734 / 1,742 | 346× |
-| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 4.30 / 4.53 | not run at this size |  | not run at this size |  | 2,914 / 2,915 | 644× |
+| load and compute 300,000 formulas | 301.5 / 311.4 | 1,629 / 1,670 | 5.4× | 2,577 / 2,594 | 8.3× | 9,919 / 10,105 (2 rounds) | 32× |
+| edit a cell with 3 dependents | 0.06 / 0.07 | 0.22 / 0.25 | 3.4× | 253.7 / 256.0 | 3,497× | 3,850 / 3,873 | 52,905× |
+| edit a cell read by 100,000 formulas | 11.1 / 11.5 | 149.3 / 162.6 | 14× | 51.1 / 51.8 | 4.5× | too slow: one run took 274 s; see the row at a tenth of the size |  |
+| load a chain of 100,000 formulas | 49.7 / 51.5 | 279.9 / 291.0 | 5.7× | 393.5 / 401.5 | 7.8× | 3,133 / 3,183 | 62× |
+| edit the start of a chain of 100,000 | 11.7 / 11.8 | 139.6 / 142.6 | 12× | 33.3 / 34.2 | 2.9× | 3,103 / 3,149 | 268× |
+| 200 sums of 90,000 cells each | 37.1 / 37.5 | 2,965 / 2,981 | 79× | 704.8 / 716.1 | 19× | 4,976 / 5,163 (2 rounds) | 138× |
+| running total down 20,000 rows | 16.9 / 17.3 | 117.7 / 127.3 | 7.3× | 3,667 / 3,682 | 212× | too slow: one run took 146 s; see the row at a tenth of the size |  |
+| exact VLOOKUP, 2,000 over 100,000 rows | 23.1 / 23.9 | 14,260 / 14,336 (2 rounds) | 599× | 67,826 / 71,826 (2 rounds) | 3,000× | too slow: one run took 172 s; see the row at a tenth of the size |  |
+| approximate VLOOKUP, 2,000 over 100,000 rows | 21.9 / 22.9 | 14,095 / 14,323 (2 rounds) | 625× | 12,428 / 13,515 (2 rounds) | 589× | 286.2 / 289.3 | 13× |
+| exact MATCH, 2,000 over 100,000 rows | 22.2 / 22.7 | 7,469 / 7,654 (2 rounds) | 337× | 9,686 / 10,163 (2 rounds) | 447× | 1,353 / 1,387 | 61× |
+| approximate MATCH, 2,000 over 100,000 rows | 22.1 / 22.6 | 7,600 / 7,664 (2 rounds) | 339× | 9,234 / 9,649 (2 rounds) | 426× | too slow: one run took 279 s; see the row at a tenth of the size |  |
+| exact XLOOKUP, 2,000 over 100,000 rows | 22.9 / 23.4 | 21,871 / 21,937 (2 rounds) | 937× | 66,639 / 67,326 (2 rounds) | 2,877× | 82,858 / 83,677 (2 rounds) | 3,576× |
+| SUMIFS, 200 over 100,000 rows | 62.5 / 63.4 | 7,068 / 7,079 (2 rounds) | 112× | 2,606 / 2,964 | 47× | 4,974 / 5,109 (2 rounds) | 81× |
+| COUNTIFS, 200 over 100,000 rows | 51.9 / 52.4 | 5,754 / 5,926 (2 rounds) | 113× | 4,324 / 4,653 | 89× | 4,456 / 4,516 | 86× |
+| text functions on 100,000 rows | 395.4 / 403.9 | 1,192 / 1,225 | 3.0× | 1,886 / 1,898 | 4.7× | 6,300 / 6,365 (2 rounds) | 16× |
+| insert a row near the top | 1.41 / 1.64 | 9.64 / 10.4 | 6.3× | 4,841 / 4,890 | 2,984× | 14,960 / 15,069 (2 rounds) | 9,196× |
+| memory after loading 300,000 formulas | 9.7 MB | 152.6 MB | 16× | 229.0 MB | 24× | 492.0 MB | 50× |
+| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 1.24 / 1.28 | not run at this size |  | not run at this size |  | 1,357 / 1,359 | 1,063× |
+| running total down 2,000 rows, a tenth of the size for Univer | 2.38 / 2.46 | not run at this size |  | not run at this size |  | 530.3 / 532.7 | 217× |
+| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 4.40 / 4.92 | not run at this size |  | not run at this size |  | 1,739 / 1,739 | 354× |
+| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 4.25 / 4.36 | not run at this size |  | not run at this size |  | 2,896 / 2,905 | 666× |
 
 Where the time goes on Bun:
 
 | workload | eigen\|formula⟩ | HyperFormula | IronCalc | Univer |
 |---|---|---|---|---|
-| load and compute 300,000 formulas | 270.2 of 311.3 | 1,651 of 1,651 | 2,311 of 2,573 | 243.0 of 9,893 |
-| edit a cell with 3 dependents | 0.02 of 0.34 | 0.25 of 0.25 | 0.09 of 253.6 | 2.15 of 3,830 |
-| edit a cell read by 100,000 formulas | 0.02 of 12.3 | 151.9 of 151.9 | 0.03 of 51.5 | too slow |
-| load a chain of 100,000 formulas | 45.4 of 52.6 | 287.0 of 287.0 | 360.1 of 397.6 | 156.0 of 3,147 |
-| edit the start of a chain of 100,000 | 0.02 of 11.8 | 140.6 of 140.6 | 0.04 of 32.7 | 0.39 of 3,061 |
-| 200 sums of 90,000 cells each | 12.7 of 39.0 | 2,946 of 2,946 | 140.7 of 705.5 | 105.6 of 4,972 |
-| running total down 20,000 rows | 12.8 of 17.4 | 117.7 of 117.7 | 99.1 of 3,674 | too slow |
-| exact VLOOKUP, 2,000 over 100,000 rows | 17.3 of 22.9 | 13,981 of 13,981 | 311.7 of 66,313 | too slow |
-| approximate VLOOKUP, 2,000 over 100,000 rows | 20.6 of 22.9 | 13,946 of 13,946 | 312.2 of 12,412 | 102.4 of 287.8 |
-| exact MATCH, 2,000 over 100,000 rows | 17.3 of 22.7 | 7,567 of 7,567 | 290.0 of 9,613 | 117.9 of 1,340 |
-| approximate MATCH, 2,000 over 100,000 rows | 20.4 of 22.7 | 7,548 of 7,548 | 287.5 of 9,184 | too slow |
-| exact XLOOKUP, 2,000 over 100,000 rows | 17.2 of 23.7 | 21,290 of 21,290 | 313.3 of 61,837 | 123.0 of 81,779 |
-| SUMIFS, 200 over 100,000 rows | 31.9 of 64.7 | 6,967 of 6,967 | 429.4 of 2,650 | 127.2 of 4,764 |
-| COUNTIFS, 200 over 100,000 rows | 29.0 of 52.2 | 5,721 of 5,721 | 425.5 of 4,464 | 119.6 of 4,729 |
-| text functions on 100,000 rows | 270.2 of 425.9 | 1,212 of 1,212 | 1,697 of 1,906 | 186.6 of 6,337 |
-| insert a row near the top | 0.70 of 1.40 | 10.4 of 10.4 | 4,586 of 4,841 | 3,848 of 14,248 |
-| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 0.00 of 1.25 | not run | not run | 0.31 of 1,354 |
-| running total down 2,000 rows, a tenth of the size for Univer | 1.41 of 2.35 | not run | not run | 28.4 of 531.6 |
-| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 4.26 of 5.04 | not run | not run | 34.3 of 1,742 |
-| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 3.95 of 4.53 | not run | not run | 33.6 of 2,915 |
+| load and compute 300,000 formulas | 264.9 of 311.4 | 1,670 of 1,670 | 2,321 of 2,594 | 247.7 of 10,105 |
+| edit a cell with 3 dependents | 0.01 of 0.07 | 0.25 of 0.25 | 0.03 of 256.0 | 2.14 of 3,873 |
+| edit a cell read by 100,000 formulas | 0.01 of 11.5 | 162.6 of 162.6 | 0.05 of 51.8 | too slow |
+| load a chain of 100,000 formulas | 44.5 of 51.5 | 291.0 of 291.0 | 360.4 of 401.5 | 165.0 of 3,183 |
+| edit the start of a chain of 100,000 | 0.02 of 11.8 | 142.6 of 142.6 | 0.16 of 34.2 | 0.45 of 3,149 |
+| 200 sums of 90,000 cells each | 11.6 of 37.5 | 2,981 of 2,981 | 144.5 of 716.1 | 92.4 of 5,163 |
+| running total down 20,000 rows | 12.8 of 17.3 | 127.3 of 127.3 | 97.6 of 3,682 | too slow |
+| exact VLOOKUP, 2,000 over 100,000 rows | 17.3 of 23.9 | 14,336 of 14,336 | 324.4 of 71,826 | too slow |
+| approximate VLOOKUP, 2,000 over 100,000 rows | 20.4 of 22.9 | 14,323 of 14,323 | 314.1 of 13,515 | 104.7 of 289.3 |
+| exact MATCH, 2,000 over 100,000 rows | 17.1 of 22.7 | 7,654 of 7,654 | 303.8 of 10,163 | 124.8 of 1,387 |
+| approximate MATCH, 2,000 over 100,000 rows | 20.2 of 22.6 | 7,664 of 7,664 | 298.1 of 9,649 | too slow |
+| exact XLOOKUP, 2,000 over 100,000 rows | 17.0 of 23.4 | 21,937 of 21,937 | 313.7 of 67,326 | 128.4 of 83,677 |
+| SUMIFS, 200 over 100,000 rows | 30.8 of 63.4 | 7,079 of 7,079 | 443.5 of 2,964 | 124.9 of 5,109 |
+| COUNTIFS, 200 over 100,000 rows | 28.7 of 52.4 | 5,926 of 5,926 | 431.0 of 4,653 | 123.6 of 4,516 |
+| text functions on 100,000 rows | 269.4 of 403.9 | 1,225 of 1,225 | 1,709 of 1,898 | 191.1 of 6,365 |
+| insert a row near the top | 0.93 of 1.64 | 10.4 of 10.4 | 4,633 of 4,890 | 3,957 of 15,069 |
+| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 0.00 of 1.28 | not run | not run | 2.11 of 1,359 |
+| running total down 2,000 rows, a tenth of the size for Univer | 1.45 of 2.46 | not run | not run | 29.2 of 532.7 |
+| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 3.95 of 4.92 | not run | not run | 33.8 of 1,739 |
+| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 3.72 of 4.36 | not run | not run | 34.5 of 2,905 |
 
 ### On Node
 
-Node v24.15.0: 5 rounds, at most 3 runs in each process. The load averages over 1, 5 and 15 minutes were 3.52 8.32 8.95 when the run started, before it waited for a quiet machine, and 2.89 6.13 7.92 at its end; the highest 1-minute load seen after a kept run was 3.85, and 4 runs were taken again because the machine got busy during them. The run took 179 seconds.
+Node v24.15.0: 5 rounds, at most 3 runs in each process. The load averages over 1, 5 and 15 minutes were 2.23 3.02 3.34 when the run started, before it waited for a quiet machine, and 2.82 2.82 2.77 at its end; the highest 1-minute load seen after a kept run was 4.19, and 0 runs were taken again because the machine got busy during them. The run took 3,814 seconds.
 
 | workload | eigen\|formula⟩ | HyperFormula | ratio | IronCalc | ratio | Univer | ratio |
 |---|---|---|---|---|---|---|---|
-| load and compute 300,000 formulas | 427.4 / 434.1 | 2,403 / 2,424 | 5.6× | 8,460 / 8,706 | 20× | 16,905 / 17,009 | 39× |
-| edit a cell with 3 dependents | 0.42 / 0.44 | 0.20 / 0.21 | 0.47× | 322.7 / 323.5 | 736× | 6,766 / 6,809 | 15,488× |
-| edit a cell read by 100,000 formulas | 14.9 / 15.2 | 124.1 / 127.1 | 8.4× | 59.5 / 61.1 | 4.0× | too slow: one run took 352 s; see the row at a tenth of the size |  |
-| load a chain of 100,000 formulas | 57.7 / 62.8 | 363.0 / 365.0 | 5.8× | 456.3 / 493.2 | 7.9× | 4,872 / 4,904 | 78× |
-| edit the start of a chain of 100,000 | 15.8 / 16.2 | 88.3 / 89.5 | 5.5× | 40.9 / 41.2 | 2.5× | 4,739 / 4,765 | 295× |
-| 200 sums of 90,000 cells each | 43.7 / 49.4 | 2,823 / 2,858 | 58× | 865.8 / 876.7 | 18× | 13,822 / 13,917 | 282× |
-| running total down 20,000 rows | 25.2 / 26.6 | 178.0 / 179.3 | 6.7× | 5,744 / 5,746 | 216× | failed: 40: 0x1042eabb4 node::Start(int, char**) [/Users/reinder/.nvm/versions/node/v24.15.0/bin/node] 41: 0x1844f0d7c start [/usr/lib/dyld] |  |
-| exact VLOOKUP, 2,000 over 100,000 rows | 28.7 / 29.8 | 17,082 / 17,109 | 575× | 90,570 / 91,872 | 3,085× | too slow: one run took 175 s; see the row at a tenth of the size |  |
-| approximate VLOOKUP, 2,000 over 100,000 rows | 23.4 / 27.9 | 17,352 / 17,694 | 635× | 15,437 / 15,579 | 559× | 379.9 / 386.3 | 14× |
-| exact MATCH, 2,000 over 100,000 rows | 28.1 / 31.1 | 8,524 / 9,807 | 316× | 15,896 / 15,929 | 513× | 1,457 / 1,468 | 47× |
-| approximate MATCH, 2,000 over 100,000 rows | 22.9 / 27.2 | 8,498 / 8,689 | 320× | 15,453 / 15,767 | 580× | too slow: one run took 285 s; see the row at a tenth of the size |  |
-| exact XLOOKUP, 2,000 over 100,000 rows | 29.1 / 31.9 | 39,953 / 40,247 | 1,260× | 91,526 / 92,232 | 2,888× | 79,849 / 79,967 | 2,504× |
-| SUMIFS, 200 over 100,000 rows | 79.3 / 81.1 | 12,227 / 12,956 | 160× | 3,035 / 3,042 | 38× | 9,364 / 9,678 | 119× |
-| COUNTIFS, 200 over 100,000 rows | 72.0 / 75.3 | 9,789 / 9,937 | 132× | 6,217 / 6,238 | 83× | 8,829 / 8,931 | 119× |
-| text functions on 100,000 rows | 611.6 / 611.8 | 2,292 / 2,313 | 3.8× | 3,760 / 3,874 | 6.3× | 12,510 / 12,593 | 21× |
-| insert a row near the top | 1.62 / 1.86 | 16.0 / 16.4 | 8.8× | 6,358 / 6,363 | 3,422× | 34,867 / 38,671 | 20,793× |
-| memory after loading 300,000 formulas | 9.2 MB | 219.4 MB | 24× | 225.4 MB | 25× | 514.4 MB | 56× |
-| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 1.55 / 1.59 | not run at this size |  | not run at this size |  | 2,552 / 2,573 | 1,618× |
-| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 5.65 / 6.42 | not run at this size |  | not run at this size |  | 1,772 / 1,824 | 284× |
-| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 6.71 / 6.97 | not run at this size |  | not run at this size |  | 3,055 / 3,058 | 439× |
+| load and compute 300,000 formulas | 424.6 / 431.5 | 2,417 / 2,425 | 5.6× | 8,811 / 8,949 (2 rounds) | 21× | 17,043 / 17,056 (2 rounds) | 40× |
+| edit a cell with 3 dependents | 0.08 / 0.09 | 0.20 / 0.21 | 2.4× | 323.3 / 325.1 | 3,784× | 6,729 / 6,754 (2 rounds) | 78,611× |
+| edit a cell read by 100,000 formulas | 15.1 / 15.1 | 125.6 / 125.6 | 8.3× | 60.5 / 61.1 | 4.0× | too slow: one run took 342 s; see the row at a tenth of the size |  |
+| load a chain of 100,000 formulas | 61.4 / 61.6 | 366.3 / 369.2 | 6.0× | 489.7 / 493.1 | 8.0× | 4,879 / 4,887 | 79× |
+| edit the start of a chain of 100,000 | 16.9 / 17.1 | 89.3 / 90.7 | 5.3× | 41.0 / 41.5 | 2.4× | 4,735 / 4,751 | 277× |
+| 200 sums of 90,000 cells each | 43.0 / 44.1 | 2,842 / 2,998 | 68× | 868.0 / 872.1 | 20× | 13,626 / 13,787 (2 rounds) | 312× |
+| running total down 20,000 rows | 25.3 / 25.5 | 175.4 / 176.2 | 6.9× | 5,746 / 5,754 (2 rounds) | 226× | failed: 41: 0x1025febb4 node::Start(int, char**) [/Users/reinder/.nvm/versions/node/v24.15.0/bin/node] 42: 0x1844f0d7c start [/usr/lib/dyld] |  |
+| exact VLOOKUP, 2,000 over 100,000 rows | 28.8 / 29.0 | 17,362 / 17,728 (2 rounds) | 612× | 92,267 / 92,835 (2 rounds) | 3,204× | too slow: one run took 175 s; see the row at a tenth of the size |  |
+| approximate VLOOKUP, 2,000 over 100,000 rows | 23.0 / 28.3 | 17,302 / 17,340 (2 rounds) | 613× | 15,873 / 15,892 (2 rounds) | 562× | 381.4 / 386.2 | 14× |
+| exact MATCH, 2,000 over 100,000 rows | 27.6 / 27.8 | 10,270 / 11,198 (2 rounds) | 403× | 16,260 / 17,026 (2 rounds) | 613× | 1,450 / 1,460 | 53× |
+| approximate MATCH, 2,000 over 100,000 rows | 22.6 / 28.5 | 8,712 / 9,724 (2 rounds) | 341× | 15,865 / 16,482 (2 rounds) | 577× | too slow: one run took 284 s; see the row at a tenth of the size |  |
+| exact XLOOKUP, 2,000 over 100,000 rows | 28.8 / 30.1 | 40,289 / 40,397 (2 rounds) | 1,344× | 91,974 / 92,380 (2 rounds) | 3,074× | 79,670 / 79,778 (2 rounds) | 2,654× |
+| SUMIFS, 200 over 100,000 rows | 80.1 / 80.9 | 12,900 / 13,121 (2 rounds) | 162× | 3,055 / 3,107 | 38× | 9,364 / 9,368 (2 rounds) | 116× |
+| COUNTIFS, 200 over 100,000 rows | 73.1 / 75.1 | 10,031 / 10,189 (2 rounds) | 136× | 6,310 / 6,467 (2 rounds) | 86× | 9,188 / 9,205 (2 rounds) | 123× |
+| text functions on 100,000 rows | 573.8 / 574.9 | 2,295 / 2,321 | 4.0× | 3,846 / 3,864 | 6.7× | 12,680 / 12,693 (2 rounds) | 22× |
+| insert a row near the top | 1.43 / 1.50 | 16.0 / 16.1 | 11× | 6,343 / 6,356 (2 rounds) | 4,225× | 38,990 / 40,079 (2 rounds) | 26,642× |
+| memory after loading 300,000 formulas | 9.2 MB | 221.5 MB | 24× | 227.6 MB | 25× | 514.4 MB | 56× |
+| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 1.51 / 1.52 | not run at this size |  | not run at this size |  | 2,565 / 2,573 | 1,688× |
+| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 7.06 / 8.60 | not run at this size |  | not run at this size |  | 1,822 / 1,833 | 213× |
+| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 7.14 / 7.19 | not run at this size |  | not run at this size |  | 3,057 / 3,059 | 426× |
 
 Where the time goes on Node:
 
 | workload | eigen\|formula⟩ | HyperFormula | IronCalc | Univer |
 |---|---|---|---|---|
-| load and compute 300,000 formulas | 371.4 of 434.1 | 2,424 of 2,424 | 8,223 of 8,706 | 253.6 of 17,009 |
-| edit a cell with 3 dependents | 0.02 of 0.44 | 0.20 of 0.21 | 0.08 of 323.5 | 2.01 of 6,809 |
-| edit a cell read by 100,000 formulas | 0.02 of 15.2 | 127.0 of 127.1 | 0.05 of 61.1 | too slow |
-| load a chain of 100,000 formulas | 50.5 of 62.8 | 365.0 of 365.0 | 407.3 of 493.2 | 153.2 of 4,904 |
-| edit the start of a chain of 100,000 | 0.02 of 16.2 | 89.5 of 89.5 | 0.05 of 41.2 | 0.34 of 4,765 |
-| 200 sums of 90,000 cells each | 16.1 of 49.4 | 2,858 of 2,858 | 171.8 of 876.7 | 112.8 of 13,917 |
-| running total down 20,000 rows | 18.8 of 26.6 | 179.3 of 179.3 | 122.5 of 5,746 | failed |
-| exact VLOOKUP, 2,000 over 100,000 rows | 21.0 of 29.8 | 17,109 of 17,109 | 303.7 of 91,872 | too slow |
-| approximate VLOOKUP, 2,000 over 100,000 rows | 25.1 of 27.9 | 17,694 of 17,694 | 304.4 of 15,579 | 115.4 of 386.3 |
-| exact MATCH, 2,000 over 100,000 rows | 20.3 of 31.1 | 9,807 of 9,807 | 298.7 of 15,929 | 110.5 of 1,468 |
-| approximate MATCH, 2,000 over 100,000 rows | 24.7 of 27.2 | 8,689 of 8,689 | 302.3 of 15,767 | too slow |
-| exact XLOOKUP, 2,000 over 100,000 rows | 20.7 of 31.9 | 40,247 of 40,247 | 302.0 of 92,232 | 130.1 of 79,967 |
-| SUMIFS, 200 over 100,000 rows | 34.4 of 81.1 | 12,956 of 12,956 | 696.9 of 3,042 | 141.5 of 9,678 |
-| COUNTIFS, 200 over 100,000 rows | 35.9 of 75.3 | 9,937 of 9,937 | 689.3 of 6,238 | 135.7 of 8,931 |
-| text functions on 100,000 rows | 372.4 of 611.8 | 2,313 of 2,313 | 3,492 of 3,874 | 186.2 of 12,593 |
-| insert a row near the top | 1.04 of 1.86 | 16.4 of 16.4 | 6,035 of 6,363 | 21,279 of 38,671 |
-| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 0.01 of 1.59 | not run | not run | 0.34 of 2,573 |
-| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 4.50 of 6.42 | not run | not run | 45.4 of 1,824 |
-| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 6.09 of 6.97 | not run | not run | 39.6 of 3,058 |
+| load and compute 300,000 formulas | 371.5 of 431.5 | 2,425 of 2,425 | 8,459 of 8,949 | 261.9 of 17,056 |
+| edit a cell with 3 dependents | 0.02 of 0.09 | 0.20 of 0.21 | 0.08 of 325.1 | 1.99 of 6,754 |
+| edit a cell read by 100,000 formulas | 0.01 of 15.1 | 125.6 of 125.6 | 0.05 of 61.1 | too slow |
+| load a chain of 100,000 formulas | 49.0 of 61.6 | 369.2 of 369.2 | 407.7 of 493.1 | 146.4 of 4,887 |
+| edit the start of a chain of 100,000 | 0.01 of 17.1 | 90.7 of 90.7 | 0.05 of 41.5 | 0.34 of 4,751 |
+| 200 sums of 90,000 cells each | 11.7 of 44.1 | 2,998 of 2,998 | 179.6 of 872.1 | 107.8 of 13,787 |
+| running total down 20,000 rows | 17.1 of 25.5 | 176.2 of 176.2 | 115.6 of 5,754 | failed |
+| exact VLOOKUP, 2,000 over 100,000 rows | 20.0 of 29.0 | 17,728 of 17,728 | 308.8 of 92,835 | too slow |
+| approximate VLOOKUP, 2,000 over 100,000 rows | 25.8 of 28.3 | 17,340 of 17,340 | 303.2 of 15,892 | 113.6 of 386.2 |
+| exact MATCH, 2,000 over 100,000 rows | 19.4 of 27.8 | 11,198 of 11,198 | 428.8 of 17,026 | 109.3 of 1,460 |
+| approximate MATCH, 2,000 over 100,000 rows | 26.5 of 28.5 | 9,724 of 9,724 | 306.0 of 16,482 | too slow |
+| exact XLOOKUP, 2,000 over 100,000 rows | 20.8 of 30.1 | 40,397 of 40,397 | 300.4 of 92,380 | 132.2 of 79,778 |
+| SUMIFS, 200 over 100,000 rows | 33.7 of 80.9 | 13,121 of 13,121 | 674.7 of 3,107 | 138.7 of 9,368 |
+| COUNTIFS, 200 over 100,000 rows | 34.9 of 75.1 | 10,189 of 10,189 | 704.2 of 6,467 | 141.0 of 9,205 |
+| text functions on 100,000 rows | 348.9 of 574.9 | 2,321 of 2,321 | 3,480 of 3,864 | 189.2 of 12,693 |
+| insert a row near the top | 0.80 of 1.50 | 16.1 of 16.1 | 6,026 of 6,356 | 22,850 of 40,079 |
+| edit a cell read by 10,000 formulas, a tenth of the size for Univer | 0.01 of 1.52 | not run | not run | 0.33 of 2,573 |
+| exact VLOOKUP, 200 over 10,000 rows, a tenth of the size for Univer | 6.50 of 8.60 | not run | not run | 45.4 of 1,833 |
+| approximate MATCH, 200 over 10,000 rows, a tenth of the size for Univer | 6.21 of 7.19 | not run | not run | 39.8 of 3,059 |
 
-Speed on Node: eigen|formula⟩ was faster than HyperFormula in 16 of the 17 workloads both ran, where HyperFormula took from 0.47× to 1,260× of our time; HyperFormula was as fast or faster in: edit a cell with 3 dependents. eigen|formula⟩ was faster than IronCalc in 17 of the 17 workloads both ran, where IronCalc took from 2.5× to 3,422× of our time. eigen|formula⟩ was faster than Univer in 16 of the 16 workloads both ran, where Univer took from 14× to 20,793× of our time.
+Speed on Node: eigen|formula⟩ was faster than HyperFormula in 17 of the 17 workloads both ran, where HyperFormula took from 2.4× to 1,344× of our time. eigen|formula⟩ was faster than IronCalc in 17 of the 17 workloads both ran, where IronCalc took from 2.4× to 4,225× of our time. eigen|formula⟩ was faster than Univer in 16 of the 16 workloads both ran, where Univer took from 14× to 78,611× of our time.
 
 ### Where another engine was as fast or faster
 
-- Node, edit a cell with 3 dependents: HyperFormula took 0.47× of our time.
-- Bun, edit a cell with 3 dependents: HyperFormula took 0.72× of our time.
+- None: eigen|formula⟩ was faster in every workload that ran in both.
+
+## The whole app against Google Sheets and Excel for the web
+
+The sections above time the formula engine alone. This one times the whole Sheets app as a person uses it: opening a file, scrolling, typing, filling, inserting a row and pasting, in Eigen, Google Sheets and Excel for the web. These rows are browser measurements made by hand, in one Chrome on one machine, not by `run.ts`. No run of `run.ts` changes them; it keeps the `app` block of `results.json` as it is. Each product hides its timing in its own way, so the list under the table says how each product was timed in each row, and how precise that is.
+
+Measured on 2026-12-02 with Eigen at commit c281e8ee0b, in Chrome 158.0.8127.38 on an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2. The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's other timed rows. Eigen's six open rows were measured later, on a quiet machine: the 1-minute load was 2.9 when the cold opens began, 2.2 when they ended and 3.3 when the warm opens ended, and a first pass that began at 5.8 was thrown away. Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Its six open rows, cold and warm, were measured on commit 8154b3370e, with timing marks added to the build and no probe; every other row of this block comes from c281e8ee0b.
+
+Eigen ran on the same machine as the browser, while Google Sheets and Excel for the web ran on their own servers across the internet. That favours Eigen most where a row waits on the network, as an open does.
+
+The files, each opened in all three products: in Eigen converted on upload, in Google Sheets as a Google Sheet made from the upload, and in Excel for the web as the uploaded file in OneDrive.
+
+- **test**: a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it.
+- **smolskulls by Mark Knol**: a real pixel-art workbook by Mark Knol, not in the repo: its third sheet fills 585,225 cells, 765 rows by 765 columns, with colour and no values.
+- **plain100k**: a generated workbook: 100,000 rows of ten whole numbers in A to J, a column K of `=SUM(A2:J2)` per row and a column L that keeps a running total of K, so the last total reads all 100,000 rows. Google Sheets kept only twelve of its columns on import, so column M was added there by hand for the fill.
+
+`gen.py` in this folder writes the generated file again, as `python3 gen.py plain100k.xlsx`. Its numbers come from a fixed seed, so every copy is the same.
+
+A cell shows the median, then every run in brackets. A figure read off screenshots shows the window in which the change appeared, from the last screenshot without it to the first with it, or "at most" when the first screenshot after the action showed it already; the middle run comes first. Lower is better, apart from frames per second.
+
+| row | file | unit | Eigen | Google Sheets | Excel for the web |
+|---|---|---|---|---|---|
+| Open, cold | test | ms | 334 (325, 333, 334, 337, 344) | 456 (440, 456, 462) | 7,930 (7,575, 7,930, 9,149) |
+| Open, cold | smolskulls by Mark Knol | ms | 285 (276, 282, 285, 286, 308) | 419 (385, 419, 522) | 1,997 (1,590, 1,997, 10,046) |
+| Open, cold | plain100k | ms | 442 (430, 439, 442, 443, 451) | 408 (366, 408, 476) | 7,420 (5,173, 9,666) |
+| Open, warm | test | ms | 207 (195, 204, 207, 212, 215) | 547 (440, 547, 587) | 8,983 (8,326, 8,983, 8,986) |
+| Open, warm | smolskulls by Mark Knol | ms | 160 (154, 155, 160, 161, 169) | 425 (387, 425, 445) | 1,456 (1,284, 1,456, 2,330) |
+| Open, warm | plain100k | ms | 305 (300, 303, 305, 315, 316) | 387 (380, 387, 420) | 5,044 (4,634, 5,454) |
+| Scroll | smolskulls by Mark Knol | frames per second | 120.1 (120.0, 120.1, 120.2) | 119.9 (119.7, 119.9, 120.1) | not measurable |
+| Scroll | smolskulls by Mark Knol | longest frame, ms | 13 (12, 13, 13) | 14 (14, 14, 17) | not measurable |
+| Scroll | plain100k | frames per second | 120 (120, 120, 120) | 119.9 (117.6, 119.9, 120.0) | not measurable |
+| Scroll | plain100k | longest frame, ms | 10 (10, 10, 10) | 10 (10, 10, 26) | not measurable |
+| Type | plain100k | ms | 54 (46, 54, 68) | 134 (133, 134, 1,299) | at most 283 (one run) |
+| Fill | plain100k | ms | 39 (32, 46) | 70 (58, 81) | at most 221 (one run) |
+| Row insert | test | ms | 39 (39, 39, 47) | 46 (44, 46, 57) | 303–499 (302–491, 303–499, 302–505) |
+| Paste and recalc | plain100k | ms | 251 (232, 251, 299) | 1,064 (1,047, 1,064, 1,099) | 2,081–2,309 (1,935–2,116, 2,081–2,309, 850–5,800) |
+
+Eigen opened slower than Google Sheets in one of the six open rows, the cold open of plain100k, by about 8%. Part of Eigen's time goes into its worker reading the whole workbook before the first paint, a smaller part since a sheet's cells became column runs. Google Sheets paints its first screen from data in the page and loads the rest behind it.
+
+How each row was timed:
+
+- **Open, cold.** From navigation start, coming from another site, to the first grid painted with values.
+  - Eigen: Marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit. No probe is on the page: a canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. Five runs per file, after one pass that warmed the server.
+  - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
+  - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
+- **Open, warm.** The same, opening the same address again in the same tab.
+  - Eigen: The same marks as the cold open, in one headless Chrome profile per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times, each time timed from navigation start to the first painted frame with values. No probe is on the page. What differs from the cold open is only the browser's cache, which holds the app's files, as for a person who opens the file again.
+  - Google Sheets: Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.
+  - Excel for the web: The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then.
+- **Scroll.** A page script moves the product's own scroller by a fixed step every animation frame, 120 frames down and then 120 across, and times every frame on the main thread. On smolskulls' third sheet it covers the whole height and then the whole width; on plain100k, 10,000 rows down and about 50 columns across. The display runs at 120 Hz, so 120 frames per second is the most there can be.
+  - Eigen: The page script, down and then across.
+  - Google Sheets: The page script, down only: Google gave neither file a range to scroll across, and it draws smolskulls' narrow columns as wide blocks.
+  - Excel for the web: Not measurable: the grid lives in a frame from another origin, so no script reaches its frames.
+- **Type.** Type a number into A2 of plain100k, which every running total reads, and press Enter, until the grid shows the new values.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values.
+- **Fill.** Select M2:M10001 of plain100k under a formula `=K2*2` in M2 and fill it down with Cmd+D, until the grid settles.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty.
+- **Row insert.** Insert one row near the top of test's largest sheet through the row header's menu, until the grid settles.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue.
+- **Paste and recalc.** Paste 10,000 rows of ten numbers into A2:J10001 of plain100k, until K's row sums and L's running totals show the new values.
+  - Eigen and Google Sheets: A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.
+  - Excel for the web: Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart.
 
 ## Correctness
 
@@ -292,7 +355,7 @@ Excel has 524 functions. The list is the one eigen|formula⟩ keeps of them (`EX
 
 | engine | Excel's functions it has | share | other names it registers |
 |---|---|---|---|
-| eigen\|formula⟩ | 219 | 41.8% | 0 |
+| eigen\|formula⟩ | 231 | 44.1% | 0 |
 | HyperFormula | 384 | 73.3% | 39 |
 | IronCalc | 492 | 93.9% | not known |
 | Univer | 495 | 94.5% | 22 |
@@ -301,9 +364,9 @@ eigen|formula⟩ has fewer functions than every other engine today. Per engine, 
 
 | engine | Excel's functions it has and eigen\|formula⟩ lacks | Excel's functions eigen\|formula⟩ has and it lacks |
 |---|---|---|
-| HyperFormula | 189 | 24 |
-| IronCalc | 274 | 1: `AGGREGATE` |
-| Univer | 278 | 2: `INFO`, `ISO.CEILING` |
+| HyperFormula | 180 | 27 |
+| IronCalc | 262 | 1: `AGGREGATE` |
+| Univer | 266 | 2: `INFO`, `ISO.CEILING` |
 
 The functions we lack are mostly statistical distributions, engineering and complex-number functions, financial functions, the database functions (`DSUM` and its kin) and the dynamic-array functions (`FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`). Some are common, such as `PMT`, `NPV`, `IRR` and `NORM.DIST`. They are planned for a later step of the engine. Missing functions matter most when a workbook from Excel uses one: such a formula shows `#NAME?` until the function exists. The correctness table above shows the effect on the recorded rows: a missing function makes a row "not supported".
 
@@ -313,7 +376,7 @@ Language features, each tested by running a probe formula and reading the answer
 |---|---|---|---|---|---|
 | An array answer spills into the cells below | `=A1:A3*2 in C1, read C2` | no (blank) | yes (4) | yes (4) | yes (4) |
 | Array arithmetic inside one formula | `=SUM(A1:A3*{1;2;3})` | yes (14) | yes (14) | yes (14) | yes (14) |
-| A dynamic-array function (FILTER) | `=SUM(FILTER(A1:A3,A1:A3>1))` | no (#NAME?) | yes (5) | yes (5) | yes (5) |
+| A dynamic-array function (FILTER) | `=SUM(FILTER(A1:A3,A1:A3>1))` | yes (5) | yes (5) | yes (5) | yes (5) |
 | Implicit intersection with @ | `=@A1:A3 in row 2` | yes (2) | no (#ERROR!) | yes (2) | yes (2) |
 | Structured table reference | `=SUM(Table1[Qty])` | no (#REF!) | no (#ERROR!) | no (#ERROR!) | no (#REF!) |
 | LET | `=LET(x,2,x*3)` | no (#NAME?) | no (#NAME?) | yes (6) | yes (6) |
@@ -378,7 +441,7 @@ Each point is a design choice described in [FORMULA.md](../../../docs/FORMULA.md
 - The correctness rows were recorded to test the functions eigen|formula⟩ has, so they favour it: nearly every row calls a function we built, and few rows call one that only another engine has. A function an engine lacks makes its row "not supported". The column "equal where it answered" leaves those rows and the crashes out, which is a fairer view of the answers each engine does give.
 - The correctness rows were chosen to find edge cases, not to sample real use. A share of equal answers here says how often an engine agrees with Excel on hard cases, not on a typical workbook.
 - The machine is shared with other work. We waited for a low load before each round and recorded the load, but small times (under a millisecond) can still move between runs.
-- Machine: Apple M1 Pro, 10 cores, 32 GB, Darwin 27.2.0 arm64. Versions: Bun 1.4.4, Node 24.15.0, HyperFormula 3.5.0, IronCalc 0.9.1, Univer 1.4.0.
+- Machine: Apple M1 Pro, 10 cores, 32 GB, Darwin 27.2.0 arm64. Versions: Bun 1.4.5, Node 24.15.0, HyperFormula 3.5.0, IronCalc 0.9.1, Univer 1.4.0.
 - We never read the source code of HyperFormula, IronCalc or Univer. We used only their public documentation, READMEs and type declarations, and ran them as black boxes.
 
 HyperFormula's configuration:

@@ -6,24 +6,25 @@ import { afterEach, expect, test } from 'bun:test';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { reader, workbookOf } from '../../book';
 
 installHappyDom();
 
 const { act, createElement, createRef, Fragment } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { produce } = await import('immer');
 const { WorkbookContext } = await import('../../../context');
+
+import type { Recipe } from '../../../state/session';
+
 const { useCellEditorRefocus } = await import('../../../hooks/useCellEditorRefocus');
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { WorkbookMenuBar } = await import('../../../components/MenuBar');
-const { committedRuns, defaultContext, FormulaCache } = await import('../../../state');
+const { committedRuns, defaultContext, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
 
 const refs = {
     globalCache: {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
@@ -66,12 +67,12 @@ const BIG =
 async function openEditor(html: string) {
     let context: Context = {
         ...defaultContext(refs),
-        sheets: [{ id: 'id_1', name: 'sheet', order: 0, config: {}, data: [[null, null]] }],
+        book: reader(workbookOf({ id: 'id_1' })),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         editingCellPosition: [0, 0],
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
     };
     const container = document.createElement('div');
     document.body.append(container);
@@ -84,8 +85,14 @@ async function openEditor(html: string) {
                     value: {
                         context,
                         getContext: () => context,
-                        setContext: (recipe: (ctx: Context) => void) => {
-                            context = produce(context, recipe);
+                        setContext: (recipe: Recipe) => {
+                            const next = { ...context };
+                            recipe(
+                                next,
+                                () => true,
+                                () => {},
+                            );
+                            context = next;
                             render();
                         },
                         aspectLocked: false,
@@ -191,10 +198,10 @@ test('a font picked from the toolbar leaves the focus and the selection in the e
     await settle();
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
     expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, ff }) => [v, ff])).toEqual([
-        ['hello ', 'Inter'],
+    expect(committedRuns(input, {}).map(({ v, ff }) => [v, ff])).toEqual([
+        ['hello ', undefined],
         ['big', 'JetBrains Mono'],
-        [' world', 'Inter'],
+        [' world', undefined],
     ]);
 });
 
@@ -207,10 +214,10 @@ test('Format › Text › Strikethrough leaves the focus and the selection in th
     await settle();
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
     expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, cl }) => [v, cl])).toEqual([
-        ['hello ', 0],
+    expect(committedRuns(input, {}).map(({ v, cl }) => [v, cl])).toEqual([
+        ['hello ', undefined],
         ['big', 1],
-        [' world', 0],
+        [' world', undefined],
     ]);
 });
 
@@ -228,10 +235,10 @@ test('a size typed in the box applies on Enter and hands the focus back to the e
     expect(enter.defaultPrevented).toBe(true);
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
     expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, fs }) => [v, fs])).toEqual([
-        ['hello ', 10],
+    expect(committedRuns(input, {}).map(({ v, fs }) => [v, fs])).toEqual([
+        ['hello ', undefined],
         ['big', 18],
-        [' world', 10],
+        [' world', undefined],
     ]);
 });
 

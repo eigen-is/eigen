@@ -7,7 +7,7 @@
 import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import type { Ends, FormulaNode } from '../text/tree';
 import { endsAt, NodeKind, RefFlag, RefKind, referenceNode, SheetKind } from '../text/tree';
-import { broken, mapLeaves, sheetOf } from './leaves';
+import { broken, mapLeaves, mapReferences, sheetOf } from './leaves';
 import type { Transformed } from './transform';
 
 // The block of `rows` by `columns` cells at `row`, `column` goes to `toRow`, `toColumn`. Sheets are ids. The block
@@ -47,8 +47,8 @@ export function moveClasses(
     left: number,
     right: number,
 ): MoveClass[] {
-    const rowCuts = cuts(references, move, hostSheet, true, top, bottom);
-    const columnCuts = cuts(references, move, hostSheet, false, left, right);
+    const rowCuts = cuts(references, move, hostSheet, true, top, bottom, left, right);
+    const columnCuts = cuts(references, move, hostSheet, false, left, right, top, bottom);
     const classes: MoveClass[] = [];
     for (let i = 0; i < rowCuts.length; i += 1) {
         const row = rowCuts[i];
@@ -61,15 +61,15 @@ export function moveClasses(
             const landedOn =
                 hostSheet === move.toSheet && covers(move, move.toRow, move.toColumn, row, column, row, column);
             if (landedOn && !carried) continue;
-            const moved = transformMove(tree, move, hostSheet, row, column);
+            const moved = carry(tree, references, move, hostSheet, row, column);
             classes.push({ ...moved, top: row, bottom: lastRow, left: column, right: lastColumn, carried });
         }
     }
     return classes;
 }
 
-// The host lines from `from` to `to` on one axis where a class starts: where the host, or an end of a reference
-// that travels with it, crosses an edge of the block or of where it lands.
+// The host lines from `from` to `to` on one axis where a class starts: where the host, or a reference's end that
+// travels with it, crosses an edge the block has on its sheet, for a host on `besideFrom` to `besideTo` of the other.
 function cuts(
     references: readonly FormulaNode[],
     move: Move,
@@ -77,19 +77,42 @@ function cuts(
     rows: boolean,
     from: number,
     to: number,
+    besideFrom: number,
+    besideTo: number,
 ): number[] {
+    if (from === to) return [from];
     const first = rows ? move.row : move.column;
     const target = rows ? move.toRow : move.toColumn;
     const size = rows ? move.rows : move.columns;
-    const edges = [first, first + size, target, target + size];
+    const beside = rows ? move.column : move.row;
+    const besideTarget = rows ? move.toColumn : move.toRow;
+    const width = rows ? move.columns : move.rows;
     const absolute = rows ? RefFlag.RowAbsolute : RefFlag.ColumnAbsolute;
     const absolute2 = rows ? RefFlag.Row2Absolute : RefFlag.Column2Absolute;
+    const ends: Ends = { first: 0, second: 0 };
+    const edges: number[] = [];
     const found: number[] = [];
-    if (hostSheet === move.fromSheet) found.push(first, first + size);
-    if (hostSheet === move.toSheet) found.push(target, target + size);
+    // Whether the block, where it is or where it lands, has one of the lines `low` to `high` of the other axis.
+    const leaves = (low: number, high: number) => high >= beside && low < beside + width;
+    const lands = (low: number, high: number) => high >= besideTarget && low < besideTarget + width;
+    if (hostSheet === move.fromSheet && leaves(besideFrom, besideTo)) found.push(first, first + size);
+    if (hostSheet === move.toSheet && lands(besideFrom, besideTo)) found.push(target, target + size);
     for (const reference of references) {
         const { op, flags } = reference;
         if (op === (rows ? RefKind.Columns : RefKind.Rows)) continue;
+        // The lines of the other axis it names from some host: all of them for a whole row or column.
+        let low = 0;
+        let high = Number.POSITIVE_INFINITY;
+        if (op !== (rows ? RefKind.Rows : RefKind.Columns)) {
+            endsAt(reference, !rows, besideFrom, 0, ends);
+            low = Math.min(ends.first, ends.second);
+            endsAt(reference, !rows, besideTo, 0, ends);
+            high = Math.max(ends.first, ends.second);
+        }
+        const read = sheetOf(reference, hostSheet);
+        edges.length = 0;
+        if (read === move.fromSheet && leaves(low, high)) edges.push(first, first + size);
+        if (read === move.toSheet && lands(low, high)) edges.push(target, target + size);
         for (const edge of edges) {
             if ((flags & absolute) === 0) found.push(edge - (rows ? reference.row : reference.column));
             if (op !== RefKind.Cell && (flags & absolute2) === 0) {
@@ -113,6 +136,18 @@ export function transformMove(
     hostRow: number,
     hostColumn: number,
 ): Moved {
+    return carry(tree, null, move, hostSheet, hostRow, hostColumn);
+}
+
+// Without the tree's `references` the tree is walked for them.
+function carry(
+    tree: FormulaNode,
+    references: readonly FormulaNode[] | null,
+    move: Move,
+    hostSheet: string,
+    hostRow: number,
+    hostColumn: number,
+): Moved {
     const rowShift = move.toRow - move.row;
     const columnShift = move.toColumn - move.column;
     const carried =
@@ -123,7 +158,7 @@ export function transformMove(
     const ends: Ends = { first: 0, second: 0 };
     let lossy = false;
     let recompute = false;
-    const mapped = mapLeaves(tree, (node) => {
+    const through = (node: FormulaNode): FormulaNode => {
         if (node.kind !== NodeKind.Ref) return node;
         const { op, flags, sheetKind } = node;
         const rowless = op === RefKind.Columns;
@@ -181,7 +216,8 @@ export function transformMove(
             return node;
         }
         return referenceNode(op, node.space, nextKind, nextSheet, nextRow, nextColumn, nextRow2, nextColumn2, flags);
-    });
+    };
+    const mapped = references === null ? mapLeaves(tree, through) : mapReferences(tree, references, through);
     return { tree: mapped, lossy, recompute };
 }
 

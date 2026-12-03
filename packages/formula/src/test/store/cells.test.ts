@@ -1,14 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { Engine, errorOf, NA } from '../../index';
-import type { SheetSource } from '../../store/workbook';
 import { Workbook } from '../../store/workbook';
 import { GRID_ROWS } from '../../text';
-import { ERRORS } from '../../values/errors';
-import { stored } from '../recalc/support';
+import { addSheet, pendingAt, stored } from '../recalc/support';
 import type { TestCell } from './support';
 import { source } from './support';
-
-const ALL = Number.POSITIVE_INFINITY;
 
 describe('load', () => {
     test('every kind of value comes back as it went in', () => {
@@ -36,7 +32,7 @@ describe('load', () => {
         expect(engine.valueOf('s1', 7, 0)).toMatchObject({ text: '#BUSY!' });
         expect(engine.valueOf('s1', 7, 0)).toBe(engine.valueOf('s1', 7, 0));
         expect(engine.valueOf('s2', 2, 1)).toBe('other');
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([1.5, 'text', true, false, NA, '', 7]);
     });
 
@@ -75,13 +71,13 @@ describe('load', () => {
             return [
                 engine.valueOf('s1', row, column),
                 engine.formulaOf('s1', row, column),
-                engine.isPending('s1', row, column),
+                pendingAt(engine, 's1', row, column),
                 engine.nextCell('s1', column, row, row),
                 walked,
             ];
         };
         expect(read()).toEqual([null, null, false, -1, []]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([null, null, false, -1, []]);
     });
 
@@ -107,7 +103,8 @@ describe('load', () => {
             0,
             true,
         );
-        engine.addSheet(
+        addSheet(
+            engine,
             source('s3', [
                 [0, 0, errorOf('#BLOCKED!')],
                 [1, 0, errorOf('#BUSY!')],
@@ -116,7 +113,7 @@ describe('load', () => {
             0,
         );
         engine.setValue('s2', 1, 0, errorOf('#BLOCKED!'));
-        engine.recalc(ALL);
+        engine.recalc();
         const texts = (sheet: string, rows: number[]) =>
             rows
                 .map((row) => engine.valueOf(sheet, row, 0))
@@ -136,29 +133,7 @@ describe('load', () => {
         }
     });
 
-    test('a sheet that is read and not taken leaves no text, formula or error in the tables', () => {
-        const workbook = new Workbook([source('s1', [[0, 0, 'one', '=1+1']])], false);
-        const tables = () => [workbook.strings.size, workbook.shapes.size, workbook.error(ERRORS.length + 1)];
-        const before = tables();
-        let walks = 0;
-        const stops: SheetSource = {
-            id: 's2',
-            name: 's2',
-            cells: (cell) => {
-                walks += 1;
-                cell(0, 0, 'fresh', '=2+2');
-                cell(1, 0, errorOf('#BUSY!'), null);
-                if (walks === 2) throw new Error('stopped');
-            },
-        };
-        expect(() => workbook.read(stops, false)).toThrow('stopped');
-        expect(tables()).toEqual(before);
-        workbook.read(source('s3', [[0, 0, errorOf('#FIELD!'), '=3+3']]), false);
-        expect(tables()).toEqual(before);
-        expect(before[2]).toBeUndefined();
-    });
-
-    test('a sheet whose cells lie far apart takes its ids by reading those cells, and no row between them', () => {
+    test('a sheet whose cells lie far apart holds each where it was reported', () => {
         const far = GRID_ROWS - 1;
         const cells: TestCell[] = [
             [0, 0, 'top'],
@@ -169,25 +144,7 @@ describe('load', () => {
             [far, 4, 'far'],
         ];
         const workbook = new Workbook([source('s0', [[0, 0, 'other', '=1+1']])], false);
-        const draft = workbook.read(source('s1', cells), false);
-        let reads = 0;
-        const counted = <Plane extends object>(plane: Plane): Plane =>
-            new Proxy(plane, {
-                get: (target, key) => {
-                    reads += 1;
-                    return Reflect.get(target, key);
-                },
-                set: (target, key, value) => Reflect.set(target, key, value),
-            });
-        for (const column of draft.sheet.columns) {
-            column.kind = counted(column.kind);
-            column.ref = counted(column.ref);
-            column.shape = counted(column.shape);
-        }
-        const sheet = workbook.adopt(draft);
-        // Three planes of six cells at most, where the columns hold over five million rows.
-        expect(reads).toBeLessThanOrEqual(3 * cells.length);
-        expect(reads).toBeGreaterThan(0);
+        const [sheet] = workbook.read([source('s1', cells)]);
         const held = sheet.columns.map((column) => workbook.value(column, far));
         expect(held.map((value) => (typeof value === 'object' ? (value?.text ?? 'blank') : value))).toEqual([
             'far',
@@ -234,7 +191,7 @@ describe('load', () => {
             [2, 0, errorOf('#BLOCKED!'), '=9+9'],
         ];
         const engine = new Engine([source('s0', others), source('s1', twice)], 0, 0, false);
-        engine.addSheet(source('s2', twice), 2);
+        addSheet(engine, source('s2', twice), 2);
         for (const sheet of ['s1', 's2']) {
             const read = [0, 1, 2, 3, 4, 5, 6].map((row) => engine.valueOf(sheet, row, 0));
             expect(read.map((value) => (typeof value === 'object' ? value?.text : value))).toEqual([
@@ -263,7 +220,7 @@ describe('load', () => {
             false,
         );
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 1, 0)]).toEqual([null, 5]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 1, 0)]).toEqual([2, 2]);
     });
 
@@ -301,12 +258,12 @@ describe('load', () => {
             return values;
         };
         expect(read(padded)).toEqual(read(plain));
-        plain.recalc(ALL);
-        padded.recalc(ALL);
+        plain.recalc();
+        padded.recalc();
         expect(read(padded)).toEqual(read(plain));
         for (const engine of [plain, padded]) engine.setValue('s1', 3, 3, 10);
-        plain.recalc(ALL);
-        padded.recalc(ALL);
+        plain.recalc();
+        padded.recalc();
         expect(read(padded)).toEqual(read(plain));
     });
 });
@@ -320,7 +277,7 @@ describe('writes', () => {
         const read = () => [9, 10, 50, 99, 100].map((row) => engine.valueOf('s1', row, 0));
         expect(read()).toEqual([1, 2, null, 3, null]);
         expect([engine.valueOf('s1', 3, 4), engine.valueOf('s1', 3, 3)]).toEqual(['far', null]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([1, 2, null, 3, null]);
     });
 
@@ -328,16 +285,16 @@ describe('writes', () => {
         const engine = new Engine([source('s1', [[0, 0, 5]])], 0, 0, false);
         engine.setFormula('s1', 0, 0, '=1+1');
         expect(engine.valueOf('s1', 0, 0)).toBeNull();
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe(2);
         engine.setValue('s1', 0, 0, 'typed');
         expect(engine.valueOf('s1', 0, 0)).toBe('typed');
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe('typed');
         engine.setFormula('s1', 0, 0, '=1+1');
         engine.clear('s1', 0, 0);
         engine.clear('s1', 500, 9);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 500, 9)]).toEqual([null, null]);
     });
 });

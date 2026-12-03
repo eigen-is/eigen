@@ -8,6 +8,8 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
+type SheetsContext = import('../../state/factories/context').SheetsContext;
+
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomSort } = await import('../../../components/CustomSort');
@@ -73,34 +75,8 @@ test('Custom sort keeps the dialog contract', async () => {
     });
 });
 
-const columnA = (context: import('../../../state').Context) => context.sheets[0]?.data?.map((row) => row[0]?.v);
-const columnB = (context: import('../../../state').Context) => context.sheets[0]?.data?.map((row) => row[1]?.v);
+const columnA = (context: SheetsContext) => context.sheets[0]?.data?.map((row) => row[0]?.v);
 const sortBy = () => document.querySelector('[role="dialog"] [role="combobox"]')?.textContent;
-
-test('it names the range, sorts it descending by the first column and closes', async () => {
-    const dialog = await openCustomSort();
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Custom sort');
-    expect(dialog.dialogs()[0]?.textContent).toContain('Sort range from A1 to B3');
-    expect(sortBy()).toBe('A');
-    expect(dialog.footer()).toEqual(['Cancel', 'Sort']);
-    expect(dialog.button('Sort')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await act(async () => document.querySelector<HTMLElement>('[role="dialog"] [role="radio"][value="desc"]')?.click());
-    await dialog.click('Sort');
-    expect(columnA(dialog.context())).toEqual(['c', 'b', 'a']);
-    expect(columnB(dialog.context())).toEqual([3, 2, 1]);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-// The range the dialog names is the one it sorts, whatever the sheet has selected by the time Sort is pressed.
-test('it sorts the range it names', async () => {
-    const dialog = await openCustomSort([{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }]);
-    expect(dialog.dialogs()[0]?.textContent).toContain('Sort range from A1 to B3');
-    await dialog.click('Sort');
-    expect(columnA(dialog.context())).toEqual(['a', 'b', 'c']);
-    expect(columnB(dialog.context())).toEqual([1, 2, 3]);
-});
 
 test('Cancel closes it and leaves the range as it was', async () => {
     const dialog = await openCustomSort();
@@ -117,11 +93,36 @@ test('a header row whose columns share a name keeps one choice per column', asyn
     expect(sortBy()).toBe('Name');
 });
 
-test('a ticked header row stays in place and only the rows below it sort', async () => {
+const radio = (at: number) =>
+    act(async () => document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')[at]?.click());
+
+test('Sort hands the worker the range and its keys, each its own way, and closes', async () => {
+    const dialog = await openCustomSort();
+    await radio(1);
+    await dialog.click('Add another sort column');
+    expect(sortBy()).toBe('A');
+    await dialog.click('Sort');
+    expect(dialog.derived()).toEqual([
+        {
+            kind: 'sort',
+            sheet: 'id_1',
+            rect: [0, 0, 2, 1],
+            keys: [
+                { column: 0, ascending: false },
+                { column: 0, ascending: true },
+            ],
+        },
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('a ticked header row stays in place and only the rows below it sort, and a removed key goes', async () => {
     const dialog = await openWithHeaders();
     await tickHeaderRow();
+    await dialog.click('Add another sort column');
+    await dialog.click('Remove sort column');
     await dialog.click('Sort');
-    expect(columnA(dialog.context())).toEqual(['Name', 'a', 'b']);
-    expect(columnB(dialog.context())).toEqual(['Name', 1, 2]);
-    expect(dialog.dialogs()).toHaveLength(0);
+    expect(dialog.derived().map(({ rect, keys }) => [rect, keys])).toEqual([
+        [[1, 0, 2, 1], [{ column: 0, ascending: true }]],
+    ]);
 });

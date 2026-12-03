@@ -10,7 +10,6 @@ import type {
     Op,
     RecordOp,
     Rect,
-    SheetContent,
     SheetFields,
     Span,
 } from '@workspace/lib/sheets/ops';
@@ -18,8 +17,11 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
+import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import {
     batchOf,
     randomBookContent,
@@ -49,7 +51,7 @@ const KEPT = "='[b.xlsx]S'!R1C1";
 const BOLD: CellAttrs = { bl: 1 };
 const ITALIC: CellAttrs = { it: 1, fc: '#ff0000' };
 
-function sheetOf(id: string, part: Partial<SheetContent> = {}, fields: Partial<SheetFields> = {}): SheetContent {
+function sheetOf(id: string, part: Partial<ListedSheet> = {}, fields: Partial<SheetFields> = {}): ListedSheet {
     return {
         id,
         fields: { name: id, order: id, ...fields },
@@ -63,12 +65,13 @@ function sheetOf(id: string, part: Partial<SheetContent> = {}, fields: Partial<S
     };
 }
 
-function bookOf(...sheets: SheetContent[]): Book {
-    return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
+function bookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
-    return { kind: 'lines', sheet, rows, insert, index, count, ...(like !== undefined && { like }) };
+    const beside = like === undefined ? undefined : like === index ? 'after' : 'before';
+    return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -212,15 +215,13 @@ describe('engine/book/apply-lines — an insert', () => {
     test('a formula the insert makes lossy rides in an input after the delete, in its place after the delete', () => {
         expect(landed(lossy(), lines(true, true, 3, 5))).toEqual([
             lines(true, false, 3, 5),
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 cells: [
                     [9, 1, { f: reads, link: LINK }],
                     [1, 2, { f: reads }],
                 ],
-            },
-            { kind: 'input', sheet: 'b', cells: [[4, 4, { f: '=SUM([a]!R1C1:R1048576C1)', qp: 1 }]] },
+            }),
+            inputOp('b', { cells: [[4, 4, { f: '=SUM([a]!R1C1:R1048576C1)', qp: 1 }]] }),
         ]);
     });
 
@@ -229,7 +230,7 @@ describe('engine/book/apply-lines — an insert', () => {
         const book = bookOf(sheetOf('a', { cells: [[3, 6, { f: across }]] }));
         expect(landed(book, lines(false, true, 2, 3))).toEqual([
             lines(false, false, 2, 3),
-            { kind: 'input', sheet: 'a', cells: [[3, 6, { f: across }]] },
+            inputOp('a', { cells: [[3, 6, { f: across }]] }),
         ]);
     });
 
@@ -331,7 +332,7 @@ describe('engine/book/apply-lines — a delete', () => {
             { kind: 'format', sheet: 'a', lines: 'rows', spans: [[6, 6]], set: { hidden: 1 } },
         ]);
         expect(landed(book, lines(false, false, 0, 2)).slice(0, 2)).toEqual([
-            lines(false, true, 0, 2, 0),
+            { ...lines(false, true, 0, 2), like: 'before' },
             { kind: 'format', sheet: 'a', lines: 'columns', spans: [[0, 0]], set: { size: 80, custom: 1 } },
         ]);
     });
@@ -353,9 +354,7 @@ describe('engine/book/apply-lines — a delete', () => {
         );
         expect(landed(book, lines(true, false, 2, 2))).toEqual([
             lines(true, true, 2, 2, 1),
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 cells: [
                     [2, 0, { v: 1 }],
                     [3, 0, { f: '=R[5]C+1' }],
@@ -365,19 +364,17 @@ describe('engine/book/apply-lines — a delete', () => {
                     [3, 2, { link: LINK }],
                     [2, 3, { v: '#N/A', e: 1 }],
                 ],
-            },
+            }),
         ]);
         const columns = landed(book, lines(false, false, 1, 1));
         expect(columns).toEqual([
             lines(false, true, 1, 1, 0),
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 cells: [
                     [2, 1, { f: KEPT, v: 4 }],
                     [3, 1, { s: RICH, link: LINK }],
                 ],
-            },
+            }),
         ]);
     });
 
@@ -440,23 +437,19 @@ describe('engine/book/apply-lines — a delete', () => {
         const inverse = landed(book, lines(true, false, 3, 2));
         expect(kinds(inverse)).toEqual(['lines', 'input', 'input', 'input']);
         expect(inverse.slice(2)).toEqual([
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 cells: [
                     [0, 0, { f: '=R[3]C+1' }],
                     [7, 0, { f: '=R[-4]C+1', link: LINK }],
                     [8, 0, { f: '=R[-4]C+1' }],
                 ],
-            },
-            {
-                kind: 'input',
-                sheet: 'b',
+            }),
+            inputOp('b', {
                 cells: [
                     [1, 1, { f: '=SUM([a]!R4C1:R5C1)' }],
                     [2, 1, { f: '=[a]!R4C1' }],
                 ],
-            },
+            }),
         ]);
     });
 
@@ -472,8 +465,8 @@ describe('engine/book/apply-lines — a delete', () => {
         applyOps(book, [{ kind: 'record', sheet: 'c', type: 'sheet', id: 'c', set: { order: '0' } }]);
         const inverse = applyOps(book, [lines(true, false, 2, 1)]);
         expect(inverse.slice(-2)).toEqual([
-            { kind: 'input', sheet: 'c', cells: [[0, 1, { f: '=[a]!R3C2' }]] },
-            { kind: 'input', sheet: 'a', cells: [[0, 0, { f: '=R3C2' }]] },
+            inputOp('c', { cells: [[0, 1, { f: '=[a]!R3C2' }]] }),
+            inputOp('a', { cells: [[0, 0, { f: '=R3C2' }]] }),
         ]);
     });
 
@@ -491,14 +484,14 @@ describe('engine/book/apply-lines — a delete', () => {
             }),
         );
         const inverse = landed(book, lines(true, false, 2, 1));
-        expect(inverse.at(-1)).toEqual({
-            kind: 'input',
-            sheet: 'a',
-            runs: [
-                [[0, 2, 1, 2], { f: '=R3C1+1' }],
-                [[3, 2, 4, 2], { f: '=R3C1+1' }],
-            ],
-        });
+        expect(inverse.at(-1)).toEqual(
+            inputOp('a', {
+                runs: [
+                    [[0, 2, 1, 2], { f: '=R3C1+1' }],
+                    [[3, 2, 4, 2], { f: '=R3C1+1' }],
+                ],
+            }),
+        );
     });
 
     test('the parts come in one order: lines, looks, line keys, content, records, lossy formulas', () => {
@@ -554,7 +547,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
 
     test('a filter from row 2 to the last row: a delete above it, its undo and the undo of that', () => {
         const book = bookOf(sheetOf('a', { records: { filter: { f: { rect: [2, 0, LAST_ROW, 4] } } } }));
-        expect(landed(book, lines(true, false, 0, 2))).toEqual([lines(true, true, 0, 2, 0)]);
+        expect(landed(book, lines(true, false, 0, 2))).toEqual([{ ...lines(true, true, 0, 2), like: 'before' }]);
         const after = new Workbook(book);
         applyOps(after, [lines(true, false, 0, 2)]);
         expect(after.records.records('a', 'filter').get('f')).toEqual({ rect: [0, 0, LAST_ROW, 4] });
@@ -618,7 +611,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
 });
 
 // A book with something of every part near the top, on which the landing ops land whatever stands on its last lines.
-function base(part: Partial<SheetContent> = {}, other: Partial<SheetContent> = {}): Book {
+function base(part: Partial<ListedSheet> = {}, other: Partial<ListedSheet> = {}): Book {
     return bookOf(
         sheetOf('a', {
             cells: [
@@ -634,7 +627,7 @@ function base(part: Partial<SheetContent> = {}, other: Partial<SheetContent> = {
 
 // Ops that land on `base` and change its bytes, a row delete among them, which moves what stands on the last rows.
 const LANDING: readonly Op[] = [
-    { kind: 'input', sheet: 'a', cells: [[0, 3, { v: 'x', link: LINK }]] },
+    inputOp('a', { cells: [[0, 3, { v: 'x', link: LINK }]] }),
     lines(true, false, 1, 1),
     { kind: 'format', sheet: 'a', ranges: [[0, 0, 2, 2]], set: { it: 1 } },
     lines(true, true, 0, 1, 0),
@@ -646,7 +639,7 @@ const DROPDOWN = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
 // A formula as long as a cell stores, made of one term. A row inserted between a cell and the row it reads nine rows
 // up grows every such term by a character, and rows inserted above a row that is named grow its number.
 function longOf(term: string): string {
-    const inner = `SUM(${Array.from({ length: 200 }, () => term).join(',')})`;
+    const inner = `SUM(${Array.from({ length: 20 }, () => term).join(',')})`;
     const groups = Math.floor((MAX_STORED_LENGTH - 6) / (inner.length + 1));
     return `=SUM(${Array.from({ length: groups }, () => inner).join(',')})`;
 }
@@ -849,7 +842,7 @@ describe('engine/book/apply-lines — LAW 1: a refused insert leaves the bytes a
         }
     }
 
-    const OPEN: readonly [string, Partial<SheetContent>, LinesOp][] = [
+    const OPEN: readonly [string, Partial<ListedSheet>, LinesOp][] = [
         [
             'a look that the last row that stays wears to the grid’s end',
             { looks: [BOLD], bands: [2, 1, 9, 1, 3, 0] },
@@ -957,7 +950,7 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
         const count = { rowInsert: 0, rowDelete: 0, columnInsert: 0, columnDelete: 0, liked: 0, atEnd: 0 };
         // Line edits at or above the first line of a filter that reaches the grid's last line.
         let filterToEnd = 0;
-        const reachesUnder = (book: Workbook, { sheet, rows, index }: LinesOp) =>
+        const reachesUnder = (book: Workbook, { sheet, rows, spans: [[index]] }: LinesOp) =>
             book.sheets.has(sheet) &&
             [...book.records.records(sheet, 'filter').values()].some(({ rect: [top, left, bottom, right] }) =>
                 rows ? index <= top && bottom === LAST_ROW : index <= left && right === LAST_COLUMN,
@@ -1023,16 +1016,15 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
                         op.rows ? (op.insert ? 'rowInsert' : 'rowDelete') : op.insert ? 'columnInsert' : 'columnDelete'
                     ] += 1;
                     if (op.like !== undefined) count.liked += 1;
-                    if (op.index + op.count > (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) count.atEnd += 1;
+                    if ((op.spans.at(-1)?.[1] ?? 0) >= (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) count.atEnd += 1;
                     const [first, ...rest] = inverses[at];
                     expect(first).toEqual({
                         kind: 'lines',
                         sheet: op.sheet,
                         rows: op.rows,
                         insert: !op.insert,
-                        index: op.index,
-                        count: op.count,
-                        ...(!op.insert && { like: Math.max(0, op.index - 1) }),
+                        spans: op.spans,
+                        ...(!op.insert && { like: 'before' }),
                     });
                     const names = kinds(rest);
                     // The parts stand in their one order.

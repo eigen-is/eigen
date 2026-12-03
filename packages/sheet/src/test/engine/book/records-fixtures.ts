@@ -16,6 +16,7 @@ import type {
     SheetFields,
 } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartSpec, RangeChartData } from '@workspace/lib/types/chart';
+import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 
 export const LAST_ROW = GRID_ROWS - 1;
@@ -34,11 +35,11 @@ export function storeOfSheets(sheets: readonly [string, SheetContent['records'],
 }
 
 export function rowsAt(insert: boolean, index: number, count = 1, sheet = 'S'): LinesOp {
-    return { kind: 'lines', insert, index, count, sheet, rows: true };
+    return { kind: 'lines', insert, spans: [[index, index + count - 1]], sheet, rows: true };
 }
 
 export function columnsAt(insert: boolean, index: number, count = 1, sheet = 'S'): LinesOp {
-    return { kind: 'lines', insert, index, count, sheet, rows: false };
+    return { kind: 'lines', insert, spans: [[index, index + count - 1]], sheet, rows: false };
 }
 
 export function inverseOf(edit: LinesOp): LinesOp {
@@ -52,7 +53,7 @@ export function planned<P extends object>(result: P | string): P {
 
 // Plans the edit on the store, as the applier does, and returns its record ops.
 export function editLines(store: BookRecords, edit: LinesOp): RecordOp[] {
-    const plan = planned(store.planLines(edit));
+    const plan = planned(store.planLines(new LineMap(edit)));
     plan.commit();
     return [...plan.restore];
 }

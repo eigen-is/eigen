@@ -7,7 +7,7 @@ tags: [stickies, kanban, cards, columns, getting-started]
 related: [stickies/create-board, stickies/add-and-edit-cards, stickies/move-cards, stickies/card-comments]
 crossSections: [getting-started]
 order: 10
-updated: 2026-11-24
+updated: 2026-12-02
 ---
 
 Stickies is a board of cards in columns, also called a kanban board. You move cards from column to column as the work moves on, and each card has its own comment thread for the people you share the board with.
@@ -23,7 +23,7 @@ When you open a board for the first time it comes with three columns: **To Do**,
 
 Each card shows its title, a preview of its description, and a reply count if there are comments on it. To open a card and read its full content, click it.
 
-You can see who else is on the board. When someone has a card open or is dragging it, their name appears on that card and it gets an outline in their color.
+You can see who else is on the board. When someone has a card open or is dragging it, their name appears above that card and it gets an outline in their color.
 
 ## Columns
 

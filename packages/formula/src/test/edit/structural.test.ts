@@ -2,14 +2,13 @@ import { expect, test } from 'bun:test';
 import type { FormulaNode, Move, Span } from '../../text';
 import {
     GONE,
-    GRID_COLUMNS,
-    GRID_ROWS,
     mapIndex,
     mapSpan,
     parseA1,
     printA1,
     printStored,
     rangeToA1,
+    sheetEdit,
     sheetFinder,
     toA1,
     transformLines,
@@ -101,16 +100,16 @@ function apply(subject: Subject, step: Step, read: string | null): [Subject, boo
     const { sheets, tree, sheet, row, column, range } = subject;
     switch (step.kind) {
         case 'lines': {
-            const lines = step.rows ? GRID_ROWS : GRID_COLUMNS;
-            const edit = { ...step, sheet: sheetId(sheets, step.sheet), lines };
+            const edit = sheetEdit({ ...step, sheet: sheetId(sheets, step.sheet) });
+            const { axis } = edit;
             const onSheet = sheet === edit.sheet;
             let next = { ...subject };
             let lossy = false;
             if (range && onSheet) {
                 const span: Span = { start: 0, end: 0 };
                 const kept = step.rows
-                    ? mapSpan(edit, range.top, range.bottom, span)
-                    : mapSpan(edit, range.left, range.right, span);
+                    ? mapSpan(axis, range.top, range.bottom, span)
+                    : mapSpan(axis, range.left, range.right, span);
                 if (!kept) return [{ ...subject, tree: null, range: null }, true];
                 next.range = step.rows
                     ? { ...range, top: span.start, bottom: span.end }
@@ -119,7 +118,7 @@ function apply(subject: Subject, step: Step, read: string | null): [Subject, boo
             if (tree) {
                 const host = step.rows ? row : column;
                 const result = transformLines(tree, edit, sheet, host);
-                const moved = onSheet ? mapIndex(edit, host) : host;
+                const moved = onSheet ? mapIndex(axis, host) : host;
                 expect(moved).not.toBe(GONE);
                 next = { ...next, tree: result.tree, row: step.rows ? moved : row, column: step.rows ? column : moved };
                 lossy = result.lossy;

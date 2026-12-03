@@ -1,19 +1,17 @@
 // Dragging a selection by its border to move the cells: onCellsMoveStart grabs it, onCellsMove draws where it
-// would land, and onCellsMoveEnd moves the cells there, hidden ones too, with their borders, validation, links,
-// merges and conditional-format ranges, or refuses as a cut does. A pointer past the view lands at the view's edge. The
-// overlay's mouse handlers call all three.
+// would land, and onCellsMoveEnd moves the cells there, as a cut and a paste would, and the selection with them. A
+// pointer past the view lands at the view's edge. The overlay's mouse handlers call all three.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import type { GlobalCache, Selection } from '../types';
-import { moveCells, movedLines } from './carry';
+import type { Apply } from '../session';
+import type { GlobalCache, PixelRect, Selection } from '../types';
+import { moveCells } from '../writers/cells';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
-import { jfrefreshgrid } from './refresh';
 import { normalizeSelection } from './selection';
-import { hasPartMC, PART_MERGE_REFUSAL } from './validation';
 
-const dragCellThreshold = 8;
+const DRAG_CELL_THRESHOLD = 8;
 
 export function onCellsMoveStart(
     ctx: Context,
@@ -22,9 +20,7 @@ export function onCellsMoveStart(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    if (ctx.allowEdit === false) {
-        return;
-    }
+    if (!ctx.allowEdit) return;
 
     globalCache.dragCellStartPos = { x: e.clientX, y: e.clientY };
     ctx.cellSelectMoving = true;
@@ -42,15 +38,12 @@ export function onCellsMoveStart(
 
     ctx.cellSelectMoveIndex = [rowGrabbed, columnGrabbed];
 
-    // The preview renders once per pane, and each pane's clip shows its part.
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.left = `${columnStart}px`;
-        ele.style.top = `${rowStart}px`;
-        ele.style.width = `${columnEnd - columnStart - 1}px`;
-        ele.style.height = `${rowEnd - rowStart - 1}px`;
-        ele.style.display = 'block';
-    }
+    showMovePreview(container, {
+        left: columnStart,
+        top: rowStart,
+        width: columnEnd - columnStart - 1,
+        height: rowEnd - rowStart - 1,
+    });
 }
 
 export function onCellsMove(
@@ -64,7 +57,7 @@ export function onCellsMove(
     if (globalCache.dragCellStartPos != null) {
         const deltaX = Math.abs(globalCache.dragCellStartPos.x - e.clientX);
         const deltaY = Math.abs(globalCache.dragCellStartPos.y - e.clientY);
-        if (deltaX < dragCellThreshold && deltaY < dragCellThreshold) {
+        if (deltaX < DRAG_CELL_THRESHOLD && deltaY < DRAG_CELL_THRESHOLD) {
             return;
         }
         globalCache.dragCellStartPos = undefined;
@@ -78,18 +71,17 @@ export function onCellsMove(
     const rowStart = row[0] === 0 ? 0 : ctx.visibledatarow[row[0] - 1];
     const rowEnd = ctx.visibledatarow[row[1]];
 
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.left = `${columnStart}px`;
-        ele.style.top = `${rowStart}px`;
-        ele.style.width = `${columnEnd - columnStart - 2}px`;
-        ele.style.height = `${rowEnd - rowStart - 2}px`;
-        ele.style.display = 'block';
-    }
+    showMovePreview(container, {
+        left: columnStart,
+        top: rowStart,
+        width: columnEnd - columnStart - 2,
+        height: rowEnd - rowStart - 2,
+    });
 }
 
 export function onCellsMoveEnd(
     ctx: Context,
+    apply: Apply,
     globalCache: GlobalCache,
     e: MouseEvent,
     cellArea: HTMLDivElement,
@@ -97,55 +89,23 @@ export function onCellsMoveEnd(
 ) {
     if (!ctx.cellSelectMoving) return;
     ctx.cellSelectMoving = false;
-    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
-        if (!(ele instanceof HTMLElement)) continue;
-        ele.style.display = 'none';
-    }
+    showMovePreview(container, null);
     if (globalCache.dragCellStartPos != null) {
         globalCache.dragCellStartPos = undefined;
         return;
     }
 
-    if (ctx.allowEdit === false) return;
-
-    if (getFlowdata(ctx) == null) return;
     const last = ctx.selections?.at(-1);
     if (last == null) return;
-
     const { row, column } = moveLanding(ctx, e, cellArea, last);
     if (row[0] === last.row[0] && column[0] === last.column[0]) return;
-
-    if (hasPartMC(ctx, last.row[0], last.row[1], last.column[0], last.column[1])) {
-        ctx.warning = PART_MERGE_REFUSAL;
-        return;
-    }
-    const lines = movedLines(ctx, ctx.currentSheetId, last);
-    if (!lines) return;
-
-    if (hasPartMC(ctx, row[0], row[1], column[0], column[1])) {
-        ctx.warning = PART_MERGE_REFUSAL;
-        return;
-    }
-
-    moveCells(ctx, lines, last, {
-        row: row[0],
-        column: column[0],
-        height: row[1] - row[0] + 1,
-        width: column[1] - column[0] + 1,
-    });
-
-    const refreshed = [
-        { row: last.row, column: last.column },
-        { row, column },
-    ];
-
-    last.row_focus = last.row_focus === last.row[0] ? row[0] : row[1];
-    last.column_focus = last.column_focus === last.column[0] ? column[0] : column[1];
-    last.row = row;
-    last.column = column;
-    ctx.selections = normalizeSelection(ctx, [last]);
-
-    jfrefreshgrid(ctx, refreshed);
+    const from: Rect = [last.row[0], last.column[0], last.row[1], last.column[1]];
+    if (!moveCells(ctx, apply, ctx.currentSheetId, from, row[0], column[0])) return;
+    const focus = {
+        row_focus: last.row_focus === last.row[0] ? row[0] : row[1],
+        column_focus: last.column_focus === last.column[0] ? column[0] : column[1],
+    };
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), { row, column, ...focus }]);
 }
 
 // Where a dragged range lands: the cell under the pointer, the pointer held inside the view and the range on the sheet.
@@ -169,4 +129,20 @@ function moveLanding(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, rang
     const row = clamp(range.row[0] - rowGrabbed + rowLocation(y, ctx.visibledatarow)[2], 0, rowLast);
     const column = clamp(range.column[0] - columnGrabbed + colLocation(x, ctx.visibledatacolumn)[2], 0, columnLast);
     return { row: [row, row + rowSpan], column: [column, column + columnSpan] };
+}
+
+// The preview renders once per pane, and each pane's clip shows its part. Null hides it.
+function showMovePreview(container: HTMLDivElement, box: PixelRect | null) {
+    for (const ele of container.querySelectorAll('.sheet-cell-selected-move')) {
+        if (!(ele instanceof HTMLElement)) continue;
+        if (!box) {
+            ele.style.display = 'none';
+            continue;
+        }
+        ele.style.left = `${box.left}px`;
+        ele.style.top = `${box.top}px`;
+        ele.style.width = `${box.width}px`;
+        ele.style.height = `${box.height}px`;
+        ele.style.display = 'block';
+    }
 }

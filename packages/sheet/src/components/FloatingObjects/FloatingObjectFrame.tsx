@@ -1,7 +1,7 @@
-// One image or chart on the grid: select, move, resize, rotate, Escape and the menu, the same for both kinds. The kind
-// draws only its content. Each gesture previews locally and writes once at its end, only the fields it changed.
+// One image or chart on the grid: select, move, resize, rotate, Escape, Delete and the menu, the same for both kinds.
+// The kind draws only its content. Each gesture previews locally and writes the box once, at its end.
 
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { Box } from '@workspace/lib/vector';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
@@ -11,7 +11,8 @@ import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkbookContext } from '../../context';
-import { deselectFloatingObject, FLOATING_BOX_FIELDS, selectFloatingObject, updateFloatingBox } from '../../state';
+import { deselectFloatingObject, selectFloatingObject } from '../../state';
+import { deleteFloatingObject, updateFloatingBox } from '../../state/writers/objects';
 
 // Resize floors (scene px === screen px; the grid is unzoomed).
 const MIN_SIZE = { image: 20, chart: 40 };
@@ -20,11 +21,11 @@ const MIN_SIZE = { image: 20, chart: 40 };
 const FRAME_Z = 19;
 
 type FloatingObjectFrameProps = {
-    item: SheetFloatingItem;
+    item: FloatingRecordItem;
     active: boolean;
     // Where the selected object's ring renders: after every frame, so it draws above them all.
     ringLayer: HTMLElement | null;
-    longPress: ReturnType<ReturnType<typeof useLongPress<SheetFloatingItem>>['bind']>;
+    longPress: ReturnType<ReturnType<typeof useLongPress<FloatingRecordItem>>['bind']>;
     onContextMenu: (e: React.MouseEvent) => void;
     children: (box: Box) => ReactNode;
 };
@@ -38,14 +39,13 @@ export function FloatingObjectFrame({
     children,
 }: FloatingObjectFrameProps) {
     const { context, setContext, aspectLocked } = useContext(WorkbookContext);
-    const { kind, object } = item;
-    const ref = { kind, id: object.id };
-    const canEdit = context.allowEdit !== false;
+    const { kind, id, object } = item;
+    const ref = { kind, id };
     const stored = sheetFloatingBox(object);
     const [preview, setPreview] = useState<Box | null>(null);
     const box = preview ?? stored;
 
-    // The selected object holds the focus, so the workbook's keydown sees Delete.
+    // The selected object holds the focus, so its keydown sees Escape and Delete before the grid's would.
     const container = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (active) container.current?.focus({ preventScroll: true });
@@ -55,13 +55,13 @@ export function FloatingObjectFrame({
     const drag = useRef<AbortController | null>(null);
     useEffect(() => () => drag.current?.abort(), []);
 
+    // The press goes on to the page, where an open menu hears it and closes; the cell area leaves a press here alone.
     const startMove = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
-        e.stopPropagation();
         // A finger on an object not yet selected pans the grid; the tap that follows selects it (onClick).
         if (e.pointerType === 'touch' && !active) return;
         if (!active) setContext((ctx) => selectFloatingObject(ctx, ref));
-        if (!canEdit) return;
+        if (!context.allowEdit) return;
         const controller = new AbortController();
         drag.current?.abort();
         drag.current = controller;
@@ -78,7 +78,9 @@ export function FloatingObjectFrame({
                 controller.abort();
                 setPreview(null);
                 const { x, y } = moved(ev);
-                if (x !== stored.x || y !== stored.y) setContext((ctx) => updateFloatingBox(ctx, ref, { x, y }));
+                if (x !== stored.x || y !== stored.y) {
+                    setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, { x, y }));
+                }
             },
             { signal },
         );
@@ -98,15 +100,20 @@ export function FloatingObjectFrame({
         // follows the turned shape, and the ring turns about the same center.
         <div
             ref={container}
-            data-floating-id={object.id}
+            data-floating-id={id}
             data-active={active || undefined}
             tabIndex={-1}
             className="absolute outline-none"
             style={{ left: box.x, top: box.y, width: box.width, height: box.height, zIndex: FRAME_Z }}
             onKeyDown={(e) => {
-                if (e.key !== 'Escape') return;
-                e.stopPropagation();
-                setContext(deselectFloatingObject);
+                if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setContext(deselectFloatingObject);
+                } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setContext((ctx, apply) => deleteFloatingObject(ctx, apply, ref));
+                }
             }}
         >
             {/* touch-none only while selected, so a finger on any other object pans the grid. select-none: a
@@ -115,8 +122,8 @@ export function FloatingObjectFrame({
                 className={cn(
                     'size-full overflow-hidden pointer-events-auto select-none',
                     kind === 'chart' && 'bg-background',
-                    canEdit && 'cursor-move',
-                    active && canEdit && 'touch-none',
+                    context.allowEdit && 'cursor-move',
+                    active && context.allowEdit && 'touch-none',
                 )}
                 style={{
                     transform: box.angle ? `rotate(${box.angle}deg)` : undefined,
@@ -139,7 +146,7 @@ export function FloatingObjectFrame({
                 {children(box)}
             </div>
             {active &&
-                canEdit &&
+                context.allowEdit &&
                 ringLayer &&
                 createPortal(
                     <ObjectTransform
@@ -151,13 +158,7 @@ export function FloatingObjectFrame({
                         minSize={MIN_SIZE[kind]}
                         onTransform={setPreview}
                         onGestureEnd={() => setPreview(null)}
-                        onCommit={(next, start) => {
-                            const fields: Partial<Box> = {};
-                            for (const field of FLOATING_BOX_FIELDS) {
-                                if (next[field] !== start[field]) fields[field] = next[field];
-                            }
-                            setContext((ctx) => updateFloatingBox(ctx, ref, fields));
-                        }}
+                        onCommit={(next) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, next))}
                     />,
                     ringLayer,
                 )}

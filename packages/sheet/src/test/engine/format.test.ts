@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { is_date, numberText, parseCellInput, valueShowEs } from '../../engine/format';
-import type { CellMatrix } from '../../engine/types';
+import { numberText, parseCellInput, wrapsText } from '../../engine/format';
+import type { CellType } from '../../engine/types';
 
 describe('engine/format — date serials', () => {
     test('converts a date string to an Excel serial number', () => {
@@ -166,51 +166,82 @@ describe('engine/format — numberText', () => {
     });
 });
 
-describe('engine/format — is_date', () => {
-    test('detects date format strings', () => {
-        expect(is_date('yyyy-MM-dd')).toBe(true);
-        expect(is_date('m/d/yy')).toBe(true);
-        expect(is_date('hh:mm:ss')).toBe(true);
-    });
-
-    test('returns false for non-date format strings', () => {
-        expect(is_date('General')).toBe(false);
-        expect(is_date('0.00')).toBe(false);
-        expect(is_date('#,##0')).toBe(false);
-    });
-
-    // Numeric input is Excel's built-in format code id (e.g. 14 = m/d/yyyy).
-    // Callers resolve numeric codes via explicit id checks (see state/modules/toolbar.ts).
-    test('returns false for numeric format codes', () => {
-        expect(is_date(14)).toBe(false);
-        expect(is_date(0)).toBe(false);
+// The painter reads a value with no type beside it. An old cell wraps by the same rule, and its type marks a number
+// it holds as a string.
+describe('engine/format — wrapsText', () => {
+    test('wrap breaks text alone, as Excel and Google draw a number, a date and a boolean on one line', () => {
+        expect([wrapsText('2', 'a b'), wrapsText('2', true), wrapsText('2', null)]).toEqual([true, false, false]);
+        expect([wrapsText('2', 45_000), wrapsText('1', 'a b'), wrapsText(undefined, 'a b')]).toEqual([
+            false,
+            false,
+            false,
+        ]);
     });
 });
 
-describe('engine/format — valueShowEs', () => {
-    test('returns the v value when m is null', () => {
-        const d: CellMatrix = [[{ v: 42, ct: { t: 'n', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe(42);
-    });
-
-    test('returns v value when m is numeric (not a percentage)', () => {
-        const d: CellMatrix = [[{ v: 100, m: '100', ct: { t: 'n', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe(100);
-    });
-
-    test('returns m value when cell is a date type', () => {
-        // For date cells the formatted display string (m) should be returned
-        const d: CellMatrix = [[{ v: 44927, m: '2023-01-01', ct: { t: 'd', fa: 'yyyy-MM-dd' } }]];
-        expect(valueShowEs(0, 0, d)).toBe('2023-01-01');
-    });
-
-    test('returns m value when cell is a boolean type', () => {
-        const d: CellMatrix = [[{ v: true, m: 'TRUE', ct: { t: 'b', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe('TRUE');
-    });
-
-    test('returns null for empty cell', () => {
-        const d: CellMatrix = [[null]];
-        expect(valueShowEs(0, 0, d)).toBeNull();
+// Rows of the differential that read typed input against the code before its cleanup, and the cases it found: an
+// impossible date or time and a decimal with junk stay text, as in Excel, and no input gives a non-finite number.
+describe('engine/format — parseCellInput, typed input as Excel reads it', () => {
+    const rows: [string, string, CellType, string | number | boolean][] = [
+        ['2020-00-00', '2020-00-00', { fa: 'General', t: 'g' }, '2020-00-00'],
+        ['2020-01-01 13:00 PM', '2020-01-01 13:00 PM', { fa: 'General', t: 'g' }, '2020-01-01 13:00 PM'],
+        ['2020-00-05', '2020-00-05', { fa: 'General', t: 'g' }, '2020-00-05'],
+        ['2020-04-31', '2020-04-31', { fa: 'General', t: 'g' }, '2020-04-31'],
+        ['2020-01-01 24:00', '2020-01-01 24:00', { fa: 'General', t: 'g' }, '2020-01-01 24:00'],
+        ['2020-01-01 1:60', '2020-01-01 1:60', { fa: 'General', t: 'g' }, '2020-01-01 1:60'],
+        ['2019-02-29', '2019-02-29', { fa: 'General', t: 'g' }, '2019-02-29'],
+        ['2020-02-29', '2020-02-29', { fa: 'yyyy-MM-dd', t: 'd' }, 43890],
+        ['2020-01-05 1:30 PM', '2020-01-05 1:30 PM', { fa: 'yyyy-MM-dd h:mm AM/PM', t: 'd' }, 43835.5625],
+        ['2020-1-5 1:30:05', '2020-01-05 1:30:05', { fa: 'yyyy-MM-dd h:mm:ss', t: 'd' }, 43835.06255787037],
+        [
+            '2020-01-05 1:30:05 PM',
+            '2020-01-05 1:30:05 PM',
+            { fa: 'yyyy-MM-dd h:mm:ss AM/PM', t: 'd' },
+            43835.56255787037,
+        ],
+        ['2020-01-05 1:30PM', '2020-01-05 1:30 PM', { fa: 'yyyy-MM-dd h:mm AM/PM', t: 'd' }, 43835.5625],
+        ['2020/1/5 13:30', '2020-01-05 13:30', { fa: 'yyyy-MM-dd h:mm', t: 'd' }, 43835.5625],
+        ['2020-01-02 9:05', '2020-01-02 9:05', { fa: 'yyyy-MM-dd h:mm', t: 'd' }, 43832.37847222222],
+        ['2020-01-01 AM', '2020-01-01 AM', { fa: 'General', t: 'g' }, '2020-01-01 AM'],
+        ['2020/1/1PM', '2020/1/1PM', { fa: 'General', t: 'g' }, '2020/1/1PM'],
+        ['13:45', '13:45', { fa: 'h:mm', t: 'd' }, 0.5729166666666666],
+        ['9:30', '9:30', { fa: 'h:mm', t: 'd' }, 0.3958333333333333],
+        ['9:30:05', '9:30:05', { fa: 'h:mm:ss', t: 'd' }, 0.39589120370370373],
+        ['1:45:30 pm', '1:45:30 PM', { fa: 'h:mm:ss AM/PM', t: 'd' }, 0.5732638888888889],
+        ['12:15 AM', '12:15 AM', { fa: 'h:mm AM/PM', t: 'd' }, 0.010416666666666666],
+        ['24:00', '24:00', { fa: 'General', t: 'g' }, '24:00'],
+        ['13:00 PM', '13:00 PM', { fa: 'General', t: 'g' }, '13:00 PM'],
+        ['1:60', '1:60', { fa: 'General', t: 'g' }, '1:60'],
+        ['a,000.5', 'a,000.5', { fa: 'General', t: 'g' }, 'a,000.5'],
+        ['1,000.abc', '1,000.abc', { fa: 'General', t: 'g' }, '1,000.abc'],
+        ['1.-5', '1.-5', { fa: 'General', t: 'g' }, '1.-5'],
+        ['0x1.5', '0x1.5', { fa: 'General', t: 'g' }, '0x1.5'],
+        ['1e3.5', '1e3.5', { fa: 'General', t: 'g' }, '1e3.5'],
+        ['1.2.3', '1.2.3', { fa: 'General', t: 'g' }, '1.2.3'],
+        ['.', '.', { fa: 'General', t: 'g' }, '.'],
+        ['.5', '0.5', { fa: '0.0', t: 'n' }, 0.5],
+        ['-.5', '-0.5', { fa: '0.0', t: 'n' }, -0.5],
+        ['1.', '1', { fa: '0', t: 'n' }, 1],
+        ['1.5 ', '1.5', { fa: '0.0', t: 'n' }, 1.5],
+        ['1,000,000', '1,000,000', { fa: '#,##0', t: 'n' }, 1000000],
+        ['1,000.555', '1,000.555', { fa: '#,##0.000', t: 'n' }, 1000.555],
+        ['1,0000', '1,0000', { fa: 'General', t: 'g' }, '1,0000'],
+        ['1,000x50', '1,000x50', { fa: 'General', t: 'g' }, '1,000x50'],
+        ['1,234%', '1,234%', { fa: '#,##0%', t: 'n' }, 12.34],
+        ['1,23%', '1,23%', { fa: '@', t: 's' }, '1,23%'],
+        ['1,2345%', '1,2345%', { fa: '@', t: 's' }, '1,2345%'],
+        ['1.%', '1%', { fa: '0%', t: 'n' }, 0.01],
+        ['12.5%', '12.5%', { fa: '0.0%', t: 'n' }, 0.125],
+        ['1.5e3', '1500', { fa: 'General', t: 'n' }, 1500],
+        ['1.23456789e12', '1.23457E+12', { fa: '#0.00000E+00', t: 'n' }, 1234567890000],
+        ['1.5e12', '1.5E+12', { fa: '#0.0E+00', t: 'n' }, 1500000000000],
+        ['1e12', '1.E+12', { fa: '#0.E+00', t: 'n' }, 1000000000000],
+        ['#FIELD!', '#FIELD!', { fa: 'General', t: 'e' }, '#FIELD!'],
+        ['#SPILL!', '#SPILL!', { fa: 'General', t: 'e' }, '#SPILL!'],
+        ['110101199003078888', '110101199003078888', { fa: '@', t: 's' }, '110101199003078888'],
+        ["'00123", '00123', { fa: '@', t: 's' }, "'00123"],
+    ];
+    test.each(rows)('%p', (typed, shown, type, value) => {
+        expect(parseCellInput(typed)).toEqual([shown, type, value]);
     });
 });

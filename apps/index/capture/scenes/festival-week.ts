@@ -36,6 +36,12 @@ export async function openFestivalMonth(page: Page, stack: Stack, title: string)
 
 // The "N more" of the day an event is on: below it in its week's row, and the nearest one starting left of its text.
 export async function moreOnDayOf(page: Page, title: string): Promise<Locator> {
+    // The month lays its rows out as its events load, so the buttons settle before they are measured.
+    await page
+        .getByRole('button', { name: /^\d+ more$/ })
+        .first()
+        .waitFor();
+    await Bun.sleep(1000);
     const event = await page.getByText(title).first().boundingBox();
     if (!event) throw new Error(`${title} is not in the month`);
     let found: { more: Locator; x: number } | null = null;

@@ -4,6 +4,7 @@
 // whole pattern.
 
 import { expect, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -13,7 +14,21 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomDateTimeFormats } = await import('../../../components/FormatDialogs/CustomDateTimeFormats');
-type Context = import('../../../state').Context;
+type SheetsContext = import('../../state/factories/context').SheetsContext;
+
+// The number format the last batch written set.
+const written = (batches: Op[][]) => {
+    const op = batches.at(-1)?.[0];
+    return op?.kind === 'format' && 'ranges' in op ? op.set?.fa : undefined;
+};
+
+// A preset row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps that
+// click from submitting the form, so a row that is such a button can be picked from the keyboard.
+const presetRow = (text: string) =>
+    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
+        (row) => row.firstChild?.textContent === text,
+    );
+const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
 const SEPARATOR = 'Separator text';
 
@@ -26,15 +41,7 @@ const A1_NUMBER = {
 const openDateTimeFormats = () =>
     renderSheetDialog((d) => d.showDialog(createElement(CustomDateTimeFormats)), A1_NUMBER);
 
-// A preset row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps that
-// click from submitting the form, so a row that is such a button can be picked from the keyboard.
-const presetRow = (text: string) =>
-    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
-        (row) => row.firstChild?.textContent === text,
-    );
-const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
-
-const format = (context: Context) => context.sheets[0]?.data?.[0]?.[0]?.ct?.fa;
+const format = (context: SheetsContext) => context.sheets[0]?.data?.[0]?.[0]?.ct?.fa;
 
 test('Custom date and time formats keeps the dialog contract', async () => {
     const form = sheetDialogForm((d) => d.showDialog(createElement(CustomDateTimeFormats)), A1_NUMBER);
@@ -61,7 +68,7 @@ test('Apply sets the pattern on the selection and closes', async () => {
     expect(dialog.dialogs()[0]?.textContent).toContain('Preview: 05/08/1930');
     await dialog.type(SEPARATOR, '-');
     await dialog.click('Apply');
-    expect(format(dialog.context())).toBe('dd-MM/yyyy');
+    expect(written(dialog.applied())).toBe('dd-MM/yyyy');
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
@@ -69,24 +76,7 @@ test('Enter in a separator field applies the pattern', async () => {
     const dialog = await openDateTimeFormats();
     await dialog.type(SEPARATOR, '.');
     await act(async () => pressEnter(dialog.field(SEPARATOR)));
-    expect(format(dialog.context())).toBe('dd.MM/yyyy');
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('a pattern numfmt refuses says so as it is typed, and Apply keeps the typed text', async () => {
-    const dialog = await openDateTimeFormats();
-    await dialog.type(SEPARATOR, '.,');
-    expect(dialog.dialogs()[0]?.textContent).toContain('Illegal format');
-    await act(async () => pressEnter(dialog.field(SEPARATOR)));
-    expect(format(dialog.context())).toBeUndefined();
-    expect(dialog.field(SEPARATOR).value).toBe('.,');
-    expect(dialog.dialogs()).toHaveLength(1);
-});
-
-test('Cancel closes and leaves the format', async () => {
-    const dialog = await openDateTimeFormats();
-    await dialog.click('Cancel');
-    expect(format(dialog.context())).toBeUndefined();
+    expect(written(dialog.applied())).toBe('dd.MM/yyyy');
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
@@ -97,7 +87,7 @@ test('a preset row replaces the pattern, and the keyboard can pick it', async ()
     await act(async () => row?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(dialog.dialogs()[0]?.textContent).toContain('Preview: 1930-08-05');
     await dialog.click('Apply');
-    expect(format(dialog.context())).toBe('yyyy-MM-dd');
+    expect(written(dialog.applied())).toBe('yyyy-MM-dd');
 });
 
 test('the insert menu lists the tokens by group, and a pick adds the token with its first variant', async () => {
@@ -126,5 +116,21 @@ test('the insert menu lists the tokens by group, and a pick adds the token with 
         items.find((item) => item.textContent === 'Hour')?.dispatchEvent(new MouseEvent('click', { bubbles: true })),
     );
     await dialog.click('Apply');
-    expect(format(dialog.context())).toBe('dd/MM/yyyyHH');
+    expect(written(dialog.applied())).toBe('dd/MM/yyyyHH');
+});
+test('a pattern numfmt refuses says so as it is typed, and Apply keeps the typed text', async () => {
+    const dialog = await openDateTimeFormats();
+    await dialog.type(SEPARATOR, '.,');
+    expect(dialog.dialogs()[0]?.textContent).toContain('Illegal format');
+    await act(async () => pressEnter(dialog.field(SEPARATOR)));
+    expect(format(dialog.context())).toBeUndefined();
+    expect(dialog.field(SEPARATOR).value).toBe('.,');
+    expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('Cancel closes and leaves the format', async () => {
+    const dialog = await openDateTimeFormats();
+    await dialog.click('Cancel');
+    expect(format(dialog.context())).toBeUndefined();
+    expect(dialog.dialogs()).toHaveLength(0);
 });

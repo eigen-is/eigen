@@ -2,14 +2,13 @@
 // up, and the answers are an array of that shape. An array stores one element for a run of equal ones, so the body
 // runs once per stored element and its answer stands for the whole run. A lazy argument is evaluated after the
 // elements, once, and only when an element picked it. A row whose arguments come in groups that are tried in turn,
-// such as IFS, is stepped through here too, array or not. A blank answer is a 0 in the array, as a formula's is in
-// its cell, so every reader of a computed array meets the same value.
+// such as IFS, is stepped through here too, array or not.
 
 import type { Sheet } from '../store/sheet';
 import type { FormulaNode } from '../text/tree';
 import { NodeKind } from '../text/tree';
 import type { FormulaError } from '../values/errors';
-import { CALC, NA, VALUE } from '../values/errors';
+import { NA, VALUE } from '../values/errors';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
 import { arrayOf, isArray, isCell, isError, isReference } from '../values/value';
 import type { Axis, Bands } from './bands';
@@ -40,7 +39,6 @@ export function lift(
         isArray(value) && lifts(params[i], value) ? arrays.push(value) - 1 : -1,
     );
     const lined = lineUp(ctx, arrays, entry.volatile);
-    if (lined === null) return CALC;
     const { down, across } = lined;
     // Filled element by element and never made at its size, which would slow every call after it.
     const items: (Scalar | Reference)[] = [];
@@ -62,7 +60,7 @@ export function lift(
                 if (entry.returns === ANYWHERE) references = true;
                 else item = ctx.first(item) ?? { ...item, bottom: item.top, right: item.left, next: null };
             }
-            if (makes && typeof item === 'string' && !ctx.recalc.spend(item.length)) return CALC;
+            if (makes && typeof item === 'string') ctx.recalc.spend(item.length);
             if (isLazy(result)) picks[items.length] = result;
             items.push(item ?? 0);
         }
@@ -113,7 +111,6 @@ export function step(
             lifting[i] = isArray(value) ? arrays.push(value) - 1 : -1;
         }
         const lined = lineUp(ctx, arrays, false);
-        if (lined === null) return CALC;
         const { down, across } = lined;
         const items: (Scalar | Reference)[] = [];
         const next: (Lazy | undefined)[] = [];
@@ -180,9 +177,9 @@ export type Lined = { readonly rows: number; readonly columns: number; readonly 
 
 const ONE: Axis = { count: 1, ends: null, from: [] };
 
-// The shape of an operation over these arrays and how each of them runs along it, or null when the formula has
-// no room to store the result. `apiece` cuts every run into single elements.
-export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean): Lined | null {
+// The shape of an operation over these arrays and how each of them runs along it, the room for its result spent.
+// `apiece` cuts every run into single elements.
+export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean): Lined {
     let rows = 1;
     let columns = 1;
     for (const array of arrays) {
@@ -194,10 +191,12 @@ export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean
     const down = align(arrays, rows, true);
     const across = align(arrays, columns, false);
     // A row that answers anew at every call makes each written element by a call of its own.
-    if (apiece && ctx.recalc.room(rows * columns)) {
+    if (apiece) {
+        ctx.recalc.room(rows * columns);
         return { rows, columns, down: apart(down, rows), across: apart(across, columns) };
     }
-    return !apiece && ctx.recalc.room(down.count * across.count) ? { rows, columns, down, across } : null;
+    ctx.recalc.room(down.count * across.count);
+    return { rows, columns, down, across };
 }
 
 // Where array `k` stores its element for a run of rows and a run of columns, or -1 past its end.
@@ -239,7 +238,6 @@ function fill(
         places[token.index] = isArray(value) ? arrays.push(value) - 1 : 0;
     }
     const lined = lineUp(ctx, arrays, false);
-    if (lined === null) return CALC;
     const { down, across } = lined;
     const width = across.count;
     const items: (Scalar | Reference)[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { FormulaNode, LineEdit } from '../../text';
+import type { FormulaNode, LineEdit, SheetEdit } from '../../text';
 import {
     GRID_COLUMNS,
     GRID_ROWS,
@@ -9,6 +9,7 @@ import {
     printStored,
     RefFlag,
     RefKind,
+    sheetEdit,
     transformLines,
 } from '../../text';
 import { ShapeTable } from '../../text/shapes';
@@ -44,12 +45,24 @@ function storedText(rows: boolean, base: number, { prefix, whole, ends }: Refere
 const MODEL_LINES = 64;
 type ModelEdit = LineEdit & { lines: number };
 
-// The axis after the edit as a list: every line that is left, by the number it had, and null for a new line.
+// The axis after the edit as a list: every line that is left, by the number it had, and null for a new line. The
+// spans go one by one: deleted from the last, or inserted from the first.
 function axisAfter(edit: ModelEdit): (number | null)[] {
     const axis: (number | null)[] = Array.from({ length: edit.lines }, (_, line) => line);
-    if (edit.insert) axis.splice(edit.index, 0, ...Array.from({ length: edit.count }, () => null));
-    else axis.splice(edit.index, edit.count);
+    for (const [first, last] of edit.insert ? edit.spans : edit.spans.toReversed()) {
+        if (edit.insert) axis.splice(first, 0, ...Array.from({ length: last - first + 1 }, () => null));
+        else axis.splice(first, last - first + 1);
+    }
     return axis.slice(0, edit.lines);
+}
+
+// The line each inserted span pushes on, counted before the edit.
+function pushedOn(edit: ModelEdit): number[] {
+    let before = 0;
+    return edit.spans.map(([first, last]) => {
+        before += last - first + 1;
+        return first - before + (last - first + 1);
+    });
 }
 
 type Expected = {
@@ -75,10 +88,11 @@ function slow(
     const same = { gone: false, first, second, lost: false, cut: false, resized: false };
     if ((reference.sheet ?? hostSheet) !== edit.sheet || low < 0 || high >= edit.lines) return same;
     // A new line joins the range when the lines on both sides of it belonged to it.
-    const joins = edit.insert && low < edit.index && edit.index <= high;
+    const joins = pushedOn(edit).map((at) => low < at && at <= high);
     const held: number[] = [];
     axis.forEach((line, position) => {
-        if (line === null ? joins : line >= low && line <= high) held.push(position);
+        const span = edit.spans.findIndex(([first, last]) => position >= first && position <= last);
+        if (line === null ? joins[span] : line >= low && line <= high) held.push(position);
     });
     let lost = false;
     for (let line = low; line <= high; line += 1) if (!axis.includes(line)) lost = true;
@@ -126,11 +140,19 @@ function sample(pick: (below: number) => number, write: (texts: string[]) => str
     const first = atEnd ? MODEL_LINES - lines : 0;
     const base = atEnd ? (rows ? GRID_ROWS : GRID_COLUMNS) - MODEL_LINES : 0;
     const insert = pick(2) === 0;
-    const at = pick(lines);
+    // One span, or up to four that never touch, each on the model's lines.
+    const spans: [number, number][] = [];
+    const most = pick(2) === 0 ? 1 : 2 + pick(3);
+    for (let at = first + pick(lines); spans.length < most && at < MODEL_LINES; ) {
+        const room = MODEL_LINES - at;
+        const wide = spans.length === 0 && most === 1;
+        const count = 1 + pick(Math.min(room, wide ? (insert ? (pick(4) === 0 ? lines + 2 : 3) : lines) : 3));
+        spans.push([at, at + count - 1]);
+        at += count + 1 + pick(4);
+    }
     const real: LineEdit = {
         insert,
-        index: base + first + at,
-        count: 1 + pick(insert ? (pick(4) === 0 ? lines + 2 : 3) : lines - at),
+        spans: spans.map(([from, to]) => [base + from, base + to]),
         sheet: ['s1', 's1', 's2', 's3'][pick(4)],
         rows,
     };
@@ -149,7 +171,7 @@ function sample(pick: (below: number) => number, write: (texts: string[]) => str
     const parsed = parseStored(text);
     if ('reason' in parsed) throw new Error(`${text}: ${parsed.reason}`);
     return {
-        edit: { ...real, index: first + at, lines: MODEL_LINES },
+        edit: { ...real, spans, lines: MODEL_LINES },
         real,
         base,
         first,
@@ -183,7 +205,7 @@ describe('the fast path against the slow version', () => {
                 const hostAfter = hostSheet === edit.sheet ? axis.indexOf(host) : host;
                 if (hostAfter === -1) continue;
                 const where = `${text} on ${hostSheet} at line ${base + host}, ${JSON.stringify(real)}`;
-                const result = transformLines(before, real, hostSheet, base + host);
+                const result = transformLines(before, sheetEdit(real), hostSheet, base + host);
                 const stored = printStored(result.tree);
                 expect(`${where}: ${result.tree === before}`).toBe(`${where}: ${stored === text}`);
                 expect([where, reread(result.tree)]).toEqual([where, result.tree]);
@@ -236,7 +258,7 @@ describe('the fast path against the slow version', () => {
                 seen.undone += 1;
                 const undone = transformLines(
                     result.tree,
-                    { ...real, insert: !real.insert },
+                    sheetEdit({ ...real, insert: !real.insert }),
                     hostSheet,
                     base + hostAfter,
                 );
@@ -260,7 +282,7 @@ describe('the fast path against the slow version', () => {
             const axis = axisAfter(edit);
             for (let host = first; host <= last; host += 1) {
                 if (hostSheet === edit.sheet && !axis.includes(host)) continue;
-                const result = transformLines(before, real, hostSheet, base + host);
+                const result = transformLines(before, sheetEdit(real), hostSheet, base + host);
                 const where = `${printStored(before)} on ${hostSheet} at line ${base + host}, ${JSON.stringify(real)}`;
                 expect([where, reread(result.tree)]).toEqual([where, result.tree]);
                 const stored = printStored(result.tree);
@@ -277,12 +299,13 @@ describe('the fast path against the slow version', () => {
         expect(seen.union).toBeGreaterThan(500);
     });
 
-    test('the classes give every host of a run what the transform gives it', () => {
+    test('the classes give every host of a run, or of stretches of it, what the transform gives it', () => {
         const pick = random(7);
         const table = new ShapeTable();
         let split = 0;
         let single = 0;
         let stretches = 0;
+        let gapped = 0;
         for (let run = 0; run < 12000; run += 1) {
             const { edit, real, base, first, last, hostSheet, tree: parsed } = sample(pick, anywhere(pick));
             const axis = axisAfter(edit);
@@ -290,51 +313,81 @@ describe('the fast path against the slow version', () => {
             if (shape.tree === null) throw new Error(shape.text);
             const from = base + first + (pick(3) === 0 ? pick(last - first + 1) : 0);
             const to = pick(3) === 0 ? from + pick(base + last + 1 - from) : base + last;
-            const classes = hostClasses(shape.tree, shape.refs, real, hostSheet, from, to);
+            const { tree } = shape;
+            const shaped = (next: FormulaNode) => `${printStored(next)} ${next === tree}`;
+            // Now and then the run is cut into stretches, as an inserted row cuts a filled column into blocks.
+            const hosts = [from, to];
+            for (let cuts = pick(4) === 0 ? 1 + pick(3) : 0; cuts > 0; cuts -= 1) {
+                const at = hosts.length - 1;
+                const gapFrom = hosts[at - 1] + 1 + pick(3);
+                const gapTo = gapFrom + pick(3);
+                if (gapTo >= to) break;
+                hosts.splice(at, 0, gapFrom - 1, gapTo + 1);
+            }
+            if (hosts.length > 2) gapped += 1;
+            const inGap = (host: number) => {
+                for (let at = 0; at < hosts.length; at += 2)
+                    if (host >= hosts[at] && host <= hosts[at + 1]) return false;
+                return true;
+            };
+            const classes = hostClasses(tree, shape.refs, sheetEdit(real), hostSheet, hosts, shaped);
             if (classes.length > 1) split += 1;
-            const where = `${shape.text} on ${hostSheet} over ${from} to ${to}, ${JSON.stringify(real)}`;
+            const where = `${shape.text} on ${hostSheet} over ${hosts}, ${JSON.stringify(real)}`;
             let next = 0;
             for (let host = from; host <= to; host += 1) {
                 while (next < classes.length && classes[next].end < host) next += 1;
                 const found = next < classes.length && classes[next].start <= host ? classes[next] : undefined;
-                if (hostSheet === edit.sheet && !axis.includes(host - base)) {
-                    expect(`${where}: line ${host} ${found === undefined}`).toBe(`${where}: line ${host} true`);
+                // A class may reach over deleted lines and the lines between stretches, and never starts or ends on one.
+                if ((hostSheet === edit.sheet && !axis.includes(host - base)) || inGap(host)) {
+                    const edge = found !== undefined && (found.start === host || found.end === host);
+                    expect(`${where}: line ${host} ${edge}`).toBe(`${where}: line ${host} false`);
                     continue;
                 }
                 if (found === undefined) throw new Error(`${where}: no class for the host on line ${host}`);
-                const direct = transformLines(shape.tree, real, hostSheet, host);
+                const direct = transformLines(shape.tree, sheetEdit(real), hostSheet, host);
                 const flags = [found.lossy, found.recompute, found.resized, found.slid];
-                const same = found.tree === shape.tree;
-                expect(`${where}: line ${host} ${printStored(found.tree)} ${flags} ${same}`).toBe(
-                    `${where}: line ${host} ${printStored(direct.tree)} ${[direct.lossy, direct.recompute, direct.resized, direct.slid]} ${direct.tree === shape.tree}`,
+                expect(`${where}: line ${host} ${found.shape} ${flags}`).toBe(
+                    `${where}: line ${host} ${shaped(direct.tree)} ${[direct.lossy, direct.recompute, direct.resized, direct.slid]}`,
                 );
             }
-            classes.forEach(({ start, end }, i) => {
+            classes.forEach(({ start, end, shape: text, lossy, recompute, resized, slid }, i) => {
                 expect(Object.is(start, -0)).toBe(false);
                 expect(start >= from && start <= end && end <= to).toBe(true);
-                if (i > 0) expect(start).toBeGreaterThan(classes[i - 1].end);
+                if (i > 0) {
+                    // Two classes side by side differ, or they would be one.
+                    const before = classes[i - 1];
+                    expect(start).toBeGreaterThan(before.end);
+                    expect([text, lossy, recompute, resized, slid]).not.toEqual([
+                        before.shape,
+                        before.lossy,
+                        before.recompute,
+                        before.resized,
+                        before.slid,
+                    ]);
+                }
                 if (start === end) single += 1;
                 else stretches += 1;
             });
         }
-        expect(split).toBeGreaterThan(3000);
+        expect(split).toBeGreaterThan(2500);
         expect(single).toBeGreaterThan(2000);
         expect(stretches).toBeGreaterThan(8000);
+        expect(gapped).toBeGreaterThan(1500);
     });
 });
 
 describe('a column filled down splits into few classes, not one per cell', () => {
-    const classesOf = (text: string, host: string, edit: LineEdit, from: number, to: number) => {
+    const classesOf = (text: string, host: string, edit: SheetEdit, from: number, to: number) => {
         const table = new ShapeTable();
         const shape = table.shape(table.internTree(tree(text, host)));
         if (shape.tree === null) throw new Error('unparsed');
-        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', from, to);
+        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', [from, to], printStored);
         // The whole run for a short one, and for a long one both ends of every class.
-        for (const { start, end, tree: mapped, lossy, recompute, resized } of classes) {
+        for (const { start, end, shape: mapped, lossy, recompute, resized } of classes) {
             const step = Math.max(1, end - start);
             for (let line = start; line <= end; line += to - from > 200000 ? step : 1) {
                 const direct = transformLines(shape.tree, edit, 's1', line);
-                expect([line, printStored(mapped), lossy, recompute, resized]).toEqual([
+                expect([line, mapped, lossy, recompute, resized]).toEqual([
                     line,
                     printStored(direct.tree),
                     direct.lossy,
@@ -343,7 +396,7 @@ describe('a column filled down splits into few classes, not one per cell', () =>
                 ]);
             }
         }
-        return classes.map(({ start, end, tree: mapped }) => [start, end, printStored(mapped)]);
+        return classes.map(({ start, end, shape: mapped }) => [start, end, mapped]);
     };
 
     test('a row inserted above a mix of references', () => {
@@ -378,8 +431,8 @@ describe('a column filled down splits into few classes, not one per cell', () =>
         const table = new ShapeTable();
         const shape = table.shape(table.intern('=[s1]!#REF!+SUM([s1]!#REF!:[s1]!#REF!)+[s1]!#REF!#', NO_SHEET));
         if (shape.tree === null) throw new Error('unparsed');
-        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', 0, 99)).toEqual([
-            { start: 0, end: 99, tree: shape.tree, lossy: false, recompute: false, resized: false, slid: false },
+        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', [0, 99], (next) => next)).toEqual([
+            { start: 0, end: 99, shape: shape.tree, lossy: false, recompute: false, resized: false, slid: false },
         ]);
     });
 

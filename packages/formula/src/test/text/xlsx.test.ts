@@ -6,20 +6,11 @@ import {
     EXCEL_WORKSHEET_FUNCTIONS,
 } from '../../functions/excel-names';
 import { FUNCTIONS } from '../../functions/library';
-import {
-    intersect,
-    isLegacy,
-    parseA1,
-    parseStored,
-    parseXlsx,
-    printA1,
-    printStored,
-    printXlsx,
-    typedText,
-    xlsxTree,
-} from '../../text';
+import { intersect, parseA1, parseStored, parseXlsx, printA1, printStored, printXlsx, typedText } from '../../text';
 import * as parser from '../../text/parser';
 import { ShapeTable } from '../../text/shapes';
+import { NodeKind } from '../../text/tree';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { at, findSheet, sheetName, treeA1 } from './support';
 import { bar, fileOf, intersected, read } from './xlsx-support';
 
@@ -396,8 +387,8 @@ describe('text/xlsx: which mark a typed formula is written with', () => {
 
     test('a function the engine lacks takes its arguments as they stand: the accepted loss', () => {
         expect(mark('NPV(A1,B1:B9)')).toBe('plain');
-        expect(mark('NORM.S.DIST(A1:A10,TRUE)')).toBe('plain');
-        expect(bar('NORM.S.DIST(A1:A10,TRUE)')).toBe('=NORM.S.DIST(A1:A10,TRUE)');
+        expect(mark('LOGNORM.DIST(A1:A10,0,1,TRUE)')).toBe('plain');
+        expect(bar('LOGNORM.DIST(A1:A10,0,1,TRUE)')).toBe('=LOGNORM.DIST(A1:A10,0,1,TRUE)');
     });
 
     test('a typed @ that old Excel would add is dropped, and any other is written as SINGLE', () => {
@@ -798,6 +789,27 @@ describe('text/xlsx: the names of the functions that answer an array', () => {
         expect(bar('SUM(_xlfn.SEQUENCE(3))')).toBe('=SUM(SEQUENCE(3))');
         expect(isLegacy(treeA1('=SEQUENCE(3)+1'), FUNCTIONS)).toBe(false);
         expect(isLegacy(treeA1('=GETPIVOTDATA("Sales",$A$3)'), FUNCTIONS)).toBe(true);
+    });
+
+    // A row that builds its array from no place, as CHOOSECOLS does, answers an array whatever its arguments.
+    test('a built function that answers an array is written as one', () => {
+        expect(isLegacy(treeA1('=CHOOSECOLS(A1:B9,1)'), FUNCTIONS)).toBe(false);
+        expect(isLegacy(treeA1('=SUM(CHOOSEROWS(A1:B9,1))'), FUNCTIONS)).toBe(true);
+        expect(bar('_xlfn.CHOOSECOLS(A1:B9,1)')).toBe('=@CHOOSECOLS(A1:B9,1)');
+    });
+});
+
+describe('text/xlsx: a long chain of links', () => {
+    // One walk is the test's timeout: a walk per link took two minutes and overflowed the stack.
+    test('an @ around 200,000 intersections takes the whitespace before them, in one walk', () => {
+        const chain = parseXlsx(` ${Array.from({ length: 200000 }, () => 'A1:B2').join(' ')}`, 0, 0, findSheet);
+        if ('reason' in chain) throw new Error(chain.reason);
+        const cut = intersect(chain, FUNCTIONS);
+        if ('reason' in cut) throw new Error(cut.reason);
+        expect([cut.kind, cut.space]).toEqual([NodeKind.Prefix, ' ']);
+        let [first] = cut.children;
+        while (first.kind === NodeKind.Binary) [first] = first.children;
+        expect([first.kind, first.space]).toEqual([NodeKind.Ref, '']);
     });
 });
 

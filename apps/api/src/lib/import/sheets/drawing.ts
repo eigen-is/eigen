@@ -1,19 +1,18 @@
-// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read into
-// a SheetChart or a SheetImage. Shapes are not read. A chart's refs may name any sheet, so the drawings are placed once
-// every sheet has its id.
+// A worksheet's or a chart sheet's drawing: the anchors that place its charts and pictures over the grid, each read
+// into a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the
+// drawings are placed once every sheet has its id.
 
-import { newChartSpecParts } from '@workspace/lib/charts';
-import type { Sheet, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import { exceedsChartSpecBytes, newChartSpecParts } from '@workspace/lib/charts';
 import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
-    sheetColumnsWidth,
+    SHEET_DEFAULT_COL_WIDTH,
+    SHEET_DEFAULT_ROW_HEIGHT,
     sheetFloatingBox,
-    sheetRowsHeight,
 } from '@workspace/lib/sheets';
+import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
-import { sheetNameKey } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -38,7 +37,8 @@ import type { MediaPart } from '../image-types';
 import { pictureMediaPart } from '../image-types';
 
 export type Drawing = {
-    sheet: Sheet;
+    // The sheet whose records the drawing's charts and pictures join, its lines and default sizes read.
+    sheet: SheetContent;
     // A chart sheet holds its one chart at its top left.
     chartSheet: boolean;
     anchors: XmlElement[];
@@ -72,12 +72,12 @@ export function readSheetDrawing(
     };
 }
 
-export type DrawingContext = {
+type DrawingContext = {
     pkg: OoxmlPackage;
     theme: DrawingTheme;
-    // A sheet's id by the name the workbook writes, lower-cased.
-    sheetIds: ReadonlyMap<string, string>;
-    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them: one it can't is left out.
+    // A sheet's id by the name the workbook writes.
+    sheetId(name: string): string | undefined;
+    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
     charge(cells: number, text: number): void;
@@ -88,7 +88,7 @@ export type DrawingContext = {
 
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
 // and counted, and a chart part is read once however many anchors name it.
-export function placeDrawings(drawings: Drawing[], context: DrawingContext): void {
+export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
     const costs = new Map<XmlElement, number>();
     const specs = new Map<XmlElement, ChartSpec | undefined>();
     let placed = 0;
@@ -108,7 +108,7 @@ export function placeDrawings(drawings: Drawing[], context: DrawingContext): voi
                 : ooxmlElements(anchor, drawingAlternative).find((element) => hasXmlName(element, XDR_NS, 'pic'));
             if (picture) {
                 const image = pictureOf(picture, rels, context, () => anchorBox(anchor, from, to, sheet), tracks);
-                if (image) (sheet.images ??= {})[image.id] = { ...image, index: paint() };
+                if (image) (sheet.records.image ??= {})[crypto.randomUUID()] = { ...image, index: paint() };
                 else context.lost('images-dropped');
                 continue;
             }
@@ -129,18 +129,18 @@ export function placeDrawings(drawings: Drawing[], context: DrawingContext): voi
                 (chartSheet
                     ? floatingBox({ x: 0, y: 0, ...(sizeOf(anchor) ?? CHART_SHEET_SIZE) })
                     : anchorBox(anchor, from, to, sheet));
-            if (!root || !spec || !box) {
+            const parts = spec && newChartSpecParts(spec);
+            if (!root || !parts || !box || exceedsChartSpecBytes(parts)) {
                 context.lost('charts-dropped');
                 continue;
             }
-            const parts = newChartSpecParts(spec);
             context.charge(
                 0,
                 Object.values(parts).reduce((sum, text) => sum + text.length, 0),
             );
             const look = readChartPartLook(root, { theme: context.theme, emuPerPx: EMU_PER_PX, host: 'xlsx' });
-            const chart: SheetChart = { id: `chart-${placed++}`, index: paint(), ...box, ...look, ...parts };
-            (sheet.charts ??= {})[chart.id] = chart;
+            const chart: ChartRecord = { index: paint(), ...box, ...look, ...parts };
+            (sheet.records.chart ??= {})[`${sheet.id}/chart-${placed++}`] = chart;
             if (chartSheet) break;
         }
     }
@@ -148,8 +148,7 @@ export function placeDrawings(drawings: Drawing[], context: DrawingContext): voi
     // By the cells it names, else by its caches.
     function specOf(root: XmlElement): ChartSpec | undefined {
         if (specs.has(root)) return specs.get(root);
-        const ranges = (name: string) => context.sheetIds.get(sheetNameKey(name));
-        const read = readChart(root, { theme: context.theme, data: { ranges } });
+        const read = readChart(root, { theme: context.theme, data: { ranges: context.sheetId } });
         const spec = 'spec' in read ? read.spec : undefined;
         specs.set(root, spec);
         return spec;
@@ -164,7 +163,7 @@ function pictureOf(
     context: DrawingContext,
     place: () => Box | undefined,
     tracks: number,
-): Omit<SheetImage, 'index'> | undefined {
+): Omit<ImageRecord, 'index'> | undefined {
     const fill = ooxmlChild(picture, XDR_NS, 'blipFill', drawingAlternative);
     const [svg, raster] = blipEmbeds(fill && xmlChild(fill, A_NS, 'blip'));
     const part = pictureMediaPart(context.pkg, rels, svg, 'xl/') ?? pictureMediaPart(context.pkg, rels, raster, 'xl/');
@@ -176,7 +175,7 @@ function pictureOf(
     const xfrm = properties && xmlChild(properties, A_NS, 'xfrm');
     const angle = normalizeAngle(Number(xfrm && xmlAttr(xfrm, '', 'rot')) / DEGREE || 0);
     const { x, y, width, height } = floatingBox(anchoredBox(anchored, angle));
-    return { id: crypto.randomUUID(), x, y, width, height, ...(angle !== 0 && { angle }), mediaName };
+    return { x, y, width, height, ...(angle !== 0 && { angle }), mediaName };
 }
 
 type Marker = { col: number; colOff: number; row: number; rowOff: number };
@@ -200,11 +199,11 @@ function anchorBox(
     anchor: XmlElement,
     from: Marker | undefined,
     to: Marker | undefined,
-    sheet: Sheet,
+    { fields, rows, columns }: SheetContent,
 ): Box | undefined {
     const point = ({ col, colOff, row, rowOff }: Marker) => ({
-        x: sheetColumnsWidth(sheet, 0, col - 1) + colOff / EMU_PER_PX,
-        y: sheetRowsHeight(sheet, 0, row - 1) + rowOff / EMU_PER_PX,
+        x: linesLength(columns, fields.defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH, col) + colOff / EMU_PER_PX,
+        y: linesLength(rows, fields.defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT, row) + rowOff / EMU_PER_PX,
     });
     const size = sizeOf(anchor);
     if (anchor.local === 'twoCellAnchor') {
@@ -224,6 +223,16 @@ function anchorBox(
     return x !== undefined && y !== undefined && size
         ? floatingBox({ x: x / EMU_PER_PX, y: y / EMU_PER_PX, ...size })
         : undefined;
+}
+
+// The laid-out pixels of the first `count` lines, a hidden one none and one without a size the default.
+function linesLength(lines: SheetContent['rows'], fallback: number, count: number): number {
+    let length = count * fallback;
+    for (const [[first, last], { size, hidden }] of lines) {
+        if (first >= count) break;
+        length += (Math.min(last, count - 1) - first + 1) * ((hidden ? 0 : (size ?? fallback)) - fallback);
+    }
+    return length;
 }
 
 function sizeOf(anchor: XmlElement): Pick<Box, 'width' | 'height'> | undefined {

@@ -1,3 +1,7 @@
+// One frozen pane's window in the overlay over the grid. The outer div sits at the pane's rect and clips, and the inner
+// div puts the content origin back and follows the scroll on the pane's free axes, as the headers do. Both let the
+// pointer through, so only overlay children that turn pointer events back on, such as the fill handle, take a press.
+
 import type React from 'react';
 import { useContext, useLayoutEffect, useRef } from 'react';
 import { WorkbookContext } from '../../context';
@@ -7,20 +11,11 @@ type Props = Omit<OverlayRegionSpec, 'pane'> & {
     children: React.ReactNode;
 };
 
-// One pane viewport inside the body-overlay layer (see RENDERING.md
-// § Scrolling). The outer div sits at a fixed viewport rect and clips;
-// the content div restores the content-coordinate origin (offset back by
-// -left/-top) and translates from the scroll bus on its free axes, pinning a
-// frozen axis to the freeze-time scroll — the header transform pattern
-// generalized per pane. pointer-events none keeps the sized rect from
-// shadowing hit-testing: interactive overlay children re-enable themselves
-// with pointer-events auto, everything else falls through to the cell area.
 export function OverlayRegion({ left, top, width, height, clip, fixedLeft, fixedTop, children }: Props) {
     const { refs } = useContext(WorkbookContext);
     const contentRef = useRef<HTMLDivElement>(null);
 
-    // useLayoutEffect (not useEffect): apply the scroll transform before paint so a
-    // region mounting / re-propping at non-zero scroll never flashes one untransformed frame.
+    // Before paint, so a region that mounts or moves while the grid is scrolled never shows one unscrolled frame.
     useLayoutEffect(() => {
         const applyOffset = () => {
             if (contentRef.current) {

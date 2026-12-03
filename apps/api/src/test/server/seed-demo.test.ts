@@ -27,12 +27,13 @@ import {
     readVectorFromDoc,
     sceneBounds,
 } from '@workspace/lib/vector';
+import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { summarizeCalendarInvite } from '../../lib/calendar/imip';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { openLocalDatabase } from '../../lib/core';
-import { readSheetsFromDoc } from '../../lib/document/sheets';
+import { readBook } from '../../lib/document/sheets';
 import { parseMail } from '../../lib/mail/mail-parser/parse';
 import type { CanvasComment } from '../../scripts/demo/content';
 import {
@@ -61,7 +62,6 @@ import {
     threadTimes,
     VCARD_FILES,
 } from '../../scripts/demo/content';
-import { formatList } from '../fixtures/validations';
 
 // Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
 const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
@@ -569,12 +569,14 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             // the status cells a dropdown; and every chart reads the first tab by its id and has an id of its own in
             // the workbook.
             const sheetDataDb = findContainerDataDb(metadataDb, mountsDir, mountId, `${BUDGET.name}.eigensheets`);
-            const { sheets } = readSheetsFromDoc(await loadCollabDoc(sheetDataDb), { recalc: false });
-            expect(sheets.map((sheet) => sheet.name)).toEqual(BUDGET.sheets.map((sheet) => sheet.name));
+            const workbook = readBook(await loadCollabDoc(sheetDataDb));
+            if (typeof workbook === 'string') throw new Error(`the budget does not open (${workbook})`);
+            const sheets = engineBook(workbook).sheets();
+            expect(sheets.map((sheet) => sheet.fields.name)).toEqual(BUDGET.sheets.map((sheet) => sheet.name));
             const [budgetSheet, chartsSheet] = sheets;
-            const margin = budgetSheet.celldata?.find((cell) => cell.v?.f === '=B8-B17');
-            expect(margin?.v?.v).toBe(16000);
-            const rules = formatList(budgetSheet.conditionalFormats);
+            expect(budgetSheet.formula(17, 1)).toBe('=B8-B17');
+            expect(budgetSheet.value(17, 1)).toBe(16000);
+            const rules = budgetSheet.rules('conditionalFormat').map(([, rule]) => rule);
             expect(rules.filter((rule) => rule.type === 'dataBar').length).toBe(2);
             expect(
                 rules.some(
@@ -582,17 +584,14 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                         rule.type === 'default' && rule.conditionName === 'lessThan' && rule.conditionValue[0] === 0,
                 ),
             ).toBe(true);
-            const dropdowns = Object.values(budgetSheet.dataValidations ?? {});
-            expect(dropdowns.map(({ ranges }) => ranges)).toEqual([
-                [{ row: [3, 6], column: [2, 2] }],
-                [{ row: [10, 15], column: [2, 2] }],
-            ]);
+            const dropdowns = budgetSheet.rules('validation').map(([, validation]) => validation);
+            expect(dropdowns.map(({ ranges }) => ranges)).toEqual([[[3, 2, 6, 2]], [[10, 2, 15, 2]]]);
             for (const { rule } of dropdowns) expect(rule.type).toBe('dropdown');
             const chartsOf = (sheet: typeof budgetSheet) =>
-                Object.values(sheet.charts ?? {}).map((chart) => readChartSpec(chart).spec);
+                [...sheet.records('chart').values()].map((chart) => readChartSpec(chart).spec);
             expect(chartsOf(budgetSheet).map((spec) => spec?.chart.type)).toEqual(['column']);
             expect(chartsOf(chartsSheet).map((spec) => spec?.chart.type)).toEqual(['pie']);
-            expect([budgetSheet, chartsSheet].flatMap((sheet) => Object.keys(sheet.charts ?? {}))).toEqual([
+            expect([budgetSheet, chartsSheet].flatMap((sheet) => [...sheet.records('chart').keys()])).toEqual([
                 'chart-1',
                 'chart-2',
             ]);

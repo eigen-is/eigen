@@ -1,11 +1,14 @@
 // The styles part read into one look per cell format (xf), resolved once: fonts, fills, alignment, borders, number
-// formats, theme colors and tints. It also reads the conditional formats' looks (dxf). The xlsx reader calls it once
-// per workbook. Other readers, such as the rich strings and the rules, reuse its font and color readers.
+// formats, theme colors and tints. It also reads the conditional formats' looks (dxf) and the Normal font's size. The
+// xlsx reader calls it once per workbook. Other readers, such as the rich strings and the rules, reuse its font and
+// color readers.
 
+import { isDateFormat } from '@workspace/formula/format';
+import { isHexColor } from '@workspace/lib/constants/colors';
 import { bundledFont } from '@workspace/lib/constants/fonts';
-import type { BorderSide, Cell, CellBorderSides, CellStyle, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
-import { BORDER_STYLES } from '@workspace/lib/sheets';
-import { is_date, isValidNumberFormat } from '@workspace/sheet/engine';
+import type { BorderSide } from '@workspace/lib/sheets';
+import { BORDER_STYLES, cellFontSize, SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import type { CellAttrs, DefaultRuleRecord, RunStyle } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
@@ -13,26 +16,23 @@ import { fromHsl, readColorScheme, SCHEME_SLOTS, toHsl } from '../../ooxml/drawi
 import { isOn, SML_NS } from '../../ooxml/ooxml';
 import {
     BUILTIN_NUMBER_FORMATS,
+    DATE_FORMAT,
+    DEFAULT_FONT_SIZE_PT,
     MAX_NUMBER_FORMAT_LENGTH,
     maxDigitWidth,
     NUMBER_FORMAT_LITERAL,
 } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES } from '../messages';
 
-export type ThemePalette = string[];
+export type ThemePalette = readonly string[];
 
 export type Look = {
-    // The keys every cell of the format carries.
-    cell: Cell;
+    // What every cell of the format wears, its number format in `fa` with month and minute in the Google convention.
+    attrs: CellAttrs;
     // Its font's, which a rich string's plain text takes.
-    font: CellStyle;
-    // What a value displays with, as written; undefined for General and for a format numfmt can't parse, which shows
-    // General.
-    numFmt?: string;
-    // The cell's ct.fa: numFmt with month and minute in the Google convention.
-    fa?: string;
+    font: RunStyle;
+    // Whether its number format shows a date; one numfmt can't parse shows General, so it shows none.
     isDate: boolean;
-    border?: CellBorderSides;
 };
 
 const HORIZONTAL_MAP = new Map<string, 0 | 1 | 2>([
@@ -58,11 +58,13 @@ const BORDER_STYLE_MAP = new Map<string, number>(
     Object.entries(BORDER_STYLES).map(([ord, { name }]) => [name, Number(ord)]),
 );
 
-export const NO_LOOK: Look = { cell: {}, font: {}, isDate: false };
+export const NO_LOOK: Look = { attrs: {}, font: {}, isDate: false };
 
-// Excel allows a workbook 250 formats of its own. A format's date test and canonical form cost per character, and so
-// does every display through it: one past Excel's length reads as General, and cell formats that name more formats
-// than four times Excel's allowance are refused. The corpus's longest is 76 characters, its most formats 126.
+// The color the editor draws a cell's text in when its look names none.
+const PLAIN_TEXT_COLOR = '#000000';
+
+// Four times the 250 formats of its own Excel allows a workbook: a format's date test and canonical form cost per
+// character, so cell formats that name more are refused.
 const MAX_NUMBER_FORMATS = 1000;
 
 export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePalette): Look[] {
@@ -84,36 +86,51 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
     });
     const borders = list('borders', 'border').map((border) => bordersOf(border, palette));
     // Once per format, not per xf: a long code costs its canonical form and date test, and many xfs can name it.
-    const resolved = new Map<number, Pick<Look, 'numFmt' | 'fa' | 'isDate'>>();
+    const resolved = new Map<number, Pick<Look, 'isDate'> & { fa?: string }>();
     const resolve = (id: number) => {
         if (resolved.size >= MAX_NUMBER_FORMATS) throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
         const code = formats.get(id);
         const numFmt = code === 'General' || (code?.length ?? 0) > MAX_NUMBER_FORMAT_LENGTH ? undefined : code;
-        // numfmt parses a format it can't read again on every display, to throw; it shows General.
-        const drawn = numFmt && isValidNumberFormat(numFmt) ? numFmt : undefined;
+        // numfmt reads a format it can't parse as no date.
         const format = {
-            numFmt: drawn,
             fa: numFmt && googleMonthMinute(numFmt),
-            isDate: drawn !== undefined && is_date(drawn),
+            isDate: numFmt !== undefined && isDateFormat(numFmt),
         };
         resolved.set(id, format);
         return format;
     };
     return list('cellXfs', 'xf').map((xf, index): Look => {
-        // The workbook's default look, which Eigen draws with its own.
-        if (index === 0) return NO_LOOK;
         // An id that is no number reads as NaN, which indexes nothing.
         const id = (name: string) => Number(xmlAttr(xf, '', name));
         const alignment = xmlChild(xf, SML_NS, 'alignment');
         const bg = fills[id('fillId')];
-        const font = fonts[id('fontId')] ?? {};
-        return {
-            cell: { ...font, ...(bg && { bg }), ...(alignment && alignmentLook(alignment)) },
-            font,
-            ...(resolved.get(id('numFmtId')) ?? resolve(id('numFmtId'))),
-            border: borders[id('borderId')],
-        };
+        const named = fonts[id('fontId')] ?? {};
+        // Style 0, the Normal style, is what every cell the file leaves plain wears, and a rich string's plain run in
+        // it, so its font keeps only what differs from the font Eigen draws a plain cell in.
+        const { ff, fs, fc, ...rest } = named;
+        const font =
+            index > 0
+                ? named
+                : {
+                      ...rest,
+                      ...(ff !== undefined && ff !== SHEET_DEFAULT_FONT.name && { ff }),
+                      ...(fs !== undefined && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
+                      ...(fc !== undefined && fc !== PLAIN_TEXT_COLOR && { fc }),
+                  };
+        const { fa, isDate } = resolved.get(id('numFmtId')) ?? resolve(id('numFmtId'));
+        const attrs: CellAttrs = { ...font, ...(bg && { bg }), ...(alignment && alignmentLook(alignment)) };
+        if (fa) attrs.fa = fa;
+        return { attrs: { ...attrs, ...borders[id('borderId')] }, font, isDate };
     });
+}
+
+// The Normal font's size in points, xf 0's font's, which the default row fits: Excel's 11 pt when it names none.
+export function normalFontSize(styleSheet: XmlElement | undefined, palette: ThemePalette): number {
+    const first = (parent: XmlElement | undefined, name: string) => parent && xmlChild(parent, SML_NS, name);
+    const fonts = first(styleSheet, 'fonts');
+    const xf = first(first(styleSheet, 'cellXfs'), 'xf');
+    const font = fonts && xf && xmlChildren(fonts, SML_NS, 'font')[Number(xmlAttr(xf, '', 'fontId'))];
+    return cellFontSize(fontLook(font, palette).fs ?? DEFAULT_FONT_SIZE_PT);
 }
 
 // The workbook's default font, the first, whose digit a column width counts.
@@ -128,7 +145,7 @@ export function defaultFontDigitWidth(styleSheet: XmlElement | undefined): numbe
 }
 
 // What a conditional format paints: its font's color and its fill's.
-export type DxfLook = DefaultConditionalFormatRule['format'];
+export type DxfLook = DefaultRuleRecord['format'];
 
 export function readDxfs(styleSheet: XmlElement | undefined, palette: ThemePalette): DxfLook[] {
     const dxfs = styleSheet && xmlChild(styleSheet, SML_NS, 'dxfs');
@@ -153,8 +170,8 @@ export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): Dxf
 }
 
 // A run's properties read as a font, its face named by rFont.
-export function fontLook(font: XmlElement | undefined, palette: ThemePalette): CellStyle {
-    const look: CellStyle = {};
+export function fontLook(font: XmlElement | undefined, palette: ThemePalette): RunStyle {
+    const look: RunStyle = {};
     if (!font) return look;
     const child = (name: string) => xmlChild(font, SML_NS, name);
     // A bare toggle is on.
@@ -169,7 +186,7 @@ export function fontLook(font: XmlElement | undefined, palette: ThemePalette): C
     if (on('strike')) look.cl = 1;
     const size = child('sz');
     const points = size ? Number.parseFloat(xmlAttr(size, '', 'val') ?? '') : Number.NaN;
-    if (Number.isFinite(points)) look.fs = points;
+    if (Number.isFinite(points) && points > 0) look.fs = points;
     const face = child('name') ?? child('rFont');
     const name = face && xmlAttr(face, '', 'val');
     const mapped = name && bundledFont(name);
@@ -179,8 +196,8 @@ export function fontLook(font: XmlElement | undefined, palette: ThemePalette): C
     return look;
 }
 
-function alignmentLook(alignment: XmlElement): Cell {
-    const look: Cell = {};
+function alignmentLook(alignment: XmlElement): CellAttrs {
+    const look: CellAttrs = {};
     const horizontal = HORIZONTAL_MAP.get(xmlAttr(alignment, '', 'horizontal') ?? '');
     if (horizontal !== undefined) look.ht = horizontal;
     const vertical = VERTICAL_MAP.get(xmlAttr(alignment, '', 'vertical') ?? '');
@@ -194,28 +211,21 @@ function alignmentLook(alignment: XmlElement): Cell {
     return look;
 }
 
-function bordersOf(border: XmlElement, palette: ThemePalette): CellBorderSides | undefined {
+function bordersOf(border: XmlElement, palette: ThemePalette): CellAttrs {
     const side = (name: string): BorderSide | undefined => {
         const edge = xmlChild(border, SML_NS, name);
         const style = edge && BORDER_STYLE_MAP.get(xmlAttr(edge, '', 'style') ?? '');
         if (!edge || style === undefined) return undefined;
         return { style, color: resolveColor(xmlChild(edge, SML_NS, 'color'), palette) ?? '#000000' };
     };
-    const l = side('left');
-    const r = side('right');
-    const t = side('top');
-    const b = side('bottom');
-    // Eigen's slash `s` runs from the top left to the bottom right, as xlsx's diagonalDown does. Eigen draws one
+    const bdl = side('left');
+    const bdr = side('right');
+    const bdt = side('top');
+    const bdb = side('bottom');
+    // Eigen's slash runs from the top left to the bottom right, as xlsx's diagonalDown does. Eigen draws one
     // direction only, so a diagonalUp alone is dropped.
-    const s = isOn(xmlAttr(border, '', 'diagonalDown')) ? side('diagonal') : undefined;
-    const sides: CellBorderSides = {
-        ...(l && { l }),
-        ...(r && { r }),
-        ...(t && { t }),
-        ...(b && { b }),
-        ...(s && { s }),
-    };
-    return Object.keys(sides).length > 0 ? sides : undefined;
+    const bdd = isOn(xmlAttr(border, '', 'diagonalDown')) ? side('diagonal') : undefined;
+    return { ...(bdt && { bdt }), ...(bdb && { bdb }), ...(bdl && { bdl }), ...(bdr && { bdr }), ...(bdd && { bdd }) };
 }
 
 // An rgb color, else a theme color, shifted by its tint: ECMA-376 tints a color of any kind. An indexed color is none.
@@ -228,9 +238,10 @@ export function resolveColor(element: XmlElement | undefined, palette: ThemePale
     return Number.isFinite(tint) ? tinted(color, tint) : color;
 }
 
-function argbToHex(argb: string): string {
-    const rgb = argb.length === 8 ? argb.slice(2) : argb;
-    return `#${rgb.toUpperCase()}`;
+// A value that is no hex color, which no Excel writes, is none, so the book's guard never meets it.
+function argbToHex(argb: string): string | undefined {
+    const rgb = `#${(argb.length === 8 ? argb.slice(2) : argb).toUpperCase()}`;
+    return isHexColor(rgb, [6]) ? rgb : undefined;
 }
 
 // SpreadsheetML's tint shifts the color's HLS luminance (ECMA-376 Part 1 § 18.3.1.15), as Excel draws it: toward black
@@ -258,11 +269,8 @@ export function themePalette(theme: XmlElement | undefined): ThemePalette {
     return THEME_INDEX_ORDER.map((index) => scheme.get(SCHEME_SLOTS[index])?.toUpperCase() ?? '#000000');
 }
 
-// Excel writes month and minute both as `m`, told apart by what sits beside it, and numfmt reads it so. The format
-// dialog follows Google, `M` for a month and `m` for a minute, so a stored month `mm` would edit as minutes. So each
-// run is recased by numfmt's own rule (dateChunks): only the case changes, and the display never does. Only hours and
-// seconds, which make a run a minute, and minutes, which a later seconds resolves, take part. Every other date token
-// breaks the run.
+// Each `m` recased by numfmt's own rule (dateChunks), `M` a month and `m` a minute as the format dialog reads them.
+// Hours and seconds make a run a minute, a later seconds turns a waiting `m` into one, any other date letter breaks it.
 const DATE_HOUR = 1;
 const DATE_MIN = 2;
 const DATE_SEC = 4;
@@ -333,3 +341,6 @@ function googleMonthMinute(numFmt: string): string {
     }
     return out.join('');
 }
+
+// What a date wears whose format shows no date, as a Strict file's ISO date under General. It reads the tokens above.
+export const DATE_LOOK: CellAttrs = { fa: googleMonthMinute(DATE_FORMAT) };

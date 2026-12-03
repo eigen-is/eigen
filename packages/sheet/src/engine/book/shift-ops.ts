@@ -1,14 +1,23 @@
 // What the ops of an undo entry become when a peer's rows or columns land before the undo: each op then names the
 // cells, lines and records it named, where the edit left them. A cell that was deleted leaves the op, a rectangle or
-// a span of lines is cut in two around inserted lines and never grows over them, and a record op's fields go where the
+// a span of lines is cut around inserted lines and never grows over them, and a record op's fields go where the
 // record itself goes. A stored formula in an op is rewritten as the engine rewrites a cell's, so a filled block is
 // cut where its formula comes out differently. An entry that renumbers places itself has no shifted form.
 
 import type { Edit, FormulaNode } from '@workspace/formula/text';
-import { GONE, hostClasses, mapIndex, NodeKind, parseStored, storedKey, transformLines } from '@workspace/formula/text';
+import {
+    GONE,
+    hostClasses,
+    keptSpans,
+    mapIndex,
+    parseStored,
+    referencesOf,
+    storedKey,
+    transformLines,
+} from '@workspace/formula/text';
 import type {
-    CellContent,
     FormatOp,
+    InputContent,
     InputOp,
     LinesOp,
     Op,
@@ -17,8 +26,9 @@ import type {
     Rect,
     Span,
 } from '@workspace/lib/sheets/ops';
-import { isStructural } from '@workspace/lib/sheets/ops';
-import { inputOf } from './apply-input';
+import { isStructural, textIndex } from '@workspace/lib/sheets/ops';
+import { inputOf, named } from './apply-input';
+import { joinedSpans } from './line-runs';
 import {
     chartAfter,
     commentAfter,
@@ -45,10 +55,10 @@ export function shiftOps(ops: readonly Op[], edit: LinesOp): Op[] | null {
         let next: Op | undefined | null;
         switch (op.kind) {
             case 'input':
-                next = inputAfter(op, edit, axis);
+                next = inputAfter(op, map);
                 break;
             case 'format':
-                next = op.sheet === edit.sheet ? formatAfter(op, edit, axis) : op;
+                next = op.sheet === edit.sheet ? formatAfter(op, edit.rows, axis) : op;
                 break;
             case 'record':
                 next = recordAfter(op, map);
@@ -65,53 +75,59 @@ function onLines(rect: Rect, rows: boolean, [start, end]: Span): Rect {
 }
 
 // An input on any sheet: its formulas may read the edited lines from another sheet. Undefined when no cell is left.
-function inputAfter(op: InputOp, edit: LinesOp, axis: Edit): InputOp | undefined | null {
-    const { rows } = edit;
+function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputOp | undefined | null {
     const here = op.sheet === edit.sheet;
-    const runs: [Rect, CellContent | null][] = [];
+    const { texts: written = [] } = op;
+    const texts = new Map<string, number>();
+    const runs: [Rect, InputContent | null][] = [];
     for (const [rect, content] of op.runs ?? []) {
         const [first, last] = lineSpan(rect, rows);
-        const tree = content?.f === undefined ? undefined : parseStored(content.f);
-        if (!content || !tree || 'reason' in tree) {
+        const text = content?.f === undefined ? undefined : written[content.f];
+        const tree = text === undefined ? undefined : parseStored(text);
+        if (!content || text === undefined || !tree || 'reason' in tree) {
             const spans = here ? spansAfter(axis, first, last, 'closed') : [[first, last] as const];
-            for (const span of spans) runs.push([onLines(rect, rows, span), content]);
+            for (const span of spans) runs.push([onLines(rect, rows, span), named(texts, op, content)]);
             continue;
         }
-        const references: FormulaNode[] = [];
-        const walk = [tree];
-        for (let node = walk.pop(); node; node = walk.pop()) {
-            if (node.kind === NodeKind.Ref) references.push(node);
-            walk.push(...node.children);
-        }
-        // One stored text reads differently along the edited lines: each stretch of hosts with one outcome is a run.
-        for (const { start, end, tree: next } of hostClasses(tree, references, edit, op.sheet, first, last)) {
-            const f = next === tree ? content.f : storedKey(next);
+        // One stored text reads differently along the edited lines: each stretch of hosts with one outcome is a run,
+        // in parts around the lines inserted inside it.
+        const stored = (next: FormulaNode) => (next === tree ? text : storedKey(next));
+        for (const { start, end, shape: f } of hostClasses(
+            tree,
+            referencesOf(tree),
+            forward,
+            op.sheet,
+            [first, last],
+            stored,
+        )) {
             if (typeof f !== 'string') return null;
-            const span: Span = here ? [mapIndex(axis, start), mapIndex(axis, end)] : [start, end];
-            runs.push([onLines(rect, rows, span), next === tree ? content : { ...content, f }]);
+            for (const span of here ? keptSpans(axis, start, end) : [[start, end] as const]) {
+                runs.push([onLines(rect, rows, span), { ...content, f: textIndex(texts, f) }]);
+            }
         }
     }
-    const cells: Placed<CellContent | null>[] = [];
+    const cells: Placed<InputContent | null>[] = [];
     for (const [row, column, content] of op.cells ?? []) {
         const line = rows ? row : column;
         const after = here ? mapIndex(axis, line) : line;
         if (after === GONE) continue;
         let next = content;
         if (content?.f !== undefined) {
-            const f = keyThrough(content.f, (tree) => transformLines(tree, edit, op.sheet, line).tree);
+            const f = keyThrough(written[content.f], (tree) => transformLines(tree, forward, op.sheet, line).tree);
             if (f === null) return null;
-            if (f !== content.f) next = { ...content, f };
+            next = { ...content, f: textIndex(texts, f) };
         }
         cells.push(rows ? [after, column, next] : [row, after, next]);
     }
-    return inputOf(op.sheet, { runs, cells });
+    return inputOf(op.sheet, { texts, runs, cells });
 }
 
 // A format on the edited sheet. Undefined when no cell or line of it is left.
-function formatAfter(op: FormatOp, { rows }: LinesOp, axis: Edit): FormatOp | undefined {
+function formatAfter(op: FormatOp, rows: boolean, axis: Edit): FormatOp | undefined {
     if ('lines' in op) {
         if ((op.lines === 'rows') !== rows) return op;
-        const spans = op.spans.flatMap(([first, last]) => spansAfter(axis, first, last, 'closed'));
+        // Spans that deleted lines parted now touch, and two that touch are one span.
+        const spans = joinedSpans(op.spans.flatMap(([first, last]) => keptSpans(axis, first, last)));
         return spans.length > 0 ? { ...op, spans } : undefined;
     }
     const ranges = op.ranges.flatMap((rect) =>

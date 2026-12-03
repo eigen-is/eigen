@@ -4,12 +4,13 @@
 // records go when lines are inserted or deleted or a block moves, with the record ops undo puts after the inverse
 // edit; the workbook's appliers call it, and it checks and plans first and writes only once nothing can refuse.
 
-import { GRID_COLUMNS, GRID_ROWS, transformMove } from '@workspace/formula/text';
+import type { Move } from '@workspace/formula';
+import { firstPushed, transformMove } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import { compareRules } from '@workspace/lib/sheets';
+import { compareRules, MAX_RULE_RANGES, rangesAfter } from '@workspace/lib/sheets';
+import { MAX_ID_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
     FieldsOf,
-    LinesOp,
     MoveOp,
     RecordOp,
     Records,
@@ -19,31 +20,40 @@ import type {
     SheetFields,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
-import { covers, within } from '@workspace/lib/sheets/rect';
+import { intersect, outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
-import { moveOf } from './apply-move';
+import type { LineMap } from './record-lines';
 import {
     chartAfter,
     commentAfter,
     filterAfter,
     filterColumnAfter,
-    LineMap,
+    formulaThrough,
     lineSpan,
     mergeAfter,
+    namesSheet,
     ruleAfter,
-    ruleFormula,
     sheetAfter,
     validationAfter,
-    withFormula,
 } from './record-lines';
 import { RectIndex } from './rect-index';
 
 type Kind = Exclude<RecordType, 'sheet'>;
 type ChangedKind = Exclude<Kind, 'conditionalFormat'>;
-type RuleKind = 'conditionalFormat' | 'validation';
+export type RuleKind = 'conditionalFormat' | 'validation';
+type Cell = readonly [row: number, column: number];
+// A cell a rule's formula is read at, on its sheet.
+type Host = readonly [sheet: string, row: number, column: number];
 // A line edit or a move worked out: the record ops that undo applies after the inverse edit, in an order that
 // applies, and the writes, which cannot fail.
 type Planned = { readonly restore: readonly RecordOp[]; readonly commit: () => void };
+// A move as its rules plan it: the op, where the block lands and the plan so far.
+type CutPlan = {
+    readonly op: MoveOp;
+    readonly target: Rect;
+    readonly writes: (() => void)[];
+    readonly restore: RecordOp[];
+};
 
 // Every record type of a sheet once: the mapped type fails the build on a type left out.
 const KIND: { readonly [T in Kind]: T } = {
@@ -101,7 +111,7 @@ const CHANGE_OP: { readonly [T in ChangedKind]: (body: ChangeBody<T>) => RecordO
 
 export class BookRecords {
     private readonly sheets = new Map<string, Held>();
-    // The sheet that holds each record, under its type and id: an id names one record of its type in the whole book.
+    // The sheet that holds each record, under its type and id.
     private readonly owner: { readonly [T in Kind]: Map<string, Held> } = {
         merge: new Map(),
         filter: new Map(),
@@ -140,6 +150,26 @@ export class BookRecords {
         }
     }
 
+    // A sheet's fields and records as another thread posted them whole, in place of the ones held. What the post
+    // repeats stays the object held, as readers key what they derived from a record on it, such as a rule's answers.
+    public wear(sheet: string, fields: SheetFields, records: SheetContent['records']): void {
+        const held = this.sheets.get(sheet);
+        if (!held) {
+            this.add(sheet, fields, records);
+            return;
+        }
+        if (!repeats(held.fields, fields)) held.fields = Object.freeze(fields);
+        for (const type of KINDS) {
+            const posted = records[type] ?? {};
+            for (const id of held.stored[type].keys()) {
+                if (!Object.hasOwn(posted, id)) this.replace(type, held, id, undefined);
+            }
+            for (const [id, record] of Object.entries(posted)) {
+                if (!repeats(held.stored[type].get(id), record)) this.replace(type, held, id, record);
+            }
+        }
+    }
+
     public remove(sheet: string): void {
         const { stored } = this.held(sheet);
         for (const type of KINDS) for (const id of stored[type].keys()) this.owner[type].delete(id);
@@ -148,6 +178,12 @@ export class BookRecords {
 
     public fields(sheet: string): SheetFields {
         return this.held(sheet).fields;
+    }
+
+    // Whether a sheet other than these is shown: a book keeps one that is.
+    public shownBeside(gone: ReadonlySet<string>): boolean {
+        for (const held of this.sheets.values()) if (!gone.has(held.sheet) && !held.fields.hide) return true;
+        return false;
     }
 
     public records<T extends Kind>(sheet: string, type: T): ReadonlyMap<string, Records[T]> {
@@ -162,7 +198,7 @@ export class BookRecords {
     // A sheet's records as a snapshot holds them: by type and by id in order, a type with no record left out.
     public content(sheet: string): SheetContent['records'] {
         const listed = <R>(records: ReadonlyMap<string, R>) =>
-            Object.fromEntries([...records].sort(([a], [b]) => (a < b ? -1 : 1)));
+            Object.fromEntries([...records].sort(([a], [b]) => byId(a, b)));
         const { stored } = this.held(sheet);
         const { merge, filter, filterColumn, comment, conditionalFormat, validation, image, chart } = stored;
         const content: SheetContent['records'] = {
@@ -229,7 +265,15 @@ export class BookRecords {
 
     public comments(sheet: string, row: number, column: number): readonly string[] {
         const found = this.held(sheet).places.comment.meeting([row, column, row, column]);
-        return found.map(([id]) => id).sort();
+        return found.map(([id]) => id).sort(byId);
+    }
+
+    // The comments on the rectangle's cells, by row, then column, then id.
+    public commentsIn(sheet: string, rect: Rect): { id: string; row: number; column: number }[] {
+        const found = this.held(sheet)
+            .places.comment.meeting(rect)
+            .map(([id, [row, column]]) => ({ id, row, column }));
+        return found.sort((a, b) => a.row - b.row || a.column - b.column || byId(a.id, b.id));
     }
 
     // Whole makes or replaces a record, a `set` alone changes the fields it names, null clearing one, and no `set`
@@ -257,9 +301,16 @@ export class BookRecords {
                     this.replace('filter', held, op.id, op.set);
                     return restore.length > 0 ? restore : [MADE_OP.filter({ sheet: op.sheet, id: op.id })];
                 }
-                case 'filterColumn':
-                    if (!stored.filter.has(op.set.filter)) return [];
-                    return this.swap(held, 'filterColumn', op.id, op.set);
+                case 'filterColumn': {
+                    const { filter, column } = op.set;
+                    if (!stored.filter.has(filter)) return [];
+                    // A column holds one record: two tabs that filter it at once end with the one the log has last.
+                    const others = [...stored.filterColumn].filter(
+                        ([id, record]) => id !== op.id && record.filter === filter && record.column === column,
+                    );
+                    const restore = others.flatMap(([id]) => this.swap(held, 'filterColumn', id));
+                    return [...this.swap(held, 'filterColumn', op.id, op.set), ...restore];
+                }
                 default:
                     return this.swap(held, op.type, op.id, op.set);
             }
@@ -280,13 +331,14 @@ export class BookRecords {
         return this.change(held, op.type, op.id, op.set);
     }
 
-    // Whether the insert would push a record off the grid's end: a comment or a merge on a pushed line, or a record
-    // range that starts or ends on one. A range that reaches the last line is open and passes.
-    public wouldPush({ sheet, rows, count }: LinesOp): boolean {
-        const { stored } = this.held(sheet);
-        const last = (rows ? GRID_ROWS : GRID_COLUMNS) - 1;
-        const pushed = last + 1 - count;
-        const spanPushed = (start: number, end: number) => start >= pushed || (end >= pushed && end !== last);
+    // Whether the insert would push a record off the grid's end: a comment or a merge on a pushed line, or a range
+    // that starts or ends on one. A range the op leaves on the last line is open and passes, as it would span by span.
+    public wouldPush({ edit, rows, axis }: LineMap): boolean {
+        const { stored } = this.held(edit.sheet);
+        const last = axis.lines - 1;
+        const pushed = firstPushed(axis);
+        const spanPushed = (start: number, end: number) =>
+            start >= pushed || (end >= pushed && !axis.before.includes(last - end));
         const rectPushed = (rect: Rect) => spanPushed(...lineSpan(rect, rows));
         for (const { rect } of stored.merge.values()) if (rect[rows ? 2 : 3] >= pushed) return true;
         for (const { row, column } of stored.comment.values()) if ((rows ? row : column) >= pushed) return true;
@@ -302,9 +354,9 @@ export class BookRecords {
 
     // Lines inserted or deleted on one sheet: there every range, place and the frozen panes move; on every sheet, a
     // rule's formula and a chart's refs follow the lines they name.
-    public planLines(edit: LinesOp): Planned | 'key-too-long' {
+    public planLines(map: LineMap): Planned | 'key-too-long' {
+        const { edit } = map;
         const held = this.held(edit.sheet);
-        const map = new LineMap(edit);
         const writes: (() => void)[] = [];
         const restore: RecordOp[] = [];
         // Undo puts back a record the inverse edit does not give back as it was.
@@ -369,8 +421,9 @@ export class BookRecords {
     }
 
     // A block moved on one sheet or to another: its comments, the merges and the chart refs wholly in it go along,
-    // on one sheet its rule ranges too. A merge or a comment it lands on goes, and a merge it cuts anywhere refuses.
-    public planMove(op: MoveOp): Planned | 'merge-cut' | 'key-too-long' {
+    // and the cells of its rules. A merge or a comment it lands on goes, the cells it lands on leave their rules, and a
+    // merge it cuts anywhere refuses.
+    public planMove(op: MoveOp): Planned | 'merge-cut' | 'key-too-long' | 'too-many-records' {
         const from = this.held(op.sheet);
         const to = this.held(op.toSheet);
         const block = op.from;
@@ -379,7 +432,6 @@ export class BookRecords {
         const columnShift = op.toColumn - left;
         const shifted = ([t, l, b, r]: Rect): Rect => [t + rowShift, l + columnShift, b + rowShift, r + columnShift];
         const target = shifted(block);
-        const oneSheet = from === to;
         const move = moveOf(op);
         const home = { sheet: op.toSheet, toSheet: op.sheet, toRow: top, toColumn: left };
         const reverse = moveOf({ ...op, ...home, from: target });
@@ -390,25 +442,23 @@ export class BookRecords {
         if ([...carried.values()].some((rect) => !within(rect, block))) return 'merge-cut';
         const comments = from.places.comment.meeting(block);
         const moving = new Set(comments.map(([id]) => id));
-        // A range wholly in the block goes along; one the block lands on stays, and as the move back would take it,
-        // undo puts it back. A rule's ranges keep to its sheet, while a chart's refs follow the block to another.
+        const plan: CutPlan = { op, target, writes, restore };
+        const rekey = (rule: Records['conditionalFormat'], [sheet, row, column]: Host, [back, r, c]: Host) =>
+            formulaThrough(
+                rule,
+                (tree) => transformMove(tree, move, sheet, row, column).tree,
+                (tree) => transformMove(tree, reverse, back, r, c).tree,
+            );
+        const kept = (rule: Records['validation']) => [rule, true] as const;
+        const cut = this.planCut('conditionalFormat', plan, rekey);
+        if (typeof cut === 'string') return cut;
+        const refusal = this.planCut('validation', plan, kept);
+        if (typeof refusal === 'string') return refusal;
+        // A chart's ref wholly in the block goes along, to another sheet too; one the block lands on stays, and as
+        // the move back would take it, undo puts it back.
         const along = (sheet: string, range: Rect) => sheet === op.sheet && within(range, block);
         const landedOn = (sheet: string, range: Rect) =>
             sheet === op.toSheet && !along(sheet, range) && within(range, target);
-        // On one sheet a rule's ranges wholly in the block go along: the list itself when none does.
-        const moved = (list: Rect[]): Rect[] =>
-            list.some((range) => within(range, block))
-                ? list.map((range) => (within(range, block) ? shifted(range) : range))
-                : list;
-        const returns = (list: readonly Rect[]) => list.some((range) => !within(range, block) && within(range, target));
-        if (oneSheet) {
-            for (const [id, validation] of from.stored.validation) {
-                const ranges = moved(validation.ranges);
-                if (ranges !== validation.ranges)
-                    writes.push(() => this.replace('validation', from, id, { ...validation, ranges }));
-                if (returns(validation.ranges)) restore.push(restoreOp('validation', op.sheet, id, validation, false));
-            }
-        }
         // The sheet the block leaves plans first and the one it lands on next: a refusal's key is the first found.
         for (const on of new Set([from, to, ...this.sheets.values()])) {
             if (on === to) {
@@ -432,25 +482,21 @@ export class BookRecords {
                     );
                 }
             }
-            const carries = oneSheet && on === from;
+            // A rule the block neither cuts nor lands on is read from the top left of its first range, which stays.
             for (const [id, rule] of on.stored.conditionalFormat) {
-                const ranges = carries ? moved(rule.ranges) : rule.ranges;
-                const ruled = ranges === rule.ranges ? rule : { ...rule, ranges };
-                const host = moveHost(rule.ranges, block, on === from, ranges[0] !== rule.ranges[0]);
-                const formula = host
-                    ? withFormula(ruled, (tree) => transformMove(tree, move, on.sheet, ...host).tree)
-                    : ruled;
-                if (formula === 'key-too-long') return formula;
-                const lands = carries && within(formula.ranges[0], target);
-                const backHost = moveHost(formula.ranges, target, on === to, lands);
-                const back = backHost
-                    ? withFormula(formula, (tree) => transformMove(tree, reverse, on.sheet, ...backHost).tree)
-                    : formula;
+                // From a third sheet a formula reads the block's sheets only by their ids.
+                const reads = on === from || on === to || namesSheet(rule, op.sheet) || namesSheet(rule, op.toSheet);
+                if (cut.has(id) || !reads) continue;
+                const [[row, column]] = rule.ranges;
+                const through = formulaThrough(
+                    rule,
+                    (tree) => transformMove(tree, move, on.sheet, row, column).tree,
+                    (tree) => transformMove(tree, reverse, on.sheet, row, column).tree,
+                );
+                if (through === 'key-too-long') return through;
+                const [formula, returned] = through;
                 if (formula !== rule) writes.push(() => this.replace('conditionalFormat', on, id, formula));
-                const returned = carries && returns(rule.ranges);
-                if (back === 'key-too-long' || ruleFormula(back) !== ruleFormula(rule) || returned) {
-                    restore.push(wholeOp('conditionalFormat', on.sheet, id, rule));
-                }
+                if (!returned) restore.push(wholeOp('conditionalFormat', on.sheet, id, rule));
             }
             for (const [id, chart] of on.stored.chart) {
                 let landed = false;
@@ -467,6 +513,83 @@ export class BookRecords {
             }
         }
         return planned(restore, writes);
+    }
+
+    // The rules of a type a move cuts or lands on, in order of id so every reader mints alike, and their ids. A rule
+    // keeps its cells outside the block and where it lands, and its cells in the block go along: on one sheet in the
+    // rule itself, to another as the rule there when all go, else as a new rule under an id minted from its own. Each
+    // comes back whole after the move back, which takes a new rule to the sheet the block left, where undo deletes it.
+    private planCut<T extends RuleKind>(
+        type: T,
+        { op, target, writes, restore }: CutPlan,
+        rekey: (rule: Records[T], host: Host, back: Host) => readonly [Records[T], boolean] | 'key-too-long',
+    ): Set<string> | 'key-too-long' | 'too-many-records' {
+        const from = this.held(op.sheet);
+        const to = this.held(op.toSheet);
+        const block = op.from;
+        const rowShift = target[0] - block[0];
+        const columnShift = target[1] - block[1];
+        const met = [...from.places[type].meeting(block), ...to.places[type].meeting(target)];
+        const minted = new Set<string>();
+        const cut = new Set<string>();
+        for (const id of [...new Set(met.map(([id]) => id))].sort(byId)) {
+            const on = this.owner[type].get(id);
+            const rule = on?.stored[type].get(id);
+            if (!on || !rule) continue;
+            const goes = rule.ranges.flatMap((range): Rect[] => {
+                const both = on === from && intersect(range, block);
+                return both
+                    ? [[both[0] + rowShift, both[1] + columnShift, both[2] + rowShift, both[3] + columnShift]]
+                    : [];
+            });
+            const cleared = [...(on === from ? [block] : []), ...(on === to ? [target] : [])];
+            const pieces: [Held, string, Rect[]][] = [];
+            if (from === to) pieces.push([on, id, rangesAfter(rule.ranges, cleared, goes)]);
+            else {
+                const stays = rangesAfter(rule.ranges, cleared, []);
+                const landed = rangesAfter([], [], goes);
+                if (stays.length > 0 || landed.length === 0) pieces.push([on, id, stays]);
+                if (landed.length > 0) pieces.push([to, stays.length > 0 ? this.minted(type, id, minted) : id, landed]);
+            }
+            cut.add(id);
+            // A rule the block takes along whole, which the move back brings home as it was, needs no restore.
+            let home = on === from && rule.ranges.every((range) => within(range, block)) && pieces.length === 1;
+            for (const [held, piece, ranges] of pieces) {
+                if (ranges.length > MAX_RULE_RANGES) return 'too-many-records';
+                if (piece !== id) restore.push(MADE_OP[type]({ sheet: op.sheet, id: piece }));
+                let record: Records[T] | undefined;
+                if (ranges.length > 0) {
+                    // Its formula is read at a cell the move leaves in place, so the cells that stay read as they did;
+                    // a piece that all moved is read where its first cell was.
+                    const [stays] = held === to ? ranges.flatMap((range) => outsideOf(range, target)) : ranges;
+                    const [row, column] = stays ?? ranges[0];
+                    const host: Cell = stays ? [row, column] : [row - rowShift, column - columnShift];
+                    const keyed = rekey({ ...rule, ranges }, [on.sheet, ...host], [held.sheet, row, column]);
+                    if (keyed === 'key-too-long') return keyed;
+                    record = keyed[0];
+                    home &&=
+                        keyed[1] &&
+                        ranges.length === goes.length &&
+                        ranges.every((range, at) => sameRect(range, goes[at]));
+                }
+                writes.push(() => this.replace(type, held, piece, record));
+            }
+            if (!home) restore.push(wholeOp(type, on.sheet, id, rule));
+        }
+        return cut;
+    }
+
+    // The id of the cells of rule `id` a move takes to another sheet, the same on every reader: the rule's own, cut
+    // short so it fits, with the first count no record of the type holds.
+    private minted(type: RuleKind, id: string, taken: Set<string>): string {
+        const stem = id.slice(0, MAX_ID_LENGTH - 9);
+        for (let n = 1; ; n += 1) {
+            const next = `${stem}.${n}`;
+            if (!this.owner[type].has(next) && !taken.has(next)) {
+                taken.add(next);
+                return next;
+            }
+        }
     }
 
     private held(sheet: string): Held {
@@ -529,6 +652,18 @@ function planned(restore: RecordOp[], writes: readonly (() => void)[]): Planned 
     };
 }
 
+// Whether what a post brings reads as what is held: objects, arrays and scalars, as a record and a sheet's fields are.
+function repeats(held: unknown, posted: unknown): boolean {
+    if (held === posted) return true;
+    if (typeof held !== 'object' || typeof posted !== 'object' || held === null || posted === null) return false;
+    if (Array.isArray(held)) {
+        return Array.isArray(posted) && held.length === posted.length && held.every((at, i) => repeats(at, posted[i]));
+    }
+    const keys = Object.keys(held);
+    if (keys.length !== Object.keys(posted).length) return false;
+    return keys.every((key) => repeats(Reflect.get(held, key), Reflect.get(posted, key)));
+}
+
 function overlaps(held: Held, id: string, rect: Rect): boolean {
     return held.places.merge.meeting(rect).some(([other]) => other !== id);
 }
@@ -549,29 +684,22 @@ function restoreOp<T extends ChangedKind>(
     return gone ? wholeOp(type, sheet, id, old) : CHANGE_OP[type]({ sheet, id, set: old });
 }
 
+// The engine's move of the op's block.
+export function moveOf({ sheet, from: [top, left, bottom, right], toSheet, toRow, toColumn }: MoveOp): Move {
+    const rows = bottom - top + 1;
+    return { fromSheet: sheet, row: top, column: left, rows, columns: right - left + 1, toSheet, toRow, toColumn };
+}
+
 // The ops in the one order every reader lists them, whatever order its records were made in: the sheet's own fields
 // first, then by type, a filter before its columns, then by id.
 function inOrder(ops: RecordOp[]): RecordOp[] {
     const rank = (op: RecordOp) => (op.type === 'sheet' ? -1 : KINDS.indexOf(op.type));
-    return ops.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return ops.sort((a, b) => rank(a) - rank(b) || byId(a.id, b.id));
 }
 
-// Where a rule is read during a move: the top-left of its first range, or, when the block leaves its sheet with cells
-// of the rule but not that range, the first cell it leaves behind. None when the block holds every range.
-function moveHost(
-    ranges: readonly Rect[],
-    block: Rect,
-    fromSheet: boolean,
-    firstMoves: boolean,
-): [number, number] | undefined {
-    const [[firstTop, firstLeft]] = ranges;
-    if (!fromSheet || firstMoves) return [firstTop, firstLeft];
-    for (const [top, left, bottom, right] of ranges) {
-        if (!covers(block, top, left)) return [top, left];
-        if (right > block[3]) return [top, block[3] + 1];
-        if (bottom > block[2]) return [block[2] + 1, left];
-    }
-    return undefined;
+// Ids by their code units, the one order every reader lists records in.
+function byId(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function withFields<R extends object>(record: R, set: FieldsOf<R>): R {

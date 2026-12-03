@@ -120,6 +120,11 @@
         color: var(--foreground);
     }
 
+    /* A folded block parts from the next paragraph as a paragraph does. */
+    details {
+        margin-bottom: var(--doc-space-after, 11pt);
+    }
+
     /* The link icon hangs in the left margin of its heading and shows while the heading is hovered; clicking it
        copies the link. A touch screen has no hover, so it goes there. */
     .heading-anchor {

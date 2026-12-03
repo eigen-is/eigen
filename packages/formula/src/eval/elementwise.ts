@@ -6,31 +6,49 @@
 
 import { CellKind, KIND_MASK } from '../store/column';
 import { Token } from '../text/lexer';
-import { CALC, NA, VALUE } from '../values/errors';
+import { NA, VALUE } from '../values/errors';
 import { textKey } from '../values/text-order';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
-import { arrayOf, isArray, isError, LONGEST_TEXT } from '../values/value';
+import { arrayOf, isArray, isError, isReference, LONGEST_TEXT } from '../values/value';
 import type { Evaluator } from './evaluator';
 import type { Lined } from './lift';
 import { lineUp, single } from './lift';
 import { arithmetic, compare, negate, operate, percent, real } from './operators';
-import { Banded } from './views';
+import { selection } from './selection';
+import { Banded, band } from './views';
 
-// An operand as an operator takes it: read, but a range still on its sheet.
-export type Term = Scalar | ArrayValue | Banded;
+// An operand laid out for an operator: read, but a range still on its sheet, banded as its array.
+type Laid = Scalar | ArrayValue | Banded;
 
-export function isSpread(term: Term): term is ArrayValue | Banded {
-    return term instanceof Banded || isArray(term);
+// An operand as an operator is given it. The range of an `=` or `<>` comes as its reference, its formulas computed
+// and its cells not looked at yet.
+export type Term = Laid | Reference;
+
+export function isSpread(term: Term): term is ArrayValue | Banded | Reference {
+    return term instanceof Banded || isArray(term) || isReference(term);
+}
+
+function isUnread(term: Term): term is Reference {
+    return !(term instanceof Banded) && isReference(term);
 }
 
 // The operator `op` on `a` and `b`, or with no `b` the sign `op` on `a`: one of the two is an array or a range.
 // The left element is read before the right one, as the left operand was before the right one was evaluated.
 export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Value {
+    const equality = op === Token.Equal || op === Token.NotEqual;
+    // One column against one value under `=` or `<>` answers from the column's index.
+    if (equality && b !== undefined && isUnread(a) && a.left === a.right && !isSpread(b)) {
+        return selection(ctx, a, b, op === Token.Equal, false);
+    }
+    if (equality && b !== undefined && isUnread(b) && b.left === b.right && !isSpread(a)) {
+        return selection(ctx, b, a, op === Token.Equal, true);
+    }
+    if (isUnread(a)) a = band(ctx, a);
+    if (b !== undefined && isUnread(b)) b = band(ctx, b);
     const arrays: (ArrayValue | Banded)[] = [];
     const first = isSpread(a) ? arrays.push(a) - 1 : -1;
     const second = b !== undefined && isSpread(b) ? arrays.push(b) - 1 : -1;
     const lined = lineUp(ctx, arrays, false);
-    if (lined === null) return CALC;
     const count = lined.down.count * lined.across.count;
     const sign = b === undefined;
     const keyed = op >= Token.Equal;
@@ -43,7 +61,6 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
     const leftStep = first < 0 ? 0 : 1;
     const rightStep = second < 0 ? 0 : 1;
     const numeric = !sign && op < Token.Concat;
-    const equality = op === Token.Equal || op === Token.NotEqual;
     // A comparison and a joined text are never a number.
     let nums = op >= Token.Concat ? null : new Float64Array(count);
     const items: Scalar[] = [];
@@ -63,7 +80,7 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
             item = keyed ? compare(op, x, y, true) : operate(op, x, y, false);
         }
         // A text made for an element takes its length of the formula's work.
-        if (typeof item === 'string' && !ctx.recalc.spend(item.length)) return CALC;
+        if (typeof item === 'string') ctx.recalc.spend(item.length);
         if (nums !== null) {
             if (typeof item === 'number') {
                 nums[at] = item;
@@ -86,13 +103,11 @@ function signed(op: number, value: Scalar): Scalar {
     return result ?? 0;
 }
 
-// The kind of an element that is no cell's kind: its value is read from the operand when the loop comes to it. It
-// is a reference, which reading can compute, a text no cell holds, or an error only a file knows.
+// The kind of an element that is no cell's kind, such as a reference or a text no cell holds: the loop reads it.
 const READ = 5;
 
 // One operand of an operation, laid out along its result as a column stores its cells: per element of the result
 // a kind, a number, which is 1 for TRUE and 0 for what is no number, and the id of a text or the code of an error.
-// One value is laid out once, for every element.
 class Operand {
     public readonly kind: Uint8Array;
     public readonly num: Float64Array;
@@ -113,7 +128,7 @@ class Operand {
     private readonly across: Int32Array | null;
 
     // `place` says which of the arrays that were lined up the operand is, and is -1 for one value.
-    public constructor(ctx: Evaluator, term: Term, lined: Lined, place: number, keyed: boolean) {
+    public constructor(ctx: Evaluator, term: Laid, lined: Lined, place: number, keyed: boolean) {
         const count = place < 0 ? 1 : lined.down.count * lined.across.count;
         this.ctx = ctx;
         this.banded = term instanceof Banded;

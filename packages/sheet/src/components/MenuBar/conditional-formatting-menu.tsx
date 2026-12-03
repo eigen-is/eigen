@@ -13,7 +13,8 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { ConditionRuleType } from '../../state';
-import { applyColorScalePreset, applyDataBarPreset, CF_PRESETS, clearSheetRules } from '../../state';
+import { CF_PRESETS } from '../../state';
+import { addPresetRule, deleteRules } from '../../state/writers/data';
 import { ConditionRules, RULE_COPY } from '../ConditionFormat/ConditionRules';
 import { ManageRules } from '../ConditionFormat/ManageRules';
 
@@ -71,8 +72,8 @@ const DATA_BAR_PRESETS = [
 ];
 
 const PRESET_SUBMENUS = [
-    { title: 'Color scale', presets: COLOR_SCALE_PRESETS, apply: applyColorScalePreset },
-    { title: 'Data bar', presets: DATA_BAR_PRESETS, apply: applyDataBarPreset },
+    { title: 'Color scale', presets: COLOR_SCALE_PRESETS },
+    { title: 'Data bar', presets: DATA_BAR_PRESETS },
 ];
 
 // The colors of a color scale from the highest value's down, or a data bar's one color. A preset never repeats a color.
@@ -113,12 +114,15 @@ export function ConditionalFormattingSubmenu() {
                     </DropdownMenuSub>
                 ))}
 
-                {PRESET_SUBMENUS.map(({ title, presets, apply }) => (
+                {PRESET_SUBMENUS.map(({ title, presets }) => (
                     <DropdownMenuSub key={title}>
                         <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent className="sheet-mousedown-cancel">
                             {presets.map(({ key, label }) => (
-                                <DropdownMenuItem key={key} onClick={() => setContext((ctx) => apply(ctx, key))}>
+                                <DropdownMenuItem
+                                    key={key}
+                                    onClick={() => setContext((ctx, apply) => addPresetRule(ctx, apply, key))}
+                                >
                                     <PresetSwatch presetKey={key} />
                                     <span>{label}</span>
                                 </DropdownMenuItem>
@@ -134,7 +138,15 @@ export function ConditionalFormattingSubmenu() {
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>Delete rule</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                        <DropdownMenuItem variant="destructive" onClick={() => setContext(clearSheetRules)}>
+                        <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() =>
+                                setContext((ctx, apply) => {
+                                    const rules = ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat');
+                                    deleteRules(ctx, apply, [...(rules?.keys() ?? [])]);
+                                })
+                            }
+                        >
                             Delete sheet rules
                         </DropdownMenuItem>
                     </DropdownMenuSubContent>

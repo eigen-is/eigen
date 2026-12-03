@@ -1,7 +1,7 @@
 // The dialog for one conditional-format rule, such as "Greater than" or "Top 10", opened from the Format menu. It
 // holds the rule's value and colors, and on Apply it checks them with conditionRuleError: a refused value keeps the
-// dialog open with the reason under the field, and a good one goes to addConditionRule. RULE_COPY names each rule
-// once, so this dialog and the places that list rules, such as the Format menu, show the same words.
+// dialog open with the reason under the field, and a good one adds the rule over the selection. RULE_COPY names each
+// rule once, so this dialog and the places that list rules, such as the Format menu, show the same words.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
 import { Button } from '@workspace/ui/components/button';
@@ -18,7 +18,8 @@ import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { ConditionRulesProps, ConditionRuleType } from '../../state';
-import { addConditionRule, conditionRuleError } from '../../state';
+import { conditionRuleError } from '../../state';
+import { addConditionRule } from '../../state/writers/data';
 
 // Each rule's name and description, shared by the Format menu, this dialog and Manage rules. A label such as "Equal to"
 // keeps its last word, because Manage rules puts the rule's value after it.
@@ -61,7 +62,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
         setError(undefined);
     };
     // Every value field points at the reason under it.
-    const describedBy = { 'aria-invalid': error !== undefined, 'aria-describedby': error && errorId };
+    const errorAria = { 'aria-invalid': error !== undefined, 'aria-describedby': error && errorId };
     const top = type === 'top10' || type === 'top10_percent';
     const percent = type === 'top10_percent' || type === 'last10_percent';
 
@@ -76,7 +77,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                         setError(refusal);
                         return false;
                     }
-                    setContext((ctx) => addConditionRule(ctx, rule));
+                    setContext((ctx, apply) => addConditionRule(ctx, apply, rule));
                 }}
             >
                 {type !== 'aboveAverage' && type !== 'belowAverage' && (
@@ -87,7 +88,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                             type === 'textContains') && (
                             <Input
                                 aria-label="Value"
-                                {...describedBy}
+                                {...errorAria}
                                 value={rule.rulesValue}
                                 onChange={(e) => edit({ rulesValue: e.target.value })}
                             />
@@ -96,7 +97,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                             <div className="flex items-center gap-2">
                                 <Input
                                     aria-label="Lower value"
-                                    {...describedBy}
+                                    {...errorAria}
                                     className="w-24"
                                     value={rule.betweenValue.value1}
                                     onChange={(e) =>
@@ -106,7 +107,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                                 <span className="text-sm">and</span>
                                 <Input
                                     aria-label="Upper value"
-                                    {...describedBy}
+                                    {...errorAria}
                                     className="w-24"
                                     value={rule.betweenValue.value2}
                                     onChange={(e) =>
@@ -119,7 +120,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                             <Input
                                 type="date"
                                 aria-label="Date"
-                                {...describedBy}
+                                {...errorAria}
                                 className="w-48"
                                 value={rule.dateValue}
                                 onChange={(e) => edit({ dateValue: e.target.value })}
@@ -142,7 +143,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                                 <Input
                                     type="number"
                                     aria-label={percent ? 'Percent of cells' : 'Number of cells'}
-                                    {...describedBy}
+                                    {...errorAria}
                                     className="w-20"
                                     value={rule.projectValue}
                                     onChange={(e) => edit({ projectValue: e.target.value })}

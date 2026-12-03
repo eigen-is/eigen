@@ -6,7 +6,7 @@ category: Basics
 tags: [sheets, cells, data, editing, keyboard, formula-bar]
 related: [sheets/get-started, sheets/create-and-edit, sheets/formulas]
 order: 30
-updated: 2026-11-11
+updated: 2026-12-02
 ---
 
 You can enter text, numbers, and formulas into any cell in Sheets, then edit or clear them at any time. Changes are saved automatically.
@@ -43,7 +43,7 @@ Press **Alt+Enter** (Mac: **⌥+Enter**) while a cell is open for editing. The c
 
 ## Clear cell contents
 
-Select one or more cells, then press **Delete** or **Backspace**. The values, formulas and links are removed, and the cells keep their formatting, such as colors, bold and number format. To remove the formatting too, apart from the number format, use **Format → Clear formatting**.
+Select one or more cells, then press **Delete** or **Backspace**. The values, formulas and links are removed, and the cells keep their formatting, such as colors, bold and number format. To remove the formatting too, use **Format → Clear formatting**.
 
 To clear contents from the right-click menu, right-click the selection and choose **Clear contents**. The same option is available under **Edit → Delete → Clear contents**.
 
@@ -64,6 +64,19 @@ To copy the top row of a selection into the rows below it, or its left column in
 Sheets copies each cell's value or formula, formatting, borders, and link. When filling formulas, Sheets adjusts relative cell references automatically. An empty source cell clears the value, formatting, borders, and link of the cells it fills.
 
 A filled cell also takes the data validation and conditional formatting of its source cell. Where the source cell has none, the filled cell loses its own, so a rule can end up with a gap in it.
+
+Merged cells in the source are merged again in each copy, and merged cells inside the filled range are replaced. A fill that would cut merged cells in two shows a notice and changes nothing.
+
+## Continue a series
+
+Drag the small square at the bottom-right corner of a selection down, up, left, or right. Sheets continues the series the selected cells start:
+
+- Two or more numbers continue their step, so 1 and 2 go on as 3, 4, 5. A single number is copied.
+- Dates continue by their step, or by month when they are months apart. Dates at the end of a month stay there, so 31 January and 28 February go on as 31 March and 30 April. A single date counts on by a day, and a single time by an hour.
+- Text that ends or starts with a number counts on, so Item 1 goes on as Item 2 and 1st as 2nd.
+- Day and month names continue as you wrote them, so Mon goes on as Tue and JAN as FEB.
+
+Dragging up or to the left counts down. Formulas and other cells are copied, as with **Ctrl+D**.
 
 ## Undo and redo
 

@@ -6,15 +6,16 @@
 
 import { describe, expect, mock, test } from 'bun:test';
 import type { CellLinkType } from '@workspace/lib/sheets';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import type { SheetsContext } from '../../state/factories/context';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { LinkEditCard } = await import('../../../components/LinkEditCard');
-type Context = import('../../../state').Context;
 
 const gridMouseDown = mock(() => {});
 
@@ -59,7 +60,7 @@ const openCard = async ({
                 isEditing,
             },
         },
-        (context: Context) =>
+        (context: SheetsContext) =>
             createElement(
                 'div',
                 { onMouseDown: gridMouseDown },
@@ -103,7 +104,7 @@ const pressEscape = () =>
         );
     });
 
-const link = (context: Context) => context.sheets[0].data?.[0][0]?.link;
+const link = (context: SheetsContext) => context.sheets[0].data?.[0][0]?.link;
 
 const hoverCard = (scrolling = false) => openCard({ isEditing: false, originAddress: 'https://eigen.is', scrolling });
 const shownCard = () => document.querySelector('button[aria-label="Edit link"]')?.parentElement;
@@ -161,6 +162,19 @@ test('the card goes when its cell loses the link, such as under a paste', async 
     expect(shownCard()).toBeUndefined();
 });
 
+// The link the last batch written put on A1.
+const saved = (batches: Op[][]) =>
+    batches
+        .at(-1)
+        ?.flatMap((op) =>
+            op.kind === 'input'
+                ? (op.cells ?? []).map(([, , cell]) => cell?.link)
+                : op.kind === 'format' && 'ranges' in op
+                  ? [op.set?.link]
+                  : [],
+        )
+        .find(Boolean);
+
 test('Apply saves the link, writes the display text and closes', async () => {
     const dialog = await openCard();
     expect(dialog.dialogs()).toHaveLength(1);
@@ -171,8 +185,11 @@ test('Apply saves the link, writes the display text and closes', async () => {
     await dialog.type('Display text', 'Eigen');
     await dialog.type('Link address', 'https://eigen.is');
     await dialog.click('Apply');
-    expect(link(dialog.context())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
-    expect(dialog.context().sheets[0].data?.[0]?.[0]?.v).toBe('Eigen');
+    const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+    expect(dialog.applied().at(-1)).toEqual([
+        { kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 0]], set: { fc: '#0000ff', un: 1 } },
+        { kind: 'input', sheet: 'id_1', cells: [[0, 0, { v: 'Eigen', link }]] },
+    ]);
     expect(dialog.context().linkCard).toBeUndefined();
     expect(dialog.dialogs()).toHaveLength(0);
 });
@@ -181,8 +198,17 @@ test('Enter in the address submits', async () => {
     const dialog = await openCard();
     await dialog.type('Link address', 'https://eigen.is');
     await act(async () => pressEnter(dialog.field('Link address')));
-    expect(link(dialog.context())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
+    expect(saved(dialog.applied())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
     expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('Remove link takes the link off its own cell', async () => {
+    const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')?.click());
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 0]], clear: ['link', 'fc', 'un'] }],
+    ]);
+    expect(dialog.context().linkCard).toBeUndefined();
 });
 
 test('an address Sheets cannot open says why, and Enter keeps it as typed', async () => {
@@ -213,11 +239,36 @@ test('a click outside closes the dialog', async () => {
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
+// A browser that refuses the clipboard rejects the write, which must reach the error toast, not the console.
+test('Copy link writes the address, and a refused clipboard rejects nothing unhandled', async () => {
+    const writeText = mock(() => Promise.reject(new Error('denied')));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const unhandled = mock(() => {});
+    process.on('unhandledRejection', unhandled);
+    try {
+        await hoverCard();
+        await clickLabelled('Copy link');
+        await settle();
+        expect(writeText).toHaveBeenCalledWith('https://eigen.is');
+        expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+        process.off('unhandledRejection', unhandled);
+    }
+});
+
 test('the pencil on the hover card opens Edit link on the link as it is', async () => {
     const dialog = await openEditLink();
     expect(dialog.title()).toBe('Edit link');
     expect(dialog.field('Link address').value).toBe('https://eigen.is');
     expect(dialog.context().linkCard).toBeUndefined();
+});
+
+// A rendered context is a version the grid may still read, so the pencil writes a new card.
+test('the pencil leaves the card of the context before it as it was', async () => {
+    const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
+    const before = dialog.context().linkCard;
+    await clickLabelled('Edit link');
+    expect(before?.isEditing).toBe(false);
 });
 
 test("a mouse press in the dialog doesn't reach the grid", async () => {
@@ -351,6 +402,6 @@ describe('the range picker', () => {
         await dialog.click('Select');
         expect(dialog.context().currentSheetId).toBe('id_1');
         await dialog.click('Apply');
-        expect(link(dialog.context())).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
+        expect(saved(dialog.applied())).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
     });
 });

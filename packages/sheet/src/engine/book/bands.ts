@@ -4,12 +4,19 @@
 // defaults. The workbook holds one per sheet for its appliers, and each write adds what it changed to the workbook's
 // count. Neighbouring bands never hold equal lists, so equal sheets are equal arrays.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { LinesOp, MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import { firstPushed, GRID_COLUMNS, GRID_ROWS, keptFrom, mapIndex } from '@workspace/formula/text';
+import type { MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { LineMap } from './record-lines';
 import { RunList } from './run-list';
 
 // The columns from `first` up to the next band's first, or to the grid's last column.
 type Band = { first: number; list: RunList };
+// Lines of a reorder that land together: `length` lines from `from` on land from `to` on.
+export type Stretch = { to: number; from: number; length: number };
+// What a reorder writes over the columns c0 to c1: each span wears what its look brings.
+type Pieces = { c0: number; c1: number; spans: Span[]; looks: number[] };
+
+const asId = (look: number) => look;
 
 // A rectangle of cells that wear one look, by its id or as it is, every bound inclusive.
 export type LookSpan<L = number> = {
@@ -26,7 +33,7 @@ export class Bands {
     // From a snapshot's flat bands (first column, n, n pairs of start row and look index i: `looks[i - 1]`, 0 plain),
     // equal neighbours joined. `held` counts every sheet's runs and bands, and each write here adds what it changed.
     public constructor(
-        flat: readonly number[],
+        flat: ArrayLike<number>,
         looks: readonly number[],
         private readonly held: { runs: number; bands: number },
     ) {
@@ -48,11 +55,14 @@ export class Bands {
         return this.bands[this.bandAt(column)].list.lookAt(row);
     }
 
-    // The spans that tile a rectangle, plain ones included, in column order then row order.
-    public *spans([top, left, bottom, right]: Rect): Generator<LookSpan> {
+    // The spans that tile a rectangle, plain ones included, in column order then row order, each with its look's id
+    // or what `read` makes of it.
+    public spans(rect: Rect): Generator<LookSpan>;
+    public spans<L>(rect: Rect, read: (look: number) => L): Generator<LookSpan<L>>;
+    public *spans([top, left, bottom, right]: Rect, read = asId): Generator<LookSpan<unknown>> {
         const { bands } = this;
         for (let b = this.bandAt(left); b < bands.length && bands[b].first <= right; b += 1) {
-            yield* this.under(b, top, left, bottom, right);
+            yield* this.under(b, top, left, bottom, right, read);
         }
     }
 
@@ -151,7 +161,7 @@ export class Bands {
         for (; b < bands.length && bands[b].first <= right; b += 1) {
             const before = replaced.length;
             for (const [top, bottom] of rows) {
-                for (const span of this.under(b, top, left, bottom, right)) {
+                for (const span of this.under(b, top, left, bottom, right, asId)) {
                     if (to(span.look) !== span.look) replaced.push(span);
                 }
             }
@@ -191,45 +201,135 @@ export class Bands {
         return covered;
     }
 
-    // Whether the insert would push off the grid's end a line that does not wear the look of the last line that
-    // stays, or of plain when none stays. Such an insert has no delete that undoes it.
-    public wouldPush({ rows, count }: LinesOp): boolean {
+    // The lines of a rectangle in a new order, each stretch landing whole: every cell wears `wear` of the look it brings
+    // and the look of the place it lands on. A band with one look over the rectangle's rows keeps it in a reorder of
+    // rows, and a column that lands in its own band keeps its list, since a look worn over itself is itself.
+    public reorder(
+        [top, left, bottom, right]: Rect,
+        rows: boolean,
+        stretches: readonly Stretch[],
+        wear: (moved: number, kept: number) => number,
+    ): void {
+        const { bands } = this;
+        // Every list is read before the first write.
+        const writes: Pieces[] = [];
         if (rows) {
-            return this.bands.some(({ list }) => list.count > 0 && list.startOf(list.count - 1) >= GRID_ROWS - count);
+            for (let b = this.bandAt(left); b < bands.length && bands[b].first <= right; b += 1) {
+                const { first, list } = bands[b];
+                if (list.runAt(top) === list.runAt(bottom)) continue;
+                const write: Pieces = { c0: Math.max(left, first), c1: right, spans: [], looks: [] };
+                if (b + 1 < bands.length) write.c1 = Math.min(right, bands[b + 1].first - 1);
+                for (const { to, from, length } of stretches) {
+                    if (to !== from) piecesOf(list, from, from + length - 1, to - from, write);
+                }
+                writes.push(write);
+            }
+        } else {
+            for (const { to, from, length } of stretches) {
+                for (let at = 0; at < length && to !== from; at += 1) {
+                    const source = this.bandAt(from + at);
+                    if (source === this.bandAt(to + at)) continue;
+                    const write: Pieces = { c0: to + at, c1: to + at, spans: [], looks: [] };
+                    piecesOf(bands[source].list, top, bottom, 0, write);
+                    writes.push(write);
+                }
+            }
         }
-        const last = this.bands[this.bands.length - 1];
-        return last.first >= GRID_COLUMNS - count && (last.first > 0 || last.list.count > 0);
+        for (const { c0, c1, spans, looks } of writes) {
+            this.each(c0, c1, (list) => list.format(spans, (kept, at) => wear(looks[at], kept)));
+        }
     }
 
-    // New lines wear the look of the line `like`: the one before them, the one they push on, or plain when there is
-    // none. Lines that enter at the grid's end on a delete wear the look of the last line that stays.
-    public lines({ rows, insert, index, count, like = -1 }: LinesOp): LookSpan[] {
+    // The most a reorder can add to the runs and bands: per list it writes, the runs it reads there and lands on, one
+    // for each stretch it lands, and the copies a cut of the bands makes at the rectangle's edges.
+    public reorderGrowth(rect: Rect, rows: boolean, stretches: readonly Stretch[]): { runs: number; bands: number } {
+        const [top, left, bottom, right] = rect;
         const { bands } = this;
-        const last = index + count - 1;
+        const runsIn = (list: RunList) => list.runAt(bottom) - list.runAt(top) + 1;
+        if (rows) {
+            const { runs, bands: cut } = this.growth([[left, right]]);
+            let more = runs;
+            for (let b = this.bandAt(left); b < bands.length && bands[b].first <= right; b += 1) {
+                const { list } = bands[b];
+                if (runsIn(list) > 1) more += 2 * runsIn(list) + stretches.length;
+            }
+            return { runs: more, bands: cut };
+        }
+        const columns: Span[] = [];
+        let runs = 0;
+        for (const { to, from, length } of stretches) {
+            if (to === from) continue;
+            columns.push([to, to + length - 1]);
+            for (let at = 0; at < length; at += 1) {
+                runs += runsIn(bands[this.bandAt(from + at)].list) + runsIn(bands[this.bandAt(to + at)].list);
+            }
+        }
+        const growth = this.growth(columns);
+        return { runs: runs + growth.runs, bands: growth.bands + 2 * columns.length };
+    }
+
+    // Whether the insert would push off the grid's end a line that does not wear the look of the last line that
+    // stays, or of plain when none stays. Such an insert has no delete that undoes it.
+    public wouldPush({ rows, axis }: LineMap): boolean {
+        const pushed = firstPushed(axis);
+        if (rows) return this.bands.some(({ list }) => list.count > 0 && list.startOf(list.count - 1) >= pushed);
+        const last = this.bands[this.bands.length - 1];
+        return last.first >= pushed && (last.first > 0 || last.list.count > 0);
+    }
+
+    // The new lines of each span wear the look of the line `like` names, or plain with none; lines that enter at the
+    // grid's end on a delete, the look of the last line that stays. Returns the deleted spans, in column order.
+    public lines({ rows, axis, edit }: LineMap): LookSpan[] {
+        const { bands } = this;
+        const { insert, spans, like } = edit;
         if (insert) {
-            if (rows) for (const band of bands) this.rewrite(band.list, (list) => list.insertRows(index, count, like));
+            if (rows) for (const band of bands) this.rewrite(band.list, (list) => list.insertRows(axis, like));
             else {
-                // Beside the column `like` the new columns only widen its band.
-                const from = like === index ? index + 1 : index;
-                for (let i = bands.length - 1; i > 0 && bands[i].first >= from; i -= 1) bands[i].first += count;
-                if (like < 0) this.each(index, last, (list) => list.format([[0, GRID_ROWS - 1]], () => 0));
+                // Beside the column they are like, the new columns only widen its band.
+                for (let i = bands.length - 1; i > 0 && bands[i].first >= axis.at[0]; i -= 1) {
+                    const { first } = bands[i];
+                    bands[i].first = like === 'after' ? mapIndex(axis, first - 1) + 1 : mapIndex(axis, first);
+                }
+                if (like === undefined) {
+                    for (const [first, last] of spans) {
+                        this.each(first, last, (list) => list.format([[0, GRID_ROWS - 1]], () => 0));
+                    }
+                }
             }
             return [];
         }
-        const removed = [...this.spans(rows ? [index, 0, last, GRID_COLUMNS - 1] : [0, index, GRID_ROWS - 1, last])];
+        const removed: LookSpan[] = [];
         if (rows) {
-            for (const band of bands) this.rewrite(band.list, (list) => list.deleteRows(index, count));
+            // Band by band, the spans down each: one band's runs are walked once for all of them.
+            for (let b = 0; b < bands.length; b += 1) {
+                for (const [first, last] of spans) {
+                    for (const span of this.under(b, first, 0, last, GRID_COLUMNS - 1, asId)) removed.push(span);
+                }
+                this.rewrite(bands[b].list, (list) => list.deleteRows(axis));
+            }
             this.join(1, bands.length - 1);
-        } else {
-            const low = this.split(index);
-            const high = this.split(index + count);
-            const before = bands.length;
-            for (const { list } of bands.splice(low, high - low)) this.held.runs -= list.count;
-            for (let i = low; i < bands.length; i += 1) bands[i].first -= count;
-            if (bands.length === 0) bands.push({ first: 0, list: new RunList() });
-            this.held.bands += bands.length - before;
-            this.join(low, low);
+            return removed;
         }
+        for (const [first, last] of spans) {
+            for (const span of this.spans([0, first, GRID_ROWS - 1, last])) removed.push(span);
+        }
+        // A band starts at the first of its columns that stays, and is gone with none.
+        const held = bands.splice(0);
+        for (const band of held) {
+            const first = keptFrom(axis, band.first);
+            const start = first < GRID_COLUMNS ? mapIndex(axis, first) : GRID_COLUMNS;
+            const before = bands[bands.length - 1];
+            if (start === GRID_COLUMNS || before?.first === start) {
+                const gone = start === GRID_COLUMNS ? band : bands.splice(-1, 1, { ...band, first: start })[0];
+                this.held.runs -= gone.list.count;
+                this.held.bands -= 1;
+            } else bands.push({ ...band, first: start });
+        }
+        if (bands.length === 0) {
+            bands.push({ first: 0, list: new RunList() });
+            this.held.bands += 1;
+        }
+        this.join(1, bands.length - 1);
         return removed;
     }
 
@@ -246,15 +346,23 @@ export class Bands {
     }
 
     // The spans of one band that tile the part of a rectangle in its columns, rows down, a list with no run as one.
-    private *under(b: number, top: number, left: number, bottom: number, right: number): Generator<LookSpan> {
+    private *under<L>(
+        b: number,
+        top: number,
+        left: number,
+        bottom: number,
+        right: number,
+        read: (look: number) => L,
+    ): Generator<LookSpan<L>> {
         const { bands } = this;
         const { first, list } = bands[b];
         const c0 = Math.max(left, first);
         const c1 = Math.min(right, (b + 1 < bands.length ? bands[b + 1].first : GRID_COLUMNS) - 1);
-        if (list.count === 0) yield { c0, c1, r0: top, r1: bottom, look: 0 };
+        if (list.count === 0) yield { c0, c1, r0: top, r1: bottom, look: read(0) };
         for (let i = list.runAt(top); i < list.count && list.startOf(i) <= bottom; i += 1) {
             const end = i + 1 < list.count ? list.startOf(i + 1) : GRID_ROWS;
-            yield { c0, c1, r0: Math.max(top, list.startOf(i)), r1: Math.min(bottom, end - 1), look: list.lookOf(i) };
+            const r1 = Math.min(bottom, end - 1);
+            yield { c0, c1, r0: Math.max(top, list.startOf(i)), r1, look: read(list.lookOf(i)) };
         }
     }
 
@@ -303,5 +411,20 @@ export class Bands {
         bands.splice(kept, dropped);
         this.held.bands -= dropped;
         return dropped;
+    }
+}
+
+// The runs of `list` over the rows `first` to `last`, each as a span `shift` rows on with its look, a list with no run
+// as one plain span.
+function piecesOf(list: RunList, first: number, last: number, shift: number, { spans, looks }: Pieces): void {
+    if (list.count === 0) {
+        spans.push([first + shift, last + shift]);
+        looks.push(0);
+        return;
+    }
+    for (let run = list.runAt(first); run < list.count && list.startOf(run) <= last; run += 1) {
+        const end = run + 1 < list.count ? list.startOf(run + 1) - 1 : GRID_ROWS - 1;
+        spans.push([Math.max(first, list.startOf(run)) + shift, Math.min(last, end) + shift]);
+        looks.push(list.lookOf(run));
     }
 }

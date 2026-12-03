@@ -6,15 +6,19 @@
 // their props, since they are tested where they live; the column and its lifecycle are the real ones.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { CommentEntry } from '@workspace/lib/types/chat';
+import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
-import type { Sheet } from '@workspace/sheet';
+import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { cellsOf } from '../../../../../../packages/sheet/src/engine/book/handle';
+import { Workbook } from '../../../../../../packages/sheet/src/engine/book/workbook';
+import { documentOf } from '../../../../../../packages/sheet/src/test/document';
 
 installHappyDom();
 
@@ -25,13 +29,18 @@ const { QueryClientProvider } = await import('@tanstack/react-query');
 
 type GridProps = {
     ref: { current: unknown };
+    allowEdit: boolean;
+    toolbarLeftItems: ReactElement<{ canWrite: boolean }>;
     toolbarRightItems: ReactNode;
     rightSlot: ReactNode;
-    onChange: (sheets: readonly Sheet[], shown: string) => void;
+    onChange: (book: Book, shown: string) => void;
     hooks: {
         onCommentHover: (target: CommentHoverTarget | null) => void;
-        onActiveObjectChange: (item: SheetFloatingItem | null) => void;
+        onActiveObjectChange: (item: FloatingRecordItem | null) => void;
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
+        getCommentInfo: (row: number, column: number) => { card: unknown } | null;
+        onPasteImageFile?: (file: File) => Promise<void>;
+        onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     };
 };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
@@ -39,6 +48,9 @@ type SearchProps = { commentSearch?: DocCommentSearch; rightInsetPx?: number; ch
 
 const seen: {
     grid?: GridProps;
+    dropArmed?: boolean;
+    canReplace?: boolean;
+    dialogs?: Record<string, unknown>;
     hoverCard?: HoverCardProps;
     toggleComments?: () => void;
     toggleActivity?: () => void;
@@ -48,21 +60,30 @@ const seen: {
 let mounts = 0;
 const calls: unknown[] = [];
 const workbook = {
+    book: () => book,
     revealSearchMatch: (cell: unknown) => calls.push(['reveal', cell]),
     focusGrid: () => calls.push(['focus grid']),
+    insertImages: (images: { mediaName: string }[]) => {
+        calls.push(['insert images', images.map((i) => i.mediaName)]);
+        return landing;
+    },
 };
+// The upload a test settles, with the file the drive stored or null for a failed one, and the signal it was sent with.
+let settleUpload: (stored: { name: string } | null) => void = () => {};
+let uploadSignal: AbortSignal | undefined;
+// Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
+let landing = true;
+const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
 const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
 let doc = new Y.Doc();
 const sheet = {
-    initialData: [{ id: 's1', name: 'One', order: 0 }],
-    loadFailed: false,
+    stored: documentOf(undefined).stored,
     synced: true,
     offline: false,
     loaded: true,
     storageUnavailable: false,
     storageGone: false,
     unsyncedEdits: false,
-    handleOp: () => {},
     docRef: { current: doc },
     provider: null,
 };
@@ -80,6 +101,8 @@ const realUiComments = { ...(await import('@workspace/ui/components/comments')) 
 const realThread = { ...(await import('@workspace/ui/components/comments/comment-thread')) };
 const realSearch = { ...(await import('@workspace/ui/components/search/doc-search-provider')) };
 const realCards = { ...(await import('@workspace/ui/components/cards')) };
+const realDropTarget = { ...(await import('@workspace/ui/hooks/use-file-drop-target')) };
+const realUploads = { ...(await import('@workspace/ui/components/upload-provider')) };
 const realUseSheet = { ...(await import('../../../components/sheets/hooks/use-sheet')) };
 const realPresence = { ...(await import('../../../components/sheets/hooks/use-presence')) };
 const realSearchController = { ...(await import('../../../components/sheets/hooks/use-search-controller')) };
@@ -91,8 +114,29 @@ mock.module('@workspace/lib/comments', () => ({ ...realComments, useCommentHover
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
-    useUploadFile: () => ({ mutateAsync: () => {} }),
-    useZombieMediaSweep: () => {},
+    useUploadFile: () => ({
+        mutateAsync: ({ onProgress, signal }: { onProgress?: (percent: number) => void; signal?: AbortSignal }) =>
+            new Promise((resolve, reject) => {
+                onProgress?.(50);
+                uploadSignal = signal;
+                signal?.addEventListener('abort', () => reject(signal.reason));
+                settleUpload = (stored) => (stored ? resolve(stored) : reject(new Error('Upload failed')));
+            }),
+    }),
+}));
+mock.module('@workspace/ui/components/upload-provider', () => ({
+    ...realUploads,
+    useUpload: () => ({
+        createUpload: (name: string, cancel?: () => void) => {
+            const chip = { name, told: [] as unknown[], cancel };
+            chips.push(chip);
+            return {
+                updateProgress: (percent: number) => chip.told.push(percent),
+                complete: () => chip.told.push('done'),
+                error: (message?: string) => chip.told.push(['failed', message]),
+            };
+        },
+    }),
 }));
 function Grid(props: GridProps) {
     seen.grid = props;
@@ -128,7 +172,10 @@ mock.module('@workspace/ui/components/comments', () => ({
         seen.hoverCard = props;
         return null;
     },
-    CommentLifecycleDialogs: Nothing,
+    CommentLifecycleDialogs: (props: Record<string, unknown>) => {
+        seen.dialogs = props;
+        return null;
+    },
 }));
 // The thread's chat room fetches; only what the column hands it is under test here.
 mock.module('@workspace/ui/components/comments/comment-thread', () => ({
@@ -142,10 +189,20 @@ mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
     },
 }));
 mock.module('@workspace/ui/components/cards', () => ({ ...realCards, CardFormDialog: Nothing }));
+mock.module('@workspace/ui/hooks/use-file-drop-target', () => ({
+    ...realDropTarget,
+    useFileDropTarget: (_onFiles: unknown, armed: boolean) => {
+        seen.dropArmed = armed;
+        return { targetProps: {}, isDragging: false };
+    },
+}));
 mock.module('../../../components/sheets/hooks/use-sheet', () => ({ useSheet: () => sheet }));
 mock.module('../../../components/sheets/hooks/use-presence', () => ({ usePresence: () => () => {} }));
 mock.module('../../../components/sheets/hooks/use-search-controller', () => ({
-    useSheetSearchController: () => null,
+    useSheetSearchController: (_workbook: unknown, _book: unknown, canReplace: boolean) => {
+        seen.canReplace = canReplace;
+        return null;
+    },
 }));
 // Every request hangs, so the comment rows and the chat folder are what the test sets.
 const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
@@ -163,6 +220,8 @@ afterAll(() => {
     mock.module('@workspace/ui/components/comments/comment-thread', () => realThread);
     mock.module('@workspace/ui/components/search/doc-search-provider', () => realSearch);
     mock.module('@workspace/ui/components/cards', () => realCards);
+    mock.module('@workspace/ui/hooks/use-file-drop-target', () => realDropTarget);
+    mock.module('@workspace/ui/components/upload-provider', () => realUploads);
     mock.module('../../../components/sheets/hooks/use-sheet', () => realUseSheet);
     mock.module('../../../components/sheets/hooks/use-presence', () => realPresence);
     mock.module('../../../components/sheets/hooks/use-search-controller', () => realSearchController);
@@ -186,19 +245,38 @@ const path = drivePath({
 
 // The card sits on the second tab, which is not the open one.
 const FIRST_CELL = { sheetId: 's2', r: 1, c: 1 };
-const tabs: Sheet[] = [
-    { id: 's1', name: 'One', order: 0, data: [[null]] },
-    { id: 's2', name: 'Two', order: 1, data: [[null], [null, { commentCardIds: ['c1'] }]] },
-];
-const image: SheetFloatingItem = {
+const tab = (id: string, name: string, order: string, comment: Record<string, { row: number; column: number }>) => ({
+    id,
+    fields: { name, order },
+    cells: [],
+    looks: [],
+    bands: [0, 0],
+    rows: [],
+    columns: [],
+    records: { comment },
+});
+const held = new Workbook({
+    g: 0,
+    now: 0,
+    seed: 0,
+    computed: false,
+    formulas: [],
+    sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
+});
+const book = cellsOf(held, held.engine);
+const image: FloatingRecordItem = {
     kind: 'image',
-    object: { id: 'i1', mediaName: 'a.png', x: 0, y: 0, width: 10, height: 10, index: 'a0' },
+    id: 'i1',
+    object: { mediaName: 'a.png', x: 0, y: 0, width: 10, height: 10, index: 'a0' },
 };
 
 let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     calls.length = 0;
+    chips.length = 0;
+    uploadSignal = undefined;
+    landing = true;
     mounts = 0;
     hover.report.mockClear();
     doc = new Y.Doc();
@@ -217,7 +295,15 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20))
 
 // The editor under a route that reads the editor search, as the sheet route does. Rows null leave the comment index
 // unanswered.
-async function renderEditor(entries = ['/'], { isMobile = false, rows = [] as CommentEntry[] | null } = {}) {
+async function renderEditor(
+    entries = ['/'],
+    {
+        isMobile = false,
+        rows = [] as CommentEntry[] | null,
+        mediaFolderId = null as string | null,
+        canWrite = true,
+    } = {},
+) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     if (rows) queryClient.setQueryData(commentKeys.list('owner-1', 'm1', 'x1'), rows);
     queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'x1'), []);
@@ -227,8 +313,8 @@ async function renderEditor(entries = ['/'], { isMobile = false, rows = [] as Co
     function Page() {
         return createElement(SheetEditor, {
             path,
-            canWrite: true,
-            mediaFolderId: null,
+            canWrite,
+            mediaFolderId,
             chatFolderId: 'chats',
             onAccessDialogOpen: () => {},
         });
@@ -280,7 +366,7 @@ async function renderEditor(entries = ['/'], { isMobile = false, rows = [] as Co
     ));
     const { grid } = seen;
     if (!grid) throw new Error('the editor did not render');
-    await act(async () => grid.onChange(tabs, 's1'));
+    await act(async () => grid.onChange(book, 's1'));
     await settle();
     return grid;
 }
@@ -480,4 +566,139 @@ test('on a phone the find bar spans the screen', async () => {
     await renderEditor(['/'], { isMobile: true });
     await run(seen.toggleComments);
     expect(seen.search?.rightInsetPx).toBeUndefined();
+});
+
+// The grid asks for the card on a cell of the open tab, which the host finds in the book.
+test("the grid's comment lookup reads the open tab's cell in the book", async () => {
+    const grid = await renderEditor();
+    expect(grid.hooks.getCommentInfo(1, 1)).toBeNull();
+    await act(async () => grid.onChange(book, 's2'));
+    expect(seen.grid?.hooks.getCommentInfo(1, 1)?.card).toMatchObject({ id: 'c1', chatName: 'chat-1.eigenchat' });
+    expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
+});
+
+// The grid writes images, charts, comment anchors and replace, so a writer's drop, paste, comment, panel and replace are
+// armed.
+test("a writer's grid edits, and what uploads or writes images and comments for it is armed, and replace", async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    expect(grid.allowEdit).toBe(true);
+    for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
+        expect(grid.hooks).toHaveProperty(hook);
+    }
+    expect(grid.hooks).toHaveProperty('onDeleteComment');
+    expect(seen.dropArmed).toBe(true);
+    expect(seen.canReplace).toBe(true);
+    expect(grid.toolbarLeftItems.props.canWrite).toBe(true);
+    expect(seen.dialogs?.canWrite).toBe(true);
+    await run(() => grid.hooks.onActiveObjectChange(image));
+    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-testid="slot"] input')];
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.every((field) => !field.disabled)).toBe(true);
+});
+
+// The sheet never holds a name that is not yet a file, so the upload shows in its chip until it settles.
+test('a pasted image shows its upload in a chip and goes in once it settles, under the stored name; a failed upload inserts nothing', async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert images');
+        const file = new File(['x'], 'cat.png', { type: 'image/png' });
+        const pasted = grid.hooks.onPasteImageFile?.(file);
+        await settle();
+        expect(inserted()).toEqual([]);
+        expect(chips).toMatchObject([{ name: 'cat.png', told: [50] }]);
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
+        expect(chips[0]?.told).toEqual([50, 'done']);
+        const failed = grid.hooks.onPasteImageFile?.(file);
+        await settle();
+        settleUpload(null);
+        await act(async () => failed);
+        expect(inserted()).toHaveLength(1);
+        expect(chips[1]?.told).toEqual([50, ['failed', undefined]]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+// A grid that takes no edit when the upload settles, as while a sort waits or the document loads again.
+test('an uploaded image the grid refuses says in its chip that it was not added', async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        landing = false;
+        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
+        await settle();
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+test("the chip's cancel aborts the upload, and nothing goes in", async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
+        await settle();
+        await act(async () => chips[0]?.cancel?.());
+        expect(uploadSignal?.aborted).toBe(true);
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(calls).toEqual([]);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
+});
+
+test("a viewer's grid edits nothing and arms no drop, image hook or replace", async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1', canWrite: false });
+    expect(grid.allowEdit).toBe(false);
+    expect(seen.dropArmed).toBe(false);
+    expect(seen.canReplace).toBe(false);
+    expect(grid.toolbarLeftItems.props.canWrite).toBe(false);
+    for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile']) {
+        expect(grid.hooks).not.toHaveProperty(hook);
+    }
+});
+
+// An image of this sheet's media folder goes in under its own name; one from elsewhere is first copied (a fetch that
+// never answers here), and a name a stored image can't hold is dropped, so no batch the readers refuse is written.
+test("the pasted images of this sheet's own media go in as one insert, and the others wait for their copy", async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    const item = (mediaName: string, sourceParentId: string): EigenClipboardImageItem => ({
+        type: 'image',
+        mediaName,
+        sourcePathId: 'p1',
+        sourceParentId,
+        sourceOwnerId: 'owner-1',
+        sourceMountId: 'm1',
+        width: 40,
+        height: 30,
+    });
+    await run(() =>
+        grid.hooks.onPasteEigenImages?.([
+            item('a.png', 'media-1'),
+            item('../secret.png', 'media-1'),
+            item(`${'x'.repeat(300)}.png`, 'media-1'),
+            item('far.png', 'media-2'),
+            item('b.png', 'media-1'),
+        ]),
+    );
+    expect(calls).toEqual([['insert images', ['a.png', 'b.png']]]);
+    calls.length = 0;
+    await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
+    expect(calls).toEqual([['insert images', ['c.png']]]);
 });

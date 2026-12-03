@@ -1,8 +1,9 @@
 // The benchmark run: speed on Bun and on Node, correctness on every recorded row, and coverage, written to the
 // results file the README is rendered from. Every timed run is a fresh child process of one engine and one workload,
 // never two at once, on a quiet machine, and a time counts only when the engine's values match ours. A run can measure
-// some engines again and keep the others' figures from the results file, as after a change to our engine. A quick run
-// does the same at reduced sizes and prints its tables instead of writing the published results.
+// some engines again and keep the others' figures from the results file, as after a change to our engine; every run
+// keeps the whole-app figures timed by hand in a browser. A quick run does the same at reduced sizes and prints its
+// tables instead of writing the published results.
 
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -17,7 +18,7 @@ import { HYPERFORMULA_CONFIG } from './engines';
 import { marks } from './readme';
 import { readData } from './rows';
 import type { EngineName, Measured, Workload } from './speed';
-import { ENGINES, LONG_RUN, workloads } from './speed';
+import { ENGINES, LONG_RUN, median, workloads } from './speed';
 
 // A quick run's sizes and sample: a look in a few minutes, not the published numbers.
 const QUICK = { scale: 10, rounds: 3, reps: 1, every: 100 } as const;
@@ -58,6 +59,8 @@ export type SpeedCell = {
     // Set when the figure has fewer rounds than its run, as a long run gets.
     readonly rounds?: number;
     readonly note?: string;
+    // A too slow engine's one run, in whole seconds, when it finished.
+    readonly seconds?: number;
 };
 export type SpeedRow = {
     readonly workload: string;
@@ -87,6 +90,35 @@ export type EngineVerdicts = {
     readonly byFile: Readonly<Record<string, Readonly<Record<Verdict, number>>>>;
     readonly hung: readonly string[];
 };
+export type Product = 'eigen' | 'google' | 'excel';
+// A product timed off screenshots has, per run, the window its change appeared in: from the last screenshot
+// without it to the first with it, from 0 when the first one after the action showed it already.
+export type AppFigure =
+    | { readonly runs: readonly number[] }
+    | { readonly windows: readonly (readonly [number, number])[] }
+    | { readonly missing: string };
+export type AppMeasure = {
+    readonly name: string;
+    readonly what: string;
+    readonly how: Readonly<Record<Product, string>>;
+    readonly rows: readonly {
+        readonly file: string;
+        readonly unit: string;
+        readonly figures: Readonly<Record<Product, AppFigure>>;
+    }[];
+};
+// The whole app in a browser against Google Sheets and Excel for the web, timed by hand: no run measures it, and
+// every run keeps it.
+export type AppResults = {
+    readonly date: string;
+    readonly head: string;
+    readonly browser: string;
+    readonly machine: string;
+    readonly load: string;
+    readonly eigen: string;
+    readonly files: readonly { readonly name: string; readonly what: string }[];
+    readonly measures: readonly AppMeasure[];
+};
 export type Results = {
     readonly generated: string;
     readonly quick: boolean;
@@ -108,6 +140,7 @@ export type Results = {
         readonly engines: Readonly<Record<EngineName, EngineVerdicts>>;
     };
     readonly coverage?: Coverage;
+    readonly app?: AppResults;
 };
 
 function loadText(): string {
@@ -123,11 +156,6 @@ function waitForQuiet(limit: number): void {
         process.stderr.write(`waiting: 1-minute load ${os.loadavg()[0].toFixed(2)}\n`);
         Bun.sleepSync(15_000);
     }
-}
-
-function median(sorted: readonly number[]): number {
-    const half = sorted.length >> 1;
-    return sorted.length % 2 === 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 }
 
 // The bundle goes into a folder of its own with IronCalc's WebAssembly file beside it, where the bundle looks for it.
@@ -168,7 +196,7 @@ function speedRun(
         const times = new Map<string, Measured[]>();
         const values = new Map<string, readonly string[]>();
         const failures = new Map<string, string>();
-        const slow = new Map<string, string>();
+        const slow = new Map<string, Pick<SpeedCell, 'note' | 'seconds'>>();
         const long = new Set<string>();
         for (let round = 0; round < rounds; round += 1) {
             for (const [w, workload] of chosen.entries()) {
@@ -211,7 +239,7 @@ function speedRun(
                     highest = Math.max(highest, os.loadavg()[0]);
                     const last = child.stdout.trim().split('\n').pop() ?? '';
                     if (child.error) {
-                        slow.set(key, `one run took over ${CHILD_MS / 1000} s`);
+                        slow.set(key, { note: `one run took over ${CHILD_MS / 1000} s` });
                         continue;
                     }
                     if (child.status !== 0 || !last.startsWith('{')) {
@@ -221,7 +249,8 @@ function speedRun(
                     const measured: Measured = JSON.parse(last);
                     process.stderr.write(`${runtime} round ${round + 1}: ${key} ${measured.ms.toFixed(1)}\n`);
                     if (measured.ms > TOO_SLOW_MS && !workload.memory) {
-                        slow.set(key, `one run took ${Math.round(measured.ms / 1000)} s`);
+                        const seconds = Math.round(measured.ms / 1000);
+                        slow.set(key, { note: `one run took ${seconds} s`, seconds });
                         continue;
                     }
                     times.set(key, [...(times.get(key) ?? []), measured]);
@@ -239,7 +268,7 @@ function speedRun(
                 const failed = failures.get(key);
                 if (failed !== undefined) return { status: 'failed', note: failed };
                 const tooSlow = slow.get(key);
-                if (tooSlow !== undefined) return { status: 'too slow', note: tooSlow };
+                if (tooSlow !== undefined) return { status: 'too slow', ...tooSlow };
                 const runs = times.get(key) ?? [];
                 const measured = runs.map((run) => run.ms).sort((a, b) => a - b);
                 if (measured.length === 0) return { status: 'not supported' };
@@ -487,6 +516,7 @@ if (import.meta.main) {
             ? await correctnessRun(every, measured, earlier?.correctness)
             : earlier?.correctness,
         coverage: parts.has('coverage') ? await coverage() : earlier?.coverage,
+        app: earlier?.app,
         seconds: Math.round((Date.now() - started) / 1000),
     };
     fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);

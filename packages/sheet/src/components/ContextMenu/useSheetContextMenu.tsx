@@ -1,8 +1,10 @@
-// The grid's right-click menu, with items for a cell, a row header or a column header, such as the clipboard, inserting
-// and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what was clicked and opens
-// the menu for one area, on a right click or a long press on touch.
+// The grid's right-click menu, with items for a cell, a row header, a column header or the select-all corner, such as
+// the clipboard, inserting and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what
+// was clicked and opens the menu for one area, on a right click or a long press on touch. A read-only grid opens it
+// too, with only the rows that write nothing.
 
 import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
+import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import {
     ClipboardMenuItems,
     ContextMenuAnchor,
@@ -27,68 +29,60 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext } from 'react';
-import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import {
-    clearSelectedContents,
-    createFilter,
     flushPendingCopy,
-    getFlowdata,
     handleContextMenu,
     handleCopy,
     handleCut,
     handleLink,
-    hideSelectedRowCol,
-    insertCheckbox,
+    hasComment,
     ONE_AREA_ONLY,
     pasteFromClipboard,
-    showSelectedRowCol,
-    sortSelection,
-    tryDeleteRowCol,
-    tryInsertRowCol,
 } from '../../state';
+import { clearCells } from '../../state/writers/cells';
+import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
+import { hideLines, showLines } from '../../state/writers/layout';
+import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
-export type SheetMenuArea = 'cell' | 'row' | 'column';
+export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
 
 // The state layer names the right-click areas by the surface clicked, and the menus by the axis.
-const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader' } as const;
+const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', corner: 'corner' } as const;
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
 export function useSheetContextMenu(area: SheetMenuArea) {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
-    const { allowEdit } = context;
     const openMenu = contextMenu.handleContextMenu;
     const openMenuAt = contextMenu.openAt;
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
-            if (!allowEdit) return;
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, e.nativeEvent, cellArea, STATE_AREA[area]);
             });
             openMenu(e, true);
         },
-        [allowEdit, setContext, refs.cellArea, area, openMenu],
+        [setContext, refs.cellArea, area, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
-            if (!allowEdit) return;
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, { clientX: x, clientY: y }, cellArea, STATE_AREA[area]);
             });
             openMenuAt(true, x, y);
         },
-        [allowEdit, setContext, refs.cellArea, area, openMenuAt],
+        [setContext, refs.cellArea, area, openMenuAt],
     );
 
     return {
@@ -99,19 +93,27 @@ export function useSheetContextMenu(area: SheetMenuArea) {
                 {area === 'cell' && <CellMenu />}
                 {area === 'row' && <RowMenu />}
                 {area === 'column' && <ColumnMenu />}
+                {area === 'corner' && <CornerMenu />}
             </ContextMenuAnchor>
         ),
     };
 }
 
+// The menus of the four areas, each in the shared section order. A read-only grid opens the same menus with only the
+// sections that write nothing: the clipboard, and the comment rows that open a card.
+function GridMenu({ clipboard, collaborate, ...writing }: MenuSectionsProps) {
+    const { context } = useContext(WorkbookContext);
+    return <MenuSections clipboard={clipboard} collaborate={collaborate} {...(context.allowEdit ? writing : {})} />;
+}
+
 function CellMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" direction="lefttop" label="Insert 1 row above" />
-                    <InsertItem type="column" direction="lefttop" label="Insert 1 column to the left" />
+                    <InsertItem type="row" before label="Insert 1 row above" />
+                    <InsertItem type="column" before label="Insert 1 column to the left" />
                     <DropdownMenuSeparator />
                     <LinkItem />
                     <ImageItem />
@@ -140,12 +142,12 @@ function CellMenu() {
 
 function RowMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" direction="lefttop" label="Insert 1 row above" />
-                    <InsertItem type="row" direction="rightbottom" label="Insert 1 row below" />
+                    <InsertItem type="row" before label="Insert 1 row above" />
+                    <InsertItem type="row" before={false} label="Insert 1 row below" />
                 </>
             }
             organize={
@@ -165,12 +167,12 @@ function RowMenu() {
 
 function ColumnMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="column" direction="lefttop" label="Insert 1 column to the left" />
-                    <InsertItem type="column" direction="rightbottom" label="Insert 1 column to the right" />
+                    <InsertItem type="column" before label="Insert 1 column to the left" />
+                    <InsertItem type="column" before={false} label="Insert 1 column to the right" />
                 </>
             }
             organize={
@@ -190,18 +192,27 @@ function ColumnMenu() {
     );
 }
 
+// The corner selects the whole sheet, so it holds only the rows that act on any selection.
+function CornerMenu() {
+    return <GridMenu clipboard={<ClipboardItems />} />;
+}
+
 type RowColType = 'row' | 'column';
 
-// The shared Cut, Copy, Paste rows on the grid's own clipboard handlers.
+// The shared Cut, Copy, Paste rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
-    const { setContext, pasteClipboard } = useContext(WorkbookContext);
+    const { context, setContext, pasteClipboard } = useContext(WorkbookContext);
+    const { allowEdit } = context;
     return (
         <ClipboardMenuItems
-            onCut={() =>
-                setContext((d) => {
-                    handleCut(d);
-                    flushPendingCopy();
-                })
+            onCut={
+                allowEdit
+                    ? () =>
+                          setContext((d) => {
+                              handleCut(d);
+                              flushPendingCopy();
+                          })
+                    : undefined
             }
             onCopy={() =>
                 setContext((d) => {
@@ -213,37 +224,15 @@ function ClipboardItems() {
                     flushPendingCopy();
                 })
             }
-            onPaste={() => pasteFromClipboard(pasteClipboard)}
+            onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
         />
     );
 }
 
-function InsertItem({
-    type,
-    direction,
-    label,
-}: {
-    type: RowColType;
-    direction: 'lefttop' | 'rightbottom';
-    label: string;
-}) {
-    const { getContext, setContext } = useContext(WorkbookContext);
-    const insert = () => {
-        const context = getContext();
-        const sel = context.selections?.[0];
-        if (!sel) return;
-        const axis = type === 'row' ? sel.row : sel.column;
-        const op: SetContextOptions['insertRowColOp'] = {
-            type,
-            index: direction === 'lefttop' ? axis[0] : axis[1],
-            count: 1,
-            direction,
-            id: context.currentSheetId,
-        };
-        setContext((d) => tryInsertRowCol(d, op), { insertRowColOp: op });
-    };
+function InsertItem({ type, before, label }: { type: RowColType; before: boolean; label: string }) {
+    const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={insert}>
+        <DropdownMenuItem onClick={() => setContext((d, apply) => insertLines(d, apply, type === 'row', before))}>
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -251,23 +240,12 @@ function InsertItem({
 }
 
 function DeleteItem({ type, label }: { type: RowColType; label: string }) {
-    const { getContext, setContext } = useContext(WorkbookContext);
-    const remove = () => {
-        const context = getContext();
-        const sel = context.selections?.[0];
-        if (!sel) return;
-        const [start, end] = type === 'row' ? sel.row : sel.column;
-        const op: SetContextOptions['deleteRowColOp'] = { type, start, end, id: context.currentSheetId };
-        setContext(
-            (d) => {
-                if ((d.selections?.length ?? 0) > 1) d.warning = ONE_AREA_ONLY;
-                else tryDeleteRowCol(d, op);
-            },
-            { deleteRowColOp: op },
-        );
-    };
+    const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem variant="destructive" onClick={remove}>
+        <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setContext((d, apply) => deleteLines(d, apply, type === 'row'))}
+        >
             <Trash2 className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -277,7 +255,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(clearSelectedContents)}>
+        <DropdownMenuItem onClick={() => setContext(clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -287,7 +265,7 @@ function ClearItem({ label }: { label: string }) {
 function HideItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => hideSelectedRowCol(d, type))}>
+        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, type === 'row'))}>
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -297,7 +275,7 @@ function HideItem({ type, label }: { type: RowColType; label: string }) {
 function ShowHiddenItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => showSelectedRowCol(d, type))}>
+        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, type === 'row'))}>
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -318,13 +296,7 @@ function ResizeItem({ type, label }: { type: RowColType; label: string }) {
 function CreateFilterItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    createFilter(d);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext(createFilter)}>
             <Filter className="size-4" />
             Create a filter
         </DropdownMenuItem>
@@ -335,13 +307,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    sortSelection(d, ascending);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext((d, _, derive) => sortSelection(d, derive, ascending))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -351,13 +317,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
 function LinkItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    handleLink(d);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext(handleLink)}>
             <Link className="size-4" />
             Insert link
         </DropdownMenuItem>
@@ -381,14 +341,7 @@ function ImageItem() {
 function TickBoxItem() {
     const { context, setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            disabled={context.selections?.[0] == null}
-            onClick={() =>
-                setContext((d) => {
-                    insertCheckbox(d);
-                })
-            }
-        >
+        <DropdownMenuItem disabled={context.selections?.[0] == null} onClick={() => setContext(insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>
@@ -407,9 +360,8 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const last = context.selections?.at(-1);
     const row = last?.row_focus ?? last?.row[0] ?? 0;
     const col = last?.column_focus ?? last?.column[0] ?? 0;
-    const cell = getFlowdata(context)?.[row]?.[col];
-    const hasComment = (cell?.commentCardIds?.length ?? 0) > 0;
-    const info = hasComment ? getCommentInfo?.(row, col) : null;
+    const commented = hasComment(context, row, col);
+    const info = commented ? getCommentInfo?.(row, col) : null;
 
     if (!commentLifecycle) return null;
 

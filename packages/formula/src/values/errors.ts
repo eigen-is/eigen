@@ -11,17 +11,17 @@ export type FormulaError = {
     readonly code: number;
 };
 
-export const NULL = known(1, '#NULL!');
-export const DIV0 = known(2, '#DIV/0!');
-export const VALUE = known(3, '#VALUE!');
-export const REF = known(4, '#REF!');
-export const NAME = known(5, '#NAME?');
-export const NUM = known(6, '#NUM!');
-export const NA = known(7, '#N/A');
-export const SPILL = known(8, '#SPILL!');
-export const CALC = known(9, '#CALC!');
+export const NULL = errorValue(1, '#NULL!');
+export const DIV0 = errorValue(2, '#DIV/0!');
+export const VALUE = errorValue(3, '#VALUE!');
+export const REF = errorValue(4, '#REF!');
+export const NAME = errorValue(5, '#NAME?');
+export const NUM = errorValue(6, '#NUM!');
+export const NA = errorValue(7, '#N/A');
+export const SPILL = errorValue(8, '#SPILL!');
+export const CALC = errorValue(9, '#CALC!');
 // Ours, for a formula whose text does not parse.
-export const ERROR = known(10, '#ERROR!');
+export const ERROR = errorValue(10, '#ERROR!');
 
 export const ERRORS: readonly FormulaError[] = Object.freeze([
     NULL,
@@ -39,9 +39,9 @@ export const ERRORS: readonly FormulaError[] = Object.freeze([
 // The error a text such as #N/A names, in any letter case.
 export function errorOf(text: string): FormulaError {
     const upper = text.toUpperCase();
-    return ERRORS.find((error) => error.text === upper) ?? known(0, upper);
+    return ERRORS.find((error) => error.text === upper) ?? errorValue(0, upper);
 }
 
-function known(code: number, text: string): FormulaError {
+function errorValue(code: number, text: string): FormulaError {
     return Object.freeze({ type: ValueType.Error, text, code });
 }

@@ -1,14 +1,15 @@
 // What a shape's tree says about every cell that holds it, worked out from the tree and the function list alone,
-// without evaluating: whether this build can evaluate it at all, whether it reads the clock, what the workbook
-// itself says or a reference it works out as it runs, whether a structural edit can change its answer through a
-// place or a size, whether a sum or count of it can go on from the cell above, and how much of the stack its
-// evaluation can take. They are packed into one number, the depth above the flags.
+// without evaluating: whether this build can evaluate it at all or lacks a function or a name it uses, whether it
+// reads the clock, what the workbook itself says or a reference it works out as it runs, whether a structural edit
+// can change its answer through a place or a size, whether a sum or count of it can go on from the cell above, and
+// how much of the stack its evaluation can take. They are packed into one number, the depth above the flags.
 
 import type { Registry } from '../functions/registry';
 import { CellKind } from '../store/column';
 import { Token } from '../text/lexer';
+import { keeps } from '../text/shapes';
 import type { FormulaNode } from '../text/tree';
-import { NodeKind, RefFlag, RefKind, SheetKind } from '../text/tree';
+import { NodeKind, RefFlag, RefKind } from '../text/tree';
 import type { Param } from './signature';
 import { ANYWHERE, Read, slotOf } from './signature';
 
@@ -34,9 +35,12 @@ export const Fact = {
     // A function that takes every value reads a range whose top row stays put, as each formula of a running total
     // does: the calls below it go on from what it found (`Carries`).
     Anchored: 128,
+    // A call of a function this build lacks, or a name it cannot resolve: a load that is not computed keeps the value
+    // the cell came with, as the file cached it, until the formula is computed for another reason.
+    Lacking: 256,
 } as const;
 
-export const FACT_BITS = 8;
+export const FACT_BITS = 9;
 const FLAGS = (1 << FACT_BITS) - 1;
 
 // What one level of nesting takes of the stack, in units of the calls a pair of brackets takes. A call counts as
@@ -50,7 +54,7 @@ const READING = 12;
 const RANGE = 3;
 
 export function shapeFacts(node: FormulaNode, functions: Registry): number {
-    let flags = node.sheetKind === SheetKind.External || node.sheetKind === SheetKind.Span ? Fact.Kept : 0;
+    let flags = keeps(node.sheetKind) ? Fact.Kept : 0;
     let depth = 0;
     // A chain of operators is evaluated in a loop down its left operands, so it is one level deep however long it
     // is, and it is read in a loop here too.
@@ -82,6 +86,7 @@ export function shapeFacts(node: FormulaNode, functions: Registry): number {
         depth = Math.max(depth, facts >> FACT_BITS);
         flags |= facts & FLAGS;
     }
+    if ((node.kind === NodeKind.Call && entry === undefined) || node.kind === NodeKind.Name) flags |= Fact.Lacking;
     if (entry?.slots.some((slot) => slot.read === Read.Here)) flags |= Fact.Positional;
     if (node.kind === NodeKind.Prefix && node.op === Token.At) flags |= Fact.Positional;
     if (entry !== undefined && entry.chosen !== null) flags |= Fact.Chosen;
