@@ -22,6 +22,7 @@ import {
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
     handleOverlayMouseUp,
+    hasComment,
     overlayRegionForCell,
     reachView,
     selectAll,
@@ -170,7 +171,11 @@ export const SheetOverlay: React.FC = () => {
                         cellArea.contains(move.target);
                     const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
                     if (cell) {
-                        if (getCellHyperlink(draftCtx, cell.r, cell.c) != null) {
+                        // A link opens its card at once, and a comment closes it at once, as its own card opens.
+                        if (
+                            getCellHyperlink(draftCtx, cell.r, cell.c) != null ||
+                            hasComment(draftCtx, cell.r, cell.c)
+                        ) {
                             showLinkCard(draftCtx, cell.r, cell.c);
                             debouncedShowLinkCard.cancel();
                         } else {

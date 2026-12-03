@@ -1,6 +1,7 @@
 // While a hover card is held, the link card or the host's comment card, the grid's hover opens no other card, so a cell
 // the pointer crosses on its way to one card does not open the other beside it. A close the grid scheduled before the
-// comment card held still comes, as the grid hears no moves while the pointer is on that card.
+// comment card held still comes, as the grid hears no moves while the pointer is on that card. A pointer resting on a
+// comment closes the link card at once, so the comment card never opens beside it.
 import { afterEach, expect, test } from 'bun:test';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -109,4 +110,14 @@ test('with the link card held, the pointer over a comment on its way to the card
     await moveTo(300, ROW + 20);
     await moveTo(20, ROW + 2);
     expect(reports.at(-1)?.cardId).toBe('c1');
+});
+
+test('the pointer resting on a comment closes the open link card at once, so its card never opens beside it', async () => {
+    const { moveTo, layOut, linkCardShown, reports } = await mount();
+    await moveTo(20, 20);
+    layOut();
+    await moveTo(300, ROW + 20);
+    await moveTo(20, ROW + 2);
+    expect(reports.at(-1)?.cardId).toBe('c1');
+    expect(linkCardShown()).toBe(false);
 });
