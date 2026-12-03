@@ -1,8 +1,8 @@
 // F4 in the formula editor: the reference the caret is inside or touches cycles its `$` flags as Excel and Google
-// Sheets do, A1 → $A$1 → A$1 → $A1 → A1. It reads plain text and a caret, no context and no DOM, and `iscelldata`
-// tells a reference from any other word.
+// Sheets do, A1 → $A$1 → A$1 → $A1 → A1. It reads plain text and a caret, no context and no DOM, and the formula
+// grammar's tokens tell a reference, sheet prefix and all, from any other word.
 
-import { iscelldata } from './formula-utils';
+import { Token, tokens } from '@workspace/formula/text';
 
 type ReferenceCycleResult = {
     text: string;
@@ -10,32 +10,26 @@ type ReferenceCycleResult = {
     selectionEnd: number;
 };
 
-type RefSpan = { start: number; end: number; value: string };
-
 export function cycleReferenceAtCaret(text: string, caretStart: number, caretEnd: number): ReferenceCycleResult | null {
     if (text[0] !== '=') return null;
 
     const collapsed = caretStart === caretEnd;
-    const span = findRefSpans(text).find(({ start, end, value }) => {
-        // A run before a bracket is a call, though LOG10 and ATAN2 are shaped like cells.
-        if (text[end] === '(') return false;
-        // A caret touches a run at either edge, but a selection must overlap it, so one that only takes the operator
-        // before a reference does not cycle it.
-        const touches = collapsed ? start <= caretStart && caretStart <= end : start < caretEnd && caretStart < end;
-        return touches && iscelldata(value);
-    });
+    // A caret touches a reference at either edge, but a selection must overlap it, so one that only takes the operator
+    // before a reference does not cycle it.
+    const span = tokens(text).find(
+        ({ kind, start, end }) =>
+            kind === Token.Reference &&
+            (collapsed ? start <= caretStart && caretStart <= end : start < caretEnd && caretStart < end),
+    );
     if (!span) return null;
 
-    const newRef = cycleRef(span.value);
+    const newRef = cycleRef(text.slice(span.start, span.end));
     return {
         text: text.slice(0, span.start) + newRef + text.slice(span.end),
         selectionStart: span.start,
         selectionEnd: span.start + newRef.length,
     };
 }
-
-// The characters of a reference outside a quoted sheet name, which is read on its own so its spaces stay in it.
-const REF_WORD = /[A-Za-z0-9$:!]/;
 
 // The `$` flags in press order, as [column, row]: A1, $A$1, A$1, $A1.
 const CYCLE_STATES: ReadonlyArray<readonly [boolean, boolean]> = [
@@ -68,44 +62,4 @@ function cycleRef(ref: string): string {
     const [nextColAbs, nextRowAbs] = CYCLE_STATES[(at + 1) % 4];
 
     return prefix + legs.map((leg) => formatLeg(leg, nextColAbs, nextRowAbs)).join(':');
-}
-
-// The longest runs that may be a reference, with their offsets. A function name or a number is a run too, which the
-// caret test then rejects.
-function findRefSpans(text: string): RefSpan[] {
-    const spans: RefSpan[] = [];
-    const n = text.length;
-    let i = 0;
-
-    while (i < n) {
-        const c = text[i];
-        if (c !== "'" && !REF_WORD.test(c)) {
-            i += 1;
-            continue;
-        }
-        const start = i;
-        while (i < n) {
-            if (text[i] === "'") {
-                i += 1;
-                while (i < n) {
-                    if (text[i] === "'") {
-                        if (text[i + 1] === "'") {
-                            i += 2; // doubled '' is an escaped quote inside the name
-                            continue;
-                        }
-                        i += 1;
-                        break;
-                    }
-                    i += 1;
-                }
-            } else if (REF_WORD.test(text[i])) {
-                i += 1;
-            } else {
-                break;
-            }
-        }
-        spans.push({ start, end: i, value: text.slice(start, i) });
-    }
-
-    return spans;
 }

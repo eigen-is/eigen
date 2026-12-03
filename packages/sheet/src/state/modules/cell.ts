@@ -2,11 +2,10 @@
 // merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
 // cancelNormalSelected ends the open edit.
 
-import { findSheetByName } from '@workspace/formula/text';
+import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { sheetRefName } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
@@ -147,7 +146,7 @@ export function rangeLabel(
     if (sheetId !== currentId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
-        prefix = `${sheetRefName(sheet.fields.name)}!`;
+        prefix = `${quoteSheetName(sheet.fields.name)}!`;
     }
 
     if (isWholeColumnRef(range)) {
