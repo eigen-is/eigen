@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isDateFormat } from '@workspace/formula/format';
-import { parseA1Range } from '@workspace/formula/text';
+import { parseA1Range, rangeToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     cellFontName,
@@ -21,7 +21,7 @@ import {
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
 import { resolveWebLink } from '@workspace/lib/validation';
-import { rangeToA1, toA1, unquoteSheetName } from '@workspace/sheet/engine';
+import { unquoteSheetName } from '@workspace/sheet/engine';
 import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';

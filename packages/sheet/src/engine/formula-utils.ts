@@ -1,7 +1,7 @@
-// Plain helpers for reading formula text in the grid's UI: the operators the formula editor's walker stops at, whether
-// a text is a reference, and the cells it covers. A reference is read by the formula grammar, so a link, a list's
-// source or a highlighted range reads exactly what a formula reads. Callers such as the formula editor, the link and
-// validation dialogs and the xlsx export build on them. Nothing here reads a workbook.
+// Plain helpers for reading formula text, which the grid and the xlsx export share: the operators the formula editor's
+// walker stops at, whether a text is a reference, and the cells it covers. A reference is read by the formula grammar,
+// so a link, a list's source or a highlighted range reads exactly what a formula reads, and the export writes a
+// validation's list source as a range only where the grid reads one. Nothing here reads a workbook.
 
 import type { FormulaNode, SheetFinder } from '@workspace/formula/text';
 import { NodeKind, parseA1, RefKind, SheetKind, sheetNameKey } from '@workspace/formula/text';
@@ -32,9 +32,9 @@ export const formulaOperators: ReadonlySet<string> = new Set([
 
 // True for a cell (A1, $A$1), a range (A1:B3) and a whole column or row (A:C, 1:2), on the formula's sheet or on
 // another (Sheet1!A1), whether or not that sheet is there.
-export function iscelldata(txt: string): boolean {
+export function iscelldata(text: string): boolean {
     // Any name is a sheet here, keyed so that a range's two corners compare as one sheet, as Data!A1:data!B2 does.
-    return referenceIn(txt, (name) => ({ id: sheetNameKey(name) })) !== null;
+    return referenceIn(text, (name) => ({ id: sheetNameKey(name) })) !== null;
 }
 
 // The cells a reference covers, or null when it is none or names a sheet that isn't there. A whole column or row

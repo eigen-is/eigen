@@ -5,13 +5,13 @@
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import { isLegacy, parseStored, printXlsx, quoteSheetName, xlsxTree } from '@workspace/formula/text';
+import { isLegacy, parseStored, printXlsx, quoteSheetName, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
-import { rangeToA1, toA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
+import { unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';

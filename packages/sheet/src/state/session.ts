@@ -206,8 +206,10 @@ export class Session {
     // One change of the Context, such as a selection, a scroll or an edit: the recipe writes the step's own copy,
     // and the edit it applies shows in that copy from the call on.
     public readonly step = (recipe: Recipe): void => {
+        const before = this.ctx.warning;
         if (this.posts.length > 0) this.show();
         const ctx = this.draft();
+        const landed = ctx.warning;
         let applied = false;
         const once = () => {
             if (applied) throw new Error('A step applies once');
@@ -224,6 +226,11 @@ export class Session {
                 this.derive(ctx, intent);
             },
         );
+        // A notice the posts at the head brought, which the step wrote over, shows in the frame after the step's warning.
+        if (landed !== before && ctx.warning !== landed) {
+            this.notice = landed;
+            this.frame ||= requestAnimationFrame(this.show);
+        }
         this.commit(ctx);
     };
 
