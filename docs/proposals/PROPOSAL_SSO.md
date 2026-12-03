@@ -1,6 +1,6 @@
 # Proposal: sign in with your organization's account (SSO)
 
-**Status:** designed, not built. `@better-auth/sso` is not installed. Discussed with Tobias in [issue #16](https://github.com/eigen-is/eigen/issues/16), and [section 11](#11-the-owners-rulings) lists what the owner ruled. It builds on the identity model ([IDENTITY.md](../IDENTITY.md)), and where the two differ, IDENTITY.md wins. The identity change is on `develop` since 30 November 2026, so the work can start. SSO ships in 0.5.0 if it is ready and reviewed before 0.5.0 is cut, and otherwise in a 0.5.x. 0.5.0 never waits for it. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
+**Status:** phase 1 is built: `@better-auth/sso` 1.7.14 is installed, with the provider table, the guards, the promotion hooks, the closed routes and the member-domain lookup. Phases 2 to 4 are open ([8](#8-phases)). Discussed with Tobias in [issue #16](https://github.com/eigen-is/eigen/issues/16), and [section 11](#11-the-owners-rulings) lists what the owner ruled. It builds on the identity model ([IDENTITY.md](../IDENTITY.md)), and where the two differ, IDENTITY.md wins. SSO ships in 0.5.0 if it is ready and reviewed before 0.5.0 is cut, and otherwise in a 0.5.x. 0.5.0 never waits for it. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
 
 ## In short
 
@@ -62,7 +62,7 @@ The package is about 280 kB unpacked. It brings `samlify`, `@xmldom/xmldom`, `fa
 
 ### 3.1 The login is the provider and its `sub`
 
-better-auth stores the `sub` as `accountId` on the `account` row, and looks a login up by provider and `sub` first (`handleOAuthUserInfo`). A known `sub` is a plain sign-in to its account. The address the provider sends then plays no part.
+better-auth stores the `sub` as `accountId` on the `account` row, and looks a login up by provider and `sub` first (`handleOAuthUserInfo`). A known `sub` is a plain sign-in to its account, and the address the provider sends does not pick the account. The guards still check on every SSO login, a known `sub` included, that the address is on the provider's domain ([3.4](#34-the-guards)).
 
 **The provider must give each person a `sub` that is never reused.** Keycloak gives the person's internal id. authentik gives a hash of the user id by default, but it can also be set to the username, the address or the UPN. With such a setting a new Anna can get old Anna's `sub`. If old Anna's account still exists, the new Anna then signs in to it. Eigen cannot see this from outside, and no guard catches it. So the provider screen says it, and so does the self-hosting doc.
 
@@ -84,7 +84,7 @@ The owner adds a provider for `acme.com` and sets its DNS record ([4.2](#42-the-
 When the `sub` is unknown, better-auth looks for an account with the same address and links the login to it. This is how a team that started with passwords moves to SSO. Two things must hold:
 
 - **The domain is proven.** The plugin trusts a provider's address only when the provider's domain is verified (`domainVerification`). It ignores the provider's `email_verified` claim, unless the deprecated `trustEmailVerified` is on, which Eigen leaves off. So authentik's default `email_verified: false` does not matter. The owner proves the domain with a DNS TXT record once ([4.2](#42-the-dns-record)). Until then the plugin links no existing account.
-- **The account is marked "may use SSO".** better-auth links only an account with `emailVerified` set. That is `requireLocalEmailVerified`, on by default, and always on from the next minor. Eigen makes every member with `emailVerified: false`, and members use the field for nothing else, so the field is the mark. An admin sets it in the Admin app, per account or with one button for all current members. The Admin app uses the admin plugin's `/admin/update-user`, which the admin role can already call.
+- **The account is marked "may use SSO".** better-auth links only an account with `emailVerified` set. That is `requireLocalEmailVerified`, on by default, and always on from the next minor. Eigen makes every member with `emailVerified: false`, and members use the field for nothing else, so the field is the mark. An admin sets it in the Admin app, per account or with one button for all current members. The admin plugin's `/admin/update-user` cannot set it: it asks for the `set-email` right before it writes `emailVerified`, and the admin role gets no `set-email` ([2.1](#21-the-identity-change)). So phase 3 adds a small route of its own that writes the mark.
 
 An account nobody marked cannot be linked. When an admin forgets the mark, the person cannot sign in, which is the safe way to fail.
 
@@ -208,23 +208,22 @@ better-auth refuses a provider id that collides with a social provider or a rese
 
 ## 6. The auth database
 
-The plugin adds a provider table to `users3.db`, with the `domain_verified` column. That database has no versioned migrations. A new table goes in three places together, with `UNIQUE` on `domain`, which the plugin's own schema does not have ([4.1](#41-adding-a-provider)):
+The plugin adds a provider table to `users3.db`, with the `domain_verified` column. That database has no versioned migrations. The table lives in two places, with `UNIQUE` on `domain`, which the plugin's own schema does not have ([4.1](#41-adding-a-provider)):
 
-1. `apps/api/auth-schema.ts`, written by better-auth's CLI (`bunx @better-auth/cli generate`) and diffed: new tables only, no changed column. It is registered in both schema maps in `auth.ts`, the `drizzleAdapter` one and `getAuthDrizzleDb`.
-2. Setup's `CREATE TABLE` statements (`apps/api/src/lib/setup/setup.ts`), for a new server.
-3. `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`), for a running server. It already creates Eigen's own `former_member` table, so the provider table goes beside it.
+1. `apps/api/auth-schema.ts`, written by better-auth's CLI (`bunx @better-auth/cli generate`) and diffed: new tables only, no changed column. Both Drizzle handles in `auth.ts` take the whole schema module, so no schema map needs an edit.
+2. `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`), beside Eigen's own `former_member` table. It runs at every start and in setup, so a running server and a new one both get the table.
 
-Once the table ships, server backups keep it, and its layout is Eigen's to keep stable, also when better-auth changes it. The owner's yes for the table is asked right before it is built. No Yjs or drive format changes.
+Server backups keep the table, and its layout is Eigen's to keep stable, also when better-auth changes it. No Yjs or drive format changes.
 
 ## 7. What changes, per file
 
 | Layer | File | Change |
 |---|---|---|
 | Package | `apps/api/package.json` | `@better-auth/sso` at the installed better-auth version, 1.7.14. |
-| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true } })`. The `account` hooks that clear the provider's tokens ([4.1](#41-adding-a-provider)). The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. The new table in both schema maps. |
+| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true } })`. The `account` hooks that clear the provider's tokens ([4.1](#41-adding-a-provider)). The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. |
 | Auth routes | `apps/api/src/routes/auth.ts` | The allowlist under `/auth/sso/`, beside the sign-up guard ([4.4](#44-closing-the-plugins-own-routes)). |
 | Member domains | `apps/api/src/lib/config/server-config.ts` | `memberDomains` in `ServerConfig`, an object keyed by domain that only grows. The DNS check adds a domain. `isMemberDomainAddress` also answers for it, from memory. |
-| Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/setup/setup.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in all three, with `UNIQUE` on `domain`. |
+| Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in both, with `UNIQUE` on `domain`. |
 | Owner routes | beside `apps/api/src/routes/settings.ts`, gated by `requireOwner`, server-wide with no `:ownerId` | List, add and remove a provider, show its TXT record, check the record, change the client secret. They hold every provider rule and call the plugin through `auth.api` ([4](#4-the-owners-provider-screen)). Add reads the settings page with the full address check from phase 3. The secret is never returned. |
 | Server setting | the server environment, `auth.ts` | `EIGEN_SSO_PRIVATE_ORIGINS`, the origins of a provider on a private network. Empty by default. Added to better-auth's `trustedOrigins`, not to CORS ([4.1](#41-adding-a-provider)). |
 | Admin app | `apps/admin` | The SSO page, one sidebar item after Guest access: the list, the add form, the DNS step, the guests to confirm. In the members list, "may use SSO" per account and one button for all current members. The password prompt when an SSO member is made an admin. |
@@ -238,7 +237,7 @@ Once the table ships, server backups keep it, and its layout is Eigen's to keep 
 
 Each phase is a small pull request, rebased on `develop`.
 
-1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its three places, `memberDomains`, the guards in `user.validateUserInfo`, the role helper and the promotion hooks, the hooks that clear the provider's tokens, and the closed paths. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
+1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its two places, `memberDomains`, the guards in `user.validateUserInfo`, the role helper and the promotion hooks, the hooks that clear the provider's tokens, and the closed paths. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
 2. **The owner routes.** List, add, remove, the TXT record and its check, with the provider rules, the DNS step's order and the guests to confirm. The add route takes the addresses as typed. A pull request of its own, because phase 1 grew.
 3. **The owner's screen.** The Admin page, the settings-page read with the full address check, the client-secret route, the "may use SSO" marks and the promotion prompt.
 4. **Login and apps.** The login page, the app passwords, the docs and the help article. The SSO rules move into [IDENTITY.md](../IDENTITY.md) and the self-hosting doc, and `PROPOSAL_ACCOUNT_IDENTITY.md` is deleted. Issue #16 links to it until then.
