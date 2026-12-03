@@ -41,10 +41,11 @@ export function SitePage({ color, toolbar, children }: SitePageProps) {
                     )
                 }
             >
-                {/* A size container, so a carousel in the content can run to the page's right edge. Its id is the
-                    router's scroll-to-top selector, so a new page opens at its top. */}
-                <div id={SITE_SCROLL_ID} className="@container h-full overflow-y-auto scroll-smooth">
-                    <div className="flex min-h-full flex-col">
+                {/* Its id is the router's scroll-to-top selector, so a new page opens at its top. */}
+                <div id={SITE_SCROLL_ID} className="h-full overflow-y-auto scroll-smooth">
+                    {/* The size container a carousel bleeds to the right edge of. It sits inside the scroller because
+                        the scroller's own 100cqw counts a classic scrollbar, as on Windows, and overflows it. */}
+                    <div className="@container flex min-h-full flex-col">
                         <div className="flex flex-1 flex-col" style={style}>
                             {children}
                         </div>

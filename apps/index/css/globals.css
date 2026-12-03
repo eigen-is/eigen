@@ -241,8 +241,8 @@
         background-color: var(--muted);
     }
 
-    /* A carousel's strip starts at the column's left edge and runs to the right edge of the page, the scroll area and
-       a size container, so the next slide peeks in. The column's width follows the site grid: --site-col at most,
+    /* A carousel's strip starts at the column's left edge and runs to the right edge of the page, the size container
+       inside the scroll area, so the next slide peeks in. The column's width follows the site grid: --site-col at most,
        less the gutters on a narrow page. */
     .media-carousel {
         --carousel-column: min(var(--site-col), 100cqw - 2 * var(--app-gutter-x));
