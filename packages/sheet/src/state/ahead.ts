@@ -1,8 +1,8 @@
-// What the tab's own edit shows before its worker has answered: the door writes a batch here at once, into the
-// painting thread's copy of the dress and its view of the values, and again after every post until the worker has
-// taken the batch. Formats run the workbook's applier, records and a new tab place go into the copy, an added sheet goes
-// in blank and an input's cells take their value, or a formula's text with no value yet. A batch that renumbers places,
-// a copy or a delete waits whole for the worker, and a write on a sheet a peer deleted is skipped, so it never throws.
+// What the tab's own edit shows before its worker has answered: the door writes a batch here at once, into the painting
+// thread's copy of the dress and its view of the values, and again after each frame's posts until the worker has taken
+// the batch. Formats run the workbook's applier, records and a new tab place go into the copy, an added sheet goes in
+// blank and an input's cells take their value, or a formula's text with no value yet. A batch that renumbers places, a
+// copy or a delete waits whole for the worker, and a write on a sheet a peer deleted is skipped.
 
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
