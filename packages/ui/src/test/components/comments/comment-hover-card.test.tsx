@@ -23,7 +23,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement, createRef, useState } = await import('react');
 const { CommentHoverCard } = await import('../../../components/comments');
 
 const cards: Record<string, CommentCard> = {
@@ -57,6 +57,7 @@ async function renderCard(cardId: string | null, isCardDeleted: (card: CommentCa
     const enterCard = mock(() => {});
     const leaveCard = mock(() => {});
     const onOpenCard = mock((_cardId: string) => {});
+    const heldRef = createRef<Readonly<{ current: boolean }>>();
     function Host() {
         const [target, setTarget] = useState<CommentHoverTarget | null>(cardId ? { cardId, rect: RECT } : null);
         seen.setTarget = setTarget;
@@ -67,10 +68,12 @@ async function renderCard(cardId: string | null, isCardDeleted: (card: CommentCa
             side: 'right',
             isCardDeleted,
             onOpenCard,
+            heldRef,
         });
     }
     await renderInDocument(createElement(Host));
     return {
+        heldRef,
         dismiss,
         enterCard,
         leaveCard,
@@ -288,6 +291,60 @@ test('a slow way to the card over another cell of the same card keeps it open', 
     await moveTo(200, 230);
     await wait(250);
     expect(content()).not.toBeNull();
+});
+
+test('the host reads whether the card is held: on its way and on it, and not once off the way', async () => {
+    const { heldRef, moveTo } = await renderLaidOut();
+    const held = () => heldRef.current?.current;
+    await moveTo(105, 215);
+    expect(held()).toBe(false);
+    await moveTo(108, 221);
+    expect(held()).toBe(true);
+    await moveTo(200, 230);
+    expect(held()).toBe(true);
+    await moveTo(500, 500);
+    expect(held()).toBe(false);
+});
+
+// A sheet reports the cell under the pointer on every move, so it leaves a held card alone, as the sheets editor does.
+test("a host that reports on every move keeps a held card over another card's cell, until the pointer heads elsewhere", async () => {
+    const { useCommentHover } = await import('@workspace/lib/comments');
+    const seen: { report: (target: CommentHoverTarget | null) => void } = { report: () => {} };
+    const heldRef = createRef<Readonly<{ current: boolean }>>();
+    function Host() {
+        const hover = useCommentHover();
+        seen.report = (target) => {
+            if (!heldRef.current?.current) hover.report(target);
+        };
+        return createElement(CommentHoverCard, {
+            hover,
+            cards,
+            entries,
+            side: 'right',
+            isCardDeleted: () => false,
+            onOpenCard: () => {},
+            heldRef,
+        });
+    }
+    await renderInDocument(createElement(Host));
+    const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+    const moveTo = (x: number, y: number, over: CommentHoverTarget | null) =>
+        act(async () => {
+            document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+            seen.report(over);
+        });
+    await act(async () => seen.report({ cardId: 'a', rect: RECT }));
+    await wait(350);
+    const element = content();
+    if (!element) throw new Error('no popover');
+    element.getBoundingClientRect = () => CARD;
+    const below = { cardId: 'b', rect: new DOMRect(100, 220, 10, 20) };
+    await moveTo(105, 215, { cardId: 'a', rect: RECT });
+    await moveTo(108, 221, below);
+    await wait(250);
+    expect(text()).toContain('The title');
+    await moveTo(100, 235, below);
+    expect(text()).toContain('Another description');
 });
 
 // A mark may report itself before this move reaches the page, so a leave here would start a close over the mark.
