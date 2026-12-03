@@ -40,8 +40,8 @@ for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.'
     if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json');
     suites.push({ name: `test ${workspace}`, cmd, cwd: workspace, cores: api ? API_WORKERS : 1 });
 }
-// The longest suites start first, so the shorter ones fill the cores around them: the sheet suite runs its files one
-// after another and set the whole check's time when it started late.
+// The longest suites start first, so the shorter ones fill the cores around them. The sheet suite runs its files one
+// after another, so a late start would set the whole check's time.
 const LONGEST = ['apps/api', 'packages/sheet', 'packages/formula'];
 const rank = (step: Step) => {
     const index = LONGEST.indexOf(step.cwd ?? '');
@@ -66,8 +66,8 @@ async function run(step: Step, index: number): Promise<Result> {
     return { ...step, ok, seconds };
 }
 
-// Started all at once, the steps ran some fifty processes on ten cores, and tests that time a run or sit near the
-// timeout failed by turns. So a step starts, in order, only while the cores it takes are free.
+// Tests that time a run or sit near the timeout fail by turns on a machine with more processes than cores, and all at
+// once the steps would run some fifty on ten cores. So a step starts, in order, only while the cores it takes are free.
 const CORES = availableParallelism();
 const coresOf = (step: Step) => Math.min(step.cores ?? 1, CORES);
 
