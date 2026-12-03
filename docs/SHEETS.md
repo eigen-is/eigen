@@ -340,7 +340,7 @@ A replacing import builds the file's sheets as a whole book instead, through the
 
 These are deliberate. Where a test pins one, it is in `apps/api/src/test/export/sheets-export.test.ts`. Hyperlinks:
 
-- A `sheet` link re-imports as a `cellrange` link at `Name!A1`, because the location names a cell. A `sheet` link to a name no sheet holds is a defined name's, as the import reads a location without a cell, and keeps its location. A bare ref gains its own sheet's prefix. Every prefix the export writes is quoted only where a formula needs it (`quoteSheetName`), so `Лист1!A1` leaves bare and `'Q1'!A1` quoted.
+- A `sheet` link re-imports as a `cellrange` link at `Name!A1`, because the location names a cell. A `sheet` link to a name no sheet holds is a defined name's, as the import reads a location without a cell, and keeps its location. A bare ref gains its own sheet's prefix. A prefix the export builds from a sheet's name, for a `sheet` link, a bare ref, a chart's ref or the filter's defined name, is quoted only where a formula needs it (`quoteSheetName`), so `Лист1!A1` leaves bare and `'Q1'!A1` and `'R2D2'!A1` quoted. An address stored with a prefix keeps its own spelling while its sheet's name is the same, quotes a formula does not need included, and gains quotes only where its bare prefix needs them (`respelled`).
 - Imported link cells keep Excel's font, while the link dialog sets blue and underline. Forcing the dialog style at import would clobber theme-styled link cells.
 
 Column widths and row heights:
