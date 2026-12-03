@@ -40,7 +40,7 @@ Comments and tests name these by number ("invariant 7").
 4. At most one pending upload per storage key, and the newest staged copy wins (a primary-key upsert on `pending_uploads`). The superseded copy is deleted unless it is mid-PUT, in which case the worker deletes it afterwards.
 5. Every enqueue is on disk in `metadata.db` before the producer returns, and `UploadQueue.reconcile` runs before the `tmp/` sweep at mount init, so replay can't lose to it.
 6. Uploads are idempotent: stable UUID keys and whole-file overwrites, so a replay is harmless.
-7. Permanent delete and the chat-restore replace cancel the pending upload and its staged copy, so a queued or in-flight PUT never brings deleted bytes back.
+7. Every delete of an object first cancels the key's pending upload and its staged copy and flags a PUT of it on the wire, so a queued or in-flight PUT never brings deleted bytes back.
 
 ## Pending uploads survive a restart
 
@@ -77,9 +77,11 @@ On an `s3` mount a version snapshot takes its bytes from the freshest copy and e
 
 ## A cancel beats a PUT in flight
 
-Deleting a file first closes every cached database under it (`closeCachedDbsUnder`), so a dirty one can't re-stage its dead key on a later tick. Then `deletePath` cancels the pending upload and deletes the object. The chat-restore replace and a failed container create both delete through it.
+Deleting a file first closes every cached database under it (`closeCachedDbsUnder`), so a dirty one can't re-stage its dead key on a later tick. Then every delete of an object, such as a permanent delete or a failed create, goes through `removeObject`, which cancels the pending upload and deletes the object.
 
-`performUpload` re-checks the row just before and just after its PUT. A PUT that lands after its row was cancelled has just brought the object back, so the queue deletes it again. That is safe because the key is a dead UUID that is never reused.
+`performUpload` reads the row again just before its PUT, with no await between that read and the PUT, so a cancel until then stops the upload. A cancel during the PUT flags it, and a flagged PUT that lands has just brought the object back, so the queue deletes it again. That is safe because the key is a dead UUID that is never reused.
+
+**Only the queue's own cancel deletes, never a missing row.** A row can go for another reason: a second queue on the same `metadata.db`, which two Homes for one owner would run, acks the same row first while the file is still live, and a delete then takes the object its row names. `openHome` never builds a second Home on a folder, not even while the first one flushes its queue at shutdown, and the flag keeps a breach of that rule to a double PUT. The test is `upload-queue-two-queues.test.ts`.
 
 ## Each destination has its own semaphore
 

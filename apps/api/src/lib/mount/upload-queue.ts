@@ -50,6 +50,9 @@ export class UploadQueue {
 
     // The staged copies whose PUT runs, so enqueueStaged doesn't delete one under its upload.
     private readonly inFlight = new Set<string>();
+    // The keys whose PUT runs, and whether cancel() ran during it. Only that cancel deletes a landed object: a row gone
+    // for another reason, such as a second queue on the same metadata.db, can still be named by a live file.
+    private readonly putting = new Map<string, { canceled: boolean }>();
     // Timed-out PUTs that may still land in the bucket later (see trackOrphan). Memory is enough: a
     // request dies with its process, and close() waits for those still live before a mount reopens.
     private readonly orphans = new Map<string, OrphanState>();
@@ -155,9 +158,11 @@ export class UploadQueue {
         this.drain().catch((err) => console.error(`[sync] drain failed for ${this.label}:`, err));
     }
 
-    // A permanent delete and a chat restore call it, so a queued PUT can't bring back an object they removed.
-    // performUpload reads the row again around its PUT, so a cancel during the PUT still stops it.
+    // A permanent delete calls it, so a queued PUT can't bring back an object it removed. A PUT on the wire is flagged,
+    // so the object it lands is deleted again.
     public async cancel(storageKey: string): Promise<void> {
+        const put = this.putting.get(storageKey);
+        if (put) put.canceled = true;
         const orphan = this.orphans.get(storageKey);
         if (orphan) {
             // A timed-out PUT may still land after the delete that follows this cancel. The flag makes
@@ -257,6 +262,9 @@ export class UploadQueue {
         // close() may have run during the awaits above. A Home that refuses the hold is closing, so the queue stops now
         // and the close's final syncs only stage.
         if (this.closing) return;
+        // A cancel or a newer copy during the awaits above took the row. Nothing awaits from here to the PUT, so a later
+        // cancel finds it in putting.
+        if (this.getPendingStagingPath(storageKey) !== stagingPath) return;
         if (!this.holdHome()) {
             this.closing = true;
             return;
@@ -264,6 +272,8 @@ export class UploadQueue {
         // The orphans of this key when the PUT starts. If they all settle during the PUT, nobody knows
         // whether a landed one committed before or after it (see the ack below).
         const orphansAtStart = this.orphans.get(storageKey);
+        const put = { canceled: false };
+        this.putting.set(storageKey, put);
         this.inFlight.add(stagingPath);
         let putOk = false;
         let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -280,11 +290,8 @@ export class UploadQueue {
                 new Promise<never>((_, reject) => {
                     timeout = setTimeout(() => {
                         const orphan = this.trackOrphan(storageKey, write, isDatabase);
-                        // A cancel during this PUT found no orphan to flag, since it is tracked only now. A missing row
-                        // mid-upload can only be a cancel: acks run one at a time and a newer copy keeps the row.
-                        if (!this.closing && this.getPendingStagingPath(storageKey) === null) {
-                            orphan.canceled = true;
-                        }
+                        // A cancel during this PUT found no orphan to flag, since it is tracked only now.
+                        if (put.canceled) orphan.canceled = true;
                         reject(new Error(`PUT exceeded ${UPLOAD_PUT_TIMEOUT_MS}ms`));
                     }, UPLOAD_PUT_TIMEOUT_MS);
                 }),
@@ -300,6 +307,7 @@ export class UploadQueue {
         } finally {
             if (timeout) clearTimeout(timeout);
             this.inFlight.delete(stagingPath);
+            this.putting.delete(storageKey);
         }
 
         // During a teardown the row and the staged copy stay for the next open. metadata.db may be
@@ -309,9 +317,9 @@ export class UploadQueue {
         const after = this.getPendingStagingPath(storageKey);
         const stillCurrent = after === stagingPath;
 
-        if (putOk && after === null) {
-            // A cancel during the PUT means it brought a deleted object back, so it is deleted again. The key is a UUID
-            // that is never used again, so no new object can be hit.
+        if (putOk && put.canceled) {
+            // The PUT brought a deleted object back, so it is deleted again. The key is a UUID that is never used
+            // again, so no new object can be hit.
             if (!(await this.storage.delete(storageKey))) {
                 console.warn(`[sync] PUT for canceled ${storageKey} landed and its object stays behind`);
             }

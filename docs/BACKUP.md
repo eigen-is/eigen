@@ -341,6 +341,15 @@ By default an `s3` mount comes back on its bucket as it stands: `metadata.db` as
 
 `--s3-from-archive` uploads a Full + S3 archive's objects under fresh keys instead, as a per-home restore does. It is for a damaged bucket. The default avoids doubling an intact one.
 
+## A copy of a bucket goes through local disk
+
+An operator who copies an `s3` mount's bucket by hand, to rehearse an update or to keep a copy beside a backup, downloads its objects to disk and uploads them, then checks the target by listing it or comparing md5s. Two shortcuts fail silently on Hetzner Object Storage with `mc` (tested with RELEASE.2025-08-13):
+
+- A copy from bucket to bucket (`mc cp` or `mc mirror` with both ends remote) is a server-side `CopyObject`. Hetzner answers it with a 404, and `mc` still prints success and exits 0, so the target stays empty.
+- `mc mirror --overwrite` compares sizes, so it skips an object whose bytes changed but whose size did not. A SQLite database grows in whole pages, so most edits leave its size as it was, and a mirror cannot reset a bucket after its databases changed.
+
+A bucket made with `mc mb` also answers "does not exist" on and off for several minutes, so a copy into a new bucket waits until a listing answers steadily.
+
 ## The trash starts over after every restore
 
 Every trashed file of every restored mount is re-dated to the restore, whatever its storage and whatever the level, by a whole-server stage, a per-home restore and **Restore this copy** alike (`redateTrash` in `apps/api/src/lib/backup/materialize-mount.ts`). The home's first load purges the trash older than the retention, so without it a file trashed before the backup would be deleted for good seconds after the restore that brought it back. The operator gets the whole retention window to look through what came back, and no purge deletes an `s3` object the data kept aside may still name.

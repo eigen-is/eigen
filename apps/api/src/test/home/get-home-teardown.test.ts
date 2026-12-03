@@ -6,6 +6,7 @@ import { organization } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { PATHS } from '../../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
+import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { atHome, evictHome, getHome, getUserHome, shutdownAllHomes } from '../../lib/home/get-home';
 import { createSSEStream } from '../../lib/home/sse-stream';
@@ -292,6 +293,25 @@ describe('getHome teardown race', () => {
             expect(fresh.closing).toBe(true);
         } finally {
             jest.useRealTimers();
+        }
+        await evictHome(userId);
+    });
+
+    // A mount's upload queue holds the Home while its first PUTs run, which can end before the request that opened it
+    // is counted.
+    test('a hold released while the Home starts does not close it', async () => {
+        const userId = await createHomeUser('release-during-init@test.eigen.is');
+        const driveInit = Drive.prototype.init;
+        const spy = spyOn(Drive.prototype, 'init').mockImplementationOnce(async function (this: Drive) {
+            this.holdHome()();
+            await Bun.sleep(10);
+            return driveInit.call(this);
+        });
+        try {
+            const home = await getHome(userId);
+            expect(home.closing).toBe(false);
+        } finally {
+            spy.mockRestore();
         }
         await evictHome(userId);
     });
