@@ -90,17 +90,17 @@ export function mergeMoveMain(
 
     // The book hands out the rects it holds, so a merge is the same object on every pass.
     const moved = new Set<Rect>();
-    let offloop = true;
-    while (offloop) {
-        offloop = false;
+    let grew = true;
+    while (grew) {
+        grew = false;
         const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
         for (const merge of sheet.mergesIn(rect)) {
             if (moved.has(merge)) continue;
-            const changeparam = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
-            if (changeparam != null) {
+            const grown = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
+            if (grown != null) {
                 moved.add(merge);
-                [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                offloop = true;
+                [columnSelected, rowSelected, top, height, left, width] = grown;
+                grew = true;
             }
         }
     }
