@@ -5,8 +5,9 @@ import { user as userSchema, verification as verificationSchema } from '../../..
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
+import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { getOrgRole } from '../../lib/user';
+import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
 
@@ -382,6 +383,15 @@ describe('Guest Auth', () => {
             expect(wrong.status).toBe(400);
             const retry = await verifyOtp(email, otp);
             expect(retry.status).toBe(200);
+        });
+
+        test('a code asked for before its domain became a member domain makes no guest', async () => {
+            const domain = `turned-${crypto.randomUUID()}.com`;
+            const email = `late-${crypto.randomUUID()}@${domain}`;
+            const otp = await requestOtpAndCapture(email);
+            await updateServerConfig({ memberDomains: { [domain]: true } });
+            expect((await verifyOtp(email, otp)).status).toBe(400);
+            expect(await getUserByEmail(email)).toBeNull();
         });
 
         test('the code is burned once the guesses run out', async () => {

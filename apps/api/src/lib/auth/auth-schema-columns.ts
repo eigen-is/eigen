@@ -1,7 +1,8 @@
-// Gives users3.db the columns better-auth expects, the indexes Eigen's own reads need and Eigen's own tables, such as
-// the former members. That database has no versioned migrations: setup creates better-auth's tables once, so a column
-// they lack is added here, at boot, before better-auth reads the database. A new auth column goes here, in the schema
-// and in setup's DDL together. Setup runs this too, so an index or a table of Eigen's lives here alone.
+// Gives users3.db the columns better-auth expects, the indexes Eigen's own reads need and the tables that came after
+// setup's first ones, such as the former members and the sign-in providers. That database has no versioned
+// migrations: setup creates better-auth's first tables once, so a column they lack is added here, at boot, before
+// better-auth reads the database. A new column on one of those tables goes here, in the schema and in setup's DDL
+// together. Setup runs this too, so an index lives here alone, and a new table here and in the schema.
 
 import type { Database } from 'bun:sqlite';
 
@@ -45,6 +46,17 @@ export function ensureAuthSchemaColumns(db: Database): void {
             "name" text NOT NULL,
             "email" text NOT NULL,
             "deleted_at" integer NOT NULL
+        )`);
+        db.run(`CREATE TABLE IF NOT EXISTS "sso_provider" (
+            "id" text PRIMARY KEY NOT NULL,
+            "issuer" text NOT NULL,
+            "oidc_config" text,
+            "saml_config" text,
+            "user_id" text REFERENCES "user"("id") ON DELETE CASCADE,
+            "provider_id" text NOT NULL UNIQUE,
+            "organization_id" text,
+            "domain" text NOT NULL UNIQUE,
+            "domain_verified" integer
         )`);
     }
     // A user's memberships are read on every collab frame and every keepalive.

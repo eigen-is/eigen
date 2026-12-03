@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
 import type { AddressObject } from '@workspace/lib/types/mail';
-import { isInternalAddress, isMemberDomainAddress } from '../../lib/config/server-config';
+import {
+    getServerConfig,
+    isInternalAddress,
+    isMemberDomainAddress,
+    updateServerConfig,
+} from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
 import { ensureServer } from '../setup';
 
@@ -25,11 +30,29 @@ describe('isInternalAddress', () => {
             expect([address, isInternalAddress(address)]).toEqual([address, internal]);
     });
 
-    // In 0.5.0 the member domains are the mail domain; SSO adds more later.
-    test('isMemberDomainAddress answers alike', () => {
+    // Until a sign-in provider's domain is proven, the mail domain is the only member domain.
+    test('isMemberDomainAddress answers alike while no other domain is proven', () => {
         for (const [address, internal] of rows) {
             expect([address, isMemberDomainAddress(address)]).toEqual([address, internal]);
         }
+    });
+});
+
+describe('member domains', () => {
+    const newDomain = () => `acme-${crypto.randomUUID()}.com`;
+
+    test('a member domain matches an address in any case, and not its subdomains', async () => {
+        const domain = newDomain();
+        expect(isMemberDomainAddress(`jan@${domain}`)).toBe(false);
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        expect(isMemberDomainAddress(`Jan@${domain.toUpperCase()}`)).toBe(true);
+        expect(isMemberDomainAddress(`jan@sub.${domain}`)).toBe(false);
+    });
+
+    test('two adds at once both land', async () => {
+        const [first, second] = [newDomain(), newDomain()];
+        await Promise.all([first, second].map((d) => updateServerConfig({ memberDomains: { [d]: true } })));
+        expect(Object.keys(getServerConfig()?.memberDomains ?? {})).toEqual(expect.arrayContaining([first, second]));
     });
 });
 

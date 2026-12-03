@@ -1,10 +1,12 @@
-// The better-auth instance: password sign-in and sessions, two-factor codes, app passwords, admin actions and the
-// organization with its teams, on the server-wide users database. Its hooks keep Eigen in step, for example joining
-// a new account to the default org or tearing down a deleted user's data. The file also holds the helpers that reach
-// that database directly, such as Eigen's own Drizzle handle on it and the copy a backup takes.
+// The better-auth instance: password sign-in and sessions, two-factor codes, app passwords, admin actions, sign-in
+// through an identity provider and the organization with its teams, on the server-wide users database. Its hooks keep
+// Eigen in step, for example joining a new account to the default org or tearing down a deleted user's data. The file
+// also holds the helpers that reach that database directly, such as Eigen's own Drizzle handle on it and the copy a
+// backup takes.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { sso } from '@better-auth/sso';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { betterAuth } from 'better-auth';
@@ -15,7 +17,7 @@ import { defaultAc, userAc } from 'better-auth/plugins/admin/access';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import * as authSchema from '../../../auth-schema';
-import { isProduction } from '../config/env';
+import { getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -34,6 +36,7 @@ import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
+import { dropSsoOfAdmin, validateSsoLogin } from './sso';
 
 // The columns better-auth needs are added before it first reads the database.
 {
@@ -60,6 +63,8 @@ const eigenAdminRole = defaultAc.newRole({
     session: ['list', 'revoke', 'delete'],
 });
 
+export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
+
 export const auth = betterAuth({
     database: drizzleAdapter(drizzle(getServerDataPath(SERVER_DATABASES.users)), {
         provider: 'sqlite',
@@ -83,6 +88,11 @@ export const auth = betterAuth({
                     }
                 },
             },
+        },
+        // The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so a login keeps none.
+        account: {
+            create: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
+            update: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
         },
         user: {
             create: {
@@ -118,6 +128,11 @@ export const auth = betterAuth({
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
+                },
+                // Every route that sets user.role writes through here. The check also needs the org role, so it reads
+                // both by id.
+                after: async (user) => {
+                    await dropSsoOfAdmin(user.id);
                 },
             },
             delete: {
@@ -169,6 +184,9 @@ export const auth = betterAuth({
             }
         }),
     },
+    user: {
+        validateUserInfo: validateSsoLogin,
+    },
     emailAndPassword: {
         enabled: true,
         minPasswordLength: MIN_PASSWORD_LENGTH,
@@ -186,6 +204,9 @@ export const auth = betterAuth({
         max: 1000,
         customRules: {
             '/sign-in/email': { window: 60, max: 10 },
+            // better-auth allows every /sign-in path 3 calls in 10 seconds, but an office behind one address signs in
+            // at nine. The start of an SSO sign-in carries no password, yet it writes a row, so it stays bounded.
+            '/sign-in/sso': { window: 60, max: 100 },
             '/two-factor/*': { window: 60, max: 10 },
         },
     },
@@ -217,6 +238,9 @@ export const auth = betterAuth({
                 enabled: true,
             },
             organizationHooks: {
+                afterUpdateMemberRole: async ({ member }) => {
+                    await dropSsoOfAdmin(member.userId);
+                },
                 afterAddTeamMember: async ({ teamMember }) => {
                     const user = await getUserById(teamMember.userId);
                     if (user) await reconcileShares(user, teamMember.teamId);
@@ -244,8 +268,19 @@ export const auth = betterAuth({
             defaultKeyLength: APP_PASSWORD_LENGTH,
             rateLimit: { enabled: false },
         }),
+        sso({
+            // A new account joins the one org in user.create.after, as every other account does.
+            organizationProvisioning: { disabled: true },
+            // A second lock behind the closed paths: the plugin reads this before anything else, so even a call
+            // through auth.api registers a provider for the owner only.
+            providersLimit: async (user) => ((await getOrgRole(user.id)) === 'owner' ? 10 : 0),
+            // Until the owner proves the domain with a DNS record, the plugin signs nobody in through the provider.
+            domainVerification: { enabled: true },
+        }),
     ],
-    trustedOrigins: getTrustedOrigins(),
+    // A sign-in provider on a private network is trusted here: by the plugin's address check, for redirects and by the
+    // origin check on better-auth's routes. Not for CORS, or a page on its site could read signed-in API answers.
+    trustedOrigins: [...getTrustedOrigins(), ...getSsoPrivateOrigins()],
     appName: 'eigen',
     baseURL: process.env['API_URL'],
     basePath: '/auth',
@@ -257,6 +292,14 @@ export const auth = betterAuth({
         '/admin/ban-user',
         '/admin/unban-user',
         '/organization/leave',
+        '/organization/invite-member',
+        '/organization/accept-invitation',
+        '/organization/reject-invitation',
+        '/organization/cancel-invitation',
+        '/organization/get-invitation',
+        '/organization/list-invitations',
+        '/organization/list-user-invitations',
+        '/unlink-account',
     ],
     secret: getAuthSecret(),
 });

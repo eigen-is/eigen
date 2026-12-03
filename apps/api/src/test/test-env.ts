@@ -36,6 +36,12 @@ process.env['EIGEN_DATA_ROOT'] = TEST_DATA_DIR;
 // workers never share a backups folder and the run's leftovers are pruned with everything else.
 process.env['EIGEN_BACKUPS_DIR'] = join(TEST_DATA_DIR, 'backups');
 process.env['API_URL'] = 'http://localhost';
+// The SSO tests' OIDC stub is on a private address, which the SSO plugin reaches only when it is listed. auth.ts reads
+// the list once at start, so it is set here, on a port the OS just found free, so two runs don't share one.
+const freePort = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
+export const SSO_STUB_ORIGIN = `http://127.0.0.1:${freePort.port}`;
+freePort.stop(true);
+process.env['EIGEN_SSO_PRIVATE_ORIGINS'] = SSO_STUB_ORIGIN;
 
 mkdirSync(join(TEST_DATA_DIR, 'server'), { recursive: true });
 mkdirSync(join(TEST_DATA_DIR, 'home'), { recursive: true });

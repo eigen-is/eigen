@@ -1,6 +1,6 @@
-// The deployment's identity, kept in the server data folder: the org and its default team, the auth secret,
-// the mail domain and whether setup has run. The auth layer, setup and the mail code read it, and ask it what
-// an address is, such as a member's or a role mailbox. Its public slice, the org and default team ids included,
+// The deployment's identity, kept in the server data folder: the org and its default team, the auth secret, the mail
+// domain, the member domains and whether setup has run. The auth layer, setup and the mail code read it, and ask it
+// what an address is, such as a member's or a role mailbox. Its public slice, the org and default team ids included,
 // goes to every app through the public config route.
 
 import { randomBytes } from 'node:crypto';
@@ -16,8 +16,8 @@ const VERSION: string = pkg.version;
 const COMMIT = getBuildCommit();
 const BUILT_AT: Date | undefined = process.env['EIGEN_BUILT_AT'] ? new Date(process.env['EIGEN_BUILT_AT']) : undefined;
 
-// Identity and secrets for the deployment. The secret is made at first boot and the rest at setup; only orgName changes
-// after. Runtime-tunable defaults, the storage backend included, live in ServerSettings.
+// Identity and secrets for the deployment. The secret is made at first boot and the rest at setup; only orgName and
+// memberDomains change after. Runtime-tunable defaults, the storage backend included, live in ServerSettings.
 export type ServerConfig = {
     orgName: string;
     orgId: string;
@@ -27,6 +27,9 @@ export type ServerConfig = {
     setupCompleted: boolean;
     setupCompletedAt?: string;
     mailDomain: string;
+    // A proven sign-in provider's domain, in lower case, which never leaves. Keyed by domain, because a change merges
+    // in key by key, so two additions at once both stay.
+    memberDomains: Record<string, true>;
 };
 
 const serverFs = new LocalFilesystem(getServerDataPath());
@@ -36,6 +39,7 @@ const store = new JsonStore<ServerConfig>(serverFs, SERVER_FILES.config, {
     secret: '',
     setupCompleted: false,
     mailDomain: '',
+    memberDomains: {},
 });
 
 export function getServerConfig(): ServerConfig | null {
@@ -108,10 +112,12 @@ export function isHostedAddress(address: string): boolean {
     return isMailAppEnabled() && isInternalAddress(address);
 }
 
-// Whether the address can only be a member's, never a guest's. Every question of who someone is asks this one, and
-// mail delivery asks isInternalAddress, because SSO will add domains this server holds no mailboxes for.
+// Whether the address can only be a member's, never a guest's, its domain matched exactly. Whether it has a mailbox
+// here is isInternalAddress's question, since a member domain can have none.
 export function isMemberDomainAddress(address: string): boolean {
-    return isInternalAddress(address);
+    const at = address.lastIndexOf('@');
+    if (at < 0) return false;
+    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, address.slice(at + 1).toLowerCase());
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.
