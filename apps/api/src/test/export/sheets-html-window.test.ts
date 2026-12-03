@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { toA1 } from '@workspace/formula/text';
 import { CHART_MAX_SIDE, DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -11,7 +12,6 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import type { EngineBook } from '@workspace/sheet/engine';
-import { toA1 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import type { Axis } from '../../lib/export/sheets/cell-style';

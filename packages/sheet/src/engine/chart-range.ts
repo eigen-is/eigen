@@ -1,7 +1,7 @@
 // Google's Setup of a range chart: a block of cells derived to the refs the spec stores, and read back from them.
 // The sheet's chart writers, such as Insert → Chart and the panel's Setup rows, set a chart up through it.
 
-import { findSheetByName, parseA1Range, quoteSheetName } from '@workspace/formula/text';
+import { findSheetByName, parseA1Range, quoteSheetName, rangeToA1 } from '@workspace/formula/text';
 import { defaultChartSpec, MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
@@ -10,7 +10,6 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { rangeToA1 } from './a1-notation';
 import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
 import { regionAround } from './region';
@@ -125,7 +124,7 @@ export function chartRangeOf(data: RangeChartData): ChartRange | null {
     const last = data.series.at(-1)?.values;
     if (!first || !last) return null;
     const named = typeof data.series[0].name !== 'string';
-    const labelled = data.categories !== null;
+    const labeled = data.categories !== null;
     const refsOf = ({ categories, series }: RangeChartData) =>
         JSON.stringify([categories, series.map(({ name, values }) => [name, values])]);
     const candidates: ChartRange[] = [
@@ -133,20 +132,20 @@ export function chartRangeOf(data: RangeChartData): ChartRange | null {
             ref: {
                 sheetId: first.sheetId,
                 row: [first.row[0] - (named ? 1 : 0), first.row[1]],
-                column: [first.column[0] - (labelled ? 1 : 0), last.column[1]],
+                column: [first.column[0] - (labeled ? 1 : 0), last.column[1]],
             },
             seriesInRows: false,
             headerRow: named,
-            headerColumn: labelled,
+            headerColumn: labeled,
         },
         {
             ref: {
                 sheetId: first.sheetId,
-                row: [first.row[0] - (labelled ? 1 : 0), last.row[1]],
+                row: [first.row[0] - (labeled ? 1 : 0), last.row[1]],
                 column: [first.column[0] - (named ? 1 : 0), first.column[1]],
             },
             seriesInRows: true,
-            headerRow: labelled,
+            headerRow: labeled,
             headerColumn: named,
         },
     ];

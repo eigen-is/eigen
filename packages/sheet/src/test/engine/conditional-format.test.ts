@@ -1,8 +1,8 @@
 // The conditional-format evaluator on a book: color scales, comparison rules, data bars and formula rules, each sheet
 // built with workbookOf and its rules held as records. A formula rule runs through the evaluator a test hands it.
 import { describe, expect, test } from 'bun:test';
+import { toA1 } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
-import { toA1 } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { reader, workbookOf } from '../book';

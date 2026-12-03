@@ -3,12 +3,11 @@
 // orders by computed values, so it hands the worker an intent; every other writer reads what the screen shows and
 // applies one batch, such as the records of a rule with the cells a tick box seeds.
 
-import { sheetFinder, storedText } from '@workspace/formula/text';
+import { sheetFinder, storedText, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
 import type { FilterColumnRecord, InputContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
 import { intersect, meets, outsideOf } from '@workspace/lib/sheets/rect';
-import { toA1 } from '../../engine/a1-notation';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { SortKey } from '../../engine/book/derive';
 import type { Sheet } from '../../engine/book/handle';

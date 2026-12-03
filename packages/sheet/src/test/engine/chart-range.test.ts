@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { toA1 } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, parseChartSpec } from '@workspace/lib/charts';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { toA1 } from '../../engine/a1-notation';
 import { Sheet } from '../../engine/book/handle';
 import type { ChartRange } from '../../engine/chart-range';
 import {
