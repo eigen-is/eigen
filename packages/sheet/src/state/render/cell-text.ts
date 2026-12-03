@@ -87,28 +87,28 @@ export function cellTextRender(
     }
 }
 
-// `startColumn` and `endColumn` are the first and last columns the text spills over.
+// `startColumn` and `endColumn` are the first and last columns the text spills over. The text lays out in its own
+// cell, as the span was measured for it, and clips to the span's text box, so a centred text keeps its cell's centre.
 export function cellOverflowRender(pass: RenderPass, r: number, c: number, startColumn: number, endColumn: number) {
     const { sheetCtx, sheet, renderCtx, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute } = pass;
-    const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
-    const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight);
-    const startX = colStartX(sheetCtx.visibledatacolumn, startColumn, scrollWidth);
-    const endX = colEndX(sheetCtx.visibledatacolumn, endColumn, scrollWidth);
+    const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
+    const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
+    const textBox = (from: number, to: number) =>
+        cellTextBox(
+            colStartX(sheetCtx.visibledatacolumn, from, scrollWidth) + offsetLeft,
+            startY,
+            colEndX(sheetCtx.visibledatacolumn, to, scrollWidth) + offsetLeft,
+            endY,
+        );
+    const span = textBox(startColumn, endColumn);
+    const { left: pos_x, top: pos_y, width: cellWidth, height: cellHeight } = textBox(c, c);
 
     const parts = textPartsAt(sheet, r, c, sheet.look(r, c));
-    // The text box of a single cell, stretched over the whole spill, so the text stays off the grid lines.
-    const {
-        left: pos_x,
-        top: pos_y,
-        width: cellWidth,
-        height: cellHeight,
-    } = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
-
     renderCtx.font = getFontSet(parts.look);
 
     renderCtx.save();
     renderCtx.beginPath();
-    renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
+    renderCtx.rect(span.left, span.top, span.width, span.height);
     renderCtx.clip();
 
     const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight });
