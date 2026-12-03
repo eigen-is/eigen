@@ -46,6 +46,7 @@ import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-pr
 import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
+import type { RefObject } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { anchoredComments, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
@@ -142,6 +143,7 @@ export function SheetEditor({
     const commentFilter = useCommentFilter();
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
     const commentHover = useCommentHover();
+    const commentCardHeld = useRef<Readonly<RefObject<boolean>>>(null);
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
     // A new object on each render, which the palette's publisher stabilizes, so a hit sees the current cards.
     const commentSearch = { ...commentSearchHalf, reveal: column.openChat };
@@ -426,7 +428,11 @@ export function SheetEditor({
                                                     );
                                                     return { card, entry };
                                                 },
-                                                onCommentHover: commentHover.report,
+                                                // The grid reports the cell under every move, so a cell the pointer
+                                                // crosses on its way to the card would take the card from it.
+                                                onCommentHover: (target) => {
+                                                    if (!commentCardHeld.current?.current) commentHover.report(target);
+                                                },
                                             }}
                                         />
                                     )}
@@ -458,6 +464,7 @@ export function SheetEditor({
                 side="right"
                 isCardDeleted={lifecycle.isCardDeleted}
                 onOpenCard={lifecycle.setOpenCardId}
+                heldRef={commentCardHeld}
             />
 
             <CommentLifecycleDialogs
