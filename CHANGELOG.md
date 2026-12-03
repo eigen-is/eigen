@@ -6,55 +6,51 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
+- **Sorting by several columns in Sheets** — Custom sort has **Add another sort column**, which orders the rows the columns above it tie
 - **New functions in Sheets** — TREND, FILTER, CHOOSECOLS, CHOOSEROWS and the normal distribution functions, such as NORM.S.DIST and NORM.INV, calculate
 
 ### Changed
 
-- **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
-- **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
-- **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty
-- **Shares (breaking)** — a file or folder loses its share with an address on your own mail domain that has no account, and with an address that isn't a valid email address. Every other share stays
-- **Sharing in Drive** — a share with a colleague goes to their account, so a new account with a deleted colleague's address gets none of their files. An address on your own mail domain without an account is refused: ask an admin to create it, or share with a team
-- **Old chat messages (breaking)** — a member can't edit or delete a message they sent before the update, nobody reads a whisper from then to or from a member, and an old emote no longer says "you" to them. An old mention shows as the plain address. Guests keep theirs
-- **Old assignments and cards (breaking)** — a comment or card assigned to a member before the update leaves their "Assigned to me" and shows their address instead of their name, until it is assigned again. A card made before the update names its maker by address too
+- **Update to 0.5.0 (breaking)** — the first start converts every account and team, so the update takes longer and Eigen is down meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
+- **Spreadsheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
+- **Calendars (breaking)** — the update deletes every event and every share of a calendar, and keeps its name and color. A phone that syncs with Eigen starts over with empty calendars
+- **Shares (breaking)** — a file or folder loses its share with an address on your own mail domain that has no account, and with an address that isn't valid
+- **Old chat messages (breaking)** — a member can't edit or delete a message sent before the update, whispers to or from a member from before it are hidden, and old mentions show as plain addresses
+- **Old assignments (breaking)** — a comment or card assigned to a member before the update leaves their "Assigned to me" and shows their address, until it is assigned again
 - **Backups of one account (breaking)** — a backup of one account or team made before 0.5.0 can't be restored
-- **Rollback (breaking)** — going back after this update isn't supported. With a drive in a bucket, `./eigen rollback` doesn't bring back the spreadsheets the update deleted, and a document opened since doesn't open on the earlier version
-- **People in Activity** — in Drive's Recent activity and an editor's Activity, a deleted person never shows as whoever has their address now. They show as their name with "(deleted)", or as "Deleted account" if deleted before this update
-- **Message box in Chat** — in Chat and in comment threads, a person picked after `@` shows as @ and their name, and Backspace removes it whole. The `@` list opens anywhere in the message, not only at its end
-- **Editing a message in Chat** — a message is edited in the same box, with the `@` and command lists. A whisper or emote no longer offers Edit, which opened nothing
-- **Mentions in Chat and comments** — only a person picked after `@` is mentioned and notified. A typed email address stays plain text and notifies nobody. A mention reads @ and the name, in the message box and once sent, and a copy of it pastes so. An emote names its people without the @, such as "Anna thanks Ada."
-- **Whispers and emotes in Chat** — the person is always picked from the room: a typed address of someone in the room becomes their name, and one that matches nobody is refused, with the text kept in the message box
-- **Guests in Calendar** — an invitation follows the person it was sent to. Once their account is deleted, nobody gets that event's copies or mail, not even a new account with their address. The guest list shows them as their name with "(deleted)", with a button to remove them, and **Copy emails** leaves them out
-- **Calendar invitations before an account exists** — when Eigen hosts your mail, an address on your own domain without an account can't be added as a guest, and Save says to ask an admin to create the account. When your mail lives elsewhere, the address gets the invitation by mail only. Creating the account later brings no earlier invitation into its calendar
-- **Your own events in Calendar** — stay yours after your address changes, and an invitation from someone else stays read-only
-- **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing. It shows as their name with "(deleted)" until you remove it, and the calendar can still be renamed meanwhile
-- **People's photos and names** — a photo or name is never looked up by email address any more. Old mail from a deleted colleague shows no photo rather than the photo of whoever has their address now, and mail from outside shows the plain picture. A contact's photo shows only on its own card, and an extra address on your own card, such as your boss's, no longer shows your name for them. A public link shows its owner's name and photo, never their address
-- **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
-- **Sorting in Sheets** — Custom sort sorts by more than one column: **Add another sort column** orders the rows the columns above it tie. A sort takes in the whole selection, as Excel does: rows with an empty cell in the sort column go to the bottom instead of staying where they were
-- **Paste and Delete in Sheets** — over a filtered range they skip the rows the filter hides and still write the rows you hid yourself, as Excel does. Every pasted cell whose text starts with = becomes a formula
-- **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
-- **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
-- **Images in Sheets** — an inserted or pasted image appears once its upload finishes, with its progress in the corner meanwhile, and images pasted together go in as one undo step
-- **Chart and image panel in Sheets** — a value typed key by key or a slider dragged undoes as one step, as on a canvas, while others still see it change live
-- **Clear formatting in Sheets** — takes the number format and the styles set on part of a cell's text too, as in Excel
-- **Row height in Sheets** — a row grows to fit a larger font, also in a cell that doesn't wrap, and shrinks back when the font gets smaller or the text shorter, as in Excel. A row you sized yourself keeps its height
-- **Fill handle in Sheets** — a drag also continues weekday and month names, ordinals such as 1st, a lone date by a day and a lone time by an hour, as Excel does, and keeps a monthly 31st on each month's last day. A fill over merged cells lands, merging each copy as its source
-- **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
-- **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its last row or column, so the Add rows box at the bottom is gone. Hide works on several selected ranges at once
+- **Rollback (breaking)** — going back to an earlier version after this update isn't supported: deleted spreadsheets in a bucket don't come back, and a document opened since doesn't open there
+- **People, not addresses** — shares, invitations, mentions, photos and names follow a person's account, not their email address. A new account with a deleted colleague's address gets none of their files or invitations
+- **Deleted people** — show as their name with "(deleted)" in Activity, guest lists and calendar shares, never as whoever has their address now. Calendar's guest list has a button to remove them, and **Copy emails** leaves them out
+- **Photos and names** — never come from an email address: mail from outside shows the plain picture, a contact's photo shows only on its own card, and a public link shows its owner's name, never their address
+- **Sharing in Drive** — an address on your own mail domain without an account is refused: ask an admin to create it, or share with a team
+- **Sharing a calendar** — only with someone who has an account on your server, or with a team
+- **Calendar guests without an account** — when Eigen hosts your mail, an address on your domain without an account can't be invited until an admin creates it. When your mail lives elsewhere, the address gets the invitation by mail only
+- **Mentions in Chat and comments** — only a person picked from the `@` list is mentioned and notified, never a typed address. A mention shows as @ and their name, Backspace removes it whole, and the list opens anywhere in the message
+- **Whispers and emotes in Chat** — the person is picked from the room, and a name that matches nobody is refused, with your text kept
+- **Editing a message in Chat** — happens in the message box, with the `@` and command lists. Whispers and emotes no longer offer Edit, which opened nothing
+- **Order in Mail** — the list and search sort by when a message arrived, as mail apps do, so mail with a wrong date no longer hides further down
 - **Large spreadsheets in Sheets** — formulas compute in the background, so scrolling and typing don't wait for them
-- **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
+- **Sorting in Sheets** — a sort takes the whole selection, and rows with an empty cell in the sort column go to the bottom, as in Excel
+- **Fill handle in Sheets** — continues weekday and month names, ordinals such as 1st, a lone date by a day and a lone time by an hour, as Excel does. A fill over merged cells merges each copy
+- **Paste and Delete in Sheets** — over a filtered range they skip the rows the filter hides, as Excel does. A pasted text that starts with = becomes a formula
+- **Row height in Sheets** — a row grows and shrinks with its font and text, also when it doesn't wrap, as in Excel. A row you sized yourself keeps its height
+- **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its end, so the Add rows box is gone. Hide works on several selected ranges at once
+- **Merging in Sheets** — merging cells that overlap a merge shows a notice instead of doing nothing, and Unmerge splits a merge the selection only partly covers
+- **Clear formatting in Sheets** — also clears the number format and the styles on part of a cell's text, as in Excel
+- **Images in Sheets** — an image appears once its upload finishes, with its progress in the corner. Images pasted together, and a value typed or slid in the image and chart panel, undo as one step
+- **Chart look** — in Docs, Sheets, Slides and Vector, a chart has its own Background, Border, Corners, Axes and gridlines, and Series sets the fill and line width. An older chart may gain a border: set its Border color to None
+- **Charts in Word, Excel and PowerPoint** — a chart's border, corners and unfilled bars go to the file and come back
+- **Unread notifications** — in the bell, an unread row has a dot and bolder text, as unread mail does
 
 ### Fixed
 
-- **Selecting text in Mail and Contacts** — dragging over an open message or contact selects its text while the list beside it is on screen. Before, only a double-click selected, a word at a time
-- **Moving a repeating event in Calendar** — moving a date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar, instead of leaving out the moved date and staying on the old day. Dragging a date to another day now offers those choices too, not only **This event**
-- **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
-- **Collaborators in Sheets and Stickies** — in Sheets another person's outline goes around the whole merged cell they are on, and shows whole with their name on row 1 and column A. In Stickies their name sits above the card instead of over its title
-- **Undo in Sheets** — the undo and redo keys work right after you set the font size or apply a filter, without clicking the grid first
-- **Pasting a table into Sheets** — bold, italic and underline written into a web page's table come along, and its header cells paste bold
+- **Selecting text in Mail and Contacts** — dragging over an open message or contact selects its text, not only a double-click
+- **Moving a repeating event in Calendar** — moving one date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar. A drag offers those choices too
+- **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, so **Filter by values** and sorting see every row
+- **Collaborators in Sheets and Stickies** — in Sheets another person's outline goes around the whole merged cell and shows whole on row 1 and column A. In Stickies their name sits above the card instead of over its title
+- **Undo in Sheets** — the undo and redo keys work right after you set the font size or apply a filter
+- **Pasting a table into Sheets** — bold, italic and underline from a web page's table come along, and header cells paste bold
 - **Excel files in Sheets** — a formula that points into a table, such as `Table1[#All]`, calculates after import. A function Eigen doesn't have keeps the value Excel saved until a cell it reads changes, instead of showing #NAME?
-- **Tab names in Sheets** — a line break pasted into a tab name becomes a space, as in Excel
-- **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
 
 ## [0.4.5] - 2026-11-27
 
