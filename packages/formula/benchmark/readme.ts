@@ -352,7 +352,7 @@ function appTable(found: AppResults, narrow: boolean): string {
     const rows = narrow
         ? [...aboutRows(found)].map(
               ([label, rows]) =>
-                  `| ${label} | ${PRODUCTS.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
+                  `| ${label.replace(/, ms$/, ' (ms)')} | ${PRODUCTS.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
           )
         : found.measures.flatMap((measure) =>
               measure.rows.map(
@@ -435,30 +435,31 @@ function appSummary(found: AppResults): string {
         else if (rows.length > 1) averages.add(family);
     }
     const over = [...overRuns].map(
-        ([family, files]) => `${family} is over every run of ${files === 2 ? 'both files' : `all ${files} files`}.`,
+        ([family, files]) => `${family} covers every run of ${files === 2 ? 'both files' : `all ${files} files`}.`,
     );
     const summed = [
         ...(averages.size === 0
             ? []
-            : [`${and([...averages])} ${averages.size === 1 ? 'is' : 'are'} the average over the files.`]),
+            : [`${and([...averages])} ${averages.size === 1 ? 'is' : 'are'} averaged across the test files.`]),
         ...over,
-        'The full table is in the benchmark README.',
+        'The full breakdown and methodology are in the benchmark README.',
     ];
     const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
-    const parts = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
+    const losses = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
         const lost = rows.filter(({ row }) => {
             const ours = typical(row.figures.eigen);
             const theirs = typical(row.figures[product]);
             if (ours === undefined || theirs === undefined) return false;
             return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
         });
-        if (lost.length === 0) return [];
-        const named = lost.map(({ measure, row }) => `${row.file} (${measure.name})`);
-        return [`There, ${PRODUCT_NAMES[product]} did better than Eigen on ${and(named)}.`];
+        return lost.length === 0
+            ? []
+            : [{ product, named: lost.map(({ measure, row }) => `${row.file} (${measure.name})`) }];
     });
-    return [...summed, ...(parts.length === 0 ? ['There, Eigen did as well or better in every row.'] : parts)].join(
-        ' ',
-    );
+    if (losses.length === 0) return [...summed, 'There, Eigen did as well or better in every row.'].join(' ');
+    const caveat = losses.length === 1 && losses[0].named.length === 1 ? 'One caveat:' : 'Caveats:';
+    const parts = losses.map(({ product, named }) => `${PRODUCT_NAMES[product]} still beat Eigen on ${and(named)}.`);
+    return [...summed, caveat, ...parts].join(' ');
 }
 
 function app(results: Results): Readonly<Record<string, string>> {
@@ -548,12 +549,12 @@ function aboutMarks(results: Results): Record<string, string> {
     const theirs = PARTNERS.flatMap((engine) => {
         const { median, seconds } = lookup.engines[engine];
         if (median !== undefined) return [{ engine, said: spoken(median, 0) }];
-        return seconds === undefined ? [] : [{ engine, said: `${seconds} s for one run` }];
+        return seconds === undefined ? [] : [{ engine, said: `${seconds} s for a single run` }];
     });
     const took = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
     const gaps = [...tooSlow(bun)].map(
         ([engine, labels]) =>
-            ` ${LABELS[engine]} has no bar at ${and(labels)}: one run there took more than two minutes, so it was timed at a tenth of the size.`,
+            ` ${LABELS[engine]} has no bars for ${and(labels)} because a full run took over two minutes, so I had to benchmark it at a tenth of the size.`,
     );
     const groups = bars(bun);
     const found = appResults(results);
@@ -565,14 +566,14 @@ function aboutMarks(results: Results): Record<string, string> {
         throw new Error("The app block lost test's cold open or the paste the About page quotes");
     const opens = PRODUCTS.flatMap((product) => {
         const value = typical(open.figures[product]);
-        return value === undefined ? [] : [`${spoken(value, 1)} in ${SAID[product]}`];
+        return value === undefined ? [] : [`${spoken(value, 1)} in ${PRODUCT_NAMES[product]}`];
     });
     const takes = PRODUCTS.flatMap((product) => {
         const value = typical(paste.figures[product]);
         if (value === undefined) return [];
         const windowed = 'windows' in paste.figures[product];
         return [
-            `${SAID[product]} ${windowed ? `about ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`}`,
+            `${windowed ? `around ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`} in ${SAID[product]}`,
         ];
     });
     return {
@@ -581,7 +582,9 @@ function aboutMarks(results: Results): Record<string, string> {
         'bar-gaps': gaps.join(''),
         'bar-first': groups[0].name,
         'bar-last': groups.at(-1)?.name ?? '',
-        'bar-names': groups.map(({ name, row }) => `- **${name}** ${row.workload}`).join('\n'),
+        'bar-names': groups
+            .map(({ name, row }) => `- **${name}:** ${row.workload[0].toUpperCase()}${row.workload.slice(1)}`)
+            .join('\n'),
         'app-opens': and(opens),
         'app-pastes': and(takes),
         'app-about-table': appTable(found, true),

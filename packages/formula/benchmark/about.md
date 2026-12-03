@@ -1,19 +1,29 @@
 <!-- From here to the closing line, the formula benchmark's readme.ts writes this from its results.json. -->
 
-We compared it with three open source engines that run in JavaScript. [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) are written in TypeScript. [IronCalc](https://www.ironcalc.com/) is written in Rust and runs in the browser as WebAssembly. Each bar shows how many times longer an engine took than ours for the same job. Lower is better. 2,000 exact VLOOKUPs over 100,000 rows took us {{lookup-ours}}.{{lookup-theirs}}{{bar-gaps}}
+### Against open source engines
 
-![Calculation time of HyperFormula, IronCalc and Univer, with ours as 1×](/data/about/media/sheets-speed.svg)
+I benchmarked the engine against three open source JavaScript spreadsheet engines: [HyperFormula](https://hyperformula.handsontable.com/) and [Univer](https://univer.ai/) (both TypeScript), and [IronCalc](https://www.ironcalc.com/) (written in Rust and compiled to WebAssembly).
+
+In the chart, each bar shows how many times slower an engine was than Eigen for the same workload. Lower is better. For example, 2,000 exact VLOOKUP calls over 100,000 rows took Eigen {{lookup-ours}}.{{lookup-theirs}}{{bar-gaps}}
+
+![Calculation time of HyperFormula, IronCalc and Univer, with Eigen as 1×](/data/about/media/sheets-speed.svg)
 
 <details>
-<summary>What {{bar-first}} to {{bar-last}} are</summary>
+<summary>What {{bar-first}} to {{bar-last}} test</summary>
 
 {{bar-names}}
 
 </details>
 
-A fast engine is not enough. In the editor the engine runs in a web worker, off the thread that paints the grid. The grid paints from its own copy of the cells, so scrolling never waits for a recalculation. What you type shows at once, and the formulas it changes follow a moment later.
+### Keeping the UI out of the way
 
-The real standard is of course Google Sheets and Microsoft Excel. So we timed [the whole app](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against Google Sheets and Excel for the web, on the same files, in one Chrome on one machine. A workbook with 125,000 formulas opens in {{app-opens}}. Pasting 10,000 rows of ten numbers and recalculating takes {{app-pastes}}.
+A fast engine isn't enough if the UI blocks while it calculates. In the editor, the engine runs inside a web worker, off the main thread that paints the grid. The grid renders from its own copy of the cell data, so scrolling never waits on a recalculation. What you type appears immediately, and any dependent formulas update a moment later.
+
+### Against Google Sheets and Excel
+
+Open source engines are one thing, but the real baseline is Google Sheets and Microsoft Excel. I timed [the full apps](https://github.com/eigen-is/eigen/blob/main/packages/formula/benchmark/README.md#the-whole-app-against-google-sheets-and-excel-for-the-web) against each other on the same files, in the same Chrome instance, on the same machine.
+
+Opening a workbook with 125,000 formulas takes {{app-opens}}. Pasting 10,000 rows of ten numbers and recalculating takes {{app-pastes}}.
 
 {{app-about-table}}
 
