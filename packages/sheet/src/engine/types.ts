@@ -29,5 +29,5 @@ export type FilterConditionName =
 export type FormulaDependency = {
     row: [number, number];
     column: [number, number];
-    sheetId: string | undefined;
+    sheetId: string;
 };

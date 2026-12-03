@@ -107,6 +107,7 @@ export const MAX_CELL_FORMATS = 64_000;
 export const MAX_SHEET_LINKS = 65_530;
 // Excel's limit on a validation's input message.
 export const MAX_PROMPT_LENGTH = 255;
+
 // What a file's sheets are called, each unique in any case: the first holding a name keeps it, any other is repaired
 // and numbered as Excel numbers a copy. `reserved` holds names none may take, such as the workbook's own on an add.
 export function legalSheetNames(names: readonly string[], reserved: readonly string[] = []): string[] {

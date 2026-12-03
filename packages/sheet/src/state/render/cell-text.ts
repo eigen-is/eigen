@@ -39,13 +39,13 @@ export function textPartsAt(
 export function cellTextRender(
     textInfo: CellTextInfo | null | undefined,
     renderCtx: CanvasRenderingContext2D,
-    option: { pos_x: number; pos_y: number; origin: { x: number; y: number } },
+    option: { left: number; top: number; origin: { x: number; y: number } },
 ) {
     if (!textInfo) {
         return;
     }
     const { values, rotate, type, textLeftAll, textTopAll } = textInfo;
-    const { pos_x, pos_y, origin } = option;
+    const { left, top, origin } = option;
     const snapX = (x: number) => Math.floor(x - origin.x) + origin.x;
     const snapY = (y: number) => Math.floor(y - origin.y) + origin.y;
     const rotated =
@@ -56,9 +56,9 @@ export function cellTextRender(
         textTopAll !== undefined;
     if (rotated) {
         renderCtx.save();
-        renderCtx.translate(pos_x + textLeftAll, pos_y + textTopAll);
+        renderCtx.translate(left + textLeftAll, top + textTopAll);
         renderCtx.rotate((-rotate * Math.PI) / 180);
-        renderCtx.translate(-(textLeftAll + pos_x), -(pos_y + textTopAll));
+        renderCtx.translate(-(textLeftAll + left), -(top + textTopAll));
     }
 
     for (const word of values) {
@@ -70,12 +70,12 @@ export function cellTextRender(
             renderCtx.fillStyle = style.fc;
         }
 
-        renderCtx.fillText(word.content, pos_x + word.left, pos_y + word.top);
+        renderCtx.fillText(word.content, left + word.left, top + word.top);
 
         for (const line of [word.cancelLine ?? [], word.underLine ?? []].flat()) {
             renderCtx.beginPath();
-            renderCtx.moveTo(snapX(pos_x + line.startX) + 0.5, snapY(pos_y + line.startY) + 0.5);
-            renderCtx.lineTo(snapX(pos_x + line.endX) + 0.5, snapY(pos_y + line.endY) + 0.5);
+            renderCtx.moveTo(snapX(left + line.startX) + 0.5, snapY(top + line.startY) + 0.5);
+            renderCtx.lineTo(snapX(left + line.endX) + 0.5, snapY(top + line.endY) + 0.5);
             renderCtx.lineWidth = Math.floor(line.fs / 9);
             renderCtx.strokeStyle = renderCtx.fillStyle;
             renderCtx.stroke();
@@ -88,7 +88,7 @@ export function cellTextRender(
 }
 
 // `startColumn` and `endColumn` are the first and last columns the text spills over. The text lays out in its own
-// cell, as the span was measured for it, and clips to the span's text box, so a centred text keeps its cell's centre.
+// cell, as the span was measured for it, and clips to the span's text box, so a centered text keeps its cell's center.
 export function cellOverflowRender(pass: RenderPass, r: number, c: number, startColumn: number, endColumn: number) {
     const { sheetCtx, sheet, renderCtx, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute } = pass;
     const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
@@ -101,7 +101,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
             endY,
         );
     const span = textBox(startColumn, endColumn);
-    const { left: pos_x, top: pos_y, width: cellWidth, height: cellHeight } = textBox(c, c);
+    const { left, top, width: cellWidth, height: cellHeight } = textBox(c, c);
 
     const parts = textPartsAt(sheet, r, c, sheet.look(r, c));
     renderCtx.font = getFontSet(parts.look);
@@ -121,7 +121,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
         renderCtx.fillStyle = checksCF.textColor;
     }
 
-    cellTextRender(textInfo, renderCtx, { pos_x, pos_y, origin: pass.origin });
+    cellTextRender(textInfo, renderCtx, { left, top, origin: pass.origin });
 
     renderCtx.restore();
 }

@@ -15,7 +15,7 @@ import { ColumnSweep } from '../engine/book/rect-index';
 import type { ValueView } from '../engine/book/value-view';
 
 // The cells the batch changed on screen, by sheet, and whether it changed what the layout reads.
-export type Ahead = { cells: [sheet: string, rect: Rect][]; laysOut: boolean };
+type Ahead = { cells: [sheet: string, rect: Rect][]; laysOut: boolean };
 
 export function writeAhead(dress: DressCopy, view: ValueView, ops: readonly Op[]): Ahead {
     const ahead: Ahead = { cells: [], laysOut: false };

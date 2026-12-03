@@ -90,8 +90,8 @@ export function cellRender(
     const rule = validationAt(r, c);
     const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
     const { width: cellWidth, height: cellHeight } = box;
-    const space_width = 2;
-    const space_height = 2;
+    const spaceWidth = 2;
+    const spaceHeight = 2;
 
     const checksCF = checkCF(r, c, cfCompute);
     fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
@@ -141,19 +141,16 @@ export function cellRender(
             drawDataBar(
                 renderCtx,
                 checksCF.dataBar,
-                startX + offsetLeft + space_width,
-                startY + offsetTop + space_height,
-                cellWidth - space_width * 2,
-                cellHeight - space_height * 2,
+                startX + offsetLeft + spaceWidth,
+                startY + offsetTop + spaceHeight,
+                cellWidth - spaceWidth * 2,
+                cellHeight - spaceHeight * 2,
             );
         }
 
-        const pos_x = box.left;
-        const pos_y = box.top;
-
         renderCtx.save();
         renderCtx.beginPath();
-        renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
+        renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
         renderCtx.clip();
 
         const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight });
@@ -169,7 +166,7 @@ export function cellRender(
             renderCtx.fillStyle = NUMBER_FORMAT_RED;
         }
 
-        cellTextRender(textInfo, renderCtx, { pos_x, pos_y, origin: pass.origin });
+        cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
 
         renderCtx.restore();
     }
