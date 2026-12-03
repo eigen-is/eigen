@@ -51,7 +51,7 @@ What the identity change built, and what SSO uses:
 
 `@better-auth/sso` stores providers in the auth database and lets them be added while the server runs. It routes a sign-in by the domain of the address and makes an account at the first sign-in. It is versioned with better-auth, so it is installed at 1.7.14, the installed better-auth version.
 
-The package is about 280 kB unpacked. It brings `samlify`, `@xmldom/xmldom`, `fast-xml-parser`, `tldts`, `jose` and `zod`. Its SAML code loads at start even when only OIDC is used. That is the cost, and the owner accepted it in issue #16. The alternative, better-auth's `genericOAuth`, knows only fixed providers and cannot route by domain, so Eigen then writes that routing itself. The owner's yes is asked again right before the package is installed.
+The package is about 280 kB unpacked. It brings `samlify`, `@xmldom/xmldom`, `fast-xml-parser`, `tldts`, `jose` and `zod`. Its SAML code loads at start even when only OIDC is used. That is the cost, and the owner accepted it in issue #16. The alternative, better-auth's `genericOAuth`, knows only fixed providers and cannot route by domain, so Eigen then writes that routing itself.
 
 ### 2.3 What is already there
 
@@ -74,7 +74,7 @@ The owner adds a provider for `acme.com` and sets its DNS record ([4.2](#42-the-
 
 - **The list is `memberDomains` in the server config** (`ServerConfig` in `apps/api/src/lib/config/server-config.ts`), next to `mailDomain`. Its `JsonStore` reads `config.json` once and answers from memory, so the synchronous `isMemberDomainAddress` needs no query. A server backup already holds `config.json`. No table and no migration. It is stored as an object keyed by domain, `{ "acme.com": true }`, not as a list: `JsonStore` merges a change into a stored object key by key but replaces an array whole, so with a list two domains added at once could lose one.
 - **The list only grows.** A domain stays on it after its provider is removed and after its last member is deleted. So a domain never turns back into a guest domain, and an old stored address on it never matches a returning guest.
-- **The DNS check puts a domain on the list**, not the add of the provider. A typo, or a domain the organization does not own, never becomes a member domain. Until the check, the plugin signs nobody in through the provider (to check), so nothing waits on it.
+- **The DNS check puts a domain on the list**, not the add of the provider. A typo, or a domain the organization does not own, never becomes a member domain. Until the check, the plugin signs nobody in through the provider, so nothing waits on it.
 - **One domain per provider, and one provider per domain.** Domains match exactly, as `isMemberDomainAddress` does. The plugin also matches subdomains and a comma-separated list, but Eigen does not. An address on `sub.acme.com` is refused by a provider for `acme.com`.
 - **The address a provider sends must be on the provider's own domain.** A provider for `acme.com` that sends `jan@other.org` is refused.
 - **A domain that has guests.** The DNS step lists the guests on the domain before the owner checks the record. The owner says yes, and after the check passes they are deleted, with the share registry rows for their addresses ([4.2](#42-the-dns-record) has the order). Their old shares and messages stay under the plain address and belong to nobody. The people sign in with SSO as new members, and what they need is shared again.
@@ -111,9 +111,9 @@ For an SSO login the hook refuses:
 
 **Eigen keeps the admin role twice.** The org membership's role (`getOrgRole`) is what Eigen's own checks read. `user.role` is what gives the admin plugin's powers. The Admin app writes both. Either can hold a comma list, such as `admin,member`, and better-auth splits it. So one helper reads both roles, each as a list, and refuses owner or admin in either. The guard and the promotion hooks share it. One write for both roles is a ROADMAP row.
 
-**A promotion deletes the account's SSO logins and ends its sessions.** The hook runs at every SSO sign-in, but better-auth renews a session that is in use, so a member made an admin could stay signed in through SSO without ever signing in again. So when a role is written, `databaseHooks.user.update.after` and the organization's `afterUpdateMemberRole` check the account with the helper. An owner or admin with an SSO login loses those logins and every session. `user.update.after` gets the whole row and not what changed, so it re-reads the row by id. Deleting the logins makes the check settle: after one promotion the account has no SSO login, and later updates, such as turning on 2FA, leave its sessions alone. "No owner or admin holds an SSO login" is then a stored fact a test can check. Their next SSO sign-in comes with an unknown `sub`, and the guard refuses the link. The organization's invitation routes are closed ([4.4](#44-closing-the-plugins-own-routes)), so an invitation never makes an admin, and `addMember` has no HTTP route. The Admin app says so at the promotion: "This person signs in with SSO. As an admin they need a password. Set one now."
+**A promotion deletes the account's SSO logins, ends its sessions and deletes its app passwords.** The hook runs at every SSO sign-in, but better-auth renews a session that is in use, so a member made an admin could stay signed in through SSO without ever signing in again. So when a role is written, `databaseHooks.user.update.after` and the organization's `afterUpdateMemberRole` check the account with the helper. An owner or admin with an SSO login loses every session, every app password and the mark, and then those logins. The logins go last, so a step that fails leaves them, and the next write through better-auth runs the clean-up again. `user.update.after` gets the whole row and not what changed, so it re-reads the row by id. Deleting the logins makes the check settle: after one promotion the account has no SSO login, and later updates, such as turning on 2FA, leave its sessions alone. "No owner or admin holds an SSO login" is then a stored fact a test can check. Their next SSO sign-in comes with an unknown `sub`, and the guard refuses the link. The organization's invitation routes are closed ([4.4](#44-closing-the-plugins-own-routes)), so an invitation never makes an admin, and `addMember` has no HTTP route. The Admin app says so at the promotion: "This person signs in with SSO. As an admin they need a password. Set one now."
 
-better-auth 1.7.14 calls `validateUserInfo` with the target account's id for a link and a returning sign-in, and without one for a new account (`handleOAuthUserInfo`). That every SSO login passes it with the method `sso-oidc` and the provider id is Tobias's reading of the plugin. It is checked when the plugin is installed.
+better-auth 1.7.14 calls `validateUserInfo` with the target account's id for a link and a returning sign-in, and without one for a new account (`handleOAuthUserInfo`). Every SSO login passes it with the method `sso-oidc` and the provider id.
 
 ### 3.5 Sessions, sign-out and 2FA
 
@@ -159,7 +159,7 @@ The screen also states the rule of [3.1](#31-the-login-is-the-provider-and-its-s
 
 ### 4.2 The DNS record
 
-`domainVerification` adds a `domain_verified` column to the provider table and mounts two plugin routes, `/sso/request-domain-verification` and `/sso/verify-domain`. Only the user who registered the provider can call them, which is the owner. Eigen's two DNS routes call them through `auth.api`. The page shows the TXT record to set, the guests on the domain ([3.2](#32-a-providers-domain-is-a-member-domain)) and a button to check the record. Until it is checked, the provider signs nobody in, so it also links no existing account (Tobias's reading, to check).
+`domainVerification` adds a `domain_verified` column to the provider table and mounts two plugin routes, `/sso/request-domain-verification` and `/sso/verify-domain`. Only the user who registered the provider can call them, which is the owner. Eigen's two DNS routes call them through `auth.api`. The page shows the TXT record to set, the guests on the domain ([3.2](#32-a-providers-domain-is-a-member-domain)) and a button to check the record. Until it is checked, the provider signs nobody in, so it also links no existing account.
 
 The record has its own route because the plugin's token lasts seven days. After that, asking again gives a new token, and the owner sets a new record.
 
@@ -263,7 +263,7 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 
 ## 10. Open questions
 
-1. **Plugin facts to check when it is installed.** Every SSO login passes `user.validateUserInfo` with the method `sso-oidc` and the provider id. An unverified provider signs nobody in. The `domainVerification` column has the name `domain_verified`.
+None.
 
 ## 11. The owner's rulings
 
