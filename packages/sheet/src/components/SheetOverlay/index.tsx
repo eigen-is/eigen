@@ -235,11 +235,11 @@ export const SheetOverlay: React.FC = () => {
     // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
     // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
-        const req = context.scrollRequest;
+        const request = context.scrollRequest;
         const el = refs.cellArea.current;
-        if (!req || !el) return;
-        if (req.left != null) el.scrollLeft = req.left;
-        if (req.top != null) el.scrollTop = req.top;
+        if (!request || !el) return;
+        if (request.left != null) el.scrollLeft = request.left;
+        if (request.top != null) el.scrollTop = request.top;
         onCellAreaScroll();
     }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
@@ -247,8 +247,8 @@ export const SheetOverlay: React.FC = () => {
     useEffect(() => {
         if (!context.filterContextMenu) return;
         const close = () => {
-            setContext((d) => {
-                d.filterContextMenu = undefined;
+            setContext((ctx) => {
+                ctx.filterContextMenu = undefined;
             });
         };
         refs.globalCache.scrollListeners.add(close);
