@@ -4,9 +4,16 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+Sheets is rebuilt: large spreadsheets compute their formulas in the background, a sort takes several columns, and fill, paste, filters and row heights work as in Excel. Eigen knows people by their account instead of their email address, so a share, an invitation, a mention or a photo stays with the person and never passes to whoever later gets a deleted colleague's address. Charts in Docs, Sheets, Slides and Vector get their own background, border, axes and series settings. This update deletes every spreadsheet and empties every calendar, and can't be rolled back: download the spreadsheets you need as Excel files first, and read the breaking changes before you update.
+
+### Added
+
+- **New functions in Sheets** — TREND, FILTER, CHOOSECOLS, CHOOSEROWS and the normal distribution functions, such as NORM.S.DIST and NORM.INV, calculate
+
 ### Changed
 
-- **Sorting in Sheets** — Custom sort sorts by more than one column: **Add another sort column** orders the rows the columns above it tie. A sort takes in the whole selection, as Excel does: rows with an empty cell in the sort column go to the bottom instead of staying where they were
 - **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
 - **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
 - **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty
@@ -27,6 +34,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing. It shows as their name with "(deleted)" until you remove it, and the calendar can still be renamed meanwhile
 - **People's photos and names** — a photo or name is never looked up by email address any more. Old mail from a deleted colleague shows no photo rather than the photo of whoever has their address now, and mail from outside shows the plain picture. A contact's photo shows only on its own card, and an extra address on your own card, such as your boss's, no longer shows your name for them. A public link shows its owner's name and photo, never their address
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
+- **Sorting in Sheets** — Custom sort sorts by more than one column: **Add another sort column** orders the rows the columns above it tie. A sort takes in the whole selection, as Excel does: rows with an empty cell in the sort column go to the bottom instead of staying where they were
 - **Paste and Delete in Sheets** — over a filtered range they skip the rows the filter hides and still write the rows you hid yourself, as Excel does. Every pasted cell whose text starts with = becomes a formula
 - **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
 - **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
@@ -48,6 +56,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Collaborators in Sheets and Stickies** — in Sheets another person's outline goes around the whole merged cell they are on, and shows whole with their name on row 1 and column A. In Stickies their name sits above the card instead of over its title
 - **Undo in Sheets** — the undo and redo keys work right after you set the font size or apply a filter, without clicking the grid first
 - **Pasting a table into Sheets** — bold, italic and underline written into a web page's table come along, and its header cells paste bold
+- **Excel files in Sheets** — a formula that points into a table, such as `Table1[#All]`, calculates after import. A function Eigen doesn't have keeps the value Excel saved until a cell it reads changes, instead of showing #NAME?
 - **Tab names in Sheets** — a line break pasted into a tab name becomes a space, as in Excel
 - **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
 
