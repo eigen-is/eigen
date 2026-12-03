@@ -167,6 +167,14 @@ describe('configure entries', () => {
         expect(entries.has('SMTP_RELAY_USER')).toBe(false);
         expect(entries.has('SMTP_RELAY_PASSWORD')).toBe(false);
     });
+
+    test("the spam filter's password is made once, of its own for each install, and kept from then on", () => {
+        const made = configureEntries(new Map(), ANSWERS).get('RSPAMD_PASSWORD') ?? '';
+        expect(made).toMatch(/^[\w-]{32}$/);
+        expect(configureEntries(new Map(), ANSWERS).get('RSPAMD_PASSWORD')).not.toBe(made);
+        const rerun = configureEntries(new Map([['RSPAMD_PASSWORD', made]]), { ...ANSWERS, mail: false });
+        expect(rerun.get('RSPAMD_PASSWORD')).toBe(made);
+    });
 });
 
 describe('subnet choice', () => {
@@ -242,7 +250,12 @@ describe('configure command', () => {
         );
         expect(flagRun.code).toBe(0);
         const written = readFileSync(join(piped, '.env.production'), 'utf8');
-        expect(readFileSync(join(flagged, '.env.production'), 'utf8')).toBe(written);
+        // Each install makes a password of its own.
+        const ownPassword = /^RSPAMD_PASSWORD=.+\n/m;
+        expect(readFileSync(join(flagged, '.env.production'), 'utf8').replace(ownPassword, '')).toBe(
+            written.replace(ownPassword, ''),
+        );
+        expect(written).toMatch(ownPassword);
         expect(written).toContain(`SMTP_RELAY_PASSWORD="pa$$$$word 'q\\""\n`);
         expect(written).toContain('EIGEN_SUBNET=172.31.0.0/24\n');
         expect(statSync(join(piped, '.env.production')).mode & 0o777).toBe(0o600);
@@ -334,6 +347,8 @@ describe('configure command', () => {
         ]) {
             expect(written).toContain(`\n${line}\n`);
         }
+        // An install from before the spam filter gets its password from the update.
+        expect(written).toMatch(/\nRSPAMD_PASSWORD=[\w-]{32}\n/);
 
         const again = await runConfigure(dir, ['--backfill'], undefined, update);
         expect(again.code).toBe(0);

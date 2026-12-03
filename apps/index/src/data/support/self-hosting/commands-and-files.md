@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, commands, logs, status, files]
 related: [self-hosting/troubleshooting, self-hosting/update, self-hosting/back-up-and-restore]
 order: 110
-updated: 2026-11-02
+updated: 2026-12-03
 ---
 
 Everything you do with Eigen on the server goes through `./eigen` in the install folder. `./eigen help` lists the commands, and `./eigen <command> --help` tells more about one.
@@ -46,6 +46,8 @@ A setup that finds accounts on the server, such as those of an earlier attempt t
 | `postfix` | Mail in and out | Eigen hosts your mail |
 | `dovecot` | IMAP, for mail apps | Eigen hosts your mail |
 | `unbound` | Looks up other mail servers | Eigen hosts your mail |
+| `rspamd` | Checks arriving mail for spam | Eigen hosts your mail |
+| `valkey` | Keeps what the spam filter learns | Eigen hosts your mail |
 
 Docker keeps three log files of 10 MB for each service, and ten of 50 MB for `postfix` and `dovecot`, so a run of password guessing is still there when you look.
 
@@ -74,4 +76,4 @@ Everything is in the install folder, like `/opt/eigen`:
 | `scripts/` | The hourly reset of a demo server. A normal install does not use it. |
 | `.eigen/` | The command's own notes, like `last-step.log` |
 
-Mail still waiting to go out is the one thing outside the folder. Docker keeps it in a volume of its own.
+Two things live outside the folder, each in a Docker volume of its own: mail still waiting to go out, and what the spam filter has learned.

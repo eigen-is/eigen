@@ -1,8 +1,9 @@
 // The setup questions of ./eigen setup, and the .env.production they write: the web address, the mail domain,
-// the web server, mail and the relay, and a Docker subnet no other network uses. A rerun asks again with the
-// current answers as defaults and keeps every key it does not know. With --backfill, as an update runs it, it only
-// adds the keys a new release needs.
+// the web server, mail and the relay, a Docker subnet no other network uses and the spam filter's password. A rerun
+// asks again with the current answers as defaults and keeps every key it does not know. With --backfill, as an update
+// runs it, it only adds the keys a new release needs.
 
+import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { parseArgs } from 'node:util';
@@ -487,6 +488,10 @@ export function configureEntries(existing: Map<string, string>, answers: Configu
         if (value) entries.set(key, value);
         else entries.delete(key);
     }
+
+    // rspamd refuses to start without a password for its controller. Made with or without hosted mail, so mail turned on
+    // later finds one.
+    if (!entries.get('RSPAMD_PASSWORD')) entries.set('RSPAMD_PASSWORD', randomBytes(24).toString('base64url'));
 
     entries.set('API_URL', `https://${answers.domain}`);
     for (const [key, value] of Object.entries(APP_URLS)) {

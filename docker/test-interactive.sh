@@ -135,8 +135,8 @@ if grep -q "$RELAY_PASSWORD" "$SCREEN"; then
 else
     ok "the relay password does not show on screen"
 fi
-if stack_up && [ "$(dc ps --services | sort | tr '\n' ' ')" = 'caddy dovecot eigen-api postfix unbound ' ]; then
-    ok "caddy, eigen-api, postfix, dovecot and unbound run"
+if stack_up && [ "$(dc ps --services | sort | tr '\n' ' ')" = 'caddy dovecot eigen-api postfix rspamd unbound valkey ' ]; then
+    ok "caddy, eigen-api, postfix, dovecot, unbound, rspamd and valkey run"
 else
     fail "services after the mail setup: $(dc ps --services | tr '\n' ' ')"
 fi

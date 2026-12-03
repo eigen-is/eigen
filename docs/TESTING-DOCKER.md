@@ -25,7 +25,7 @@ Run them one at a time, since two can pick the same subnet; `./docker/test-all.s
 | `test-host-proxies.sh` | nginx, Caddy and Apache in front of `eigen-static` with the snippets setup writes. |
 | `test-release.sh` | The release gate: the previous published release is installed, seeded, updated to this one and rolled back, then update, rollback and breaking releases run in a registry of its own. |
 | `test-boot.sh` | The arm64 gate: the candidate images answer `/eigen/health`. Needs a candidate on ghcr.io, so `test-all.sh` skips it. |
-| `test-mail-hardening.sh` | The mail hardening of [MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address). `PROBES=2,3,4` runs a subset. |
+| `test-mail-hardening.sh` | The mail hardening of [MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address), and the spam filter of [MAIL.md § rspamd scores only what other servers send on port 25](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25), probes 17 to 22. `PROBES=2,3,4` runs a subset. |
 
 ## A local gate run of a new release needs its version in the tree
 

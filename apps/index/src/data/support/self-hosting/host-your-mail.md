@@ -6,7 +6,7 @@ category: Mail
 tags: [self-hosting, mail, dns, dkim, spf, imap, smtp]
 related: [self-hosting/mail-relay, self-hosting/keep-your-mail, connect/mail-client, connect/calendar-client]
 order: 40
-updated: 2026-10-12
+updated: 2026-12-03
 ---
 
 When you answer yes to **Host email on this server?**, Eigen runs the mail server and holds everyone's mailbox. People read their mail in the Mail app and in any mail app on their phone or computer. This page covers what to do after the install so mail arrives and other servers trust what you send.
@@ -79,6 +79,10 @@ Some mail apps look for their settings at `autoconfig.example.com`. Point that n
 ## Outgoing port 25
 
 Eigen delivers mail straight to the receiving server over port 25, like any mail server. Some providers block that port on new accounts. Ask them to open it, or send through a relay: see [Choose a mail relay](/support/self-hosting/mail-relay). Not sure? Leave the relay empty, and run `./eigen setup` again to add one later.
+
+## Spam filter
+
+Eigen checks the mail that arrives from other mail servers for spam and marks what it finds in the message's headers. Spam still lands in the inbox: the filter only marks it. Mail that people send, from Eigen or from their mail apps, isn't checked. The filter also asks rspamd.com whether parts of a message are known spam, by encrypted hashes, and public blocklists such as Spamhaus about the sending server and the links in a message. The message itself never leaves your server. To see what the filter does, run `./eigen logs rspamd`.
 
 ## Connect mail and calendar apps
 

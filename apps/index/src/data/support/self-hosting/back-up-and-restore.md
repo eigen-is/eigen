@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, s3, cron]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
-updated: 2026-11-17
+updated: 2026-12-03
 ---
 
 Eigen backs up the whole server while it runs: every account's mail, files, contacts, and calendars, the settings, the server databases, `.env.production`, the key that signs your mail, and the mail server's certificate. Nobody is signed out and nothing stops. Only one thing can wait: while the backup copies one very large file on a drive, a rename or move on that drive, and the saves and uploads on that drive after it. This page shows how to back up every night, how to keep a copy off the server, and what a backup leaves out. To put one back, go to [Put a backup back](#put-a-backup-back).
@@ -79,6 +79,7 @@ With Eigen stopped there is nothing to run the backup, so `./eigen backup` refus
 - `caddy-data/`, the HTTPS certificates. Eigen gets them again by itself.
 - A fresh mail server certificate. The backup holds the certificate it had, which is as fresh as the backup. Eigen's own web server hands the mail server a new one by itself. Behind your own web server, your certbot hook does at the next renewal, or run it once by hand: see [Mail certificates without Eigen's own web server](/support/self-hosting/behind-your-web-server#mail-certificates-without-eigens-own-web-server).
 - Mail still waiting to go out. Docker keeps it in a volume of its own.
+- What the spam filter has learned. Docker keeps it in a volume of its own too. On a new server the filter starts learning again.
 - The `backups/` folder itself.
 - `docker-compose.override.yml`, if you made one.
 - A way into the backup bucket. Its keys are inside the backups, which are in that bucket, so keep a copy of them yourself.

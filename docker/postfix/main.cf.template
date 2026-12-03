@@ -33,11 +33,18 @@ smtp_tls_security_level = may
 # Size
 message_size_limit = 26214400
 
-# DKIM milter
+# rspamd's timeouts are seconds, not Postfix's minutes, behind a dead or hung rspamd; then the mail goes on unscored.
 milter_default_action = accept
 milter_protocol = 6
-smtpd_milters = inet:127.0.0.1:8891
-non_smtpd_milters = inet:127.0.0.1:8891
+dkim_milters = inet:127.0.0.1:8891
+smtpd_milters = $dkim_milters
+    { unix:/run/rspamd/milter.sock, connect_timeout=5s, command_timeout=10s, content_timeout=30s, default_action=accept }
+smtpd_milter_maps = cidr:/etc/postfix/milter_map
+non_smtpd_milters = $dkim_milters
+# For the message's own headers only: an attached message keeps its headers, and with them its DKIM signature.
+header_checks = regexp:/etc/postfix/header_checks
+mime_header_checks =
+nested_header_checks =
 
 # Logging to stdout (Docker)
 maillog_file = /dev/stdout

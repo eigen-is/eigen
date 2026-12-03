@@ -16,8 +16,10 @@ smtp      inet  n       -       n       -       -       smtpd
 # They hold for every client: the exceptions default to $mynetworks, and nothing internal submits here.
 # The hard error limit counts errors within one SMTP session.
 # Why these values: docs/MAIL.md § Submission is held to the login's own address.
+# Mail a login submits is signed but never spam-scored: only port 25 has rspamd.
 submission inet n       -       n       -       -       smtpd
     -o syslog_name=postfix/submission
+    -o smtpd_milters=$dkim_milters
     -o smtpd_tls_security_level=encrypt
     -o smtpd_sasl_auth_enable=yes
     -o smtpd_sasl_type=dovecot
@@ -33,6 +35,7 @@ submission inet n       -       n       -       -       smtpd
 # SMTPS (port 465) — implicit TLS, same auth and same limits as submission
 smtps     inet  n       -       n       -       -       smtpd
     -o syslog_name=postfix/smtps
+    -o smtpd_milters=$dkim_milters
     -o smtpd_tls_wrappermode=yes
     -o smtpd_tls_security_level=encrypt
     -o smtpd_sasl_auth_enable=yes

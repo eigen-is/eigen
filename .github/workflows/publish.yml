@@ -93,6 +93,8 @@ jobs:
           - { name: postfix, context: docker/postfix, file: docker/postfix/Dockerfile }
           - { name: dovecot, context: docker/dovecot, file: docker/dovecot/Dockerfile }
           - { name: unbound, context: docker/unbound, file: docker/unbound/Dockerfile }
+          - { name: rspamd, context: docker/rspamd, file: docker/rspamd/Dockerfile }
+          - { name: valkey, context: docker/valkey, file: docker/valkey/Dockerfile }
         platform: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7

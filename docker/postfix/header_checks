@@ -1,0 +1,3 @@
+# A sender cannot write the spam verdict: cleanup strips its copies, with or without space before the colon, before it
+# calls the milters, rspamd among them.
+/^X-Eigen-Spam[[:space:]]*:/ IGNORE

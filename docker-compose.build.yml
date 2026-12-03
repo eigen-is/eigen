@@ -44,3 +44,13 @@ services:
     build:
       context: docker/unbound
       args: *labels
+
+  rspamd:
+    build:
+      context: docker/rspamd
+      args: *labels
+
+  valkey:
+    build:
+      context: docker/valkey
+      args: *labels

@@ -6,7 +6,7 @@ category: Basics
 tags: [self-hosting, install, requirements, server, memory, ports]
 related: [self-hosting/install, self-hosting/get-started]
 order: 20
-updated: 2026-10-13
+updated: 2026-12-03
 ---
 
 Eigen runs in Docker on one server. This page lists what that server needs before you [install Eigen](/support/self-hosting/install).
@@ -32,9 +32,9 @@ These are the numbers for a small install, measured with one person signing in, 
 | Setup | Idle | Highest seen | Minimum | Recommended |
 |---|---|---|---|---|
 | Your mail stays with your current provider (Proton Mail, Google Workspace, Microsoft 365, Fastmail…) | About 200 MB | About 850 MB | 2 GB | 4 GB |
-| Eigen hosts your mail | About 250 MB | About 850 MB | 2 GB | 4 GB |
+| Eigen hosts your mail | About 370 MB | About 1 GB | 2 GB | 4 GB |
 
-Exports use the most memory. One sheet exported to PDF took Eigen to about 600 MB, and five PDF exports at once to about 850 MB. Hosting mail adds about 50 MB. The rest of the minimum is for the operating system and Docker.
+Exports use the most memory. One sheet exported to PDF took Eigen to about 600 MB, and five PDF exports at once to about 850 MB. Hosting mail adds about 170 MB, most of it for the spam filter. The rest of the minimum is for the operating system and Docker.
 
 More people and bigger documents need more memory. The recommended 4 GB leaves room for that. Eigen converts one file at a time and gives it at most the server's memory, so a file that needs more is refused and the server keeps running. With 4 GB, a spreadsheet of a million cells imports from Excel, but exporting it to Excel can be refused. With 8 GB, it does both.
 
@@ -48,7 +48,7 @@ Every account's address is on a mail domain, like `jane@example.com`. By default
 
 Plan for 10 GB for Eigen's own software, plus room for your data.
 
-Eigen's software comes as Docker images. They take about 2.8 GB of disk, or 3.2 GB when Eigen hosts your mail. On some Docker installs they take up to 4.3 GB, because Docker also keeps the downloaded copies. After an update, the images of the version before stay on disk so that `./eigen rollback` can go back to it. So count on room for two sets.
+Eigen's software comes as Docker images. They take about 3.2 GB of disk, or 3.6 GB when Eigen hosts your mail. On some Docker installs they take up to 4.7 GB, because Docker also keeps the downloaded copies. After an update, the images of the version before stay on disk so that `./eigen rollback` can go back to it. So count on room for two sets.
 
 A fresh install starts with almost no data: under 1 MB before anyone uploads a file.
 
