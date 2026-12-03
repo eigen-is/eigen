@@ -1,6 +1,3 @@
-// What the SSO tests share: adding a provider the way Eigen's owner routes will, through auth.api with a session, and
-// writing an org role as the plugin stores one.
-
 import { auth, getAuthDrizzleDb } from '../lib/auth/auth';
 import { SSO_STUB_ORIGIN } from './test-env';
 

@@ -281,6 +281,26 @@ describe('signing in through a login system', () => {
         }
     });
 
+    test("a change to a member's account keeps their SSO login, session and app password", async () => {
+        const email = `pia-${crypto.randomUUID()}@${domain}`;
+        const token = extractSessionToken(
+            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Pia' })).headers,
+        );
+        const piaId = (await getUserByEmail(email))?.id ?? '';
+        const appPassword = await auth.api.createApiKey({
+            body: { name: 'phone' },
+            headers: { cookie: `better-auth.session_token=${token}` },
+        });
+        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
+            userId: piaId,
+            data: { name: 'Pia Renamed' },
+        });
+        expect(renamed.status).toBe(200);
+        expect(await hasSession(token)).toBe(true);
+        expect(loginsOf(piaId).filter((login) => login.providerId === providerId)).toHaveLength(1);
+        expect((await verifyProtocolAuth(email, appPassword.key)).id).toBe(piaId);
+    });
+
     test('a promotion whose clean-up failed is cleaned up by the next change to the account', async () => {
         const email = `noa-${crypto.randomUUID()}@${domain}`;
         const token = extractSessionToken(

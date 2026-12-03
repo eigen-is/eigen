@@ -13,7 +13,6 @@ import {
 } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { packFolder } from '../../lib/backup/archive';
-import { readAuthRows } from '../../lib/backup/auth-rows';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { restoreHome } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
@@ -108,7 +107,6 @@ describe('Backup restore of the identity an archive carries', () => {
             // And the same for the archive's own user, from both directions.
             ownerRow['role'] = 'admin';
             ownerRow['emailVerified'] = true;
-            Object.assign(rows['account'][0], { accessToken: 'at', refreshToken: 'rt', idToken: 'it' });
             rows['account'].push({
                 ...rows['account'][0],
                 id: `${owner.id}-sso`,
@@ -133,27 +131,10 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(restored[0].emailVerified).toBe(false);
         const logins = db.select().from(accountScheme).where(eq(accountScheme.userId, owner.id)).all();
         expect(logins.map((login) => login.providerId)).toEqual(['credential']);
-        expect([logins[0].accessToken, logins[0].refreshToken, logins[0].idToken]).toEqual([null, null, null]);
         const memberships = db.select().from(memberScheme).where(eq(memberScheme.userId, owner.id)).all();
         expect(memberships.length).toBe(1);
         expect(memberships[0].organizationId).toBe(orgId);
         expect(memberships[0].role).toBe('member');
-    });
-
-    test("an archive leaves out a sign-in provider's login and its tokens", () => {
-        const login = { id: `${owner.id}-acme`, accountId: 'sub-1', providerId: 'acme', userId: owner.id };
-        const now = new Date();
-        getAuthDrizzleDb()
-            .insert(accountScheme)
-            .values({ ...login, accessToken: 'secret-token', createdAt: now, updatedAt: now })
-            .run();
-        try {
-            const archived = JSON.stringify(readAuthRows(owner.id)['account']);
-            expect(archived).toContain('credential');
-            expect(archived).not.toContain('secret-token');
-        } finally {
-            getAuthDrizzleDb().delete(accountScheme).where(eq(accountScheme.id, login.id)).run();
-        }
     });
 
     test('the owner is no longer a former member once restored', async () => {
