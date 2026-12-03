@@ -26,6 +26,7 @@ import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
+import type { Recipe } from '../../../state/session';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
@@ -2486,6 +2487,46 @@ describe('the door: what the worker has not taken is written again after the pos
         expect(sheet().merge(3, 3)).toBeUndefined();
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
+    });
+
+    // The step's warning and the notice that landed at its head are cut in one call, of which a reader renders only the
+    // last version: the step's warning shows first, and the notice in the frame after.
+    const refusedAtTheDoor: Recipe = (_, apply) => {
+        apply([
+            inputOp('S', {
+                cells: [
+                    [0, 4, { v: 'a' }],
+                    [0, 3, { v: 'b' }],
+                ],
+            }),
+        ]);
+    };
+    for (const [name, recipe, first] of [
+        ['a warning of its own', (ctx: Context) => (ctx.warning = 'own'), 'own'],
+        ["the toast's clear", (ctx: Context) => (ctx.warning = undefined), undefined],
+        ['an own batch refused at the door', refusedAtTheDoor, 'This edit could not be made.'],
+    ] as const) {
+        test(`a notice that lands at the head of a step that writes ${name} shows in the frame after it`, () => {
+            const { apply, session } = door([{ id: 'S', merges: ['A1:B2'] }]);
+            apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'over', set: { rect: [1, 1, 3, 3] }, whole: 1 });
+            workers.deliver();
+            session.step(recipe);
+            expect(session.context().warning).toBe(first);
+            frames.run();
+            expect(session.context().warning).toBe('This edit would make merged cells overlap.');
+        });
+    }
+
+    test("a warning the toast cleared, with no notice at the step's head, stays cleared", () => {
+        const { session } = door([{ id: 'S' }]);
+        session.step((ctx) => {
+            ctx.warning = 'own';
+        });
+        session.step((ctx) => {
+            ctx.warning = undefined;
+        });
+        frames.run();
+        expect(session.context().warning).toBeUndefined();
     });
 
     test('a press the book refuses says why, and the tab edits again once its post landed', () => {
