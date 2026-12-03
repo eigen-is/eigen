@@ -198,7 +198,12 @@ describe('moveCells', () => {
         const { container, scrollEl } = gridElements();
         ctx.cellSelectMoving = true;
         ctx.cellSelectMoveIndex = [0, 0];
-        const cache: GlobalCache = { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set() };
+        const cache: GlobalCache = {
+            scrollLeft: 0,
+            scrollTop: 0,
+            scrollListeners: new Set(),
+            linkCardHeld: { current: false },
+        };
         // The pointer is a few pixels into C3.
         const at = {
             clientX: SHEET_ROW_HEADER_WIDTH + ctx.visibledatacolumn[1] + 5,

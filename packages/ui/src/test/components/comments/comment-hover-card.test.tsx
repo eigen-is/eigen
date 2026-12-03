@@ -2,7 +2,7 @@
 // and telling the host when the pointer is on it or on its way to it, when it is clicked and when Radix wants it closed.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
-import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
+import type { CommentCard, CommentHover, CommentHoverTarget } from '@workspace/lib/types/comments';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -23,7 +23,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
-const { act, createElement, createRef, useState } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { CommentHoverCard } = await import('../../../components/comments');
 
 const cards: Record<string, CommentCard> = {
@@ -57,23 +57,22 @@ async function renderCard(cardId: string | null, isCardDeleted: (card: CommentCa
     const enterCard = mock(() => {});
     const leaveCard = mock(() => {});
     const onOpenCard = mock((_cardId: string) => {});
-    const heldRef = createRef<Readonly<{ current: boolean }>>();
+    const held = { current: false };
     function Host() {
         const [target, setTarget] = useState<CommentHoverTarget | null>(cardId ? { cardId, rect: RECT } : null);
         seen.setTarget = setTarget;
         return createElement(CommentHoverCard, {
-            hover: { target, report: () => {}, enterCard, leaveCard, dismiss },
+            hover: { target, report: () => {}, enterCard, leaveCard, dismiss, held },
             cards,
             entries,
             side: 'right',
             isCardDeleted,
             onOpenCard,
-            heldRef,
         });
     }
     await renderInDocument(createElement(Host));
     return {
-        heldRef,
+        held,
         dismiss,
         enterCard,
         leaveCard,
@@ -294,27 +293,25 @@ test('a slow way to the card over another cell of the same card keeps it open', 
 });
 
 test('the host reads whether the card is held: on its way and on it, and not once off the way', async () => {
-    const { heldRef, moveTo } = await renderLaidOut();
-    const held = () => heldRef.current?.current;
+    const { held, moveTo } = await renderLaidOut();
     await moveTo(105, 215);
-    expect(held()).toBe(false);
+    expect(held.current).toBe(false);
     await moveTo(108, 221);
-    expect(held()).toBe(true);
+    expect(held.current).toBe(true);
     await moveTo(200, 230);
-    expect(held()).toBe(true);
+    expect(held.current).toBe(true);
     await moveTo(500, 500);
-    expect(held()).toBe(false);
+    expect(held.current).toBe(false);
 });
 
 // A sheet reports the cell under the pointer on every move, so it leaves a held card alone, as the sheets editor does.
 test("a host that reports on every move keeps a held card over another card's cell, until the pointer heads elsewhere", async () => {
     const { useCommentHover } = await import('@workspace/lib/comments');
     const seen: { report: (target: CommentHoverTarget | null) => void } = { report: () => {} };
-    const heldRef = createRef<Readonly<{ current: boolean }>>();
     function Host() {
         const hover = useCommentHover();
         seen.report = (target) => {
-            if (!heldRef.current?.current) hover.report(target);
+            if (!hover.held.current) hover.report(target);
         };
         return createElement(CommentHoverCard, {
             hover,
@@ -323,7 +320,6 @@ test("a host that reports on every move keeps a held card over another card's ce
             side: 'right',
             isCardDeleted: () => false,
             onOpenCard: () => {},
-            heldRef,
         });
     }
     await renderInDocument(createElement(Host));
@@ -354,4 +350,71 @@ test('the pointer coming back from the card to the anchor leaves the hold to the
     await moveTo(105, 215);
     expect(enterCard).toHaveBeenCalledTimes(1);
     expect(leaveCard).not.toHaveBeenCalled();
+});
+
+// The card under the real hover, laid out at CARD once it opens on a report of `a`.
+async function renderHovered() {
+    const { useCommentHover } = await import('@workspace/lib/comments');
+    const seen: { hover?: CommentHover } = {};
+    function Host() {
+        const hover = useCommentHover();
+        seen.hover = hover;
+        return createElement(CommentHoverCard, {
+            hover,
+            cards,
+            entries,
+            side: 'right',
+            isCardDeleted: () => false,
+            onOpenCard: () => {},
+        });
+    }
+    await renderInDocument(createElement(Host));
+    const hover = () => {
+        if (!seen.hover) throw new Error('the hover did not render');
+        return seen.hover;
+    };
+    const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+    const moveTo = (x: number, y: number) =>
+        act(async () => {
+            document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+        });
+    const run = (action: () => void) => act(async () => action());
+    await run(() => hover().report({ cardId: 'a', rect: RECT }));
+    await wait(350);
+    const element = content();
+    if (!element) throw new Error('no popover');
+    element.getBoundingClientRect = () => CARD;
+    return { hover, wait, moveTo, run };
+}
+
+test('a switch to another card while the pointer held the first lets the next left close it', async () => {
+    const { hover, wait, moveTo, run } = await renderHovered();
+    await moveTo(200, 230);
+    await run(() => hover().report({ cardId: 'b', rect: new DOMRect(100, 400, 10, 20) }));
+    await run(() => hover().report(null));
+    await wait(200);
+    expect(content()).toBeNull();
+});
+
+test('a report of the open card as the pointer comes back from it to the mark lets the next left close it', async () => {
+    const { hover, wait, moveTo, run } = await renderHovered();
+    await moveTo(200, 230);
+    await moveTo(105, 210);
+    await run(() => hover().report({ cardId: 'a', rect: RECT }));
+    await run(() => hover().report(null));
+    await wait(200);
+    expect(content()).toBeNull();
+});
+
+test('dismiss while the pointer held the card closes it now, and the next card closes as usual', async () => {
+    const { hover, wait, moveTo, run } = await renderHovered();
+    await moveTo(200, 230);
+    await run(() => hover().dismiss());
+    expect(content()).toBeNull();
+    await run(() => hover().report({ cardId: 'a', rect: RECT }));
+    await wait(350);
+    expect(content()).not.toBeNull();
+    await run(() => hover().report(null));
+    await wait(200);
+    expect(content()).toBeNull();
 });

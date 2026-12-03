@@ -144,6 +144,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             scrollLeft: 0,
             scrollTop: 0,
             scrollListeners: new Set(),
+            linkCardHeld: { current: false },
         });
         const cellInput = useRef<HTMLDivElement>(null);
         const fxInput = useRef<HTMLDivElement>(null);

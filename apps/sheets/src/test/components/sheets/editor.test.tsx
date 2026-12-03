@@ -36,6 +36,7 @@ type GridProps = {
     onChange: (book: Book, shown: string) => void;
     hooks: {
         onCommentHover: (target: CommentHoverTarget | null) => void;
+        commentCardHeld?: { current: boolean };
         onActiveObjectChange: (item: FloatingRecordItem | null) => void;
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
@@ -43,10 +44,7 @@ type GridProps = {
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     };
 };
-type HoverCardProps = {
-    onOpenCard: (cardId: string) => void;
-    heldRef: { current: Readonly<{ current: boolean }> | null };
-} & Record<string, unknown>;
+type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
 type SearchProps = { commentSearch?: DocCommentSearch; rightInsetPx?: number; children?: ReactNode };
 
 const seen: {
@@ -77,7 +75,14 @@ let uploadSignal: AbortSignal | undefined;
 // Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
 let landing = true;
 const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
-const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
+const hover = {
+    target: null,
+    report: mock(),
+    enterCard: mock(),
+    leaveCard: mock(),
+    dismiss: mock(),
+    held: { current: false },
+};
 let doc = new Y.Doc();
 const sheet = {
     stored: documentOf(undefined).stored,
@@ -408,20 +413,9 @@ test('a report from the grid shows the hover card on that cell, and none hides i
     expect(hover.report).toHaveBeenLastCalledWith(null);
 });
 
-test("the grid's reports wait while the hover card is held, so a cell on the way to it takes nothing", async () => {
+test("the grid reads the hover card's hold, so a cell on the way to the card opens no other card", async () => {
     const grid = await renderEditor();
-    const held = { current: true };
-    const { hoverCard } = seen;
-    if (!hoverCard) throw new Error('no hover card');
-    hoverCard.heldRef.current = held;
-    const rect = new DOMRect(10, 40, 74, 20);
-    hover.report.mockClear();
-    grid.hooks.onCommentHover({ cardId: 'c1', rect });
-    grid.hooks.onCommentHover(null);
-    expect(hover.report).not.toHaveBeenCalled();
-    held.current = false;
-    grid.hooks.onCommentHover({ cardId: 'c1', rect });
-    expect(hover.report).toHaveBeenLastCalledWith({ cardId: 'c1', rect });
+    expect(grid.hooks.commentCardHeld).toBe(hover.held);
 });
 
 test('the hover card floats beside the cell and reads the cards the column reads', async () => {

@@ -25,6 +25,7 @@ function frozenContext(frozen: Sheet['frozen']): { ctx: Context; cache: GlobalCa
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set(),
+        linkCardHeld: { current: false },
     };
     const ref = <T>(): { current: T | null } => ({ current: null });
     const sheets: Sheet[] = [{ id: 's1', name: 'One', order: 0, config: {}, frozen }];

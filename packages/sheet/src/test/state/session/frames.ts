@@ -56,7 +56,7 @@ export function installFrames(): Frames {
 export function blankView(): Context {
     const ref = <T>(): { current: T | null } => ({ current: null });
     return defaultContext({
-        globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set() },
+        globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set(), linkCardHeld: { current: false } },
         cellInput: ref(),
         fxInput: ref(),
         canvas: ref(),

@@ -18,6 +18,7 @@ const globalCache: GlobalCache = {
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set<() => void>(),
+    linkCardHeld: { current: false },
 };
 const refs = {
     globalCache,
