@@ -1,15 +1,15 @@
-// `bun run check`: every gate CI runs and every workspace's tests, all started at once, with the API suite on
-// several isolated workers and CI's 30 s test timeout, as CI runs it. Each step's output goes to a log of its own and
-// is printed whole, under the step's name, when the step ends, so steps that run side by side never interleave. Every
-// step runs to its end, so one run shows every failure; the summary names each failed step, and the exit code is 1
-// when any failed. `bun run check` starts it with --no-env-file, so no step inherits the root .env files' settings.
+// `bun run check`: every gate CI runs and every workspace's tests, side by side on the machine's cores, the API suite
+// on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole when the step ends, so
+// steps that run together never interleave. Every step runs to its end, the summary names each failed step, and the
+// exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step inherits the root .env
+// files' settings.
 
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Glob } from 'bun';
 
-type Step = { name: string; cmd: string[]; cwd?: string };
+type Step = { name: string; cmd: string[]; cwd?: string; cores?: number };
 type Result = Step & { ok: boolean; seconds: number };
 
 // On a 10-core Apple Silicon Mac the API suite took 243 s on 8 workers, 290 s on 6, and 298 s on 10, where tests that
@@ -38,10 +38,16 @@ for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.'
     const api = workspace === 'apps/api';
     const cmd = ['bun', 'run', 'test', '--timeout=30000'];
     if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json');
-    suites.push({ name: `test ${workspace}`, cmd, cwd: workspace });
+    suites.push({ name: `test ${workspace}`, cmd, cwd: workspace, cores: api ? API_WORKERS : 1 });
 }
-// The API suite is the longest step, so it starts first.
-suites.sort((a, b) => Number(b.cwd === 'apps/api') - Number(a.cwd === 'apps/api') || a.name.localeCompare(b.name));
+// The longest suites start first, so the shorter ones fill the cores around them: the sheet suite runs its files one
+// after another and set the whole check's time when it started late.
+const LONGEST = ['apps/api', 'packages/sheet', 'packages/formula'];
+const rank = (step: Step) => {
+    const index = LONGEST.indexOf(step.cwd ?? '');
+    return index < 0 ? LONGEST.length : index;
+};
+suites.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
 const logs = mkdtempSync(join(tmpdir(), 'eigen-check-'));
 const started = performance.now();
@@ -60,8 +66,34 @@ async function run(step: Step, index: number): Promise<Result> {
     return { ...step, ok, seconds };
 }
 
-const steps = [...suites, ...GATES];
-const results = await Promise.all(steps.map(run));
+// Started all at once, the steps ran some fifty processes on ten cores, and tests that time a run or sit near the
+// timeout failed by turns. So a step starts, in order, only while the cores it takes are free.
+const CORES = availableParallelism();
+const coresOf = (step: Step) => Math.min(step.cores ?? 1, CORES);
+
+async function runAll(steps: Step[]): Promise<Result[]> {
+    const results: Result[] = [];
+    const running = new Set<Promise<void>>();
+    let free = CORES;
+    let next = 0;
+    while (next < steps.length || running.size > 0) {
+        while (next < steps.length && coresOf(steps[next]) <= free) {
+            const index = next++;
+            const cores = coresOf(steps[index]);
+            free -= cores;
+            const task = run(steps[index], index).then((result) => {
+                results[index] = result;
+                free += cores;
+                running.delete(task);
+            });
+            running.add(task);
+        }
+        await Promise.race(running);
+    }
+    return results;
+}
+
+const results = await runAll([...suites, ...GATES]);
 rmSync(logs, { recursive: true, force: true });
 
 console.log(`\n── check: ${((performance.now() - started) / 1000).toFixed(1)} s ──`);

@@ -293,6 +293,10 @@ test('a menu beside a list that takes the focus from the body gives its trigger 
             ({ unmount } = await renderInDocument(createElement(Listing, { inDialog })));
             const trigger = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]');
             if (!trigger) throw new Error('no trigger');
+            // The list takes the focus 100 ms after it mounts. On a busy machine that came after the menu had closed, and
+            // took it from the trigger, so the menu opens once the list has it.
+            for (let turn = 0; turn < 100 && document.activeElement?.role !== 'grid'; turn++) await settle();
+            expect(document.activeElement?.role).toBe('grid');
             const event =
                 opener === 'pointer'
                     ? new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
