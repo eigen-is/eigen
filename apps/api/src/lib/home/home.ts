@@ -46,6 +46,9 @@ export abstract class Home {
     private lastRequestAt = 0;
     private holds = 0;
     private initPromise: Promise<this> | null = null;
+    // A hold released during the init, such as a mount's first PUT, must not close the Home before openHome counts the
+    // request that opened it. openHome arms the idle close once the init is done.
+    private initialized = false;
     private closePromise: Promise<void> | null = null;
     // Set before the close starts, so code that runs while the parts close already sees it.
     private _closing = false;
@@ -127,6 +130,7 @@ export abstract class Home {
             if (failed) throw failed.reason;
 
             console.log(`[Home] Initialized for ${this.user.id}`);
+            this.initialized = true;
             return this;
         } catch (err) {
             // A failed init leaves nothing open behind it.
@@ -230,7 +234,7 @@ export abstract class Home {
     // A Home closes when nothing holds it and its last request is older than its idle time. A release only checks this
     // again, so a holder that comes and goes, such as an upload that retries, never keeps the Home open past that.
     public closeWhenIdle(): void {
-        if (this._closing || this.holds > 0) return;
+        if (this._closing || this.holds > 0 || !this.initialized) return;
         clearTimeout(this.idleTimer);
         this.idleTimer = setTimeout(
             () => {
