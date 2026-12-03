@@ -115,9 +115,12 @@ export function isHostedAddress(address: string): boolean {
 // Whether the address can only be a member's, never a guest's, its domain matched exactly. Whether it has a mailbox
 // here is isInternalAddress's question, since a member domain can have none.
 export function isMemberDomainAddress(address: string): boolean {
-    const at = address.lastIndexOf('@');
-    if (at < 0) return false;
-    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, address.slice(at + 1).toLowerCase());
+    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, addressDomain(address));
+}
+
+// The part after the last @, in lower case, as member domains and a provider's domain are stored.
+export function addressDomain(address: string): string {
+    return address.slice(address.lastIndexOf('@') + 1).toLowerCase();
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.

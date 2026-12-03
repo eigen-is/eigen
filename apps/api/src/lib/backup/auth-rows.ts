@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BackupAuthRows, BackupManifest } from '@workspace/lib/types/backup';
 import { parseBackupAuthRows } from '@workspace/lib/validation';
-import { and, eq, getTableColumns } from 'drizzle-orm';
+import { eq, getTableColumns } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
     account,
@@ -20,7 +20,8 @@ import {
     twoFactor,
     user,
 } from '../../../auth-schema';
-import { getAuthDrizzleDb, NO_PROVIDER_TOKENS } from '../auth/auth';
+import { getAuthDrizzleDb } from '../auth/auth';
+import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { ARCHIVE_AUTH_FILE } from './paths';
@@ -58,7 +59,7 @@ const AUTH_TABLES: AuthTableSpec[] = [
 ];
 
 // A restore never hands out privilege: an uploaded file carries in no role, no mark that links a provider's login and
-// no provider's login or token. An admin from before the restore is made one again by hand.
+// no provider's login. An admin from before the restore is made one again by hand.
 const RESTORED_USER_ROLE = 'user';
 const RESTORED_MEMBER_ROLE = 'member';
 
@@ -67,12 +68,7 @@ export function readAuthRows(userId: string): Record<string, unknown[]> {
     const db = getAuthDrizzleDb();
     const rows: Record<string, unknown[]> = {};
     for (const spec of AUTH_TABLES) {
-        // A sign-in provider's login stays out: a restore never brings one back.
-        const where =
-            spec.key === 'account'
-                ? and(eq(spec.owner, userId), eq(account.providerId, 'credential'))
-                : eq(spec.owner, userId);
-        rows[spec.key] = db.select().from(spec.table).where(where).all();
+        rows[spec.key] = db.select().from(spec.table).where(eq(spec.owner, userId)).all();
     }
     return rows;
 }
@@ -102,11 +98,10 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                     row['emailVerified'] = false;
                 }
                 // The provider may have been removed and added again since, and its sub given to someone else.
-                if (spec.key === 'account' && row['providerId'] !== 'credential') {
+                if (spec.key === 'account' && row['providerId'] !== CREDENTIAL_PROVIDER_ID) {
                     drop(spec.key, "a sign-in provider's login is linked again by an admin's mark");
                     continue;
                 }
-                if (spec.key === 'account') Object.assign(row, NO_PROVIDER_TOKENS);
                 if (spec.key === 'member') {
                     // A user belongs to this server's one organization, whichever one the archive
                     // named, so a second row would be a second membership of the same org.
