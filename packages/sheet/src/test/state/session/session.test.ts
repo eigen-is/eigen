@@ -21,6 +21,7 @@ import type { Intent } from '../../../engine/book/derive';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
+import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
@@ -594,6 +595,29 @@ describe('a worker that fails', () => {
             frames.run();
             expect(more).toEqual([]);
             expect(second.context().refusal).toBe('unreadable');
+        } finally {
+            workers.hold(false);
+            stopSecond();
+        }
+    });
+
+    test('a worker that settles after a failure and fails within the same frame loads once more', () => {
+        const { next, stop } = running(documentOf(text.replace('"computed":true', '"computed":false')));
+        frames.run();
+        workers.started.at(-1)?.fail();
+        stop();
+        const [second] = next;
+        const more: Session[] = [];
+        workers.hold(true);
+        const stopSecond = second.run((again) => more.push(again));
+        try {
+            frames.run();
+            expect(second.context().computing).toBe(true);
+            workers.started.at(-1)?.recalc();
+            workers.started.at(-1)?.fail();
+            frames.run();
+            expect(more).toHaveLength(1);
+            expect(second.context().refusal).toBeUndefined();
         } finally {
             workers.hold(false);
             stopSecond();
@@ -2072,7 +2096,7 @@ describe('the door: a tab added or moved shows at once', () => {
 });
 
 describe('the door: a sheet that leaves the copy', () => {
-    // Every sheet the shown book lists reads, with no frame run since the post, and the screen is on one of them.
+    // Every sheet the shown book lists reads, and the screen is on one of them.
     const expectReadable = (session: Session, current: string) => {
         const ctx = session.context();
         for (const sheet of ctx.book.sheets()) {
@@ -2083,43 +2107,52 @@ describe('the door: a sheet that leaves the copy', () => {
         expect(ctx.book.sheet(current)?.column(0)).toBeDefined();
     };
 
-    test('the tab on screen deleted shows the next tab as its post lands, before the frame', () => {
+    test('the tab on screen deleted stays listed and readable until the frame, which shows the next tab', () => {
         const { session, settle } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
         expect(ids(session)).toEqual(['S', 'T']);
-        // The delete's post alone: its version is cut, and no frame is left to cut a second one.
         workers.deliver(1);
+        expectReadable(session, 'T');
+        expect(ids(session)).toEqual(['S', 'T']);
+        expect(frames.run()).toBe(1);
         expectReadable(session, 'S');
         expect(ids(session)).toEqual(['S']);
-        expect(frames.run()).toBe(0);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
     });
 
-    test('the first tab, on screen, deleted shows the next tab as its post lands, before the frame', () => {
+    test('the first tab, on screen, deleted stays listed until the frame, which shows the next tab', () => {
         const { session } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'S'));
         workers.deliver(1);
+        expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S', 'T']);
+        expect(frames.run()).toBe(1);
         expectReadable(session, 'T');
         expect(ids(session)).toEqual(['T']);
-        expect(frames.run()).toBe(0);
     });
 
-    test('a tab not on screen deleted leaves the tab list as its post lands', () => {
+    test('a tab not on screen deleted leaves the tab list in the frame after its post', () => {
         const { session } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx, apply) => deleteSheet(ctx, apply, 'T'));
         workers.deliver();
         expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S', 'T']);
+        frames.run();
+        expectReadable(session, 'S');
         expect(ids(session)).toEqual(['S']);
     });
 
-    test("a peer's delete of the tab on screen shows the next tab as its post lands", () => {
+    test("a peer's delete of the tab on screen shows the next tab in the frame after its post", () => {
         const { session, document } = door([{ id: 'S' }, { id: 'T' }]);
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'sheet', delete: ['T'] }] });
         workers.deliver();
+        expectReadable(session, 'T');
+        frames.run();
         expectReadable(session, 'S');
+        expect(ids(session)).toEqual(['S']);
     });
 
     test('undo brings a deleted tab back, and redo takes it again from the screen', () => {
@@ -2134,10 +2167,64 @@ describe('the door: a sheet that leaves the copy', () => {
         session.step((ctx) => view.changeSheet(ctx, 'T'));
         session.undo(true);
         workers.deliver();
+        expectReadable(session, 'T');
+        frames.run();
         expectReadable(session, 'S');
         expect(ids(session)).toEqual(['S']);
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
+    });
+});
+
+describe("the door: the worker's posts land in the Session's frame", () => {
+    const column: SheetSpec = { id: 'S', cells: { A1: 'r0', A2: 'r1', A3: 'r2', A4: 'r3', A5: 'r4', A6: 'r5' } };
+    const insertRow = (): Batch => ({
+        g: 0,
+        now: 45_000,
+        seed: 1,
+        ops: [{ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }],
+    });
+
+    test("a paint booked before a peer's row insert reads the old cells under the old layout", () => {
+        const { session, document } = door([column]);
+        const before = session.context();
+        let painted: { same: boolean; value: unknown } | undefined;
+        // The grid's paint, booked by a scroll before the post: it reads the Context as it is in the frame.
+        requestAnimationFrame(() => {
+            const ctx = session.context();
+            painted = { same: ctx === before, value: ctx.book.sheet('S')?.value(5, 0) };
+        });
+        document.peers(0, insertRow());
+        workers.deliver();
+        frames.frame();
+        expect(painted).toEqual({ same: true, value: 'r5' });
+        expect(session.context().book.sheet('S')?.value(5, 0)).toBe('r4');
+    });
+
+    test('a hidden tab lands each post at once, with its version', () => {
+        const { session, document } = door([column]);
+        frames.setHidden(true);
+        try {
+            document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(0, 0, { v: 'peer' })] });
+            workers.deliver();
+            expect(session.context().book.sheet('S')?.value(0, 0)).toBe('peer');
+            expect(frames.run()).toBe(0);
+        } finally {
+            frames.setHidden(false);
+        }
+    });
+
+    test('an edit right after the rows and columns wait ends is built on the rows the insert left', () => {
+        const { session } = door([column]);
+        session.step((_, apply) => apply(insertRow().ops));
+        workers.deliver();
+        let seen: unknown;
+        let took = false;
+        session.step((ctx, apply) => {
+            seen = ctx.book.sheet('S')?.value(1, 0);
+            took = apply([cell(1, 1, { v: 'beside' })]);
+        });
+        expect({ seen, took }).toEqual({ seen: 'r0', took: true });
     });
 });
 
@@ -2266,7 +2353,7 @@ describe('the door: an intent', () => {
     });
 });
 
-describe('the door: what the worker has not taken is written again after each post', () => {
+describe('the door: what the worker has not taken is written again after the posts of a frame', () => {
     test("a post that takes every value anew, of a peer's edit before the tab's own, keeps the own edit on screen", () => {
         const { apply, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 'old' } }]);
         document.peers(0, {
@@ -2289,6 +2376,21 @@ describe('the door: what the worker has not taken is written again after each po
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
         expect(sheet().value(1, 0)).toBe('mine!');
+    });
+
+    test('is written again once in a frame, however many posts land in it', () => {
+        const { apply, document, land, sheet } = door([{ id: 'S' }]);
+        for (const row of [5, 6, 7]) document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(row, 0, { v: row })] });
+        apply(cell(0, 0, { v: 'mine' }));
+        const writes = spyOn(ahead, 'writeAhead');
+        try {
+            land(3);
+            expect(writes).toHaveBeenCalledTimes(1);
+            expect(sheet().value(0, 0)).toBe('mine');
+            expect(sheet().value(7, 0)).toBe(7);
+        } finally {
+            writes.mockRestore();
+        }
     });
 
     test('is the chip: computing from the edit until the worker has answered every message and settled', () => {
@@ -2401,8 +2503,6 @@ describe('the door: what the worker has not taken is written again after each po
         land();
         expect(session.context().steps).toEqual([2, 0]);
         session.undo(false);
-        expect(session.context().computing).toBe(false);
-        frames.run();
         expect(session.context().computing).toBe(true);
         land();
         expect(session.context().steps).toEqual([1, 1]);
