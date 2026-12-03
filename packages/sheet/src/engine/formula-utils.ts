@@ -3,13 +3,10 @@
 // source or a highlighted range reads exactly what a formula reads. Callers such as the formula editor, the link and
 // validation dialogs and the xlsx export build on them. Nothing here reads a workbook.
 
-import type { FormulaNode } from '@workspace/formula/text';
+import type { FormulaNode, SheetFinder } from '@workspace/formula/text';
 import { NodeKind, parseA1, RefKind, SheetKind, sheetNameKey } from '@workspace/formula/text';
-import type { Sheet } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { FormulaDependency } from './types';
-
-type SheetFinder = (name: string) => Pick<Sheet, 'id'> | undefined;
 
 // Where a whole column or row ends: Excel's last row and column, whatever a sheet holds today, so growing a grid moves
 // no reference. A reader of cells stops at its sheet's own end.
@@ -36,6 +33,7 @@ export const formulaOperators: ReadonlySet<string> = new Set([
 // True for a cell (A1, $A$1), a range (A1:B3) and a whole column or row (A:C, 1:2), on the formula's sheet or on
 // another (Sheet1!A1), whether or not that sheet is there.
 export function iscelldata(txt: string): boolean {
+    // Any name is a sheet here, keyed so that a range's two corners compare as one sheet, as Data!A1:data!B2 does.
     return referenceIn(txt, (name) => ({ id: sheetNameKey(name) })) !== null;
 }
 
