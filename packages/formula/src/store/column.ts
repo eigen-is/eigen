@@ -247,9 +247,10 @@ export class Column {
         return end;
     }
 
-    // The row after the first span's last, or 0 with no span: the walk of a pass steps through the span by the flags.
-    public firstSpanEnd(): number {
-        return this.flagged.length > 0 ? this.flagged[1] : 0;
+    // The row after the last of the span that holds `row`, or of the first span below it, or 0 with none: the walk of
+    // a pass steps through the span by the flags.
+    public spanEnd(row: number): number {
+        return this.flagged[this.spanAt(row) + 1] ?? 0;
     }
 
     // Ends the column at its last cell that holds a value or a formula. Whoever empties a cell calls it, so what a

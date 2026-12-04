@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { Evaluator } from '../../eval/evaluator';
 import { FUNCTIONS } from '../../functions/library';
 import { fn } from '../../functions/registry';
 import type { CellSink, Literal, SheetSource } from '../../index';
@@ -267,6 +268,49 @@ describe('depth', () => {
         engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe(LENGTH);
         expect(engine.valueOf('s1', 49999, 0)).toBe(50001);
+    });
+
+    // Totals above running sums, each read before the sum is computed: a total waits for the walk to compute its sum,
+    // which needs no stack, so each formula runs about once.
+    test.each([1, 3])('%i totals above running sums of 100,000 cells run each formula about once', (sums) => {
+        const results = spyOn(Evaluator.prototype, 'result');
+        try {
+            const engine = sheetOf((cell) => {
+                for (let c = 0; c < sums; c += 1) {
+                    cell(0, c, null, `=R[${LENGTH}]C`);
+                    cell(1, c, 1, null);
+                    for (let row = 2; row <= LENGTH; row += 1) cell(row, c, null, '=R[-1]C+1');
+                }
+            });
+            engine.recalc();
+            for (let c = 0; c < sums; c += 1) expect(engine.valueOf('s1', 0, c)).toBe(LENGTH);
+            expect(results.mock.calls.length).toBeLessThan(sums * LENGTH * 1.01);
+        } finally {
+            results.mockRestore();
+        }
+    });
+
+    // A chain across a row reaches further columns: no column puts its cell back, so the chain is not thrown away
+    // once a column, and a pass that is halted again and again still finishes it.
+    test('a chain along a row of 16,384 cells runs each formula a few times at most, also through halts', () => {
+        const COLUMNS = 16384;
+        const results = spyOn(Evaluator.prototype, 'result');
+        try {
+            const engine = sheetOf((cell) => {
+                for (let c = 0; c < COLUMNS - 1; c += 1) cell(0, c, null, '=RC[1]+1');
+                cell(0, COLUMNS - 1, 1, null);
+            });
+            let passes = 0;
+            while (!engine.settled() && passes < 100) {
+                let asks = 0;
+                engine.recalc(() => (asks += 1) > 20);
+                passes += 1;
+            }
+            expect(engine.valueOf('s1', 0, 0)).toBe(COLUMNS);
+            expect(results.mock.calls.length).toBeLessThan(3 * COLUMNS);
+        } finally {
+            results.mockRestore();
+        }
     });
 
     test('a chain through ranges', () => {
