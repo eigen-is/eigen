@@ -476,7 +476,7 @@ describe('configure command', () => {
         writeFileSync(join(dir, '.env.production'), INSTALLED);
         const run = await runConfigure(dir, ['--yes', '--mail-domain', 'example.com']);
         expect(run.code).toBe(1);
-        expect(run.stderr).toContain('every account here is on example.org');
+        expect(run.stderr).toContain('the accounts Eigen makes are on example.org');
         expect(readFileSync(join(dir, '.env.production'), 'utf8')).toBe(INSTALLED);
     });
 
@@ -493,7 +493,7 @@ describe('configure command', () => {
         );
         const stale = await runConfigure(dir, ['--yes', '--mail-domain', 'example.com']);
         expect(stale.code).toBe(1);
-        expect(stale.stderr).toContain('every account here is on example.org');
+        expect(stale.stderr).toContain('the accounts Eigen makes are on example.org');
     });
 
     test('a config.json without a recorded mail domain leaves the mail domain a question', async () => {

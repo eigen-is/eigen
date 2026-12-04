@@ -143,12 +143,12 @@ export async function configure(
     const givenMailDomain = flags['mail-domain'];
     if (setMailDomain && givenMailDomain !== undefined && cleanDomain(givenMailDomain) !== setMailDomain) {
         ui.fail(
-            `--mail-domain: every account here is on ${setMailDomain}, so the mail domain cannot change.`,
+            `--mail-domain: the accounts Eigen makes are on ${setMailDomain}, so the mail domain cannot change.`,
             'Leave out --mail-domain.',
         );
     }
     if (setMailDomain && !backfill) {
-        ui.note(`Mail domain: ${setMailDomain}`, ['Set at the first setup; every account is on it.']);
+        ui.note(`Mail domain: ${setMailDomain}`, ['Set at the first setup; the accounts Eigen makes are on it.']);
     }
     const mailDomain =
         setMailDomain ??
@@ -180,7 +180,8 @@ export async function configure(
                 flag: '--proxy <host:port> or --no-proxy',
             }),
     );
-    const currentStatic = `${existing.get('EIGEN_STATIC_HOST') || '127.0.0.1'}:${existing.get('EIGEN_STATIC_PORT') || '8080'}`;
+    const staticHost = existing.get('EIGEN_STATIC_HOST') || '127.0.0.1';
+    const currentStatic = `${staticHost}:${existing.get('EIGEN_STATIC_PORT') || '8080'}`;
     const staticAddress = behindProxy
         ? await answer(
               {
@@ -469,8 +470,8 @@ function validateRelay(value: string): string | undefined {
 // The server config that setup wrote, read straight from its file. The server-config module would open its store.
 const SERVER_CONFIG = join(DATA, SERVER_DIR, SERVER_FILES.config);
 
-// Setup records the domain every account's address was made on; an unreadable data folder leaves the check to the
-// API's boot.
+// Setup records the mail domain. The accounts Eigen makes are on it, so it can't change; an unreadable data folder
+// leaves the check to the API's boot.
 function readSetMailDomain(): string | undefined {
     try {
         return JSON.parse(readFileSync(SERVER_CONFIG, 'utf8')).mailDomain || undefined;

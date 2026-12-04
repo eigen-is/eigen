@@ -6,7 +6,7 @@ category: Basics
 tags: [self-hosting, limits, roadmap, sso, backup]
 related: [self-hosting/get-started, self-hosting/requirements, self-hosting/update]
 order: 140
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 Eigen is not 1.0 yet, and it is built by one person. The core works, but some things you may expect are not there. This page lists the ones that matter before you install. No need to report these as bugs.
@@ -17,7 +17,7 @@ Eigen is not 1.0 yet, and it is built by one person. The core works, but some th
 |---|---|
 | A promise that your data survives every release | Before 1.0, a release can change how something is stored. See [what 1.0 means for your data](/support/self-hosting/update#what-10-means-for-your-data). |
 | Encrypted backups | Backups are not encrypted, in `backups/` or in your backup bucket. Keep the bucket private and its keys for it alone. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore). |
-| Changing the mail domain after the first setup | Every account is made on it, so pick it with care |
+| Changing the mail domain after the first setup | The accounts you create are made on it, so pick it with care |
 
 ## Sign-in and mail
 

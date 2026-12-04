@@ -368,7 +368,7 @@ describe('the /setup routes before setup', () => {
             await proc.exited;
             await startApi({ MAIL_DOMAIN: 'elsewhere.example' });
             expect(readFileSync(logPath, 'utf8')).toContain(
-                `MAIL_DOMAIN is elsewhere.example, but the accounts on this server use ${MAIL_DOMAIN}.`,
+                `MAIL_DOMAIN is elsewhere.example, but the accounts Eigen made are on ${MAIL_DOMAIN}.`,
             );
         },
         LISTEN_TIMEOUT_MS + 5_000,
@@ -381,7 +381,7 @@ describe('the /setup routes before setup', () => {
             await proc.exited;
             const started = startApi({ MAIL_DOMAIN: 'elsewhere.example', PRODUCTION: '1' });
             await expect(started).rejects.toThrow(
-                `MAIL_DOMAIN is elsewhere.example, but the accounts on this server use ${MAIL_DOMAIN}.`,
+                `MAIL_DOMAIN is elsewhere.example, but the accounts Eigen made are on ${MAIL_DOMAIN}.`,
             );
             await expect(started).rejects.toThrow(`Set MAIL_DOMAIN=${MAIL_DOMAIN} in .env.production`);
             expect(proc.exitCode).toBe(1);

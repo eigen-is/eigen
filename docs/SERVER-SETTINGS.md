@@ -16,11 +16,11 @@ The secret is made at first boot and never changes, so a session signed in right
 
 ## The web address and the mail domain come from the environment
 
-`getDomain()` reads `DOMAIN` and `getMailDomain()` reads `MAIL_DOMAIN`, falling back to `DOMAIN`. Both are what `./eigen setup` wrote to `.env.production`, because they are deployment identity: DNS, certificates and every account's address depend on them. The Admin app shows both read-only. [Hosted mail and the relay are environment too](#hosted-mail-and-the-relay-are-environment-not-settings).
+`getDomain()` reads `DOMAIN` and `getMailDomain()` reads `MAIL_DOMAIN`, falling back to `DOMAIN`. Both are what `./eigen setup` wrote to `.env.production`, because they are deployment identity: DNS, certificates and the addresses of the accounts Eigen makes depend on them. The Admin app shows both read-only. [Hosted mail and the relay are environment too](#hosted-mail-and-the-relay-are-environment-not-settings).
 
 ## The mail domain is recorded once and never changes
 
-Every account's address was made on the mail domain, so on another one nobody can sign in. Setup records `MAIL_DOMAIN` as `mailDomain` in `config.json`. Once it is recorded, `./eigen setup` states it instead of asking and refuses a different `--mail-domain` (`apps/api/src/cli/configure.ts`).
+Setup, the Admin app and the waitlist make every account on the mail domain, the owner's first, so those accounts sign in on no other one. An account made at a first sign-in through a sign-in provider is on that provider's domain instead ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). Setup records `MAIL_DOMAIN` as `mailDomain` in `config.json`. Once it is recorded, `./eigen setup` states it instead of asking and refuses a different `--mail-domain` (`apps/api/src/cli/configure.ts`).
 
 At boot `assertMailDomainUnchanged()` compares `MAIL_DOMAIN` with the recorded value. On a mismatch it exits in production, naming the value to put back, and warns in development.
 
@@ -80,13 +80,13 @@ The ACL flags are read inline in `propagateSharedPathChange` (`apps/api/src/lib/
 
 ## Settings are the owner's, the pages admins need are theirs too
 
-`apps/api/src/routes/settings.ts` holds the routes. Changing the server's settings is the org owner's (`requireOwner`), and so is the waitlist (`apps/api/src/routes/waitlist.ts`). In the Admin app the `_owner` route guard puts Settings, Onboarding, Guest settings and Waitlist behind the same rule, and an admin who types one of those URLs sees "Only the server owner can open this page."
+`apps/api/src/routes/settings.ts` holds the routes. Changing the server's settings is the org owner's (`requireOwner`), and so are the waitlist (`apps/api/src/routes/waitlist.ts`) and the sign-in providers (`apps/api/src/routes/sso-providers.ts`). In the Admin app the `_owner` route guard puts Settings, Onboarding, Guest settings and Waitlist behind the same rule, and an admin who types one of those URLs sees "Only the server owner can open this page."
 
 Admins keep what the Users, Guests and team pages need. They read `GET /settings/server`, because the team page shows the quota defaults and the team mount form starts from the S3 defaults. A non-owner gets the S3 config with an empty `secretAccessKey`: the secret is the owner's. They also get the rest of `settings.json`, except the backup settings, which a non-owner reads at their defaults, so neither the schedule nor the bucket reaches them. The backup bucket's secret reaches nobody, the owner included ([BACKUP.md § Upload goes to a bucket of its own](BACKUP.md#upload-goes-to-a-bucket-of-its-own)). They can also test an S3 connection and harden a bucket (`/settings/s3check`, `/settings/s3harden`) for a team mount, and manage user accounts. Deleting refuses your own account and the owner's.
 
 ## An admin password reset revokes every way in
 
-`PUT /settings/user/:userId/password` calls `resetUserPassword()` (`apps/api/src/lib/user/reset-password.ts`), the same path as `./eigen reset-password`. It signs the user out everywhere, which closes their collab sockets and event streams within 15 s, and revokes their app passwords, since those open IMAP, CalDAV and WebDAV without the password. It also deletes their SSO logins and clears the mark (`emailVerified`), last the logins, so their login system can no longer sign them in: better-auth links a login only to a marked account, and the address is taken. `revokeSignIns` in `apps/api/src/lib/auth/sso.ts` holds these steps, which making a member an admin runs too. An open IMAP session stays up until it drops, because Dovecot checks the password only at login. It refuses a guest, who signs in with a code, and it refuses the owner unless the owner resets their own. better-auth's own `/admin/set-user-password` revokes nothing, so it is in `disabledPaths` (`apps/api/src/lib/auth/auth.ts`).
+`PUT /settings/user/:userId/password` calls `resetUserPassword()` (`apps/api/src/lib/user/reset-password.ts`), the same path as `./eigen reset-password`. It signs the user out everywhere, which closes their collab sockets and event streams within 15 s, and revokes their app passwords, since those open IMAP, CalDAV and WebDAV without the password. It also deletes their SSO logins and clears the mark (`emailVerified`), last the logins, so their login system can no longer sign them in: better-auth links a login only to a marked account, and the address is taken. `revokeSignIns` in `apps/api/src/lib/auth/sso.ts` holds these steps, which making a member who has an SSO login an admin runs too. An open IMAP session stays up until it drops, because Dovecot checks the password only at login. It refuses a guest, who signs in with a code, and it refuses the owner unless the owner resets their own. better-auth's own `/admin/set-user-password` revokes nothing, so it is in `disabledPaths` (`apps/api/src/lib/auth/auth.ts`).
 
 ## The Users page sizes homes without booting them
 

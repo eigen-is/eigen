@@ -30,6 +30,8 @@ The public config carries `defaultTeamId` next to `orgId`, since the client has 
 
 Eigen has exactly one owner, the setup admin, and nobody changes the owner's row. An admin changes member and admin roles, but `beforeUpdateMemberRole` in `apps/api/src/lib/auth/auth.ts` refuses any new role whose list includes `owner`, the owner's own row included, because `requireOwner` and `getOrgOwner` look for one row whose role is exactly `owner`.
 
+Accepted: an owner row that holds a role list such as `owner,admin` can't be repaired through the API, since the hook refuses a list with `owner` and better-auth refuses to take the role from the last owner. No screen offers such a list. Reopen if a server turns up with one.
+
 `requireAdmin` and `requireOwner` (`apps/api/src/lib/auth/access.ts`) read the org role. Which settings route is whose, and the Admin app's `_owner` guard, are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md#settings-are-the-owners-the-pages-admins-need-are-theirs-too).
 
 ## The owner is out of reach of the admin plugin
@@ -41,6 +43,8 @@ Every org admin also holds better-auth's `user.role: 'admin'`, which lets the ad
 Whoever holds the owner's or an admin's role, in `user.role` or the org role and also as part of a comma list, never signs in through a sign-in provider ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The SSO callback refuses them, and giving someone either role, by any route, takes away what an SSO login gave them: `dropSsoOfAdmin` in `apps/api/src/lib/auth/sso.ts` runs after every write to a user row or an org role through better-auth and, when the person still has an SSO login, deletes it, clears the mark that would link one again, and ends every session and app password, as an admin's password reset does. A person with no SSO login keeps everything. So the organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past these hooks and people join through the waitlist or an admin anyway, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion.
 
 Accepted: a promotion that lands in the milliseconds between the callback's refusal and its writes leaves the new admin with an SSO login and the session it made, until the next write to their account or org role through better-auth takes both away. It needs the person's own sign-in at the moment an admin promotes them. Closing it would need a session to record how it was made, which is a migration.
+
+Accepted: a person's first SSO sign-in that lands in the few milliseconds while an admin resets their password or promotes them, or while the owner removes the provider, can keep its login or its session, because each clean-up sweeps the rows that exist at that moment (`revokeSignIns` in `apps/api/src/lib/auth/sso.ts`, `removeSsoProvider` in `apps/api/src/lib/auth/sso-providers.ts`). Closing it would need a second check at every write. Reopen if it shows up outside a forced test.
 
 The clean-up deletes the SSO login last, so a step that fails leaves it, and the next write to the account or the org role through better-auth, such as an admin's edit, runs the whole clean-up again. A person's own change to their name or picture is Eigen's own write and runs nothing.
 
