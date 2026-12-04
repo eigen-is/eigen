@@ -19,7 +19,7 @@ Eigen is a self-hosted alternative to Google Workspace. Your mail, files and cal
 
 You can try it without installing anything at [demo.eigen.is](https://demo.eigen.is). It is a shared workspace that resets every hour.
 
-Reality check: Eigen is pre-1.0 and I build it on my own, so do not trust it yet with data you cannot afford to lose. To run it you need one Linux server with Docker and 2 GB of RAM.
+Eigen is pre-1.0, so do not trust it yet with data you cannot afford to lose. To run it you need one Linux server with Docker and 2 GB of RAM.
 
 ## The apps
 
