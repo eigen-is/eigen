@@ -1,7 +1,7 @@
 // The setup questions of ./eigen setup, and the .env.production they write: the web address, the mail domain,
 // the web server, mail and the relay, and a Docker subnet no other network uses. A rerun asks again with the
 // current answers as defaults and keeps every key it does not know. With --backfill, as an update runs it, it only
-// adds the keys a new release needs.
+// adds the keys a new release needs. --demo makes the server a public demo, which hosts and sends no mail.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,6 +26,7 @@ export type ConfigureAnswers = {
     contactEmail: string;
     relay: { host: string; port: string; user: string; password: string } | null;
     subnet: string | null;
+    demo: boolean;
 };
 
 export type DockerNetwork = {
@@ -55,13 +56,14 @@ export const CONFIGURE_OPTIONS = {
     'no-relay': { type: 'boolean' },
     'relay-user': { type: 'string' },
     'relay-password-env': { type: 'string' },
+    demo: { type: 'boolean' },
     yes: { type: 'boolean' },
     // For the update step: it only adds the keys the env file lacks, with their defaults, and changes no line.
     backfill: { type: 'boolean' },
 } as const;
 export const CONFIGURE_USAGE = `Usage: ./eigen setup [flags]
 
-Asks the setup questions and writes ${ENV_PATH}. Any flag makes the run non-interactive:
+Asks the setup questions and writes ${ENV_PATH}. Any flag but --demo makes the run non-interactive:
 questions no flag answers are read from stdin, one line each. An empty line keeps the answer
 in brackets; - clears an optional answer; a choice is answered with its number.
 
@@ -75,6 +77,8 @@ in brackets; - clears an optional answer; a choice is answered with its number.
   --no-relay                   No relay
   --relay-user <name>          Relay user name
   --relay-password-env <VAR>   Read the relay password from this environment variable
+  --demo                       Make this empty server a public demo that resets every hour. Never asked,
+                               and a rerun keeps it. A demo hosts and sends no mail
   --yes                        Keep the current or default answer for every flag not given
   --help                       Show this help`;
 
@@ -84,7 +88,7 @@ export async function configure(
     const backfill = flags.backfill === true;
     const acceptDefaults = backfill || flags.yes === true;
     // Annotated, so TypeScript sees that ui.fail never returns.
-    const ui: Ui = await createUi(Object.keys(flags).length > 0);
+    const ui: Ui = await createUi(Object.keys(flags).some((flag) => flag !== 'demo'));
     const existing = readEnvFile(ENV_PATH);
     if (backfill && !existing.get('DOMAIN')) ui.fail(`${ENV_PATH} has no DOMAIN.`, 'Run ./eigen setup first.');
     ui.intro('Configure Eigen');
@@ -202,8 +206,13 @@ export async function configure(
               )
             : currentContact;
 
+    // Never asked, as the demo's hourly reset wipes the server. Its entry needs no mail, and it sends none.
+    const demo = flags.demo === true || existing.get('EIGEN_DEMO') === '1';
+    if (demo && (flags.mail || flags.relay !== undefined)) {
+        ui.fail('A demo server hosts and sends no mail.', 'Leave out --mail and --relay.');
+    }
     const mail = await decide(
-        flags.mail ? true : flags['no-mail'] ? false : undefined,
+        demo || flags['no-mail'] ? false : flags.mail,
         isMailEnabled(Object.fromEntries(existing)),
         (initial) =>
             ui.confirm({
@@ -217,18 +226,20 @@ export async function configure(
     );
 
     const currentHost = existing.get('SMTP_RELAY_HOST');
-    const relayAnswer = await answer(
-        {
-            message: 'Which mail relay should Eigen send through, as host:port?',
-            help: mail
-                ? 'Useful when your provider blocks port 25. Leave it empty to send directly.'
-                : 'Eigen needs one to send sign-in codes, invitations and notifications.',
-            flag: '--relay',
-        },
-        flags['no-relay'] ? '' : flags.relay,
-        currentHost ? `${currentHost}:${existing.get('SMTP_RELAY_PORT') || DEFAULT_RELAY_PORT}` : '',
-        validateRelay,
-    );
+    const relayAnswer = demo
+        ? ''
+        : await answer(
+              {
+                  message: 'Which mail relay should Eigen send through, as host:port?',
+                  help: mail
+                      ? 'Useful when your provider blocks port 25. Leave it empty to send directly.'
+                      : 'Eigen needs one to send sign-in codes, invitations and notifications.',
+                  flag: '--relay',
+              },
+              flags['no-relay'] ? '' : flags.relay,
+              currentHost ? `${currentHost}:${existing.get('SMTP_RELAY_PORT') || DEFAULT_RELAY_PORT}` : '',
+              validateRelay,
+          );
     let relay: ConfigureAnswers['relay'] = null;
     if (relayAnswer) {
         const [host = '', port = String(DEFAULT_RELAY_PORT)] = relayAnswer.split(':');
@@ -298,6 +309,7 @@ export async function configure(
         contactEmail,
         relay,
         subnet,
+        demo,
     });
     // A backfill keeps every existing value; only the release pins the launcher passes may change a line.
     const written = backfill ? new Map([...entries, ...existing]) : entries;
@@ -320,7 +332,7 @@ export async function configure(
         return;
     }
 
-    if (!mail && !relay) {
+    if (!mail && !relay && !demo) {
         ui.warn('No relay', [
             'Eigen sends no email: no sign-in codes, invitations or notifications.',
             'Run ./eigen setup again to add a relay.',
@@ -487,6 +499,8 @@ export function configureEntries(existing: Map<string, string>, answers: Configu
         if (value) entries.set(key, value);
         else entries.delete(key);
     }
+
+    if (answers.demo) entries.set('EIGEN_DEMO', '1');
 
     entries.set('API_URL', `https://${answers.domain}`);
     for (const [key, value] of Object.entries(APP_URLS)) {

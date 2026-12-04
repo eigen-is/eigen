@@ -45,7 +45,8 @@ trap 'rm -rf "$FIX"' EXIT
 # STUB_LATEST and STUB_REVISION are the version and commit the registry's manifest of any image names;
 # STUB_LABEL_VERSION and STUB_LABEL_REVISION the labels of any local image, STUB_LABEL_REVISION_DOVECOT that of a
 # dovecot image, and STUB_MOVED that of any image once api was pulled twice, as a tag that moves; STUB_DIGEST the
-# registry digest of every local image; a docker run with STUB_RUN_FAIL among its arguments fails, with STUB_RUN_CODE or
+# registry digest of every local image; a docker run that looks at a demo's data/ prints STUB_DATA alone; a docker run
+# with STUB_RUN_FAIL among its arguments fails, with STUB_RUN_CODE or
 # 1, one with --staged also prints STUB_CHECKED, one of restore --env writes a .env.production that pins sha256:eee, and
 # one of restore --swap removes .eigen/restore-swap, or with STUB_SWAP_CUT=1 leaves one and fails, after 3 s with
 # STUB_SWAP_SLOW=1; with STUB_SWAP_KEPT=<folder> it keeps that folder aside and says so, as the CLI does. A run of
@@ -133,6 +134,12 @@ case $1 in
         ;;
     run)
         shift
+        # The look at data/ that setup of a demo takes prints STUB_DATA alone.
+        case " $* " in *.demo-seeded*)
+            if [ -n "${STUB_DATA:-}" ]; then echo "$STUB_DATA"; fi
+            exit 0
+            ;;
+        esac
         echo "stub run: $*"
         case " $* " in *" ${STUB_RUN_FAIL:-none} "*) exit "${STUB_RUN_CODE:-1}" ;; esac
         case " $* " in *" --staged "*) printf '%s\n' "${STUB_CHECKED:-}" ;; esac
@@ -244,7 +251,7 @@ launch() {
     for name in STUB_INFO STUB_COMPOSE STUB_FAIL STUB_IMAGE STUB_LATEST STUB_REVISION STUB_LABEL_VERSION \
         STUB_LABEL_REVISION STUB_LABEL_REVISION_DOVECOT STUB_MOVED STUB_DIGEST STUB_RUN_FAIL STUB_CHECKED STUB_RUN_CODE \
         STUB_SWAP_CUT STUB_SWAP_SLOW STUB_SWAP_KEPT STUB_RUNNING STUB_STAGE STUB_ARCHIVE STUB_EXEC STUB_NOTICE \
-        STUB_MOUNTED STUB_ASK STUB_ASKS STUB_JOBS STUB_GONE; do
+        STUB_MOUNTED STUB_ASK STUB_ASKS STUB_JOBS STUB_GONE STUB_DATA; do
         if [ -n "${!name+set}" ]; then vars+=("$name=${!name}"); fi
     done
     CODE=0
@@ -715,6 +722,48 @@ for SHELL_NAME in dash busybox host; do
         ok "$SHELL_NAME: setup records the build its files are of, for a swap cut off before any update"
     else
         fail "$SHELL_NAME: setup's .eigen/bundle: '$(cat "$FIX/channel/.eigen/bundle" 2>&1)'"
+    fi
+    rm -f "$FIX/channel/.eigen/bundle"
+    if ! printf '%s\n' "$CALLS" | grep -q 'seed-demo'; then
+        ok "$SHELL_NAME: setup of a server that is no demo runs no seeder"
+    else
+        fail "$SHELL_NAME: setup ran the demo seeder: calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
+    fi
+    # A demo is set up by its seeder, with the API stopped, before Eigen starts.
+    cp "$FIX/channel/.env.production" "$FIX/channel/.env.normal"
+    echo EIGEN_DEMO=1 >>"$FIX/channel/.env.production"
+    STUB_IMAGE=1 launch channel setup
+    if [ "$CODE" = 0 ] && [ "$(printf '%s\n' "$CALLS" | sed -n -e 's/^compose .* \(stop eigen-api\)$/\1/p' \
+        -e 's/^compose .* \(run --rm --no-deps eigen-api bun run \/app\/apps\/api\/src\/scripts\/seed-demo.ts\)$/seed/p' \
+        -e 's/^compose .* \(up -d --wait\)$/\1/p' | tr '\n' '|')" = 'stop eigen-api|seed|up -d --wait|' ]; then
+        ok "$SHELL_NAME: setup of a demo stops the API and builds the demo before it starts Eigen"
+    else
+        fail "$SHELL_NAME: setup of a demo: exit $CODE, '$ERR', calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
+    fi
+    STUB_IMAGE=1 STUB_DATA=built launch channel setup
+    if [ "$CODE" = 0 ] && ! printf '%s\n' "$CALLS" | grep -q ' stop eigen-api$\|seed-demo'; then
+        ok "$SHELL_NAME: setup of a demo whose world is built stops nothing and seeds nothing"
+    else
+        fail "$SHELL_NAME: setup of a built demo: exit $CODE, '$ERR', calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
+    fi
+    mv "$FIX/channel/.env.normal" "$FIX/channel/.env.production"
+    # --demo on a server that is set up is refused before configure writes the flag.
+    mkdir -p "$FIX/channel/data"
+    STUB_IMAGE=1 STUB_DATA=set-up launch channel setup --demo
+    if [ "$CODE" = 1 ] && printf '%s\n' "$ERR" | grep -q 'only an empty one becomes a demo' &&
+        ! printf '%s\n' "$CALLS" | grep -q ' configure\| stop '; then
+        ok "$SHELL_NAME: setup --demo on a server that is set up refuses before configure and stops nothing"
+    else
+        fail "$SHELL_NAME: setup --demo on a set-up server: exit $CODE, '$ERR', calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
+    fi
+    # A fresh install has no data/ to look at.
+    rm -rf "$FIX/channel/data"
+    STUB_IMAGE=1 launch channel setup --demo
+    if [ "$CODE" = 0 ] && printf '%s\n' "$CALLS" | grep -q ' configure --demo$' &&
+        ! printf '%s\n' "$CALLS" | grep -q 'demo-seeded'; then
+        ok "$SHELL_NAME: setup --demo on a fresh install looks at no data/ and configures"
+    else
+        fail "$SHELL_NAME: setup --demo on a fresh install: exit $CODE, '$ERR', calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
     fi
     rm -f "$FIX/channel/.eigen/bundle"
     STUB_IMAGE=1 launch release setup

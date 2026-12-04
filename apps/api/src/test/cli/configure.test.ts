@@ -42,6 +42,7 @@ const ANSWERS: ConfigureAnswers = {
     contactEmail: 'admin@example.org',
     relay: null,
     subnet: null,
+    demo: false,
 };
 
 const dirs: string[] = [];
@@ -126,7 +127,7 @@ describe('configure entries', () => {
 
     test('keeps every key it does not own, and a chosen subnet pins the unbound address', () => {
         const existing = new Map([
-            ['EIGEN_DEMO', '1'],
+            ['EIGEN_SSO_PRIVATE_ORIGINS', 'https://auth.home.lan'],
             ['QUEUE_ALERT_THRESHOLD', '50'],
             ['EIGEN_API_IMAGE', 'ghcr.io/eigen-is/eigen/api@sha256:abc'],
             ['SMTP_SECURE', '1'],
@@ -306,7 +307,7 @@ describe('configure command', () => {
             'SMTP_RELAY_USER="relay user"',
             'SMTP_RELAY_PASSWORD=pa$$word',
             'TRUSTED_NETWORKS=127.0.0.0/8,::1,172.20.0.0/24',
-            'EIGEN_DEMO=1',
+            'EIGEN_SSO_PRIVATE_ORIGINS=https://auth.home.lan',
             "CUSTOM='keep $me'",
             '',
         ].join('\n');
@@ -518,6 +519,39 @@ describe('configure command', () => {
         expect(rerun.stdout).toContain('Configuration unchanged.');
         for (const box of ['No relay', 'Point your web server', 'DNS records']) expect(rerun.stdout).not.toContain(box);
         expect(statSync(join(dir, '.env.production')).ino).toBe(inode);
+    });
+
+    test('a demo asks neither mail question, writes no relay, and a rerun keeps it', async () => {
+        const dir = tempDir();
+        writeFileSync(
+            join(dir, '.env.production'),
+            `${INSTALLED}SMTP_RELAY_HOST=smtp.relay.test\nSMTP_RELAY_USER=u\nSMTP_RELAY_PASSWORD=p\n`,
+        );
+        const run = await runConfigure(dir, ['--demo'], ['', '', '', '', ''].join('\n'));
+        expect(run.stderr).toBe('');
+        expect(run.code).toBe(0);
+        for (const question of ['Host email', 'mail relay', 'No relay']) expect(run.stdout).not.toContain(question);
+        const written = readFileSync(join(dir, '.env.production'), 'utf8');
+        expect(written).toContain('\nEIGEN_DEMO=1\n');
+        const env = readEnvFile(join(dir, '.env.production'));
+        expect(env.get('MAIL_ENABLED')).toBe('0');
+        expect(env.get('COMPOSE_PROFILES')).toBe('edge');
+        expect(env.has('SMTP_RELAY_HOST')).toBe(false);
+
+        const rerun = await runConfigure(dir, ['--yes']);
+        expect(rerun.code).toBe(0);
+        expect(rerun.stdout).toContain('Configuration unchanged.');
+    });
+
+    test('a demo refuses --mail and --relay, and nothing is written', async () => {
+        const base = ['--yes', '--demo', '--domain', 'demo.example.org', '--no-proxy'];
+        for (const extra of [['--mail'], ['--relay', 'smtp.relay.test:2525']]) {
+            const dir = tempDir();
+            const run = await runConfigure(dir, [...base, ...extra]);
+            expect(run.code).toBe(1);
+            expect(run.stderr).toContain('A demo server hosts and sends no mail.');
+            expect(existsSync(join(dir, '.env.production'))).toBe(false);
+        }
     });
 
     test('a flag-driven run prints its intro, warnings and outro as glyph lines', async () => {
