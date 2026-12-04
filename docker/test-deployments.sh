@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Installs each deployment shape (Caddy or eigen-static, with mail or without, a custom subnet) by rerunning ./eigen
-# setup on one install, from a docker:cli container that has no Bun. Per shape: the landing page and each app's own
-# bundle, /eigen/health, the WebSocket upgrade and the mail ports; without mail, a share notification through a
-# Mailpit relay and a document that syncs over its collab WebSocket through the web server.
+# Installs each deployment shape (Caddy or eigen-static, with mail or without, mail without the spam filter, a custom
+# subnet) by rerunning ./eigen setup on one install, from a docker:cli container that has no Bun. Per shape: the landing
+# page and each app's own bundle, /eigen/health, the WebSocket upgrade and the mail ports; without mail, a share
+# notification through a Mailpit relay and a document that syncs over its collab WebSocket through the web server.
 #
 # Usage:  ./docker/test-deployments.sh
 # Needs:  docker, curl, nc, openssl, git.
@@ -22,7 +22,7 @@ bring_up() {
 
 tear_down() {
     # Every profile, so down also removes the containers of a shape the next one does not use.
-    COMPOSE_PROFILES=edge,static,mail dc down -v --remove-orphans >/dev/null 2>&1 || true
+    COMPOSE_PROFILES=edge,static,mail,spam dc down -v --remove-orphans >/dev/null 2>&1 || true
 }
 
 # The API relays through Mailpit when Eigen hosts no mail.
@@ -116,7 +116,7 @@ BASE_HTTPS="https://localhost:$PORT_HTTPS"
 BASE_HTTP="http://127.0.0.1:$PORT_STATIC"
 
 ##############################################################################
-header "Scenario A — edge,mail   (bundled Caddy + mail trio)"
+header "Scenario A — edge,mail,spam   (bundled Caddy + mail trio + spam filter)"
 ##############################################################################
 bring_up --mail --no-proxy --no-relay
 probe_site "$BASE_HTTPS"
@@ -126,13 +126,21 @@ probe_imaps dovecot "$PORT_IMAPS"
 # No tear-down: B reruns setup on the running stack, which must switch from Caddy to eigen-static.
 
 ##############################################################################
-header "Scenario B — static,mail (bundled static container + mail trio)"
+header "Scenario B — static,mail      (bundled static container + mail trio, no spam filter)"
 ##############################################################################
-bring_up --mail --proxy "127.0.0.1:$PORT_STATIC" --no-relay
-if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=caddy)" ]; then
-    ok "the rerun removed the edge Caddy"
+bring_up --mail --no-spam-filter --proxy "127.0.0.1:$PORT_STATIC" --no-relay
+for service in caddy rspamd valkey; do
+    if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$service")" ]; then
+        ok "the rerun removed $service"
+    else
+        fail "$service still runs after switching to static without the spam filter"
+    fi
+done
+milters=$(dc exec -T postfix postconf -hx smtpd_milters | tr -d '\r' || true)
+if [ "$milters" = inet:127.0.0.1:8891 ]; then
+    ok "postfix calls OpenDKIM alone on port 25"
 else
-    fail "the edge Caddy still runs after switching to static"
+    fail "postfix smtpd_milters without the spam filter: '$milters'"
 fi
 probe_site "$BASE_HTTP"
 probe_smtp postfix "$PORT_SMTP"
@@ -140,7 +148,7 @@ probe_imaps dovecot "$PORT_IMAPS"
 tear_down
 
 ##############################################################################
-header "Scenario C — edge       (bundled Caddy, no mail, Mailpit relay)"
+header "Scenario C — edge             (bundled Caddy, no mail, Mailpit relay)"
 ##############################################################################
 bring_up --no-mail --no-proxy --relay mailpit:1025
 probe_site "$BASE_HTTPS"
@@ -153,7 +161,7 @@ tear_down
 docker run --rm -v "$INSTALL/data:/data" "$CLI_IMAGE" find /data -mindepth 1 -delete
 
 ##############################################################################
-header "Scenario D — static     (bundled static, no mail, Mailpit relay)"
+header "Scenario D — static           (bundled static, no mail, Mailpit relay)"
 ##############################################################################
 bring_up --no-mail --proxy "127.0.0.1:$PORT_STATIC" --relay mailpit:1025
 probe_site "$BASE_HTTP"
@@ -164,7 +172,7 @@ probe_collab eigen-static ws://localhost:8080
 tear_down
 
 ##############################################################################
-header "Scenario H — edge,mail with custom subnet (172.29.0.0/24)"
+header "Scenario H — edge,mail,spam with custom subnet (172.29.0.0/24)"
 ##############################################################################
 # EIGEN_SUBNET and EIGEN_UNBOUND_IP moved together: postfix must still reach unbound, or the start or the SMTP banner
 # fails. configure keeps both keys.

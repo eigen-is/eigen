@@ -112,6 +112,8 @@ send -- "\r"
 answer "Which email address should Let's Encrypt use?" admin@eigen.test
 question "Host email on this server?"
 send -- "y"
+question "Check incoming mail for spam?"
+send -- "\r"
 answer "Which mail relay should Eigen send through" smtp.relay.invalid:2525
 answer "What is the relay's user name?" relayuser
 answer "What is the relay's password?" $env(RELAY_PASSWORD)
@@ -124,7 +126,7 @@ else
 fi
 got="$(env_of DOMAIN) $(env_of MAIL_DOMAIN) $(env_of ACME_EMAIL) $(env_of COMPOSE_PROFILES) $(env_of MAIL_ENABLED)"
 got="$got $(env_of SMTP_RELAY_HOST):$(env_of SMTP_RELAY_PORT) $(env_of SMTP_RELAY_USER)"
-if [ "$got" = "localhost eigen.test admin@eigen.test edge,mail 1 smtp.relay.invalid:2525 relayuser" ] &&
+if [ "$got" = "localhost eigen.test admin@eigen.test edge,mail,spam 1 smtp.relay.invalid:2525 relayuser" ] &&
     [ "$(env_of SMTP_RELAY_PASSWORD | tr -d "'\"")" = "$RELAY_PASSWORD" ]; then
     ok ".env.production has every answer"
 else

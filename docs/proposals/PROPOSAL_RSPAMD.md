@@ -2,11 +2,11 @@
 
 This proposal adds a spam filter to Eigen's own mail server. Today every message that arrives from the internet lands in the inbox, and Report Spam only moves a message to Junk, which teaches nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report Spam and a new Not spam button.
 
-**Status:** phase 0 is built: rspamd scores port 25, with Valkey as its store, in the `mail` profile ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Phases 1 to 3 are not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
+**Status:** phase 0 is built: rspamd scores port 25, with Valkey as its store, in the `spam` profile, which setup adds with mail unless the operator answers no ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Phases 1 to 3 are not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
 
 ## In short
 
-- rspamd runs as a Postfix milter (a filter Postfix calls for each message) in the `mail` compose profile. It scans port 25 only, so authenticated submission (465 and 587) and mail the API sends are never scored. A dead or hung rspamd delays a session by seconds, then mail flows unscored, as today.
+- rspamd runs as a Postfix milter (a filter Postfix calls for each message) in the `spam` compose profile, beside `mail`. It scans port 25 only, so authenticated submission (465 and 587) and mail the API sends are never scored. A dead or hung rspamd delays a session by seconds, then mail flows unscored, as today.
 - rspamd keeps what it learns in Valkey, the BSD-licensed fork of Redis. Both are Eigen images, pinned and released like the other five, which an update from an older launcher pulls too. Valkey keeps its data in a named Docker volume, outside backups.
 - The verdict travels in an Eigen-owned `X-Eigen-Spam` header. Postfix strips that header from inbound mail before rspamd adds it, so a sender cannot forge it. `Mail.mailboxDeliver` routes on it only on a server with `RSPAMD_URL` set.
 - Training intent is explicit. The move API gains a `train: 'spam' | 'ham'` field, set by Report Spam, a new Not spam button and the undo slot. The server never guesses intent from folders. Autolearn from very sure scores runs beside it, so the statistics can start on a small server.
@@ -19,7 +19,7 @@ This proposal adds a spam filter to Eigen's own mail server. Today every message
 1. **Spam lands in Junk, not INBOX.** Today every inbound message goes to INBOX. There is no scoring anywhere in the pipeline.
 2. **Inbound authentication checks.** SPF, DKIM and DMARC are checked on arrival. Rejection of the worst scores at SMTP time is a later, gated step. v1 only classifies, so a false positive can always be rescued from Junk.
 3. **The filter learns from users.** Report Spam trains the statistics, and Not spam and undo untrain them. The intent travels with the request from end to end.
-4. **Zero change without the sidecar.** A server without the sidecar, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless `RSPAMD_URL` is set.
+4. **Zero change without the sidecar.** A server without the sidecar, such as one whose operator turned the spam filter off at setup, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless `RSPAMD_URL` is set.
 
 ## Non-goals
 
@@ -160,7 +160,7 @@ Unit tests around `mailboxDeliver` alone are not enough. The change spans contai
 - **One classifier for the server.** One user's spam vote affects everyone's scores. Fine at today's scale. If that changes, rspamd supports per-user statistics.
 - **IMAP moves do not train** until phase 3.
 - **Valkey is a new stateful service** outside backups. Losing it means learning again, not losing data.
-- **Footprint.** Measured by Tobias: rspamd 372 MB unpacked and 145 MB RAM idle, Valkey 84 MB and 5 MB. Two more containers in the `mail` profile.
+- **Footprint.** Measured by Tobias: rspamd 372 MB unpacked and 145 MB RAM idle, Valkey 84 MB and 5 MB. Two more containers, in the `spam` profile.
 
 ## Open questions
 

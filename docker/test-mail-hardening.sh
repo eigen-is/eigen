@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifies the outbound mail-relay hardening against a scratch edge,mail install of this working tree: the binding
+# Verifies the outbound mail-relay hardening against a scratch edge,mail,spam install of this working tree: the binding
 # of sender to login on the submission ports, the per-IP SASL failure lockout, the queue-backlog alert, DKIM signing
 # with the key the server backup reads, a TLS key the server backup reads too, and a port 25 that relays and
 # DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
@@ -208,7 +208,7 @@ printf 'QUEUE_ALERT_THRESHOLD=%s\nQUEUE_CHECK_INTERVAL=%s\n' "${QUEUE_ALERT_THRE
     "${QUEUE_CHECK_INTERVAL:-10}" >"$INSTALL/.env.production"
 chmod 600 "$INSTALL/.env.production"
 
-header "Installing edge,mail"
+header "Installing edge,mail,spam"
 run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localhost --mail --mail-domain eigen.test \
     --contact-email admin@eigen.test --no-proxy --no-relay
 set -a; source "$INSTALL/.env.production"; set +a

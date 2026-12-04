@@ -6,7 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and marks spam in the message's headers, and Valkey keeps what it learns. The two use about 120 MB more memory, and every install about 0.4 GB more disk. Spam still lands in the inbox
+- **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and marks spam in the message's headers, and Valkey keeps what it learns. It's on by default when you host mail, and the new setup question **Check incoming mail for spam?** turns it off. The two use about 120 MB more memory, and every install about 0.4 GB more disk. Spam still lands in the inbox
 
 ## [0.5.0] - 2026-12-03
 

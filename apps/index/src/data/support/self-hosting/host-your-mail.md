@@ -82,7 +82,7 @@ Eigen delivers mail straight to the receiving server over port 25, like any mail
 
 ## Spam filter
 
-Eigen checks the mail that arrives from other mail servers for spam and marks what it finds in the message's headers. Spam still lands in the inbox: the filter only marks it. Mail that people send, from Eigen or from their mail apps, isn't checked. The filter also asks rspamd.com whether parts of a message are known spam, by encrypted hashes, and public blocklists such as Spamhaus about the sending server and the links in a message. The message itself never leaves your server. To see what the filter does, run `./eigen logs rspamd`.
+Eigen checks the mail that arrives from other mail servers for spam and marks what it finds in the message's headers. The filter is on unless you answered no to **Check incoming mail for spam?** during setup. To turn it off or on, run `./eigen setup` again. Spam still lands in the inbox: the filter only marks it. Mail that people send, from Eigen or from their mail apps, isn't checked. The filter also asks rspamd.com whether parts of a message are known spam, by encrypted hashes, and public blocklists such as Spamhaus about the sending server and the links in a message. The message itself never leaves your server. To see what the filter does, run `./eigen logs rspamd`.
 
 ## Connect mail and calendar apps
 

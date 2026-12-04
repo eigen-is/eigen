@@ -152,6 +152,8 @@ services:
       SMTP_RELAY_PORT: ${SMTP_RELAY_PORT:-}
       SMTP_RELAY_USER: ${SMTP_RELAY_USER:-}
       SMTP_RELAY_PASSWORD: ${SMTP_RELAY_PASSWORD:-}
+      # Without `spam` among them, entrypoint.sh leaves rspamd out of port 25.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
       # queue-monitor.sh: notify the org owner when the queue backs up (spam-run early warning).
       QUEUE_CHECK_INTERVAL: ${QUEUE_CHECK_INTERVAL:-300}
       QUEUE_ALERT_THRESHOLD: ${QUEUE_ALERT_THRESHOLD:-200}
@@ -173,7 +175,7 @@ services:
 
   # Scores the mail other servers send to postfix on port 25 and adds the X-Eigen-Spam verdict. Postfix starts without it.
   rspamd:
-    profiles: ["mail"]
+    profiles: ["spam"]
     image: ${EIGEN_RSPAMD_IMAGE:-ghcr.io/eigen-is/eigen/rspamd:local}
     # The DNS blocklists answer only a resolver of our own, not a public one.
     dns: ["${EIGEN_UNBOUND_IP}"]
@@ -195,7 +197,7 @@ services:
 
   # What rspamd learns. Outside data/ and so outside backups: losing it means learning again, not losing mail.
   valkey:
-    profiles: ["mail"]
+    profiles: ["spam"]
     image: ${EIGEN_VALKEY_IMAGE:-ghcr.io/eigen-is/eigen/valkey:local}
     volumes:
       - valkey-data:/data

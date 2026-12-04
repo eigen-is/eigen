@@ -1,7 +1,7 @@
 // The setup questions of ./eigen setup, and the .env.production they write: the web address, the mail domain,
-// the web server, mail and the relay, a Docker subnet no other network uses and the spam filter's password. A rerun
-// asks again with the current answers as defaults and keeps every key it does not know. With --backfill, as an update
-// runs it, it only adds the keys a new release needs.
+// the web server, mail, the spam filter and the relay, and a Docker subnet no other network uses. A rerun asks again
+// with the current answers as defaults and keeps every key it does not know. With --backfill, as an update runs it, it
+// only adds what a new release needs.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +21,7 @@ import { createUi } from './ui';
 export type ConfigureAnswers = {
     domain: string;
     mail: boolean;
+    spamFilter: boolean;
     mailDomain: string;
     behindProxy: boolean;
     staticAddress: string;
@@ -48,6 +49,8 @@ export const CONFIGURE_OPTIONS = {
     domain: { type: 'string' },
     mail: { type: 'boolean' },
     'no-mail': { type: 'boolean' },
+    'spam-filter': { type: 'boolean' },
+    'no-spam-filter': { type: 'boolean' },
     'mail-domain': { type: 'string' },
     proxy: { type: 'string' },
     'no-proxy': { type: 'boolean' },
@@ -57,7 +60,6 @@ export const CONFIGURE_OPTIONS = {
     'relay-user': { type: 'string' },
     'relay-password-env': { type: 'string' },
     yes: { type: 'boolean' },
-    // For the update step: it only adds the keys the env file lacks, with their defaults, and changes no line.
     backfill: { type: 'boolean' },
 } as const;
 export const CONFIGURE_USAGE = `Usage: ./eigen setup [flags]
@@ -72,6 +74,8 @@ in brackets; - clears an optional answer; a choice is answered with its number.
   --no-proxy                   Let Eigen's own web server take ports 80 and 443
   --contact-email <address>    Contact address for Let's Encrypt
   --mail | --no-mail           Host email on this server
+  --spam-filter | --no-spam-filter
+                               Check incoming mail for spam, with hosted email
   --relay <host:port>          Send outgoing mail through this relay
   --no-relay                   No relay
   --relay-user <name>          Relay user name
@@ -216,6 +220,24 @@ export async function configure(
                 initial,
             }),
     );
+    // On by default with mail. Setup writes RSPAMD_PASSWORD, so a mail install without it was never asked.
+    const profiles = (existing.get('COMPOSE_PROFILES') ?? '').split(',');
+    const neverAsked = profiles.includes('mail') && !existing.has('RSPAMD_PASSWORD');
+    const spamFilter =
+        mail &&
+        (await decide(
+            flags['spam-filter'] ? true : flags['no-spam-filter'] ? false : undefined,
+            profiles.includes('spam') || !profiles.includes('mail') || neverAsked,
+            (initial) =>
+                ui.confirm({
+                    message: 'Check incoming mail for spam?',
+                    help:
+                        'Yes: rspamd scores the mail other servers send. It takes about 120 MB of memory.\n' +
+                        'No: incoming mail is not checked for spam.',
+                    flag: '--spam-filter or --no-spam-filter',
+                    initial,
+                }),
+        ));
 
     const currentHost = existing.get('SMTP_RELAY_HOST');
     const relayAnswer = await answer(
@@ -293,6 +315,7 @@ export async function configure(
     const entries = configureEntries(existing, {
         domain,
         mail,
+        spamFilter,
         mailDomain,
         behindProxy,
         staticAddress,
@@ -300,8 +323,12 @@ export async function configure(
         relay,
         subnet,
     });
-    // A backfill keeps every existing value; only the release pins the launcher passes may change a line.
+    // A backfill keeps every existing value but the release pins the launcher passes, and gives a mail install that was
+    // never asked the spam filter, as a new setup would.
     const written = backfill ? new Map([...entries, ...existing]) : entries;
+    if (backfill && neverAsked && !profiles.includes('spam')) {
+        written.set('COMPOSE_PROFILES', [...profiles, 'spam'].join(','));
+    }
     // Passed in release mode alone: a local build's image sets its own EIGEN_REGISTRY, which is no pin.
     if (process.env['EIGEN_VERSION']) {
         for (const key of PIN_KEYS) {
@@ -468,7 +495,10 @@ export function configureEntries(existing: Map<string, string>, answers: Configu
     entries.set('DOMAIN', answers.domain);
     entries.set('MAIL_DOMAIN', answers.mailDomain);
     entries.set('ACME_EMAIL', answers.contactEmail);
-    entries.set('COMPOSE_PROFILES', `${answers.behindProxy ? 'static' : 'edge'}${answers.mail ? ',mail' : ''}`);
+    const profiles = [answers.behindProxy ? 'static' : 'edge'];
+    if (answers.mail) profiles.push('mail');
+    if (answers.spamFilter) profiles.push('spam');
+    entries.set('COMPOSE_PROFILES', profiles.join(','));
     entries.set('MAIL_ENABLED', answers.mail ? '1' : '0');
     entries.set('EIGEN_STATIC_HOST', staticHost);
     entries.set('EIGEN_STATIC_PORT', staticPort);
@@ -489,8 +519,8 @@ export function configureEntries(existing: Map<string, string>, answers: Configu
         else entries.delete(key);
     }
 
-    // rspamd refuses to start without a password for its controller. Made with or without hosted mail, so mail turned on
-    // later finds one.
+    // rspamd refuses to start without a password for its controller. Made with or without the spam filter, so the filter
+    // turned on later finds one.
     if (!entries.get('RSPAMD_PASSWORD')) entries.set('RSPAMD_PASSWORD', randomBytes(24).toString('base64url'));
 
     entries.set('API_URL', `https://${answers.domain}`);

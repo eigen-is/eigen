@@ -86,12 +86,13 @@ Whole-server and per-home backups go to `backups/` in the install folder, mounte
 
 ## Compose profiles
 
-`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?" and "Host email on this server?". Run setup again to change it.
+`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?", "Host email on this server?" and "Check incoming mail for spam?", which setup asks only with mail: yes at first, then the last answer. Run setup again to change it. The `spam` profile runs rspamd and Valkey, and Postfix reads `COMPOSE_PROFILES` to leave rspamd out of port 25 without it. Changing any profile recreates Postfix, since it gets the whole value. The spam filter is on by default with mail: an update (`configure --backfill`) adds `spam` to an install that hosts mail and has no `RSPAMD_PASSWORD`, so it was never asked.
 
 | Setup | Profiles | Services | Published ports |
 |---|---|---|---|
-| All-in-one (default) | `edge,mail` | caddy, eigen-api, postfix, dovecot, unbound, rspamd, valkey | 80, 443, 25, 465, 587, 993 |
-| Bundled mail, your web server | `static,mail` | eigen-static, eigen-api, postfix, dovecot, unbound, rspamd, valkey | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT`, 25, 465, 587, 993 |
+| All-in-one (default) | `edge,mail,spam` | caddy, eigen-api, postfix, dovecot, unbound, rspamd, valkey | 80, 443, 25, 465, 587, 993 |
+| Bundled mail, your web server | `static,mail,spam` | eigen-static, eigen-api, postfix, dovecot, unbound, rspamd, valkey | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT`, 25, 465, 587, 993 |
+| Bundled mail without the spam filter | `edge,mail` or `static,mail` | as above, without rspamd and valkey | as above |
 | Bundled web server, mail kept elsewhere | `edge` | caddy, eigen-api | 80, 443 |
 | Your web server, mail kept elsewhere | `static` | eigen-static, eigen-api | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT` |
 

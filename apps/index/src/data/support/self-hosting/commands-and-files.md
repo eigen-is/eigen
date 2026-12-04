@@ -46,8 +46,8 @@ A setup that finds accounts on the server, such as those of an earlier attempt t
 | `postfix` | Mail in and out | Eigen hosts your mail |
 | `dovecot` | IMAP, for mail apps | Eigen hosts your mail |
 | `unbound` | Looks up other mail servers | Eigen hosts your mail |
-| `rspamd` | Checks arriving mail for spam | Eigen hosts your mail |
-| `valkey` | Keeps what the spam filter learns | Eigen hosts your mail |
+| `rspamd` | Checks arriving mail for spam | Eigen hosts your mail, with the spam filter on |
+| `valkey` | Keeps what the spam filter learns | Eigen hosts your mail, with the spam filter on |
 
 Docker keeps three log files of 10 MB for each service, and ten of 50 MB for `postfix` and `dovecot`, so a run of password guessing is still there when you look.
 
