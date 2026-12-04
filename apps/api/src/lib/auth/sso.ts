@@ -1,8 +1,8 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
 // address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
 // owner and admins sign in with a password. Making someone an admin therefore takes away every way in their SSO login
-// gave them, and no login keeps the provider's tokens. better-auth's hooks call these, whichever route the sign-in or
-// the role change came through.
+// gave them, as an admin's password reset does, and no login keeps the provider's tokens. better-auth's hooks call
+// these, whichever route the sign-in or the role change came through.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
@@ -46,16 +46,22 @@ export async function validateSsoLogin(data: {
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
 }
 
+// Only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
 export async function dropSsoOfAdmin(userId: string): Promise<void> {
     if (!(await holdsAdminRole(userId))) return;
+    if (!getAuthDrizzleDb().select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
+    await revokeSignIns(userId);
+}
+
+// Ends every way in but the password: the sessions, the app passwords and the SSO logins. The mark goes too, or the
+// provider would link the account again at its next sign-in.
+export async function revokeSignIns(userId: string): Promise<void> {
     const db = getAuthDrizzleDb();
-    const logins = and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID));
-    if (!db.select({ id: account.id }).from(account).where(logins).get()) return;
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     db.delete(apikey).where(eq(apikey.referenceId, userId)).run();
     db.update(user).set({ emailVerified: false }).where(eq(user.id, userId)).run();
-    // Last, so a step that fails leaves the login, and the next role or account write through better-auth redoes it.
-    db.delete(account).where(logins).run();
+    // Last, so a step that fails leaves the login for a retry to find, such as a promotion's next account write.
+    db.delete(account).where(ssoLoginsOf(userId)).run();
 }
 
 // The admin role lives in two fields, the admin plugin's user.role and the org member's role, and either can hold a
@@ -63,4 +69,8 @@ export async function dropSsoOfAdmin(userId: string): Promise<void> {
 async function holdsAdminRole(userId: string): Promise<boolean> {
     const fields = [(await getUserById(userId))?.role ?? '', (await getOrgRole(userId)) ?? ''];
     return fields.flatMap((field) => field.split(',')).some((role) => ['owner', 'admin'].includes(role.trim()));
+}
+
+function ssoLoginsOf(userId: string) {
+    return and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID));
 }

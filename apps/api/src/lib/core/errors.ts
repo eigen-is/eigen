@@ -1,7 +1,9 @@
 // The API's errors. ApiError carries the HTTP status a route answers, and handleApiError, the app's
-// error handler, turns it into that response. The helpers here build the common ones, such as a
-// storage outage or a body too large, and StaleWriteError is the failed precondition of an overwrite.
+// error handler, turns it into that response, as it does better-auth's own APIError. The helpers here
+// build the common ones, such as a storage outage or a body too large, and StaleWriteError is the
+// failed precondition of an overwrite.
 
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import type { Context } from 'elysia';
 
 export class ApiError extends Error {
@@ -66,6 +68,13 @@ export function handleApiError({ error, code, set, request }: ErrorHandlerContex
             }
         }
         return error.message;
+    }
+    // better-auth's own error, from an auth.api call in a route or a hook Eigen gives it, such as a busy home's 409.
+    if (isAPIError(error)) {
+        set.status = error.statusCode;
+        if (error.statusCode < 500) return error.message;
+        console.error('API Error:', error);
+        return 'Internal server error';
     }
     // A caller who left mid-wait: nobody reads the answer, and nothing went wrong on our side.
     if (error instanceof Error && error.name === 'AbortError') {

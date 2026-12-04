@@ -87,11 +87,12 @@ export function changedMailDomain(): string | null {
     return recorded && recorded.toLowerCase() !== getMailDomain().toLowerCase() ? recorded : null;
 }
 
-// Every account's address was made on the recorded mail domain and never changes; on another one nobody can sign in.
+// Setup, the Admin app and the waitlist make accounts on the recorded mail domain, and an address never changes; on
+// another one those accounts can't sign in. An account a sign-in provider made is on its domain instead.
 export function assertMailDomainUnchanged(): void {
     const recorded = changedMailDomain();
     if (!recorded) return;
-    const mismatch = `MAIL_DOMAIN is ${getMailDomain()}, but the accounts on this server use ${recorded}.`;
+    const mismatch = `MAIL_DOMAIN is ${getMailDomain()}, but the accounts Eigen made are on ${recorded}.`;
     if (isProduction()) {
         console.error(mismatch);
         console.error(`Set MAIL_DOMAIN=${recorded} in .env.production and run ./eigen restart.`);

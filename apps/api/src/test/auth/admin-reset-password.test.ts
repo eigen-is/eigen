@@ -23,8 +23,10 @@ describe('PUT /settings/user/:userId/password', () => {
         });
     }
 
-    test('sets the new password and signs every session and app password out', async () => {
+    test('sets the new password, signs every session and app password out and clears the mark', async () => {
         const dana = await createTestUser('dana-admin-reset@test.eigen.is', OLD_PASSWORD, 'Dana Reset');
+        const danaRow = eq(userSchema.id, dana.id);
+        getAuthDrizzleDb().update(userSchema).set({ emailVerified: true }).where(danaRow).run();
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${dana.sessionToken}` },
@@ -38,6 +40,7 @@ describe('PUT /settings/user/:userId/password', () => {
         await expect(verifyProtocolAuth(dana.email, appPassword.key)).rejects.toThrow('Unauthorized');
         expect(await signsIn(dana.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dana.email, 'new-password-1')).toBe(true);
+        expect(getAuthDrizzleDb().select().from(userSchema).where(danaRow).get()?.emailVerified).toBe(false);
     });
 
     // The stored address has upper case, which a lookup by address lowercases and so misses.

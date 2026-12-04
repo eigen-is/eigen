@@ -244,7 +244,8 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { auth: true },
     )
 
-    // The web address and the mail domain stay as setup made them: every account is on them.
+    // The web address and the mail domain stay as setup made them: the accounts Eigen makes are on the mail domain, so
+    // it can't change.
     .put(
         '/settings/organization',
         async ({ body, user, request }): Promise<{ name: string }> => {

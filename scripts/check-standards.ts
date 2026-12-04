@@ -74,8 +74,8 @@ function unusedIn(path: string, isType: boolean): number {
 const footers = dialogFooterHits(sources);
 
 const ROUTE_FILE = /^apps\/api\/src\/routes\/[^/]+\.ts$/;
-// Server-wide routes that belong to no Home, so they carry no `:ownerId`, such as first-run setup, admin config, the
-// public surface, the signed-in people lookup and the backup routes, which an admin or owner check gates instead.
+// A route file whose routes belong to no Home carries no `:ownerId`, and an admin or owner check gates it instead, such
+// as first-run setup.
 const OWNER_ID_EXEMPT = new Set([
     'setup.ts',
     'settings.ts',
@@ -84,6 +84,7 @@ const OWNER_ID_EXEMPT = new Set([
     'users.ts',
     'backup.ts',
     'server-backup.ts',
+    'sso-providers.ts',
 ]);
 // One chunk per route: from its `.method('/…` to the next one.
 const ROUTE_START = /\.(?:get|post|put|patch|delete|ws|head|options|all)\(\s*['"]\//;

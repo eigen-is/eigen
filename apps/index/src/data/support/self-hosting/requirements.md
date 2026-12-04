@@ -42,7 +42,7 @@ More people and bigger documents need more memory. The recommended 4 GB leaves r
 
 You need a domain you can set DNS records for, like `eigen.example.com`. People open Eigen at that address, and it is where the HTTPS certificate is for.
 
-Every account's address is on a mail domain, like `jane@example.com`. By default that is the same domain. You pick it once, at the first setup, and it cannot change after that.
+The accounts you create in Eigen have addresses on a mail domain, like `jane@example.com`. By default that is the same domain. You pick it once, at the first setup, and it cannot change after that.
 
 ## Disk space
 

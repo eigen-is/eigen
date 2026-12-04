@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { OrgMember, OrgTeam } from '@workspace/lib/types/admin';
 import { getServerConfig } from '../../lib/config/server-config';
+import { getOrgOwner } from '../../lib/user';
 import { authedRequest, findOrFail, getTestContext } from '../setup';
 
 // What better-auth's get-full-organization answers, as far as these tests read it.
@@ -256,70 +257,80 @@ describe('Organization Infrastructure', () => {
             });
         });
 
-        test('owner can promote member to admin', async () => {
+        // better-auth's update-member-role takes the member row's id, not the user id.
+        async function setRole(sessionToken: string, userId: string, role: string): Promise<Response> {
             const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/update-member-role', {
+            const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
+            const memberId = findOrFail(org.members, (m) => m.userId === userId).id;
+            return authedRequest(sessionToken, '/auth/organization/update-member-role', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: orgId,
-                    userId: ctx.bob.user.id,
-                    role: 'admin',
-                }),
+                body: JSON.stringify({ organizationId: orgId, memberId, role }),
             });
-            expect(res.status).toBe(400); // Role updates return 400 (business rule validation)
+        }
 
-            // Note: Role change doesn't actually happen - this appears to be read-only in test
+        async function roleOf(userId: string): Promise<string> {
+            const ctx = await getTestContext();
             const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
-            const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
-            expect(bobMember.role).toBe('member'); // Still member, not admin
+            return findOrFail(org.members, (m) => m.userId === userId).role;
+        }
+
+        async function expectAliceStillOwner(): Promise<void> {
+            const ctx = await getTestContext();
+            expect(await roleOf(ctx.alice.user.id)).toBe('owner');
+            expect((await getOrgOwner())?.id).toBe(ctx.alice.user.id);
+        }
+
+        test('an admin changes a member to admin and back', async () => {
+            const ctx = await getTestContext();
+            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
+            try {
+                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'admin')).status).toBe(200);
+                expect(await roleOf(ctx.charlie.user.id)).toBe('admin');
+                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'member')).status).toBe(200);
+                expect(await roleOf(ctx.charlie.user.id)).toBe('member');
+            } finally {
+                await setRole(ctx.alice.user.sessionToken, ctx.charlie.user.id, 'member');
+                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
+            }
+            expect(await roleOf(ctx.bob.user.id)).toBe('member');
         });
 
-        test('admin can manage teams but not organization roles', async () => {
+        test('nobody sets the owner role, not even the owner on their own row', async () => {
             const ctx = await getTestContext();
+            const res = await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'owner');
+            expect(res.status).toBe(403);
+            expect(await roleOf(ctx.bob.user.id)).toBe('member');
+            await expectAliceStillOwner();
 
-            // Admin (bob) can create team
-            const teamRes = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Admin Team',
-                    organizationId: orgId,
-                }),
-            });
-            expect(teamRes.status).toBe(403); // Admin cannot create teams
+            for (const role of ['owner,admin', 'admin,owner', ' Owner']) {
+                const own = await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, role);
+                expect(own.status).toBeGreaterThanOrEqual(400);
+                await expectAliceStillOwner();
+            }
 
-            // Admin cannot promote charlie to admin
-            const promoteRes = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/update-member-role', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: orgId,
-                    userId: ctx.charlie.user.id,
-                    role: 'admin',
-                }),
-            });
-            expect(promoteRes.status).toBe(400); // Admin cannot manage roles (business rule violation)
+            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
+            try {
+                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'owner')).status).toBe(403);
+                expect(await roleOf(ctx.charlie.user.id)).toBe('member');
+                await expectAliceStillOwner();
+            } finally {
+                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
+            }
         });
 
-        test('owner can demote admin back to member', async () => {
+        test("nobody changes the owner's row", async () => {
             const ctx = await getTestContext();
+            expect((await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, 'admin')).status).toBe(400);
+            await expectAliceStillOwner();
 
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/update-member-role', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: orgId,
-                    userId: ctx.bob.user.id,
-                    role: 'member',
-                }),
-            });
-            expect(res.status).toBe(400); // Role updates return 400
-
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
-            const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
-            expect(bobMember.role).toBe('member');
+            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
+            try {
+                expect((await setRole(ctx.bob.user.sessionToken, ctx.alice.user.id, 'member')).status).toBe(403);
+                await expectAliceStillOwner();
+            } finally {
+                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
+            }
         });
 
         test('cannot remove owner from organization', async () => {
@@ -330,10 +341,11 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     organizationId: orgId,
-                    userId: ctx.alice.user.id,
+                    memberIdOrEmail: ctx.alice.user.email,
                 }),
             });
-            expect(res.status).toBe(400); // Owner cannot be removed, returns 400
+            expect(res.status).toBe(400);
+            expect(await res.text()).toContain('only owner');
         });
 
         test('non-owner cannot remove organization members', async () => {
@@ -344,10 +356,12 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     organizationId: orgId,
-                    userId: ctx.charlie.user.id,
+                    memberIdOrEmail: ctx.charlie.user.email,
                 }),
             });
-            expect(res.status).toBe(400); // Business rule violation for non-owners
+            // better-auth answers a role that may not remove members with 401.
+            expect(res.status).toBe(401);
+            expect(await res.text()).toContain('not allowed to delete this member');
         });
     });
 
