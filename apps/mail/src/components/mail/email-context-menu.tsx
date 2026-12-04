@@ -17,7 +17,18 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { AlertTriangle, Archive, Download, FolderInput, Forward, Printer, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import {
+    AlertTriangle,
+    Archive,
+    Download,
+    FolderInput,
+    Forward,
+    Inbox,
+    Printer,
+    Reply,
+    ReplyAll,
+    Trash2,
+} from 'lucide-react';
 
 type EmailContextMenuProps = {
     messageIds: string[];
@@ -29,6 +40,7 @@ type EmailContextMenuProps = {
     onForward?: (emailId: string) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
+    onNotSpam?: (emailIds: string[]) => void;
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
     onClose?: () => void;
@@ -45,6 +57,7 @@ export function EmailContextMenu({
     onForward,
     onArchive,
     onReportSpam,
+    onNotSpam,
     onDelete,
     onMoveToFolder,
     onClose,
@@ -86,7 +99,12 @@ export function EmailContextMenu({
                             {isSingleSelect ? 'Archive' : `Archive ${messageIds.length} emails`}
                         </DropdownMenuItem>
                     )}
-                    {currentMailboxId !== MAILBOX_JUNK && (
+                    {currentMailboxId === MAILBOX_JUNK ? (
+                        <DropdownMenuItem onClick={run(() => onNotSpam?.(messageIds))}>
+                            <Inbox />
+                            Not spam
+                        </DropdownMenuItem>
+                    ) : (
                         <DropdownMenuItem onClick={run(() => onReportSpam?.(messageIds))}>
                             <AlertTriangle />
                             Report spam

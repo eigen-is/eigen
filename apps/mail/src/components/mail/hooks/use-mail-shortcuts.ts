@@ -3,23 +3,17 @@
 // on, and while composing or with the help open, except Delete and Backspace, which always delete.
 
 import { useHotkey, useHotkeySequence } from '@tanstack/react-hotkeys';
-import {
-    MAILBOX_ARCHIVE,
-    MAILBOX_DRAFTS,
-    MAILBOX_INBOX,
-    MAILBOX_JUNK,
-    MAILBOX_SENT,
-    mailboxRouteSegment,
-} from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
 import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { isAlreadyIn } from './use-mail-actions';
 
 // `g`-jump chords go through useHotkeySequence (plain letters, no single-key conflict). The `*`-select
 // chords do NOT — a '*' press emits a Shift keydown first, which the sequence matcher trips over, so
-// they run in one capture-phase listener below (§ `*` select chords).
+// they run in one capture-phase listener below.
 type MailSequence = Parameters<typeof useHotkeySequence>[0];
 const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
 const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
@@ -62,7 +56,7 @@ type UseMailShortcutsOptions = {
     // Delete-with-confirm for the cursored row: resolves true once actually deleted, false if the
     // Trash confirm dialog was opened instead (so the cursor only slides on a real delete).
     requestDeleteById: (emailId: string) => Promise<boolean>;
-    moveEmailByIdOnly: (emailId: string, mailbox: string) => Promise<void>;
+    moveEmailByIdOnly: (emailId: string, move: 'archive' | 'spam') => Promise<void>;
     setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => void | Promise<void>;
     setFlaggedById: (emailId: string, flagged: boolean, currentFlagged: boolean) => void | Promise<void>;
     setReadByIds: (rows: EmailSummary[], isRead: boolean) => void;
@@ -179,8 +173,7 @@ export function useMailShortcuts({
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [chordsEnabled]);
 
-    // Target-resolution snapshot, recomputed each render (useHotkey re-syncs callbacks so no stale
-    // closures). `open` gates the open-conversation branch; cursorId is the cursored row's id.
+    // Recomputed each render; useHotkey re-syncs its callbacks, so none reads a stale value.
     const open = !!openEmailId && !isComposing;
     const cursorId = cursorIndex >= 0 && cursorIndex < orderedEmails.length ? orderedEmails[cursorIndex].id : undefined;
     // `o` and `x` move independently, so a one-row selection can name a different message than the open one.
@@ -237,11 +230,9 @@ export function useMailShortcuts({
     useHotkey('C', () => onCompose(), { enabled });
     // / — focus the list search input (the lib preventDefaults, so the slash isn't typed).
     useHotkey('/', () => focusSearch(), { enabled });
-    // ? — open the help overlay. RawHotkey because '?' is Shift+/ (layout-dependent, excluded from
-    // the lib's typed string union), so the matcher needs key '?' + shift.
-    // `?` toggles the help overlay — enabled while it's open (unlike the rest of the map) so a second
-    // `?` can close it, not just Escape/overlay-click; the overlay is itself a dialog, hence the
-    // helpOpen escape from the dialog gate. Any other dialog stands it down, or it opens unseen behind.
+    // ? — toggle the help overlay. RawHotkey: '?' is Shift+/ and layout-dependent, so the lib's typed union leaves it
+    // out. It stays on while the overlay, itself a dialog, is open, so a second `?` closes it; any other dialog
+    // stands it down, or it would open unseen behind.
     useHotkey({ key: '?', shift: true }, () => openHelp(), {
         enabled: shortcutsEnabled && !isComposing && (helpOpen || !dialogOpen),
     });
@@ -261,7 +252,8 @@ export function useMailShortcuts({
             return;
         }
         if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const id = orderedEmails[cursorIndex].id;
+            const { id, mailbox } = orderedEmails[cursorIndex];
+            if (action !== 'delete' && isAlreadyIn(mailbox, action)) return;
             // Neighbor computed BEFORE mutating; the cursor slides there once the row is gone.
             const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
             if (action === 'delete') {
@@ -270,7 +262,7 @@ export function useMailShortcuts({
                 });
             } else {
                 setCursorById(nextId);
-                void moveEmailByIdOnly(id, action === 'archive' ? MAILBOX_ARCHIVE : MAILBOX_JUNK);
+                void moveEmailByIdOnly(id, action);
             }
         }
     };
@@ -292,18 +284,21 @@ export function useMailShortcuts({
         const delta = direction === 'newer' ? -1 : 1;
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
+            const openMailbox = orderedEmails[idx]?.mailbox;
+            if (openMailbox && isAlreadyIn(openMailbox, 'archive')) return;
             // idx<0 (open email not in the list) would make orderedEmails[idx+1]=[0] land on the top
             // row for 'older'/[ — guard it so the neighbor is undefined and we fall back to the list.
             const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
-            void moveEmailByIdOnly(openEmailId, MAILBOX_ARCHIVE);
+            void moveEmailByIdOnly(openEmailId, 'archive');
             if (neighbourId) onRowClick(neighbourId);
             else closeDetail();
             return;
         }
         if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const id = orderedEmails[cursorIndex].id;
+            const { id, mailbox } = orderedEmails[cursorIndex];
+            if (isAlreadyIn(mailbox, 'archive')) return;
             setCursorById(orderedEmails[cursorIndex + delta]?.id);
-            void moveEmailByIdOnly(id, MAILBOX_ARCHIVE);
+            void moveEmailByIdOnly(id, 'archive');
         }
     };
     // ] — archive and go to the newer neighbor.

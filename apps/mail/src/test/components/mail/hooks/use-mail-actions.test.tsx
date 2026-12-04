@@ -1,7 +1,9 @@
 // A forward's parts ride in history state until a saved draft holds them all. The first save can run while one
 // still uploads, so its URL rewrite keeps them, and a reload before the next save attaches them again. A permanent
 // delete that fails for some emails keeps the dialog open on exactly those, beside the toasts their failures showed,
-// and one the server refuses for every email closes on the emails it showed.
+// and one the server refuses for every email closes on the emails it showed. Report spam and Not spam tell the move
+// what to teach the spam filter, their undo teaches the opposite, and a plain move teaches nothing. A move the server
+// fails leaves nothing to undo.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
@@ -33,11 +35,30 @@ mock.module('../../../../routes/_auth.$filterType.$filterId', () => ({
     Route: { fullPath: realRoute.Route.fullPath, useParams: () => params, useSearch: () => ({}) },
 }));
 
-// The server deletes every message but m2, which fails, and m3, which is already gone.
+// A signed-in user, so the actions can look a message up by its id.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
+
+// The server holds a message in the inbox, in Spam and in Trash, records each move's body and fails the move of
+// broken1, and deletes every message but m2, which fails, and m3, which is already gone.
+const STORED: Record<string, Email> = {
+    inbox1: message('inbox1', 'INBOX'),
+    junk1: message('junk1', 'Junk'),
+    trash1: message('trash1', 'Trash'),
+    broken1: message('broken1', 'INBOX'),
+};
+const moves: unknown[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
+        if (init?.method === 'PUT' && url.endsWith('/message/move')) {
+            const move = JSON.parse(String(init.body));
+            moves.push(move);
+            return move.messageId === 'broken1' ? new Response('Boom', { status: 500 }) : new Response('{}');
+        }
+        const stored = STORED[url.split('/').at(-1) ?? ''];
+        if (init?.method === 'GET' && stored) return Response.json(stored);
         if (init?.method !== 'DELETE' || !url.includes('/message/')) throw new TypeError('A hook test has no network');
         if (url.endsWith('/message/m3')) return new Response('Gone', { status: 404 });
         return url.endsWith('/message/m2') ? new Response('Boom', { status: 500 }) : new Response('{}');
@@ -49,6 +70,7 @@ afterAll(() => {
     globalThis.fetch = realFetch;
     mock.module('@tanstack/react-router', () => realRouter);
     mock.module('../../../../routes/_auth.$filterType.$filterId', () => realRoute);
+    mock.module('@workspace/lib/auth', () => realAuth);
 });
 
 const { AuthProvider } = await import('@workspace/lib/auth');
@@ -95,7 +117,7 @@ test('a saved draft that holds the forwarded parts drops them and keeps the comp
     expect(after.composeSessionKey).toBe('session-1');
 });
 
-function trashed(id: string): Email {
+function message(id: string, mailbox: string): Email {
     return {
         id,
         filename: `${id}.eml`,
@@ -113,7 +135,7 @@ function trashed(id: string): Email {
         isDraft: false,
         isReplied: false,
         hasAttachments: false,
-        mailbox: 'Trash',
+        mailbox,
         size: 100,
         attachments: [],
         html: null,
@@ -125,7 +147,11 @@ test('a permanent delete that fails for one email keeps the dialog open on what 
     const seen: { pending: Email[] } = { pending: [] };
     function Route() {
         const actions = useMailActions();
-        const [pending, setPending] = useState([trashed('m3'), trashed('m1'), trashed('m2')]);
+        const [pending, setPending] = useState([
+            message('m3', 'Trash'),
+            message('m1', 'Trash'),
+            message('m2', 'Trash'),
+        ]);
         seen.pending = pending;
         return createElement(ConfirmDialog, {
             open: true,
@@ -154,7 +180,7 @@ test('a permanent delete the server refuses for every email closes the dialog on
     const seen: { pending: Email[] } = { pending: [] };
     function Route() {
         const actions = useMailActions();
-        const [pending, setPending] = useState([trashed('m3')]);
+        const [pending, setPending] = useState([message('m3', 'Trash')]);
         seen.pending = pending;
         return createElement(ConfirmDialog, {
             open: true,
@@ -175,4 +201,80 @@ test('a permanent delete the server refuses for every email closes the dialog on
 
     expect(seen.pending.map((e) => e.id)).toEqual(['m3']);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+// Runs an action and its undo, and returns the moves the server was sent, with what each teaches the spam filter.
+async function movesOf(act1: (actions: ReturnType<typeof useMailActions>) => Promise<void>) {
+    const actions = await renderActions();
+    moves.length = 0;
+    const settle = (run: () => Promise<void>) =>
+        act(async () => {
+            await run();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+    await settle(() => act1(actions));
+    await settle(() => actions.undoLast());
+    return moves;
+}
+
+test('Report spam on a selection teaches spam, and its undo moves it back teaching ham', async () => {
+    expect(await movesOf((actions) => actions.handleReportSpamByIds(['inbox1']))).toEqual([
+        { messageId: 'inbox1', targetMailbox: 'Junk', train: 'spam' },
+        { messageId: 'inbox1', targetMailbox: 'INBOX', train: 'ham' },
+    ]);
+});
+
+test('Report spam on the open message teaches spam, and its undo teaches ham', async () => {
+    expect(await movesOf((actions) => actions.moveEmailByIdOnly('inbox1', 'spam'))).toEqual([
+        { messageId: 'inbox1', targetMailbox: 'Junk', train: 'spam' },
+        { messageId: 'inbox1', targetMailbox: 'INBOX', train: 'ham' },
+    ]);
+});
+
+test('Not spam on a selection moves to the inbox teaching ham, and its undo moves it back teaching spam', async () => {
+    expect(await movesOf((actions) => actions.handleNotSpamByIds(['junk1']))).toEqual([
+        { messageId: 'junk1', targetMailbox: 'INBOX', train: 'ham' },
+        { messageId: 'junk1', targetMailbox: 'Junk', train: 'spam' },
+    ]);
+});
+
+test('Not spam on the open message teaches ham, and its undo teaches spam', async () => {
+    expect(await movesOf((actions) => actions.moveEmailByIdOnly('junk1', 'notSpam'))).toEqual([
+        { messageId: 'junk1', targetMailbox: 'INBOX', train: 'ham' },
+        { messageId: 'junk1', targetMailbox: 'Junk', train: 'spam' },
+    ]);
+});
+
+test('Report spam on a message already in Spam moves nothing, so no undo teaches it ham', async () => {
+    expect(await movesOf((actions) => actions.handleReportSpamByIds(['junk1']))).toEqual([]);
+    expect(await movesOf((actions) => actions.moveEmailByIdOnly('junk1', 'spam'))).toEqual([]);
+});
+
+test('Report spam from Trash teaches spam, and its undo moves it back to Trash teaching ham', async () => {
+    expect(await movesOf((actions) => actions.moveEmailByIdOnly('trash1', 'spam'))).toEqual([
+        { messageId: 'trash1', targetMailbox: 'Junk', train: 'spam' },
+        { messageId: 'trash1', targetMailbox: 'Trash', train: 'ham' },
+    ]);
+});
+
+test('a Report spam the server fails leaves no undo, so undo sends nothing', async () => {
+    expect(await movesOf((actions) => actions.moveEmailByIdOnly('broken1', 'spam'))).toEqual([
+        { messageId: 'broken1', targetMailbox: 'Junk', train: 'spam' },
+    ]);
+});
+
+test('an archive and its undo teach nothing', async () => {
+    expect(await movesOf((actions) => actions.handleArchiveEmailsByIds(['inbox1']))).toEqual([
+        { messageId: 'inbox1', targetMailbox: 'Archive' },
+        { messageId: 'inbox1', targetMailbox: 'INBOX' },
+    ]);
+});
+
+test('the folder picker teaches nothing, even into Spam or out of it', async () => {
+    expect(await movesOf((actions) => actions.handleMoveEmailsToFolderByIds(['inbox1'], 'Junk'))).toEqual([
+        { messageId: 'inbox1', targetMailbox: 'Junk' },
+    ]);
+    expect(await movesOf((actions) => actions.handleMoveEmailToFolderById('junk1', 'Trash'))).toEqual([
+        { messageId: 'junk1', targetMailbox: 'Trash' },
+    ]);
 });

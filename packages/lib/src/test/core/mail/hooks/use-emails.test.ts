@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, SpamTraining } from '@workspace/lib/types/mail';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { renderHook } from '../../../render-hook';
 import { installTransferHarness, OWNER } from '../../../transfer-harness';
@@ -13,7 +13,7 @@ import { installTransferHarness, OWNER } from '../../../transfer-harness';
 installTransferHarness();
 
 const { act } = await import('react');
-const { useEmails, useToggleReadEmail } = await import('../../../../core/mail/hooks/use-emails');
+const { useEmails, useMoveEmail, useToggleReadEmail } = await import('../../../../core/mail/hooks/use-emails');
 
 function summary(id: string): EmailSummary {
     return {
@@ -254,5 +254,37 @@ describe('a mail read on a loaded list', () => {
 
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(false);
         await unmount();
+    });
+});
+
+describe('a mail move', () => {
+    // The move route's body, as the server would read it.
+    async function moveBody(variables: { mailbox: string; train?: SpamTraining }) {
+        const bodies: unknown[] = [];
+        globalThis.fetch = Object.assign(
+            async (input: RequestInfo | URL, init?: RequestInit) => {
+                const url = input instanceof Request ? input.url : String(input);
+                if (url.includes('/message/move')) bodies.push(JSON.parse(String(init?.body)));
+                return Response.json(null);
+            },
+            { preconnect: realFetch.preconnect },
+        );
+        const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+        const { latest, unmount } = await renderHook(() => useMoveEmail(), queryClient);
+        await act(async () => {
+            await latest.mutateAsync({ email: { ...FIRST, attachments: [], html: null }, ...variables });
+        });
+        await unmount();
+        return bodies;
+    }
+
+    test('sends what the move teaches the spam filter', async () => {
+        expect(await moveBody({ mailbox: 'Junk', train: 'spam' })).toEqual([
+            { messageId: FIRST.id, targetMailbox: 'Junk', train: 'spam' },
+        ]);
+    });
+
+    test('a plain move sends no training', async () => {
+        expect(await moveBody({ mailbox: 'Archive' })).toEqual([{ messageId: FIRST.id, targetMailbox: 'Archive' }]);
     });
 });

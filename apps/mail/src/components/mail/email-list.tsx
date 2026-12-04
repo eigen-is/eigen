@@ -82,10 +82,10 @@ type EmailListProps = {
     onForward?: (emailId: string) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
+    onNotSpam?: (emailIds: string[]) => void;
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
     mailboxes?: MaildirMailbox[];
-    currentFolderId?: string;
 };
 
 export function EmailList({
@@ -107,10 +107,10 @@ export function EmailList({
     onForward,
     onArchive,
     onReportSpam,
+    onNotSpam,
     onDelete,
     onMoveToFolder,
     mailboxes = [],
-    currentFolderId = '',
 }: EmailListProps) {
     const tableRef = useRef<HTMLDivElement>(null);
 
@@ -197,12 +197,18 @@ export function EmailList({
         },
     });
 
-    const contextIds = contextMenu.item
+    const contextRows = contextMenu.item
         ? selection.selectedItems.length > 1
-            ? selection.selectedItems.map((e) => e.id)
-            : [contextMenu.item.id]
+            ? selection.selectedItems
+            : [contextMenu.item]
         : [];
+    const contextIds = contextRows.map((e) => e.id);
     const isSingleSelect = contextIds.length === 1;
+    // A search or a label shows rows from many mailboxes, so the menu goes by the rows' own: rows that share one get its
+    // menu, such as Not spam in Spam, and a mix gets the menu of none, with Report spam.
+    const contextMailbox = contextRows.every((e) => e.mailbox === contextRows[0].mailbox)
+        ? (contextRows[0]?.mailbox ?? '')
+        : '';
 
     if (isLoading) {
         return <LoadingState />;
@@ -326,12 +332,13 @@ export function EmailList({
                     messageIds={contextIds}
                     isSingleSelect={isSingleSelect}
                     mailboxes={mailboxes}
-                    currentMailboxId={currentFolderId}
+                    currentMailboxId={contextMailbox}
                     onReply={onReply}
                     onReplyAll={onReplyAll}
                     onForward={onForward}
                     onArchive={onArchive}
                     onReportSpam={onReportSpam}
+                    onNotSpam={onNotSpam}
                     onDelete={onDelete}
                     onMoveToFolder={onMoveToFolder}
                     onClose={contextMenu.close}

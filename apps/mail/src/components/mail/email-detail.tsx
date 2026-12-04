@@ -9,7 +9,7 @@ import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/l
 import { MessageView } from '@workspace/ui/components/mail';
 import { Separator } from '@workspace/ui/components/separator';
 import { printDocument } from '@workspace/ui/lib/print-element';
-import { AlertTriangle, Archive, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Forward, Inbox, Reply, ReplyAll, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { CalendarInviteWidget } from './calendar-invite-widget';
 import { EmailContextMenu } from './email-context-menu';
@@ -22,6 +22,7 @@ type EmailDetailToolbarProps = {
     onForward: (emailId: string) => void;
     onArchive: (emailId: string) => void;
     onReportSpam: (emailId: string) => void;
+    onNotSpam: (emailId: string) => void;
     onDelete: (emailId: string) => void;
     onMoveToFolder: (emailId: string, folderId: string) => void;
     mailboxes?: MaildirMailbox[];
@@ -34,6 +35,7 @@ export function EmailDetailToolbar({
     onForward,
     onArchive,
     onReportSpam,
+    onNotSpam,
     onDelete,
     onMoveToFolder,
     mailboxes = [],
@@ -44,7 +46,9 @@ export function EmailDetailToolbar({
                 {email.mailbox !== MAILBOX_ARCHIVE && (
                     <TooltipButton icon={Archive} tooltipText="Archive" onClick={() => onArchive(email.id)} />
                 )}
-                {email.mailbox !== MAILBOX_JUNK && (
+                {email.mailbox === MAILBOX_JUNK ? (
+                    <TooltipButton icon={Inbox} tooltipText="Not spam" onClick={() => onNotSpam(email.id)} />
+                ) : (
                     <TooltipButton
                         icon={AlertTriangle}
                         tooltipText="Report spam"
@@ -74,6 +78,9 @@ export function EmailDetailToolbar({
                             }}
                             onReportSpam={(ids) => {
                                 for (const id of ids) onReportSpam(id);
+                            }}
+                            onNotSpam={(ids) => {
+                                for (const id of ids) onNotSpam(id);
                             }}
                             onDelete={(ids) => {
                                 for (const id of ids) onDelete(id);

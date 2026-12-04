@@ -3,9 +3,11 @@
 // never reopens the message. Closing keeps the search's ?q=. A message opened from the composer leaves the compose
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
-// the open message open.
+// the open message open. Report spam reaches the server teaching spam from the toolbar, its menu and the list's menu,
+// and in Spam, Not spam takes its place and teaches ham. A search row in Spam offers Not spam too. With the keyboard
+// shortcuts on, `!` in Spam and `e` in Archive move nothing, so the open message stays open and the cursor stays put.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { Email } from '@workspace/lib/types/mail';
+import type { Email, MaildirMailbox, SpamTraining } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -18,7 +20,7 @@ const elementPrototype = HTMLElement.prototype;
 const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
 Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 600 });
 
-const email = (id: string, subject: string, receivedAt: Date): Email => ({
+const email = (id: string, subject: string, receivedAt: Date, mailbox = 'INBOX'): Email => ({
     id,
     filename: `${id}.eml`,
     subject,
@@ -35,7 +37,7 @@ const email = (id: string, subject: string, receivedAt: Date): Email => ({
     isDraft: false,
     isReplied: false,
     hasAttachments: false,
-    mailbox: 'INBOX',
+    mailbox,
     size: 1,
     attachments: [],
     html: null,
@@ -46,7 +48,22 @@ const EMAILS = [
     email('m1', 'Plans', new Date('2026-01-05T14:30:00Z')),
     email('m2', 'Budget', new Date('2026-01-05T14:00:00Z')),
 ];
+const SPAM = [email('s1', 'Prize', new Date('2026-01-05T13:00:00Z'), 'Junk')];
+const ARCHIVED = [email('a1', 'Old', new Date('2026-01-05T12:00:00Z'), 'Archive')];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED];
+const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED };
+const MAILBOXES: MaildirMailbox[] = [
+    { path: 'INBOX', flags: [], total: 2, unread: 0 },
+    { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
+];
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
+// Each move the route asks for, with what it teaches the spam filter.
+type Move = { mailbox: string; train?: SpamTraining };
+const moves: Move[] = [];
+const recordMove = ({ mailbox, train }: Move) => {
+    moves.push({ mailbox, train });
+};
+const moveMutation = { ...mutation, mutate: recordMove, mutateAsync: async (move: Move) => recordMove(move) };
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -58,25 +75,34 @@ const realSearch = { ...(await import('@workspace/lib/search')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/mail', () => ({
     ...realMail,
-    useEmails: () => ({
-        emails: EMAILS,
+    useEmails: (mailbox: string) => ({
+        emails: LISTS[mailbox] ?? EMAILS,
         fetchNextPage: () => {},
         hasNextPage: false,
         isFetchingNextPage: false,
         isLoading: false,
         error: null,
     }),
-    useEmail: (id: string | undefined) => ({ data: EMAILS.find((e) => e.id === id), isPending: false }),
-    useEmailById: () => async (id: string) => EMAILS.find((e) => e.id === id) ?? null,
-    useMailboxes: () => ({ data: [], isLoading: false, error: null }),
-    useMoveEmail: () => mutation,
+    useEmail: (id: string | undefined) => ({ data: ALL.find((e) => e.id === id), isPending: false }),
+    useEmailById: () => async (id: string) => ALL.find((e) => e.id === id) ?? null,
+    useMailboxes: () => ({ data: MAILBOXES, isLoading: false, error: null }),
+    useMoveEmail: () => moveMutation,
     useDeleteEmail: () => mutation,
 }));
 mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => true }));
-mock.module('@workspace/lib/space', () => ({ ...realSpace, useSpaceSettings: () => ({ data: undefined }) }));
+// The keyboard shortcuts are off, as by default, unless a test turns them on.
+const settings = { keyboardShortcuts: false };
+mock.module('@workspace/lib/space', () => ({
+    ...realSpace,
+    useSpaceSettings: () => ({ data: { email: settings } }),
+}));
+// Any search finds the message in Spam.
 mock.module('@workspace/lib/search', () => ({
     ...realSearch,
-    useSearchQuery: () => ({ data: undefined, isFetching: false }),
+    useSearchQuery: ({ enabled }: { enabled: boolean }) => ({
+        data: enabled ? { mail: SPAM } : undefined,
+        isFetching: false,
+    }),
 }));
 afterAll(() => {
     if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
@@ -101,7 +127,10 @@ const auth = {
 };
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    settings.keyboardShortcuts = false;
+    await unmount();
+});
 
 // More than one URL starts the history at the last, as a link opened after the others.
 async function open(...urls: string[]) {
@@ -249,4 +278,100 @@ test("archiving another row from the list leaves the open message open, and the 
     await settle(() => archiveOpen?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(page.search()).toEqual({});
     expect(page.index()).toBe(0);
+});
+
+const clickMenuItem = (item: Element | undefined) =>
+    settle(() => item?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+// The open message's ⋮ menu, the last after the list's, then its item by label. Radix opens it on a pointer press.
+const kebabItem = async (label: string) => {
+    const kebab = [...document.querySelectorAll('button[aria-label="More actions"]')].at(-1);
+    await settle(() => kebab?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
+    return [...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === label);
+};
+
+test("Report spam teaches spam from the toolbar, its menu and the list's menu, and Not spam is not offered", async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    await clickRow(0);
+    expect(button('Not spam')).toBeUndefined();
+    await settle(() => button('Report spam')?.click());
+    await clickRow(1);
+    const fromKebab = await kebabItem('Report spam');
+    expect(fromKebab).toBeDefined();
+    await clickMenuItem(fromKebab);
+    expect(await menuItem(0, 'Not spam')).toBeUndefined();
+    await clickMenuItem(await menuItem(0, 'Report spam'));
+    expect(moves).toEqual([
+        { mailbox: 'Junk', train: 'spam' },
+        { mailbox: 'Junk', train: 'spam' },
+        { mailbox: 'Junk', train: 'spam' },
+    ]);
+});
+
+test('in Spam, Not spam takes the place of Report spam and moves to the inbox teaching ham', async () => {
+    await open('/box/junk');
+    moves.length = 0;
+    await clickRow(0);
+    expect(button('Report spam')).toBeUndefined();
+    await settle(() => button('Not spam')?.click());
+    await clickRow(0);
+    await clickMenuItem(await kebabItem('Not spam'));
+    expect(await menuItem(0, 'Report spam')).toBeUndefined();
+    await clickMenuItem(await menuItem(0, 'Not spam'));
+    expect(moves).toEqual([
+        { mailbox: 'INBOX', train: 'ham' },
+        { mailbox: 'INBOX', train: 'ham' },
+        { mailbox: 'INBOX', train: 'ham' },
+    ]);
+});
+
+test('the folder picker moves to Spam teaching nothing', async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    const folder = await menuItem(0, 'Move to folder');
+    await settle(() => folder?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    const spam = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Spam');
+    expect(spam).toBeDefined();
+    await clickMenuItem(spam);
+    expect(moves).toEqual([{ mailbox: 'Junk', train: undefined }]);
+});
+
+test("a search row in Spam offers Not spam, though the list is the inbox's", async () => {
+    await open('/box/inbox');
+    const input = document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]');
+    await act(async () => {
+        if (input) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'prize');
+        input?.dispatchEvent(new Event('input', { bubbles: true }));
+        // The search bar waits 200 ms before it searches.
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(row(0)?.textContent).toContain('Prize');
+    expect(await menuItem(0, 'Report spam')).toBeUndefined();
+    moves.length = 0;
+    await clickMenuItem(await menuItem(0, 'Not spam'));
+    expect(moves).toEqual([{ mailbox: 'INBOX', train: 'ham' }]);
+});
+
+const press = (key: string, shiftKey = false) =>
+    settle(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true })));
+const cursorRow = () => document.querySelector('.eigen-list-item-cursor');
+
+test.each([
+    ['!', true, 'junk', 's1'],
+    ['e', false, 'archive', 'a1'],
+    [']', false, 'archive', 'a1'],
+    ['[', false, 'archive', 'a1'],
+])('%s where the message already is keeps it open, keeps the cursor and sends nothing', async (key, shift, box, id) => {
+    settings.keyboardShortcuts = true;
+    moves.length = 0;
+    const page = await open(`/box/${box}?mailId=${id}`);
+    await press(key, shift);
+    expect(page.search()).toEqual({ mailId: id });
+    await settle(() => closeButton()?.click());
+    await press('j');
+    expect(cursorRow()).toBe(row(0));
+    await press(key, shift);
+    expect(cursorRow()).toBe(row(0));
+    expect(moves).toEqual([]);
 });
