@@ -27,6 +27,19 @@ export function useMailEnabled(): boolean {
     return data?.mailEnabled !== false;
 }
 
+// A demo server serves a landing page prerendered as a demo, marked on its <html>, so the page's first render
+// matches it before the config lands. A server render has no DOM, so its flag is set.
+let prerenderedDemo = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-demo');
+
+export function setPrerenderedDemo(demo: boolean): void {
+    prerenderedDemo = demo;
+}
+
+export function useDemoMode(): boolean {
+    const { data } = usePublicConfig();
+    return data?.demoMode ?? prerenderedDemo;
+}
+
 // The apps registry as this server offers it: without Mail when it hosts no mailboxes.
 export function useEnabledApps(): typeof apps {
     const mailEnabled = useMailEnabled();

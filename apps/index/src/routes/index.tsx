@@ -5,7 +5,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { getDemoEnterUrl, getSpaceAppUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { usePublicConfig } from '@workspace/lib/public';
+import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
 import { EigenCyclingLogo } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { AppShell } from '@workspace/ui/components/layout/app';
@@ -24,7 +24,7 @@ function HomeComponent() {
     const [showWaitlistForm, setShowWaitlistForm] = useState(false);
     const { data: config } = usePublicConfig();
     const waitlistEnabled = config?.waitlistEnabled ?? false;
-    const demoMode = config?.demoMode ?? false;
+    const demoMode = useDemoMode();
     const showInstall = config?.showInstall ?? false;
     const { isAuthenticated } = useAuth();
 

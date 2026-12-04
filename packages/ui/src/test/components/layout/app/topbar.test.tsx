@@ -34,7 +34,7 @@ mock.module('@workspace/lib/auth', () => ({
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { demoMode } }),
+    useDemoMode: () => demoMode,
     useEnabledApps: () => [],
 }));
 // The bar sits outside a router here, so its links are plain anchors, on a page the router says it is at.

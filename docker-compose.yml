@@ -3,7 +3,6 @@ x-logging: &logging
   options: { max-size: "10m", max-file: "3" }
 
 # Bigger for postfix and dovecot: their logs are the record of an abuse run, and what a host-side fail2ban reads.
-# During the 2026-08-31 incident 3x10MB rotated away in about two hours and took the start of the run with it.
 x-mail-logging: &mail-logging
   driver: json-file
   options: { max-size: "50m", max-file: "10" }
@@ -24,6 +23,8 @@ services:
       - ./data/certs:/shared-certs
     environment:
       <<: *domains
+      # Picks the landing page Caddy serves at /.
+      EIGEN_DEMO: ${EIGEN_DEMO:-0}
       CADDY_ACME_EMAIL: "email ${ACME_EMAIL:-admin@${MAIL_DOMAIN:-${DOMAIN}}}"
     command: sh -c "/usr/local/bin/export-certs.sh & caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"
     restart: unless-stopped
@@ -107,7 +108,10 @@ services:
         published: "${EIGEN_STATIC_PORT:-8080}"
         host_ip: "${EIGEN_STATIC_HOST:-127.0.0.1}"
         protocol: tcp
-    environment: *domains
+    environment:
+      <<: *domains
+      # Picks the landing page Caddy serves at /.
+      EIGEN_DEMO: ${EIGEN_DEMO:-0}
     depends_on:
       eigen-api:
         condition: service_healthy

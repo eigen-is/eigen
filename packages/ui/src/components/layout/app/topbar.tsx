@@ -16,7 +16,7 @@ import {
 } from '@workspace/lib/api';
 import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import { useUnreadNotificationCount } from '@workspace/lib/notification';
-import { useEnabledApps, usePublicConfig } from '@workspace/lib/public';
+import { useDemoMode, useEnabledApps } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import { THEMES } from '@workspace/lib/types/settings';
 import { cn } from '@workspace/ui/lib/utils';
@@ -216,9 +216,8 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
 
 // Space's login page, since a site page such as the index app's has no /login of its own.
 function LoginButton() {
-    const { data: config } = usePublicConfig();
+    const demoMode = useDemoMode();
     const location = useLocation();
-    const demoMode = config?.demoMode ?? false;
     const loginUrl = getSpaceAppUrl(`login?${new URLSearchParams(loginLocation(location).search)}`);
 
     const label = demoMode ? 'Enter demo' : 'Log in';

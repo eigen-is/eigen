@@ -17,7 +17,7 @@ import {
     useRequestGuestCode,
     useVerifyGuestCode,
 } from '@workspace/lib/auth';
-import { usePublicConfig } from '@workspace/lib/public';
+import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
@@ -51,10 +51,9 @@ const guestCodeSchema = z.object({
 
 export function LoginPage({ email: initialEmail }: { email?: string } = {}) {
     const { appName } = useApp();
-    const { data: config, isPending: isConfigPending } = usePublicConfig();
-
+    const { isPending: isConfigPending } = usePublicConfig();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
-    const demoMode = config?.demoMode ?? false;
+    const demoMode = useDemoMode();
 
     // Empty until the config answers, so a demo box never flashes the password form.
     let formContent: ReactNode = null;

@@ -29,6 +29,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({ data: { mailDomain: 'tuimel.example', demoMode: false }, isPending: false }),
+    useDemoMode: () => false,
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
