@@ -44,7 +44,7 @@ type Undoable = { done?: boolean } & (
 );
 
 // The one-click moves, each with where it sends a message, what it teaches the spam filter and its toast.
-type OneClickMove = 'archive' | 'spam' | 'notSpam';
+export type OneClickMove = 'archive' | 'spam' | 'notSpam';
 const ONE_CLICK_MOVES: Record<OneClickMove, { mailbox: string; train?: SpamTraining; wording: string }> = {
     archive: { mailbox: MAILBOX_ARCHIVE, wording: 'Archived' },
     spam: { mailbox: MAILBOX_JUNK, train: 'spam', wording: 'Reported as spam' },
@@ -277,9 +277,8 @@ export function useMailActions(): MailActions {
         closeIfAmong(moved);
     };
 
-    // With no navigation, for the open-conversation and cursored-row paths, whose callers advance at once and don't
-    // wait for it. The undo slot is taken at once, so `z` undoes the latest action, and given up if the move fails;
-    // the toast comes once the server moved the message, and a failure is toasted by the mutation's onMutationError.
+    // The undo slot is taken at once, so `z` undoes the latest action. mutateAsync, since mutate's own callbacks fire
+    // only for the latest call, and a quick second key would drop the first toast and the slot's release.
     const moveEmailByIdOnly = async (emailId: string, move: OneClickMove) => {
         const { mailbox, train, wording } = ONE_CLICK_MOVES[move];
         const email = await getEmailById(emailId);

@@ -30,7 +30,7 @@ The sidebar on the left holds your mailboxes. Click one to see the messages in i
 - **Inbox** is where new mail arrives. It's the first thing you see when you open Mail.
 - **Drafts** holds messages you've started but not sent yet.
 - **Sent** keeps a copy of everything you've sent.
-- **Spam** holds the mail you reported as junk, and mail that looked like spam when it arrived.
+- **Spam** holds the mail you reported as junk and, when your server filters spam, mail that looked like spam when it arrived.
 - **Trash** holds messages you've deleted.
 - **Archive** is for mail you want to keep out of the Inbox without deleting it.
 

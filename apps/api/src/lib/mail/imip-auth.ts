@@ -1,12 +1,11 @@
-// Just enough RFC 8601 Authentication-Results parsing to answer one question: did OUR verifying MTA
+// Just enough RFC 8601 Authentication-Results parsing to answer one question: did our own verifying MTA
 // (OpenDKIM) record a DKIM pass whose signing domain is aligned with the sender's `From:` domain?
 // Mail calls it before inbound iMIP acts on an invitation, such as one just delivered.
 
 import { domainToASCII } from 'node:url';
 
-// True when the topmost Authentication-Results header carries OUR authserv-id and records a dkim=pass
-// whose domain aligns with `fromDomain`. Postfix strips every one a sender wrote and OpenDKIM prepends its
-// own, so on delivered mail the topmost is ours, and mail from another provider carries theirs on top.
+// Postfix strips every Authentication-Results a sender wrote and OpenDKIM adds one only to signed mail, so on
+// delivered mail the topmost is ours or there is none.
 export function verifyImipSender(
     authenticationResults: string[] | undefined,
     ourAuthservId: string,

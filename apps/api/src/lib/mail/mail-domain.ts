@@ -78,14 +78,6 @@ export class Mail {
         private store: MaildirStore,
     ) {}
 
-    private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
-        this.home.broadcast(buildMailEvent(type, mail));
-    }
-
-    private readNotificationOnceInboxRead(): void {
-        if (this.store.unreadCount(MAILBOX_INBOX) === 0) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
-    }
-
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (email, isNewMessage) => {
@@ -122,6 +114,14 @@ export class Mail {
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true, arrival: false });
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
+    }
+
+    private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
+        this.home.broadcast(buildMailEvent(type, mail));
+    }
+
+    private readNotificationOnceInboxRead(): void {
+        if (this.store.unreadCount(MAILBOX_INBOX) === 0) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
     }
 
     public async size(): Promise<number> {
@@ -273,7 +273,7 @@ export class Mail {
         this.readNotificationOnceInboxRead();
         // One learn at a time, in the order of the moves, so a report and its quick undo reach rspamd as the user
         // said them. Nothing waits for it, and each reads its message only on its turn, so a long queue holds ids.
-        if (learnAs) {
+        if (learnAs && isSpamFilterEnabled()) {
             this.learning = this.learning
                 .then(async () => learn(await this.store.getRawMessage(messageId), learnAs))
                 .catch((error) => console.error(`rspamd: reading message ${messageId} to learn it failed`, error));

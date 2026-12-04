@@ -26,7 +26,7 @@ To bring an archived message back, open **Archive** in the sidebar and move the 
 
 ## Report spam
 
-If a message is junk, report it. **Report spam** moves it to your **Spam** mailbox and takes it out of the Inbox. When your server filters spam, reporting a message also teaches the filter, so it catches more like it.
+If a message is junk, report it. **Report spam** moves it to your **Spam** mailbox and takes it out of the Inbox. When your server filters spam, reporting a message also teaches the filter.
 
 1. Open the message, or right-click it in the list.
 2. Click the **Report spam** button in the toolbar, or choose **Report spam** from the menu.
@@ -41,7 +41,7 @@ A real message can end up in Spam by mistake, either reported by you or caught b
 2. Open the message, or right-click it in the list.
 3. Click the **Not spam** button in the toolbar, or choose **Not spam** from the menu.
 
-The filter learns that the message was wanted. If the message holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. **Move to folder** moves a message out of Spam too, but teaches the filter nothing and leaves an invitation out of your calendar.
+When your server filters spam, the filter also learns that the message was wanted. If the message holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. **Move to folder** moves a message out of Spam too, but teaches the filter nothing and leaves an invitation out of your calendar.
 
 ## Delete a message
 

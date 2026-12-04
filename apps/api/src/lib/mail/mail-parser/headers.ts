@@ -9,6 +9,7 @@ import type { Address } from 'nodemailer/lib/addressparser';
 import addressparser from 'nodemailer/lib/addressparser';
 
 export const REPLIED_TO_HEADER = 'X-Eigen-Replied-To';
+const SPAM_HEADER = 'X-Eigen-Spam';
 
 export type StructuredValue = { value: string; params: Record<string, string> };
 
@@ -85,7 +86,7 @@ export function parseHeaders(head: Buffer): PartHeaders {
         subject: subject && libmime.decodeWords(subject),
         date,
         receivedDate,
-        spam: first('x-eigen-spam')?.value.toLowerCase() === 'yes',
+        spam: first(SPAM_HEADER.toLowerCase())?.value.toLowerCase() === 'yes',
         from: addresses('from').at(-1),
         replyTo: addresses('reply-to').at(-1),
         to: oneOrMany(addresses('to')),

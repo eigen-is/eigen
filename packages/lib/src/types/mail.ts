@@ -80,8 +80,7 @@ export type ParsedMail = {
     inReplyTo?: string | undefined;
     // The message a draft answers, by its id here. Read off the message, so it can name anything or nothing.
     repliedToId?: string | undefined;
-    // Raw `Authentication-Results` header values, in document order (topmost first). The verifying
-    // MTA prepends its own, so the first entry stamped with our authserv-id is the trusted one.
+    // Raw `Authentication-Results` header values, topmost first.
     authenticationResults?: string[] | undefined;
 };
 
@@ -145,7 +144,8 @@ export type SentMailResult = EmailDraft & { failedRecipients?: string[] };
 export type ImportMailResult = { id: string };
 
 // What a move tells the spam filter the user meant, such as Report spam teaching spam.
-export type SpamTraining = 'spam' | 'ham';
+export const SPAM_TRAININGS = ['spam', 'ham'] as const;
+export type SpamTraining = (typeof SPAM_TRAININGS)[number];
 
 export type NewDraft = {
     id?: string;

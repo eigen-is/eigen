@@ -18,7 +18,7 @@ Most of the time the cause is one of two things: the message is in a mailbox you
 **The message left the Inbox but you didn't delete it.** Archiving, reporting spam, and deleting all move a message, so it's most likely in another mailbox. Check these, in order:
 
 - **Archive**, if you or someone using the account archived it.
-- **Spam**, if it was reported as junk or looked like spam when it arrived.
+- **Spam**, if it was reported as junk or, when your server filters spam, looked like spam when it arrived.
 - **Trash**, if it was deleted. A deleted message isn't gone right away.
 
 Open each one from the sidebar to look. To bring a message back to your Inbox, move it there. See [Move email between folders](/support/mail/move-email-between-folders).

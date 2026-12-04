@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
+import type { OneClickMove } from '../components/mail/hooks/use-mail-actions';
 import { isAlreadyIn, useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
@@ -152,7 +153,7 @@ function MailRoute() {
 
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
     // So the next email to open is picked before it starts.
-    const actOnOpenEmail = (action: 'archive' | 'delete' | 'spam' | 'notSpam') => {
+    const actOnOpenEmail = (action: OneClickMove | 'delete') => {
         const id = mailId;
         if (!id) return;
         const idx = orderedEmails.findIndex((e) => e.id === id);

@@ -3,26 +3,24 @@
 // waits for it, so a filter that is down or refuses costs a log line and never a user's action.
 
 import type { SpamTraining } from '@workspace/lib/types/mail';
-import { isSpamFilterEnabled } from '../config/env';
 
 // rspamd's controller, by its compose service name on the network the API shares with it.
 const CONTROLLER = 'http://rspamd:11334';
 const LEARN_TIMEOUT_MS = 10_000;
 
-export async function learn(message: ArrayBuffer, as: SpamTraining): Promise<void> {
-    if (!isSpamFilterEnabled()) return;
+export async function learn(message: ArrayBuffer, verdict: SpamTraining): Promise<void> {
     try {
-        const res = await fetch(`${CONTROLLER}/learn${as}`, {
+        const res = await fetch(`${CONTROLLER}/learn${verdict}`, {
             method: 'POST',
             headers: { Password: process.env['RSPAMD_PASSWORD'] ?? '' },
             body: message,
             signal: AbortSignal.timeout(LEARN_TIMEOUT_MS),
         });
         // 208 is a message it learned before. 204 is one it would not learn, such as too short or already sure of.
-        if (res.status === 204) console.info(`rspamd: did not learn a message as ${as} (204)`);
+        if (res.status === 204) console.info(`rspamd: did not learn a message as ${verdict} (204)`);
         else if (!res.ok)
-            console.error(`rspamd: learning a message as ${as} failed: ${res.status} ${await res.text()}`);
+            console.error(`rspamd: learning a message as ${verdict} failed: ${res.status} ${await res.text()}`);
     } catch (error) {
-        console.error(`rspamd: learning a message as ${as} failed:`, error);
+        console.error(`rspamd: learning a message as ${verdict} failed:`, error);
     }
 }

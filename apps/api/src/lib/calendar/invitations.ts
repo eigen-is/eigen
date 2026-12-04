@@ -123,8 +123,7 @@ export async function cancelInvitationOccurrence(
     notifyInvitationCancelled(calendar, cancelled.linked, cancelled.startTime, organizerEventId, organizerUserId);
 }
 
-// A CANCEL no newer than the copy's master changes nothing. One without a revision, as the relay sends, removes the
-// copy, as does any CANCEL on a copy of single dates, which has no master to order against.
+// A late CANCEL, such as one rescued from Junk, must not remove the meeting a newer REQUEST filed.
 export async function removeInvitation(
     calendar: Calendar,
     organizerEventId: string,
@@ -135,8 +134,10 @@ export async function removeInvitation(
         const linked = findLinkedEvents(calendar, organizerEventId, organizerUserId).at(0);
         const resource = linked && events.resourceOf(calendar, linked.id);
         if (!linked || !resource) return null;
-        const master = storedRevisions(events.storedComponent(calendar, resource)).get(null) ?? null;
-        if (revision && !isNewerRevision(revision, master)) return null;
+        if (revision) {
+            const master = storedRevisions(events.storedComponent(calendar, resource)).get(null) ?? null;
+            if (!isNewerRevision(revision, master)) return null;
+        }
         await calendar.purgeResource(resource);
         return linked;
     });

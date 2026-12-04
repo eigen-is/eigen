@@ -13,7 +13,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running
-- **Cancelled invitations in Calendar** — a cancellation by mail that arrives after the organizer sent the invitation again leaves the new meeting in your calendar
+- **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message
 
 ## [0.5.0] - 2026-12-03
 

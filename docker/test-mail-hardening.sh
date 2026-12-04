@@ -1240,9 +1240,9 @@ header "Probe 26 — a DKIM-signed invitation from another domain reaches the ca
 # Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
 # the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
 # The message must reach the Inbox with exactly one Authentication-Results, OpenDKIM's with our authserv-id, and none
-# from rspamd. OpenDKIM resolves keys itself, through its own libunbound and not through Unbound, so it cannot see the
-# test domain's key and records a fail; the calendar half then cannot run here and is skipped with that reason. Where
-# OpenDKIM does record a pass, the invitation must have become an event in Alice's calendar.
+# from rspamd. OpenDKIM's key lookups don't reach Unbound, so it cannot see the test domain's key and records a fail;
+# the calendar half then cannot run here and is skipped with that reason. Where OpenDKIM does record a pass, the
+# invitation must have become an event in Alice's calendar.
 if should_run 26; then
     deliver_mail
     # A domain of this run, since Unbound keeps the first data it was given for a name.

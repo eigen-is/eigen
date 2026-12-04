@@ -1,6 +1,6 @@
 # Proposal: rspamd sidecar, inbound spam filtering and mark-as-spam training
 
-This proposal adds a spam filter to Eigen's own mail server. Today every message that arrives from the internet lands in the inbox, and Report Spam only moves a message to Junk, which teaches nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report Spam and a new Not spam button.
+This proposal adds a spam filter to Eigen's own mail server. Without one, every message that arrived from the internet landed in the inbox, and Report spam only moved a message to Junk, which taught nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report spam and Not spam.
 
 **Status:** phases 0 to 2 are built. rspamd scores port 25, with Valkey as its store, in the `spam` profile, which setup adds with mail unless the operator answers no ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Delivery files marked mail in Junk, and Report spam, Not spam and their undo teach the filter ([MAIL.md § Delivery files marked mail in Junk while the filter runs](../MAIL.md#delivery-files-marked-mail-in-junk-while-the-filter-runs) and the two sections after it). Phase 3 is not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
 
@@ -16,7 +16,7 @@ This proposal adds a spam filter to Eigen's own mail server. Today every message
 
 ## Goals
 
-1. **Spam lands in Junk, not INBOX.** Today every inbound message goes to INBOX. There is no scoring anywhere in the pipeline.
+1. **Spam lands in Junk, not INBOX.** Without the filter every inbound message goes to INBOX, with no scoring anywhere in the pipeline.
 2. **Inbound authentication checks.** SPF, DKIM and DMARC are checked on arrival. Rejection of the worst scores at SMTP time is a later, gated step. v1 only classifies, so a false positive can always be rescued from Junk.
 3. **The filter learns from users.** Report Spam trains the statistics, and Not spam and undo untrain them. The intent travels with the request from end to end.
 4. **Zero change without the sidecar.** A server without the sidecar, such as one whose operator turned the spam filter off at setup, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless the `spam` profile is on.
@@ -71,9 +71,7 @@ Built in phase 1: [MAIL.md § Delivery files marked mail in Junk while the filte
 
 **An invitation in Junk waits for Not spam**, built in phase 2: [MAIL.md § Not spam lets through the invitation delivery held back](../MAIL.md#not-spam-lets-through-the-invitation-delivery-held-back). Not spam, a move from Junk to the INBOX with `train: 'ham'`, runs the invitation path delivery runs, through one method both share, with the sender check on the stored file, which reads only the topmost `Authentication-Results` and trusts it only with our authserv-id. It runs before the move, and a failure is logged while the message moves all the same. No `imip_pending` table: the tests show that Not spam twice gives one event and that an old REQUEST after an update changes nothing. A message the user put in Junk themselves runs the same path on Not spam.
 
-Accepted: a hand-made `.eml`, or mail from a provider that writes no `Authentication-Results`, that the user imports, reports as spam and rescues with Not spam runs its invitation. That can only change the user's own calendar, and only after steps of their own, such as an import or a migration into Spam and then Not spam. Reopen if anyone but the user can move messages in their mailbox.
-
-Accepted: the revision order covers a copy that still exists and a REQUEST, not every stale message. An old REQUEST rescued from Junk brings back a meeting the organizer cancelled meanwhile, a date cancelled on a copy of single dates, and a copy the guest deleted. An old REPLY overwrites a newer answer, for the series or for one date (`receiveRsvpForOccurrence`), and after a reschedule marks the new time with the answer to the old one. A real fix needs a stamp for each cancelled invitation and each attendee's answer, which is the `imip_pending` table again. An old CANCEL leaves a newer copy alone ([CALENDAR.md § Inbound iMIP acts only on a sender our own MTA verified](../CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
+What we live with, a hand-made `.eml` that the user imports, reports and rescues, and stale invitations an old message brings back, is in the `Accepted:` lines of that MAIL.md section. An old CANCEL leaves a newer copy alone ([CALENDAR.md § Inbound iMIP acts only on a sender our own MTA verified](../CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
 
 ### 4. The learn loop: explicit intent, not folder inference
 

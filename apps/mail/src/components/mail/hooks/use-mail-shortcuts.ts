@@ -9,11 +9,11 @@ import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
 import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import type { OneClickMove } from './use-mail-actions';
 import { isAlreadyIn } from './use-mail-actions';
 
-// `g`-jump chords go through useHotkeySequence (plain letters, no single-key conflict). The `*`-select
-// chords do NOT — a '*' press emits a Shift keydown first, which the sequence matcher trips over, so
-// they run in one capture-phase listener below.
+// The `*`-select chords skip useHotkeySequence, which the Shift keydown before a '*' trips up, and run in one
+// capture-phase listener instead.
 type MailSequence = Parameters<typeof useHotkeySequence>[0];
 const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
 const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
@@ -21,8 +21,7 @@ const SEQ_JUMP_DRAFTS: MailSequence = ['G', 'D'];
 // The window in which a '*' arms the next key as a select-chord tail.
 const CHORD_TIMEOUT_MS = 1000;
 
-// Mirror of the hotkey lib's own input check. Sequences (unlike single keys) have no built-in input
-// guard, so we suppress the chords while the user is typing in a field.
+// The hotkey library's own input check, for the chords: unlike single keys, sequences have none.
 function isEditableTarget(el: Element | null): boolean {
     if (el instanceof HTMLInputElement) {
         const type = el.type.toLowerCase();
@@ -52,11 +51,11 @@ type UseMailShortcutsOptions = {
     focusSearch: () => void;
     openHelp: () => void;
     // Open-conversation landing (auto-advance), owned by the route so the toolbar shares it.
-    actOnOpenEmail: (action: 'archive' | 'delete' | 'spam') => void;
+    actOnOpenEmail: (action: OneClickMove | 'delete') => void;
     // Delete-with-confirm for the cursored row: resolves true once actually deleted, false if the
     // Trash confirm dialog was opened instead (so the cursor only slides on a real delete).
     requestDeleteById: (emailId: string) => Promise<boolean>;
-    moveEmailByIdOnly: (emailId: string, move: 'archive' | 'spam') => Promise<void>;
+    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => Promise<void>;
     setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => void | Promise<void>;
     setFlaggedById: (emailId: string, flagged: boolean, currentFlagged: boolean) => void | Promise<void>;
     setReadByIds: (rows: EmailSummary[], isRead: boolean) => void;
@@ -109,8 +108,7 @@ export function useMailShortcuts({
     const dialogOpen = useDialogOpen();
     const enabled = shortcutsEnabled && !isComposing && !helpOpen && !dialogOpen;
 
-    // The sequence matcher (unlike the single-key one) fires even inside inputs, so gate the chords
-    // off while a field is focused — otherwise typing e.g. "git" in search would trigger `g i`.
+    // The sequence matcher fires inside inputs too, so typing "git" in search would otherwise jump to the Inbox.
     const [inputFocused, setInputFocused] = useState(false);
     useEffect(() => {
         if (!enabled) return;
@@ -125,10 +123,8 @@ export function useMailShortcuts({
     }, [enabled]);
     const chordsEnabled = enabled && !inputFocused;
 
-    // `*` select chords in one capture-phase listener: `*` arms, and the key right after it (within
-    // CHORD_TIMEOUT_MS) SETS the selection to a subset (Gmail's * a/n/r/u/s/t). The same tail flag lets
-    // the single keys it shadows (a/r/u/s) bow out below — n/t aren't single keys so never conflict.
-    // Refs feed the listener the current rows/selection without re-registering it every render.
+    // `*` and then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does; the single keys a tail
+    // shadows check starTail. Refs give the listener the current rows without registering it again each render.
     const orderedRef = useRef(orderedEmails);
     orderedRef.current = orderedEmails;
     const selectionRef = useRef(selection);
@@ -181,7 +177,7 @@ export function useMailShortcuts({
     const selectionIsOpenOnly = selectedRows.length === 1 && selectedRows[0].id === openEmailId;
     const openWins = open && (selectedRows.length === 0 || selectionIsOpenOnly);
 
-    // Letters register uppercase — the matcher is case-insensitive, so 'J' fires on lowercase j.
+    // Letters register uppercase, and the matcher ignores case, so 'J' fires on j.
 
     // j — older/next row, cursor only (no open). The EmailList scroll effect reacts to cursorIndex.
     useHotkey(
@@ -230,14 +226,13 @@ export function useMailShortcuts({
     useHotkey('C', () => onCompose(), { enabled });
     // / — focus the list search input (the lib preventDefaults, so the slash isn't typed).
     useHotkey('/', () => focusSearch(), { enabled });
-    // ? — toggle the help overlay. RawHotkey: '?' is Shift+/ and layout-dependent, so the lib's typed union leaves it
-    // out. It stays on while the overlay, itself a dialog, is open, so a second `?` closes it; any other dialog
-    // stands it down, or it would open unseen behind.
+    // ? — toggle the help overlay, a RawHotkey since '?' depends on the layout. It stays on while the overlay, itself
+    // a dialog, is open, so a second `?` closes it.
     useHotkey({ key: '?', shift: true }, () => openHelp(), {
         enabled: shortcutsEnabled && !isComposing && (helpOpen || !dialogOpen),
     });
 
-    // Destructive: e archive / ! spam / # delete. Priority openWins > selection > cursor.
+    // e archives, ! reports spam and # deletes.
     const runDestructive = (action: 'archive' | 'spam' | 'delete') => {
         if (openWins) {
             actOnOpenEmail(action);
@@ -254,7 +249,7 @@ export function useMailShortcuts({
         if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
             const { id, mailbox } = orderedEmails[cursorIndex];
             if (action !== 'delete' && isAlreadyIn(mailbox, action)) return;
-            // Neighbor computed BEFORE mutating; the cursor slides there once the row is gone.
+            // The neighbor is picked before the row goes.
             const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
             if (action === 'delete') {
                 void requestDeleteById(id).then((deleted) => {
@@ -272,22 +267,20 @@ export function useMailShortcuts({
     useHotkey({ key: '#', shift: true }, () => runDestructive('delete'), { enabled });
     // ! — report spam. RawHotkey: '!' is Shift+1.
     useHotkey({ key: '!', shift: true }, () => runDestructive('spam'), { enabled });
-    // Delete/Backspace — the macOS delete keys. Outside the opt-in Gmail set, so they work for
-    // everyone; the lib keeps them off in inputs and contenteditables, and surfaceRef keeps them
-    // off everything outside the mail columns (every dialog portals to the body).
+    // Delete and Backspace, the macOS delete keys, work outside the opt-in set, and only on surfaceRef, since every
+    // dialog portals to the body.
     const deleteKeysEnabled = !isComposing && !helpOpen;
     useHotkey('Delete', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
     useHotkey('Backspace', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
 
-    // ] archive-and-newer / [ archive-and-older — ALWAYS advance a fixed direction, ignore autoAdvance.
+    // ] and [ archive and move to a fixed neighbor, whatever autoAdvance says.
     const archiveAndAdvance = (direction: 'newer' | 'older') => {
         const delta = direction === 'newer' ? -1 : 1;
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             const openMailbox = orderedEmails[idx]?.mailbox;
             if (openMailbox && isAlreadyIn(openMailbox, 'archive')) return;
-            // idx<0 (open email not in the list) would make orderedEmails[idx+1]=[0] land on the top
-            // row for 'older'/[ — guard it so the neighbor is undefined and we fall back to the list.
+            // An open email missing from the list goes back to the list, not to the top row.
             const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
             void moveEmailByIdOnly(openEmailId, 'archive');
             if (neighbourId) onRowClick(neighbourId);
@@ -306,8 +299,7 @@ export function useMailShortcuts({
     // [ — archive and go to the older neighbor.
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
-    // s — toggle flag. Priority openWins > selection > cursor; no landing change. Pass the row's CURRENT
-    // isFlagged (fresh list summary) so the mutation guards on what the user sees, not the stale detail.
+    // s — toggle the flag. It passes the list row's isFlagged, since the open message's can be stale.
     const toggleFlag = () => {
         if (openWins && openEmailId) {
             const s = orderedEmails.find((e) => e.id === openEmailId);
@@ -315,8 +307,7 @@ export function useMailShortcuts({
             return;
         }
         if (selectedRows.length > 0) {
-            // Collapse the toggle to a single direction so ONE Undoable covers the whole batch: flag
-            // all if any is unflagged, otherwise unflag all (matches the all-same cases exactly).
+            // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
             const flagged = selectedRows.some((e) => !e.isFlagged);
             setFlaggedByIds(selectedRows, flagged);
             return;
@@ -336,9 +327,7 @@ export function useMailShortcuts({
         { enabled },
     );
 
-    // Shift+i mark read / Shift+u mark unread. Priority openWins > selection > cursor; no landing change.
-    // Pass the row's CURRENT isRead (fresh list summary) so the mutation guards against what the user
-    // sees, not the possibly-stale detail cache.
+    // Shift+i marks read and Shift+u unread. It passes the list row's isRead, since the open message's can be stale.
     const setRead = (isRead: boolean) => {
         if (openWins && openEmailId) {
             const s = orderedEmails.find((e) => e.id === openEmailId);
