@@ -204,9 +204,24 @@ describe('Delivery routes on the spam verdict', () => {
 });
 
 describe('An invitation in Junk waits', () => {
-    type Invitation = { uid: string; title: string; spam?: boolean; verified?: boolean; sequence?: number };
+    type Invitation = {
+        uid: string;
+        title: string;
+        spam?: boolean;
+        verified?: boolean;
+        relayed?: boolean;
+        sequence?: number;
+    };
 
-    function invitation({ uid, title, spam = false, verified = true, sequence = 0 }: Invitation): string {
+    // `relayed` puts another provider's header on top, as mail fetched from Gmail carries it.
+    function invitation({
+        uid,
+        title,
+        spam = false,
+        verified = true,
+        relayed = false,
+        sequence = 0,
+    }: Invitation): string {
         const ics = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -226,6 +241,7 @@ describe('An invitation in Junk waits', () => {
         ].join('\r\n');
         return [
             'From: organizer@external.com',
+            ...(relayed ? ['Authentication-Results: mx.google.com; dkim=pass header.i=@external.com'] : []),
             ...(verified ? [`Authentication-Results: ${getMailDomain()}; dkim=pass header.d=external.com`] : []),
             `To: ${user.email}`,
             `Subject: Invitation: ${title}`,
@@ -288,23 +304,20 @@ describe('An invitation in Junk waits', () => {
         expect(titles).not.toContain('First plan');
     });
 
-    test('Not spam whose invitation fails leaves the message in Junk, and a second Not spam files it', async () => {
-        const id = await heldInJunk({ uid: 'retried@external.com', title: 'Retried meeting' });
+    test('Not spam whose invitation fails still moves the message and logs the failure', async () => {
+        const id = await heldInJunk({ uid: 'failed@external.com', title: 'Failed meeting' });
         const failing = spyOn(imip, 'processInboundImip').mockRejectedValue(new Error('disk I/O error'));
         const error = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(500);
+            expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+            expect(error).toHaveBeenCalled();
         } finally {
             failing.mockRestore();
             error.mockRestore();
         }
-        expect(await subjectsIn('junk')).toContain('Invitation: Retried meeting');
-        await Bun.sleep(50);
-        expect(learns).toEqual([]);
-
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
-        expect(await eventTitles()).toContain('Retried meeting');
-        expect(await subjectsIn('inbox')).toContain('Invitation: Retried meeting');
+        expect(await subjectsIn('inbox')).toContain('Invitation: Failed meeting');
+        expect(await eventTitles()).not.toContain('Failed meeting');
+        await eventually(async () => learns.find((l) => l.url === `${RSPAMD}/learnham`), 'the ham learn');
     });
 
     test('Not spam on an unverified sender creates no event, as delivery would not', async () => {
@@ -329,6 +342,19 @@ describe('An invitation in Junk waits', () => {
         const id = await idIn('inbox', 'Imported meeting');
         expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
         expect(await eventTitles()).not.toContain('Imported meeting');
+    });
+
+    test('Not spam on an imported invitation with a Gmail header on top creates no event', async () => {
+        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'message/rfc822' },
+            body: invitation({ uid: 'fetched@external.com', title: 'Fetched meeting', relayed: true }),
+        });
+        expect(res.status).toBe(200);
+        const id = await idIn('inbox', 'Fetched meeting');
+        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect(await eventTitles()).not.toContain('Fetched meeting');
     });
 });
 

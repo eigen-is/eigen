@@ -153,7 +153,7 @@ export class Mail {
             }
         }
         const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
-        // An invitation held in Junk never reaches the calendar.
+        // An invitation held in Junk waits for Not spam.
         if (spam) return uniqueId;
 
         // Awaited, so an invitation's event exists before the app asks for it.
@@ -162,7 +162,7 @@ export class Mail {
         return uniqueId;
     }
 
-    // No processInboundImip: an imported file carries no DKIM verdict, so it must never touch the calendar.
+    // No invitation runs on import: the file carries no DKIM verdict this server recorded.
     public async messageImport(bytes: Buffer): Promise<ImportMailResult> {
         // The sync after the append parses the message anyway, so only the headers are split here.
         let headers: PartHeaders;
@@ -259,10 +259,13 @@ export class Mail {
         const learnAs = fromJunk !== toJunk && train === (toJunk ? 'spam' : 'ham') ? train : undefined;
         if (train && !learnAs) console.info(`rspamd: not learning a move from ${email.mailbox} to ${targetMailbox}`);
 
-        // Not spam lets through what delivery held back. Before the move, so a failure leaves Not spam to click again.
-        const rescue = learnAs === 'ham' && targetMailbox === MAILBOX_INBOX;
-        const bytes = rescue ? await this.store.getRawMessage(messageId) : undefined;
-        if (bytes) await this.actOnInvitation(Buffer.from(bytes));
+        // Not spam lets through what delivery held back. The user's move never depends on it: a failure is logged.
+        if (learnAs === 'ham' && targetMailbox === MAILBOX_INBOX) {
+            await this.store
+                .getRawMessage(messageId)
+                .then((bytes) => this.actOnInvitation(Buffer.from(bytes)))
+                .catch((error) => console.error('iMIP processing failed:', error));
+        }
 
         await this.store.move(messageId, targetMailbox);
 
