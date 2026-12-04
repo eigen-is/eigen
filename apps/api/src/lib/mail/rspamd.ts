@@ -19,7 +19,7 @@ export async function learn(message: ArrayBuffer, as: SpamTraining): Promise<voi
             signal: AbortSignal.timeout(LEARN_TIMEOUT_MS),
         });
         // 208 is a message it learned before. 204 is one it would not learn, such as too short or already sure of.
-        if (res.status === 204) console.info(`rspamd: did not learn a message as ${as}: ${await res.text()}`);
+        if (res.status === 204) console.info(`rspamd: did not learn a message as ${as} (204)`);
         else if (!res.ok)
             console.error(`rspamd: learning a message as ${as} failed: ${res.status} ${await res.text()}`);
     } catch (error) {

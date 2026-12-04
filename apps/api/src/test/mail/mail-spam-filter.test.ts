@@ -2,12 +2,14 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_INBOX, MAILBOX_JUNK } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
+import * as imip from '../../lib/calendar/imip';
 import { getMailDomain } from '../../lib/config/server-config';
+import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { boxDir } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
@@ -88,6 +90,13 @@ async function mailNotificationBodies(): Promise<string[]> {
     return rows.flatMap((n) => (n.tag === 'mail:new' && n.body ? [n.body] : []));
 }
 
+// Read from the Maildir itself, since the index may not take a message the test made too large to parse.
+function filed(mailbox: string, id: string): boolean {
+    return ['new', 'cur']
+        .flatMap((dir) => readdirSync(join(boxDir(user.id, mailbox), dir)))
+        .some((f) => f.startsWith(id));
+}
+
 function move(messageId: string, targetMailbox: string, train?: unknown): Promise<Response> {
     return authedRequest(user.sessionToken, `/mail/${user.id}/message/move`, {
         method: 'PUT',
@@ -160,12 +169,37 @@ describe('Delivery routes on the spam verdict', () => {
                 ],
             }),
         );
-        const filed = (mailbox: string) =>
-            ['new', 'cur']
-                .flatMap((dir) => readdirSync(join(boxDir(user.id, mailbox), dir)))
-                .some((f) => f.startsWith(id));
-        expect(filed(MAILBOX_JUNK)).toBe(true);
-        expect(filed(MAILBOX_INBOX)).toBe(false);
+        expect(filed(MAILBOX_JUNK, id)).toBe(true);
+        expect(filed(MAILBOX_INBOX, id)).toBe(false);
+    });
+
+    function oversizedHead(subject: string): string {
+        const padding = Array.from({ length: 11 }, (_, i) => `X-Padding-${i}: ${'a'.repeat(100_000)}`);
+        return message(subject, { spam: true, headers: padding });
+    }
+
+    test('with the filter on, spam whose header block is too large to read lands in Junk', async () => {
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const id = await deliver(oversizedHead('Oversized head'));
+            expect(filed(MAILBOX_JUNK, id)).toBe(true);
+            expect(filed(MAILBOX_INBOX, id)).toBe(false);
+            expect(error.mock.calls.some((call) => String(call[0]).includes('spam verdict'))).toBe(true);
+        } finally {
+            error.mockRestore();
+        }
+    });
+
+    test('with the filter off, a header block too large to read lands in the inbox', async () => {
+        process.env['COMPOSE_PROFILES'] = 'edge,mail';
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const id = await deliver(oversizedHead('Oversized head, no filter'));
+            expect(filed(MAILBOX_INBOX, id)).toBe(true);
+            expect(filed(MAILBOX_JUNK, id)).toBe(false);
+        } finally {
+            error.mockRestore();
+        }
     });
 });
 
@@ -254,6 +288,25 @@ describe('An invitation in Junk waits', () => {
         expect(titles).not.toContain('First plan');
     });
 
+    test('Not spam whose invitation fails leaves the message in Junk, and a second Not spam files it', async () => {
+        const id = await heldInJunk({ uid: 'retried@external.com', title: 'Retried meeting' });
+        const failing = spyOn(imip, 'processInboundImip').mockRejectedValue(new Error('disk I/O error'));
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(500);
+        } finally {
+            failing.mockRestore();
+            error.mockRestore();
+        }
+        expect(await subjectsIn('junk')).toContain('Invitation: Retried meeting');
+        await Bun.sleep(50);
+        expect(learns).toEqual([]);
+
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect(await eventTitles()).toContain('Retried meeting');
+        expect(await subjectsIn('inbox')).toContain('Invitation: Retried meeting');
+    });
+
     test('Not spam on an unverified sender creates no event, as delivery would not', async () => {
         const id = await heldInJunk({ uid: 'forged@external.com', title: 'Unsigned meeting', verified: false });
         expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
@@ -320,6 +373,79 @@ describe('A move with train teaches rspamd', () => {
         expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
         await Bun.sleep(50);
         expect(learns).toEqual([]);
+    });
+
+    async function deliverToJunk(subject: string): Promise<string> {
+        await deliver(message(subject, { spam: true }));
+        const found = (await list('junk')).find((m) => m.subject === subject);
+        if (!found) throw new Error(`${subject} not in Junk`);
+        return found.id;
+    }
+
+    async function filedIn(mailbox: string, subject: string): Promise<string> {
+        const { id } = await deliverToInbox(subject);
+        if (mailbox !== MAILBOX_INBOX) expect((await move(id, mailbox)).status).toBe(200);
+        return id;
+    }
+
+    for (const [from, to, train, posts] of [
+        [MAILBOX_JUNK, MAILBOX_JUNK, 'spam', false],
+        [MAILBOX_INBOX, MAILBOX_INBOX, 'ham', false],
+        [MAILBOX_INBOX, MAILBOX_ARCHIVE, 'spam', false],
+        [MAILBOX_INBOX, MAILBOX_ARCHIVE, 'ham', false],
+        [MAILBOX_JUNK, MAILBOX_INBOX, 'spam', false],
+        [MAILBOX_INBOX, MAILBOX_JUNK, 'ham', false],
+        [MAILBOX_TRASH, MAILBOX_JUNK, 'spam', true],
+        [MAILBOX_JUNK, MAILBOX_TRASH, 'ham', true],
+        [MAILBOX_JUNK, MAILBOX_INBOX, 'ham', true],
+    ] as const) {
+        test(`${from} to ${to} with ${train} ${posts ? 'posts' : 'moves and posts nothing'}`, async () => {
+            const subject = `${from} to ${to} as ${train}`;
+            const id = from === MAILBOX_JUNK ? await deliverToJunk(subject) : await filedIn(from, subject);
+            expect((await move(id, to, train)).status).toBe(200);
+            expect(await subjectsIn(to)).toContain(subject);
+            if (posts) {
+                expect((await learned()).url).toBe(`${RSPAMD}/learn${train}`);
+            } else {
+                await Bun.sleep(50);
+                expect(learns).toEqual([]);
+            }
+        });
+    }
+
+    test('learns run one at a time, in the order of the moves', async () => {
+        const answers: ((res: Response) => void)[] = [];
+        controller = () => new Promise((resolve) => answers.push(resolve));
+        const { id } = await deliverToInbox('Report then undo');
+        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        await learned();
+        await Bun.sleep(50);
+        expect(learns.map((l) => l.url)).toEqual([`${RSPAMD}/learnspam`]);
+        answers[0](new Response(null, { status: 200 }));
+        await eventually(async () => learns.at(1), 'the second learn');
+        expect(learns.map((l) => l.url)).toEqual([`${RSPAMD}/learnspam`, `${RSPAMD}/learnham`]);
+        answers[1](new Response(null, { status: 200 }));
+    });
+
+    test('a message that cannot be read leaves the move done, and the next learn still runs', async () => {
+        const { id } = await deliverToInbox('Unreadable');
+        const read = spyOn(MaildirStore.prototype, 'getRawMessage').mockRejectedValue(new Error('EIO'));
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+            await eventually(
+                async () => error.mock.calls.find((call) => String(call[0]).startsWith('rspamd')),
+                'the logged read failure',
+            );
+        } finally {
+            read.mockRestore();
+            error.mockRestore();
+        }
+        expect(await subjectsIn('junk')).toContain('Unreadable');
+        expect(learns).toEqual([]);
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
     });
 
     test('the move answers before rspamd does', async () => {

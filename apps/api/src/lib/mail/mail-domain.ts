@@ -71,6 +71,8 @@ function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T
 }
 
 export class Mail {
+    private learning: Promise<void> = Promise.resolve();
+
     public constructor(
         public readonly home: Home,
         private store: MaildirStore,
@@ -142,11 +144,12 @@ export class Mail {
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
         let spam = false;
         if (isSpamFilterEnabled()) {
-            // The root headers alone: a message too large for the full parse must not escape Junk by failing it.
+            // The root headers alone, and Junk when even they don't read: spam must not escape Junk by failing a parse.
             try {
                 spam = parseRootHeaders(message).spam;
             } catch (error) {
-                console.error('mail: reading the spam verdict failed', error);
+                console.error('mail: reading the spam verdict failed, so the message goes to Junk', error);
+                spam = true;
             }
         }
         const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
@@ -250,22 +253,27 @@ export class Mail {
         const email = this.store.getSummary(messageId);
         if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
 
+        // Only a move into or out of Junk says what the user thinks of a message.
+        const fromJunk = email.mailbox === MAILBOX_JUNK;
+        const toJunk = targetMailbox === MAILBOX_JUNK;
+        const learnAs = fromJunk !== toJunk && train === (toJunk ? 'spam' : 'ham') ? train : undefined;
+        if (train && !learnAs) console.info(`rspamd: not learning a move from ${email.mailbox} to ${targetMailbox}`);
+
+        // Not spam lets through what delivery held back. Before the move, so a failure leaves Not spam to click again.
+        const rescue = learnAs === 'ham' && targetMailbox === MAILBOX_INBOX;
+        const bytes = rescue ? await this.store.getRawMessage(messageId) : undefined;
+        if (bytes) await this.actOnInvitation(Buffer.from(bytes));
+
         await this.store.move(messageId, targetMailbox);
 
         this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox: email.mailbox, toMailbox: targetMailbox });
         this.readNotificationOnceInboxRead();
-        if (train) {
-            this.store
-                .getRawMessage(messageId)
-                .then((bytes) => learn(bytes, train))
+        // One learn at a time, in the order of the moves, so a report and its quick undo reach rspamd as the user
+        // said them. Nothing waits for it, and each reads its message only on its turn, so a long queue holds ids.
+        if (learnAs) {
+            this.learning = this.learning
+                .then(async () => learn(await this.store.getRawMessage(messageId), learnAs))
                 .catch((error) => console.error(`rspamd: reading message ${messageId} to learn it failed`, error));
-        }
-        // Not spam lets through what delivery held back. Awaited for the same reason as at delivery.
-        if (train === 'ham' && email.mailbox === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX) {
-            await this.store
-                .getRawMessage(messageId)
-                .then((bytes) => this.actOnInvitation(Buffer.from(bytes)))
-                .catch((error) => console.error(`iMIP processing of message ${messageId} failed:`, error));
         }
     }
 
