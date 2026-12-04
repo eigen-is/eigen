@@ -154,22 +154,7 @@ export class Mail {
         if (spam) return uniqueId;
 
         // Awaited, so an invitation's event exists before the app asks for it.
-        try {
-            const parsed = parseMail(message);
-            const hasCalendar = parsed.attachments.some(isCalendarPart);
-            if (hasCalendar) {
-                // Delivered mail alone carries our own MTA's verdict, so the calendar's verdict is computed here only.
-                const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? null;
-                const verdict = verifyImipSender(
-                    parsed.authenticationResults,
-                    getMailDomain(),
-                    from?.split('@')[1] ?? null,
-                );
-                await processInboundImip(this.home, parsed, verdict);
-            }
-        } catch (error) {
-            console.error('iMIP processing failed:', error);
-        }
+        await this.actOnInvitation(message).catch((error) => console.error('iMIP processing failed:', error));
 
         return uniqueId;
     }
@@ -275,6 +260,22 @@ export class Mail {
                 .then((bytes) => learn(bytes, train))
                 .catch((error) => console.error(`rspamd: reading message ${messageId} to learn it failed`, error));
         }
+        // Not spam lets through what delivery held back. Awaited for the same reason as at delivery.
+        if (train === 'ham' && email.mailbox === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX) {
+            await this.store
+                .getRawMessage(messageId)
+                .then((bytes) => this.actOnInvitation(Buffer.from(bytes)))
+                .catch((error) => console.error(`iMIP processing of message ${messageId} failed:`, error));
+        }
+    }
+
+    // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
+    private async actOnInvitation(message: Buffer): Promise<void> {
+        const parsed = parseMail(message);
+        if (!parsed.attachments.some(isCalendarPart)) return;
+        const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? null;
+        const verdict = verifyImipSender(parsed.authenticationResults, getMailDomain(), from?.split('@')[1] ?? null);
+        await processInboundImip(this.home, parsed, verdict);
     }
 
     public async messageCopy(messageId: string, targetMailbox: string): Promise<void> {

@@ -170,7 +170,9 @@ describe('Delivery routes on the spam verdict', () => {
 });
 
 describe('An invitation in Junk waits', () => {
-    function invitation(uid: string, title: string, spam: boolean): string {
+    type Invitation = { uid: string; title: string; spam?: boolean; verified?: boolean; sequence?: number };
+
+    function invitation({ uid, title, spam = false, verified = true, sequence = 0 }: Invitation): string {
         const ics = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -179,6 +181,8 @@ describe('An invitation in Junk waits', () => {
             'BEGIN:VEVENT',
             `UID:${uid}`,
             `SUMMARY:${title}`,
+            `SEQUENCE:${sequence}`,
+            `DTSTAMP:2026110${sequence + 1}T090000Z`,
             'DTSTART:20270310T120000Z',
             'DTEND:20270310T130000Z',
             'ORGANIZER:mailto:organizer@external.com',
@@ -188,9 +192,10 @@ describe('An invitation in Junk waits', () => {
         ].join('\r\n');
         return [
             'From: organizer@external.com',
-            `Authentication-Results: ${getMailDomain()}; dkim=pass header.d=external.com`,
+            ...(verified ? [`Authentication-Results: ${getMailDomain()}; dkim=pass header.d=external.com`] : []),
             `To: ${user.email}`,
             `Subject: Invitation: ${title}`,
+            `Message-ID: <${crypto.randomUUID()}@external.com>`,
             ...(spam ? ['X-Eigen-Spam: Yes'] : []),
             'MIME-Version: 1.0',
             'Content-Type: text/calendar; method=REQUEST; charset=utf-8',
@@ -206,12 +211,71 @@ describe('An invitation in Junk waits', () => {
         return (await assertJson<CalendarEventOccurrence[]>(res)).map((e) => e.title);
     }
 
+    async function idIn(mailbox: string, title: string): Promise<string> {
+        const found = (await list(mailbox)).find((m) => m.subject === `Invitation: ${title}`);
+        if (!found) throw new Error(`${title} not in ${mailbox}`);
+        return found.id;
+    }
+
+    async function heldInJunk(held: Invitation): Promise<string> {
+        await deliver(invitation({ ...held, spam: true }));
+        return idIn('junk', held.title);
+    }
+
     test('an invitation filed in Junk creates no event, the same in the inbox does', async () => {
-        await deliver(invitation('held@external.com', 'Held meeting', true));
-        await deliver(invitation('kept@external.com', 'Kept meeting', false));
+        await deliver(invitation({ uid: 'held@external.com', title: 'Held meeting', spam: true }));
+        await deliver(invitation({ uid: 'kept@external.com', title: 'Kept meeting' }));
         const titles = await eventTitles();
         expect(titles).not.toContain('Held meeting');
         expect(titles).toContain('Kept meeting');
+    });
+
+    test('Not spam files the event the delivery held back', async () => {
+        const id = await heldInJunk({ uid: 'rescued@external.com', title: 'Rescued meeting' });
+        expect(await eventTitles()).not.toContain('Rescued meeting');
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect(await eventTitles()).toContain('Rescued meeting');
+    });
+
+    test('Not spam twice on one invitation gives one event', async () => {
+        const id = await heldInJunk({ uid: 'twice@external.com', title: 'Twice rescued' });
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await eventTitles()).filter((t) => t === 'Twice rescued')).toHaveLength(1);
+    });
+
+    test('an old invitation rescued after its update changes nothing', async () => {
+        const id = await heldInJunk({ uid: 'moved@external.com', title: 'First plan' });
+        await deliver(invitation({ uid: 'moved@external.com', title: 'Second plan', sequence: 1 }));
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        const titles = await eventTitles();
+        expect(titles).toContain('Second plan');
+        expect(titles).not.toContain('First plan');
+    });
+
+    test('Not spam on an unverified sender creates no event, as delivery would not', async () => {
+        const id = await heldInJunk({ uid: 'forged@external.com', title: 'Unsigned meeting', verified: false });
+        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect(await eventTitles()).not.toContain('Unsigned meeting');
+    });
+
+    test('a move out of Junk without Not spam creates no event', async () => {
+        const id = await heldInJunk({ uid: 'filed@external.com', title: 'Filed by hand' });
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        expect(await eventTitles()).not.toContain('Filed by hand');
+    });
+
+    test('Report spam on an invitation the calendar never saw creates no event', async () => {
+        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'message/rfc822' },
+            body: invitation({ uid: 'imported@external.com', title: 'Imported meeting' }),
+        });
+        expect(res.status).toBe(200);
+        const id = await idIn('inbox', 'Imported meeting');
+        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect(await eventTitles()).not.toContain('Imported meeting');
     });
 });
 
