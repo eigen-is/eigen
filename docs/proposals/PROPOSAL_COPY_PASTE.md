@@ -46,7 +46,7 @@ A `text` item is plain text plus one set of box typography (`EigenClipboardTypog
 
 | App | What a copy would carry | What a paste would do |
 |---|---|---|
-| Stickies | A card's title and description as a `text` item, and as HTML | Accept text as a new card; accept a cells block as one card per row |
+| Stickies | A card's title and description as a `text` item, and as HTML | Accept text as a new card, one card per line for a list; accept a cells block as one card per row; accept a comment as a card ([§ 7](#7-more-pastes-across-apps-ideas)) |
 | Chat | Messages as text | Nothing new: chat already takes text and files |
 | Calendar | An event as text, with an `.ics` flavor | Paste an `.ics` as a new event |
 | Contacts | A contact as text, with a `.vcf` flavor | Paste a `.vcf` as a new contact |
@@ -61,7 +61,31 @@ None of them needs a new item kind to be useful: text and the standard file form
 - **Docs: Edit › Paste and Paste without formatting**, already a ROADMAP-POST-1 row. Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
 - **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that ROADMAP's row on doc figures with an external `src` already asks for, and the owner's yes.
 - **A canvas copy pastes nothing into mail compose**, a row in [CANVAS-TODO.md](../CANVAS-TODO.md).
-- **A chart linked to a sheet elsewhere in Drive** is the "linked data" part of ROADMAP-POST-1's charts row, not a clipboard feature.
+- **A chart linked to a sheet elsewhere in Drive**: [§ 6](#6-a-chart-pasted-from-sheets-remembers-its-source).
+
+## 6. A chart pasted from Sheets remembers its source (after 1.0)
+
+A chart copied from Sheets into a doc, a slide or a drawing arrives as its spec with the numbers inline, and nothing ties it to the sheet it came from. Google Docs and Slides keep the link and show an Update button when the sheet changes. The same here:
+
+- **The copy names its source.** The `chart` item gets an optional `source`: the workbook's Drive path id, the sheet and the range. Additive on the wire, so an older build pastes the chart unlinked.
+- **The paste keeps it.** The chart stores the source as a part of its own. That is a stored-format addition and needs the owner's yes.
+- **Opening checks it, with the reader's own access.** When a linked chart is drawn, the client asks the server for the range's current values. The server reads them as that user, through the Drive ACL and the Home relay, so a reader who can't open the sheet learns nothing, not even whether it changed. A source that is gone or unreadable leaves the chart as it is.
+- **Nothing updates by itself.** When the values differ, a writer sees "The source has changed" with Update and Unlink on the chart's menu. Update writes the new numbers as an ordinary edit, one undo step, so every reader and every export shows the same stored numbers, and a doc never changes under the people reading it.
+- **Editing the data unlinks it.** Edit data on a linked chart asks first, since the next Update would overwrite the edit.
+
+A range of cells pasted into Docs as a table could carry the same link later. This is the "linked data" of ROADMAP-POST-1's charts row, and [PROPOSAL_CHART_SHEETS.md](PROPOSAL_CHART_SHEETS.md) decides where an unlinked chart's numbers live. M–L: the route that reads a range as a user is most of it.
+
+## 7. More pastes across apps (ideas)
+
+Ideas from 2026-12-03, unranked beyond the first two. Each becomes a row when the owner picks it.
+
+- **A comment pastes as a Stickies card.** A card is a comment already, the same record with a column in place of a run of text ([STICKIES.md](../STICKIES.md)). A copy from the comments column carries the comment's title, description, color and attachments, and a paste on a board makes a card in the column under the pointer with a link back to where the comment hangs. Its replies stay in the source thread: copying a whole `.eigenchat` room is a file copy, not a clipboard item. S–M.
+- **A slide pastes into Docs as a picture**, as a canvas selection already does through its SVG, and a Docs outline pastes into the Slides rail as one slide per heading. S each.
+- **A mail pastes as a card or an event.** The subject becomes the title, the body the description, with a link back to the message; an `.ics` attachment prefills the event's times.
+- **An event pastes into a doc as a meeting header**: its title, date and guests, with a link to the event, as Google Docs' meeting notes do.
+- **A contact pastes as a person.** In a doc, a chat or the share dialog, a copied contact is the person, not their text.
+- **A Drive file dropped on a doc, a slide or a card** places a picture as now, and any other file as a link with its icon.
+- **Copy link to a place**: a heading, a cell, a slide, a card, an event. Check which already have one before building any.
 
 ## Dropped from the old v2 design
 

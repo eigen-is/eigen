@@ -42,13 +42,11 @@ const FAMILIES: Readonly<Record<string, string>> = {
     text: 'text',
 };
 const RUNTIMES: Readonly<Record<string, string>> = { bun: 'Bun', node: 'Node' };
-const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel', 'onlyoffice', 'collabora'];
+const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel'];
 const PRODUCT_NAMES: Readonly<Record<Product, string>> = {
     eigen: 'Eigen',
     google: 'Google Sheets',
     excel: 'Excel for the web',
-    onlyoffice: 'OnlyOffice',
-    collabora: 'Collabora Online',
 };
 
 function cell(text: string): string {
@@ -435,8 +433,8 @@ function typical(found: AppFigure): number | undefined {
     return (from + to) / 2;
 }
 
-// Under the About page's table: how its rows sum up their files, then every row of the README's table where another
-// product did better than Eigen, so the summing up hides no loss.
+// Under the About page's table: how its rows sum up their files, then every row of the README's table where Google
+// Sheets or Excel for the web did better than Eigen, so the summing up hides no loss.
 function appSummary(found: AppResults): string {
     const averages = new Set<string>();
     const overRuns = new Map<string, number>();
@@ -465,18 +463,16 @@ function appSummary(found: AppResults): string {
     return [...summed, caveat, ...parts].join(' ');
 }
 
-// Under the README's table: every row where another product beat Eigen, with both figures.
+// Under the README's table: every row where Google Sheets or Excel for the web beat Eigen, with both figures.
 function appLossList(found: AppResults): string {
     const losses = appLosses(found);
-    if (losses.length === 0) return 'Eigen did as well or better than all of them in every row.';
+    if (losses.length === 0) return 'Eigen did as well or better than both in every row.';
     return losses
         .map(({ product, lost }) => {
-            const rows = lost.map(({ measure, row }) => {
-                // A unit such as "longest frame, ms" names the quantity, which reads before the figure.
-                const [name, unit] = row.unit.includes(', ') ? row.unit.split(', ') : ['', row.unit];
-                const theirs = `${name} ${figure(row.figures[product], true)} ${unit}`.trim();
-                return `"${measure.name}" on ${row.file}, ${theirs} against Eigen's ${figure(row.figures.eigen, true)} ${unit}`;
-            });
+            const rows = lost.map(
+                ({ measure, row }) =>
+                    `"${measure.name}" on ${row.file}, ${figure(row.figures[product], true)} ${row.unit} against Eigen's ${figure(row.figures.eigen, true)} ${row.unit}`,
+            );
             return `${PRODUCT_NAMES[product]} beat Eigen in ${rows.length === 1 ? 'one row' : `${rows.length} rows`}: ${and(rows)}.`;
         })
         .join(' ');
@@ -500,7 +496,6 @@ function appLosses(
 
 function app(results: Results): Readonly<Record<string, string>> {
     const found = appResults(results);
-    const hosted = found.selfHosted;
     // Products timed the same way in a row share one line, and a way an earlier row gave is named, not repeated.
     const said = new Map<string, string>();
     const how = found.measures.map((measure) => {
@@ -516,7 +511,6 @@ function app(results: Results): Readonly<Record<string, string>> {
     });
     return {
         'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
-        'app-self-hosted': `OnlyOffice Docs ${hosted.versions.onlyoffice} and Collabora Online ${hosted.versions.collabora} were timed on ${hosted.date} by \`office.ts\`, in ${hosted.browser} on the same machine.`,
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
         'app-table': appTable(found, false),
         'app-how': how.join('\n'),
@@ -571,13 +565,7 @@ export function marks(results: Results): Record<string, string> {
 }
 
 // The About page's names, shorter than the README's.
-const SAID: Readonly<Record<Product, string>> = {
-    eigen: 'Eigen',
-    google: 'Google Sheets',
-    excel: 'Excel',
-    onlyoffice: 'OnlyOffice',
-    collabora: 'Collabora',
-};
+const SAID: Readonly<Record<Product, string>> = { eigen: 'Eigen', google: 'Google Sheets', excel: 'Excel' };
 
 // A time in words: milliseconds below a second, else seconds.
 function spoken(ms: number, decimals: number): string {
