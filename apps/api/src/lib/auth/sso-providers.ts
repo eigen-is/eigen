@@ -8,7 +8,7 @@ import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { and, eq, like } from 'drizzle-orm';
 import { account, ssoProvider, user, verification } from '../../../auth-schema';
-import { addressDomain, getServerConfig, updateServerConfig } from '../config/server-config';
+import { addressDomain, isMemberDomain, updateServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';
@@ -111,10 +111,12 @@ export async function checkSsoDnsRecord(
     return toSsoProvider(requireProvider(providerId));
 }
 
-// The marks go first, so the provider links no account again even if a later step fails. App passwords stay.
+// An unproven provider signs nobody in, so that goes first and no sign-in lands between the later steps. The provider
+// goes last, so a remove that failed halfway finds it on a retry and finishes. App passwords stay.
 export async function removeSsoProvider(providerId: string, headers: Headers): Promise<void> {
     const provider = requireProvider(providerId);
     const db = getAuthDrizzleDb();
+    db.update(ssoProvider).set({ domainVerified: false }).where(eq(ssoProvider.providerId, providerId)).run();
     db.update(user)
         .set({ emailVerified: false })
         .where(like(user.email, `%@${provider.domain}`))
@@ -124,10 +126,10 @@ export async function removeSsoProvider(providerId: string, headers: Headers): P
         .from(account)
         .where(eq(account.providerId, providerId))
         .all();
-    await auth.api.deleteSSOProvider({ body: { providerId }, headers });
     const { internalAdapter } = await auth.$context;
-    await internalAdapter.deleteVerificationByIdentifier(dnsRecordLabel(providerId));
     for (const { userId } of signedIn) await internalAdapter.deleteUserSessions(userId);
+    await internalAdapter.deleteVerificationByIdentifier(dnsRecordLabel(providerId));
+    await auth.api.deleteSSOProvider({ body: { providerId }, headers });
 }
 
 function requireProvider(providerId: string): ProviderRow {
@@ -170,8 +172,6 @@ async function toSsoProvider(row: ProviderRow): Promise<SsoProvider> {
         domain: row.domain,
         redirectUrl: `${baseURL}/sso/callback/${row.providerId}`,
         domainVerified:
-            (row.domainVerified ?? false) &&
-            Object.hasOwn(getServerConfig()?.memberDomains ?? {}, row.domain) &&
-            guestsOn(row.domain).length === 0,
+            (row.domainVerified ?? false) && isMemberDomain(row.domain) && guestsOn(row.domain).length === 0,
     };
 }

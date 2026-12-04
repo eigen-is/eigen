@@ -87,8 +87,8 @@ export function changedMailDomain(): string | null {
     return recorded && recorded.toLowerCase() !== getMailDomain().toLowerCase() ? recorded : null;
 }
 
-// Setup, the Admin app and the waitlist make accounts on the recorded mail domain, and an address never changes; on
-// another one those accounts can't sign in. An account a sign-in provider made is on its domain instead.
+// The accounts Eigen makes, such as setup's, are on the recorded mail domain, and an address never changes; on another
+// one those accounts can't sign in. An account a sign-in provider made is on its domain instead.
 export function assertMailDomainUnchanged(): void {
     const recorded = changedMailDomain();
     if (!recorded) return;
@@ -116,7 +116,12 @@ export function isHostedAddress(address: string): boolean {
 // Whether the address can only be a member's, never a guest's, its domain matched exactly. Whether it has a mailbox
 // here is isInternalAddress's question, since a member domain can have none.
 export function isMemberDomainAddress(address: string): boolean {
-    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, addressDomain(address));
+    return isInternalAddress(address) || isMemberDomain(addressDomain(address));
+}
+
+// Whether a proven sign-in provider's domain made this one a member domain, in lower case as stored.
+export function isMemberDomain(domain: string): boolean {
+    return Object.hasOwn(store.get().memberDomains, domain);
 }
 
 // The part after the last @, in lower case, as member domains and a provider's domain are stored.

@@ -106,7 +106,7 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 
 | Keys | Written by | What they are |
 |---|---|---|
-| `DOMAIN`, `MAIL_DOMAIN`, `ACME_EMAIL` | setup | The web address, the domain of every address (fixed after the first setup), the Let's Encrypt contact |
+| `DOMAIN`, `MAIL_DOMAIN`, `ACME_EMAIL` | setup | The web address, the domain of the accounts Eigen makes (fixed after the first setup), the Let's Encrypt contact |
 | `COMPOSE_PROFILES`, `MAIL_ENABLED` | setup | The deployment shape ([Compose profiles](#compose-profiles)) |
 | `EIGEN_STATIC_HOST`, `EIGEN_STATIC_PORT` | setup | Where `eigen-static` listens for your web server (`127.0.0.1:8080` by default) |
 | `SMTP_RELAY_HOST`, `SMTP_RELAY_PORT`, `SMTP_RELAY_USER`, `SMTP_RELAY_PASSWORD` | setup | The relay. Postfix sends through it with hosted mail, the API without. Details in [SERVER-SETTINGS.md § Hosted mail and the relay are environment, not settings](SERVER-SETTINGS.md#hosted-mail-and-the-relay-are-environment-not-settings) |

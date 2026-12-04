@@ -189,7 +189,7 @@ After a remove and a re-add every `sub` is unknown, so each person's next sign-i
 - **Eigen clears the marks itself, before the delete.** The plugin's `guardProviderMutation` runs on delete only with an adapter that has native transactions. Eigen's has none, and turning them on does not help: Drizzle's transactions on `bun:sqlite` are synchronous, and better-auth's callbacks are async. If the delete then fails, only the marks are gone, and the result is again "cannot sign in".
 - **A second provider for the same domain is refused**, by the add route. The plugin refuses only a second provider with the same `providerId`. No route changes a provider's domain: a domain change would keep the logins and the marks, so one provider would hold the accounts of two domains.
 
-The remove route runs in this order: clear the marks, collect the accounts that have a login from this provider, delete the provider, then end those accounts' sessions. Deleting a provider ends no session by itself, and a sign-in before the delete would keep one, so the sessions end last. Only those accounts' sessions end, not every account's on the domain: the owner is usually on it, and has no SSO login.
+The remove route runs in this order: mark the provider unproven, clear the marks, collect the accounts that have a login from this provider, end those accounts' sessions, delete the TXT token, then delete the provider. Deleting a provider ends no session by itself. An unproven provider refuses every sign-in that reaches the plugin's check after the first step, and the provider goes last, so a remove that failed halfway finds it on a retry and finishes. Only those accounts' sessions end, not every account's on the domain: the owner is usually on it, and has no SSO login.
 
 Tobias expects a remove and a re-add to be rare: when the login system moves to a new address, or the organization switches, say from Keycloak to authentik. Two providers for one domain happen mostly during such a switch. That is his estimate, not a measurement.
 
@@ -310,7 +310,7 @@ From 2 December 2026, on Tobias's change of design in issue #16:
 - [x] Two more owner routes for the DNS step: show the TXT record and check it. One more for changing the client secret, with the Admin page.
 - [x] The DNS check: read the guests again, verify, add the member domain, then delete the guests. The guards refuse a link to a guest.
 - [x] The guard reads both role fields, each as a comma list. A promotion deletes the SSO logins and ends the sessions. The invitation routes are closed in `disabledPaths`.
-- [x] Removing a provider: clear the marks, delete, then end the sessions of the accounts that had a login from it.
+- [x] Removing a provider: mark it unproven, clear the marks, end the sessions of the accounts that had a login from it, then delete it.
 - [x] A password an admin set on an account that later signs in with SSO is accepted, because an admin can already reset any member's password.
 - [x] Scopes `openid email profile` only, and `account.encryptOAuthTokens` on. (Replaced later that day: Eigen stores no provider token.)
 

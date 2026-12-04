@@ -403,6 +403,23 @@ describe('the owner routes for sign-in providers', () => {
         expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
     });
 
+    test('a remove that failed halfway finishes on a retry, and nobody signs in through the provider meanwhile', async () => {
+        const { domain, providerId } = await prove(await add(newDomain()));
+        const profile = { sub: crypto.randomUUID(), email: `yan-${crypto.randomUUID()}@${domain}`, name: 'Yan' };
+        const yanToken = extractSessionToken((await signInAs(providerId, profile)).headers);
+        const sessions = spyOn((await auth.$context).internalAdapter, 'deleteUserSessions');
+        sessions.mockRejectedValueOnce(new Error('database is locked'));
+        try {
+            expect((await owner('DELETE', `${PROVIDERS}/${providerId}`)).status).toBe(500);
+        } finally {
+            sessions.mockRestore();
+        }
+        expect((await startSignIn(providerId)).status).toBe(401);
+        await remove(providerId);
+        expect(await hasSession(yanToken)).toBe(false);
+        expect(storedRow(providerId)).toBeUndefined();
+    });
+
     test('a provider id no owner route knows answers 404', async () => {
         const unknown = `sso-${crypto.randomUUID()}`;
         expect((await owner('DELETE', `${PROVIDERS}/${unknown}`)).status).toBe(404);
