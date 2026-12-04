@@ -129,7 +129,7 @@ export function EmailSidebar({
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} />
+            <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
         </SidebarBody>
     );
 }

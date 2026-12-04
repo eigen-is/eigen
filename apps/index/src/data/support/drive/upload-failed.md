@@ -5,7 +5,7 @@ type: troubleshooting
 tags: [drive, upload, storage, quota]
 related: [drive/upload-files]
 order: 200
-updated: 2026-11-14
+updated: 2026-12-04
 ---
 
 When a Drive upload fails, a card appears at the bottom-right of the screen showing **Upload failed**, and a separate message says why, such as **Upload too large**. Two common causes are a file that exceeds the maximum size limit, and a drive that has reached its storage quota.
@@ -20,7 +20,7 @@ Each Eigen installation has a maximum size for a single uploaded file. If your f
 
 Each drive has a storage quota. If the drive is already at or near its limit, an upload fails with **Not enough storage left**, even if the file itself is small enough. A file larger than the space that is left fails part-way through with **Upload too large**.
 
-**How to check your storage:** The storage bar at the bottom of the sidebar shows how much space you have used and how much is available. In Drive or any other Eigen app, look for the **Storage** progress bar at the very bottom of the left sidebar.
+**How to check your storage:** The **Storage** bar at the very bottom of the left sidebar in Drive shows how much space you have used and how much is available.
 
 **What to do:** Free up space by permanently deleting files you no longer need. See [Delete files and use the Trash](/support/drive/use-the-trash).
 

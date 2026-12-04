@@ -112,7 +112,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 )}
 
                 {/* A guest manages no storage, so their sidebar shows no usage, as in Drive. */}
-                {!isGuest && <StorageUsage className="mt-auto" condensed={condensed} />}
+                {!isGuest && <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />}
             </SidebarBody>
 
             {!isGuest && (

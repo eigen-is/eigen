@@ -1,5 +1,6 @@
-// How much storage a Home uses: a total, a fill bar and the split between Drive and Mail. The sidebar shows the
-// signed-in user's own, and other surfaces, such as an admin's user detail, draw it from data they already hold.
+// How much storage a Home uses: a total, a fill bar and the split between Drive and the home's other data. A sidebar
+// shows the signed-in user's own, such as Drive's always and Mail's only as a warning when the quota is nearly full.
+// Other surfaces, such as an admin's user detail, draw it from data they already hold.
 
 import { formatFileSize } from '@workspace/lib/format';
 import { useHomeSize } from '@workspace/lib/home';
@@ -18,11 +19,14 @@ type StorageData = {
 type StorageUsageProps = {
     className?: string;
     condensed?: boolean;
+    onlyWhenNearlyFull?: boolean;
 };
 
-// The fill bar turns amber past 65% of the quota and red past 85%.
+const NEARLY_FULL = 0.85;
+
+// The fill bar turns amber past 65% of the quota and red once it is nearly full.
 function getStorageUsageColor(ratio: number) {
-    if (ratio > 0.85) return 'bg-destructive';
+    if (ratio > NEARLY_FULL) return 'bg-destructive';
     if (ratio > 0.65) return 'bg-warning';
     return '';
 }
@@ -61,7 +65,7 @@ export function StorageUsageBars({ data, className }: { data: StorageData; class
     );
 }
 
-export function StorageUsage({ className = '', condensed = false }: StorageUsageProps) {
+export function StorageUsage({ className = '', condensed = false, onlyWhenNearlyFull = false }: StorageUsageProps) {
     const { data: storageData, isLoading: storageLoading } = useHomeSize();
     const [showDetails, setShowDetails] = useState(false);
     const homeDataLabel = useHomeDataLabel();
@@ -69,6 +73,7 @@ export function StorageUsage({ className = '', condensed = false }: StorageUsage
     const totalUsed = storageData?.total.used ?? 0;
     const totalMax = storageData?.total.max ?? 0;
     const ratio = usageRatio({ used: totalUsed, max: totalMax });
+    if (onlyWhenNearlyFull && ratio <= NEARLY_FULL) return null;
 
     return (
         <button
