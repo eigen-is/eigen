@@ -271,10 +271,15 @@ export function useMailActions(): MailActions {
         const email = await getEmailById(emailId);
         if (!email) return { needsConfirmation: false };
         if (email.mailbox === MAILBOX_TRASH) return { needsConfirmation: true, emails: [email] };
-        deleteMail.mutate(email);
+        // The slot at once, so `z` undoes the latest action; the toast once deleted, and no undo for a failed delete.
         const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
         lastAction.current = action;
-        undoToast('Moved to Trash', action);
+        void deleteMail.mutateAsync(email).then(
+            () => undoToast('Moved to Trash', action),
+            () => {
+                if (lastAction.current === action) lastAction.current = null;
+            },
+        );
         return { needsConfirmation: false };
     };
 
