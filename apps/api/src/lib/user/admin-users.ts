@@ -1,7 +1,8 @@
-// What the admin's Users and Guests pages list: one row per account with its org role, teams, last activity and,
-// for a member on a proven sign-in provider's domain, its SSO state, read from the server-wide users database, and
-// the storage each user's home takes. A home is sized from its folder and databases through sizeUserHome, without
-// booting it. That is still disk work, so a few homes are sized at once and the result is cached for a few minutes.
+// What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
+// its org role, teams and last activity, and the storage each user's home takes. A member on a proven sign-in
+// provider's domain also gets its SSO state. A home is sized from its folder and databases through sizeUserHome,
+// without booting it. That is still disk work, so a few homes are sized at once and the result is cached for a few
+// minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -14,6 +15,7 @@ import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { addressDomain, getServerConfig } from '../config/server-config';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
+import { namesAdminRole } from './user';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CONCURRENCY = 4;
@@ -143,7 +145,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const seen = [u.lastLoginAt, sessionByUser.get(u.id)].filter((d): d is Date => d != null);
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
         let sso: AdminUserRow['sso'];
-        if (u.role !== GUEST_ROLE && provenDomains.has(addressDomain(u.email))) {
+        if (m?.role === 'member' && !namesAdminRole(u.role) && provenDomains.has(addressDomain(u.email))) {
             if (ssoUsers.has(u.id)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }
@@ -156,7 +158,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             createdAt: u.createdAt,
             lastActiveAt,
             teams: teamsByUser.get(u.id) ?? [],
-            ...(sso && { sso }),
+            sso,
         };
     });
 }

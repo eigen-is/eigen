@@ -308,7 +308,6 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { auth: true },
     )
 
-    // Only sets the mark: after a first SSO sign-in the login needs none, so a password reset is what takes SSO away.
     .put(
         '/settings/users/sso-mark',
         async ({ body, user }): Promise<{ success: boolean }> => {

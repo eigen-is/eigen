@@ -17,11 +17,13 @@ import {
 import { betterAuth } from './auth';
 import type { TypesEqual } from './shared-schemas';
 
-const clientSecret = t.String({ minLength: 1, maxLength: 1024 });
+// A pasted value is trimmed before it is used, so one of only spaces is no value.
+const pasted = (maxLength: number) => t.String({ maxLength, pattern: '\\S' });
+const clientSecret = pasted(1024);
 const ssoProviderBody = t.Object({
     domain: t.String({ minLength: 1, maxLength: 253 }),
-    issuer: t.String({ minLength: 1, maxLength: 2048 }),
-    clientId: t.String({ minLength: 1, maxLength: 1024 }),
+    issuer: pasted(2048),
+    clientId: pasted(1024),
     clientSecret,
 });
 const _ssoProviderBodyMatchesType: TypesEqual<Static<typeof ssoProviderBody>, SsoProviderInput> = true;

@@ -196,13 +196,77 @@ describe('the owner routes for sign-in providers', () => {
         });
     });
 
+    test('pasted values are trimmed, and a secret of only spaces is refused', async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, {
+                ...input(newDomain(), ` ${SSO_STUB_ORIGIN} `),
+                clientId: ' eigen ',
+                clientSecret: `${SECRET}\n`,
+            }),
+        );
+        const config = () => JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}');
+        expect(config()).toMatchObject({ clientId: 'eigen', clientSecret: SECRET });
+        const secretRoute = `${PROVIDERS}/${added.providerId}/client-secret`;
+        expect((await owner('PUT', secretRoute, { clientSecret: ' fresh\n' })).status).toBe(200);
+        expect(config().clientSecret).toBe('fresh');
+        expect((await owner('PUT', secretRoute, { clientSecret: ' \n' })).status).toBe(422);
+        const blank = await owner('POST', PROVIDERS, { ...input(newDomain()), clientSecret: '  ' });
+        expect(blank.status).toBe(422);
+    });
+
+    test("relative addresses are stored on the issuer's origin", async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/relative`)),
+        );
+        expect(JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}')).toMatchObject({
+            authorizationEndpoint: `${SSO_STUB_ORIGIN}/relative/authorize`,
+            tokenEndpoint: `${SSO_STUB_ORIGIN}/relative/token`,
+            jwksEndpoint: `${SSO_STUB_ORIGIN}/relative/jwks`,
+            userInfoEndpoint: `${SSO_STUB_ORIGIN}/relative/userinfo`,
+        });
+    });
+
+    test('a login system that takes the secret only in the request body gets it there', async () => {
+        const post = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/post`)),
+        );
+        const basic = await add(newDomain());
+        const method = (providerId: string) =>
+            JSON.parse(storedRow(providerId)?.oidcConfig ?? '{}').tokenEndpointAuthentication;
+        expect([method(post.providerId), method(basic.providerId)]).toEqual([
+            'client_secret_post',
+            'client_secret_basic',
+        ]);
+    });
+
+    test("the issuer is the settings page's own, with the slash the owner left off", async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/slash`)),
+        );
+        expect(added.issuer).toBe(`${SSO_STUB_ORIGIN}/slash/`);
+        expect(storedRow(added.providerId)?.issuer).toBe(`${SSO_STUB_ORIGIN}/slash/`);
+    });
+
     test('the settings page is read only from a public or listed origin, and a redirect is refused', async () => {
+        const hint = 'List its origin in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
         const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1'));
         expect(unlisted.status).toBe(400);
-        expect(await unlisted.text()).toContain('EIGEN_SSO_PRIVATE_ORIGINS');
+        expect(await unlisted.text()).toContain(hint);
+        const listsPrivate = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/private`));
+        expect(listsPrivate.status).toBe(400);
+        const listsPrivateText = await listsPrivate.text();
+        expect(listsPrivateText).toContain(hint);
+        expect(listsPrivateText).not.toContain('trustedOrigins');
         const moved = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/moved`));
         expect(moved.status).toBe(400);
-        expect(await moved.text()).toContain('redirect');
+        expect(await moved.text()).toBe(
+            `Eigen could not find the login system's settings at ${SSO_STUB_ORIGIN}/moved/.well-known/openid-configuration. Check the issuer address.`,
+        );
+        const incomplete = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/incomplete`));
+        expect(incomplete.status).toBe(400);
+        expect(await incomplete.text()).toBe(
+            `The login system's settings at ${SSO_STUB_ORIGIN}/incomplete/.well-known/openid-configuration are missing jwks_uri.`,
+        );
         expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
     });
 
@@ -304,6 +368,27 @@ describe('the owner routes for sign-in providers', () => {
         const guestRows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users/guests'));
         expect(guestRows.find((row) => row.id === guest.id)).toBeDefined();
         expect(guestRows.every((row) => row.sso === undefined)).toBe(true);
+    });
+
+    test('the owner and an admin on a proven domain have no SSO state, and the mark refuses them', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const ada = await createTestUser(`ada-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ada');
+        setOrgRole(ada.id, 'admin');
+        // The admin plugin's role alone, as /admin/set-role writes it, is an admin too.
+        const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');
+        getAuthDrizzleDb().update(userSchema).set({ role: 'user,admin' }).where(eq(userSchema.id, abe.id)).run();
+        const olly = await createTestUser(`olly-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Olly');
+        setOrgRole(olly.id, 'owner');
+        try {
+            const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+            for (const id of [ada.id, abe.id, olly.id]) {
+                expect({ id, sso: rows.find((row) => row.id === id)?.sso }).toEqual({ id, sso: undefined });
+                expect((await owner('PUT', MARK, { userIds: [id] })).status).toBe(400);
+                expect(marked(id)).toBe(false);
+            }
+        } finally {
+            setOrgRole(olly.id, 'member');
+        }
     });
 
     test('a domain gets one provider, also when two adds race', async () => {

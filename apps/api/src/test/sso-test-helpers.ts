@@ -53,22 +53,39 @@ async function idTokenFor(profile: Profile): Promise<string> {
     return `${signed}.${Buffer.from(signature).toString('base64url')}`;
 }
 
+const addresses = {
+    issuer: SSO_STUB_ORIGIN,
+    authorization_endpoint: `${SSO_STUB_ORIGIN}/authorize`,
+    token_endpoint: `${SSO_STUB_ORIGIN}/token`,
+    jwks_uri: `${SSO_STUB_ORIGIN}/jwks`,
+    userinfo_endpoint: `${SSO_STUB_ORIGIN}/userinfo`,
+};
+
+const WELL_KNOWN = '/.well-known/openid-configuration';
+
+// The settings page by the issuer's path: the real one, and the odd ones an add must read.
+const settingsPages: Record<string, object> = {
+    '': addresses,
+    '/slash': { ...addresses, issuer: `${SSO_STUB_ORIGIN}/slash/` },
+    '/relative': {
+        issuer: `${SSO_STUB_ORIGIN}/relative`,
+        authorization_endpoint: '/authorize',
+        token_endpoint: 'token',
+        jwks_uri: '/jwks',
+        userinfo_endpoint: '/userinfo',
+    },
+    '/post': { ...addresses, token_endpoint_auth_methods_supported: ['client_secret_post'] },
+    '/private': { ...addresses, jwks_uri: 'http://10.255.255.1/jwks' },
+    '/incomplete': { ...addresses, jwks_uri: undefined },
+};
+
 // A login system as small as the plugin needs: its settings page, which lists its addresses, its keys, and a token and
 // a userinfo endpoint. Under /moved the settings page is a redirect to the real one.
 async function answerAsLoginSystem(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname === '/.well-known/openid-configuration') {
-        return Response.json({
-            issuer: SSO_STUB_ORIGIN,
-            authorization_endpoint: `${SSO_STUB_ORIGIN}/authorize`,
-            token_endpoint: `${SSO_STUB_ORIGIN}/token`,
-            jwks_uri: `${SSO_STUB_ORIGIN}/jwks`,
-            userinfo_endpoint: `${SSO_STUB_ORIGIN}/userinfo`,
-        });
-    }
-    if (pathname === '/moved/.well-known/openid-configuration') {
-        return Response.redirect(`${SSO_STUB_ORIGIN}/.well-known/openid-configuration`, 302);
-    }
+    const page = pathname.endsWith(WELL_KNOWN) && settingsPages[pathname.slice(0, -WELL_KNOWN.length)];
+    if (page) return Response.json(page);
+    if (pathname === `/moved${WELL_KNOWN}`) return Response.redirect(`${SSO_STUB_ORIGIN}${WELL_KNOWN}`, 302);
     if (pathname === '/jwks') return Response.json({ keys: [publicJwk] });
     if (pathname === '/token') {
         const code = new URLSearchParams(await request.text()).get('code') ?? '';

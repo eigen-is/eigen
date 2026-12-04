@@ -10,7 +10,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
 import { ApiError } from '../core/errors';
-import { getOrgRole, getUserById, isGuest } from '../user';
+import { getOrgRole, getUserById, isGuest, namesAdminRole } from '../user';
 import { getAdminUserRows } from '../user/admin-users';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -80,11 +80,9 @@ export async function revokeSignIns(userId: string): Promise<void> {
     db.delete(account).where(ssoLoginsOf(userId)).run();
 }
 
-// The admin role lives in two fields, the admin plugin's user.role and the org member's role, and either can hold a
-// comma list such as "admin,member", which both plugins read as each of its roles.
+// The admin role lives in two fields, the admin plugin's user.role and the org member's role.
 async function holdsAdminRole(userId: string): Promise<boolean> {
-    const fields = [(await getUserById(userId))?.role ?? '', (await getOrgRole(userId)) ?? ''];
-    return fields.flatMap((field) => field.split(',')).some((role) => ['owner', 'admin'].includes(role.trim()));
+    return [(await getUserById(userId))?.role, await getOrgRole(userId)].some(namesAdminRole);
 }
 
 function ssoLoginsOf(userId: string) {

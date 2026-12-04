@@ -12,8 +12,7 @@ export type AdminUserRow = {
     createdAt: Date;
     lastActiveAt: Date | null; // max(lastLoginAt, MAX(session.updatedAt)); null = pre-migration, never seen
     teams: Pick<OrgTeam, 'id' | 'name'>[]; // the org's teams the user is a member of
-    // Only a member on a proven sign-in provider's domain has one. allowed: marked, so the first SSO sign-in links
-    // the account; eligible: not marked yet; linked: signs in with SSO.
+    // Only a member on a proven sign-in provider's domain has one.
     sso?: 'linked' | 'allowed' | 'eligible';
 };
 
