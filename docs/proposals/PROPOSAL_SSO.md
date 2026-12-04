@@ -111,6 +111,8 @@ For an SSO login the hook refuses:
 
 **Eigen keeps the admin role twice.** The org membership's role (`getOrgRole`) is what Eigen's own checks read. `user.role` is what gives the admin plugin's powers. The Admin app writes both. Either can hold a comma list, such as `admin,member`, and better-auth splits it. So one helper reads both roles, each as a list, and refuses owner or admin in either. The guard and the promotion hooks share it. One write for both roles is a ROADMAP row.
 
+**Eigen has exactly one owner.** `requireOwner`, `getOrgOwner()` and `providersLimit` compare the org role with `owner` exactly, and a provider belongs to the user who registered it ([4.1](#41-adding-a-provider)). better-auth lets an owner give the `owner` role to another member through `/auth/organization/update-member-role`, and lets the owner set their own role to a list such as `owner,admin`, after which no account matches `owner` at all. So a `beforeUpdateMemberRole` refuses every new role whose list holds `owner`, also on the owner's own row. An admin may still change member and admin roles there. Handing the owner role to someone else is a feature of its own ([12](#12-later)).
+
 **A promotion deletes the account's SSO logins, ends its sessions and deletes its app passwords.** The hook runs at every SSO sign-in, but better-auth renews a session that is in use, so a member made an admin could stay signed in through SSO without ever signing in again. So when a role is written, `databaseHooks.user.update.after` and the organization's `afterUpdateMemberRole` check the account with the helper. An owner or admin with an SSO login loses every session, every app password and the mark, and then those logins. The logins go last, so a step that fails leaves them, and the next write through better-auth runs the clean-up again. `user.update.after` gets the whole row and not what changed, so it re-reads the row by id. Deleting the logins makes the check settle: after one promotion the account has no SSO login, and later updates, such as turning on 2FA, leave its sessions alone. "No owner or admin holds an SSO login" is then a stored fact a test can check. Their next SSO sign-in comes with an unknown `sub`, and the guard refuses the link. The organization's invitation routes are closed ([4.4](#44-closing-the-plugins-own-routes)), so an invitation never makes an admin, and `addMember` has no HTTP route. The Admin app says so at the promotion: "This person signs in with SSO. As an admin they need a password. Set one now."
 
 better-auth 1.7.14 calls `validateUserInfo` with the target account's id for a link and a returning sign-in, and without one for a new account (`handleOAuthUserInfo`). Every SSO login passes it with the method `sso-oidc` and the provider id.
@@ -135,7 +137,7 @@ The page calls Eigen's own owner-only routes beside `apps/api/src/routes/setting
 
 ### 4.1 Adding a provider
 
-The add route sends the plugin OIDC only, one plain lower-case domain, `skipDiscovery` with the addresses, and no mapping, `samlConfig`, `overrideUserInfo` or `organizationId`. It refuses a domain that already has a provider. The table holds that rule too, with `UNIQUE` on `domain` ([6](#6-the-auth-database)), because two adds at once can both pass the route's check. The route answers 409 when the second one hits it. It makes the provider id itself, from `[a-z0-9-]` and at most 44 characters, because the id is part of the TXT record's name, `_better-auth-token-<providerId>`, and the plugin refuses a name over 63 characters ([4.2](#42-the-dns-record)).
+The add route sends the plugin OIDC only, one plain lower-case domain, `skipDiscovery` with the addresses, and no mapping, `samlConfig`, `overrideUserInfo` or `organizationId`. Without `organizationId` the plugin's own access check on a provider (`checkProviderAccess`, `listSSOProviders`) admits only the user who registered it, the owner. With it, any org admin passes. That check is a second lock behind the closed paths and `requireOwner`. Setting `organizationId` would not make a provider the server's either: the plugin writes `userId` in both cases, and `sso_provider.user_id` cascades on delete. It refuses a domain that already has a provider. The table holds that rule too, with `UNIQUE` on `domain` ([6](#6-the-auth-database)), because two adds at once can both pass the route's check. The route answers 409 when the second one hits it. It makes the provider id itself, from `[a-z0-9-]` and at most 56 characters, because the id is part of the TXT record's name, `_eigen-<providerId>`, and the plugin refuses a name over 63 characters ([4.2](#42-the-dns-record)).
 
 It asks for the scopes `openid email profile`, as the default the provider sees. The plugin's default adds `offline_access`. The scopes do not bind a sign-in, though: `/auth/sign-in/sso` prefers the scopes in its body, and the person can change `scope=` in the address the browser opens. So Eigen keeps no token at all. better-auth writes the provider's access, refresh and ID token to the login's `account` row at a link, at a new account and at every sign-in, and all three pass `databaseHooks.account` `create.before` and `update.before`. Those two hooks clear the three tokens. Nothing in Eigen reads them, so no token reaches a server backup, whatever scopes were asked for. `account.encryptOAuthTokens` stays off: it has nothing left to protect, and it never covered the ID token.
 
@@ -159,7 +161,7 @@ The screen also states the rule of [3.1](#31-the-login-is-the-provider-and-its-s
 
 ### 4.2 The DNS record
 
-`domainVerification` adds a `domain_verified` column to the provider table and mounts two plugin routes, `/sso/request-domain-verification` and `/sso/verify-domain`. Only the user who registered the provider can call them, which is the owner. Eigen's two DNS routes call them through `auth.api`. The page shows the TXT record to set, the guests on the domain ([3.2](#32-a-providers-domain-is-a-member-domain)) and a button to check the record. Until it is checked, the provider signs nobody in, so it also links no existing account.
+`domainVerification` adds a `domain_verified` column to the provider table and mounts two plugin routes, `/sso/request-domain-verification` and `/sso/verify-domain`. Only the user who registered the provider can call them, which is the owner. Eigen's two DNS routes call them through `auth.api`. `domainVerification.tokenPrefix: 'eigen'` names the record `_eigen-<providerId>`, so the owner never sees the library's name. The prefix is also the key of the plugin's verification row, so it never changes once a record exists. The page shows the TXT record to set, the guests on the domain ([3.2](#32-a-providers-domain-is-a-member-domain)) and a button to check the record. Until it is checked, the provider signs nobody in, so it also links no existing account.
 
 The record has its own route because the plugin's token lasts seven days. After that, asking again gives a new token, and the owner sets a new record.
 
@@ -220,7 +222,7 @@ Server backups keep the table, and its layout is Eigen's to keep stable, also wh
 | Layer | File | Change |
 |---|---|---|
 | Package | `apps/api/package.json` | `@better-auth/sso` at the installed better-auth version, 1.7.14. |
-| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true } })`. The `account` hooks that clear the provider's tokens ([4.1](#41-adding-a-provider)). The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. |
+| Auth | `apps/api/src/lib/auth/auth.ts` | `sso({ organizationProvisioning: { disabled: true }, providersLimit, domainVerification: { enabled: true, tokenPrefix: 'eigen' } })`. The `beforeUpdateMemberRole` that keeps one owner ([3.4](#34-the-guards)). The `account` hooks that clear the provider's tokens ([4.1](#41-adding-a-provider)). The guards in `user.validateUserInfo`. The role helper and the promotion hooks, `user.update.after` and `afterUpdateMemberRole` ([3.4](#34-the-guards)). The invitation routes in `disabledPaths`. |
 | Auth routes | `apps/api/src/routes/auth.ts` | The allowlist under `/auth/sso/`, beside the sign-up guard ([4.4](#44-closing-the-plugins-own-routes)). |
 | Member domains | `apps/api/src/lib/config/server-config.ts` | `memberDomains` in `ServerConfig`, an object keyed by domain that only grows. The DNS check adds a domain. `isMemberDomainAddress` also answers for it, from memory. |
 | Auth tables | `apps/api/auth-schema.ts`, `apps/api/src/lib/auth/auth-schema-columns.ts` | The provider table, in both, with `UNIQUE` on `domain`. |
@@ -238,7 +240,7 @@ Server backups keep the table, and its layout is Eigen's to keep stable, also wh
 Each phase is a small pull request, rebased on `develop`.
 
 1. **Plugin, table and guards.** The package, `sso()` in `auth.ts` with `providersLimit`, the table in its two places, `memberDomains`, the guards in `user.validateUserInfo`, the role helper and the promotion hooks, the hooks that clear the provider's tokens, and the closed paths. Done when a provider registered in a test signs a person in from the OIDC stub, end to end.
-2. **The owner routes.** List, add, remove, the TXT record and its check, with the provider rules, the DNS step's order and the guests to confirm. The add route takes the addresses as typed. A pull request of its own, because phase 1 grew.
+2. **The owner routes.** List, add, remove, the TXT record and its check, with the provider rules, the DNS step's order and the guests to confirm. The add route takes the addresses as typed. The `tokenPrefix`, and the hook that keeps one owner, with the role tests fixed and the rule in [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md). A pull request of its own, because phase 1 grew.
 3. **The owner's screen.** The Admin page, the settings-page read with the full address check, the client-secret route, the "may use SSO" marks and the promotion prompt.
 4. **Login and apps.** The login page, the app passwords, the docs and the help article. The SSO rules move into [IDENTITY.md](../IDENTITY.md) and the self-hosting doc, and `PROPOSAL_ACCOUNT_IDENTITY.md` is deleted. Issue #16 links to it until then.
 
@@ -254,7 +256,8 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 - A password sign-in, `/admin/create-user` and a guest sign-in pass the hook unchanged.
 - After a first sign-in, a link and a second sign-in, the `account` row holds no access, refresh or ID token.
 - Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and deleted after a check that passes when the owner says yes. A check that fails deletes no guest. A guest who arrived after the list gives a 409 with the new list. A second check after a failure halfway finishes the job.
-- A second provider for a domain that has one is refused, also when two adds run at once: one gets a 409. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 44 characters is never made.
+- A second provider for a domain that has one is refused, also when two adds run at once: one gets a 409. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 56 characters is never made, and the TXT record is named `_eigen-<providerId>`.
+- Nobody sets the `owner` role: not for another member, and not as a list such as `owner,admin` on the owner's own row. An admin can change member and admin roles. The role tests in `org.test.ts` send `memberId`, so their answers come from these rules and not from the body schema.
 - Changing the client secret keeps the logins, the marks and `domainVerified`.
 - The settings-page read refuses a private address whose origin is not listed, and a name that resolves to one. A bad entry in `EIGEN_SSO_PRIVATE_ORIGINS` stops the start. It also refuses a redirect, a slow answer and a too-large answer.
 - `verifyProtocolAuth` lets an SSO member in with an app password and refuses cleanly without one.
@@ -315,6 +318,12 @@ From 2 December 2026, on Tobias's three questions in issue #16:
 - [x] The provider table has `UNIQUE` on `domain`. A clash answers 409.
 - [x] `memberDomains` is an object keyed by domain, `{ "acme.com": true }`, so two adds at once cannot lose one.
 
+From 3 December 2026, on Tobias's three points in issue #16:
+
+- [x] Eigen has exactly one owner. A `beforeUpdateMemberRole` refuses every new role whose list holds `owner`, also on the owner's own row. An admin may change member and admin roles. The role tests in `org.test.ts` are fixed in the same commit.
+- [x] A provider gets no `organizationId`. The plugin's own access check then admits only the owner, a second lock. A hand-over of the owner role moves `sso_provider.userId` instead.
+- [x] `domainVerification.tokenPrefix: 'eigen'`: the TXT record is `_eigen-<providerId>`, and a provider id has at most 56 characters.
+
 ## 12. Later
 
 - SAML, with an Admin form and a SAML test login system.
@@ -324,6 +333,7 @@ From 2 December 2026, on Tobias's three questions in issue #16:
 - A per-provider rule to require Eigen's 2FA on top of the provider's.
 - Only the owner off SSO, with admins allowed on it (Tobias's note). The owner keeps a password, as the account that still works when the provider is down.
 - A setup-wizard step for SSO, if new installs ask for it.
+- Handing the owner role to someone else. It moves `sso_provider.userId` to the new owner before the old owner's account can be deleted, because that column cascades on delete.
 
 ## Words explained
 
