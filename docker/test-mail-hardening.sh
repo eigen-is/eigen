@@ -4,8 +4,10 @@
 # with the key the server backup reads, a TLS key the server backup reads too, and a port 25 that relays and
 # DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
 # API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
-# learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. Last, no sender can
-# write the Authentication-Results header iMIP trusts, with OpenDKIM running or not.
+# learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
+# the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
+# Junk without a notification, a move with train teaches rspamd, and a DKIM-signed invitation from another domain
+# still reaches the calendar with rspamd running.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -15,13 +17,14 @@
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
-# Probes 8, 13, 16, 17 to 20, 22 and 23 set `defer_transports` and seed queue files, probes 19, 20, 22 and 23 change
+# Probes 8, 13, 16, 17 to 20, 22 and 23 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24 change
 # rspamd and Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
 #
-# No message is ever delivered: the submission dialogs stop at RCPT TO, and the messages the other probes queue stay
-# parked by `defer_transports`.
+# Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
+# queue stay parked by `defer_transports`. Probes 24 to 26 drop that queue, deliver to Alice for real and read her mail
+# and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound.
 #
-# Runtime is about 7 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
+# Runtime is about 8 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
 # for the queue monitor's next interval; everything else is quick. A PROBES subset that names any
 # login probe also runs probe 1, which is what proves the credentials.
 
@@ -1015,6 +1018,316 @@ if should_run 23; then
     fi
 else
     skip "probe 23 not selected"
+fi
+
+##############################################################################
+header "Probe 24 — rspamd's spam lands in Junk without a notification, clean and forged mail in the Inbox"
+##############################################################################
+# From here on mail is delivered to Alice for real and read back through the API, so the parked queue of the probes
+# before goes, with its defer_transports. Each message is found by its subject in the mailbox it should be in, and
+# looked for in the one it should not be in. With add_header at 0, as in probe 19, rspamd calls the first message spam;
+# with the override gone a plain message and one with a forged verdict, which Postfix strips, reach the Inbox.
+# deliver_mail: drops what the probes before parked and lets mail go on to its mailbox.
+deliver_mail() {
+    dc exec -T postfix sh -c 'postsuper -d ALL; postconf -e defer_transports= && postfix reload' >/dev/null 2>&1 || true
+}
+
+# mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it.
+mail_id() {
+    api GET "/mail/$ADMIN_ID/mailbox/$1" |
+        grep -o "\"id\":\"[^\"]*\",\"filename\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
+}
+
+# delivered_within <mailbox> <subject> <seconds>: its ID once it is there, or nothing.
+delivered_within() {
+    local id=''
+    for _ in $(seq 1 "$3"); do
+        id=$(mail_id "$1" "$2")
+        [ -n "$id" ] && break
+        sleep 1
+    done
+    printf '%s' "$id"
+}
+
+# stored_headers <id>: the header block of the message as Alice's mail store keeps it, each folded header on one line.
+stored_headers() {
+    { api GET "/mail/$ADMIN_ID/message/$1/download" | tr -d '\r' | awk '
+/^$/ { exit }
+/^[ \t]/ { sub(/^[ \t]+/, " "); line = line $0; next }
+{ if (NR > 1) print line; line = $0 }
+END { print line }'; } || true
+}
+
+# notified <text>: whether one of Alice's notifications holds that text.
+notified() { api GET "/notifications/$ADMIN_ID" | grep -qF "$1"; }
+
+# rspamd_spam_at_zero / rspamd_spam_restored: probe 19's override of add_header, on and off.
+rspamd_spam_at_zero() {
+    dc exec -T -u 0 rspamd sh -c 'echo "add_header = 0;" >/etc/rspamd/override.d/actions.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    sleep 5
+}
+rspamd_spam_restored() {
+    dc exec -T -u 0 rspamd sh -c 'rm -f /etc/rspamd/override.d/actions.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    sleep 5
+}
+
+if should_run 24; then
+    deliver_mail
+    junk_from="junk-$RUN@pobox.com"
+    junk_subject="rspamd-junk-probe-$RUN"
+    clean_from="clean-$RUN@pobox.com"
+    clean_subject="rspamd-clean-probe-$RUN"
+    forged_subject="rspamd-forged-probe-$RUN"
+    rspamd_spam_at_zero
+    junk_sent=$(smtp25 "$(local_dialog "$junk_from" "$junk_subject")") || true
+    junk_id=$(delivered_within Junk "$junk_subject" 60)
+    rspamd_spam_restored
+    junk_in_inbox=$(mail_id INBOX "$junk_subject")
+    junk_headers=''
+    if [ -n "$junk_id" ]; then junk_headers=$(stored_headers "$junk_id"); fi
+    junk_notified=no
+    if notified "$junk_from"; then junk_notified=yes; fi
+    clean_sent=$(smtp25 "$(local_dialog "$clean_from" "$clean_subject")") || true
+    clean_id=$(delivered_within INBOX "$clean_subject" 60)
+    # New-mail notifications coalesce into one, which names the latest sender, so the clean one is read before the next.
+    clean_notified=no
+    for _ in 1 2 3 4 5; do
+        if notified "$clean_from"; then
+            clean_notified=yes
+            break
+        fi
+        sleep 1
+    done
+    forged_sent=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$forged_subject" 'X-Eigen-Spam: Yes')") || true
+    forged_id=$(delivered_within INBOX "$forged_subject" 60)
+    clean_in_junk=$(mail_id Junk "$clean_subject")$(mail_id Junk "$forged_subject")
+    forged_headers=''
+    if [ -n "$forged_id" ]; then forged_headers=$(stored_headers "$forged_id"); fi
+    if [ -z "$junk_id" ]; then
+        fail "the message rspamd calls spam never reached Alice's Junk (in her Inbox: '${junk_in_inbox:-no}'): $(oneline "$junk_sent")"
+    elif [ -n "$junk_in_inbox" ]; then
+        fail "the spam message is in Alice's Inbox as well as her Junk"
+    elif ! printf '%s\n' "$junk_headers" | grep -qx 'X-Eigen-Spam: Yes' || ! printf '%s\n' "$junk_headers" | grep -q '^X-Spam-Status: '; then
+        fail "the message in Junk carries no X-Eigen-Spam: Yes from rspamd: $(oneline "$junk_headers")"
+    elif [ "$junk_notified" = yes ]; then
+        fail "the message routed to Junk raised a new-mail notification"
+    elif [ -z "$clean_id" ] || [ -z "$forged_id" ] || [ -n "$clean_in_junk" ]; then
+        fail "with add_header back at 6, the clean message (Inbox: '${clean_id:-no}') or the forged verdict (Inbox: '${forged_id:-no}') did not land in the Inbox alone: $(oneline "$clean_sent $forged_sent")"
+    elif printf '%s\n' "$forged_headers" | grep -qiE '^X-Eigen-Spam[[:space:]]*:' || ! printf '%s\n' "$forged_headers" | grep -q '^X-Spam-Status: '; then
+        fail "the forged message was not scored without its verdict: $(oneline "$forged_headers")"
+    elif [ "$clean_notified" != yes ]; then
+        fail "the clean message raised no new-mail notification, so the silence of the spam one proves nothing"
+    else
+        ok "rspamd's spam is in Alice's Junk with no notification, and a clean message and a forged verdict are in her Inbox"
+    fi
+else
+    skip "probe 24 not selected"
+fi
+
+##############################################################################
+header "Probe 25 — a move into or out of Junk that carries train teaches rspamd, any other move teaches nothing"
+##############################################################################
+# Through the move route, as the mail app's Report spam and Not spam send it. rspamd learns a message only with enough
+# words, so each carries a paragraph of its own. The learn runs after the move answers, and /stat shows it only once
+# rspamd next reads its counts from Valkey, up to about 20 s later, so the counts are polled. That lag hides a learn
+# within seconds of the move, so the moves that must teach nothing are checked in rspamd's log instead, where each
+# learn is a line. Not spam on the reported message is the undo of Report spam: rspamd's learn cache knows the message
+# and relearns it, so spam goes one down and ham one up.
+# learned: rspamd's learn counts for spam and ham, as "<spam> <ham>", read on the controller with the password.
+learned() {
+    dc exec -T -e PASS="$(env_of RSPAMD_PASSWORD)" eigen-api bun -e '
+const stat = await (await fetch("http://rspamd:11334/stat", { headers: { Password: process.env.PASS } })).json();
+const count = (symbol) => stat.statfiles?.find((file) => file.symbol === symbol)?.revision ?? "?";
+console.log(`${count("BAYES_SPAM")} ${count("BAYES_HAM")}`);
+' 2>/dev/null | tr -d '\r' || true
+}
+
+# learned_after <counts before> <seconds>: the counts once they differ from those, or as they are when the time is up.
+learned_after() {
+    local now="$1"
+    for _ in $(seq 1 "$2"); do
+        now=$(learned)
+        [ "$now" != "$1" ] && break
+        sleep 1
+    done
+    printf '%s' "$now"
+}
+
+# learn_lines: how many learns rspamd's log holds so far.
+learn_lines() { dc logs rspamd 2>&1 | grep -c 'learned message as' || true; }
+
+# move <id> <mailbox> [train]: Alice moves the message, as the mail app does.
+move() {
+    api PUT "/mail/$ADMIN_ID/message/move" "{\"messageId\":\"$1\",\"targetMailbox\":\"$2\"${3:+,\"train\":\"$3\"}}" >/dev/null
+}
+
+# A message to Alice with this subject and body line, from another server on port 25.
+long_dialog() {
+    printf '%s' "EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\nRCPT TO:<$ALICE_EMAIL>\nDATA\nFrom: $SENDER_FOREIGN\nTo: $ALICE_EMAIL\nSubject: $1\n\n$2\n.\nQUIT\n"
+}
+
+if should_run 25; then
+    deliver_mail
+    spam_subject="rspamd-learn-spam-probe-$RUN"
+    ham_subject="rspamd-learn-ham-probe-$RUN"
+    smtp25 "$(long_dialog "$spam_subject" "Cheap replica watches and miracle pills shipped overnight, claim your exclusive prize today, click the link before the offer expires and enter your card number to unlock the bonus.")" >/dev/null || true
+    smtp25 "$(long_dialog "$ham_subject" "The garden committee meets on Saturday at ten to plan the spring planting, so bring seed catalogues, the soil test results and your ideas for the herb border near the gate.")" >/dev/null || true
+    spam_id=$(delivered_within INBOX "$spam_subject" 60)
+    ham_id=$(delivered_within INBOX "$ham_subject" 60)
+    start=$(learned)
+    untrained=''
+    reported=''
+    rescued=''
+    if [ -n "$spam_id" ] && [ -n "$ham_id" ]; then
+        # A plain move into Junk, as the folder picker does it.
+        move "$ham_id" Junk
+        sleep 5
+        moved_id=$(mail_id Junk "$ham_subject")
+        untrained=$(dc logs --since 15s rspamd 2>&1 | grep -c 'learned message as' || true)
+        move "$spam_id" Junk spam
+        reported=$(learned_after "$start" 60)
+        reported_in=$(mail_id Junk "$spam_subject")
+        move "${moved_id:-$ham_id}" INBOX ham
+        rescued=$(learned_after "$reported" 60)
+        rescued_in=$(mail_id INBOX "$ham_subject")
+        # train ham on a move that stays in the Inbox: no learn in the log, none in /stat once its lag has passed.
+        lines_before=$(learn_lines)
+        move "${rescued_in:-$ham_id}" INBOX ham
+        sleep 5
+        same_learns=$(($(learn_lines) - lines_before))
+        same_refused=$(dc logs --since 30s eigen-api 2>&1 | grep -c 'not learning a move from INBOX to INBOX' || true)
+        same_in=$(mail_id INBOX "$ham_subject")
+        settled=$(learned_after "$rescued" 25)
+        # Not spam on the reported message: the undo of Report spam.
+        move "${reported_in:-$spam_id}" INBOX ham
+        undone=$(learned_after "$settled" 60)
+        undone_in=$(mail_id INBOX "$spam_subject")
+    fi
+    read -r start_spam start_ham <<<"$start"
+    read -r reported_spam reported_ham <<<"${reported:-? ?}"
+    read -r rescued_spam rescued_ham <<<"${rescued:-? ?}"
+    read -r undone_spam undone_ham <<<"${undone:-? ?}"
+    if [ -z "$spam_id" ] || [ -z "$ham_id" ]; then
+        fail "the two messages to learn never reached Alice's Inbox (spam '${spam_id:-no}', ham '${ham_id:-no}')"
+    elif ! printf '%s' "$start" | grep -qE '^[0-9]+ [0-9]+$'; then
+        fail "rspamd's /stat gave no learn counts for BAYES_SPAM and BAYES_HAM: '$start'"
+    elif [ -z "${moved_id:-}" ] || [ -z "${reported_in:-}" ] || [ -z "${rescued_in:-}" ]; then
+        fail "a move did not land: plain move to Junk '${moved_id:-no}', reported '${reported_in:-no}', rescued '${rescued_in:-no}'"
+    elif [ "$untrained" != 0 ]; then
+        fail "a move without train taught rspamd: $untrained learns in its log"
+    elif [ "$reported_spam" != $((start_spam + 1)) ] || [ "$reported_ham" != "$start_ham" ]; then
+        fail "Report spam took the spam and ham counts from '$start' to '$reported', expected spam one up"
+    elif [ "$rescued_ham" != $((start_ham + 1)) ] || [ "$rescued_spam" != "$reported_spam" ]; then
+        fail "Not spam took the spam and ham counts from '$reported' to '$rescued', expected ham one up"
+    elif [ -z "${same_in:-}" ] || [ "${same_refused:-0}" = 0 ]; then
+        fail "the move from the Inbox to the Inbox did not land or was not refused as a learn (Inbox: '${same_in:-no}')"
+    elif [ "$same_learns" != 0 ] || [ "$settled" != "$rescued" ]; then
+        fail "train ham on a move within the Inbox taught rspamd: $same_learns learns in its log, counts from '$rescued' to '$settled'"
+    elif [ -z "${undone_in:-}" ]; then
+        fail "Not spam on the reported message did not bring it back to the Inbox"
+    elif [ "$undone_spam" != $((rescued_spam - 1)) ] || [ "$undone_ham" != $((rescued_ham + 1)) ]; then
+        fail "undoing Report spam took the spam and ham counts from '$settled' to '$undone', expected spam one down and ham one up"
+    else
+        ok "a move without train and one within the Inbox taught nothing, train spam took spam from $start_spam to $reported_spam, train ham took ham from $start_ham to $rescued_ham, and undoing the report moved one learn from spam to ham ('$settled' to '$undone')"
+    fi
+else
+    skip "probe 25 not selected"
+fi
+
+##############################################################################
+header "Probe 26 — a DKIM-signed invitation from another domain reaches the calendar with rspamd running"
+##############################################################################
+# Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
+# the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
+# The message must reach the Inbox with exactly one Authentication-Results, OpenDKIM's with our authserv-id, and none
+# from rspamd. OpenDKIM resolves keys itself, through its own libunbound and not through Unbound, so it cannot see the
+# test domain's key and records a fail; the calendar half then cannot run here and is skipped with that reason. Where
+# OpenDKIM does record a pass, the invitation must have become an event in Alice's calendar.
+if should_run 26; then
+    deliver_mail
+    # A domain of this run, since Unbound keeps the first data it was given for a name.
+    signer_domain="dkimprobe-$RUN.test"
+    organizer="organizer@$signer_domain"
+    invite_subject="rspamd-invite-probe-$RUN"
+    invite_uid="invite-$RUN@$signer_domain"
+    openssl genrsa -out "$SCRATCH/dkim-probe.key" 2048 >/dev/null 2>&1
+    public_key=$(openssl rsa -in "$SCRATCH/dkim-probe.key" -pubout -outform DER 2>/dev/null | base64 | tr -d '\n')
+    # A TXT string holds 255 characters at most, and a verifier joins the parts.
+    txt=$(printf 'v=DKIM1; k=rsa; p=%s' "$public_key" | fold -w 200 | sed 's/.*/"&"/' | tr '\n' ' ')
+    dc exec -T -u 0 -e DOMAIN="$signer_domain" -e TXT="$txt" unbound sh -c '
+printf "server:\n    local-zone: \"%s.\" static\n    local-data: \"%s. A 192.0.2.1\"\n    local-data: \"%s. MX 10 %s.\"\n    local-data: '"'"'probe._domainkey.%s. TXT %s'"'"'\n" \
+    "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN" "$TXT" >>/etc/unbound/unbound.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    sleep 3
+    signed=$(dc exec -T -e KEY="$(cat "$SCRATCH/dkim-probe.key")" -e DOMAIN="$signer_domain" -e FROM="$organizer" \
+        -e TO="$ALICE_EMAIL" -e SUBJECT="$invite_subject" -e UID_="$invite_uid" eigen-api bun -e '
+const crypto = require("node:crypto");
+const { KEY, DOMAIN, FROM, TO, SUBJECT, UID_ } = process.env;
+const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST", "PRODID:-//Probe//Calendar//EN", "BEGIN:VEVENT",
+    `UID:${UID_}`, "SUMMARY:Signed probe meeting", "DTSTART:20270210T100000Z", "DTEND:20270210T110000Z",
+    "DTSTAMP:20261201T090000Z", "SEQUENCE:0", "STATUS:CONFIRMED", `ORGANIZER;CN=Organizer:mailto:${FROM}`,
+    `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${TO}`, "END:VEVENT", "END:VCALENDAR",
+].join("\r\n");
+const body = [
+    "--probe-boundary", "Content-Type: text/plain; charset=utf-8", "", "You are invited to the signed probe meeting.",
+    "--probe-boundary", "Content-Type: text/calendar; method=REQUEST; charset=utf-8", "", ics, "--probe-boundary--", "",
+].join("\r\n");
+const headers = [
+    ["From", FROM], ["To", TO], ["Subject", SUBJECT], ["Date", new Date().toUTCString()],
+    ["Message-ID", `<${UID_}>`], ["MIME-Version", "1.0"], ["Content-Type", "multipart/mixed; boundary=\"probe-boundary\""],
+];
+// RFC 6376 relaxed canonicalization of the body and of one header.
+const lines = body.split("\r\n").map((line) => line.replace(/[ \t]+/g, " ").replace(/ $/, ""));
+while (lines.length && lines[lines.length - 1] === "") lines.pop();
+const canonicalBody = lines.length ? lines.join("\r\n") + "\r\n" : "";
+const canonicalHeader = (name, value) => `${name.toLowerCase()}:${value.replace(/\r\n/g, "").replace(/[ \t]+/g, " ").trim()}`;
+const bodyHash = crypto.createHash("sha256").update(canonicalBody).digest("base64");
+const signedNames = headers.map(([name]) => name.toLowerCase()).join(":");
+const tags = `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${DOMAIN}; s=probe; t=${Math.floor(Date.now() / 1000)}; h=${signedNames}; bh=${bodyHash}; b=`;
+const data = headers.map(([name, value]) => canonicalHeader(name, value) + "\r\n").join("") + canonicalHeader("DKIM-Signature", tags);
+const signature = crypto.sign("sha256", Buffer.from(data), KEY).toString("base64");
+const message = [`DKIM-Signature: ${tags}${signature}`, ...headers.map(([name, value]) => `${name}: ${value}`), "", body];
+process.stdout.write(message.join("\r\n").replaceAll("\r\n", "\n"));
+' 2>&1 | tr -d '\r' || true)
+    invite_sent=$(printf 'EHLO %s\nMAIL FROM:<%s>\nRCPT TO:<%s>\nDATA\n%s\n.\nQUIT\n' "$HELO_NAME" "$organizer" "$ALICE_EMAIL" "$signed" |
+        nc -w 10 localhost "$PORT_SMTP" 2>/dev/null) || true
+    invite_id=$(delivered_within INBOX "$invite_subject" 60)
+    invite_in_junk=$(mail_id Junk "$invite_subject")
+    invite_headers=''
+    if [ -n "$invite_id" ]; then invite_headers=$(stored_headers "$invite_id"); fi
+    results=$(printf '%s\n' "$invite_headers" | grep -i '^Authentication-Results:' || true)
+    event=no
+    for _ in $(seq 1 10); do
+        if api GET "/calendar/$ADMIN_ID/event-range/1802131200/1802304000" | grep -qF "\"uid\":\"$invite_uid\""; then
+            event=yes
+            break
+        fi
+        sleep 1
+    done
+    if ! printf '%s\n' "$signed" | grep -q '^DKIM-Signature: '; then
+        fail "the probe could not sign its invitation: $(oneline "$signed" | cut -c1-300)"
+    elif [ -z "$invite_id" ]; then
+        fail "the signed invitation never reached Alice's Inbox (in Junk: '${invite_in_junk:-no}'): $(oneline "$invite_sent")"
+    elif ! printf '%s\n' "$invite_headers" | grep -q '^X-Spam-Status: '; then
+        fail "rspamd did not score the signed invitation, so it was not tested with rspamd running: $(oneline "$invite_headers")"
+    elif [ "$(printf '%s\n' "$results" | grep -c .)" != 1 ] || ! printf '%s\n' "$results" | grep -q "^Authentication-Results: $MAIL_DOMAIN;"; then
+        fail "expected exactly one Authentication-Results, OpenDKIM's for $MAIL_DOMAIN: $(oneline "$results")"
+    elif ! printf '%s\n' "$invite_headers" | grep -q "^X-Spamd-Result: .*R_DKIM_ALLOW(.*)\[$signer_domain:s=probe\]"; then
+        fail "rspamd did not find the signature of $signer_domain good, so the key or the signing is wrong: $(oneline "$invite_headers")"
+    elif ! printf '%s\n' "$results" | grep -q "dkim=pass .*header\.d=$signer_domain"; then
+        ok "the signed invitation reached the Inbox, rspamd scored it and found its signature good, and it carries one Authentication-Results, OpenDKIM's"
+        if [ "$event" = yes ]; then
+            fail "OpenDKIM recorded no dkim=pass, yet the invitation became an event: $(oneline "$results")"
+        else
+            skip "probe 26's calendar half: OpenDKIM resolves keys itself, not through Unbound, so it cannot see $signer_domain's key: $(oneline "$results" | cut -c1-160)"
+        fi
+    elif [ "$event" != yes ]; then
+        fail "OpenDKIM verified the invitation and it is in the Inbox, but no event $invite_uid is in Alice's calendar"
+    else
+        ok "a REQUEST signed by $signer_domain, scored by rspamd, carries OpenDKIM's one dkim=pass and became an event in Alice's calendar"
+    fi
+else
+    skip "probe 26 not selected"
 fi
 
 ##############################################################################
