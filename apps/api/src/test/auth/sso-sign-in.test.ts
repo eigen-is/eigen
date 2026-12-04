@@ -73,12 +73,17 @@ describe('signing in through a login system', () => {
         await prove(providerId, domain);
     });
 
-    function promote(userId: string, how: string): Promise<Response> {
-        if (how === 'user.role') return post(ctx.alice.user.sessionToken, '/admin/set-role', { userId, role: 'admin' });
+    function promote(userId: string, how: string, role: 'admin' | 'member' = 'admin'): Promise<Response> {
+        if (how === 'user.role') {
+            return post(ctx.alice.user.sessionToken, '/admin/set-role', {
+                userId,
+                role: role === 'admin' ? 'admin' : 'user',
+            });
+        }
         const row = getAuthDrizzleDb().select().from(memberSchema).where(eq(memberSchema.userId, userId)).get();
         return post(ctx.alice.user.sessionToken, '/organization/update-member-role', {
             memberId: row?.id,
-            role: 'admin',
+            role,
             organizationId: getServerConfig()?.orgId,
         });
     }
@@ -200,6 +205,21 @@ describe('signing in through a login system', () => {
             // Marked, the account would link again, so it is the admin guard that refuses it.
             mark(leaId);
             expect(refusal(await signInAs(providerId, { sub, email, name: 'Lea' }))).toBe('password_required');
+        }
+    });
+
+    test('a marked member made an admin loses the mark and keeps their session, so SSO is refused after a demotion', async () => {
+        for (const how of ['user.role', 'org role']) {
+            const email = `rui-${crypto.randomUUID()}@${domain}`;
+            const rui = await createTestUser(email, 'testpassword123', 'Rui');
+            mark(rui.id);
+            expect({ how, status: (await promote(rui.id, how)).status }).toEqual({ how, status: 200 });
+            expect({ how, marked: (await getUserByEmail(email))?.emailVerified }).toEqual({ how, marked: false });
+            expect({ how, alive: await hasSession(rui.sessionToken) }).toEqual({ how, alive: true });
+            expect({ how, status: (await promote(rui.id, how, 'member')).status }).toEqual({ how, status: 200 });
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Rui' });
+            expect({ how, refused: refusal(res) }).toEqual({ how, refused: 'account not linked' });
+            expect(loginsOf(rui.id).map((login) => login.providerId)).toEqual(['credential']);
         }
     });
 

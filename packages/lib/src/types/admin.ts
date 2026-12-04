@@ -13,6 +13,7 @@ export type AdminUserRow = {
     lastActiveAt: Date | null; // max(lastLoginAt, MAX(session.updatedAt)); null = pre-migration, never seen
     teams: Pick<OrgTeam, 'id' | 'name'>[]; // the org's teams the user is a member of
     // Only a member on a proven sign-in provider's domain has one.
+    // linked: signs in with SSO; allowed: marked and not yet signed in; eligible: may be marked.
     sso?: 'linked' | 'allowed' | 'eligible';
 };
 

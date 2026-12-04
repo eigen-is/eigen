@@ -248,15 +248,16 @@ describe('the owner routes for sign-in providers', () => {
     });
 
     test('the settings page is read only from a public or listed origin, and a redirect is refused', async () => {
-        const hint = 'List its origin in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
-        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1'));
+        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1/realms/acme'));
         expect(unlisted.status).toBe(400);
-        expect(await unlisted.text()).toContain(hint);
+        expect(await unlisted.text()).toBe(
+            'http://10.255.255.1 is on a private network. List it in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+        );
         const listsPrivate = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/private`));
         expect(listsPrivate.status).toBe(400);
-        const listsPrivateText = await listsPrivate.text();
-        expect(listsPrivateText).toContain(hint);
-        expect(listsPrivateText).not.toContain('trustedOrigins');
+        expect(await listsPrivate.text()).toBe(
+            'The login system is on a private network. List its origin in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+        );
         const moved = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/moved`));
         expect(moved.status).toBe(400);
         expect(await moved.text()).toBe(
@@ -266,6 +267,20 @@ describe('the owner routes for sign-in providers', () => {
         expect(incomplete.status).toBe(400);
         expect(await incomplete.text()).toBe(
             `The login system's settings at ${SSO_STUB_ORIGIN}/incomplete/.well-known/openid-configuration are missing jwks_uri.`,
+        );
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('a template issuer and a login system that takes only signed client keys are refused, and nothing is stored', async () => {
+        const common = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/common`));
+        expect(common.status).toBe(400);
+        expect(await common.text()).toBe(
+            "The login system's issuer is a template (https://login.microsoftonline.com/{tenantid}/v2.0). Use the address for your own tenant, not common or organizations.",
+        );
+        const signed = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/signed`));
+        expect(signed.status).toBe(400);
+        expect(await signed.text()).toBe(
+            'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
         );
         expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
     });

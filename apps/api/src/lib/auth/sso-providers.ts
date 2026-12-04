@@ -53,14 +53,25 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         .then((doc) => {
             // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
             validateDiscoveryDocument(doc, doc.issuer);
+            // Microsoft's common and organizations pages name no tenant, so no token would ever carry their issuer.
+            if (doc.issuer.includes('{')) {
+                throw new ApiError(
+                    400,
+                    `The login system's issuer is a template (${doc.issuer}). Use the address for your own tenant, not common or organizations.`,
+                );
+            }
             // Registration checks that each address is public or listed; the check here would take only listed ones.
             return normalizeDiscoveryUrls(doc, doc.issuer, () => true);
         })
         .catch((error: unknown) => {
             if (!(error instanceof DiscoveryError)) throw error;
             switch (error.code) {
+                // The page is the only address this fetch reads, since a redirect is refused.
                 case 'discovery_private_host':
-                    throw new ApiError(400, PRIVATE_HOST);
+                    throw new ApiError(
+                        400,
+                        `${new URL(url).origin} is on a private network. List it in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.`,
+                    );
                 case 'discovery_not_found':
                 case 'discovery_invalid_url':
                 case 'oidc_endpoint_redirect':
@@ -79,6 +90,14 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
                     throw new ApiError(400, `Eigen could not read the login system's settings at ${url}.`);
             }
         });
+    const tokenEndpointAuthentication = selectTokenEndpointAuthMethod(settings);
+    // The plugin signs such a key only with a private key of Eigen's, and Eigen has none.
+    if (tokenEndpointAuthentication === 'private_key_jwt') {
+        throw new ApiError(
+            400,
+            'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
+        );
+    }
     await auth.api
         .registerSSOProvider({
             body: {
@@ -90,7 +109,7 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
                     clientSecret: input.clientSecret.trim(),
                     authorizationEndpoint: settings.authorization_endpoint,
                     tokenEndpoint: settings.token_endpoint,
-                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(settings),
+                    tokenEndpointAuthentication,
                     jwksEndpoint: settings.jwks_uri,
                     userInfoEndpoint: settings.userinfo_endpoint,
                     // With the addresses stored, no sign-in fetches the settings page again.
@@ -101,6 +120,7 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
             headers,
         })
         .catch((error: unknown) => {
+            // The plugin's error names the address only in its message.
             if (isAPIError(error) && error.body?.code === 'discovery_private_host') {
                 throw new ApiError(400, PRIVATE_HOST);
             }
