@@ -274,7 +274,14 @@ describe('the owner routes for sign-in providers', () => {
     });
 
     test('a settings page that is not there, not reachable or not addresses answers one sentence', async () => {
-        for (const path of ['/nothing', '/numeric-issuer', '/object-token']) {
+        for (const path of [
+            '/nothing',
+            '/numeric-issuer',
+            '/array-issuer',
+            '/object-token',
+            '/number-logout',
+            '/object-methods',
+        ]) {
             const res = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}${path}`));
             expect({ path, status: res.status, text: await res.text() }).toEqual({
                 path,
@@ -291,6 +298,13 @@ describe('the owner routes for sign-in providers', () => {
             stub = startLoginSystem();
         }
         expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('an empty userinfo address on the settings page counts as none', async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/empty-userinfo`)),
+        );
+        expect(JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}').userInfoEndpoint).toBeUndefined();
     });
 
     test('a template issuer and a login system that takes only signed client keys are refused, and nothing is stored', async () => {

@@ -97,6 +97,8 @@ describe('signing in through a login system', () => {
         expect(res.headers.get('location')).toBe('http://localhost/');
         const created = await getUserByEmail(email);
         expect(created?.name).toBe('Jan Stub');
+        // An account SSO made signs in by its login, so it needs no mark and gets none.
+        expect(created?.emailVerified).toBe(false);
         const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
         const joined = getAuthDrizzleDb()
             .select()

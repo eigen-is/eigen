@@ -51,9 +51,7 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         .then((doc) => {
             // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
             validateDiscoveryDocument(doc, doc.issuer);
-            const used = [doc.issuer, doc.authorization_endpoint, doc.token_endpoint, doc.jwks_uri];
-            if (doc.userinfo_endpoint !== undefined) used.push(doc.userinfo_endpoint);
-            if (used.some((value) => typeof value !== 'string')) throw new ApiError(400, unreadable);
+            if (typeof doc.issuer !== 'string') throw new ApiError(400, unreadable);
             // No token carries a template's issuer, such as the one Microsoft's common page lists.
             if (doc.issuer.includes('{')) {
                 throw new ApiError(
@@ -62,26 +60,31 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
                 );
             }
             // Registration checks that each address is public or listed; the check here would take only listed ones.
-            return normalizeDiscoveryUrls(doc, doc.issuer, () => true);
+            const page = normalizeDiscoveryUrls(doc, doc.issuer, () => true);
+            // The plugin signs such a key with a private key of Eigen's, and Eigen has none.
+            if (selectTokenEndpointAuthMethod(page) === 'private_key_jwt') {
+                throw new ApiError(
+                    400,
+                    'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
+                );
+            }
+            return page;
         })
         .catch((error: unknown) => {
-            if (!(error instanceof DiscoveryError)) throw error;
-            if (error.code === 'discovery_private_host') throw privateNetwork(new URL(url).origin);
-            if (error.code === 'discovery_incomplete') {
+            if (error instanceof ApiError) throw error;
+            if (error instanceof DiscoveryError && error.code === 'discovery_private_host') {
+                throw privateNetwork(new URL(url).origin);
+            }
+            if (error instanceof DiscoveryError && error.code === 'discovery_incomplete') {
                 const missing = error.details?.['missingFields'];
                 const what = Array.isArray(missing) ? missing.join(', ') : missing;
                 throw new ApiError(400, `The login system's settings at ${url} are missing ${what}.`);
             }
-            throw new ApiError(400, unreadable);
+            // Any other failure to fetch or read the page, such as a field of the wrong type, which another program wrote
+            // and the plugin's steps meet with a TypeError.
+            if (error instanceof DiscoveryError || error instanceof TypeError) throw new ApiError(400, unreadable);
+            throw error;
         });
-    const tokenEndpointAuthentication = selectTokenEndpointAuthMethod(settings);
-    // The plugin signs such a key with a private key of Eigen's, and Eigen has none.
-    if (tokenEndpointAuthentication === 'private_key_jwt') {
-        throw new ApiError(
-            400,
-            'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
-        );
-    }
     await auth.api
         .registerSSOProvider({
             body: {
@@ -93,9 +96,10 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
                     clientSecret: input.clientSecret.trim(),
                     authorizationEndpoint: settings.authorization_endpoint,
                     tokenEndpoint: settings.token_endpoint,
-                    tokenEndpointAuthentication,
+                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(settings),
                     jwksEndpoint: settings.jwks_uri,
-                    userInfoEndpoint: settings.userinfo_endpoint,
+                    // The address is optional, so an empty one counts as none.
+                    userInfoEndpoint: settings.userinfo_endpoint || undefined,
                     // With the addresses stored, no sign-in fetches the settings page again.
                     skipDiscovery: true,
                     scopes: ['openid', 'email', 'profile'],

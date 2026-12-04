@@ -81,6 +81,10 @@ const settingsPages: Record<string, object> = {
     '/signed': { ...addresses, token_endpoint_auth_methods_supported: ['private_key_jwt'] },
     '/numeric-issuer': { ...addresses, issuer: 123 },
     '/object-token': { ...addresses, token_endpoint: {} },
+    '/array-issuer': { ...addresses, issuer: [`${SSO_STUB_ORIGIN}/array-issuer`] },
+    '/number-logout': { ...addresses, end_session_endpoint: 5 },
+    '/object-methods': { ...addresses, token_endpoint_auth_methods_supported: {} },
+    '/empty-userinfo': { ...addresses, userinfo_endpoint: '' },
 };
 
 // A login system as small as the plugin needs: its settings page, which lists its addresses, its keys, and a token and

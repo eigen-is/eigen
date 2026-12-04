@@ -1,6 +1,7 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
-// its org role, teams and last activity, and the storage each user's home takes. A member on a proven sign-in
-// provider's domain also gets its SSO state, and allowSso marks such members so their first SSO sign-in links them.
+// its org role, teams and last activity, and the storage each user's home takes. A member who is neither an admin
+// nor the owner, on a proven sign-in provider's domain, also gets its SSO state, and allowSso marks such members so
+// their first SSO sign-in links them.
 // A home is sized from its folder and databases through sizeUserHome, without booting it. That is still disk work, so
 // a few homes are sized at once and the result is cached for a few minutes.
 
@@ -38,7 +39,10 @@ export function getAdminGuestRows(): AdminUserRow[] {
 export function allowSso(userIds: readonly string[]): void {
     const qualified = new Set(getAdminUserRows().flatMap((row) => (row.sso ? [row.id] : [])));
     if (!userIds.every((id) => qualified.has(id))) {
-        throw new ApiError(400, "Only members on a proven sign-in provider's domain can use SSO");
+        throw new ApiError(
+            400,
+            "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO",
+        );
     }
     getAuthDrizzleDb()
         .update(user)
