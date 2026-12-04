@@ -53,10 +53,22 @@ async function idTokenFor(profile: Profile): Promise<string> {
     return `${signed}.${Buffer.from(signature).toString('base64url')}`;
 }
 
-// A login system as small as the plugin needs once Eigen handed it the addresses: its keys, and a token and a
-// userinfo endpoint.
+// A login system as small as the plugin needs: its settings page, which lists its addresses, its keys, and a token and
+// a userinfo endpoint. Under /moved the settings page is a redirect to the real one.
 async function answerAsLoginSystem(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === '/.well-known/openid-configuration') {
+        return Response.json({
+            issuer: SSO_STUB_ORIGIN,
+            authorization_endpoint: `${SSO_STUB_ORIGIN}/authorize`,
+            token_endpoint: `${SSO_STUB_ORIGIN}/token`,
+            jwks_uri: `${SSO_STUB_ORIGIN}/jwks`,
+            userinfo_endpoint: `${SSO_STUB_ORIGIN}/userinfo`,
+        });
+    }
+    if (pathname === '/moved/.well-known/openid-configuration') {
+        return Response.redirect(`${SSO_STUB_ORIGIN}/.well-known/openid-configuration`, 302);
+    }
     if (pathname === '/jwks') return Response.json({ keys: [publicJwk] });
     if (pathname === '/token') {
         const code = new URLSearchParams(await request.text()).get('code') ?? '';

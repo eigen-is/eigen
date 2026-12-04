@@ -1,16 +1,17 @@
-// What the admin's Users and Guests pages list: one row per account with its org role, teams and last activity,
-// read from the server-wide users database, and the storage each user's home takes. A home is sized from its folder
-// and databases through sizeUserHome, without booting it. That is still disk work, so a few homes are sized at once
-// and the result is cached for a few minutes.
+// What the admin's Users and Guests pages list: one row per account with its org role, teams, last activity and,
+// for a member on a proven sign-in provider's domain, its SSO state, read from the server-wide users database, and
+// the storage each user's home takes. A home is sized from its folder and databases through sizeUserHome, without
+// booting it. That is still disk work, so a few homes are sized at once and the result is cached for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
 import { eq, isNull, ne, or, sql } from 'drizzle-orm';
-import { member, session, team, teamMember, user } from '../../../auth-schema';
+import { account, member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { getServerConfig } from '../config/server-config';
+import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
+import { addressDomain, getServerConfig } from '../config/server-config';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
 
@@ -84,6 +85,8 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             email: user.email,
             createdAt: user.createdAt,
             lastLoginAt: user.lastLoginAt,
+            role: user.role,
+            emailVerified: user.emailVerified,
         })
         .from(user)
         .where(where)
@@ -110,6 +113,23 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         .from(session)
         .groupBy(session.userId)
         .all();
+    // Only a proven provider links an account or signs anyone in.
+    const provenDomains = new Set(
+        db
+            .select({ domain: ssoProvider.domain })
+            .from(ssoProvider)
+            .where(eq(ssoProvider.domainVerified, true))
+            .all()
+            .map((row) => row.domain),
+    );
+    const ssoUsers = new Set(
+        db
+            .selectDistinct({ userId: account.userId })
+            .from(account)
+            .where(ne(account.providerId, CREDENTIAL_PROVIDER_ID))
+            .all()
+            .map((row) => row.userId),
+    );
     const memberByUser = new Map(members.map((m) => [m.userId, m]));
     const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
     const teamsByUser = new Map<string, AdminUserRow['teams']>();
@@ -122,6 +142,11 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const m = memberByUser.get(u.id);
         const seen = [u.lastLoginAt, sessionByUser.get(u.id)].filter((d): d is Date => d != null);
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
+        let sso: AdminUserRow['sso'];
+        if (u.role !== GUEST_ROLE && provenDomains.has(addressDomain(u.email))) {
+            if (ssoUsers.has(u.id)) sso = 'linked';
+            else sso = u.emailVerified ? 'allowed' : 'eligible';
+        }
         return {
             id: u.id,
             name: u.name,
@@ -131,6 +156,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             createdAt: u.createdAt,
             lastActiveAt,
             teams: teamsByUser.get(u.id) ?? [],
+            ...(sso && { sso }),
         };
     });
 }

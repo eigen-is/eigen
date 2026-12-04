@@ -1,6 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the S3
-// configuration, the server status, the list of users and guests with their roles and teams, and a
-// user's deletion or password reset. Every route needs an admin or the owner.
+// configuration, the server status, the list of users and guests with their roles and teams, a
+// user's deletion or password reset, and the mark that lets a member sign in with SSO. Every route
+// needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -22,6 +23,7 @@ import type {
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
+import { allowSso } from '../lib/auth/sso';
 import { resolveBackupUpload, withoutBackupSecret } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
@@ -304,6 +306,17 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return getAllUsersUsage();
         },
         { auth: true },
+    )
+
+    // Only sets the mark: after a first SSO sign-in the login needs none, so a password reset is what takes SSO away.
+    .put(
+        '/settings/users/sso-mark',
+        async ({ body, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            allowSso(body.userIds);
+            return { success: true };
+        },
+        { body: t.Object({ userIds: t.Array(t.String()) }), auth: true },
     )
 
     .delete(

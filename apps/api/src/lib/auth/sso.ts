@@ -1,15 +1,17 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
 // address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
-// owner and admins sign in with a password. Making someone an admin therefore takes away every way in their SSO login
-// gave them, as an admin's password reset does, and no login keeps the provider's tokens. better-auth's hooks call
-// these, whichever route the sign-in or the role change came through.
+// owner and admins sign in with a password. An existing account is linked only once an admin marked it. Making someone
+// an admin takes away every way in their SSO login gave them, as an admin's password reset does, and no login keeps
+// the provider's tokens. better-auth's hooks call these, whichever route the sign-in or the role change came through.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
+import { ApiError } from '../core/errors';
 import { getOrgRole, getUserById, isGuest } from '../user';
+import { getAdminUserRows } from '../user/admin-users';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
@@ -44,6 +46,20 @@ export async function validateSsoLogin(data: {
         .where(and(eq(account.userId, incoming.id), eq(account.providerId, providerId)))
         .get();
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
+}
+
+// The mark is emailVerified, which better-auth requires before it links a login to an account. Only a member whose
+// row offers SSO qualifies, so a mark is always given for the provider that is there now, which removing it relies on.
+export function allowSso(userIds: readonly string[]): void {
+    const qualified = new Set(getAdminUserRows().flatMap((row) => (row.sso ? [row.id] : [])));
+    if (!userIds.every((id) => qualified.has(id))) {
+        throw new ApiError(400, "Only members on a proven sign-in provider's domain can use SSO");
+    }
+    getAuthDrizzleDb()
+        .update(user)
+        .set({ emailVerified: true })
+        .where(inArray(user.id, [...userIds]))
+        .run();
 }
 
 // Only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
