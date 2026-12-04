@@ -237,6 +237,15 @@ export const auth = betterAuth({
                 enabled: true,
             },
             organizationHooks: {
+                // The plugin lets an owner give the owner role, to another member or in a list on their own row.
+                // requireOwner and getOrgOwner read a plain 'owner' on one row, so either way leaves no clear owner.
+                beforeUpdateMemberRole: async ({ newRole }) => {
+                    if (newRole.split(',').includes('owner')) {
+                        throw new APIError('FORBIDDEN', {
+                            message: 'This server has one owner, so nobody can be made owner',
+                        });
+                    }
+                },
                 afterUpdateMemberRole: async ({ member }) => {
                     await dropSsoOfAdmin(member.userId);
                 },

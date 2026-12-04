@@ -28,6 +28,8 @@ The public config carries `defaultTeamId` next to `orgId`, since the client has 
 | `admin`  | Users, teams, team drives, guests and per-home backups, except of the owner's home |
 | `member` | Default. Uses the shared drives their teams own |
 
+Eigen has exactly one owner, the setup admin, and nobody changes the owner's row. An admin changes member and admin roles, but `beforeUpdateMemberRole` in `apps/api/src/lib/auth/auth.ts` refuses any new role whose list includes `owner`, the owner's own row included, because `requireOwner` and `getOrgOwner` look for one row whose role is exactly `owner`.
+
 `requireAdmin` and `requireOwner` (`apps/api/src/lib/auth/access.ts`) read the org role. Which settings route is whose, and the Admin app's `_owner` guard, are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md#settings-are-the-owners-the-pages-admins-need-are-theirs-too).
 
 ## The owner is out of reach of the admin plugin
