@@ -113,8 +113,9 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `EIGEN_SUBNET`, `EIGEN_UNBOUND_IP` | setup | Eigen's Docker network and the resolver's address in it, on a /24 no other network uses |
 | `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
 | `API_URL`, `VITE_*` | setup | Derived from `DOMAIN` |
+| `EIGEN_DEMO` | setup | A public demo, written only by `./eigen setup --demo` ([DEMO_MODE.md](DEMO_MODE.md)) |
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |
-| `COMPOSE_PROJECT_NAME`, `QUEUE_CHECK_INTERVAL`, `QUEUE_ALERT_THRESHOLD`, `QUEUE_ALERT_COOLDOWN`, `EIGEN_DEMO`, `EIGEN_DEMO_ADMIN_PASSWORD`, `EIGEN_SSO_PRIVATE_ORIGINS` | you | Advanced: the Compose project, the mail queue alert, [demo mode](DEMO_MODE.md), the origins of a sign-in provider on a private network, such as `https://auth.home.lan`, comma-separated; an entry that is not a bare origin stops the start. Add the key, then run `./eigen setup` again |
+| `COMPOSE_PROJECT_NAME`, `QUEUE_CHECK_INTERVAL`, `QUEUE_ALERT_THRESHOLD`, `QUEUE_ALERT_COOLDOWN`, `EIGEN_DEMO_ADMIN_PASSWORD`, `EIGEN_SSO_PRIVATE_ORIGINS` | you | Advanced: the Compose project, the mail queue alert, the password a [demo](DEMO_MODE.md)'s reset gives its admin, the origins of a sign-in provider on a private network, such as `https://auth.home.lan`, comma-separated; an entry that is not a bare origin stops the start. Add the key, then run `./eigen setup` again |
 
 ## The API reads three secrets as group 1000
 

@@ -7,6 +7,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Added
 
 - **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and marks spam in the message's headers, and Valkey keeps what it learns. It's on by default when you host mail, and the new setup question **Check incoming mail for spam?** turns it off. The two use about 120 MB more memory, and every install about 0.4 GB more disk. Spam still lands in the inbox
+- **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
 
 ## [0.5.0] - 2026-12-03
 

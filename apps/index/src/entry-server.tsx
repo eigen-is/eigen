@@ -1,50 +1,33 @@
+// The server side of the index app's prerender: renders one route to HTML, with TanStack Router's dehydration
+// <script> beside it, so the browser hydrates the matched tree in place instead of mounting a second copy. The
+// prerender script loads it through Vite and hands in what the server has no DOM to read, such as the page's own
+// article body and whether it renders the demo's landing page.
+
 import { createMemoryHistory } from '@tanstack/react-router';
 import { attachRouterServerSsrUtils, RouterServer } from '@tanstack/react-router/ssr/server';
+import { setPrerenderedDemo } from '@workspace/lib/public';
 import { renderToString } from 'react-dom/server';
 import type { PageArticle } from './content/manifest';
 import { setPrerenderBody } from './content/manifest';
 import { createAppRouter } from './router';
 
-// SSR entry — renders one route to HTML and produces TanStack Router's
-// dehydration <script>. Loaded by scripts/prerender.tsx through Vite's
-// ssrLoadModule. `article` is the page's own body — the prerender hands it in
-// so the route component can render it synchronously (the server has no DOM to
-// read it from).
-//
-// We follow TanStack's canonical SSR handshake (see createRequestHandler +
-// renderRouterToString in @tanstack/router-core / @tanstack/react-router):
-//   load → dehydrate → renderToString(<RouterServer/>) → setRenderFinished →
-//   takeBufferedHtml. Emitting the dehydrated router state on `window.$_TSR`
-//   lets RouterClient hydrate the matched tree IN PLACE, reproducing the same
-//   React.Suspense boundary the server emits around the <Outlet/>. Without it
-//   the client renders a different tree shape (no Suspense markers) and React
-//   discards the prerendered DOM, mounting a second copy beside it.
 export async function render(
     url: string,
     article: PageArticle | null,
+    demo: boolean,
 ): Promise<{ appHtml: string; dehydrationHtml: string }> {
     setPrerenderBody(article);
+    setPrerenderedDemo(demo);
     const router = createAppRouter(createMemoryHistory({ initialEntries: [url] }));
-    // manifest is undefined: this app has no SSR route-asset manifest. dehydrate
-    // only walks manifest.routes when a manifest is given (ssr-server.ts), so
-    // undefined is the correct minimal value — the dehydrated payload carries
-    // `manifest: void 0` and hydration reads no per-route assets.
+    // This app has no SSR route-asset manifest, and dehydrate reads one only when it is given.
     attachRouterServerSsrUtils({ router, manifest: undefined });
-    // attachRouterServerSsrUtils always assigns router.serverSsr; the router type
-    // marks it optional because it is populated post-construction, so narrow once.
     const { serverSsr } = router;
     if (!serverSsr) throw new Error('attachRouterServerSsrUtils did not attach serverSsr');
     await router.load();
-    // Dehydrate BEFORE the render so the serialized matches are queued, then the
-    // render walks the same matches and emits the Suspense boundary.
+    // Dehydrating before the render queues the matches, so the render emits the Suspense boundary the client expects.
     await serverSsr.dehydrate();
     const appHtml = renderToString(<RouterServer router={router} />);
-    // setRenderFinished lifts the script barrier; the buffered scripts are then
-    // flushed to the injected-HTML buffer on a queueMicrotask (ScriptBuffer.
-    // liftBarrier in ssr-server.ts). renderRouterToString calls takeBufferedHtml
-    // synchronously because it returns a streamed Response; our non-streaming
-    // prerender must await that one microtask first, or takeBufferedHtml() comes
-    // back empty (verified empirically against the installed 1.168.2 source).
+    // setRenderFinished flushes the buffered scripts on a microtask, so takeBufferedHtml is empty until one passes.
     serverSsr.setRenderFinished();
     await Promise.resolve();
     const dehydrationHtml = serverSsr.takeBufferedHtml() ?? '';

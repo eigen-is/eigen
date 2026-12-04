@@ -104,9 +104,15 @@
     import app space
     import app admin
 
-    # Landing page (fallback) — blog routes get per-route index.html with correct OG tags
+    # The public site (fallback): every prerendered route has its own index.html with its own OG tags
     handle {
         root * /www/index
+        # A demo server's landing page is the copy the prerender made for it. Caddy reads the env var at startup.
+        @demo_landing {
+            path /
+            expression `"{$EIGEN_DEMO:0}" == "1"`
+        }
+        rewrite @demo_landing /demo.html
         try_files {path} {path}/index.html /index.html
         file_server
     }

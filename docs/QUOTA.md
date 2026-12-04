@@ -90,7 +90,7 @@ The admin Users page sizes homes nobody has loaded, through `sizeUserHome` ([SER
 
 ## Over quota keeps the data and refuses growth
 
-When the owner lowers a server quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough. The usage bar (`packages/ui/src/components/home/usage.tsx`) clamps at full and turns red above 85%.
+When the owner lowers a server quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough. The usage bar (`packages/ui/src/components/home/usage.tsx`) clamps at full and turns red above 85%. Drive, the document apps and Space always show it in the sidebar; Mail, Calendar, Contacts and Chat show it only above 85%, so it warns there before a write is refused without taking their sidebars' room otherwise.
 
 The limits are soft. Every check reads usage and writes after, with no reservation, so concurrent uploads and several files in one request can each pass and together overshoot. That is by design: the overage is small, and the next write sees it.
 

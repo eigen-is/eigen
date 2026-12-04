@@ -29,7 +29,6 @@ const mailboxHref = (path: string) => `/box/${mailboxRouteSegment(path)}`;
 
 const renderIcon = (Icon: LucideIcon) => <Icon className="h-4 w-4" />;
 
-// Shown while the mailbox list is still loading or after it failed.
 const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
     path: box.path,
     name: box.label,
@@ -45,31 +44,6 @@ type EmailSidebarProps = {
     error?: Error | null;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
 };
-
-function MailboxRow({
-    item,
-    condensed,
-    onMoveToFolder,
-}: {
-    item: SidebarMailbox;
-    condensed: boolean;
-    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
-}) {
-    const label = item.unread > 0 ? `${item.name} (${item.unread})` : item.name;
-    if (onMoveToFolder) {
-        return (
-            <DroppableSidebarItem
-                icon={item.icon}
-                label={label}
-                to={item.href}
-                condensed={condensed}
-                acceptTypes={['email']}
-                onDrop={(data) => onMoveToFolder(data.ids, item.path)}
-            />
-        );
-    }
-    return <SidebarItem icon={item.icon} label={label} to={item.href} condensed={condensed} />;
-}
 
 export function EmailSidebar({
     condensed = false,
@@ -129,7 +103,32 @@ export function EmailSidebar({
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} />
+            <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
         </SidebarBody>
     );
+}
+
+function MailboxRow({
+    item,
+    condensed,
+    onMoveToFolder,
+}: {
+    item: SidebarMailbox;
+    condensed: boolean;
+    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+}) {
+    const label = item.unread > 0 ? `${item.name} (${item.unread})` : item.name;
+    if (onMoveToFolder) {
+        return (
+            <DroppableSidebarItem
+                icon={item.icon}
+                label={label}
+                to={item.href}
+                condensed={condensed}
+                acceptTypes={['email']}
+                onDrop={(data) => onMoveToFolder(data.ids, item.path)}
+            />
+        );
+    }
+    return <SidebarItem icon={item.icon} label={label} to={item.href} condensed={condensed} />;
 }

@@ -731,6 +731,30 @@ prepare_data() {
     }
 }
 
+# demo_state: what data/ holds, read as uid 1000, who alone may, as prepare_data reads it: built (the demo's seeded
+# world), set-up (any other server that finished its setup) or nothing. It fails when it cannot look.
+demo_state() {
+    if [ ! -d data ]; then return 0; fi
+    docker run --rm --user 1000:1000 --entrypoint sh -v "$PWD/data:/data" "$API_IMAGE" -c \
+        'if [ -e /data/server/.demo-seeded ]; then echo built; elif [ -e /data/server/config.json ]; then echo set-up; fi' \
+        </dev/null
+}
+
+# seed_demo: the demo's world, built by the seeder in a throwaway container with the API stopped, as the hourly reset
+# builds it, since the seeder writes the databases the API holds open.
+seed_demo() {
+    state=$(demo_state) || return 1
+    case $state in
+        built) return 0 ;;
+        set-up)
+            echo "data/ holds a server that is set up, and no demo world the seeder finished."
+            echo "Move data/ aside, or let scripts/demo-reset.sh wipe it and build the demo."
+            return 1
+            ;;
+    esac
+    dc stop eigen-api && dc run --rm --no-deps eigen-api bun run /app/apps/api/src/scripts/seed-demo.ts
+}
+
 # where_archive <archive>: how the CLI reaches it, as STAGE_ARG in the API's container and CLI_ARG on this folder. A
 # bare name is one in backups/, which both see; any other file is mounted read-only as /restore/<name>.
 where_archive() {
@@ -1028,6 +1052,15 @@ setup() {
     project
     EIGEN_PROJECT=$PROJECT
     export EIGEN_DOCKER_NETWORKS EIGEN_PROJECT
+    # Refused before configure writes EIGEN_DEMO=1, which would hand a real server's members to anonymous visitors.
+    case " $* " in *" --demo "*)
+        state=$(demo_state) || die "Could not read data/." "Fix what Docker says above, then run ./eigen setup again."
+        if [ "$state" = set-up ]; then
+            die "This server is set up already, and only an empty one becomes a demo." \
+                "Move data/ aside, then run ./eigen setup --demo again."
+        fi
+        ;;
+    esac
     with_pins cli configure "$@" || exit
     # The build the files came from, which finishes a swap that was cut off before any update wrote them.
     if [ "$MODE" = release ] && [ ! -e .eigen/bundle ]; then image api >.eigen/bundle; fi
@@ -1037,6 +1070,10 @@ setup() {
             dc build $(dc config --services | grep -vx eigen-api)
     fi
     step "Preparing data/ and backups/" "Data folders ready" "The data folders are not writable" prepare_data
+    # A demo is set up by its seeder, not in the browser. The line is the one the hourly reset requires.
+    if grep -q '^EIGEN_DEMO=1$' .env.production; then
+        step "Building the demo" "Demo built" "Could not build the demo" seed_demo
+    fi
     restart "Fix what it says, then run ./eigen setup again."
     api_cli setup-link
 }

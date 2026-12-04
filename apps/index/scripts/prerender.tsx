@@ -1,7 +1,8 @@
 // Turns the built single-page shell into a static page for every public route, such as the landing page, the blog
 // and each post, the Support pages, the About pages and the changelog. Each page gets its own title, description and
 // metadata, and the markup the route renders, which the browser then hydrates in place. It runs after the Vite
-// build, and a sitemap comes with it when the server's domain is known.
+// build. A second landing page, as a demo server shows it, comes with it, and a sitemap when the server's domain is
+// known.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,9 +11,11 @@ import { escapeXml } from '@workspace/lib/xml';
 import { createServer } from 'vite';
 import { withInlineScriptHashes } from '../../../vite.security-headers';
 import { previewCard } from '../src/content/about-media';
+import type { PageArticle } from '../src/content/manifest';
+import type * as EntryServer from '../src/entry-server';
 import type { ArticleBody, ContentManifest } from './lib/content-types';
 
-const ROOT = process.cwd(); // apps/index
+const ROOT = process.cwd();
 const DIST = join(ROOT, '..', '..', 'dist', 'index');
 const GEN = join(ROOT, 'src', 'content', '.generated');
 const DOMAIN = process.env['DOMAIN']?.replace(/\/+$/, '');
@@ -39,7 +42,6 @@ type PageMeta = {
     image?: string;
 };
 type ArticleRef = { collection: 'blog' | 'support' | 'about'; slug: string };
-type PageArticle = ArticleRef & { body: ArticleBody };
 // `canonical` overrides only the page's <link rel="canonical">, not its og:url or its sitemap entry.
 type PrerenderRoute = { path: string; meta: PageMeta; article?: ArticleRef; canonical?: string };
 
@@ -50,7 +52,7 @@ function routes(shellDescription: string): PrerenderRoute[] {
     const list: PrerenderRoute[] = [
         {
             // The landing page's first render is deterministic, so it hydrates in place: the wordmark starts at the
-            // first app, and the buttons and the install line wait for the public config.
+            // first app, and the waitlist and link buttons and the install line wait for the public config.
             path: '/',
             meta: {
                 title: 'eigen - a self-hosted alternative to Google Workspace',
@@ -209,20 +211,20 @@ async function main() {
         logLevel: 'error',
     });
     try {
-        const { render } = (await vite.ssrLoadModule('/src/entry-server.tsx')) as {
-            render: (url: string, article: PageArticle | null) => Promise<{ appHtml: string; dehydrationHtml: string }>;
-        };
+        const { render } = (await vite.ssrLoadModule('/src/entry-server.tsx')) as typeof EntryServer;
         const shell = readFileSync(join(DIST, 'index.html'), 'utf-8');
         // index.html holds the site's description, which the home page and the blog index keep and every other page
         // replaces in the meta description and og:description.
         const shellDescription = shell.match(/<meta name="description"\s+content="([^"]*)"/)?.[1];
         if (!shellDescription) throw new Error('index.html has no meta description');
-        const all = routes(shellDescription);
-        for (const route of all) {
+
+        // A demo page says so on its <html>, so its first client render matches it.
+        const prerenderPage = async (route: PrerenderRoute, demo: boolean): Promise<string> => {
             const article = route.article ? readArticle(route.article) : null;
-            const { appHtml, dehydrationHtml } = await render(route.path, article);
-            // The browser's React hoists the <link rel="preload"> it emits for an image into <head>, but renderToString
-            // leaves it atop #app, so it moves to <head> here or hydration mismatches and the page renders twice.
+            const { appHtml, dehydrationHtml } = await render(route.path, article, demo);
+            // The browser's React hoists the <link rel="preload"> it emits for an image into <head>, but
+            // renderToString leaves it atop #app, so it moves to <head> here or hydration mismatches and the page
+            // renders twice.
             const hoisted = appHtml.match(/^(?:\s*<link\b[^>]*>)+/)?.[0] ?? '';
             const appBody = appHtml.slice(hoisted.length);
             // The page's own body is inlined so the first client render has it at once, with </ escaped so the body
@@ -232,13 +234,24 @@ async function main() {
                 : '';
             const canonicalUrl = route.canonical ?? route.meta.url;
             const canonical = canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}"/>` : '';
-            const page = withMeta(shell, route.meta, shellDescription)
+            const page = withMeta(
+                demo ? shell.replace('<html lang="en">', '<html lang="en" data-demo>') : shell,
+                route.meta,
+                shellDescription,
+            )
                 .replace('</head>', `${hoisted}${canonical}${jsonLd(route.meta)}</head>`)
                 // TanStack's dehydration script is a plain inline script, so it sets window.$_TSR as the HTML parses,
                 // before the deferred entry module runs RouterClient's hydrate().
                 .replace('<div id="app"></div>', `<div id="app">${appBody}</div>${inlined}${dehydrationHtml}`);
             // The dehydration scripts differ per page, so the CSP meta gets this page's hashes.
-            writeFileSync(outFile(route.path), withInlineScriptHashes(page));
+            return withInlineScriptHashes(page);
+        };
+
+        const all = routes(shellDescription);
+        for (const route of all) {
+            writeFileSync(outFile(route.path), await prerenderPage(route, false));
+            // A demo server's Caddy serves this copy at /.
+            if (route.path === '/') writeFileSync(join(DIST, 'demo.html'), await prerenderPage(route, true));
             console.log(`Prerendered ${route.path}`);
         }
         if (PUBLIC_ORIGIN) writeFileSync(join(DIST, 'sitemap.xml'), sitemap(all));

@@ -2,13 +2,13 @@
 // every hour. AppShell renders it. It shows nothing on a server that is not in demo mode.
 
 import { useAuth } from '@workspace/lib/auth';
-import { usePublicConfig } from '@workspace/lib/public';
+import { useDemoMode } from '@workspace/lib/public';
 
 export function DemoBanner() {
-    const { data: config } = usePublicConfig();
+    const demoMode = useDemoMode();
     const { user } = useAuth();
 
-    if (!config?.demoMode) return null;
+    if (!demoMode) return null;
 
     const firstName = user?.name?.split(' ')[0];
 

@@ -176,7 +176,7 @@ The bar of every document app is a `CenteredToolbar`: menus left, the icon row a
 **The grip at the top left of every app is a shadcn `NavigationMenu`, not a `DropdownMenu`, because it is a list of links that opens as the mouse rests on it.** Radix's NavigationMenu waits 200 ms before it opens, so a pointer passing on its way to the browser's tabs opens nothing, and closes 150 ms after the mouse leaves the grip and the panel. It leaves the focus where it was while the mouse opens it, so an editor keeps the keys; a DropdownMenu would take the focus as it opens. A click, a tap or Enter opens it too.
 
 - Radix toggles on every click, so the press aimed at a grip the resting mouse just opened would close it. `NavigationMenuTrigger` keeps an open menu open on a mouse click; a tap or a key still toggles.
-- The panel is not portaled: it sits `absolute` under its trigger, so it needs `w-max` to size to its content instead of to the grip's width.
+- The panel is not portaled: it sits `absolute` under its trigger, so it needs `w-max` to size to its content instead of to the grip's width. It sits at `z-[51]`, one above the portals: a bar menu left open stays open while the mouse rests on the grip, since a hover is no press outside it, and at the same `z-50` that menu, later in the DOM, would cover the panel.
 - Its panel has no `role="menu"`, so `OPEN_MENU` names its `data-slot` too: a press on the canvas only closes it, and Vector's keys stand down while it is open, as for any menu.
 
 ## The bar's menus come in Google's order
@@ -316,6 +316,7 @@ A suggestion input inside a dialog is a `role="combobox"` with `aria-expanded`, 
 | In-content floating UI | 10 | inline autocompletes, suggestion lists |
 | Sheet canvas overlays | 8 to 30 | selection, freeze handles, scrollbars, under `cellArea` |
 | Portaled UI | 50 | shadcn and Radix menus, popovers, dialogs, tooltips; `FilePreview` |
+| In-place menu panel | 51 | the app switcher's `NavigationMenuContent`, which is not portaled |
 | Inline full-screen overlay | 100 | slides `PresentMode` |
 | Toaster | library | Sonner stacks itself |
 

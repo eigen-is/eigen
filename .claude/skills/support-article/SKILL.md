@@ -18,6 +18,7 @@ Prose rules, article types, formatting and frontmatter live in `docs/SUPPORT-STY
 | A new capability is a job of its own | Write **one new article** |
 | The feature can't be confirmed in the code | Write **nothing**, and say why |
 | A fix or a new limit touches a rare case, such as one more kind of picture an import skips | Change **no article**: an article names only what a reader plans around ([style guide § 4](../../../docs/SUPPORT-STYLE-GUIDE.md#4-structure-one-article-one-job-diátaxis)) |
+| A control now shows only in some apps or under a condition, such as a bar that appears only when storage is nearly full | Name **only the default**: the one place a reader looks. The conditions go in the domain doc; articles are mostly how-tos and stay simple |
 
 Corrections are minimal, never a rewrite. Bump `updated:` (today, `YYYY-MM-DD`) only on files you actually changed.
 

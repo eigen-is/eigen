@@ -63,6 +63,235 @@ type CalendarSidebarProps = {
     condensed?: boolean;
 };
 
+export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
+    const { user } = useAuth();
+    const ownerId = user?.id ?? '';
+    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
+    const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
+    const updateCalendar = useUpdateCalendar(ownerId);
+    const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
+    const { exportCalendar, isExporting } = useExportCalendar();
+    const importCalendar = useImportCalendar();
+    const importFromDevice = useImportCalendarFromDevice();
+    const isGuest = useIsGuest();
+    const { isMobile } = useLayout();
+    const { setMode } = useCalendarViewPreference();
+    // Outside a view, such as on the not-found page, the views open on today.
+    const view = useMatch({ from: '/_auth/view/$mode/$date', shouldThrow: false })?.context;
+    const focus = view?.focus ?? new Date();
+    const focusKey = toLocalDateString(focus);
+
+    const [configCalendar, setConfigCalendar] = useState<CalendarItem | null>(null);
+    const [configDialogOpen, setConfigDialogOpen] = useState(false);
+    const [createCalendarOpen, setCreateCalendarOpen] = useState(false);
+
+    const [configSharedCalendar, setConfigSharedCalendar] = useState<SharedCalendar | null>(null);
+    const [sharedConfigDialogOpen, setSharedConfigDialogOpen] = useState(false);
+    const [createEventOpen, setCreateEventOpen] = useState(false);
+    // The calendar the picked file goes into; null while no import dialog is open.
+    const [importTarget, setImportTarget] = useState<{ ownerId: string; calendarId: string } | null>(null);
+
+    const { personalShared, teamShared } = useMemo(() => {
+        const personal: SharedCalendar[] = [];
+        const team: SharedCalendar[] = [];
+        for (const shared of sharedCalendars) {
+            const parsed = parseOwnerId(shared.ownerUserId);
+            if (parsed.type === 'team') {
+                team.push(shared);
+            } else {
+                personal.push(shared);
+            }
+        }
+        return { personalShared: personal, teamShared: team };
+    }, [sharedCalendars]);
+
+    const sharedCalendarLabel = useSharedCalendarLabel(teamShared);
+
+    const handleEditCalendar = (calendar: CalendarItem) => {
+        setConfigCalendar(calendar);
+        setConfigDialogOpen(true);
+    };
+
+    const handleCreateCalendar = () => {
+        setConfigCalendar(null);
+        setCreateCalendarOpen(true);
+    };
+
+    const handleEditSharedCalendar = (shared: SharedCalendar) => {
+        setConfigSharedCalendar(shared);
+        setSharedConfigDialogOpen(true);
+    };
+
+    return (
+        <>
+            <SidebarBody>
+                <SidebarPrimaryButton
+                    icon={CalendarPlus}
+                    label="Create event"
+                    condensed={condensed}
+                    onClick={() => setCreateEventOpen(true)}
+                />
+
+                {isMobile && (
+                    <SidebarSection condensed={condensed}>
+                        {CALENDAR_VIEW_MODES.map((mode) => {
+                            const Icon = VIEW_ICONS[mode];
+                            return (
+                                <SidebarItem
+                                    key={mode}
+                                    icon={<Icon className="h-4 w-4" />}
+                                    label={CALENDAR_VIEW_LABELS[mode]}
+                                    to="/view/$mode/$date"
+                                    params={{ mode, date: focusKey }}
+                                    keepSearch
+                                    onClick={() => {
+                                        if (mode !== view?.mode) setMode(mode);
+                                    }}
+                                    condensed={condensed}
+                                />
+                            );
+                        })}
+                    </SidebarSection>
+                )}
+
+                <div className="app-gutter-bleed overflow-auto flex-1">
+                    <SidebarSection
+                        condensed={condensed}
+                        title="My calendars"
+                        loading={calendarsLoading}
+                        action={
+                            <TooltipButton icon={Plus} tooltipText="Add new calendar" onClick={handleCreateCalendar} />
+                        }
+                    >
+                        {calendars.map((calendar) => (
+                            <CalendarRow
+                                key={calendar.id}
+                                color={calendar.color}
+                                label={calendar.name}
+                                checked={calendar.visible}
+                                condensed={condensed}
+                                onToggle={() => updateCalendar.mutate({ id: calendar.id, visible: !calendar.visible })}
+                                onEdit={() => handleEditCalendar(calendar)}
+                                onImport={
+                                    isGuest ? undefined : () => setImportTarget({ ownerId, calendarId: calendar.id })
+                                }
+                                onExport={isGuest ? undefined : () => void exportCalendar(ownerId, calendar.id)}
+                            />
+                        ))}
+                    </SidebarSection>
+
+                    {personalShared.length > 0 && (
+                        <SidebarSection condensed={condensed} title="Shared with me" loading={sharedLoading}>
+                            {personalShared.map((shared) => (
+                                <CalendarRow
+                                    key={shared.id}
+                                    color={shared.color || shared.calendarColor}
+                                    label={shared.calendarName}
+                                    checked={shared.visible}
+                                    condensed={condensed}
+                                    onToggle={() =>
+                                        updateSharedCalendar.mutate({ id: shared.id, visible: !shared.visible })
+                                    }
+                                    onEdit={() => handleEditSharedCalendar(shared)}
+                                />
+                            ))}
+                        </SidebarSection>
+                    )}
+
+                    {teamShared.length > 0 && (
+                        <SidebarSection condensed={condensed} title="Team calendars" loading={sharedLoading}>
+                            {teamShared.map((shared) => {
+                                const label = sharedCalendarLabel(shared);
+                                return (
+                                    <CalendarRow
+                                        key={shared.id}
+                                        color={shared.color || shared.calendarColor}
+                                        label={label}
+                                        checked={shared.visible}
+                                        condensed={condensed}
+                                        onToggle={() =>
+                                            updateSharedCalendar.mutate({ id: shared.id, visible: !shared.visible })
+                                        }
+                                        onEdit={() => handleEditSharedCalendar({ ...shared, calendarName: label })}
+                                        onImport={
+                                            isGuest || shared.permission !== 'write'
+                                                ? undefined
+                                                : () =>
+                                                      setImportTarget({
+                                                          ownerId: shared.ownerUserId,
+                                                          calendarId: shared.calendarId,
+                                                      })
+                                        }
+                                        onExport={
+                                            isGuest
+                                                ? undefined
+                                                : () => void exportCalendar(shared.ownerUserId, shared.calendarId)
+                                        }
+                                    />
+                                );
+                            })}
+                        </SidebarSection>
+                    )}
+                </div>
+
+                {/* Keyed by the focused day, so a view that moves brings the month it shows back to its focus. */}
+                {!condensed && (
+                    <div className="app-gutter-bleed border-t pt-2">
+                        <MiniMonth key={focusKey} mode={view?.mode} focus={focus} />
+                    </div>
+                )}
+
+                <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            </SidebarBody>
+
+            <CalendarConfigDialog
+                open={configDialogOpen}
+                onOpenChange={setConfigDialogOpen}
+                calendar={configCalendar}
+            />
+
+            <CalendarConfigDialog
+                open={createCalendarOpen}
+                onOpenChange={setCreateCalendarOpen}
+                calendar={null}
+                calendarCount={calendars.length + sharedCalendars.length}
+            />
+
+            <SharedCalendarConfigDialog
+                open={sharedConfigDialogOpen}
+                onOpenChange={setSharedConfigDialogOpen}
+                sharedCalendar={configSharedCalendar}
+            />
+
+            <CreateEventDialog open={createEventOpen} onOpenChange={setCreateEventOpen} />
+
+            {/* Always mounted: closing the picker on a pick must not unmount the progress dialog it owns. */}
+            <FileImportPicker
+                open={!!importTarget}
+                onOpenChange={(open) => {
+                    if (!open) setImportTarget(null);
+                }}
+                title="Import events"
+                accept={ICS_ACCEPT}
+                canPick={(item) => isIcsFile(item.mimeType, item.name)}
+                onDeviceFile={(file) => {
+                    if (importTarget) importFromDevice.mutate({ file, ...importTarget });
+                }}
+                onDrivePick={(item) => {
+                    if (!importTarget) return;
+                    importCalendar.mutate({
+                        drive: { sourceOwnerId: item.ownerId, sourceMountId: item.mountId, sourcePathId: item.id },
+                        ...importTarget,
+                    });
+                }}
+                pending={importCalendar.isPending || importFromDevice.isPending}
+                progressTitle="Importing events"
+            />
+            <ProgressDialog open={isExporting} title="Exporting calendar" />
+        </>
+    );
+}
+
 function CalendarCheckbox({ color, checked, onChange }: { color: string; checked: boolean; onChange: () => void }) {
     return (
         <button
@@ -83,8 +312,6 @@ function CalendarCheckbox({ color, checked, onChange }: { color: string; checked
     );
 }
 
-// No onExport means the calendar cannot be downloaded here: it lives in another user's home, or the viewer is a guest.
-// No onImport means nothing can be brought in either: those two cases, plus a team calendar the viewer may only read.
 function CalendarRow({
     color,
     label,
@@ -146,230 +373,5 @@ function CalendarRow({
                 </>
             )}
         </div>
-    );
-}
-
-export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
-    const { user } = useAuth();
-    const ownerId = user?.id || '';
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
-    const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
-    const updateCalendar = useUpdateCalendar(ownerId);
-    const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
-    const { exportCalendar, isExporting } = useExportCalendar();
-    const importCalendar = useImportCalendar();
-    const importFromDevice = useImportCalendarFromDevice();
-    const isGuest = useIsGuest();
-    const { isMobile } = useLayout();
-    const { setMode } = useCalendarViewPreference();
-    // Outside a view, such as on the not-found page, the views open on today.
-    const view = useMatch({ from: '/_auth/view/$mode/$date', shouldThrow: false })?.context;
-    const focus = view?.focus ?? new Date();
-    const focusKey = toLocalDateString(focus);
-
-    const [configCalendar, setConfigCalendar] = useState<CalendarItem | null>(null);
-    const [configDialogOpen, setConfigDialogOpen] = useState(false);
-    const [createCalendarOpen, setCreateCalendarOpen] = useState(false);
-
-    const [configSharedCalendar, setConfigSharedCalendar] = useState<SharedCalendar | null>(null);
-    const [sharedConfigDialogOpen, setSharedConfigDialogOpen] = useState(false);
-    const [createEventOpen, setCreateEventOpen] = useState(false);
-    // The calendar the picked file goes into; null while no import dialog is open.
-    const [importTarget, setImportTarget] = useState<{ ownerId: string; calendarId: string } | null>(null);
-
-    const { personalShared, teamShared } = useMemo(() => {
-        const personal: SharedCalendar[] = [];
-        const team: SharedCalendar[] = [];
-        for (const sc of sharedCalendars) {
-            const parsed = parseOwnerId(sc.ownerUserId);
-            if (parsed.type === 'team') {
-                team.push(sc);
-            } else {
-                personal.push(sc);
-            }
-        }
-        return { personalShared: personal, teamShared: team };
-    }, [sharedCalendars]);
-
-    const sharedCalendarLabel = useSharedCalendarLabel(teamShared);
-
-    const handleEditCalendar = (cal: CalendarItem) => {
-        setConfigCalendar(cal);
-        setConfigDialogOpen(true);
-    };
-
-    const handleCreateCalendar = () => {
-        setConfigCalendar(null);
-        setCreateCalendarOpen(true);
-    };
-
-    const handleEditSharedCalendar = (sc: SharedCalendar) => {
-        setConfigSharedCalendar(sc);
-        setSharedConfigDialogOpen(true);
-    };
-
-    return (
-        <>
-            <SidebarBody>
-                <SidebarPrimaryButton
-                    icon={CalendarPlus}
-                    label="Create event"
-                    condensed={condensed}
-                    onClick={() => setCreateEventOpen(true)}
-                />
-
-                {isMobile && (
-                    <SidebarSection condensed={condensed}>
-                        {CALENDAR_VIEW_MODES.map((mode) => {
-                            const Icon = VIEW_ICONS[mode];
-                            return (
-                                <SidebarItem
-                                    key={mode}
-                                    icon={<Icon className="h-4 w-4" />}
-                                    label={CALENDAR_VIEW_LABELS[mode]}
-                                    to="/view/$mode/$date"
-                                    params={{ mode, date: focusKey }}
-                                    keepSearch
-                                    onClick={() => {
-                                        if (mode !== view?.mode) setMode(mode);
-                                    }}
-                                    condensed={condensed}
-                                />
-                            );
-                        })}
-                    </SidebarSection>
-                )}
-
-                <div className="app-gutter-bleed overflow-auto flex-1">
-                    <SidebarSection
-                        condensed={condensed}
-                        title="My calendars"
-                        loading={calendarsLoading}
-                        action={
-                            <TooltipButton icon={Plus} tooltipText="Add new calendar" onClick={handleCreateCalendar} />
-                        }
-                    >
-                        {calendars.map((cal) => (
-                            <CalendarRow
-                                key={cal.id}
-                                color={cal.color}
-                                label={cal.name}
-                                checked={cal.visible}
-                                condensed={condensed}
-                                onToggle={() => updateCalendar.mutate({ id: cal.id, visible: !cal.visible })}
-                                onEdit={() => handleEditCalendar(cal)}
-                                onImport={isGuest ? undefined : () => setImportTarget({ ownerId, calendarId: cal.id })}
-                                onExport={isGuest ? undefined : () => void exportCalendar(ownerId, cal.id)}
-                            />
-                        ))}
-                    </SidebarSection>
-
-                    {personalShared.length > 0 && (
-                        <SidebarSection condensed={condensed} title="Shared with me" loading={sharedLoading}>
-                            {personalShared.map((sc) => (
-                                <CalendarRow
-                                    key={sc.id}
-                                    color={sc.color || sc.calendarColor}
-                                    label={sc.calendarName}
-                                    checked={sc.visible}
-                                    condensed={condensed}
-                                    onToggle={() => updateSharedCalendar.mutate({ id: sc.id, visible: !sc.visible })}
-                                    onEdit={() => handleEditSharedCalendar(sc)}
-                                />
-                            ))}
-                        </SidebarSection>
-                    )}
-
-                    {teamShared.length > 0 && (
-                        <SidebarSection condensed={condensed} title="Team calendars" loading={sharedLoading}>
-                            {teamShared.map((sc) => {
-                                const label = sharedCalendarLabel(sc);
-                                return (
-                                    <CalendarRow
-                                        key={sc.id}
-                                        color={sc.color || sc.calendarColor}
-                                        label={label}
-                                        checked={sc.visible}
-                                        condensed={condensed}
-                                        onToggle={() =>
-                                            updateSharedCalendar.mutate({ id: sc.id, visible: !sc.visible })
-                                        }
-                                        onEdit={() => handleEditSharedCalendar({ ...sc, calendarName: label })}
-                                        onImport={
-                                            isGuest || sc.permission !== 'write'
-                                                ? undefined
-                                                : () =>
-                                                      setImportTarget({
-                                                          ownerId: sc.ownerUserId,
-                                                          calendarId: sc.calendarId,
-                                                      })
-                                        }
-                                        onExport={
-                                            isGuest
-                                                ? undefined
-                                                : () => void exportCalendar(sc.ownerUserId, sc.calendarId)
-                                        }
-                                    />
-                                );
-                            })}
-                        </SidebarSection>
-                    )}
-                </div>
-
-                {/* Keyed by the focused day, so a view that moves brings the month it shows back to its focus. */}
-                {!condensed && (
-                    <div className="app-gutter-bleed border-t pt-2">
-                        <MiniMonth key={focusKey} mode={view?.mode} focus={focus} />
-                    </div>
-                )}
-
-                <StorageUsage className="mt-auto" condensed={condensed} />
-            </SidebarBody>
-
-            <CalendarConfigDialog
-                open={configDialogOpen}
-                onOpenChange={setConfigDialogOpen}
-                calendar={configCalendar}
-            />
-
-            <CalendarConfigDialog
-                open={createCalendarOpen}
-                onOpenChange={setCreateCalendarOpen}
-                calendar={null}
-                calendarCount={calendars.length + sharedCalendars.length}
-            />
-
-            <SharedCalendarConfigDialog
-                open={sharedConfigDialogOpen}
-                onOpenChange={setSharedConfigDialogOpen}
-                sharedCalendar={configSharedCalendar}
-            />
-
-            <CreateEventDialog open={createEventOpen} onOpenChange={setCreateEventOpen} />
-
-            {/* Always mounted: closing the picker on a pick must not unmount the progress dialog it owns. */}
-            <FileImportPicker
-                open={!!importTarget}
-                onOpenChange={(open) => {
-                    if (!open) setImportTarget(null);
-                }}
-                title="Import events"
-                accept={ICS_ACCEPT}
-                canPick={(item) => isIcsFile(item.mimeType, item.name)}
-                onDeviceFile={(file) => {
-                    if (importTarget) importFromDevice.mutate({ file, ...importTarget });
-                }}
-                onDrivePick={(item) => {
-                    if (!importTarget) return;
-                    importCalendar.mutate({
-                        drive: { sourceOwnerId: item.ownerId, sourceMountId: item.mountId, sourcePathId: item.id },
-                        ...importTarget,
-                    });
-                }}
-                pending={importCalendar.isPending || importFromDevice.isPending}
-                progressTitle="Importing events"
-            />
-            <ProgressDialog open={isExporting} title="Exporting calendar" />
-        </>
     );
 }

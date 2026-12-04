@@ -1,12 +1,12 @@
 # Demo mode
 
-> **TLDR:** Demo mode is a deployment shape, not a code mode. A release install with `EIGEN_DEMO=1` lets visitors in through one public route, `GET /p/demo/enter`, as a random persona from a pool of 20. `scripts/demo-reset.sh` wipes the data root every hour and reruns `apps/api/src/scripts/seed-demo.ts`, which builds the "Tuimel Festival" world through the real product surfaces. What surprises: the reset is the security model, so the app only guards what a visitor could do within the hour; the reset shares the launcher's lock; and on a real install every demo branch is dead code.
+> **TLDR:** Demo mode is a deployment shape, not a code mode. A release install set up with `./eigen setup --demo`, which writes `EIGEN_DEMO=1`, lets visitors in through one public route, `GET /p/demo/enter`, as a random persona from a pool of 20. `scripts/demo-reset.sh` wipes the data root every hour and reruns `apps/api/src/scripts/seed-demo.ts`, which builds the "Tuimel Festival" world through the real product surfaces. What surprises: the reset is the security model, so the app only guards what a visitor could do within the hour; the reset shares the launcher's lock; and on a real install every demo branch is dead code.
 
 A demo box is a public Eigen that anyone can try without an account. A visitor clicks **Enter demo** and lands in a shared workspace as a persona: one of the made-up staff of the festival, an ordinary member account the seeder creates, with a team drive, chats, mail, calendars and documents already in it. The sign-in is real, through the same scoped-password mechanism guests use ([GUEST-ACCESS.md](GUEST-ACCESS.md)). Everything else is the normal product on a normal release install ([SELF-HOSTING.md](SELF-HOSTING.md)), with a handful of guards and the hourly reset added.
 
 ## One env var turns the whole instance into a demo
 
-`isDemo()` (`apps/api/src/lib/config/env.ts`) reads `EIGEN_DEMO === '1'`. It is an env var, not a server setting: the whole instance is the mode, so no admin UI can toggle it and it cannot drift onto a real box. `docker-compose.yml` passes it through with a default of `0`, and `./eigen update` keeps every key of `.env.production` it does not own.
+`isDemo()` (`apps/api/src/lib/config/env.ts`) reads `EIGEN_DEMO === '1'`. It is an env var, not a server setting: the whole instance is the mode, so no admin UI can toggle it and it cannot drift onto a real box. Setup writes it only for the `--demo` flag and never asks, because the hourly reset wipes the server, and a question every self-hoster answers is one a few would answer Yes to by mistake. A rerun keeps it, and `./eigen update` leaves it as it is. `docker-compose.yml` passes it through with a default of `0`.
 
 The branches are few, and each is inert when the var is unset:
 
@@ -14,7 +14,8 @@ The branches are few, and each is inert when the var is unset:
 - `messageSend` (`apps/api/src/lib/mail/mail-domain.ts`) throws a 403 that says outgoing email is off, and the message stays in Drafts. The guard is not in `sendMail`, because `sendMail` serves every fire-and-forget notification, where a throw only becomes a logged error. Compose is the one send a person waits on.
 - `isMailAppEnabled()` keeps the Mail app on without hosted mail, so the seeded mailboxes show.
 - `arePublicLinksEnabled()` (`apps/api/src/lib/config/server-settings.ts`) answers false whatever the setting says, so nothing anyone uploads to the demo can be opened by a public link ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#public-links-are-never-on-a-demo-server)).
-- `/p/config` carries `demoMode`, the one flag the frontend reads. The login card and the landing page swap sign-in for an **Enter demo** button, and `DemoBanner` says the workspace is shared and resets every hour.
+- `/p/config` carries `demoMode`, which the frontend reads through `useDemoMode`. The login card and the landing page swap sign-in for an **Enter demo** button, and `DemoBanner` says the workspace is shared and resets every hour.
+- The frontend container gets `EIGEN_DEMO` too, and Caddy serves the copy of the landing page that the prerender made for a demo server, so the landing page shows the demo from its first paint ([HELP-CENTER.md](HELP-CENTER.md#a-demo-server-serves-its-own-copy-of-the-landing-page)).
 - The auth guard and the entry route below.
 
 ## The entry route signs a visitor in as a persona
@@ -54,7 +55,9 @@ Wiping the full root instead of restoring a golden tarball dates the whole world
 
 ## A demo box is a release install with the reset turned on
 
-The release bundle ships `scripts/demo-reset.sh` and `scripts/systemd/` to every install (`apps/api/src/cli/bootstrap.ts`). Install Eigen as [SELF-HOSTING.md](SELF-HOSTING.md) describes and answer No to hosting mail. Add `EIGEN_DEMO=1` to `.env.production`, and optionally `EIGEN_DEMO_ADMIN_PASSWORD` (unset, the seeder prints a random one), then run `./eigen setup` again. Build the world with `./scripts/demo-reset.sh` rather than the setup link, since the seeder refuses a completed setup. Then install the hourly timer:
+The release bundle ships `scripts/demo-reset.sh` and `scripts/systemd/` to every install (`apps/api/src/cli/bootstrap.ts`). Install Eigen as [SELF-HOSTING.md](SELF-HOSTING.md) describes, with `./eigen setup --demo`. Setup then asks no mail question, writes no relay and refuses `--mail` and `--relay`, since a demo hosts and sends no mail.
+
+Setup builds the world instead of printing a setup link. It reads `data/` first as uid 1000, in a throwaway container: a demo world already built (`data/server/.demo-seeded`) is left alone, and an empty data root gets the seeder with the API stopped, as the reset runs it. A server that finished any other setup is refused before configure writes `EIGEN_DEMO=1`, because demo mode would hand its real members to anonymous visitors through the entry route. So setup never wipes a server: a real one becomes a demo only once its `data/` is moved aside. Setup ends by printing where visitors enter and the commands below, which install the hourly timer:
 
 ```bash
 cp scripts/systemd/eigen-demo-reset.service scripts/systemd/eigen-demo-reset.timer /etc/systemd/system/
@@ -122,7 +125,7 @@ Every day in the calendar seed counts from the festival Saturday, the first Satu
 
 ## Running the seeder
 
-Locally: `cd apps/api && EIGEN_DATA_ROOT=/abs/data MAIL_DOMAIN=tuimel.example bun run src/scripts/seed-demo.ts`. `EIGEN_DEMO_ADMIN_PASSWORD` and `EIGEN_DEMO_PERSONA_PASSWORD` fix the admin's and every persona's password, for a tool that signs in as them, such as the About pages' capture tool ([HELP-CENTER.md § Filming the demo](HELP-CENTER.md#filming-the-demo)); unset, each is random. On a box the reset runs it by absolute path, because the image's working directory is `/app/apps/api`. `seed-demo.test.ts` spawns the whole seeder in about 30 s, so it runs on CI, and locally with `EIGEN_SLOW_TESTS=1` after you touch `scripts/demo/` or a reader it decodes with ([TESTING.md](TESTING.md)).
+Locally: `cd apps/api && EIGEN_DATA_ROOT=/abs/data MAIL_DOMAIN=tuimel.example bun run src/scripts/seed-demo.ts`. `EIGEN_DEMO_ADMIN_PASSWORD` and `EIGEN_DEMO_PERSONA_PASSWORD` fix the admin's and every persona's password, for a tool that signs in as them, such as the About pages' capture tool ([HELP-CENTER.md § Filming the demo](HELP-CENTER.md#filming-the-demo)); unset, each is random. On a box setup and the reset run it by absolute path, because the image's working directory is `/app/apps/api`. `seed-demo.test.ts` spawns the whole seeder in about 30 s, so it runs on CI, and locally with `EIGEN_SLOW_TESTS=1` after you touch `scripts/demo/` or a reader it decodes with ([TESTING.md](TESTING.md)).
 
 ## The About films show only what the demo holds
 

@@ -18,11 +18,11 @@ type ContactsSidebarProps = {
     onAssignLabel?: (contactIds: string[], labelId: string) => void;
 };
 
+const getLabelPath = (label: Label) => `/label/${label.id.toLowerCase()}`;
+
 export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSidebarProps) {
     const { data: labels = [], isLoading: loading, error } = useLabels();
     const { data: myTeams = [] } = useMyTeams();
-
-    const getLabelPath = (label: Label) => `/label/${label.id.toLowerCase()}`;
 
     return (
         <SidebarBody>
@@ -69,7 +69,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                 )}
             </div>
 
-            <StorageUsage className="mt-auto" condensed={condensed} />
+            <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
         </SidebarBody>
     );
 }
