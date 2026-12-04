@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, archive, delete, spam]
 related: [mail/move-email-between-folders, mail/work-with-several-emails, mail/get-started]
 order: 40
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 
 When you are done with a message, you can keep it out of the way without losing it, throw it away, or flag it as junk. This page covers all three: **Archive**, **Delete**, and **Report spam**.
@@ -26,12 +26,22 @@ To bring an archived message back, open **Archive** in the sidebar and move the 
 
 ## Report spam
 
-If a message is junk, report it. **Report spam** moves it to your **Spam** mailbox and takes it out of the Inbox.
+If a message is junk, report it. **Report spam** moves it to your **Spam** mailbox and takes it out of the Inbox. When your server filters spam, reporting a message also teaches the filter, so it catches more like it.
 
 1. Open the message, or right-click it in the list.
 2. Click the **Report spam** button in the toolbar, or choose **Report spam** from the menu.
 
-The **Report spam** button is hidden when you are already in the **Spam** mailbox. If a real message ends up in Spam by mistake, open **Spam** in the sidebar and move it back to your Inbox.
+The **Report spam** button is hidden when you are already in the **Spam** mailbox.
+
+## Get a message back from Spam
+
+A real message can end up in Spam by mistake, either reported by you or caught by the spam filter when it arrived. **Not spam** moves it back to your Inbox.
+
+1. Open **Spam** in the sidebar.
+2. Open the message, or right-click it in the list.
+3. Click the **Not spam** button in the toolbar, or choose **Not spam** from the menu.
+
+The filter learns that the message was wanted. If the message holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. **Move to folder** moves a message out of Spam too, but teaches the filter nothing and leaves an invitation out of your calendar.
 
 ## Delete a message
 
@@ -60,7 +70,7 @@ Deleting from any other mailbox only moves the message to **Trash**, so you can 
 
 ## Undo, and where you land next
 
-Archiving a message, sending it to Trash, or reporting spam shows a short message at the bottom of the window with an **Undo** action next to it. Click **Undo** and the message goes back to the mailbox it came from. If you have keyboard shortcuts turned on, **z** undoes the last action as well. See [Keyboard shortcuts in Mail](/support/mail/keyboard-shortcuts).
+Archiving a message, sending it to Trash, reporting spam, or marking it as not spam shows a short message at the bottom of the window with an **Undo** action next to it. Click **Undo** and the message goes back to the mailbox it came from. Undoing **Report spam** or **Not spam** also tells the spam filter the opposite, so it ends on your last word. If you have keyboard shortcuts turned on, **z** undoes the last action as well. See [Keyboard shortcuts in Mail](/support/mail/keyboard-shortcuts).
 
 When you act on a message you have open, Mail takes you on to another one. You choose which: open [**Mail**](/space/email) in Space and set **After archiving, deleting, or reporting spam** to **Go to the mail below (older)** (the default), **Go to the mail above (newer)**, or **Go back to the list**.
 

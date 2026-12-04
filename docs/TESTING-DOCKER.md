@@ -14,7 +14,7 @@ On a moved tag, the containerd store drops `repo@sha256:<old>` and lists the old
 
 ## Each harness proves one path, and they run one at a time
 
-Run them one at a time, since two can pick the same subnet; `./docker/test-all.sh` runs them in turn. Each script's header lists what it probes; `HARNESS_KEEP=1` leaves the scratch install up.
+Run them one at a time, since two can pick the same subnet; `./docker/test-all.sh` runs them in turn. Each script's header lists what it probes; `HARNESS_KEEP=1` leaves the scratch install up. The scratch folder is made under `$TMPDIR` and must lie outside the checkout (`docker/probe-lib.sh`). On a Mac that runs Docker through Colima, only the home folder is shared with the Docker VM, and the Mac's `$TMPDIR` is not in it, so set `TMPDIR` to a folder under the home folder.
 
 | Harness | What it proves |
 |---|---|
@@ -25,7 +25,7 @@ Run them one at a time, since two can pick the same subnet; `./docker/test-all.s
 | `test-host-proxies.sh` | nginx, Caddy and Apache in front of `eigen-static` with the snippets setup writes. |
 | `test-release.sh` | The release gate: the previous published release is installed, seeded, updated to this one and rolled back, then update, rollback and breaking releases run in a registry of its own. |
 | `test-boot.sh` | The arm64 gate: the candidate images answer `/eigen/health`. Needs a candidate on ghcr.io, so `test-all.sh` skips it. |
-| `test-mail-hardening.sh` | The mail hardening of [MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address), and the spam filter of [MAIL.md § rspamd scores only what other servers send on port 25](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25), probes 17 to 22. `PROBES=2,3,4` runs a subset. |
+| `test-mail-hardening.sh` | The mail hardening of [MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address), and the spam filter of [MAIL.md § rspamd scores only what other servers send on port 25](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25), probes 17 to 26: probe 23 checks that no sender can write the Authentication-Results iMIP trusts, probe 24 routes spam to Junk, probe 25 teaches rspamd through a move, and probe 26 delivers a DKIM-signed invitation. `PROBES=2,3,4` runs a subset. |
 
 ## A local gate run of a new release needs its version in the tree
 

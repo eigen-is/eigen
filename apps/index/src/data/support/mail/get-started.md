@@ -7,7 +7,7 @@ tags: [mail, getting-started, email, inbox]
 related: [mail/read-and-reply, mail/compose-and-send, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -30,7 +30,7 @@ The sidebar on the left holds your mailboxes. Click one to see the messages in i
 - **Inbox** is where new mail arrives. It's the first thing you see when you open Mail.
 - **Drafts** holds messages you've started but not sent yet.
 - **Sent** keeps a copy of everything you've sent.
-- **Spam** holds the mail you reported as junk.
+- **Spam** holds the mail you reported as junk, and mail that looked like spam when it arrived.
 - **Trash** holds messages you've deleted.
 - **Archive** is for mail you want to keep out of the Inbox without deleting it.
 
@@ -54,7 +54,7 @@ The toolbar above the message has the actions you'll use most:
 
 - **Reply**, **Reply all**, and **Forward** to respond or pass the message on.
 - **Archive** to move it to the Archive.
-- **Report spam** to move it to Spam.
+- **Report spam** to move it to Spam. In Spam, **Not spam** takes its place and moves the message back to the Inbox.
 - **Delete** to send it to the Trash.
 
 The **More actions** menu (the **⋮** button) adds **Print**, **Download**, and **Move to folder**.

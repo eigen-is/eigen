@@ -86,7 +86,7 @@ Whole-server and per-home backups go to `backups/` in the install folder, mounte
 
 ## Compose profiles
 
-`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?", "Host email on this server?" and "Check incoming mail for spam?", which setup asks only with mail: yes at first, then the last answer. Run setup again to change it. The `spam` profile runs rspamd and Valkey, and Postfix reads `COMPOSE_PROFILES` to leave rspamd out of port 25 without it. Changing any profile recreates Postfix, since it gets the whole value. The spam filter is on by default with mail: an update (`configure --backfill`) adds `spam` to an install that hosts mail and has no `RSPAMD_PASSWORD`, so it was never asked.
+`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?", "Host email on this server?" and "Check incoming mail for spam?", which setup asks only with mail: yes at first, then the last answer. Run setup again to change it. The `spam` profile runs rspamd and Valkey. Postfix reads `COMPOSE_PROFILES` to leave rspamd out of port 25 without it, and the API to file marked mail in Junk and teach rspamd only with it. Changing any profile recreates Postfix, since it gets the whole value. The spam filter is on by default with mail: an update (`configure --backfill`) adds `spam` to an install that hosts mail and has no `RSPAMD_PASSWORD`, so it was never asked.
 
 | Setup | Profiles | Services | Published ports |
 |---|---|---|---|
@@ -111,7 +111,7 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `EIGEN_STATIC_HOST`, `EIGEN_STATIC_PORT` | setup | Where `eigen-static` listens for your web server (`127.0.0.1:8080` by default) |
 | `SMTP_RELAY_HOST`, `SMTP_RELAY_PORT`, `SMTP_RELAY_USER`, `SMTP_RELAY_PASSWORD` | setup | The relay. Postfix sends through it with hosted mail, the API without. Details in [SERVER-SETTINGS.md § Hosted mail and the relay are environment, not settings](SERVER-SETTINGS.md#hosted-mail-and-the-relay-are-environment-not-settings) |
 | `EIGEN_SUBNET`, `EIGEN_UNBOUND_IP` | setup | Eigen's Docker network and the resolver's address in it, on a /24 no other network uses |
-| `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
+| `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once, which the API sends when it teaches rspamd ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
 | `API_URL`, `VITE_*` | setup | Derived from `DOMAIN` |
 | `EIGEN_DEMO` | setup | A public demo, written only by `./eigen setup --demo` ([DEMO_MODE.md](DEMO_MODE.md)) |
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |
