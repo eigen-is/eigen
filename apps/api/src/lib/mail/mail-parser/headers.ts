@@ -34,6 +34,8 @@ export type PartHeaders = Pick<
     authenticationResults: string[];
     // The date the topmost `Received` header ends in, after its last `;`: the last server's stamp.
     receivedDate: Date | undefined;
+    // rspamd's verdict, `X-Eigen-Spam: Yes`. Our MTA strips every copy a sender wrote before rspamd adds its own.
+    spam: boolean;
 };
 
 type HeaderLine = { key: string; value: string };
@@ -83,6 +85,7 @@ export function parseHeaders(head: Buffer): PartHeaders {
         subject: subject && libmime.decodeWords(subject),
         date,
         receivedDate,
+        spam: first('x-eigen-spam')?.value.toLowerCase() === 'yes',
         from: addresses('from').at(-1),
         replyTo: addresses('reply-to').at(-1),
         to: oneOrMany(addresses('to')),

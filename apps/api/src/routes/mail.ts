@@ -168,11 +168,15 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, body, user }): Promise<void> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageMove(body.messageId, body.targetMailbox);
+            return await (await getMailClient(user)).messageMove(body.messageId, body.targetMailbox, body.train);
         },
         {
             auth: true,
-            body: t.Object({ messageId: t.String(), targetMailbox: t.String() }),
+            body: t.Object({
+                messageId: t.String(),
+                targetMailbox: t.String(),
+                train: t.Optional(t.Union([t.Literal('spam'), t.Literal('ham')])),
+            }),
         },
     )
     .put(

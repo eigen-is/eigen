@@ -3,4 +3,4 @@
 export type { PartHeaders } from './headers';
 export { REPLIED_TO_HEADER } from './headers';
 export { parseMail } from './parse';
-export { splitMime } from './split';
+export { parseRootHeaders, splitMime } from './split';

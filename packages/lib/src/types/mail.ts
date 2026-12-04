@@ -144,6 +144,9 @@ export type SentMailResult = EmailDraft & { failedRecipients?: string[] };
 // What importing one `.eml` yields: the message it became, by the id every other mail route addresses.
 export type ImportMailResult = { id: string };
 
+// What a move tells the spam filter the user meant, such as Report spam teaching spam.
+export type SpamTraining = 'spam' | 'ham';
+
 export type NewDraft = {
     id?: string;
     subject?: string;

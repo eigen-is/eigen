@@ -1,8 +1,15 @@
 // Mail is the mail part of a user's Home: the inbox, folders, drafts and sending, as the mail routes
 // and the mail app use them. It keeps the messages in a mail store and turns the changes the store
-// discovers, such as new mail arriving, into live updates and notifications for the user.
+// discovers, such as new mail arriving, into live updates and notifications for the user. Arriving mail
+// lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
 
-import { canonicalMailbox, MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
+import {
+    canonicalMailbox,
+    MAILBOX_DRAFTS,
+    MAILBOX_INBOX,
+    MAILBOX_JUNK,
+    MAILBOX_SENT,
+} from '@workspace/lib/constants/mailboxes';
 import { NEW_MAIL_TAG } from '@workspace/lib/notification/tags';
 import type {
     Attachment,
@@ -15,13 +22,14 @@ import type {
     MaildirMailbox,
     NewDraft,
     SentMailResult,
+    SpamTraining,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
 import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
-import { isDemo, isMailAppEnabled } from '../config/env';
+import { isDemo, isMailAppEnabled, isSpamFilterEnabled } from '../config/env';
 import { getMailDomain, isMemberDomainAddress } from '../config/server-config';
 import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from '../core';
 import type { Home } from '../home';
@@ -34,7 +42,7 @@ import { streamStorageFile } from '../storage';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
-import { parseMail, splitMime } from './mail-parser';
+import { parseMail, parseRootHeaders, splitMime } from './mail-parser';
 import type { MailSearchOptions } from './mail-store';
 import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
@@ -42,6 +50,7 @@ import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
 import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
+import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
 import { buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
@@ -79,7 +88,7 @@ export class Mail {
         const isNew = await this.store.init({
             received: (email, isNewMessage) => {
                 this.emit(SSEventType.MAIL_RECEIVED, { messageId: email.id, mailbox: email.mailbox });
-                if (isNewMessage && email.fromShort) {
+                if (isNewMessage && email.fromShort && email.mailbox !== MAILBOX_JUNK) {
                     this.home.notifications.persist({
                         type: 'mail',
                         title: `New mail from ${email.fromShort}`,
@@ -131,9 +140,20 @@ export class Mail {
     }
 
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
-        const uniqueId = await this.store.append(MAILBOX_INBOX, message, { receivedAt });
+        let spam = false;
+        if (isSpamFilterEnabled()) {
+            // The root headers alone: a message too large for the full parse must not escape Junk by failing it.
+            try {
+                spam = parseRootHeaders(message).spam;
+            } catch (error) {
+                console.error('mail: reading the spam verdict failed', error);
+            }
+        }
+        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
+        // An invitation held in Junk never reaches the calendar.
+        if (spam) return uniqueId;
 
-        // Process iMIP calendar attachments (blocking so event exists before client queries)
+        // Awaited, so an invitation's event exists before the app asks for it.
         try {
             const parsed = parseMail(message);
             const hasCalendar = parsed.attachments.some(isCalendarPart);
@@ -240,7 +260,7 @@ export class Mail {
         this.readNotificationOnceInboxRead();
     }
 
-    public async messageMove(messageId: string, targetMailbox: string): Promise<void> {
+    public async messageMove(messageId: string, targetMailbox: string, train?: SpamTraining): Promise<void> {
         targetMailbox = canonicalMailbox(targetMailbox);
         const email = this.store.getSummary(messageId);
         if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
@@ -249,6 +269,12 @@ export class Mail {
 
         this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox: email.mailbox, toMailbox: targetMailbox });
         this.readNotificationOnceInboxRead();
+        if (train) {
+            this.store
+                .getRawMessage(messageId)
+                .then((bytes) => learn(bytes, train))
+                .catch((error) => console.error(`rspamd: reading message ${messageId} to learn it failed`, error));
+        }
     }
 
     public async messageCopy(messageId: string, targetMailbox: string): Promise<void> {
