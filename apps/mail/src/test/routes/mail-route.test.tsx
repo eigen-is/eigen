@@ -3,11 +3,12 @@
 // never reopens the message. Closing keeps the search's ?q=. A message opened from the composer leaves the compose
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
-// the open message open. Report spam reaches the server teaching spam from the toolbar, its menu and the list's menu,
-// and in Spam, Not spam takes its place and teaches ham. A search row in Spam offers Not spam too. With the keyboard
+// the open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in
+// Spam, Not spam takes its place and moves it to the inbox. A search row in Spam offers Not spam too. With the keyboard
 // shortcuts on, `!` in Spam and `e` in Archive move nothing, so the open message stays open and the cursor stays put.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { Email, MaildirMailbox, SpamTraining } from '@workspace/lib/types/mail';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -57,11 +58,11 @@ const MAILBOXES: MaildirMailbox[] = [
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
 ];
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
-// Each move the route asks for, with what it teaches the spam filter.
-type Move = { mailbox: string; train?: SpamTraining };
-const moves: Move[] = [];
-const recordMove = ({ mailbox, train }: Move) => {
-    moves.push({ mailbox, train });
+// Each mailbox the route asks a move to.
+type Move = { mailbox: string };
+const moves: string[] = [];
+const recordMove = ({ mailbox }: Move) => {
+    moves.push(mailbox);
 };
 const moveMutation = { ...mutation, mutate: recordMove, mutateAsync: async (move: Move) => recordMove(move) };
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
@@ -287,10 +288,12 @@ const clickMenuItem = (item: Element | undefined) =>
 const kebabItem = async (label: string) => {
     const kebab = [...document.querySelectorAll('button[aria-label="More actions"]')].at(-1);
     await settle(() => kebab?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
-    return [...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === label);
+    const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label);
+    await waitUntil(() => item() !== undefined, `the open message's menu to offer ${label}`);
+    return item();
 };
 
-test("Report spam teaches spam from the toolbar, its menu and the list's menu, and Not spam is not offered", async () => {
+test("Report spam moves to Junk from the toolbar, its menu and the list's menu, and Not spam is not offered", async () => {
     await open('/box/inbox');
     moves.length = 0;
     await clickRow(0);
@@ -302,14 +305,10 @@ test("Report spam teaches spam from the toolbar, its menu and the list's menu, a
     await clickMenuItem(fromKebab);
     expect(await menuItem(0, 'Not spam')).toBeUndefined();
     await clickMenuItem(await menuItem(0, 'Report spam'));
-    expect(moves).toEqual([
-        { mailbox: 'Junk', train: 'spam' },
-        { mailbox: 'Junk', train: 'spam' },
-        { mailbox: 'Junk', train: 'spam' },
-    ]);
+    expect(moves).toEqual(['Junk', 'Junk', 'Junk']);
 });
 
-test('in Spam, Not spam takes the place of Report spam and moves to the inbox teaching ham', async () => {
+test('in Spam, Not spam takes the place of Report spam and moves to the inbox', async () => {
     await open('/box/junk');
     moves.length = 0;
     await clickRow(0);
@@ -319,22 +318,18 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox te
     await clickMenuItem(await kebabItem('Not spam'));
     expect(await menuItem(0, 'Report spam')).toBeUndefined();
     await clickMenuItem(await menuItem(0, 'Not spam'));
-    expect(moves).toEqual([
-        { mailbox: 'INBOX', train: 'ham' },
-        { mailbox: 'INBOX', train: 'ham' },
-        { mailbox: 'INBOX', train: 'ham' },
-    ]);
+    expect(moves).toEqual(['INBOX', 'INBOX', 'INBOX']);
 });
 
-test('the folder picker moves to Spam teaching nothing', async () => {
+test('the folder picker moves to Spam', async () => {
     await open('/box/inbox');
     moves.length = 0;
     const folder = await menuItem(0, 'Move to folder');
     await settle(() => folder?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
-    const spam = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Spam');
-    expect(spam).toBeDefined();
-    await clickMenuItem(spam);
-    expect(moves).toEqual([{ mailbox: 'Junk', train: undefined }]);
+    const spam = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Spam');
+    await waitUntil(() => spam() !== undefined, 'the Move to folder submenu to show Spam');
+    await clickMenuItem(spam());
+    expect(moves).toEqual(['Junk']);
 });
 
 test("a search row in Spam offers Not spam, though the list is the inbox's", async () => {
@@ -343,14 +338,12 @@ test("a search row in Spam offers Not spam, though the list is the inbox's", asy
     await act(async () => {
         if (input) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'prize');
         input?.dispatchEvent(new Event('input', { bubbles: true }));
-        // The search bar waits 200 ms before it searches.
-        await new Promise((resolve) => setTimeout(resolve, 250));
     });
-    expect(row(0)?.textContent).toContain('Prize');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
     expect(await menuItem(0, 'Report spam')).toBeUndefined();
     moves.length = 0;
     await clickMenuItem(await menuItem(0, 'Not spam'));
-    expect(moves).toEqual([{ mailbox: 'INBOX', train: 'ham' }]);
+    expect(moves).toEqual(['INBOX']);
 });
 
 const press = (key: string, shiftKey = false) =>
@@ -369,6 +362,7 @@ test.each([
     await press(key, shift);
     expect(page.search()).toEqual({ mailId: id });
     await settle(() => closeButton()?.click());
+    await waitUntil(() => !('mailId' in page.search()), 'the message to close');
     await press('j');
     expect(cursorRow()).toBe(row(0));
     await press(key, shift);

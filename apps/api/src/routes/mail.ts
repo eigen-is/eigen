@@ -15,7 +15,7 @@ import type {
     NewDraft,
     SentMailResult,
 } from '@workspace/lib/types/mail';
-import { mailAttachmentName, SPAM_TRAININGS } from '@workspace/lib/types/mail';
+import { mailAttachmentName } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import type { ElysiaCustomStatusResponse, Static } from 'elysia';
 import { Elysia, t } from 'elysia';
@@ -46,7 +46,7 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, importFromDriveSchema, optionalEnum } from './shared-schemas';
+import { attachmentReferenceSchema, importFromDriveSchema } from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -168,15 +168,11 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, body, user }): Promise<void> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageMove(body.messageId, body.targetMailbox, body.train);
+            return await (await getMailClient(user)).messageMove(body.messageId, body.targetMailbox);
         },
         {
             auth: true,
-            body: t.Object({
-                messageId: t.String(),
-                targetMailbox: t.String(),
-                train: optionalEnum(SPAM_TRAININGS),
-            }),
+            body: t.Object({ messageId: t.String(), targetMailbox: t.String() }),
         },
     )
     .put(

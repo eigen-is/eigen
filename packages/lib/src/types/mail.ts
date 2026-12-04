@@ -82,6 +82,8 @@ export type ParsedMail = {
     repliedToId?: string | undefined;
     // Raw `Authentication-Results` header values, topmost first.
     authenticationResults?: string[] | undefined;
+    // rspamd's spam verdict on the message's own headers.
+    spam?: boolean | undefined;
 };
 
 export type EmailSummary = {
@@ -142,10 +144,6 @@ export type SentMailResult = EmailDraft & { failedRecipients?: string[] };
 
 // What importing one `.eml` yields: the message it became, by the id every other mail route addresses.
 export type ImportMailResult = { id: string };
-
-// What a move tells the spam filter the user meant, such as Report spam teaching spam.
-export const SPAM_TRAININGS = ['spam', 'ham'] as const;
-export type SpamTraining = (typeof SPAM_TRAININGS)[number];
 
 export type NewDraft = {
     id?: string;

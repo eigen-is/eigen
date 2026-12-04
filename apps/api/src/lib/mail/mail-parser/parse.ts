@@ -156,5 +156,6 @@ export function parseMail(bytes: Buffer): ParsedMail {
         repliedToId: headers.repliedToId,
         references: headers.references,
         authenticationResults: headers.authenticationResults,
+        spam: headers.spam,
     };
 }

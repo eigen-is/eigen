@@ -1,6 +1,5 @@
 // Splits a message's raw bytes into its tree of MIME parts, each with its headers and its still-encoded body, for
 // the parser to decode. Mail is written by strangers, so the split caps the header size and the number of parts.
-// A caller that needs only the envelope, such as delivery reading the spam verdict, reads the root headers alone.
 
 import { EML_MIME } from '@workspace/lib/types/file-kinds';
 import type { PartHeaders } from './headers';
@@ -22,7 +21,9 @@ export type MimePart = {
 };
 
 export function splitMime(raw: Buffer): MimePart {
-    const bytes = withoutBom(raw);
+    // A .eml an editor saved can open with a UTF-8 BOM. Left in place it becomes part of the first header's
+    // name, so that header — often the only envelope header a file carries — is silently lost.
+    const bytes = raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf ? raw.subarray(3) : raw;
     let pos = 0;
     let count = 0;
 
@@ -104,27 +105,6 @@ export function splitMime(raw: Buffer): MimePart {
     };
 
     return readPart(null, null);
-}
-
-// The message's own headers, read without walking its parts, so a message too deep or too wide for splitMime still
-// gives its envelope.
-export function parseRootHeaders(raw: Buffer): PartHeaders {
-    const bytes = withoutBom(raw);
-    let end = 0;
-    while (end < bytes.length) {
-        const newline = bytes.indexOf(0x0a, end);
-        const next = newline === -1 ? bytes.length : newline + 1;
-        if (isBlankLine(bytes.subarray(end, next))) break;
-        end = next;
-    }
-    if (end > MAX_HEAD_SIZE) throw new Error('Max header size for a MIME node exceeded');
-    return parseHeaders(bytes.subarray(0, end));
-}
-
-// A .eml an editor saved can open with a UTF-8 BOM. Left in place it becomes part of the first header's name, so that
-// header, often the only envelope header a file carries, is silently lost.
-function withoutBom(raw: Buffer): Buffer {
-    return raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf ? raw.subarray(3) : raw;
 }
 
 function isBlankLine(line: Buffer): boolean {

@@ -152,7 +152,11 @@ export function EmailDetail({
                     footer={email.attachments.map(
                         (attachment) =>
                             isCalendarPart(attachment) && (
-                                <CalendarInviteWidget key={attachment.index} invite={attachment.calendarInvite} />
+                                <CalendarInviteWidget
+                                    key={attachment.index}
+                                    invite={attachment.calendarInvite}
+                                    held={email.mailbox === MAILBOX_JUNK && email.spam === true}
+                                />
                             ),
                     )}
                 />

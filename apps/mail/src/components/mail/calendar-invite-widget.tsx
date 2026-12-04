@@ -1,6 +1,7 @@
 // The card Mail draws under a message that carries a calendar invitation: the event's title, time, place and
 // organizer, whether it was canceled or is an answer, and View in Calendar to open it there. The message view draws
-// one per calendar attachment, from the summary the server read out of the file.
+// one per calendar attachment, from the summary the server read out of the file. An invitation the spam filter held
+// has no event to open yet, so its card says that Not spam adds it.
 
 import { getCalendarAppUrl } from '@workspace/lib/api';
 import { calendarEventLink, formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
@@ -12,9 +13,11 @@ import { Calendar } from 'lucide-react';
 type CalendarInviteWidgetProps = {
     // null when the server could not read the file, undefined when the payload has no summary; both draw the error card.
     invite: CalendarInvite | null | undefined;
+    // The message sits in Spam with the spam filter's mark, so delivery held its invitation back.
+    held: boolean;
 };
 
-export function CalendarInviteWidget({ invite }: CalendarInviteWidgetProps) {
+export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps) {
     if (!invite) {
         return (
             <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
@@ -26,6 +29,8 @@ export function CalendarInviteWidget({ invite }: CalendarInviteWidgetProps) {
 
     const isCancelled = invite.method === 'CANCEL';
     const isReply = invite.method === 'REPLY';
+    // A cancel or an answer concerns an event already on the calendar.
+    const heldInSpam = held && !isCancelled && !isReply;
     const organizer = invite.organizer
         ? invite.organizer.name
             ? `${invite.organizer.name} <${invite.organizer.email}>`
@@ -59,18 +64,23 @@ export function CalendarInviteWidget({ invite }: CalendarInviteWidgetProps) {
                 </p>
                 {invite.location && <p className="text-xs text-muted-foreground">{invite.location}</p>}
                 {organizer && <p className="text-xs text-muted-foreground">Organizer: {organizer}</p>}
+                {heldInSpam && (
+                    <p className="text-xs text-muted-foreground">In Spam. Not spam adds it to your calendar.</p>
+                )}
             </div>
-            <Button variant="outline" size="sm" className="shrink-0" asChild>
-                <a
-                    href={
-                        invite.uid
-                            ? calendarEventLink({ date: invite.startTime, eventId: invite.uid })
-                            : getCalendarAppUrl()
-                    }
-                >
-                    View in Calendar
-                </a>
-            </Button>
+            {!heldInSpam && (
+                <Button variant="outline" size="sm" className="shrink-0" asChild>
+                    <a
+                        href={
+                            invite.uid
+                                ? calendarEventLink({ date: invite.startTime, eventId: invite.uid })
+                                : getCalendarAppUrl()
+                        }
+                    >
+                        View in Calendar
+                    </a>
+                </Button>
+            )}
         </div>
     );
 }

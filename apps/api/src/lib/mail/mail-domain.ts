@@ -21,8 +21,8 @@ import type {
     ImportMailResult,
     MaildirMailbox,
     NewDraft,
+    ParsedMail,
     SentMailResult,
-    SpamTraining,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
 import type { SSEventMail } from '@workspace/lib/types/sse';
@@ -42,7 +42,7 @@ import { streamStorageFile } from '../storage';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
-import { parseMail, parseRootHeaders, splitMime } from './mail-parser';
+import { parseMail, splitMime } from './mail-parser';
 import type { MailSearchOptions } from './mail-store';
 import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
@@ -71,8 +71,6 @@ function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T
 }
 
 export class Mail {
-    private learning: Promise<void> = Promise.resolve();
-
     public constructor(
         public readonly home: Home,
         private store: MaildirStore,
@@ -142,23 +140,18 @@ export class Mail {
     }
 
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
-        let spam = false;
-        if (isSpamFilterEnabled()) {
-            // The root headers alone, and Junk when even they don't read: spam must not escape Junk by failing a parse.
-            try {
-                spam = parseRootHeaders(message).spam;
-            } catch (error) {
-                console.error('mail: reading the spam verdict failed, so the message goes to Junk', error);
-                spam = true;
-            }
+        let parsed: ParsedMail | undefined;
+        try {
+            parsed = parseMail(message);
+        } catch (error) {
+            console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
+        const spam = isSpamFilterEnabled() && parsed?.spam === true;
         const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
-        // An invitation held in Junk waits for Not spam.
-        if (spam) return uniqueId;
-
-        // Awaited, so an invitation's event exists before the app asks for it.
-        await this.actOnInvitation(message).catch((error) => console.error('iMIP processing failed:', error));
-
+        // An invitation held in Junk waits for a rescue. Awaited, so the event exists before the app asks for it.
+        if (parsed && !spam) {
+            await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
+        }
         return uniqueId;
     }
 
@@ -248,22 +241,25 @@ export class Mail {
         this.readNotificationOnceInboxRead();
     }
 
-    public async messageMove(messageId: string, targetMailbox: string, train?: SpamTraining): Promise<void> {
+    public async messageMove(messageId: string, targetMailbox: string): Promise<void> {
         targetMailbox = canonicalMailbox(targetMailbox);
         const email = this.store.getSummary(messageId);
         if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
 
-        // Only a move into or out of Junk says what the user thinks of a message.
+        // Into Junk is a report and Junk to the inbox a rescue; any other move, such as Junk to Trash, may be tidying.
         const fromJunk = email.mailbox === MAILBOX_JUNK;
-        const toJunk = targetMailbox === MAILBOX_JUNK;
-        const learnAs = fromJunk !== toJunk && train === (toJunk ? 'spam' : 'ham') ? train : undefined;
-        if (train && !learnAs) console.info(`rspamd: not learning a move from ${email.mailbox} to ${targetMailbox}`);
+        const rescue = fromJunk && targetMailbox === MAILBOX_INBOX;
+        const learnAs = !fromJunk && targetMailbox === MAILBOX_JUNK ? 'spam' : rescue ? 'ham' : undefined;
 
-        // Not spam lets through what delivery held back. The user's move never depends on it: a failure is logged.
-        if (learnAs === 'ham' && targetMailbox === MAILBOX_INBOX) {
+        // A rescue lets through the invitation delivery held back, which rspamd's mark on the file shows. The
+        // user's move never depends on it: a failure is logged.
+        if (rescue) {
             await this.store
                 .getRawMessage(messageId)
-                .then((bytes) => this.actOnInvitation(Buffer.from(bytes)))
+                .then((bytes) => {
+                    const parsed = parseMail(Buffer.from(bytes));
+                    return parsed.spam ? this.actOnInvitation(parsed) : undefined;
+                })
                 .catch((error) => console.error('iMIP processing failed:', error));
         }
 
@@ -271,18 +267,16 @@ export class Mail {
 
         this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox: email.mailbox, toMailbox: targetMailbox });
         this.readNotificationOnceInboxRead();
-        // One learn at a time, in the order of the moves, so a report and its quick undo reach rspamd as the user
-        // said them. Nothing waits for it, and each reads its message only on its turn, so a long queue holds ids.
         if (learnAs && isSpamFilterEnabled()) {
-            this.learning = this.learning
-                .then(async () => learn(await this.store.getRawMessage(messageId), learnAs))
-                .catch((error) => console.error(`rspamd: reading message ${messageId} to learn it failed`, error));
+            void this.store
+                .getRawMessage(messageId)
+                .then((bytes) => learn(bytes, learnAs))
+                .catch((error) => console.error(`mail: reading message ${messageId} to learn it failed`, error));
         }
     }
 
     // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
-    private async actOnInvitation(message: Buffer): Promise<void> {
-        const parsed = parseMail(message);
+    private async actOnInvitation(parsed: ParsedMail): Promise<void> {
         if (!parsed.attachments.some(isCalendarPart)) return;
         const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? null;
         const verdict = verifyImipSender(parsed.authenticationResults, getMailDomain(), from?.split('@')[1] ?? null);

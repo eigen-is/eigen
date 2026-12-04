@@ -97,11 +97,11 @@ function filed(mailbox: string, id: string): boolean {
         .some((f) => f.startsWith(id));
 }
 
-function move(messageId: string, targetMailbox: string, train?: unknown): Promise<Response> {
+function move(messageId: string, targetMailbox: string): Promise<Response> {
     return authedRequest(user.sessionToken, `/mail/${user.id}/message/move`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messageId, targetMailbox, train }),
+        body: JSON.stringify({ messageId, targetMailbox }),
     });
 }
 
@@ -155,7 +155,7 @@ describe('Delivery routes on the spam verdict', () => {
         expect(await subjectsIn('inbox')).toContain('Forwarded spam');
     });
 
-    test('spam with more parts than the full parse takes still lands in Junk', async () => {
+    test('a message with more parts than the full parse takes lands in the inbox, marked or not', async () => {
         const parts = Array.from({ length: 1100 }, (_, i) => [`--many`, 'Content-Type: text/plain', '', `part ${i}`]);
         const id = await deliver(
             message('Too many parts', {
@@ -169,8 +169,8 @@ describe('Delivery routes on the spam verdict', () => {
                 ],
             }),
         );
-        expect(filed(MAILBOX_JUNK, id)).toBe(true);
-        expect(filed(MAILBOX_INBOX, id)).toBe(false);
+        expect(filed(MAILBOX_INBOX, id)).toBe(true);
+        expect(filed(MAILBOX_JUNK, id)).toBe(false);
     });
 
     function oversizedHead(subject: string): string {
@@ -178,13 +178,13 @@ describe('Delivery routes on the spam verdict', () => {
         return message(subject, { spam: true, headers: padding });
     }
 
-    test('with the filter on, spam whose header block is too large to read lands in Junk', async () => {
+    test('with the filter on, a marked message whose header block is too large to read lands in the inbox', async () => {
         const error = spyOn(console, 'error').mockImplementation(() => {});
         try {
             const id = await deliver(oversizedHead('Oversized head'));
-            expect(filed(MAILBOX_JUNK, id)).toBe(true);
-            expect(filed(MAILBOX_INBOX, id)).toBe(false);
-            expect(error.mock.calls.some((call) => String(call[0]).includes('spam verdict'))).toBe(true);
+            expect(filed(MAILBOX_INBOX, id)).toBe(true);
+            expect(filed(MAILBOX_JUNK, id)).toBe(false);
+            expect(error.mock.calls.some((call) => String(call[0]).includes('goes to the inbox'))).toBe(true);
         } finally {
             error.mockRestore();
         }
@@ -211,6 +211,7 @@ describe('An invitation in Junk waits', () => {
         verified?: boolean;
         relayed?: boolean;
         sequence?: number;
+        method?: 'REQUEST' | 'CANCEL';
     };
 
     // `relayed` puts another provider's header on top, as mail fetched from Gmail carries it.
@@ -221,11 +222,12 @@ describe('An invitation in Junk waits', () => {
         verified = true,
         relayed = false,
         sequence = 0,
+        method = 'REQUEST',
     }: Invitation): string {
         const ics = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
-            'METHOD:REQUEST',
+            `METHOD:${method}`,
             'PRODID:-//External//Calendar//EN',
             'BEGIN:VEVENT',
             `UID:${uid}`,
@@ -236,6 +238,7 @@ describe('An invitation in Junk waits', () => {
             'DTEND:20270310T130000Z',
             'ORGANIZER:mailto:organizer@external.com',
             `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${user.email}`,
+            ...(method === 'CANCEL' ? ['STATUS:CANCELLED'] : []),
             'END:VEVENT',
             'END:VCALENDAR',
         ].join('\r\n');
@@ -244,11 +247,11 @@ describe('An invitation in Junk waits', () => {
             ...(relayed ? ['Authentication-Results: mx.google.com; dkim=pass header.i=@external.com'] : []),
             ...(verified ? [`Authentication-Results: ${getMailDomain()}; dkim=pass header.d=external.com`] : []),
             `To: ${user.email}`,
-            `Subject: Invitation: ${title}`,
+            `Subject: ${method === 'CANCEL' ? 'Canceled' : 'Invitation'}: ${title}`,
             `Message-ID: <${crypto.randomUUID()}@external.com>`,
             ...(spam ? ['X-Eigen-Spam: Yes'] : []),
             'MIME-Version: 1.0',
-            'Content-Type: text/calendar; method=REQUEST; charset=utf-8',
+            `Content-Type: text/calendar; method=${method}; charset=utf-8`,
             '',
             ics,
         ].join('\r\n');
@@ -280,25 +283,25 @@ describe('An invitation in Junk waits', () => {
         expect(titles).toContain('Kept meeting');
     });
 
-    test('Not spam files the event the delivery held back', async () => {
+    test('a move from Junk to the inbox files the event the delivery held back', async () => {
         const id = await heldInJunk({ uid: 'rescued@external.com', title: 'Rescued meeting' });
         expect(await eventTitles()).not.toContain('Rescued meeting');
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect(await eventTitles()).toContain('Rescued meeting');
     });
 
     test('Not spam twice on one invitation gives one event', async () => {
         const id = await heldInJunk({ uid: 'twice@external.com', title: 'Twice rescued' });
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect((await eventTitles()).filter((t) => t === 'Twice rescued')).toHaveLength(1);
     });
 
     test('an old invitation rescued after its update changes nothing', async () => {
         const id = await heldInJunk({ uid: 'moved@external.com', title: 'First plan' });
         await deliver(invitation({ uid: 'moved@external.com', title: 'Second plan', sequence: 1 }));
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         const titles = await eventTitles();
         expect(titles).toContain('Second plan');
         expect(titles).not.toContain('First plan');
@@ -309,7 +312,7 @@ describe('An invitation in Junk waits', () => {
         const failing = spyOn(imip, 'processInboundImip').mockRejectedValue(new Error('disk I/O error'));
         const error = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+            expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
             expect(error).toHaveBeenCalled();
         } finally {
             failing.mockRestore();
@@ -320,16 +323,34 @@ describe('An invitation in Junk waits', () => {
         await eventually(async () => learns.find((l) => l.url === `${RSPAMD}/learnham`), 'the ham learn');
     });
 
+    test('Report spam and its undo on an invitation delivered to the inbox bring no cancelled meeting back', async () => {
+        await deliver(invitation({ uid: 'undone@external.com', title: 'Cancelled review' }));
+        await deliver(
+            invitation({ uid: 'undone@external.com', title: 'Cancelled review', sequence: 1, method: 'CANCEL' }),
+        );
+        expect(await eventTitles()).not.toContain('Cancelled review');
+        const id = await idIn('inbox', 'Cancelled review');
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        expect(await eventTitles()).not.toContain('Cancelled review');
+    });
+
     test('Not spam on an unverified sender creates no event, as delivery would not', async () => {
         const id = await heldInJunk({ uid: 'forged@external.com', title: 'Unsigned meeting', verified: false });
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect(await eventTitles()).not.toContain('Unsigned meeting');
     });
 
-    test('a move out of Junk without Not spam creates no event', async () => {
+    test('a move from Junk to another folder creates no event', async () => {
         const id = await heldInJunk({ uid: 'filed@external.com', title: 'Filed by hand' });
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        expect((await move(id, MAILBOX_ARCHIVE)).status).toBe(200);
         expect(await eventTitles()).not.toContain('Filed by hand');
+    });
+
+    test('the folder picker, which names the inbox in any case, rescues as Not spam does', async () => {
+        const id = await heldInJunk({ uid: 'picked@external.com', title: 'Picked meeting' });
+        expect((await move(id, 'inbox')).status).toBe(200);
+        expect(await eventTitles()).toContain('Picked meeting');
     });
 
     test('Report spam on an invitation the calendar never saw creates no event', async () => {
@@ -340,7 +361,7 @@ describe('An invitation in Junk waits', () => {
         });
         expect(res.status).toBe(200);
         const id = await idIn('inbox', 'Imported meeting');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
         expect(await eventTitles()).not.toContain('Imported meeting');
     });
 
@@ -352,13 +373,13 @@ describe('An invitation in Junk waits', () => {
         });
         expect(res.status).toBe(200);
         const id = await idIn('inbox', 'Fetched meeting');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect(await eventTitles()).not.toContain('Fetched meeting');
     });
 });
 
-describe('A move with train teaches rspamd', () => {
+describe('A move across the Junk boundary teaches rspamd', () => {
     async function deliverToInbox(subject: string): Promise<{ id: string; raw: string }> {
         const raw = message(subject);
         await deliver(raw);
@@ -369,9 +390,9 @@ describe('A move with train teaches rspamd', () => {
 
     const learned = () => eventually(async () => learns.at(0), 'a learn request');
 
-    test('train spam posts the raw message to learnspam with the password', async () => {
+    test('a move into Junk posts the raw message to learnspam with the password', async () => {
         const { id, raw } = await deliverToInbox('Report me');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
         const learn = await learned();
         expect(learn.url).toBe(`${RSPAMD}/learnspam`);
         expect(learn.password).toBe(PASSWORD);
@@ -379,24 +400,16 @@ describe('A move with train teaches rspamd', () => {
         expect(await subjectsIn('junk')).toContain('Report me');
     });
 
-    test('train ham posts to learnham', async () => {
-        const { id } = await deliverToInbox('Rescue me');
-        await move(id, MAILBOX_JUNK);
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+    test('a move from Junk to the inbox posts to learnham', async () => {
+        const id = await deliverToJunk('Rescue me');
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
     });
 
-    test('a move without train posts nothing', async () => {
-        const { id } = await deliverToInbox('Just filing');
-        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        await Bun.sleep(50);
-        expect(learns).toEqual([]);
-    });
-
-    test('with the filter off a move with train posts nothing', async () => {
+    test('with the filter off a move into Junk posts nothing', async () => {
         process.env['COMPOSE_PROFILES'] = 'edge,mail';
         const { id } = await deliverToInbox('No filter here');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
         await Bun.sleep(50);
         expect(learns).toEqual([]);
     });
@@ -414,24 +427,24 @@ describe('A move with train teaches rspamd', () => {
         return id;
     }
 
-    for (const [from, to, train, posts] of [
-        [MAILBOX_JUNK, MAILBOX_JUNK, 'spam', false],
-        [MAILBOX_INBOX, MAILBOX_INBOX, 'ham', false],
-        [MAILBOX_INBOX, MAILBOX_ARCHIVE, 'spam', false],
-        [MAILBOX_INBOX, MAILBOX_ARCHIVE, 'ham', false],
-        [MAILBOX_JUNK, MAILBOX_INBOX, 'spam', false],
-        [MAILBOX_INBOX, MAILBOX_JUNK, 'ham', false],
-        [MAILBOX_TRASH, MAILBOX_JUNK, 'spam', true],
-        [MAILBOX_JUNK, MAILBOX_TRASH, 'ham', true],
-        [MAILBOX_JUNK, MAILBOX_INBOX, 'ham', true],
+    for (const [from, to, learnedAs] of [
+        [MAILBOX_INBOX, MAILBOX_JUNK, 'spam'],
+        [MAILBOX_ARCHIVE, MAILBOX_JUNK, 'spam'],
+        [MAILBOX_TRASH, MAILBOX_JUNK, 'spam'],
+        [MAILBOX_JUNK, MAILBOX_INBOX, 'ham'],
+        [MAILBOX_JUNK, MAILBOX_TRASH, undefined],
+        [MAILBOX_JUNK, MAILBOX_ARCHIVE, undefined],
+        [MAILBOX_INBOX, MAILBOX_ARCHIVE, undefined],
+        [MAILBOX_JUNK, MAILBOX_JUNK, undefined],
+        [MAILBOX_INBOX, MAILBOX_INBOX, undefined],
     ] as const) {
-        test(`${from} to ${to} with ${train} ${posts ? 'posts' : 'moves and posts nothing'}`, async () => {
-            const subject = `${from} to ${to} as ${train}`;
+        test(`${from} to ${to} ${learnedAs ? `learns ${learnedAs}` : 'moves and posts nothing'}`, async () => {
+            const subject = `${from} to ${to}`;
             const id = from === MAILBOX_JUNK ? await deliverToJunk(subject) : await filedIn(from, subject);
-            expect((await move(id, to, train)).status).toBe(200);
+            expect((await move(id, to)).status).toBe(200);
             expect(await subjectsIn(to)).toContain(subject);
-            if (posts) {
-                expect((await learned()).url).toBe(`${RSPAMD}/learn${train}`);
+            if (learnedAs) {
+                expect((await learned()).url).toBe(`${RSPAMD}/learn${learnedAs}`);
             } else {
                 await Bun.sleep(50);
                 expect(learns).toEqual([]);
@@ -439,29 +452,14 @@ describe('A move with train teaches rspamd', () => {
         });
     }
 
-    test('learns run one at a time, in the order of the moves', async () => {
-        const answers: ((res: Response) => void)[] = [];
-        controller = () => new Promise((resolve) => answers.push(resolve));
-        const { id } = await deliverToInbox('Report then undo');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
-        await learned();
-        await Bun.sleep(50);
-        expect(learns.map((l) => l.url)).toEqual([`${RSPAMD}/learnspam`]);
-        answers[0](new Response(null, { status: 200 }));
-        await eventually(async () => learns.at(1), 'the second learn');
-        expect(learns.map((l) => l.url)).toEqual([`${RSPAMD}/learnspam`, `${RSPAMD}/learnham`]);
-        answers[1](new Response(null, { status: 200 }));
-    });
-
     test('a message that cannot be read leaves the move done, and the next learn still runs', async () => {
         const { id } = await deliverToInbox('Unreadable');
         const read = spyOn(MaildirStore.prototype, 'getRawMessage').mockRejectedValue(new Error('EIO'));
         const error = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+            expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
             await eventually(
-                async () => error.mock.calls.find((call) => String(call[0]).startsWith('rspamd')),
+                async () => error.mock.calls.find((call) => String(call[0]).startsWith('mail: reading')),
                 'the logged read failure',
             );
         } finally {
@@ -470,7 +468,7 @@ describe('A move with train teaches rspamd', () => {
         }
         expect(await subjectsIn('junk')).toContain('Unreadable');
         expect(learns).toEqual([]);
-        expect((await move(id, MAILBOX_INBOX, 'ham')).status).toBe(200);
+        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
     });
 
@@ -478,7 +476,7 @@ describe('A move with train teaches rspamd', () => {
         let answer: (res: Response) => void = () => {};
         controller = () => new Promise((resolve) => (answer = resolve));
         const { id } = await deliverToInbox('Slow controller');
-        expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
         await learned();
         answer(new Response(null, { status: 200 }));
     });
@@ -494,7 +492,7 @@ describe('A move with train teaches rspamd', () => {
             const error = spyOn(console, 'error');
             try {
                 const { id } = await deliverToInbox(`Answer ${name}`);
-                expect((await move(id, MAILBOX_JUNK, 'spam')).status).toBe(200);
+                expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
                 await learned();
                 await Bun.sleep(20);
                 expect(await subjectsIn('junk')).toContain(`Answer ${name}`);
@@ -505,10 +503,4 @@ describe('A move with train teaches rspamd', () => {
             }
         });
     }
-
-    test('train other than spam or ham is refused', async () => {
-        const { id } = await deliverToInbox('Odd training');
-        expect((await move(id, MAILBOX_JUNK, 'maybe')).status).toBe(422);
-        expect(await subjectsIn('inbox')).toContain('Odd training');
-    });
 });

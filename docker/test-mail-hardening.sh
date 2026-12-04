@@ -6,7 +6,7 @@
 # API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
-# Junk without a notification, a move with train teaches rspamd, and a DKIM-signed invitation from another domain
+# Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
 # still reaches the calendar with rspamd running.
 #
 # Usage:
@@ -1125,14 +1125,14 @@ else
 fi
 
 ##############################################################################
-header "Probe 25 — a move into or out of Junk that carries train teaches rspamd, any other move teaches nothing"
+header "Probe 25 — a move into Junk and one from Junk to the Inbox teach rspamd, and undoing a report relearns the message"
 ##############################################################################
-# Through the move route, as the mail app's Report spam and Not spam send it. rspamd learns a message only with enough
-# words, so each carries a paragraph of its own. The learn runs after the move answers, and /stat shows it only once
-# rspamd next reads its counts from Valkey, up to about 20 s later, so the counts are polled. That lag hides a learn
-# within seconds of the move, so the moves that must teach nothing are checked in rspamd's log instead, where each
-# learn is a line. Not spam on the reported message is the undo of Report spam: rspamd's learn cache knows the message
-# and relearns it, so spam goes one down and ham one up.
+# Through the plain move route, as the mail app's Report spam, Not spam and folder picker send it: the folders alone
+# say what rspamd learns. rspamd learns a message only with enough words, so each carries a paragraph of its own. The
+# learn runs after the move answers, and /stat shows it only once rspamd next reads its counts from Valkey, up to about
+# 20 s later, so the counts are polled. Moving the reported message back is the undo of Report spam: rspamd's learn
+# cache knows the message and relearns it, so spam goes one down and ham one up. Which moves teach nothing is the API
+# tests' job.
 # learned: rspamd's learn counts for spam and ham, as "<spam> <ham>", read on the controller with the password.
 learned() {
     dc exec -T -e PASS="$(env_of RSPAMD_PASSWORD)" eigen-api bun -e '
@@ -1153,12 +1153,9 @@ learned_after() {
     printf '%s' "$now"
 }
 
-# learn_lines: how many learns rspamd's log holds so far.
-learn_lines() { dc logs rspamd 2>&1 | grep -c 'learned message as' || true; }
-
-# move <id> <mailbox> [train]: Alice moves the message, as the mail app does.
+# move <id> <mailbox>: Alice moves the message, as the mail app does.
 move() {
-    api PUT "/mail/$ADMIN_ID/message/move" "{\"messageId\":\"$1\",\"targetMailbox\":\"$2\"${3:+,\"train\":\"$3\"}}" >/dev/null
+    api PUT "/mail/$ADMIN_ID/message/move" "{\"messageId\":\"$1\",\"targetMailbox\":\"$2\"}" >/dev/null
 }
 
 # A message to Alice with this subject and body line, from another server on port 25.
@@ -1170,37 +1167,26 @@ if should_run 25; then
     deliver_mail
     spam_subject="rspamd-learn-spam-probe-$RUN"
     ham_subject="rspamd-learn-ham-probe-$RUN"
-    smtp25 "$(long_dialog "$spam_subject" "Cheap replica watches and miracle pills shipped overnight, claim your exclusive prize today, click the link before the offer expires and enter your card number to unlock the bonus.")" >/dev/null || true
+    # The ham message arrives while every message is spam, so Not spam has a message delivery filed in Junk.
+    rspamd_spam_at_zero
     smtp25 "$(long_dialog "$ham_subject" "The garden committee meets on Saturday at ten to plan the spring planting, so bring seed catalogues, the soil test results and your ideas for the herb border near the gate.")" >/dev/null || true
+    ham_id=$(delivered_within Junk "$ham_subject" 60)
+    rspamd_spam_restored
+    smtp25 "$(long_dialog "$spam_subject" "Cheap replica watches and miracle pills shipped overnight, claim your exclusive prize today, click the link before the offer expires and enter your card number to unlock the bonus.")" >/dev/null || true
     spam_id=$(delivered_within INBOX "$spam_subject" 60)
-    ham_id=$(delivered_within INBOX "$ham_subject" 60)
     start=$(learned)
-    untrained=''
     reported=''
     rescued=''
     if [ -n "$spam_id" ] && [ -n "$ham_id" ]; then
-        # A plain move into Junk, as the folder picker does it.
-        move "$ham_id" Junk
-        sleep 5
-        moved_id=$(mail_id Junk "$ham_subject")
-        untrained=$(dc logs --since 15s rspamd 2>&1 | grep -c 'learned message as' || true)
-        move "$spam_id" Junk spam
+        move "$spam_id" Junk
         reported=$(learned_after "$start" 60)
         reported_in=$(mail_id Junk "$spam_subject")
-        move "${moved_id:-$ham_id}" INBOX ham
+        move "$ham_id" INBOX
         rescued=$(learned_after "$reported" 60)
         rescued_in=$(mail_id INBOX "$ham_subject")
-        # train ham on a move that stays in the Inbox: no learn in the log, none in /stat once its lag has passed.
-        lines_before=$(learn_lines)
-        move "${rescued_in:-$ham_id}" INBOX ham
-        sleep 5
-        same_learns=$(($(learn_lines) - lines_before))
-        same_refused=$(dc logs --since 30s eigen-api 2>&1 | grep -c 'not learning a move from INBOX to INBOX' || true)
-        same_in=$(mail_id INBOX "$ham_subject")
-        settled=$(learned_after "$rescued" 25)
-        # Not spam on the reported message: the undo of Report spam.
-        move "${reported_in:-$spam_id}" INBOX ham
-        undone=$(learned_after "$settled" 60)
+        # The reported message back to the INBOX: the undo of Report spam.
+        move "${reported_in:-$spam_id}" INBOX
+        undone=$(learned_after "$rescued" 60)
         undone_in=$(mail_id INBOX "$spam_subject")
     fi
     read -r start_spam start_ham <<<"$start"
@@ -1208,27 +1194,21 @@ if should_run 25; then
     read -r rescued_spam rescued_ham <<<"${rescued:-? ?}"
     read -r undone_spam undone_ham <<<"${undone:-? ?}"
     if [ -z "$spam_id" ] || [ -z "$ham_id" ]; then
-        fail "the two messages to learn never reached Alice's Inbox (spam '${spam_id:-no}', ham '${ham_id:-no}')"
+        fail "the two messages to learn never arrived (spam in Inbox '${spam_id:-no}', ham in Junk '${ham_id:-no}')"
     elif ! printf '%s' "$start" | grep -qE '^[0-9]+ [0-9]+$'; then
         fail "rspamd's /stat gave no learn counts for BAYES_SPAM and BAYES_HAM: '$start'"
-    elif [ -z "${moved_id:-}" ] || [ -z "${reported_in:-}" ] || [ -z "${rescued_in:-}" ]; then
-        fail "a move did not land: plain move to Junk '${moved_id:-no}', reported '${reported_in:-no}', rescued '${rescued_in:-no}'"
-    elif [ "$untrained" != 0 ]; then
-        fail "a move without train taught rspamd: $untrained learns in its log"
+    elif [ -z "${reported_in:-}" ] || [ -z "${rescued_in:-}" ]; then
+        fail "a move did not land: reported '${reported_in:-no}', rescued '${rescued_in:-no}'"
     elif [ "$reported_spam" != $((start_spam + 1)) ] || [ "$reported_ham" != "$start_ham" ]; then
-        fail "Report spam took the spam and ham counts from '$start' to '$reported', expected spam one up"
+        fail "the move into Junk took the spam and ham counts from '$start' to '$reported', expected spam one up"
     elif [ "$rescued_ham" != $((start_ham + 1)) ] || [ "$rescued_spam" != "$reported_spam" ]; then
-        fail "Not spam took the spam and ham counts from '$reported' to '$rescued', expected ham one up"
-    elif [ -z "${same_in:-}" ] || [ "${same_refused:-0}" = 0 ]; then
-        fail "the move from the Inbox to the Inbox did not land or was not refused as a learn (Inbox: '${same_in:-no}')"
-    elif [ "$same_learns" != 0 ] || [ "$settled" != "$rescued" ]; then
-        fail "train ham on a move within the Inbox taught rspamd: $same_learns learns in its log, counts from '$rescued' to '$settled'"
+        fail "the move from Junk to the Inbox took the spam and ham counts from '$reported' to '$rescued', expected ham one up"
     elif [ -z "${undone_in:-}" ]; then
-        fail "Not spam on the reported message did not bring it back to the Inbox"
+        fail "the reported message did not move back to the Inbox"
     elif [ "$undone_spam" != $((rescued_spam - 1)) ] || [ "$undone_ham" != $((rescued_ham + 1)) ]; then
-        fail "undoing Report spam took the spam and ham counts from '$settled' to '$undone', expected spam one down and ham one up"
+        fail "undoing Report spam took the spam and ham counts from '$rescued' to '$undone', expected spam one down and ham one up"
     else
-        ok "a move without train and one within the Inbox taught nothing, train spam took spam from $start_spam to $reported_spam, train ham took ham from $start_ham to $rescued_ham, and undoing the report moved one learn from spam to ham ('$settled' to '$undone')"
+        ok "the move into Junk took spam from $start_spam to $reported_spam, the move from Junk to the Inbox took ham from $start_ham to $rescued_ham, and undoing the report moved one learn from spam to ham ('$rescued' to '$undone')"
     fi
 else
     skip "probe 25 not selected"

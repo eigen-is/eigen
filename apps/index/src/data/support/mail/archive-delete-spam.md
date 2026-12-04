@@ -41,7 +41,7 @@ A real message can end up in Spam by mistake, either reported by you or caught b
 2. Open the message, or right-click it in the list.
 3. Click the **Not spam** button in the toolbar, or choose **Not spam** from the menu.
 
-When your server filters spam, the filter also learns that the message was wanted. If the message holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. **Move to folder** moves a message out of Spam too, but teaches the filter nothing and leaves an invitation out of your calendar.
+When your server filters spam, the filter also learns that the message was wanted. If the spam filter put the message in Spam when it arrived, and it holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. Moving the message from Spam to the Inbox with **Move to folder**, or by dragging it, does the same. Moving it from Spam to another folder, such as Trash or Archive, teaches the filter nothing and leaves an invitation out of your calendar.
 
 ## Delete a message
 
@@ -70,7 +70,7 @@ Deleting from any other mailbox only moves the message to **Trash**, so you can 
 
 ## Undo, and where you land next
 
-Archiving a message, sending it to Trash, reporting spam, or marking it as not spam shows a short message at the bottom of the window with an **Undo** action next to it. Click **Undo** and the message goes back to the mailbox it came from. Undoing **Report spam** or **Not spam** also tells the spam filter the opposite, so it ends on your last word. If you have keyboard shortcuts turned on, **z** undoes the last action as well. See [Keyboard shortcuts in Mail](/support/mail/keyboard-shortcuts).
+Archiving a message, sending it to Trash, reporting spam, or marking it as not spam shows a short message at the bottom of the window with an **Undo** action next to it. Click **Undo** and the message goes back to the mailbox it came from. When your server filters spam, undoing **Not spam**, or undoing **Report spam** on a message from your Inbox, also tells the filter the opposite. Undoing **Report spam** on a message from another folder, such as Archive, moves it back without changing what the filter learned. If you have keyboard shortcuts turned on, **z** undoes the last action as well. See [Keyboard shortcuts in Mail](/support/mail/keyboard-shortcuts).
 
 When you act on a message you have open, Mail takes you on to another one. You choose which: open [**Mail**](/space/email) in Space and set **After archiving, deleting, or reporting spam** to **Go to the mail below (older)** (the default), **Go to the mail above (newer)**, or **Go back to the list**.
 

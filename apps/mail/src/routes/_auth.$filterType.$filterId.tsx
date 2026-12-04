@@ -19,7 +19,7 @@ import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
 import type { OneClickMove } from '../components/mail/hooks/use-mail-actions';
-import { isAlreadyIn, useMailActions } from '../components/mail/hooks/use-mail-actions';
+import { useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
 import { MailShortcutsDialog } from '../components/mail/mail-shortcuts-dialog';
@@ -164,7 +164,6 @@ function MailRoute() {
                 : autoAdvance === 'older'
                   ? orderedEmails[idx + 1]?.id
                   : orderedEmails[idx - 1]?.id;
-        if (action !== 'delete' && selectedEmail && isAlreadyIn(selectedEmail.mailbox, action)) return;
         if (action === 'delete') {
             if (selectedEmail?.mailbox === MAILBOX_TRASH) {
                 deleteDialog.openDialog([selectedEmail]);

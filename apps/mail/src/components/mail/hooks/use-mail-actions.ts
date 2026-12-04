@@ -1,7 +1,6 @@
 // The actions the mail route offers on messages: open and close through useMailDetail, move, delete, flag and read,
 // with a one-step undo, plus reply, reply all and forward, which open the composer prefilled through history state.
-// The route and its keyboard shortcuts both call them, so a button and a key do the same thing. Report spam and Not
-// spam tell the move what to teach the spam filter, and their undo teaches the opposite.
+// The route and its keyboard shortcuts both call them, so a button and a key do the same thing.
 
 import { useNavigate } from '@tanstack/react-router';
 import { isRefusal } from '@workspace/lib/api-error';
@@ -21,14 +20,7 @@ import {
     useToggleReadEmail,
     useUpdateDraft,
 } from '@workspace/lib/mail';
-import type {
-    DraftUpdateOptions,
-    Email,
-    EmailDraft,
-    EmailSummary,
-    NewDraft,
-    SpamTraining,
-} from '@workspace/lib/types/mail';
+import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -38,22 +30,20 @@ import { useMailDetail } from './use-mail-detail';
 // Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
 // reversed twice, such as by `z` and then its toast's Undo.
 type Undoable = { done?: boolean } & (
-    | { kind: 'move'; items: { emailId: string; from: string; train?: SpamTraining }[] }
+    | { kind: 'move'; items: { emailId: string; from: string }[] }
     | { kind: 'read'; items: { emailId: string; prevIsRead: boolean }[] }
     | { kind: 'flag'; items: { emailId: string; prevIsFlagged: boolean }[] }
 );
 
-// The one-click moves, each with where it sends a message, what it teaches the spam filter and its toast.
+// The one-click moves, each with where it sends a message and its toast.
 export type OneClickMove = 'archive' | 'spam' | 'notSpam';
-const ONE_CLICK_MOVES: Record<OneClickMove, { mailbox: string; train?: SpamTraining; wording: string }> = {
+const ONE_CLICK_MOVES: Record<OneClickMove, { mailbox: string; wording: string }> = {
     archive: { mailbox: MAILBOX_ARCHIVE, wording: 'Archived' },
-    spam: { mailbox: MAILBOX_JUNK, train: 'spam', wording: 'Reported as spam' },
-    notSpam: { mailbox: MAILBOX_INBOX, train: 'ham', wording: 'Marked as not spam' },
+    spam: { mailbox: MAILBOX_JUNK, wording: 'Reported as spam' },
+    notSpam: { mailbox: MAILBOX_INBOX, wording: 'Marked as not spam' },
 };
-const UNDO_TRAINING: Record<SpamTraining, SpamTraining> = { spam: 'ham', ham: 'spam' };
 
-// A one-click move of a message already in its target does nothing, so the view stays on it too, and no undo would
-// teach the filter the opposite of what the message is.
+// A one-click key on a message already in its target does nothing, so the view stays where it is.
 export function isAlreadyIn(mailbox: string, move: OneClickMove): boolean {
     return ONE_CLICK_MOVES[move].mailbox === mailbox;
 }
@@ -121,7 +111,7 @@ export function useMailActions(): MailActions {
         for (const item of action.items) {
             const email = await getEmailById(item.emailId);
             if (!email) continue;
-            if ('from' in item) moveMail.mutate({ email, mailbox: item.from, train: item.train });
+            if ('from' in item) moveMail.mutate({ email, mailbox: item.from });
             else if ('prevIsRead' in item)
                 toggleMailRead.mutate({ email: { ...email, isRead: !item.prevIsRead }, isRead: item.prevIsRead });
             else
@@ -259,52 +249,38 @@ export function useMailActions(): MailActions {
 
     // One toast and one Undoable for every message that moved.
     const moveEmailsByIdsWithUndo = async (emailIds: string[], move: OneClickMove) => {
-        const { mailbox, train, wording } = ONE_CLICK_MOVES[move];
+        const { mailbox, wording } = ONE_CLICK_MOVES[move];
         const emails = (await emailsByIds(emailIds)).filter((e) => !isAlreadyIn(e.mailbox, move));
-        const results = await Promise.allSettled(
-            emails.map((mail) => moveMail.mutateAsync({ email: mail, mailbox, train })),
-        );
+        const results = await Promise.allSettled(emails.map((mail) => moveMail.mutateAsync({ email: mail, mailbox })));
         const moved = emails.filter((_, i) => results[i].status === 'fulfilled');
         if (moved.length > 0) {
-            const undoTrain = train && UNDO_TRAINING[train];
-            const action: Undoable = {
-                kind: 'move',
-                items: moved.map((e) => ({ emailId: e.id, from: e.mailbox, train: undoTrain })),
-            };
+            const action: Undoable = { kind: 'move', items: moved.map((e) => ({ emailId: e.id, from: e.mailbox })) };
             lastAction.current = action;
             undoToast(`${moved.length} ${wording.toLowerCase()}`, action);
         }
         closeIfAmong(moved);
     };
 
-    // The undo slot is taken at once, so `z` undoes the latest action. mutateAsync, since mutate's own callbacks fire
-    // only for the latest call, and a quick second key would drop the first toast and the slot's release.
+    // The one-message move and delete take the undo slot at once, so `z` undoes the latest action. The toast waits
+    // for the change, and a failed one gives the slot up.
     const moveEmailByIdOnly = async (emailId: string, move: OneClickMove) => {
-        const { mailbox, train, wording } = ONE_CLICK_MOVES[move];
+        const { mailbox, wording } = ONE_CLICK_MOVES[move];
         const email = await getEmailById(emailId);
-        if (!email || isAlreadyIn(email.mailbox, move)) return;
-        const action: Undoable = {
-            kind: 'move',
-            items: [{ emailId, from: email.mailbox, train: train && UNDO_TRAINING[train] }],
-        };
+        if (!email) return;
+        const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
         lastAction.current = action;
-        const moved = await moveMail.mutateAsync({ email, mailbox, train }).then(
-            () => true,
-            () => false,
+        void moveMail.mutateAsync({ email, mailbox }).then(
+            () => undoToast(wording, action),
+            () => {
+                if (lastAction.current === action) lastAction.current = null;
+            },
         );
-        if (!moved) {
-            if (lastAction.current === action) lastAction.current = null;
-            return;
-        }
-        undoToast(wording, action);
     };
 
     const deleteEmailByIdOnly = async (emailId: string): Promise<DeleteResult> => {
         const email = await getEmailById(emailId);
         if (!email) return { needsConfirmation: false };
         if (email.mailbox === MAILBOX_TRASH) return { needsConfirmation: true, emails: [email] };
-        // The undo slot is taken at once, so `z` undoes the latest action. The toast waits for the delete, and a failed
-        // delete gives the slot up.
         const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
         lastAction.current = action;
         void deleteMail.mutateAsync(email).then(

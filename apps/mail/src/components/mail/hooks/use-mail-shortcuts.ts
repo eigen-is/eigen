@@ -232,8 +232,11 @@ export function useMailShortcuts({
         enabled: shortcutsEnabled && !isComposing && (helpOpen || !dialogOpen),
     });
 
-    // e archives, ! reports spam and # deletes.
+    // e archives, ! reports spam and # deletes. A selection skips the messages already in the target itself.
     const runDestructive = (action: 'archive' | 'spam' | 'delete') => {
+        const targetId = openWins ? openEmailId : selectedRows.length > 0 ? undefined : cursorId;
+        const target = orderedEmails.find((e) => e.id === targetId);
+        if (action !== 'delete' && target && isAlreadyIn(target.mailbox, action)) return;
         if (openWins) {
             actOnOpenEmail(action);
             return;
@@ -246,18 +249,16 @@ export function useMailShortcuts({
             selection.clearSelection();
             return;
         }
-        if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const { id, mailbox } = orderedEmails[cursorIndex];
-            if (action !== 'delete' && isAlreadyIn(mailbox, action)) return;
+        if (cursorId) {
             // The neighbor is picked before the row goes.
             const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
             if (action === 'delete') {
-                void requestDeleteById(id).then((deleted) => {
+                void requestDeleteById(cursorId).then((deleted) => {
                     if (deleted) setCursorById(nextId);
                 });
             } else {
                 setCursorById(nextId);
-                void moveEmailByIdOnly(id, action);
+                void moveEmailByIdOnly(cursorId, action);
             }
         }
     };
@@ -276,10 +277,10 @@ export function useMailShortcuts({
     // ] and [ archive and move to a fixed neighbor, whatever autoAdvance says.
     const archiveAndAdvance = (direction: 'newer' | 'older') => {
         const delta = direction === 'newer' ? -1 : 1;
+        const target = orderedEmails.find((e) => e.id === (open ? openEmailId : cursorId));
+        if (target && isAlreadyIn(target.mailbox, 'archive')) return;
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
-            const openMailbox = orderedEmails[idx]?.mailbox;
-            if (openMailbox && isAlreadyIn(openMailbox, 'archive')) return;
             // An open email missing from the list goes back to the list, not to the top row.
             const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
             void moveEmailByIdOnly(openEmailId, 'archive');
@@ -288,8 +289,7 @@ export function useMailShortcuts({
             return;
         }
         if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const { id, mailbox } = orderedEmails[cursorIndex];
-            if (isAlreadyIn(mailbox, 'archive')) return;
+            const id = orderedEmails[cursorIndex].id;
             setCursorById(orderedEmails[cursorIndex + delta]?.id);
             void moveEmailByIdOnly(id, 'archive');
         }
