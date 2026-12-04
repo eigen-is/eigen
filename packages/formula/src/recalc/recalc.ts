@@ -541,31 +541,44 @@ export class Recalc {
     }
 
     // Computes the innermost cell in progress and stores its result. A throw leaves it in progress, with nothing
-    // stored.
-    private compute(): void {
+    // stored. With `spent` it stores #CALC! for a formula that threw past its work, which keeps what it read.
+    private compute(spent = false): void {
         const at = this.current;
         const column = this.columns[at];
         const row = this.rows[at];
         const shape = column.shape[row];
         const facts = this.factsOf(shape);
         const kept = (facts & Fact.Kept) !== 0;
-        this.tick(1);
-        // A formula that runs again after a throw for depth makes its arrays again, and its draws.
-        this.made[at] = 0;
-        this.drew[at] = 0;
-        if ((facts & Fact.Resolves) !== 0) this.records.start(at);
+        const resolves = (facts & Fact.Resolves) !== 0;
+        if (!spent) {
+            this.tick(1);
+            // A formula that runs again after a throw for depth makes its arrays again, and its draws.
+            this.made[at] = 0;
+            this.drew[at] = 0;
+            if (resolves) this.records.start(at);
+        }
         const { workbook } = this;
         const { tree } = workbook.shapes.shape(shape);
-        let value = kept
-            ? workbook.value(column, row)
-            : tree === null
-              ? ERROR
-              : this.evaluator.result(tree, this.sheets[at], row, this.places[at], (facts & Fact.Anchored) !== 0);
+        let value = spent
+            ? CALC
+            : kept
+              ? workbook.value(column, row)
+              : tree === null
+                ? ERROR
+                : this.evaluator.result(tree, this.sheets[at], row, this.places[at], (facts & Fact.Anchored) !== 0);
         if (!kept && typeof value === 'string') {
             const was = workbook.value(column, row);
             if (workbook.text - (typeof was === 'string' ? was.length : 0) + value.length > MOST_TEXT) value = CALC;
         }
-        this.store(value);
+        if (resolves) this.records.end(at, this.sheets[at].place, this.places[at], row);
+        this.current = this.parents[at];
+        // On a loop that an earlier cell has still to close: it stays in the list for whoever reads it.
+        if (this.lows[at] < at) return;
+        if ((column.kind[row] & LOOP) === 0 && workbook.put(column, row, value)) {
+            extend(this.changed, this.sheets[at].place, this.places[at], row);
+        }
+        for (let i = at; i < this.size; i += 1) this.columns[i].computed(this.rows[i]);
+        this.size = at;
     }
 
     // Computes the flagged cells, column by column down each sheet. A cell that reads cells still to be computed
@@ -611,7 +624,7 @@ export class Recalc {
                             this.compute();
                         } catch (thrown) {
                             // A formula past its work is #CALC!, and the cells reading it start again.
-                            if (thrown === SPENT) this.store(CALC);
+                            if (thrown === SPENT) this.compute(true);
                             else if (thrown !== UNWIND) throw thrown;
                             else if (waits && this.columns[this.current] === column && this.rows[this.current] > row) {
                                 waits = false;
@@ -640,26 +653,6 @@ export class Recalc {
         this.size = 0;
         this.current = -1;
         this.looped.clear();
-    }
-
-    // Stores the result of the innermost cell in progress and takes it out of the list, with the cells above it that
-    // its loop held.
-    private store(value: Scalar): void {
-        const at = this.current;
-        const column = this.columns[at];
-        const row = this.rows[at];
-        const { workbook } = this;
-        if ((this.factsOf(column.shape[row]) & Fact.Resolves) !== 0) {
-            this.records.end(at, this.sheets[at].place, this.places[at], row);
-        }
-        this.current = this.parents[at];
-        // On a loop that an earlier cell has still to close: it stays in the list for whoever reads it.
-        if (this.lows[at] < at) return;
-        if ((column.kind[row] & LOOP) === 0 && workbook.put(column, row, value)) {
-            extend(this.changed, this.sheets[at].place, this.places[at], row);
-        }
-        for (let i = at; i < this.size; i += 1) this.columns[i].computed(this.rows[i]);
-        this.size = at;
     }
 
     // What one cell of a shape adds to the nesting.
