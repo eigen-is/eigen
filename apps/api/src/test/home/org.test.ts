@@ -341,10 +341,11 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     organizationId: orgId,
-                    userId: ctx.alice.user.id,
+                    memberIdOrEmail: ctx.alice.user.email,
                 }),
             });
-            expect(res.status).toBe(400); // Owner cannot be removed, returns 400
+            expect(res.status).toBe(400);
+            expect(await res.text()).toContain('only owner');
         });
 
         test('non-owner cannot remove organization members', async () => {
@@ -355,10 +356,12 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     organizationId: orgId,
-                    userId: ctx.charlie.user.id,
+                    memberIdOrEmail: ctx.charlie.user.email,
                 }),
             });
-            expect(res.status).toBe(400); // Business rule violation for non-owners
+            // better-auth answers a role that may not remove members with 401.
+            expect(res.status).toBe(401);
+            expect(await res.text()).toContain('not allowed to delete this member');
         });
     });
 
