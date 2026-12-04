@@ -6,7 +6,7 @@ category: Basics
 tags: [self-hosting, limits, roadmap, sso, backup]
 related: [self-hosting/get-started, self-hosting/requirements, self-hosting/update]
 order: 140
-updated: 2026-11-02
+updated: 2026-12-03
 ---
 
 Eigen is not 1.0 yet, and it is built by one person. The core works, but some things you may expect are not there. This page lists the ones that matter before you install. No need to report these as bugs.
@@ -24,4 +24,5 @@ Eigen is not 1.0 yet, and it is built by one person. The core works, but some th
 | Missing | What there is today |
 |---|---|
 | Single sign-on (OIDC or SAML, like Authentik, Keycloak, or Microsoft) | Eigen's own accounts, with two-factor sign-in and app passwords |
+| Spam sorted into Spam | When Eigen hosts your mail, it marks spam from other servers in the message's headers. It stays in the inbox until someone reports it. |
 | The Mail app for mail hosted somewhere else | Leave your mail with your current provider (Proton Mail, Google Workspace, Microsoft 365, Fastmail…) and use your own mail app. Eigen then has no Mail app. See [Keep your existing mail](/support/self-hosting/keep-your-mail). |

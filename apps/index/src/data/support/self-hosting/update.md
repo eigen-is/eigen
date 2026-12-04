@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -23,9 +23,11 @@ In the install folder, run:
 2. When the release notes list breaking changes, it shows them and asks whether to go on. Without a terminal, like from cron, it refuses until you run `./eigen update --accept-breaking`.
 3. It tells everyone who has Eigen open that it is about to restart. With `--in`, it warns them first and waits: see [Warn everyone first](#warn-everyone-first).
 4. While Eigen keeps running, it makes a backup in `backups/`. When a backup is already running, it waits for that one to end. If the backup fails, the update stops there and Eigen runs on as it was.
+
+   When the new version adds a part yours lacks, such as the spam filter, that part downloads now, while Eigen still runs.
 5. Eigen stops, switches to the new version, and starts again.
 
-Eigen is down only for the switch. Meanwhile the open tabs say that Eigen is updating. When it is back, every open browser tab reloads by itself onto the new version. Anything a tab had not saved yet is lost, such as text typed while Eigen was down or a comment not yet sent. What people change between the end of the backup and the stop is not in the backup, so the update prints the time the backup ends. When it is done, it removes older images. It keeps the images of the version before, so `./eigen rollback` can go back to it.
+Eigen is down only for the switch. Meanwhile the open tabs say that Eigen is updating. When it is back, every open browser tab reloads by itself onto the new version. Anything a tab had not saved yet is lost, such as text typed while Eigen was down or a comment not yet sent. What people change between the end of the backup and the stop is not in the backup, so the update prints the time the backup ends. A part that downloads after the backup makes that time a little longer. When it is done, it removes older images. It keeps the images of the version before, so `./eigen rollback` can go back to it.
 
 To see whether there is an update, and what it brings, without installing it: `./eigen update --check`. To install a specific release: `./eigen update 1.2.3`.
 

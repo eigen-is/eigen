@@ -2,7 +2,7 @@
 
 How to run Eigen on your own server. The step-by-step guide lives in the help center, in the [Self-hosting](https://eigen.is/support/self-hosting/get-started) section. This page is the quick start and the technical reference that goes with the code.
 
-An install is one folder, `/opt/eigen` in the quick start, that holds the `eigen` launcher, `.env.production`, `data/` and `backups/`. Eigen runs from it as Docker Compose services, on release images pinned by digest. One container, `eigen-api`, runs the API on port 8000 over the data in `data/`. In front of it a web server serves the apps' files and passes the rest on: the bundled Caddy, which also gets the HTTPS certificate, or `eigen-static` behind a web server of your own. Hosted mail adds Postfix, Dovecot and the Unbound resolver ([MAIL.md](MAIL.md)). The operator drives all of it through `./eigen` rather than Docker Compose: the launcher writes `.env.production`, pins the images and adds the override file to every Compose command ([The commands](#the-commands)).
+An install is one folder, `/opt/eigen` in the quick start, that holds the `eigen` launcher, `.env.production`, `data/` and `backups/`. Eigen runs from it as Docker Compose services, on release images pinned by digest. One container, `eigen-api`, runs the API on port 8000 over the data in `data/`. In front of it a web server serves the apps' files and passes the rest on: the bundled Caddy, which also gets the HTTPS certificate, or `eigen-static` behind a web server of your own. Hosted mail adds Postfix, Dovecot, the Unbound resolver and the rspamd spam filter with Valkey, its store ([MAIL.md](MAIL.md)). The operator drives all of it through `./eigen` rather than Docker Compose: the launcher writes `.env.production`, pins the images and adds the override file to every Compose command ([The commands](#the-commands)).
 
 ## Requirements
 
@@ -12,7 +12,7 @@ An install is one folder, `/opt/eigen` in the quick start, that holds the `eigen
 - A domain you control
 - A mail relay when your mail stays with your current provider. When Eigen hosts your mail, only when your provider blocks outgoing port 25
 
-Memory, disk and ports per setup, with the measurements behind them: [What you need to run Eigen](https://eigen.is/support/self-hosting/requirements). Two numbers the article leaves out: the api image is 2.6 GB of the images, and Docker's containerd image store, which keeps the downloaded layers too, takes 3.8 GB, 4.3 GB with mail. An update keeps the previous release's images for `./eigen rollback`, so there can be two sets.
+Memory, disk and ports per setup, with the measurements behind them: [What you need to run Eigen](https://eigen.is/support/self-hosting/requirements). Two numbers the article leaves out: the api image is 2.6 GB of the images, and Docker's containerd image store, which keeps the downloaded layers too, takes 4.2 GB, 4.7 GB with mail. An update keeps the previous release's images for `./eigen rollback`, so there can be two sets.
 
 ## Quick start
 
@@ -70,7 +70,7 @@ An update or a restore reloads every open tab onto the new code or data, and a t
 
 A time is digits with `s`, `m` or `h`, or `0`, and an hour at most. A bare `10` is refused, so nobody waits ten seconds who meant ten minutes; so are `--in` with `--check` and a message over 200 characters, all before anything is pulled. The message is the one argument right after the time, so a version goes before `--in`: `./eigen update 0.3.2 --in 10m "Back at three"`. A message that is a version, `latest` or `main`, or for a restore an archive, is refused with that hint, since it was meant as the target. The wait comes after the pulls and the breaking question, and before the backup, so what the backup misses, the changes made between it and the stop, stays as little as without a wait. A restore waits after its stage and question, right before the stop. A rollback that keeps the data stages nothing, so it waits after its data check and question; one that restores the backup waits after its stage. With Eigen stopped there is nobody to tell, and nothing waits.
 
-Ctrl+C, a lost SSH session and a failed step each take the notice back. The take-back sits in `AT_EXIT`, and a HUP trap exits so that the EXIT trap runs, which dash skips on an untrapped hangup. A launcher killed with `-9` takes nothing back; the API drops a notice whose restart has not come five minutes after its time. The update repeats its notice after the backup, which starts those five minutes over for the handover and the stop. So does every wait for a server backup before the stop (`before_stop`), since a nightly one can outlast the five minutes. An operator who wants the update to outlive the SSH session runs it in tmux or screen.
+Ctrl+C, a lost SSH session and a failed step each take the notice back. The take-back sits in `AT_EXIT`, and a HUP trap exits so that the EXIT trap runs, which dash skips on an untrapped hangup. A launcher killed with `-9` takes nothing back; the API drops a notice whose restart has not come five minutes after its time. The update repeats its notice after the backup, which starts those five minutes over for the handover and the stop. So does every wait for a server backup before the stop (`before_stop`), since a nightly one can outlast the five minutes. The first update from a launcher that predates an image, such as rspamd, pulls that image in the new launcher after the handover, before the stop, and repeats the notice after it. Accepted: that notice, and the one `before_stop` repeats, carry no `--in` message, since the handover passes none. Reopen if operators miss their message on the banner. An operator who wants the update to outlive the SSH session runs it in tmux or screen.
 
 The new version's launcher talks to the old version's CLI until the stop, so `restart-notice --in <seconds> --reason <reason> [--message]` and `--clear` are a contract between versions, like `backup --level --reason --wait`. The notice for now and the take-back are best-effort, so their failure fails no update; a notice with a wait is a step, since a wait that warned nobody is pointless.
 
@@ -86,12 +86,13 @@ Whole-server and per-home backups go to `backups/` in the install folder, mounte
 
 ## Compose profiles
 
-`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?" and "Host email on this server?". Run setup again to change it.
+`COMPOSE_PROFILES` picks the bundled services. `./eigen setup` writes it from the answers to "How do people reach Eigen over HTTPS?", "Host email on this server?" and "Check incoming mail for spam?", which setup asks only with mail: yes at first, then the last answer. Run setup again to change it. The `spam` profile runs rspamd and Valkey, and Postfix reads `COMPOSE_PROFILES` to leave rspamd out of port 25 without it. Changing any profile recreates Postfix, since it gets the whole value. The spam filter is on by default with mail: an update (`configure --backfill`) adds `spam` to an install that hosts mail and has no `RSPAMD_PASSWORD`, so it was never asked.
 
 | Setup | Profiles | Services | Published ports |
 |---|---|---|---|
-| All-in-one (default) | `edge,mail` | caddy, eigen-api, postfix, dovecot, unbound | 80, 443, 25, 465, 587, 993 |
-| Bundled mail, your web server | `static,mail` | eigen-static, eigen-api, postfix, dovecot, unbound | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT`, 25, 465, 587, 993 |
+| All-in-one (default) | `edge,mail,spam` | caddy, eigen-api, postfix, dovecot, unbound, rspamd, valkey | 80, 443, 25, 465, 587, 993 |
+| Bundled mail, your web server | `static,mail,spam` | eigen-static, eigen-api, postfix, dovecot, unbound, rspamd, valkey | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT`, 25, 465, 587, 993 |
+| Bundled mail without the spam filter | `edge,mail` or `static,mail` | as above, without rspamd and valkey | as above |
 | Bundled web server, mail kept elsewhere | `edge` | caddy, eigen-api | 80, 443 |
 | Your web server, mail kept elsewhere | `static` | eigen-static, eigen-api | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT` |
 
@@ -110,6 +111,7 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `EIGEN_STATIC_HOST`, `EIGEN_STATIC_PORT` | setup | Where `eigen-static` listens for your web server (`127.0.0.1:8080` by default) |
 | `SMTP_RELAY_HOST`, `SMTP_RELAY_PORT`, `SMTP_RELAY_USER`, `SMTP_RELAY_PASSWORD` | setup | The relay. Postfix sends through it with hosted mail, the API without. Details in [SERVER-SETTINGS.md § Hosted mail and the relay are environment, not settings](SERVER-SETTINGS.md#hosted-mail-and-the-relay-are-environment-not-settings) |
 | `EIGEN_SUBNET`, `EIGEN_UNBOUND_IP` | setup | Eigen's Docker network and the resolver's address in it, on a /24 no other network uses |
+| `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
 | `API_URL`, `VITE_*` | setup | Derived from `DOMAIN` |
 | `EIGEN_DEMO` | setup | A public demo, written only by `./eigen setup --demo` ([DEMO_MODE.md](DEMO_MODE.md)) |
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |

@@ -2,12 +2,12 @@
 
 This proposal adds a spam filter to Eigen's own mail server. Today every message that arrives from the internet lands in the inbox, and Report Spam only moves a message to Junk, which teaches nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report Spam and a new Not spam button.
 
-**Status:** designed, not built. The compose file has no rspamd service. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in a 0.5.x, after 0.5.0 is tagged. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
+**Status:** phase 0 is built: rspamd scores port 25, with Valkey as its store, in the `spam` profile, which setup adds with mail unless the operator answers no ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Phases 1 to 3 are not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
 
 ## In short
 
-- rspamd runs as a Postfix milter (a filter Postfix calls for each message) in the `mail` compose profile. It scans port 25 only, so authenticated submission (465 and 587) and mail the API sends are never scored. A dead or hung rspamd delays a session by seconds, then mail flows unscored, as today.
-- rspamd keeps what it learns in Valkey, the BSD-licensed fork of Redis. Both are Eigen images, pinned and released like the other five. Valkey keeps its data in a named Docker volume, outside backups.
+- rspamd runs as a Postfix milter (a filter Postfix calls for each message) in the `spam` compose profile, beside `mail`. It scans port 25 only, so authenticated submission (465 and 587) and mail the API sends are never scored. A dead or hung rspamd delays a session by seconds, then mail flows unscored, as today.
+- rspamd keeps what it learns in Valkey, the BSD-licensed fork of Redis. Both are Eigen images, pinned and released like the other five, which an update from an older launcher pulls too. Valkey keeps its data in a named Docker volume, outside backups.
 - The verdict travels in an Eigen-owned `X-Eigen-Spam` header. Postfix strips that header from inbound mail before rspamd adds it, so a sender cannot forge it. `Mail.mailboxDeliver` routes on it only on a server with `RSPAMD_URL` set.
 - Training intent is explicit. The move API gains a `train: 'spam' | 'ham'` field, set by Report Spam, a new Not spam button and the undo slot. The server never guesses intent from folders. Autolearn from very sure scores runs beside it, so the statistics can start on a small server.
 - An invitation in Junk does not touch the calendar. Not spam runs it again, and the invitation code already drops what is not newer than the copy it holds, so no table is needed.
@@ -19,7 +19,7 @@ This proposal adds a spam filter to Eigen's own mail server. Today every message
 1. **Spam lands in Junk, not INBOX.** Today every inbound message goes to INBOX. There is no scoring anywhere in the pipeline.
 2. **Inbound authentication checks.** SPF, DKIM and DMARC are checked on arrival. Rejection of the worst scores at SMTP time is a later, gated step. v1 only classifies, so a false positive can always be rescued from Junk.
 3. **The filter learns from users.** Report Spam trains the statistics, and Not spam and undo untrain them. The intent travels with the request from end to end.
-4. **Zero change without the sidecar.** A server without the sidecar, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless `RSPAMD_URL` is set.
+4. **Zero change without the sidecar.** A server without the sidecar, such as one whose operator turned the spam filter off at setup, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless `RSPAMD_URL` is set.
 
 ## Non-goals
 
@@ -49,86 +49,17 @@ Full architecture in [IMAP.md](../IMAP.md) and [MAIL.md](../MAIL.md). The facts 
 
 ### 1. Containers
 
-Two services join the `mail` profile, each an Eigen image in `IMAGES`, `IMAGE_NAMES` and the `publish.yml` matrix.
+Built in phase 0, and described in [MAIL.md § rspamd scores only what other servers send on port 25](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25) and the sections after it. Where the build differs from the design that stood here:
 
-- **`rspamd`**: `docker/rspamd/Dockerfile` is `FROM rspamd/rspamd:4.3.1`, pinned by digest, plus Eigen's `local.d/` config and an entrypoint that renders it, as `docker/postfix` does. Alpine packages only rspamd 3.11, so the upstream image is the base. rspamd is Apache 2.0.
-- **`valkey`**: `docker/valkey/Dockerfile` is `alpine:3.22` plus `apk add valkey` (8.1.1), as the unbound image is built. `FROM valkey/valkey:9.2.1-alpine` is fine too: Tobias tested that one. It runs with `--appendonly yes`.
-
-rspamd keeps its statistics, its learn cache and its reputation data in a Redis-compatible store. Its SQLite backend is deprecated since rspamd 2.0. The store is Valkey, the Linux Foundation fork of Redis 7.2 under BSD-3. Redis 7.4 and later is under RSALv2 and SSPLv1, which are not open source. Redis 8 adds AGPLv3 as an option, but Valkey is the permissive one and the one distributions ship. Valkey reports itself as `redis_version:7.2.4`. On it, rspamd 4.3.1 learns, dedupes, unlearns on a class flip, classifies and survives a restart (Tobias's test, issue #18).
-
-Valkey's data lives in a named volume, `valkey-data`, as the Postfix queue does, not under `data/`. A backup holds only what the API reads ([BACKUP.md](../BACKUP.md#an-archive-holds-what-the-api-can-read)), and a copy of Valkey's live files can be broken. Losing the volume means learning again. No mail is lost.
-
-```yaml
-# docker-compose.yml (sketch)
-  rspamd:
-    profiles: ["mail"]
-    image: ${EIGEN_RSPAMD_IMAGE:-ghcr.io/eigen-is/eigen/rspamd:local}
-    dns: ["${EIGEN_UNBOUND_IP}"]   # blocklists need the recursive resolver
-    environment:
-      RSPAMD_PASSWORD: ${RSPAMD_PASSWORD}   # controller: learn API and web UI
-      EIGEN_SUBNET: ${EIGEN_SUBNET}
-    depends_on:
-      valkey: { condition: service_started }
-      unbound: { condition: service_healthy }
-    restart: unless-stopped
-    networks: [eigen]
-    logging: *mail-logging
-
-  valkey:
-    profiles: ["mail"]
-    image: ${EIGEN_VALKEY_IMAGE:-ghcr.io/eigen-is/eigen/valkey:local}
-    volumes:
-      - valkey-data:/data
-    restart: unless-stopped
-    networks: [eigen]
-    logging: *logging
-```
-
-The image's `local.d/` config, rendered by its entrypoint:
-
-- `worker-proxy.inc`: milter mode on `:11332`. Milter support lives in the `rspamd_proxy` worker, and the `normal` worker on `:11333` does the scanning.
-- `worker-controller.inc`: the learn API and web UI on `:11334`. The entrypoint hashes `RSPAMD_PASSWORD` with `rspamadm pw` and renders the hash into both `password` and `enable_password`, because `/learnspam` and `/learnham` are privileged commands. With an empty `RSPAMD_PASSWORD`, the entrypoint refuses to start: no unauthenticated controller, even inside the Docker network. Caddy never exposes it. An admin reaches the web UI through an SSH tunnel.
-- `milter_headers.conf`: the standard `x-spam-status` and `x-spamd-result` routines for tuning. A `custom` routine adds the Eigen-owned verdict header `X-Eigen-Spam: Yes` for the action `add_header` or worse. Routing trusts only this header ([§ 3](#3-junk-routing-in-mailboxdeliver)). The `authentication-results` routine stays off in v1. `verifyImipSender` reads the topmost `Authentication-Results` header with our authserv-id, and a second one from rspamd changes which header it reads.
-- `settings.conf`: two rules. The first exempts the API's own outbound:
-
-  ```
-  internal_relay {
-      ip = "${EIGEN_SUBNET}";
-      want_spam = yes;
-  }
-  ```
-
-  `want_spam = yes` is rspamd's documented full bypass: no rules, no score, no headers, no history. This, not `local_addrs`, is the no-action boundary. `local_addrs` only skips origin checks such as SPF, and the message is still scanned and acted on. The second rule matches the subnet's gateway, which the entrypoint learns from the default route as the Postfix entrypoint does. For it the rule turns off the checks that read the sender's IP (SPF, the IP blocklists and the hostname checks). Under Docker Desktop and rootless Docker every sender has that address, and those checks then push good mail to Junk. Content checks and DKIM keep running.
-- `options.inc`: `local_addrs = "127.0.0.0/8, ${EIGEN_SUBNET}"` for the origin checks it governs.
-
-  The `internal_relay` rule and `local_addrs` both leave out the subnet's gateway, as `mynetworks` and OpenDKIM's `InternalHosts` do. A client of a published port can arrive from it, and then skips every check.
-- `actions.conf`: greylisting off, because first-contact delays read as "Eigen lost my mail" on a small server. `reject` off for v1, which is observe mode. `add_header` stays at the default 6. A rejected false positive is never stored and cannot be rescued from Junk. It cannot correct the filter either, so rejection waits for measured scores ([§ Phased rollout](#phased-rollout)).
-- `classifier-bayes.conf`: the Valkey backend, the learn cache on ([§ 4](#4-the-learn-loop-explicit-intent-not-folder-inference) depends on it), and autolearn on for both classes with strict thresholds. The statistics only start to score after 200 learns per class (`min_learns`, the default in 4.3.1). Ham learns from users come only from Not spam, which is rare. Without autolearn, the ham count on a small server can stay below 200 forever. The builder picks the thresholds and records them here with the reason.
+- Postfix, not rspamd, keeps Eigen's own mail from rspamd: a client map (`smtpd_milter_maps`) gives the subnet, minus its gateway, OpenDKIM alone. So no `want_spam` rule is needed, and the app's sends never wait for a hung or restarting rspamd. rspamd's one settings rule turns off the address checks for the subnet, whose only mail it sees is the gateway's.
+- Postfix reaches the milter on a socket in a volume only the two share, and the milter scans itself, with no other scanner. Valkey joins no network and listens on a socket in a volume only rspamd shares.
+- The controller takes `RSPAMD_PASSWORD` in plain from its environment, since a hash made at start would show on a command line.
+- The GTUBE rejection is off, and `local_addrs` is loopback only, in `override.d`.
+- The autolearn thresholds and their reason: [MAIL.md § Autolearn takes only clear cases](../MAIL.md#autolearn-takes-only-clear-cases).
 
 ### 2. Postfix wiring
 
-Three coordinated changes in `docker/postfix`, not one line.
-
-**a) rspamd scans port 25 only.** The `submission` and `smtps` services in `master.cf.template` each get `-o smtpd_milters=inet:127.0.0.1:8891`. Authenticated clients keep DKIM signing but are never spam-filtered, and the global `milter_default_action = accept` keeps that override fail-open. Port 25 gets both milters through `main.cf`. The `want_spam` rule exempts API mail on :25 inside rspamd ([§ 1](#1-containers)).
-
-**b) Bounded fail-open.** `milter_default_action = accept` only chooses the action after a milter error. Postfix still waits out the milter timeouts first. The defaults (30s connect and command, 300s content) let a hung sidecar stall SMTP sessions for minutes. The per-milter override syntax (Postfix 3.0 and later, and we set `compatibility_level = 3.6`) bounds it:
-
-```diff
- # docker/postfix/main.cf.template
--smtpd_milters = inet:127.0.0.1:8891
-+smtpd_milters =
-+    { inet:127.0.0.1:8891, default_action=accept }
-+    { inet:rspamd:11332, connect_timeout=5s, command_timeout=10s, content_timeout=30s,
-+      default_action=accept }
-+header_checks = regexp:/etc/postfix/header_checks
- non_smtpd_milters = inet:127.0.0.1:8891
-```
-
-A dead or hung rspamd now delays a session by seconds, then mail flows unscored, which is today's behavior.
-
-**c) The verdict header is a trusted boundary.** `/etc/postfix/header_checks` gets `/^X-Eigen-Spam:/ IGNORE`. The order makes this sound: cleanup applies `header_checks` before it calls milters (`cleanup(8)`), so forged copies are stripped while the copy rspamd adds afterwards survives. When rspamd is down, forged copies are still stripped. The header then never appears, and mail goes to INBOX. rspamd's `milter_headers` also removes and re-adds the informational `X-Spam-*` headers whenever it runs.
-
-**Targeted OpenDKIM fallback.** `sed -i '/milter/d'` in `entrypoint.sh` becomes additive: the entrypoint composes `smtpd_milters` and `non_smtpd_milters` with `postconf -e` from the services that started. If OpenDKIM fails, it drops only the OpenDKIM endpoint. rspamd filtering must survive an OpenDKIM failure.
+Built in phase 0: [MAIL.md § Only rspamd writes the spam verdict](../MAIL.md#only-rspamd-writes-the-spam-verdict) and [§ A dead or hung rspamd costs seconds, never mail](../MAIL.md#a-dead-or-hung-rspamd-costs-seconds-never-mail). The OpenDKIM endpoint is one parameter, `dkim_milters`, which the submission services and the client map use and the OpenDKIM fallback empties.
 
 ### 3. Junk routing in `mailboxDeliver`
 
@@ -182,14 +113,13 @@ A new `apps/api/src/lib/mail/rspamd.ts` holds the small HTTP client (`POST ${RSP
 
 ### 5. Config: one credential lifecycle
 
-Two API env vars: `RSPAMD_URL` (`http://rspamd:11334`, also the routing gate of phase 1) and `RSPAMD_PASSWORD`. The password exists twice: a `rspamadm pw` hash inside the rspamd container ([§ 1](#1-containers)) and the plaintext in the API's environment for the `Password` header. It must survive every path that writes `.env.production`:
+Two API env vars: `RSPAMD_URL` (`http://rspamd:11334`, also the routing gate of phase 1) and `RSPAMD_PASSWORD`. Phase 0 built the password: `configureEntries` makes it once, `.env.example` describes it in prose, rspamd gets it as `RSPAMD_PASSWORD` and the subnet as `RSPAMD_SUBNET`, and its entrypoint refuses to start without it ([MAIL.md § Only rspamd's controller is on the network, behind a password](../MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)). Phase 1 adds `RSPAMD_URL`, and both reach the API. What is left:
 
 | Touchpoint | Change |
 |---|---|
-| `apps/api/src/cli/configure.ts` | If they are absent, `configureEntries` sets `RSPAMD_URL=http://rspamd:11334` and a generated `RSPAMD_PASSWORD`. A rerun keeps an existing one. `./eigen update` runs `configure --backfill`, which only appends missing keys, so existing servers migrate without a stale `.env`. |
-| `.env.example` | Both, commented, like the relay block. |
-| `docker-compose.yml` | `eigen-api` gets `RSPAMD_URL` and `RSPAMD_PASSWORD`. `rspamd` gets `RSPAMD_PASSWORD` and `EIGEN_SUBNET`. |
-| rspamd entrypoint | The hash into `worker-controller.inc`. It refuses to start on an empty password ([§ 1](#1-containers)). |
+| `apps/api/src/cli/configure.ts` | If absent, `configureEntries` also sets `RSPAMD_URL=http://rspamd:11334`. `./eigen update` runs `configure --backfill`, which only appends missing keys. |
+| `.env.example` | `RSPAMD_URL` beside the password's prose. |
+| `docker-compose.yml` | `eigen-api` gets `RSPAMD_URL` and `RSPAMD_PASSWORD`. |
 
 **Frozen-format impact: none.** The added headers live in the message file like any other header. No MailDB migration, no Yjs root, drive value or MIME constant changes.
 
@@ -197,9 +127,9 @@ Two API env vars: `RSPAMD_URL` (`http://rspamd:11334`, also the routing gate of 
 
 | Phase | Scope | Result |
 |---|---|---|
-| **0: sidecar, observe only** | The `rspamd` and `valkey` Eigen images and their release wiring (`IMAGES`, `IMAGE_NAMES`, the `publish.yml` matrix). Milter wiring with per-milter timeouts and the submission and smtps overrides. The `X-Eigen-Spam` strip and stamp, the `want_spam` exemption, the gateway rule, the targeted OpenDKIM fallback. Greylisting off, reject off. No API code change. | SPF, DKIM and DMARC checked. Scores visible as headers in delivered mail. No change a user sees. Fail-open measured. |
+| **0: sidecar, observe only** | The `rspamd` and `valkey` Eigen images and their release wiring (`IMAGES`, `IMAGE_NAMES`, the `publish.yml` matrix). Milter wiring with per-milter timeouts and the submission and smtps overrides. The `X-Eigen-Spam` strip and stamp, the client map that keeps Eigen's own mail from rspamd, the gateway rule, the targeted OpenDKIM fallback. Greylisting off, reject off. The `RSPAMD_PASSWORD` lifecycle, since the image refuses to start without it. No change to how the API handles mail. | SPF, DKIM and DMARC checked. Scores visible as headers in delivered mail. No change a user sees. Fail-open measured. |
 | **1: Junk routing** | `RSPAMD_URL` (compose and backfill), the `mailboxDeliver` gate and header check, no iMIP for mail in Junk, notification suppression. | Spam lands in Junk. The fix a user sees. |
-| **2: learn loop** | `rspamd.ts`, `train` through the move API, the browser's intent callsites and the Not spam button. The opposite intent in undo, the invitation run on Not spam, the `RSPAMD_PASSWORD` lifecycle. | Report Spam trains the filter, undo untrains it, and a rescued invitation reaches the calendar. |
+| **2: learn loop** | `rspamd.ts`, `train` through the move API, the browser's intent callsites and the Not spam button. The opposite intent in undo, the invitation run on Not spam. | Report Spam trains the filter, undo untrains it, and a rescued invitation reaches the calendar. |
 | **3: rejection and polish (gated, optional)** | SMTP-time `reject` after measured production scores: a config flip, rolled back by turning it off. Dovecot IMAPSieve to `rspamc` for IMAP moves, ARC signing, greylisting revisited. | Rejection of the worst spam at the door. Training from outside IMAP clients. |
 
 Phases 1 and 2 ship in one release, so an invitation in Junk always has its way back. Phases 0 to 2 take about 4 to 6 working days, Tobias's estimate, not a measurement. The new images and their release wiring are most of the difference from the first estimate of 2 to 3 days.
@@ -230,7 +160,7 @@ Unit tests around `mailboxDeliver` alone are not enough. The change spans contai
 - **One classifier for the server.** One user's spam vote affects everyone's scores. Fine at today's scale. If that changes, rspamd supports per-user statistics.
 - **IMAP moves do not train** until phase 3.
 - **Valkey is a new stateful service** outside backups. Losing it means learning again, not losing data.
-- **Footprint.** Measured by Tobias: rspamd 372 MB unpacked and 145 MB RAM idle, Valkey 84 MB and 5 MB. Two more containers in the `mail` profile.
+- **Footprint.** Measured by Tobias: rspamd 372 MB unpacked and 145 MB RAM idle, Valkey 84 MB and 5 MB. Two more containers, in the `spam` profile.
 
 ## Open questions
 
@@ -256,7 +186,7 @@ From 1 December 2026, on Tobias's review in [issue #18](https://github.com/eigen
 
 - Mail architecture: [IMAP.md](../IMAP.md), [MAIL.md](../MAIL.md)
 - Stalwart proposal, the expensive path this replaces for spam: [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md)
-- rspamd: [rspamd.com](https://rspamd.com/), [proxy and milter worker](https://rspamd.com/doc/workers/rspamd_proxy.html), [controller learn API](https://rspamd.com/doc/architecture/protocol.html), [statistics](https://rspamd.com/doc/configuration/statistic.html), [settings module](https://docs.rspamd.com/configuration/settings) (`want_spam`), [milter_headers](https://docs.rspamd.com/modules/milter_headers)
+- rspamd: [rspamd.com](https://rspamd.com/), [proxy and milter worker](https://rspamd.com/doc/workers/rspamd_proxy.html), [controller learn API](https://rspamd.com/doc/architecture/protocol.html), [statistics](https://rspamd.com/doc/configuration/statistic.html), [settings module](https://docs.rspamd.com/configuration/settings), [milter_headers](https://docs.rspamd.com/modules/milter_headers)
 - Postfix: [MILTER_README](https://www.postfix.org/MILTER_README.html) (per-milter timeouts, `default_action`), [cleanup(8)](https://www.postfix.org/cleanup.8.html) (header_checks before milters)
 - Licences: [Redis](https://redis.io/legal/licenses/), [Valkey](https://github.com/valkey-io/valkey)
 - Prior art for the move-triggered learn loop: Mailcow's Dovecot IMAPSieve to `rspamc` pipeline

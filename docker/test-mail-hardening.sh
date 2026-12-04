@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Verifies the outbound mail-relay hardening against a scratch edge,mail install of this working tree: the binding
+# Verifies the outbound mail-relay hardening against a scratch edge,mail,spam install of this working tree: the binding
 # of sender to login on the submission ports, the per-IP SASL failure lockout, the queue-backlog alert, DKIM signing
 # with the key the server backup reads, a TLS key the server backup reads too, and a port 25 that relays and
-# DKIM-signs for the API but not for the Docker gateway.
+# DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
+# API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
+# learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -12,10 +14,11 @@
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
-# Probes 8, 13 and 16 set `defer_transports` and seed queue files; the scratch stack goes away afterwards.
+# Probes 8, 13, 16, 17 to 20 and 22 set `defer_transports` and seed queue files, probes 19, 20 and 22 change rspamd and
+# Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
 #
-# No message is ever delivered: the submission dialogs stop at RCPT TO, and the messages probes 13 and 16
-# queue stay parked by `defer_transports`.
+# No message is ever delivered: the submission dialogs stop at RCPT TO, and the messages the other probes queue stay
+# parked by `defer_transports`.
 #
 # Runtime is about 7 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
 # for the queue monitor's next interval; everything else is quick. A PROBES subset that names any
@@ -52,7 +55,7 @@ smtp465() {
 }
 
 smtp25() {
-    printf '%b' "$1" | nc -w 10 localhost "$PORT_SMTP" 2>/dev/null
+    printf '%b' "$1" | nc -w "${2:-10}" localhost "$PORT_SMTP" 2>/dev/null
 }
 
 # The same dialog from eigen-api, a bridge-subnet client like the API's own mailer, to postfix:25.
@@ -67,9 +70,9 @@ setTimeout(() => socket.destroy(), 10000).unref();
 ' 2>/dev/null || true
 }
 
-# A message from $1 to Alice's local mailbox with subject $2, for either sender above.
+# A message from $1 to Alice's local mailbox with subject $2, and header line $3 if given, for either sender above.
 local_dialog() {
-    printf '%s' "EHLO $HELO_NAME\nMAIL FROM:<$1>\nRCPT TO:<$ALICE_EMAIL>\nDATA\nFrom: $1\nTo: $ALICE_EMAIL\nSubject: $2\n\nprobe\n.\nQUIT\n"
+    printf '%s' "EHLO $HELO_NAME\nMAIL FROM:<$1>\nRCPT TO:<$ALICE_EMAIL>\nDATA\n${3:+$3\n}From: $1\nTo: $ALICE_EMAIL\nSubject: $2\n\nprobe\n.\nQUIT\n"
 }
 
 # The `eigen` network's gateway as Docker reports it for the postfix container. The network's IPAM config
@@ -205,7 +208,7 @@ printf 'QUEUE_ALERT_THRESHOLD=%s\nQUEUE_CHECK_INTERVAL=%s\n' "${QUEUE_ALERT_THRE
     "${QUEUE_CHECK_INTERVAL:-10}" >"$INSTALL/.env.production"
 chmod 600 "$INSTALL/.env.production"
 
-header "Installing edge,mail"
+header "Installing edge,mail,spam"
 run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localhost --mail --mail-domain eigen.test \
     --contact-email admin@eigen.test --no-proxy --no-relay
 set -a; source "$INSTALL/.env.production"; set +a
@@ -232,7 +235,7 @@ fi
 
 # Login probes. Probe 1 is what proves the credentials and sets HAVE_LOGIN, so it is not optional
 # when one of these is selected: excluding it would skip every login probe and still print green.
-LOGIN_PROBES="2 3 4 5 6 10 11 15"
+LOGIN_PROBES="2 3 4 5 6 10 11 15 18"
 NEEDS_LOGIN=0
 for p in $LOGIN_PROBES; do
     if should_run "$p"; then NEEDS_LOGIN=1; fi
@@ -575,27 +578,36 @@ header "Probe 13 — OpenDKIM signs with the key the API can read"
 # The server backup reads data/dkim as uid 1000, so the entrypoint gives the key group 1000 and mode 0640, which
 # OpenDKIM's RequireSafeKeys takes because the image has a member-less group 1000. defer_transports parks the probe's
 # message in the queue, where postcat shows whether the milter signed it. Needs no login.
-dkim_headers() {
+queued_headers() {
     dc exec -T -e SUBJECT="$1" postfix sh -c '
 for f in $(find /var/spool/postfix/incoming /var/spool/postfix/active /var/spool/postfix/deferred -type f); do
     if postcat -h "$f" 2>/dev/null | grep -qx "Subject: $SUBJECT"; then postcat -h "$f"; fi
 done' | tr -d '\r' || true
 }
 
+# Mail out and in waits in the queue from here on, for postcat to read.
+park_mail() { dc exec -T postfix sh -c 'postconf -e "defer_transports=smtp eigen" && postfix reload' >/dev/null 2>&1; }
+
+# queued_within <subject> <seconds>: the queued headers of that message once it is there, or nothing.
+queued_within() {
+    local found=''
+    for _ in $(seq 1 "$2"); do
+        found=$(queued_headers "$1")
+        [ -n "$found" ] && break
+        sleep 1
+    done
+    printf '%s' "$found"
+}
+
 if should_run 13; then
     dkim_modes=$(dc exec -T postfix stat -c '%U:%g %a' /data/dkim /data/dkim/eigen.private | tr -d '\r' | tr '\n' ' ' || true)
     api_key=$(dc exec -T eigen-api head -n 1 /app/data/dkim/eigen.private | tr -d '\r' || true)
     subject="dkim-probe-$RUN"
-    dc exec -T postfix sh -c 'postconf -e defer_transports=smtp && postfix reload' >/dev/null 2>&1
+    park_mail
     dc exec -T -e FROM="postmaster@$MAIL_DOMAIN" -e SUBJECT="$subject" postfix sh -c \
         'printf "From: %s\nTo: dkim-probe@example.com\nSubject: %s\n\nprobe\n" "$FROM" "$SUBJECT" | sendmail -f "$FROM" dkim-probe@example.com' \
         >/dev/null 2>&1
-    signed=''
-    for _ in $(seq 1 30); do
-        signed=$(dkim_headers "$subject")
-        [ -n "$signed" ] && break
-        sleep 1
-    done
+    signed=$(queued_within "$subject" 30)
     if [ "$dkim_modes" != "opendkim:1000 755 opendkim:1000 640 " ]; then
         fail "data/dkim and its key are '$dkim_modes', expected opendkim:1000 with modes 755 and 640"
     elif ! printf '%s' "$api_key" | grep -q '^-----BEGIN .*PRIVATE KEY-----$'; then
@@ -675,20 +687,14 @@ if should_run 16; then
     from_api=$(smtp25_from_api "$dialog")
     refused_from=$(dc logs --tail=200 postfix 2>&1 | grep -F "<$relay_rcpt>: Relay access denied" | tail -1 |
         sed -n 's/.*RCPT from [^[]*\[\([^]]*\)\].*/\1/p' || true)
-    dc exec -T postfix sh -c 'postconf -e "defer_transports=smtp eigen" && postfix reload' >/dev/null 2>&1
+    park_mail
     forged="postmaster@$MAIL_DOMAIN"
     host_subject="gateway-dkim-probe-$RUN"
     api_subject="api-dkim-probe-$RUN"
     queued_from_host=$(smtp25 "$(local_dialog "$forged" "$host_subject")") || true
     smtp25_from_api "$(local_dialog "$forged" "$api_subject")" >/dev/null
-    host_queued=''
-    api_queued=''
-    for _ in $(seq 1 30); do
-        host_queued=$(dkim_headers "$host_subject")
-        api_queued=$(dkim_headers "$api_subject")
-        [ -n "$host_queued" ] && [ -n "$api_queued" ] && break
-        sleep 1
-    done
+    host_queued=$(queued_within "$host_subject" 30)
+    api_queued=$(queued_within "$api_subject" 30)
     if printf '%s\n' "$from_host" | grep -q '^250 2\.1\.5'; then
         fail "an unauthenticated client on the host relays to <$relay_rcpt>: $(oneline "$from_host")"
     elif ! printf '%s\n' "$from_host" | grep -q 'Relay access denied'; then
@@ -710,6 +716,252 @@ if should_run 16; then
     fi
 else
     skip "probe 16 not selected"
+fi
+
+##############################################################################
+header "Probe 17 — rspamd scores port 25 from outside, not the API's mail, and strips a forged verdict"
+##############################################################################
+# A client of a published port arrives from the gateway, as mail from the internet does under Docker Desktop. Postfix's
+# client map leaves the gateway out of the subnet, rspamd scores the message (X-Spam-Status) with the checks that read
+# the sender's address off (no HFILTER, RBL or SPF symbol), and both forged verdicts the client wrote, one with a space
+# before the colon, are gone. eigen-api's message never reaches rspamd. defer_transports parks both in the queue.
+if should_run 17; then
+    gateway=$(bridge_gateway)
+    milter_map=$(dc exec -T postfix cat /etc/postfix/milter_map | tr -d '\r' || true)
+    api_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q eigen-api | tr -d '\r')" 2>/dev/null || true)
+    api_milters=$(dc exec -T -e IP="$api_ip" postfix sh -c 'postmap -q "$IP" cidr:/etc/postfix/milter_map' | tr -d '\r' || true)
+    park_mail
+    host_subject="rspamd-host-probe-$RUN"
+    api_subject="rspamd-api-probe-$RUN"
+    sent=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$host_subject" 'X-Eigen-Spam: Yes\nX-Eigen-Spam : Yes')") || true
+    smtp25_from_api "$(local_dialog "postmaster@$MAIL_DOMAIN" "$api_subject")" >/dev/null
+    host_queued=$(queued_within "$host_subject" 30)
+    api_queued=$(queued_within "$api_subject" 30)
+    if [ -z "$gateway" ] || ! printf '%s\n' "$milter_map" | grep -qxF "if !$gateway/32"; then
+        fail "Postfix's client map does not leave out the gateway '$gateway': $(oneline "$milter_map")"
+    elif [ -z "$host_queued" ]; then
+        fail "the host's message never reached the queue: $(oneline "$sent")"
+    elif ! printf '%s\n' "$host_queued" | grep -q '^X-Spam-Status: '; then
+        fail "rspamd did not score the host's message on port 25: $(oneline "$host_queued")"
+    elif printf '%s\n' "$host_queued" | grep -qiE '^X-Eigen-Spam[[:space:]]*:'; then
+        fail "an X-Eigen-Spam header the host wrote reached the queue: $(oneline "$host_queued")"
+    elif printf '%s\n' "$host_queued" | grep -qE 'HFILTER_|RBL_|R_SPF_'; then
+        fail "rspamd judged the gateway $gateway by its address: $(oneline "$host_queued")"
+    elif [ "$api_milters" != "$(dc exec -T postfix postconf -h dkim_milters | tr -d '\r')" ]; then
+        fail "Postfix's client map gives eigen-api ($api_ip) the milters '$api_milters', not OpenDKIM alone"
+    elif [ -z "$api_queued" ]; then
+        fail "eigen-api's message never reached the queue"
+    elif printf '%s\n' "$api_queued" | grep -qiE '^X-(Spam|Spamd|Eigen-Spam)'; then
+        fail "rspamd scored eigen-api's own mail: $(oneline "$api_queued")"
+    else
+        ok "rspamd scores the gateway $gateway without its address checks, both forged verdicts are stripped, and eigen-api's mail skips rspamd"
+    fi
+else
+    skip "probe 17 not selected"
+fi
+
+##############################################################################
+header "Probe 18 — a login's mail on a submission port is not spam-scored"
+##############################################################################
+if should_run 18 && [ "$HAVE_LOGIN" = 1 ]; then
+    park_mail
+    subject="rspamd-submission-probe-$RUN"
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    anvil_reserve 1
+    sent=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $auth\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$ALICE_EMAIL>\nDATA\nFrom: $ALICE_EMAIL\nTo: $ALICE_EMAIL\nSubject: $subject\n\nprobe\n.\nQUIT\n") || true
+    queued=$(queued_within "$subject" 30)
+    submission_milters=$(dc exec -T postfix postconf -P submission/inet/smtpd_milters smtps/inet/smtpd_milters | tr -d '\r' || true)
+    if [ "$(printf '%s\n' "$submission_milters" | grep -c ' = \$dkim_milters$')" != 2 ]; then
+        fail "the submission services do not take OpenDKIM alone: $(oneline "$submission_milters")"
+    elif [ -z "$queued" ]; then
+        fail "Alice's message on 465 never reached the queue: $(oneline "$sent")"
+    elif printf '%s\n' "$queued" | grep -qiE '^X-(Spam|Spamd|Eigen-Spam)'; then
+        fail "rspamd scored mail a login submitted: $(oneline "$queued")"
+    elif ! printf '%s\n' "$queued" | grep -q '^DKIM-Signature:'; then
+        fail "the submission service lost OpenDKIM with rspamd: $(oneline "$queued")"
+    else
+        ok "mail Alice submits on 465 is DKIM-signed and not spam-scored"
+    fi
+else
+    skip_login_probe 18
+fi
+
+##############################################################################
+header "Probe 19 — rspamd's verdict reaches the message"
+##############################################################################
+# With add_header at 0 for the scratch stack, the host's message is spam to rspamd, which adds X-Eigen-Spam: Yes.
+# The override goes when the probe ends.
+if should_run 19; then
+    park_mail
+    dc exec -T -u 0 rspamd sh -c 'echo "add_header = 0;" >/etc/rspamd/override.d/actions.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    sleep 5
+    subject="rspamd-verdict-probe-$RUN"
+    sent=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$subject")") || true
+    queued=$(queued_within "$subject" 30)
+    dc exec -T -u 0 rspamd sh -c 'rm -f /etc/rspamd/override.d/actions.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    sleep 5
+    if [ -z "$queued" ]; then
+        fail "the host's message never reached the queue: $(oneline "$sent")"
+    elif [ "$(printf '%s\n' "$queued" | grep -ci '^X-Eigen-Spam:')" != 1 ] || ! printf '%s\n' "$queued" | grep -qx 'X-Eigen-Spam: Yes'; then
+        fail "expected one X-Eigen-Spam: Yes on a message rspamd calls spam: $(oneline "$queued")"
+    else
+        ok "rspamd adds one X-Eigen-Spam: Yes to a message it calls spam"
+    fi
+else
+    skip "probe 19 not selected"
+fi
+
+##############################################################################
+header "Probe 20 — port 25 goes on, unscored, while rspamd is down or hung, and the API's mail never waits"
+##############################################################################
+# Stopped, Postfix cannot connect and goes on at once. Paused before the session, rspamd's socket accepts and never
+# answers, and Postfix waits out its 10 s command timeout, well under its own default of 30 s. Paused once the message
+# is on its way, Postfix waits out the 30 s content timeout, a tenth of its own default. The client waits up to 60 s,
+# so the bounds are Postfix's. No run lets the forged verdict through. The API's mail, which the client map keeps from
+# rspamd, goes through at once while rspamd hangs.
+# send_timed <subject>: the seconds a forged message takes to be accepted on port 25, with its queued headers in QUEUED.
+send_timed() {
+    local started=$SECONDS
+    SENT=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$1" 'X-Eigen-Spam: Yes')" 60) || true
+    TOOK=$((SECONDS - started))
+    QUEUED=$(queued_within "$1" 30)
+}
+
+# rspamd_up: waits until rspamd's controller answers.
+rspamd_up() {
+    for _ in $(seq 1 30); do
+        dc exec -T eigen-api curl -sf http://rspamd:11334/ping 2>/dev/null | grep -q pong && return 0
+        sleep 1
+    done
+}
+
+if should_run 20; then
+    park_mail
+    dc stop rspamd >/dev/null 2>&1 || true
+    send_timed "rspamd-stopped-probe-$RUN"
+    stopped_took=$TOOK stopped_queued=$QUEUED stopped_sent=$SENT
+    dc start rspamd >/dev/null 2>&1 || true
+    rspamd_up
+    rspamd_id=$(dc ps -q rspamd | tr -d '\r')
+    content_subject="rspamd-content-probe-$RUN"
+    content_started=$SECONDS
+    content_sent=$({
+        printf 'EHLO %s\r\nMAIL FROM:<%s>\r\nRCPT TO:<%s>\r\nDATA\r\n' "$HELO_NAME" "$SENDER_FOREIGN" "$ALICE_EMAIL"
+        printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\nprobe\r\n' "$SENDER_FOREIGN" "$ALICE_EMAIL" "$content_subject"
+        sleep 3
+        docker pause "$rspamd_id" >/dev/null 2>&1 || true
+        printf '.\r\nQUIT\r\n'
+    } | nc -w 60 localhost "$PORT_SMTP" 2>/dev/null) || true
+    content_took=$((SECONDS - content_started - 3))
+    docker unpause "$rspamd_id" >/dev/null 2>&1 || true
+    content_queued=$(queued_within "$content_subject" 30)
+    rspamd_up
+    docker pause "$rspamd_id" >/dev/null 2>&1 || true
+    api_subject="rspamd-hung-api-probe-$RUN"
+    api_started=$SECONDS
+    smtp25_from_api "$(local_dialog "postmaster@$MAIL_DOMAIN" "$api_subject")" >/dev/null
+    api_took=$((SECONDS - api_started))
+    send_timed "rspamd-hung-probe-$RUN"
+    docker unpause "$rspamd_id" >/dev/null 2>&1 || true
+    api_queued=$(queued_within "$api_subject" 30)
+    if [ -z "$stopped_queued" ]; then
+        fail "with rspamd stopped, port 25 took no message: $(oneline "$stopped_sent")"
+    elif [ -z "$QUEUED" ]; then
+        fail "with rspamd hung, port 25 took no message: $(oneline "$SENT")"
+    elif printf '%s\n%s\n' "$stopped_queued" "$QUEUED" | grep -qiE '^X-Eigen-Spam[[:space:]]*:'; then
+        fail "a forged X-Eigen-Spam got through with rspamd down: $(oneline "$stopped_queued $QUEUED")"
+    elif [ -z "$content_queued" ]; then
+        fail "with rspamd hung on the message, port 25 took no message: $(oneline "$content_sent")"
+    elif [ "$stopped_took" -gt 5 ] || [ "$TOOK" -lt 8 ] || [ "$TOOK" -gt 20 ] || [ "$content_took" -lt 25 ] || [ "$content_took" -gt 45 ]; then
+        fail "port 25 waited ${stopped_took}s with rspamd stopped, ${TOOK}s with it hung and ${content_took}s with it hung on the message; expected at most 5 s, 8 to 20 s and 25 to 45 s"
+    elif [ -z "$api_queued" ] || [ "$api_took" -gt 3 ]; then
+        fail "eigen-api's message took ${api_took}s with rspamd hung, or never reached the queue"
+    else
+        ok "port 25 took a message in ${stopped_took}s with rspamd stopped, ${TOOK}s with it hung and ${content_took}s with it hung on the message, without the forged verdict, and eigen-api's in ${api_took}s"
+    fi
+else
+    skip "probe 20 not selected"
+fi
+
+##############################################################################
+header "Probe 21 — only the password learns, nothing else on the network reaches rspamd or its store, and Valkey keeps it"
+##############################################################################
+# From eigen-api, with the RSPAMD_PASSWORD setup wrote; rspamd's default password q1 and a wrong one are refused. A
+# repeat learn answers 208. The body needs rspamd's minimum of words, or the learn answers 204 and teaches nothing.
+# The ports rspamd's stock config opens besides the controller's, 11332 and 11333, and Valkey's are closed. What
+# Valkey holds is counted in Valkey itself.
+learn() {
+    dc exec -T -e PASS="$1" -e WHAT="$2" eigen-api sh -c '
+printf "From: anna@example.net\nTo: alice@eigen.test\nSubject: learn probe\nMessage-ID: <learn-probe@example.net>\n\nThe quarterly budget review moves to Thursday morning, so please bring the draft figures, the open invoices and your notes on the new project timeline.\n" |
+    curl -s -o /dev/null -w "%{http_code}" -H "Password: $PASS" --data-binary @- "http://rspamd:11334/$WHAT"' | tr -d '\r' || true
+}
+
+valkey_keys() { dc exec -T valkey valkey-cli -s /run/valkey/valkey.sock DBSIZE | tr -dc '0-9' || true; }
+
+# reachable <host> <port>: "yes" when eigen-api opens a TCP connection to it within 3 s.
+reachable() {
+    dc exec -T -e HOST="$1" -e PORT="$2" eigen-api bun -e '
+const socket = require("node:net").connect(Number(process.env.PORT), process.env.HOST);
+socket.on("connect", () => { console.log("yes"); socket.destroy(); });
+socket.on("error", () => console.log("no"));
+setTimeout(() => { console.log("no"); process.exit(0); }, 3000).unref();
+' 2>/dev/null | head -n 1 | tr -d '\r' || true
+}
+
+if should_run 21; then
+    password=$(env_of RSPAMD_PASSWORD)
+    wrong=$(learn wrong-password learnham)
+    upstream=$(learn q1 learnham)
+    scanner=$(reachable rspamd 11333)
+    milter=$(reachable rspamd 11332)
+    store=$(reachable valkey 6379)
+    first=$(learn "$password" learnham)
+    repeat=$(learn "$password" learnham)
+    before=$(valkey_keys)
+    dc restart valkey >/dev/null 2>&1 || true
+    sleep 3
+    after=$(valkey_keys)
+    if [ -z "$password" ]; then
+        fail "setup wrote no RSPAMD_PASSWORD to .env.production"
+    elif [ "$wrong" != 401 ] || [ "$upstream" != 401 ]; then
+        fail "a wrong password got $wrong and rspamd's default q1 got $upstream from the controller, expected 401"
+    elif [ "$scanner" != no ] || [ "$milter" != no ] || [ "$store" != no ]; then
+        fail "from eigen-api, rspamd's 11333 is reachable: $scanner, its 11332: $milter, Valkey's 6379: $store"
+    elif [ "$first" != 200 ] || [ "$repeat" != 208 ]; then
+        fail "learning ham answered $first, then $repeat; expected 200, then 208"
+    elif [ "${before:-0}" -lt 1 ] || [ "$after" != "$before" ]; then
+        fail "Valkey held '$before' keys after the learn and '$after' after a restart"
+    else
+        ok "the controller refuses a wrong password and q1, learns with RSPAMD_PASSWORD (200, then 208), rspamd's other ports and Valkey are off the network, and Valkey keeps its $before keys across a restart"
+    fi
+else
+    skip "probe 21 not selected"
+fi
+
+##############################################################################
+header "Probe 22 — without OpenDKIM, rspamd still scores port 25"
+##############################################################################
+# The entrypoint empties dkim_milters when OpenDKIM does not start. That step, run by hand on the running stack.
+if should_run 22; then
+    park_mail
+    dkim=$(dc exec -T postfix postconf -h dkim_milters | tr -d '\r' || true)
+    dc exec -T postfix sh -c 'postconf -e dkim_milters= && postfix reload' >/dev/null 2>&1 || true
+    milters=$(dc exec -T postfix postconf -xh smtpd_milters | tr -d '\r' || true)
+    subject="rspamd-no-dkim-probe-$RUN"
+    sent=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$subject")") || true
+    queued=$(queued_within "$subject" 30)
+    dc exec -T -e DKIM="$dkim" postfix sh -c 'postconf -e "dkim_milters=$DKIM" && postfix reload' >/dev/null 2>&1 || true
+    if printf '%s' "$milters" | grep -q 8891 || ! printf '%s' "$milters" | grep -q 'milter.sock'; then
+        fail "with dkim_milters empty, port 25's milters are '$milters', expected rspamd alone"
+    elif [ -z "$queued" ]; then
+        fail "the host's message never reached the queue: $(oneline "$sent")"
+    elif ! printf '%s\n' "$queued" | grep -q '^X-Spam-Status: '; then
+        fail "rspamd stopped scoring with OpenDKIM gone: $(oneline "$queued")"
+    else
+        ok "with dkim_milters empty, rspamd scores port 25 and OpenDKIM is out"
+    fi
+else
+    skip "probe 22 not selected"
 fi
 
 ##############################################################################

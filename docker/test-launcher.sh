@@ -9,15 +9,16 @@
 #     the files an unfinished update left; the backup it makes on the running API before it writes anything, and
 #     the handover, typed on a terminal too; --no-backup with Eigen stopped; a refusal while eigen-api reads a
 #     .env.production replaced since it started, or cannot be asked; an interrupt in the backup wait, which stops and
-#     restarts nothing; a rollback pin that cannot be pulled back, which leaves every old image;
+#     restarts nothing; a rollback pin that cannot be pulled back, which leaves every old image; a handover that gets
+#     an image a release added, missing or of another build, before the stop;
 #   - the restart notice: --in and its message, refused before anything runs when wrong; the notice after the pulls
 #     and the countdown before the backup, or before the stop of a rollback or restore; a TERM, a hangup and a failed
 #     backup each taking it back; a failed notice with and without a wait;
 #   - backup on the running API, refused in the same .env.production cases, and restart stopping eigen-api first;
 #   - stop, a running server backup or its upload waited out before it, and an ask that never returns given up;
 #   - restore: the stage and the swap and what each failure leaves, an archive uid 1000 cannot read, a restore that
-#     cannot write its files, a swap that was cut off and finished first (with no .env.production too), and a
-#     restore on a new machine from the launcher alone;
+#     cannot write its files, a swap that was cut off and finished first (with no .env.production too), a
+#     restore on a new machine from the launcher alone, and an archive from before a release added an image;
 #   - what rollback runs or prints;
 #   - setup: what it downloads with and without pins and the build it records, and setup in a folder that holds the
 #     launcher alone, with the registry or the build .env.production names;
@@ -41,7 +42,9 @@ trap 'rm -rf "$FIX"' EXIT
 # The stub logs every call to $STUB_LOG. STUB_INFO (version, architecture, operating system) and STUB_COMPOSE answer
 # info and compose version, empty for a failure; STUB_FAIL names the compose subcommands and docker commands that fail,
 # and the images whose pull fails; STUB_IMAGE=1 makes image inspect fail on an image the launch has not pulled, and
-# STUB_GONE on that one image;
+# STUB_GONE on that one image until a pull of it succeeds, and STUB_STALE gives that one another build's revision
+# until it is pulled; STUB_ENV_ADDED the images a release added that restore --env
+# pins, none when empty;
 # STUB_LATEST and STUB_REVISION are the version and commit the registry's manifest of any image names;
 # STUB_LABEL_VERSION and STUB_LABEL_REVISION the labels of any local image, STUB_LABEL_REVISION_DOVECOT that of a
 # dovecot image, and STUB_MOVED that of any image once api was pulled twice, as a tag that moves; STUB_DIGEST the
@@ -118,7 +121,11 @@ case $1 in
     image)
         for ref; do :; done
         if [ "$2" = inspect ] && [ "${STUB_IMAGE:-0}" = 1 ] && ! grep -qxF "pull $ref" "$STUB_LOG"; then exit 1; fi
-        if [ "$2" = inspect ] && [ "$ref" = "${STUB_GONE:-}" ]; then exit 1; fi
+        if [ "$ref" = "${STUB_STALE:-}" ] && ! grep -qxF "pull $ref" "$STUB_LOG"; then STUB_LABEL_REVISION=def5678; fi
+        if [ "$2" = inspect ] && [ "$ref" = "${STUB_GONE:-}" ]; then
+            case " ${STUB_FAIL:-} " in *" $ref "*) exit 1 ;; esac
+            grep -qxF "pull $ref" "$STUB_LOG" || exit 1
+        fi
         revision=${STUB_LABEL_REVISION:-abc1234}
         if [ -n "${STUB_MOVED:-}" ] && [ "$(grep -c '^pull [^ ]*/api:' "$STUB_LOG")" -ge 2 ]; then revision=$STUB_MOVED; fi
         case $* in
@@ -146,7 +153,7 @@ case $1 in
         case " $* " in *" --env "*)
             if [ -e .env.production ]; then echo 'This folder has a .env.production already.' >&2; exit 1; fi
             printf 'DOMAIN=eigen.example.com\nEIGEN_VERSION=0.2.98\n' >.env.production
-            for name in api frontend postfix dovecot unbound; do
+            for name in api frontend postfix dovecot unbound ${STUB_ENV_ADDED-rspamd valkey}; do
                 printf 'EIGEN_%s_IMAGE=ghcr.io/eigen-is/eigen/%s@sha256:eee\n' "$(echo $name | tr a-z A-Z)" $name >>.env.production
             done
             ;;
@@ -251,7 +258,7 @@ launch() {
     for name in STUB_INFO STUB_COMPOSE STUB_FAIL STUB_IMAGE STUB_LATEST STUB_REVISION STUB_LABEL_VERSION \
         STUB_LABEL_REVISION STUB_LABEL_REVISION_DOVECOT STUB_MOVED STUB_DIGEST STUB_RUN_FAIL STUB_CHECKED STUB_RUN_CODE \
         STUB_SWAP_CUT STUB_SWAP_SLOW STUB_SWAP_KEPT STUB_RUNNING STUB_STAGE STUB_ARCHIVE STUB_EXEC STUB_NOTICE \
-        STUB_MOUNTED STUB_ASK STUB_ASKS STUB_JOBS STUB_GONE STUB_DATA; do
+        STUB_MOUNTED STUB_ASK STUB_ASKS STUB_JOBS STUB_GONE STUB_ENV_ADDED STUB_STALE STUB_DATA; do
         if [ -n "${!name+set}" ]; then vars+=("$name=${!name}"); fi
     done
     CODE=0
@@ -679,7 +686,7 @@ for SHELL_NAME in dash busybox host; do
     for fixture in channel:main release:0.3.0; do
         STUB_LATEST=0.3.0 STUB_REVISION=def5678 STUB_LABEL_REVISION=abc1234 STUB_LABEL_REVISION_DOVECOT=def5678 \
             launch "${fixture%:*}" update
-        if [ "$CODE" != 1 ] || ! printf '%s\n' "$ERR" | grep -q "■  The images of ${fixture#*:} are from different builds: api abc1234, frontend abc1234, postfix abc1234, dovecot def5678, unbound abc1234." ||
+        if [ "$CODE" != 1 ] || ! printf '%s\n' "$ERR" | grep -q "■  The images of ${fixture#*:} are from different builds: api abc1234, frontend abc1234, postfix abc1234, dovecot def5678, unbound abc1234, rspamd abc1234, valkey abc1234." ||
             printf '%s\n' "$CALLS" | grep -q ' stop$'; then
             failed="$failed $fixture ($CODE)"
         fi
@@ -1164,6 +1171,25 @@ for SHELL_NAME in dash busybox host; do
         fail "$SHELL_NAME: update --pulled --saved: exit $CODE, calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
     fi
     rm "$FIX/release/.eigen/last-update"
+    # The launcher of the build before pulled only the images it knew, so the new one gets an image a release added
+    # that is missing, or here as another build than api, as a rollback leaves a tag of main, then tells the open tabs
+    # again, all before it stops Eigen, and pulls nothing it has already.
+    for case in STUB_GONE STUB_STALE; do
+        mkdir -p "$FIX/release/data" "$FIX/release/.eigen"
+        if [ "$case" = STUB_GONE ]; then
+            STUB_GONE=ghcr.io/eigen-is/eigen/valkey:0.2.99 STUB_DIGEST=ddd launch release update --pulled 0.2.99
+        else
+            STUB_STALE=ghcr.io/eigen-is/eigen/valkey:0.2.99 STUB_DIGEST=ddd launch release update --pulled 0.2.99
+        fi
+        rm -r "$FIX/release/data"
+        before_stop=$(printf '%s\n' "$CALLS" | sed -n '1,/ stop$/p')
+        if [ "$CODE" = 0 ] && [ "$(printf '%s\n' "$before_stop" | grep '^pull ')" = 'pull ghcr.io/eigen-is/eigen/valkey:0.2.99' ] &&
+            printf '%s\n' "$before_stop" | awk '/^pull /{ pulled = NR } / restart-notice --in 0 /{ told = NR } END { exit !(pulled && told > pulled) }'; then
+            ok "$SHELL_NAME: a handover pulls an image a release added that is ${case#STUB_}, and tells the tabs again, before it stops Eigen"
+        else
+            fail "$SHELL_NAME: a handover with an added image ${case#STUB_}: exit $CODE, '$ERR', calls: $(printf '%s' "$CALLS" | tr '\n' '|')"
+        fi
+    done
     # The stop is armed only after the wait for a running server backup, so an interrupt there leaves Eigen running.
     mkdir -p "$FIX/release/data"
     printf '%s\n' "$BACKUP_RUNS" >"$FIX/jobs"
@@ -1368,7 +1394,7 @@ $(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb"
     if [ "$CODE" = 0 ] && [ "$(printf '%s\n' "$CALLS" | grep -m 1 '^pull ')" = 'pull ghcr.io/eigen-is/eigen/api:local' ] &&
         printf '%s\n' "$CALLS" | grep -qx 'manifest inspect -v ghcr.io/eigen-is/eigen/api@sha256:bbb' &&
         printf '%s\n' "$OUT" | grep -q '◇  Eigen 0.2.98 (bbb1234) is here$' &&
-        printf '%s\n' "$(steps)" | grep -q 'pull ghcr.io/eigen-is/eigen/unbound@sha256:bbb|stop|restore --swap (ghcr.io/eigen-is/eigen/api:local)|bootstrap ghcr.io/eigen-is/eigen/api@sha256:bbb|share|up|$' &&
+        printf '%s\n' "$(steps)" | grep -q 'pull ghcr.io/eigen-is/eigen/valkey@sha256:bbb|stop|restore --swap (ghcr.io/eigen-is/eigen/api:local)|bootstrap ghcr.io/eigen-is/eigen/api@sha256:bbb|share|up|$' &&
         [ "$(cat "$FIX/release/.eigen/bundle")" = ghcr.io/eigen-is/eigen/api@sha256:bbb ]; then
         ok "$SHELL_NAME: a release restore gets the api image it runs, pulls the images the archive pins while Eigen runs, named by their build, then writes the files of its api image"
     else
@@ -1412,6 +1438,21 @@ $(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb"
     if printf '%s\n' "$CALLS" | grep -q ' stop$' || ! printf '%s\n' "$(steps)" | grep -q '|rm data/.restoring|$'; then
         fail "$SHELL_NAME: that refusal stopped Eigen, or left the staged tree: steps '$(steps)'"
     fi
+    rm -f "$FIX/release/.eigen/bundle"
+    reset_release
+    # An archive from a release before rspamd and valkey pins neither, and its Compose files run neither.
+    older=''
+    for name in api frontend postfix dovecot unbound; do
+        older="$older$(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb
+"
+    done
+    STUB_IMAGE=1 STUB_CHECKED=$older launch release restore "$ARCHIVE" --yes
+    if [ "$CODE" = 0 ] && printf '%s\n' "$(steps)" | grep -q 'pull ghcr.io/eigen-is/eigen/unbound@sha256:bbb|stop|' &&
+        ! printf '%s\n' "$CALLS" | grep -qE '^pull .*/(rspamd|valkey)'; then
+        ok "$SHELL_NAME: a release restore of an archive from before an image was added pulls the images it pins"
+    else
+        fail "$SHELL_NAME: a release restore of an archive from before rspamd: exit $CODE, '$ERR', steps '$(steps)'"
+    fi
     stages=''
     for path in "$FIX/elsewhere/$ARCHIVE" "$FIX/release/backups/$ARCHIVE"; do
         STUB_CHECKED=EIGEN_API_IMAGE=ghcr.io/eigen-is/eigen/api:local launch release restore "$path" --yes
@@ -1439,6 +1480,15 @@ $(image_key "$name")=ghcr.io/eigen-is/eigen/$name@sha256:bbb"
         ok "$SHELL_NAME: a restore beside the launcher alone takes .env.production from the archive, gets the build it pins, and hands over to its launcher, which restores and keeps nothing aside"
     else
         fail "$SHELL_NAME: a restore on a new machine: exit $CODE, steps '$(steps)', '$ERR'"
+    fi
+    # An archive from a release before rspamd and valkey pins neither, and its launcher runs neither.
+    alone
+    STUB_IMAGE=1 STUB_ENV_ADDED='' launch alone restore "$FIX/elsewhere/$ARCHIVE" --yes
+    if [ "$CODE" = 0 ] && printf '%s\n' "$(steps)" | grep -q 'pull ghcr.io/eigen-is/eigen/unbound@sha256:eee|bootstrap ' &&
+        ! printf '%s\n' "$CALLS" | grep -qE '^pull .*/(rspamd|valkey)'; then
+        ok "$SHELL_NAME: a restore on a new machine of an archive from before an image was added gets the images it pins"
+    else
+        fail "$SHELL_NAME: a restore on a new machine of an archive from before rspamd: exit $CODE, steps '$(steps)', '$ERR'"
     fi
     alone
     STUB_RUN_FAIL=--env launch alone restore "$FIX/elsewhere/$ARCHIVE" --yes

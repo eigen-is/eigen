@@ -10,10 +10,13 @@ cd "$(dirname "$(readlink -f "$0")")"
 
 REPO=https://github.com/eigen-is/eigen
 REGISTRY=ghcr.io/eigen-is/eigen
+# The images releases added once installs pinned theirs: an older archive or launcher knows none of them, and the
+# Compose files an older archive brings run none.
+ADDED_IMAGES='rspamd valkey'
 # The launcher cannot import the CLI, so the constants below that name one of the CLI's copy it. A test checks each pair.
 # IMAGES is the CLI's IMAGE_NAMES. It is not read from compose config --images, which names only the images of the
 # profiles in use, while a release pins them all.
-IMAGES='api frontend postfix dovecot unbound'
+IMAGES='api frontend postfix dovecot unbound rspamd valkey'
 # The CLI's exit code for a question answered no, its DECLINED.
 DECLINED=3
 # The exit code of restore --check-data for a database the build cannot open, its CANNOT_OPEN.
@@ -531,8 +534,14 @@ with_image() (
     "$@"
 )
 
-# The images .env.production pins, a line each.
-pinned_refs() { for name in $IMAGES; do image "$name"; done; }
+# The images .env.production pins, a line each. One from an older release pins no image a release added since.
+pinned_refs() {
+    for name in $IMAGES; do
+        pinned=$(image "$name")
+        case " $ADDED_IMAGES " in *" $name "*) if [ "$pinned" = "$REGISTRY/$name:local" ]; then continue; fi ;; esac
+        echo "$pinned"
+    done
+}
 
 # What .env.production pins, as PINS spells it: an update records it for a rollback that keeps the data. A key the file
 # lacks is left out, so the rollback writes no local build's name for it.
@@ -840,6 +849,7 @@ pull_pinned() {
     for name in $IMAGES; do
         ref=$(answer "$(image_key "$name")" "$1")
         if [ -z "$ref" ]; then
+            case " $ADDED_IMAGES " in *" $name "*) continue ;; esac
             die "The archive pins no $name image." "Restore an archive made by ./eigen backup on a release install."
         fi
         refs="$refs $ref"
@@ -1028,7 +1038,11 @@ setup() {
             *) download="pull_images $version" ;;
         esac
         step "Downloading Eigen $version" "Eigen $version downloaded" "Could not download Eigen $version" $download
-        case $download in pull_images*) pin_images "$version" ;; esac
+        case $download in
+            pull_images*) pin_images "$version" ;;
+            # An update that stopped halfway left the files of another build, which may run an image nothing pins yet.
+            *) if [ -n "$(stale_bundle)" ]; then write_bundle "$(image api)"; fi ;;
+        esac
     fi
 
     # configure picks a free subnet from this list; the CLI container cannot ask Docker itself.
@@ -1472,6 +1486,20 @@ update_apply() {
     # launcher gave (armed in update).
     domain=$(env_value DOMAIN)
     if [ ! -d data ]; then die "There is no data/ in $PWD." "Run ./eigen update in the install folder."; fi
+    # A launcher from before an image was added pulled the others only, then told the open tabs. Every later one
+    # pulls them all first, so this pulls an added image only when it is missing or of another build than api, as a
+    # tag a rollback left behind.
+    build=$(image_label "$REGISTRY/api:$target" revision)
+    added=''
+    for name in $ADDED_IMAGES; do
+        if [ "$(image_label "$REGISTRY/$name:$target" revision 2>/dev/null)" != "$build" ]; then added="$added $name"; fi
+    done
+    if [ -n "$added" ]; then
+        step "Downloading what Eigen $target adds" "Eigen $target is all here" "Could not download Eigen $target" \
+            pull_images "$target" $added
+        # The download may outlast the notice the launcher before gave, which went out only with Eigen running.
+        if api_running; then announce 0 update; fi
+    fi
     pin_images "$target"
     api_here
     old_image=$(image api) new_image=$(answer EIGEN_API_IMAGE "$PINS")

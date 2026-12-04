@@ -123,7 +123,7 @@ cp docker-compose.dev.yml docker-compose.override.yml
 ./eigen setup --domain localhost --yes
 ```
 
-This builds the images from the clone, downloading from npm, PyPI and Debian, and starts Caddy (the web server), the API, Postfix and Dovecot (the mail server), Unbound (DNS) and Mailpit. Setup prints the one-time link: open it and accept the certificate warning.
+This builds the images from the clone, downloading from npm, PyPI and Debian, and starts Caddy (the web server), the API, Postfix and Dovecot (the mail server), Unbound (DNS), rspamd and Valkey (the spam filter) and Mailpit. Setup prints the one-time link: open it and accept the certificate warning.
 
 - Eigen runs at `https://localhost`.
 - Mail addresses end in `@eigen.localhost`, because a sign-in address needs a dot in its domain.

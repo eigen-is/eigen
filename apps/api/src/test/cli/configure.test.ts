@@ -36,6 +36,7 @@ const NETWORKS: DockerNetwork[] = [
 const ANSWERS: ConfigureAnswers = {
     domain: 'eigen.example.org',
     mail: true,
+    spamFilter: true,
     mailDomain: 'example.org',
     behindProxy: false,
     staticAddress: '127.0.0.1:8080',
@@ -77,7 +78,7 @@ describe('configure entries', () => {
             ...ANSWERS,
             relay: { host: 'smtp.relay.test', port: '2525', user: 'u', password: 'p' },
         });
-        expect(entries.get('COMPOSE_PROFILES')).toBe('edge,mail');
+        expect(entries.get('COMPOSE_PROFILES')).toBe('edge,mail,spam');
         expect(entries.get('MAIL_ENABLED')).toBe('1');
         expect(entries.get('SMTP_RELAY_HOST')).toBe('smtp.relay.test');
         expect(entries.get('SMTP_RELAY_PORT')).toBe('2525');
@@ -95,6 +96,7 @@ describe('configure entries', () => {
         const entries = configureEntries(existing, {
             ...ANSWERS,
             mail: false,
+            spamFilter: false,
             behindProxy: true,
             staticAddress: '127.0.0.1:18080',
             relay: { host: 'smtp.relay.test', port: '587', user: 'u', password: 'p$w' },
@@ -123,6 +125,14 @@ describe('configure entries', () => {
         expect(entries.get('MAIL_ENABLED')).toBe('1');
         expect(entries.get('SMTP_RELAY_HOST')).toBe('smtp.relay.test');
         expect(entries.get('SMTP_RELAY_PORT')).toBe('587');
+    });
+
+    test('hosted mail without the spam filter leaves out the spam profile', () => {
+        const entries = configureEntries(new Map([['COMPOSE_PROFILES', 'edge,mail,spam']]), {
+            ...ANSWERS,
+            spamFilter: false,
+        });
+        expect(entries.get('COMPOSE_PROFILES')).toBe('edge,mail');
     });
 
     test('keeps every key it does not own, and a chosen subnet pins the unbound address', () => {
@@ -168,6 +178,14 @@ describe('configure entries', () => {
         expect(entries.has('SMTP_RELAY_USER')).toBe(false);
         expect(entries.has('SMTP_RELAY_PASSWORD')).toBe(false);
     });
+
+    test("the spam filter's password is made once, of its own for each install, and kept from then on", () => {
+        const made = configureEntries(new Map(), ANSWERS).get('RSPAMD_PASSWORD') ?? '';
+        expect(made).toMatch(/^[\w-]{32}$/);
+        expect(configureEntries(new Map(), ANSWERS).get('RSPAMD_PASSWORD')).not.toBe(made);
+        const rerun = configureEntries(new Map([['RSPAMD_PASSWORD', made]]), { ...ANSWERS, mail: false });
+        expect(rerun.get('RSPAMD_PASSWORD')).toBe(made);
+    });
 });
 
 describe('subnet choice', () => {
@@ -207,6 +225,7 @@ describe('configure command', () => {
         '1',
         'admin@example.org',
         'y',
+        'y',
         'smtp.relay.test:2525',
         'relayuser',
         `pa$$word 'q"`,
@@ -226,6 +245,7 @@ describe('configure command', () => {
                 '--domain',
                 'eigen.example.org',
                 '--mail',
+                '--spam-filter',
                 '--mail-domain',
                 'example.org',
                 '--no-proxy',
@@ -243,7 +263,12 @@ describe('configure command', () => {
         );
         expect(flagRun.code).toBe(0);
         const written = readFileSync(join(piped, '.env.production'), 'utf8');
-        expect(readFileSync(join(flagged, '.env.production'), 'utf8')).toBe(written);
+        // Each install makes a password of its own.
+        const ownPassword = /^RSPAMD_PASSWORD=.+\n/m;
+        expect(readFileSync(join(flagged, '.env.production'), 'utf8').replace(ownPassword, '')).toBe(
+            written.replace(ownPassword, ''),
+        );
+        expect(written).toMatch(ownPassword);
         expect(written).toContain(`SMTP_RELAY_PASSWORD="pa$$$$word 'q\\""\n`);
         expect(written).toContain('EIGEN_SUBNET=172.31.0.0/24\n');
         expect(statSync(join(piped, '.env.production')).mode & 0o777).toBe(0o600);
@@ -291,7 +316,7 @@ describe('configure command', () => {
         expect(run.stdout).not.toContain('_dmarc');
     });
 
-    test('a backfill only appends the keys a file lacks', async () => {
+    test('a backfill appends the keys a file lacks', async () => {
         const original = [
             'PRODUCTION=1',
             '',
@@ -323,7 +348,8 @@ describe('configure command', () => {
             expect.stringContaining('└  .env.production: set '),
         ]);
         const written = readFileSync(join(dir, '.env.production'), 'utf8');
-        expect(written.startsWith(original)).toBe(true);
+        // The one changed line: a mail install that was never asked gets the spam filter.
+        expect(written.startsWith(original.replace('=edge,mail\n', '=edge,mail,spam\n'))).toBe(true);
         for (const line of [
             'ACME_EMAIL=admin@example.org',
             'MAIL_ENABLED=1',
@@ -335,11 +361,51 @@ describe('configure command', () => {
         ]) {
             expect(written).toContain(`\n${line}\n`);
         }
+        // An install from before the spam filter gets its password from the update.
+        expect(written).toMatch(/\nRSPAMD_PASSWORD=[\w-]{32}\n/);
 
         const again = await runConfigure(dir, ['--backfill'], undefined, update);
         expect(again.code).toBe(0);
         expect(again.stdout).toContain('Configuration unchanged.');
         expect(readFileSync(join(dir, '.env.production'), 'utf8')).toBe(written);
+    });
+
+    const BACKFILL_ENV = { EIGEN_VERSION: '0.2.99', EIGEN_DOCKER_NETWORKS: undefined };
+    const backfillProfiles = async (profiles: string) => {
+        const dir = tempDir();
+        writeFileSync(join(dir, '.env.production'), `DOMAIN=eigen.example.org\nCOMPOSE_PROFILES=${profiles}\n`);
+        expect((await runConfigure(dir, ['--backfill'], undefined, BACKFILL_ENV)).code).toBe(0);
+        return readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES');
+    };
+
+    test('a backfill leaves the spam filter off without the mail profile, even with no MAIL_ENABLED line', async () => {
+        expect(await backfillProfiles('static')).toBe('static');
+    });
+
+    test('a backfill adds the spam profile only once', async () => {
+        expect(await backfillProfiles('edge,mail,spam')).toBe('edge,mail,spam');
+    });
+
+    test('a backfill and a rerun keep a spam filter turned off', async () => {
+        const dir = tempDir();
+        const flags = ['--yes', '--domain', 'eigen.example.org', '--no-proxy', '--contact-email', 'admin@example.org'];
+        expect((await runConfigure(dir, [...flags, '--mail', '--no-spam-filter'])).code).toBe(0);
+        expect(readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES')).toBe('edge,mail');
+        expect((await runConfigure(dir, ['--backfill'], undefined, BACKFILL_ENV)).code).toBe(0);
+        expect((await runConfigure(dir, flags)).code).toBe(0);
+        expect(readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES')).toBe('edge,mail');
+    });
+
+    test('mail turned on later suggests the spam filter', async () => {
+        const dir = tempDir();
+        const flags = ['--yes', '--domain', 'eigen.example.org', '--no-proxy', '--contact-email', 'admin@example.org'];
+        expect((await runConfigure(dir, [...flags, '--mail', '--no-spam-filter'])).code).toBe(0);
+        expect((await runConfigure(dir, [...flags, '--no-mail'])).code).toBe(0);
+        // Web address, mail domain, HTTPS, Let's Encrypt, then yes to mail; the spam question and the relay keep theirs.
+        const piped = await runConfigure(dir, [], ['', '', '', '', 'y', '', '', ''].join('\n'));
+        expect(piped.stderr).toBe('');
+        expect(piped.stdout).toContain('Check incoming mail for spam? [Y/n]');
+        expect(readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES')).toBe('edge,mail,spam');
     });
 
     test('a backfill refuses a file without DOMAIN and writes nothing', async () => {
@@ -393,7 +459,7 @@ describe('configure command', () => {
         writeFileSync(join(dir, '.env.production'), INSTALLED);
         expect((await runConfigure(dir, ['--yes'])).code).toBe(0);
         const written = readFileSync(join(dir, '.env.production'), 'utf8');
-        const run = await runConfigure(dir, [], ['', '', '', '', '', ''].join('\n'));
+        const run = await runConfigure(dir, [], ['', '', '', '', '', '', ''].join('\n'));
         expect(run.stderr).toBe('');
         expect(run.code).toBe(0);
         expect(run.stdout).toContain('Mail domain: example.org');
@@ -634,7 +700,7 @@ describe('configure command', () => {
     test('a piped answer of - clears an answer that has a default', async () => {
         const dir = tempDir();
         writeFileSync(join(dir, '.env.production'), `${INSTALLED}SMTP_RELAY_HOST=smtp.relay.test\n`);
-        const run = await runConfigure(dir, [], ['', '', '', '', '', '-', '', ''].join('\n'));
+        const run = await runConfigure(dir, [], ['', '', '', '', '', '', '-', '', ''].join('\n'));
         expect(run.stderr).toBe('');
         expect(run.code).toBe(0);
         expect(run.stdout).toContain('[smtp.relay.test:587, - for none]');
@@ -643,7 +709,7 @@ describe('configure command', () => {
 
     test('a piped - clears any optional answer, and a bare - is no relay host', async () => {
         const fresh = tempDir();
-        const answers = ['eigen.example.org', 'example.org', '1', 'admin@example.org', 'y', '-', '', ''];
+        const answers = ['eigen.example.org', 'example.org', '1', 'admin@example.org', 'y', '', '-', '', ''];
         const run = await runConfigure(fresh, [], answers.join('\n'));
         expect(run.stderr).toBe('');
         expect(run.code).toBe(0);
@@ -654,7 +720,7 @@ describe('configure command', () => {
             join(user, '.env.production'),
             `${INSTALLED}SMTP_RELAY_HOST=smtp.relay.test\nSMTP_RELAY_USER=u\nSMTP_RELAY_PASSWORD=p\n`,
         );
-        const cleared = await runConfigure(user, [], ['', '', '', '', '', '', '-', '', ''].join('\n'));
+        const cleared = await runConfigure(user, [], ['', '', '', '', '', '', '', '-', '', ''].join('\n'));
         expect(cleared.stderr).toBe('');
         expect(cleared.code).toBe(0);
         const env = readFileSync(join(user, '.env.production'), 'utf8');
@@ -731,7 +797,7 @@ describe('configure command', () => {
         expect(rerun.code).toBe(0);
         expect(rerun.stdout).toContain('My web server forwards to Eigen [2]');
         expect(rerun.stdout).toContain('Where should Eigen listen');
-        expect(readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES')).toBe('static,mail');
+        expect(readEnvFile(join(dir, '.env.production')).get('COMPOSE_PROFILES')).toBe('static,mail,spam');
         const wrong = await runConfigure(tempDir(), [], ['eigen.example.org', '', 'y'].join('\n'));
         expect(wrong.code).toBe(1);
         expect(wrong.stderr).toContain('--proxy <host:port> or --no-proxy');
@@ -749,7 +815,7 @@ describe('configure command', () => {
             `${INSTALLED}SMTP_RELAY_HOST=smtp.relay.test\nSMTP_RELAY_USER=u\nSMTP_RELAY_PASSWORD=p\n`,
         );
         const run = await runInTerminal(dir, ['--domain', 'eigen.example.org'], {}, [
-            { when: '?', keys: '\r\r\r\r\r\r' },
+            { when: '?', keys: '\r\r\r\r\r\r\r' },
         ]);
         expect(run.code).toBe(1);
         expect(run.output).toContain('--yes');
@@ -763,6 +829,7 @@ describe('configure command', () => {
                 '--domain',
                 'eigen.example.org',
                 '--mail',
+                '--spam-filter',
                 '--mail-domain',
                 'example.org',
                 '--no-proxy',

@@ -142,9 +142,24 @@ if opendkim -x /etc/opendkim.conf; then
     echo "OpenDKIM started."
 else
     echo "WARNING: OpenDKIM failed to start (DKIM signing disabled)."
-    # Remove DKIM milter from Postfix config so it doesn't try to connect
-    sed -i '/milter/d' /etc/postfix/main.cf
+    # Postfix stops calling OpenDKIM, and only OpenDKIM.
+    postconf -e dkim_milters=
 fi
+
+# With the spam filter off no rspamd runs, and port 25 takes OpenDKIM alone, as submission does. With it on, the API's
+# own mail skips rspamd, so it never waits for a dead or hung one: the map gives the subnet OpenDKIM alone. The gateway,
+# which a client of a published port arrives from, is left out, as for mynetworks; without a known gateway the map is
+# empty and rspamd sees the subnet too.
+: >/etc/postfix/milter_map
+case ",${COMPOSE_PROFILES:-}," in
+    *,spam,*)
+        if [ -n "$BRIDGE_GATEWAY" ]; then
+            dkim=$(postconf -h dkim_milters)
+            printf 'if !%s/32\n%s %s\nendif\n' "$BRIDGE_GATEWAY" "$EIGEN_SUBNET" "${dkim:-DISABLE}" >/etc/postfix/milter_map
+        fi
+        ;;
+    *) postconf -e 'smtpd_milters=$dkim_milters' ;;
+esac
 
 # Queue-backlog alerting — the API can't see the queue itself, so the probe runs here.
 echo "Starting queue monitor (tune with QUEUE_CHECK_INTERVAL, QUEUE_ALERT_THRESHOLD, QUEUE_ALERT_COOLDOWN)..."

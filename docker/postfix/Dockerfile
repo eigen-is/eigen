@@ -18,11 +18,16 @@ COPY main.cf.template /etc/postfix/main.cf.template
 COPY master.cf.template /etc/postfix/master.cf.template
 COPY sender_login.regexp /etc/postfix/sender_login.regexp
 COPY null_sender.regexp /etc/postfix/null_sender.regexp
+COPY header_checks /etc/postfix/header_checks
 COPY eigen-deliver /usr/local/bin/eigen-deliver
 COPY queue-monitor.sh /usr/local/bin/queue-monitor.sh
 COPY entrypoint.sh /entrypoint.sh
 
 RUN chmod +x /usr/local/bin/eigen-deliver /usr/local/bin/queue-monitor.sh /entrypoint.sh
+
+# rspamd's milter socket, in a volume rspamd shares. Docker lays an empty volume out from the image of the container it
+# creates, which may be either, and rspamd runs as another user, so anyone may create the socket here.
+RUN mkdir -p /run/rspamd && chmod 1777 /run/rspamd
 
 ARG EIGEN_VERSION
 ARG EIGEN_COMMIT

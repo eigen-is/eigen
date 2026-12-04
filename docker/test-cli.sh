@@ -3,7 +3,7 @@
 # commands against it: status, the control socket, the setup link, reset-password, full backups on the running API and
 # restores of them with their refusals and an interrupt, stop, and what status, backup and reset-password say
 # with Eigen stopped, and that another user of the host lists no backups/ and reads no backup's record. The main
-# install is edge,mail as uid 1001 in a folder whose name has capitals and a space; a second one is edge only, as root.
+# install is edge,mail,spam as uid 1001 in a folder whose name has capitals and a space; a second one is edge only, as root.
 #
 # Usage:  ./docker/test-cli.sh
 # Needs:  docker, curl, git. Builds every image in Docker (a few minutes on a cold cache).
@@ -92,7 +92,7 @@ new_install "Eigentest CLI $$" "$OPERATOR"
 write_override
 BASE="https://localhost:$PORT_HTTPS/eigen"
 
-header "Installing edge,mail as uid 1001 into '$(basename "$INSTALL")'"
+header "Installing edge,mail,spam as uid 1001 into '$(basename "$INSTALL")'"
 run_setup "$SCRATCH/setup.log" --user "$OPERATOR" "${SETUP_FLAGS[@]}"
 check_install "$OPERATOR"
 
