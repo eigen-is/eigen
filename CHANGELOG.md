@@ -9,6 +9,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and marks spam in the message's headers, and Valkey keeps what it learns. It's on by default when you host mail, and the new setup question **Check incoming mail for spam?** turns it off. The two use about 120 MB more memory, and every install about 0.4 GB more disk. Spam still lands in the inbox
 - **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
 
+### Fixed
+
+- **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running
+
 ## [0.5.0] - 2026-12-03
 
 Sheets is rebuilt: large spreadsheets compute their formulas in the background, a sort takes several columns, and fill, paste, filters and row heights work as in Excel. Eigen knows people by their account instead of their email address, so a share, an invitation, a mention or a photo stays with the person and never passes to whoever later gets a deleted colleague's address. Charts in Docs, Sheets, Slides and Vector get their own background, border, axes and series settings. This update deletes every spreadsheet and empties every calendar, and can't be rolled back: download the spreadsheets you need as Excel files first, and read the breaking changes before you update.

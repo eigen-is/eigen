@@ -117,8 +117,8 @@ mkdir -p /etc/opendkim
 # OpenDKIM config — signs outbound mail as ${MAIL_DOMAIN} and, in verify mode (Mode sv), stamps
 # inbound mail with an Authentication-Results header the API trusts for auto-processing iMIP invites.
 # AuthservID fixes that header's authserv-id to our mail domain (default would be the container
-# hostname); RemoveARFrom strips any pre-existing Authentication-Results claiming our authserv-id
-# before delivery, so an attacker can't forge one — the header the API reads is only ever ours.
+# hostname). Postfix's header_checks strip every inbound Authentication-Results before OpenDKIM runs, so the header
+# the API reads is only ever ours, OpenDKIM or not; RemoveARFrom does the same for ours alone.
 # RequireSafeKeys, on by default, takes the 0640 key because group 1000 exists in the image and has no members (the
 # Dockerfile); it still refuses the key at 0644 ("can be read or written by other users").
 cat > /etc/opendkim.conf <<EOF

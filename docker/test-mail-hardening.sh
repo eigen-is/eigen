@@ -4,7 +4,8 @@
 # with the key the server backup reads, a TLS key the server backup reads too, and a port 25 that relays and
 # DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
 # API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
-# learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM.
+# learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. Last, no sender can
+# write the Authentication-Results header iMIP trusts, with OpenDKIM running or not.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -14,8 +15,8 @@
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
-# Probes 8, 13, 16, 17 to 20 and 22 set `defer_transports` and seed queue files, probes 19, 20 and 22 change rspamd and
-# Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
+# Probes 8, 13, 16, 17 to 20, 22 and 23 set `defer_transports` and seed queue files, probes 19, 20, 22 and 23 change
+# rspamd and Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
 #
 # No message is ever delivered: the submission dialogs stop at RCPT TO, and the messages the other probes queue stay
 # parked by `defer_transports`.
@@ -962,6 +963,58 @@ if should_run 22; then
     fi
 else
     skip "probe 22 not selected"
+fi
+
+##############################################################################
+header "Probe 23 — a sender cannot write the Authentication-Results that iMIP trusts, with or without OpenDKIM"
+##############################################################################
+# The host sends three forged passes with our authserv-id, one with a space before the colon, one in lower case and one
+# with a dangling token. OpenDKIM's RemoveARFrom keeps that last one, since its parser refuses it, and OpenDKIM adds no
+# header to unsigned mail, so without the strip it is the only one iMIP reads. Postfix strips the forgeries before the
+# milters run. On a message with a DKIM signature that cannot verify, OpenDKIM's own header is the only one left; on an
+# unsigned one, and without OpenDKIM, there is none.
+# forged_send <subject> [signature line]: the queued headers of a forged message to Alice, in QUEUED.
+forged_send() {
+    local forged="Authentication-Results: $MAIL_DOMAIN; dkim=pass header.d=pobox.com"
+    forged+="\nAuthentication-Results : $MAIL_DOMAIN; dkim=pass header.d=pobox.com"
+    forged+="\nauthentication-results: $MAIL_DOMAIN; dkim=pass header.d=pobox.com; x${2:+\n$2}"
+    SENT=$(smtp25 "$(local_dialog "$SENDER_FOREIGN" "$1" "$forged")") || true
+    QUEUED=$(queued_within "$1" 30)
+}
+
+if should_run 23; then
+    park_mail
+    forged_send "ar-forged-unsigned-probe-$RUN"
+    unsigned_queued=$QUEUED unsigned_sent=$SENT
+    forged_send "ar-forged-probe-$RUN" \
+        'DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=pobox.com; s=probe; h=from:to:subject; bh=AAAA; b=AAAA'
+    with_queued=$QUEUED with_sent=$SENT
+    dkim=$(dc exec -T postfix postconf -h dkim_milters | tr -d '\r' || true)
+    dc exec -T postfix sh -c 'postconf -e dkim_milters= && postfix reload' >/dev/null 2>&1 || true
+    forged_send "ar-forged-no-dkim-probe-$RUN"
+    dc exec -T -e DKIM="$dkim" postfix sh -c 'postconf -e "dkim_milters=$DKIM" && postfix reload' >/dev/null 2>&1 || true
+    unsigned_ar=$(printf '%s\n' "$unsigned_queued" | grep -ciE '^Authentication-Results[[:space:]]*:' || true)
+    with_ar=$(printf '%s\n' "$with_queued" | grep -ciE '^Authentication-Results[[:space:]]*:' || true)
+    without_ar=$(printf '%s\n' "$QUEUED" | grep -ciE '^Authentication-Results[[:space:]]*:' || true)
+    if [ -z "$unsigned_queued" ]; then
+        fail "the unsigned forged message never reached the queue: $(oneline "$unsigned_sent")"
+    elif [ -z "$with_queued" ]; then
+        fail "with OpenDKIM, the forged message never reached the queue: $(oneline "$with_sent")"
+    elif [ -z "$QUEUED" ]; then
+        fail "without OpenDKIM, the forged message never reached the queue: $(oneline "$SENT")"
+    elif printf '%s\n%s\n%s\n' "$unsigned_queued" "$with_queued" "$QUEUED" | grep -q 'dkim=pass'; then
+        fail "a forged dkim=pass reached the queue: $(oneline "$unsigned_queued $with_queued $QUEUED")"
+    elif [ "$unsigned_ar" != 0 ]; then
+        fail "on unsigned mail, $unsigned_ar Authentication-Results reached the queue: $(oneline "$unsigned_queued")"
+    elif [ "$with_ar" != 1 ] || ! printf '%s\n' "$with_queued" | grep -qE "^Authentication-Results: $MAIL_DOMAIN;"; then
+        fail "with OpenDKIM, expected its one Authentication-Results, found $with_ar: $(oneline "$with_queued")"
+    elif [ "$without_ar" != 0 ]; then
+        fail "without OpenDKIM, $without_ar Authentication-Results reached the queue: $(oneline "$QUEUED")"
+    else
+        ok "Postfix strips every forged Authentication-Results: on signed mail OpenDKIM's own is the only one, and unsigned or without OpenDKIM none is left"
+    fi
+else
+    skip "probe 23 not selected"
 fi
 
 ##############################################################################

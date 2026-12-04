@@ -1,8 +1,8 @@
-import { domainToASCII } from 'node:url';
-
 // Just enough RFC 8601 Authentication-Results parsing to answer one question: did OUR verifying MTA
 // (OpenDKIM, `Mode sv`) record a DKIM pass whose signing domain is aligned with the sender's `From:`
 // domain? Inbound iMIP acts automatically only on a verified sender; every other input is unverified.
+
+import { domainToASCII } from 'node:url';
 
 // Fold a domain to lowercase punycode. The mail parser decodes From domains to unicode
 // (`domainToUnicode`) while OpenDKIM writes `header.d` in ASCII, so both sides normalize here first.
@@ -43,9 +43,8 @@ function dkimResults(value: string): { result: string; domain: string | null }[]
 }
 
 // True when the topmost Authentication-Results header stamped with OUR authserv-id records a
-// dkim=pass whose domain aligns with `fromDomain`. Only the topmost matching header is trusted: our
-// MTA prepends its own result and strips pre-existing ones with our authserv-id (RemoveARFrom), so a
-// header sitting below it is either a stale hop or an attacker's forgery, never authoritative.
+// dkim=pass whose domain aligns with `fromDomain`. Postfix strips every one a sender wrote before
+// OpenDKIM adds its own, so on delivered mail the header with our id is OpenDKIM's.
 export function verifyImipSender(
     authenticationResults: string[] | undefined,
     ourAuthservId: string,

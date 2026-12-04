@@ -1,3 +1,5 @@
-# A sender cannot write the spam verdict: cleanup strips its copies, with or without space before the colon, before it
-# calls the milters, rspamd among them.
+# A sender cannot write the spam verdict or a sender check: cleanup strips their copies, with or without space before
+# the colon, before it calls the milters, so OpenDKIM's Authentication-Results is the only one left, whether it runs or
+# not, and however a forged one is written.
 /^X-Eigen-Spam[[:space:]]*:/ IGNORE
+/^Authentication-Results[[:space:]]*:/ IGNORE
