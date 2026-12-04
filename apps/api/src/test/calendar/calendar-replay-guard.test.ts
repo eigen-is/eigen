@@ -388,6 +388,16 @@ describe('inbound message ordering', () => {
 
         expect((await exceptionOf(calendar))?.status).toBe('confirmed');
     });
+
+    // The relay's fan-out is unordered too, but its window is moments, so its removal states no revision.
+    test('a removal from the relay, which states no revision, removes a copy at any SEQUENCE', async () => {
+        const calendar = (await makeCalendar()).instance;
+        await relay(calendar, relayed('Title A', 2, '2026-04-01T10:00:00Z'));
+
+        await calendar.removeInvitation(RELAY_LINK.organizerEventId, RELAY_LINK.organizerUserId);
+
+        expect(await calendar.getEventsByUid(UID)).toEqual([]);
+    });
 });
 
 // An organizer's list often still says NEEDS-ACTION for a guest whose reply it hasn't read. Only a rescheduling,

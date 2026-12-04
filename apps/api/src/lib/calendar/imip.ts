@@ -223,7 +223,7 @@ export async function processInboundImip(
             if (recurrenceDate) {
                 await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
-                await calendar.removeInvitation(parsed.uid, mailbox.ref);
+                await calendar.removeInvitation(parsed.uid, mailbox.ref, parsed);
             }
         } else if (method === 'REPLY') {
             if (recurrenceDate && ++replyDates > IMIP_MAX_REPLY_DATES) continue;
