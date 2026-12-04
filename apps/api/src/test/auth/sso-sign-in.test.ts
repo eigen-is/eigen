@@ -223,6 +223,25 @@ describe('signing in through a login system', () => {
         }
     });
 
+    test("a rename clears an admin's mark and keeps their session, so SSO is refused after a demotion", async () => {
+        const email = `una-${crypto.randomUUID()}@${domain}`;
+        const una = await createTestUser(email, 'testpassword123', 'Una');
+        expect((await promote(una.id, 'user.role')).status).toBe(200);
+        // No route marks an admin, so the mark is written directly.
+        mark(una.id);
+        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
+            userId: una.id,
+            data: { name: 'Una Renamed' },
+        });
+        expect(renamed.status).toBe(200);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
+        expect(await hasSession(una.sessionToken)).toBe(true);
+        expect((await promote(una.id, 'user.role', 'member')).status).toBe(200);
+        expect(refusal(await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Una' }))).toBe(
+            'account not linked',
+        );
+    });
+
     test("a change to a member's account keeps their SSO login, session and app password", async () => {
         const email = `pia-${crypto.randomUUID()}@${domain}`;
         const token = extractSessionToken(

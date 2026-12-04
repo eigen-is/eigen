@@ -7,12 +7,10 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
-import { ApiError } from '../core/errors';
 import { getOrgRole, getUserById, isGuest, namesAdminRole } from '../user';
-import { getAdminUserRows } from '../user/admin-users';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
@@ -47,20 +45,6 @@ export async function validateSsoLogin(data: {
         .where(and(eq(account.userId, incoming.id), eq(account.providerId, providerId)))
         .get();
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
-}
-
-// The mark is emailVerified, which better-auth requires before it links a login to an account. Only a member whose
-// row offers SSO qualifies, so a mark is always given for the provider that is there now, which removing it relies on.
-export function allowSso(userIds: readonly string[]): void {
-    const qualified = new Set(getAdminUserRows().flatMap((row) => (row.sso ? [row.id] : [])));
-    if (!userIds.every((id) => qualified.has(id))) {
-        throw new ApiError(400, "Only members on a proven sign-in provider's domain can use SSO");
-    }
-    getAuthDrizzleDb()
-        .update(user)
-        .set({ emailVerified: true })
-        .where(inArray(user.id, [...userIds]))
-        .run();
 }
 
 // The mark goes on every write, so a member marked before a promotion isn't linked after a demotion. The rest runs

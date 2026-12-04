@@ -23,7 +23,6 @@ import type {
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
-import { allowSso } from '../lib/auth/sso';
 import { resolveBackupUpload, withoutBackupSecret } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
@@ -39,7 +38,7 @@ import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
-import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
+import { allowSso, getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';

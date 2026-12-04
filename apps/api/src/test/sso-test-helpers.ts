@@ -79,6 +79,8 @@ const settingsPages: Record<string, object> = {
     '/incomplete': { ...addresses, jwks_uri: undefined },
     '/common': { ...addresses, issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' },
     '/signed': { ...addresses, token_endpoint_auth_methods_supported: ['private_key_jwt'] },
+    '/numeric-issuer': { ...addresses, issuer: 123 },
+    '/object-token': { ...addresses, token_endpoint: {} },
 };
 
 // A login system as small as the plugin needs: its settings page, which lists its addresses, its keys, and a token and

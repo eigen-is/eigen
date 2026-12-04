@@ -1,18 +1,19 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
 // its org role, teams and last activity, and the storage each user's home takes. A member on a proven sign-in
-// provider's domain also gets its SSO state. A home is sized from its folder and databases through sizeUserHome,
-// without booting it. That is still disk work, so a few homes are sized at once and the result is cached for a few
-// minutes.
+// provider's domain also gets its SSO state, and allowSso marks such members so their first SSO sign-in links them.
+// A home is sized from its folder and databases through sizeUserHome, without booting it. That is still disk work, so
+// a few homes are sized at once and the result is cached for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { account, member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { addressDomain, getServerConfig } from '../config/server-config';
+import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
 import { namesAdminRole } from './user';
@@ -30,6 +31,20 @@ export function getAdminUserRows(): AdminUserRow[] {
 
 export function getAdminGuestRows(): AdminUserRow[] {
     return adminUserRows(eq(user.role, GUEST_ROLE));
+}
+
+// The mark is emailVerified, which better-auth requires before it links a login to an account. Only a row with an SSO
+// state qualifies, so a mark is always given for the provider that is there now, which removing it relies on.
+export function allowSso(userIds: readonly string[]): void {
+    const qualified = new Set(getAdminUserRows().flatMap((row) => (row.sso ? [row.id] : [])));
+    if (!userIds.every((id) => qualified.has(id))) {
+        throw new ApiError(400, "Only members on a proven sign-in provider's domain can use SSO");
+    }
+    getAuthDrizzleDb()
+        .update(user)
+        .set({ emailVerified: true })
+        .where(inArray(user.id, [...userIds]))
+        .run();
 }
 
 // A home that fails to size is left out, so one broken home does not fail the page. The cache holds one exact set
@@ -145,7 +160,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const seen = [u.lastLoginAt, sessionByUser.get(u.id)].filter((d): d is Date => d != null);
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
         let sso: AdminUserRow['sso'];
-        if (m?.role === 'member' && !namesAdminRole(u.role) && provenDomains.has(addressDomain(u.email))) {
+        if (m && ![m.role, u.role].some(namesAdminRole) && provenDomains.has(addressDomain(u.email))) {
             if (ssoUsers.has(u.id)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }

@@ -25,8 +25,6 @@ import { auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
 
 const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const NO_EXPIRY = new Date('9999-12-31');
-const PRIVATE_HOST =
-    'The login system is on a private network. List its origin in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
 
 type ProviderRow = typeof ssoProvider.$inferSelect;
 
@@ -46,14 +44,17 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
     const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
     requireNoProvider(domain);
     const url = computeDiscoveryUrl(input.issuer.trim());
+    const unreadable = `Eigen could not read the login system's settings at ${url}. Check the issuer address.`;
     const context = await auth.$context;
-    // The plugin's own discovery, by the rule its sign-in fetches follow: a public or listed origin, no redirect. The
-    // predicate is called on the context, because isTrustedOrigin reads `this`.
+    // The plugin's own discovery, by the rule its sign-in fetches follow. isTrustedOrigin reads `this`.
     const settings = await fetchDiscoveryDocument(url, undefined, (address) => context.isTrustedOrigin(address))
         .then((doc) => {
             // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
             validateDiscoveryDocument(doc, doc.issuer);
-            // Microsoft's common and organizations pages name no tenant, so no token would ever carry their issuer.
+            const used = [doc.issuer, doc.authorization_endpoint, doc.token_endpoint, doc.jwks_uri];
+            if (doc.userinfo_endpoint !== undefined) used.push(doc.userinfo_endpoint);
+            if (used.some((value) => typeof value !== 'string')) throw new ApiError(400, unreadable);
+            // No token carries a template's issuer, such as the one Microsoft's common page lists.
             if (doc.issuer.includes('{')) {
                 throw new ApiError(
                     400,
@@ -65,33 +66,16 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         })
         .catch((error: unknown) => {
             if (!(error instanceof DiscoveryError)) throw error;
-            switch (error.code) {
-                // The page is the only address this fetch reads, since a redirect is refused.
-                case 'discovery_private_host':
-                    throw new ApiError(
-                        400,
-                        `${new URL(url).origin} is on a private network. List it in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.`,
-                    );
-                case 'discovery_not_found':
-                case 'discovery_invalid_url':
-                case 'oidc_endpoint_redirect':
-                    throw new ApiError(
-                        400,
-                        `Eigen could not find the login system's settings at ${url}. Check the issuer address.`,
-                    );
-                case 'discovery_timeout':
-                    throw new ApiError(400, `The login system at ${url} did not answer in time.`);
-                case 'discovery_incomplete': {
-                    const missing = error.details?.['missingFields'];
-                    const what = Array.isArray(missing) ? missing.join(', ') : missing;
-                    throw new ApiError(400, `The login system's settings at ${url} are missing ${what}.`);
-                }
-                default:
-                    throw new ApiError(400, `Eigen could not read the login system's settings at ${url}.`);
+            if (error.code === 'discovery_private_host') throw privateNetwork(new URL(url).origin);
+            if (error.code === 'discovery_incomplete') {
+                const missing = error.details?.['missingFields'];
+                const what = Array.isArray(missing) ? missing.join(', ') : missing;
+                throw new ApiError(400, `The login system's settings at ${url} are missing ${what}.`);
             }
+            throw new ApiError(400, unreadable);
         });
     const tokenEndpointAuthentication = selectTokenEndpointAuthMethod(settings);
-    // The plugin signs such a key only with a private key of Eigen's, and Eigen has none.
+    // The plugin signs such a key with a private key of Eigen's, and Eigen has none.
     if (tokenEndpointAuthentication === 'private_key_jwt') {
         throw new ApiError(
             400,
@@ -121,9 +105,7 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         })
         .catch((error: unknown) => {
             // The plugin's error names the address only in its message.
-            if (isAPIError(error) && error.body?.code === 'discovery_private_host') {
-                throw new ApiError(400, PRIVATE_HOST);
-            }
+            if (isAPIError(error) && error.body?.code === 'discovery_private_host') throw privateNetwork();
             // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
             requireNoProvider(domain);
             throw error;
@@ -226,6 +208,13 @@ function requireNoProvider(domain: string): void {
         .where(eq(ssoProvider.domain, domain))
         .get();
     if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
+}
+
+function privateNetwork(origin = 'its origin'): ApiError {
+    return new ApiError(
+        400,
+        `The login system is on a private network. List ${origin} in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.`,
+    );
 }
 
 // The first label of the TXT record's name, which is also the plugin's name for the token's row.

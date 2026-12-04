@@ -43,6 +43,10 @@ function send(sessionToken: string, method: string, path: string, body?: object)
     });
 }
 
+function unreadable(issuer: string): string {
+    return `Eigen could not read the login system's settings at ${issuer}/.well-known/openid-configuration. Check the issuer address.`;
+}
+
 function storedRow(providerId: string) {
     return getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
 }
@@ -251,7 +255,7 @@ describe('the owner routes for sign-in providers', () => {
         const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1/realms/acme'));
         expect(unlisted.status).toBe(400);
         expect(await unlisted.text()).toBe(
-            'http://10.255.255.1 is on a private network. List it in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+            'The login system is on a private network. List http://10.255.255.1 in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
         );
         const listsPrivate = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/private`));
         expect(listsPrivate.status).toBe(400);
@@ -260,14 +264,32 @@ describe('the owner routes for sign-in providers', () => {
         );
         const moved = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/moved`));
         expect(moved.status).toBe(400);
-        expect(await moved.text()).toBe(
-            `Eigen could not find the login system's settings at ${SSO_STUB_ORIGIN}/moved/.well-known/openid-configuration. Check the issuer address.`,
-        );
+        expect(await moved.text()).toBe(unreadable(`${SSO_STUB_ORIGIN}/moved`));
         const incomplete = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/incomplete`));
         expect(incomplete.status).toBe(400);
         expect(await incomplete.text()).toBe(
             `The login system's settings at ${SSO_STUB_ORIGIN}/incomplete/.well-known/openid-configuration are missing jwks_uri.`,
         );
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('a settings page that is not there, not reachable or not addresses answers one sentence', async () => {
+        for (const path of ['/nothing', '/numeric-issuer', '/object-token']) {
+            const res = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}${path}`));
+            expect({ path, status: res.status, text: await res.text() }).toEqual({
+                path,
+                status: 400,
+                text: unreadable(`${SSO_STUB_ORIGIN}${path}`),
+            });
+        }
+        stub.stop(true);
+        try {
+            const res = await owner('POST', PROVIDERS, input(newDomain()));
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(unreadable(SSO_STUB_ORIGIN));
+        } finally {
+            stub = startLoginSystem();
+        }
         expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
     });
 
@@ -329,6 +351,12 @@ describe('the owner routes for sign-in providers', () => {
         expect((await owner('PUT', MARK, { userIds: [pat.id] })).status).toBe(200);
         expect(marked(pat.id)).toBe(true);
         expect((await send(ctx.bob.user.sessionToken, 'PUT', MARK, { userIds: [pat.id] })).status).toBe(403);
+
+        const marks = () =>
+            getAuthDrizzleDb().select({ id: userSchema.id, marked: userSchema.emailVerified }).from(userSchema).all();
+        const before = marks();
+        expect((await owner('PUT', MARK, { userIds: [] })).status).toBe(200);
+        expect(marks()).toEqual(before);
     });
 
     test('one id that may not use SSO refuses the whole list', async () => {
