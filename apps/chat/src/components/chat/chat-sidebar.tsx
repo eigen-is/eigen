@@ -23,42 +23,6 @@ type ChatSidebarProps = {
     condensed?: boolean;
 };
 
-type ChatItemProps = {
-    chat: DrivePath;
-    condensed: boolean;
-    hasUnread?: boolean;
-};
-
-function ChatItem({ chat, condensed, hasUnread }: ChatItemProps) {
-    // The sidebar needs only the owner and the direct access entries, so an empty breadcrumb skips the fetch of
-    // the access a chat inherits from its folders.
-    const { allEntries } = useDriveAccess(chat, undefined, []);
-    const label = stripEigenExtension(chat.name || 'Unnamed chat');
-    const to = `/${chat.ownerId}/${chat.mountId}/${chat.id}`;
-
-    return (
-        <SidebarItem
-            icon={
-                <div className="relative">
-                    <MessageSquare className="h-4 w-4" />
-                    {hasUnread && <UnreadDot />}
-                </div>
-            }
-            label={label}
-            to={to}
-            condensed={condensed}
-        >
-            {!condensed && (
-                <div className="flex items-center ml-auto">
-                    {allEntries.slice(0, MAX_AVATARS).map((entry, i) => (
-                        <UserAvatar key={entry.id} reference={entry.id} className={cn('h-4 w-4', i > 0 && '-ml-2')} />
-                    ))}
-                </div>
-            )}
-        </SidebarItem>
-    );
-}
-
 export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -67,7 +31,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
     const { personal, teams, isLoading } = useChatSections();
     const [createChatOpen, setCreateChatOpen] = useState(false);
 
-    const teamChats = teams.flatMap((t) => t.chats);
+    const teamChats = teams.flatMap((team) => team.chats);
 
     return (
         <>
@@ -111,7 +75,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                     </SidebarSection>
                 )}
 
-                {/* A guest manages no storage, so their sidebar shows no usage, as in Drive. */}
+                {/* A guest has no storage of their own. */}
                 {!isGuest && <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />}
             </SidebarBody>
 
@@ -128,5 +92,41 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 />
             )}
         </>
+    );
+}
+
+type ChatItemProps = {
+    chat: DrivePath;
+    condensed: boolean;
+    hasUnread?: boolean;
+};
+
+function ChatItem({ chat, condensed, hasUnread }: ChatItemProps) {
+    // The sidebar needs only the owner and the direct access entries, so an empty breadcrumb skips the fetch of
+    // the access a chat inherits from its folders.
+    const { allEntries } = useDriveAccess(chat, undefined, []);
+    const label = stripEigenExtension(chat.name || 'Unnamed chat');
+    const to = `/${chat.ownerId}/${chat.mountId}/${chat.id}`;
+
+    return (
+        <SidebarItem
+            icon={
+                <div className="relative">
+                    <MessageSquare className="h-4 w-4" />
+                    {hasUnread && <UnreadDot />}
+                </div>
+            }
+            label={label}
+            to={to}
+            condensed={condensed}
+        >
+            {!condensed && (
+                <div className="flex items-center ml-auto">
+                    {allEntries.slice(0, MAX_AVATARS).map((entry, i) => (
+                        <UserAvatar key={entry.id} reference={entry.id} className={cn('h-4 w-4', i > 0 && '-ml-2')} />
+                    ))}
+                </div>
+            )}
+        </SidebarItem>
     );
 }

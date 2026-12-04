@@ -63,95 +63,9 @@ type CalendarSidebarProps = {
     condensed?: boolean;
 };
 
-function CalendarCheckbox({ color, checked, onChange }: { color: string; checked: boolean; onChange: () => void }) {
-    return (
-        <button
-            type="button"
-            className={cn(
-                'h-4 w-4 rounded-sm border-2 flex items-center justify-center shrink-0 transition-colors',
-                checked ? 'border-transparent' : 'border-muted-foreground/40',
-            )}
-            style={{ backgroundColor: checked ? color : 'transparent' }}
-            onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onChange();
-            }}
-        >
-            {checked && <Check className="h-3 w-3" style={{ color: readableTextColor(color) }} />}
-        </button>
-    );
-}
-
-// No onExport means the calendar cannot be downloaded here: it lives in another user's home, or the viewer is a guest.
-// No onImport means nothing can be brought in either: those two cases, plus a team calendar the viewer may only read.
-function CalendarRow({
-    color,
-    label,
-    checked,
-    condensed,
-    onToggle,
-    onEdit,
-    onImport,
-    onExport,
-}: {
-    color: string;
-    label: string;
-    checked: boolean;
-    condensed: boolean;
-    onToggle: () => void;
-    onEdit: () => void;
-    onImport?: () => void;
-    onExport?: () => void;
-}) {
-    return (
-        <div
-            className={cn(
-                'flex items-center gap-2 px-3 py-1.5 rounded-md group relative',
-                !condensed && 'pr-8 hover:bg-accent',
-            )}
-        >
-            <CalendarCheckbox color={color} checked={checked} onChange={onToggle} />
-            {!condensed && (
-                <>
-                    <span className="text-sm truncate flex-1">{label}</span>
-                    <div className={cn(SOFT_HOVER_REVEAL_CLASS, 'absolute right-2')}>
-                        <DropdownMenu>
-                            <KebabTrigger title="Calendar options" />
-                            <DropdownMenuContent align="end">
-                                <MenuSections
-                                    create={
-                                        <DropdownMenuItem onClick={onEdit}>
-                                            <Pencil className="h-4 w-4" /> Edit calendar
-                                        </DropdownMenuItem>
-                                    }
-                                    output={
-                                        <>
-                                            {onImport && (
-                                                <DropdownMenuItem onClick={onImport}>
-                                                    <Upload className="h-4 w-4" /> Import events…
-                                                </DropdownMenuItem>
-                                            )}
-                                            {onExport && (
-                                                <DropdownMenuItem onClick={onExport}>
-                                                    <Download className="h-4 w-4" /> Export calendar
-                                                </DropdownMenuItem>
-                                            )}
-                                        </>
-                                    }
-                                />
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                </>
-            )}
-        </div>
-    );
-}
-
 export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
     const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
@@ -180,12 +94,12 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     const { personalShared, teamShared } = useMemo(() => {
         const personal: SharedCalendar[] = [];
         const team: SharedCalendar[] = [];
-        for (const sc of sharedCalendars) {
-            const parsed = parseOwnerId(sc.ownerUserId);
+        for (const shared of sharedCalendars) {
+            const parsed = parseOwnerId(shared.ownerUserId);
             if (parsed.type === 'team') {
-                team.push(sc);
+                team.push(shared);
             } else {
-                personal.push(sc);
+                personal.push(shared);
             }
         }
         return { personalShared: personal, teamShared: team };
@@ -193,8 +107,8 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
 
     const sharedCalendarLabel = useSharedCalendarLabel(teamShared);
 
-    const handleEditCalendar = (cal: CalendarItem) => {
-        setConfigCalendar(cal);
+    const handleEditCalendar = (calendar: CalendarItem) => {
+        setConfigCalendar(calendar);
         setConfigDialogOpen(true);
     };
 
@@ -203,8 +117,8 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
         setCreateCalendarOpen(true);
     };
 
-    const handleEditSharedCalendar = (sc: SharedCalendar) => {
-        setConfigSharedCalendar(sc);
+    const handleEditSharedCalendar = (shared: SharedCalendar) => {
+        setConfigSharedCalendar(shared);
         setSharedConfigDialogOpen(true);
     };
 
@@ -249,32 +163,36 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                             <TooltipButton icon={Plus} tooltipText="Add new calendar" onClick={handleCreateCalendar} />
                         }
                     >
-                        {calendars.map((cal) => (
+                        {calendars.map((calendar) => (
                             <CalendarRow
-                                key={cal.id}
-                                color={cal.color}
-                                label={cal.name}
-                                checked={cal.visible}
+                                key={calendar.id}
+                                color={calendar.color}
+                                label={calendar.name}
+                                checked={calendar.visible}
                                 condensed={condensed}
-                                onToggle={() => updateCalendar.mutate({ id: cal.id, visible: !cal.visible })}
-                                onEdit={() => handleEditCalendar(cal)}
-                                onImport={isGuest ? undefined : () => setImportTarget({ ownerId, calendarId: cal.id })}
-                                onExport={isGuest ? undefined : () => void exportCalendar(ownerId, cal.id)}
+                                onToggle={() => updateCalendar.mutate({ id: calendar.id, visible: !calendar.visible })}
+                                onEdit={() => handleEditCalendar(calendar)}
+                                onImport={
+                                    isGuest ? undefined : () => setImportTarget({ ownerId, calendarId: calendar.id })
+                                }
+                                onExport={isGuest ? undefined : () => void exportCalendar(ownerId, calendar.id)}
                             />
                         ))}
                     </SidebarSection>
 
                     {personalShared.length > 0 && (
                         <SidebarSection condensed={condensed} title="Shared with me" loading={sharedLoading}>
-                            {personalShared.map((sc) => (
+                            {personalShared.map((shared) => (
                                 <CalendarRow
-                                    key={sc.id}
-                                    color={sc.color || sc.calendarColor}
-                                    label={sc.calendarName}
-                                    checked={sc.visible}
+                                    key={shared.id}
+                                    color={shared.color || shared.calendarColor}
+                                    label={shared.calendarName}
+                                    checked={shared.visible}
                                     condensed={condensed}
-                                    onToggle={() => updateSharedCalendar.mutate({ id: sc.id, visible: !sc.visible })}
-                                    onEdit={() => handleEditSharedCalendar(sc)}
+                                    onToggle={() =>
+                                        updateSharedCalendar.mutate({ id: shared.id, visible: !shared.visible })
+                                    }
+                                    onEdit={() => handleEditSharedCalendar(shared)}
                                 />
                             ))}
                         </SidebarSection>
@@ -282,32 +200,32 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
 
                     {teamShared.length > 0 && (
                         <SidebarSection condensed={condensed} title="Team calendars" loading={sharedLoading}>
-                            {teamShared.map((sc) => {
-                                const label = sharedCalendarLabel(sc);
+                            {teamShared.map((shared) => {
+                                const label = sharedCalendarLabel(shared);
                                 return (
                                     <CalendarRow
-                                        key={sc.id}
-                                        color={sc.color || sc.calendarColor}
+                                        key={shared.id}
+                                        color={shared.color || shared.calendarColor}
                                         label={label}
-                                        checked={sc.visible}
+                                        checked={shared.visible}
                                         condensed={condensed}
                                         onToggle={() =>
-                                            updateSharedCalendar.mutate({ id: sc.id, visible: !sc.visible })
+                                            updateSharedCalendar.mutate({ id: shared.id, visible: !shared.visible })
                                         }
-                                        onEdit={() => handleEditSharedCalendar({ ...sc, calendarName: label })}
+                                        onEdit={() => handleEditSharedCalendar({ ...shared, calendarName: label })}
                                         onImport={
-                                            isGuest || sc.permission !== 'write'
+                                            isGuest || shared.permission !== 'write'
                                                 ? undefined
                                                 : () =>
                                                       setImportTarget({
-                                                          ownerId: sc.ownerUserId,
-                                                          calendarId: sc.calendarId,
+                                                          ownerId: shared.ownerUserId,
+                                                          calendarId: shared.calendarId,
                                                       })
                                         }
                                         onExport={
                                             isGuest
                                                 ? undefined
-                                                : () => void exportCalendar(sc.ownerUserId, sc.calendarId)
+                                                : () => void exportCalendar(shared.ownerUserId, shared.calendarId)
                                         }
                                     />
                                 );
@@ -371,5 +289,89 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
             />
             <ProgressDialog open={isExporting} title="Exporting calendar" />
         </>
+    );
+}
+
+function CalendarCheckbox({ color, checked, onChange }: { color: string; checked: boolean; onChange: () => void }) {
+    return (
+        <button
+            type="button"
+            className={cn(
+                'h-4 w-4 rounded-sm border-2 flex items-center justify-center shrink-0 transition-colors',
+                checked ? 'border-transparent' : 'border-muted-foreground/40',
+            )}
+            style={{ backgroundColor: checked ? color : 'transparent' }}
+            onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onChange();
+            }}
+        >
+            {checked && <Check className="h-3 w-3" style={{ color: readableTextColor(color) }} />}
+        </button>
+    );
+}
+
+function CalendarRow({
+    color,
+    label,
+    checked,
+    condensed,
+    onToggle,
+    onEdit,
+    onImport,
+    onExport,
+}: {
+    color: string;
+    label: string;
+    checked: boolean;
+    condensed: boolean;
+    onToggle: () => void;
+    onEdit: () => void;
+    onImport?: () => void;
+    onExport?: () => void;
+}) {
+    return (
+        <div
+            className={cn(
+                'flex items-center gap-2 px-3 py-1.5 rounded-md group relative',
+                !condensed && 'pr-8 hover:bg-accent',
+            )}
+        >
+            <CalendarCheckbox color={color} checked={checked} onChange={onToggle} />
+            {!condensed && (
+                <>
+                    <span className="text-sm truncate flex-1">{label}</span>
+                    <div className={cn(SOFT_HOVER_REVEAL_CLASS, 'absolute right-2')}>
+                        <DropdownMenu>
+                            <KebabTrigger title="Calendar options" />
+                            <DropdownMenuContent align="end">
+                                <MenuSections
+                                    create={
+                                        <DropdownMenuItem onClick={onEdit}>
+                                            <Pencil className="h-4 w-4" /> Edit calendar
+                                        </DropdownMenuItem>
+                                    }
+                                    output={
+                                        <>
+                                            {onImport && (
+                                                <DropdownMenuItem onClick={onImport}>
+                                                    <Upload className="h-4 w-4" /> Import events…
+                                                </DropdownMenuItem>
+                                            )}
+                                            {onExport && (
+                                                <DropdownMenuItem onClick={onExport}>
+                                                    <Download className="h-4 w-4" /> Export calendar
+                                                </DropdownMenuItem>
+                                            )}
+                                        </>
+                                    }
+                                />
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                </>
+            )}
+        </div>
     );
 }
