@@ -5,7 +5,7 @@
 // computed is on a loop. The areas a formula works out as it runs are told to the `Records`, which a marking follows.
 
 import { bindSheets } from '../edit/sheets';
-import { Evaluator, SPENT } from '../eval/evaluator';
+import { Evaluator } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
@@ -44,6 +44,9 @@ const MOST_WORK = 2 ** 27;
 const STRIDE = 1024;
 
 const UNWIND = Object.freeze({ reason: 'the evaluation nests too deep' });
+// Thrown once the running formula would do more work than it may: the formula stops there and is #CALC! whole, since
+// a bound an IFERROR could catch would let the formula go on and spend its bound again.
+const SPENT = Object.freeze({ reason: 'the formula did more work than it may' });
 const STOP = Object.freeze({ reason: 'the host halted the recalc' });
 
 export class Recalc {
@@ -272,57 +275,11 @@ export class Recalc {
         this.halt = halt;
         this.work = 0;
         try {
-            for (const sheet of workbook.sheets) {
-                const { columns } = sheet;
-                for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
-                    const column = columns[c];
-                    let row = column.pendingFrom(0, column.length);
-                    let end = column.firstSpanEnd();
-                    while (row < column.length) {
-                        // Down a block the next row is pending too, and inside a span it is read by its flag. Past
-                        // the span the rows the pass computed leave the spans, once a span, and the walk goes on.
-                        if (column.kind[row] <= SETTLED) {
-                            row += 1;
-                            if (row >= end) {
-                                row = column.pendingFrom(0, column.length);
-                                end = column.firstSpanEnd();
-                            }
-                            continue;
-                        }
-                        this.enter(sheet, column, c, row);
-                        // After a throw for depth the innermost cell in progress goes first, with no call above it.
-                        while (this.current >= 0) {
-                            const at = this.current;
-                            const area = this.areas[at];
-                            this.evaluator.calls = 0;
-                            try {
-                                // The area it was reading is computed from here, with nothing of its formula on
-                                // the stack: a formula too deep to read one cell starts again once, not per cell.
-                                this.depth = 0;
-                                if (area !== null) this.settleArea(area);
-                                this.depth = this.nesting(this.columns[at].shape[this.rows[at]]);
-                                this.compute();
-                            } catch (thrown) {
-                                if (thrown !== UNWIND) throw thrown;
-                            }
-                        }
-                        if (this.looped.size > 0) this.looped.clear();
-                        row += 1;
-                    }
-                }
-            }
+            if (this.walk(true)) this.walk(false);
         } catch (thrown) {
             // The cells in progress are still to be computed, loops and all, whatever was thrown: the next pass
             // starts clean.
-            for (let i = 0; i < this.size; i += 1) {
-                const column = this.columns[i];
-                const kind = column.kind[this.rows[i]];
-                if (kind <= SETTLED) continue;
-                column.kind[this.rows[i]] = (kind & KIND_MASK) | DIRTY;
-            }
-            this.size = 0;
-            this.current = -1;
-            this.looped.clear();
+            this.putBack();
             if (thrown !== STOP) throw thrown;
         }
         return { changed: this.changed };
@@ -379,8 +336,12 @@ export class Recalc {
             this.made[0] = 0;
             this.drew[0] = 0;
             if (resolves) this.records.start(0);
+            this.evaluator.calls = 0;
             try {
                 return this.evaluator.result(tree, sheet, row, c, anchored);
+            } catch (thrown) {
+                if (thrown !== SPENT) throw thrown;
+                return CALC;
             } finally {
                 this.current = -1;
             }
@@ -592,8 +553,7 @@ export class Recalc {
         // A formula that runs again after a throw for depth makes its arrays again, and its draws.
         this.made[at] = 0;
         this.drew[at] = 0;
-        const resolves = (facts & Fact.Resolves) !== 0;
-        if (resolves) this.records.start(at);
+        if ((facts & Fact.Resolves) !== 0) this.records.start(at);
         const { workbook } = this;
         const { tree } = workbook.shapes.shape(shape);
         let value = kept
@@ -605,7 +565,93 @@ export class Recalc {
             const was = workbook.value(column, row);
             if (workbook.text - (typeof was === 'string' ? was.length : 0) + value.length > MOST_TEXT) value = CALC;
         }
-        if (resolves) this.records.end(at, this.sheets[at].place, this.places[at], row);
+        this.store(value);
+    }
+
+    // Computes the flagged cells, column by column down each sheet. A cell that reads cells still to be computed
+    // computes them first, and past the stack it throws and goes on from the innermost. With `putting`, the first
+    // cell of each column whose innermost is further down its column when it throws is put back instead, for the
+    // walk to reach the cells it reads in order, as it does a total above a running sum: it says whether it put one
+    // back, for a second walk to compute.
+    private walk(putting: boolean): boolean {
+        const { workbook } = this;
+        let waited = false;
+        for (const sheet of workbook.sheets) {
+            const { columns } = sheet;
+            for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
+                const column = columns[c];
+                let waits = putting;
+                // The row of the cell put back, which the second walk computes.
+                let waiting = -1;
+                let row = column.pendingFrom(0, column.length);
+                let end = column.spanEnd(row);
+                while (row < column.length) {
+                    // Down a block the next row is pending too, and inside a span it is read by its flag. Past
+                    // the span the rows the pass computed leave the spans, once a span, and the walk goes on.
+                    if (column.kind[row] <= SETTLED) {
+                        row += 1;
+                        if (row >= end) {
+                            row = column.pendingFrom(waiting + 1, column.length);
+                            end = column.spanEnd(row);
+                        }
+                        continue;
+                    }
+                    this.enter(sheet, column, c, row);
+                    // After a throw for depth the innermost cell in progress goes first, with no call above it.
+                    while (this.current >= 0) {
+                        const at = this.current;
+                        const area = this.areas[at];
+                        this.evaluator.calls = 0;
+                        try {
+                            // The area it was reading is computed from here, with nothing of its formula on
+                            // the stack: a formula too deep to read one cell starts again once, not per cell.
+                            this.depth = 0;
+                            if (area !== null) this.settleArea(area);
+                            this.depth = this.nesting(this.columns[at].shape[this.rows[at]]);
+                            this.compute();
+                        } catch (thrown) {
+                            // A formula past its work is #CALC!, and the cells reading it start again.
+                            if (thrown === SPENT) this.store(CALC);
+                            else if (thrown !== UNWIND) throw thrown;
+                            else if (waits && this.columns[this.current] === column && this.rows[this.current] > row) {
+                                waits = false;
+                                waiting = row;
+                                waited = true;
+                                this.putBack();
+                            }
+                        }
+                    }
+                    if (this.looped.size > 0) this.looped.clear();
+                    row += 1;
+                }
+            }
+        }
+        return waited;
+    }
+
+    // Puts the cells in progress back to be computed, loops and all.
+    private putBack(): void {
+        for (let i = 0; i < this.size; i += 1) {
+            const column = this.columns[i];
+            const kind = column.kind[this.rows[i]];
+            if (kind <= SETTLED) continue;
+            column.kind[this.rows[i]] = (kind & KIND_MASK) | DIRTY;
+        }
+        this.size = 0;
+        this.current = -1;
+        this.looped.clear();
+    }
+
+    // Stores the result of the innermost cell in progress and takes it out of the list, with the cells above it that
+    // its loop held.
+    private store(value: Scalar): void {
+        const at = this.current;
+        const column = this.columns[at];
+        const row = this.rows[at];
+        const { workbook } = this;
+        if ((this.factsOf(column.shape[row]) & Fact.Resolves) !== 0) {
+            this.records.end(at, this.sheets[at].place, this.places[at], row);
+        }
         this.current = this.parents[at];
         // On a loop that an earlier cell has still to close: it stays in the list for whoever reads it.
         if (this.lows[at] < at) return;
