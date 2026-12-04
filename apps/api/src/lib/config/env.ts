@@ -20,10 +20,20 @@ export function isMailAppEnabled(): boolean {
     return isMailEnabled() || isDemo();
 }
 
-// The `edge` docker profile runs the bundled Caddy. The API reads COMPOSE_PROFILES from .env.production through
-// env_file.
+// The `edge` docker profile runs the bundled Caddy.
 export function isBundledCaddy(): boolean {
-    return (process.env['COMPOSE_PROFILES'] ?? '').split(',').includes('edge');
+    return hasComposeProfile('edge');
+}
+
+// The `spam` docker profile runs rspamd, which marks spam in the headers of arriving mail and learns from the user's
+// reports. Without it nothing writes that mark, so the API ignores a forged one and has nobody to teach.
+export function isSpamFilterEnabled(): boolean {
+    return hasComposeProfile('spam');
+}
+
+// The API reads COMPOSE_PROFILES from .env.production through env_file.
+function hasComposeProfile(profile: string): boolean {
+    return (process.env['COMPOSE_PROFILES'] ?? '').split(',').includes(profile);
 }
 
 // The path the public proxy serves the API under, such as `/eigen`, with no trailing slash. The proxy strips it, so

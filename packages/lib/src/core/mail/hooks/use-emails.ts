@@ -8,7 +8,7 @@ import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { Email, EmailSummary } from '@workspace/lib/types/mail';
+import type { Email, EmailSummary, SpamTraining } from '@workspace/lib/types/mail';
 import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { useMemo } from 'react';
@@ -218,10 +218,11 @@ export function useMoveEmail() {
     const ownerId = user?.id || '';
 
     return useMutation({
-        mutationFn: async ({ email, mailbox }: { email: Email; mailbox: string }) => {
+        mutationFn: async ({ email, mailbox, train }: { email: Email; mailbox: string; train?: SpamTraining }) => {
             const response = await mailApi({ ownerId }).message.move.put({
                 messageId: email.id,
                 targetMailbox: mailbox,
+                train,
             });
             if (response.error) throw new AppError(response);
             return email;

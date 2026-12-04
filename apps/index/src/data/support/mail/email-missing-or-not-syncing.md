@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, imap, sync, troubleshooting]
 related: [mail/get-started, mail/move-email-between-folders, connect/mount-drive-on-your-computer]
 order: 210
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 A message that seems to have vanished is usually in another mailbox, not gone. And if you read the same account in a separate mail app on your phone or computer, the two can fall out of step for a few clear reasons. This page covers both: finding a missing message, and keeping Mail and an external app in sync.
@@ -18,7 +18,7 @@ Most of the time the cause is one of two things: the message is in a mailbox you
 **The message left the Inbox but you didn't delete it.** Archiving, reporting spam, and deleting all move a message, so it's most likely in another mailbox. Check these, in order:
 
 - **Archive**, if you or someone using the account archived it.
-- **Spam**, if it was reported as junk.
+- **Spam**, if it was reported as junk or, when your server filters spam, looked like spam when it arrived.
 - **Trash**, if it was deleted. A deleted message isn't gone right away.
 
 Open each one from the sidebar to look. To bring a message back to your Inbox, move it there. See [Move email between folders](/support/mail/move-email-between-folders).

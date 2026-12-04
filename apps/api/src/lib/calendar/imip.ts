@@ -1,7 +1,7 @@
 // iMIP, the way calendar invitations travel by email. Calendar saves, such as an organizer inviting guests or a guest
-// answering, mail through it: an invitation, a cancellation or an RSVP reply, with the calendar file attached. Mail
-// delivery hands it each calendar part that arrives, acted on only when our MTA verified the sender, and only for a
-// message's first events.
+// answering, mail through it: an invitation, a cancellation or an RSVP reply, with the calendar file attached. Mail,
+// such as delivery, hands it each calendar part that arrives, acted on only when our MTA verified the sender, and only
+// for a message's first events.
 
 import { formatEventWhen, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
 import { escapeHtml } from '@workspace/lib/html';
@@ -223,7 +223,7 @@ export async function processInboundImip(
             if (recurrenceDate) {
                 await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
-                await calendar.removeInvitation(parsed.uid, mailbox.ref);
+                await calendar.removeInvitation(parsed.uid, mailbox.ref, parsed);
             }
         } else if (method === 'REPLY') {
             if (recurrenceDate && ++replyDates > IMIP_MAX_REPLY_DATES) continue;

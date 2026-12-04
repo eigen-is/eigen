@@ -1,14 +1,14 @@
 # Proposal: rspamd sidecar, inbound spam filtering and mark-as-spam training
 
-This proposal adds a spam filter to Eigen's own mail server. Today every message that arrives from the internet lands in the inbox, and Report Spam only moves a message to Junk, which teaches nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report Spam and a new Not spam button.
+This proposal adds a spam filter to Eigen's own mail server. Without one, every message that arrived from the internet landed in the inbox, and Report spam only moved a message to Junk, which taught nothing. The design adds rspamd, a spam filter that runs as its own container beside Postfix. It scores what arrives on port 25, and it learns from Report spam and Not spam.
 
-**Status:** phase 0 is built: rspamd scores port 25, with Valkey as its store, in the `spam` profile, which setup adds with mail unless the operator answers no ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Phases 1 to 3 are not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
+**Status:** phases 0 to 2 are built. rspamd scores port 25, with Valkey as its store, in the `spam` profile, which setup adds with mail unless the operator answers no ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Delivery files marked mail in Junk, and Report spam, Not spam and their undo teach the filter ([MAIL.md § Delivery files marked mail in Junk while the filter runs](../MAIL.md#delivery-files-marked-mail-in-junk-while-the-filter-runs) and the two sections after it). Phase 3 is not built. Tobias reviewed the design against `develop` in [issue #18](https://github.com/eigen-is/eigen/issues/18) and tested rspamd 4.3.1 with Valkey. [§ The owner's rulings](#the-owners-rulings) lists what the owner ruled on 1 December 2026. It ships in the release after 0.5.0. [ROADMAP.md](../ROADMAP.md) keeps its row, as the cheaper route to what [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) was meant to solve.
 
 ## In short
 
 - rspamd runs as a Postfix milter (a filter Postfix calls for each message) in the `spam` compose profile, beside `mail`. It scans port 25 only, so authenticated submission (465 and 587) and mail the API sends are never scored. A dead or hung rspamd delays a session by seconds, then mail flows unscored, as today.
 - rspamd keeps what it learns in Valkey, the BSD-licensed fork of Redis. Both are Eigen images, pinned and released like the other five, which an update from an older launcher pulls too. Valkey keeps its data in a named Docker volume, outside backups.
-- The verdict travels in an Eigen-owned `X-Eigen-Spam` header. Postfix strips that header from inbound mail before rspamd adds it, so a sender cannot forge it. `Mail.mailboxDeliver` routes on it only on a server with `RSPAMD_URL` set.
+- The verdict travels in an Eigen-owned `X-Eigen-Spam` header. Postfix strips that header from inbound mail before rspamd adds it, so a sender cannot forge it. `Mail.mailboxDeliver` routes on it only on a server whose `COMPOSE_PROFILES` holds `spam`.
 - Training intent is explicit. The move API gains a `train: 'spam' | 'ham'` field, set by Report Spam, a new Not spam button and the undo slot. The server never guesses intent from folders. Autolearn from very sure scores runs beside it, so the statistics can start on a small server.
 - An invitation in Junk does not touch the calendar. Not spam runs it again, and the invitation code already drops what is not newer than the copy it holds, so no table is needed.
 - v1 only classifies. SMTP-time rejection stays off until real scores were measured.
@@ -16,10 +16,10 @@ This proposal adds a spam filter to Eigen's own mail server. Today every message
 
 ## Goals
 
-1. **Spam lands in Junk, not INBOX.** Today every inbound message goes to INBOX. There is no scoring anywhere in the pipeline.
+1. **Spam lands in Junk, not INBOX.** Without the filter every inbound message goes to INBOX, with no scoring anywhere in the pipeline.
 2. **Inbound authentication checks.** SPF, DKIM and DMARC are checked on arrival. Rejection of the worst scores at SMTP time is a later, gated step. v1 only classifies, so a false positive can always be rescued from Junk.
 3. **The filter learns from users.** Report Spam trains the statistics, and Not spam and undo untrain them. The intent travels with the request from end to end.
-4. **Zero change without the sidecar.** A server without the sidecar, such as one whose operator turned the spam filter off at setup, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless `RSPAMD_URL` is set.
+4. **Zero change without the sidecar.** A server without the sidecar, such as one whose operator turned the spam filter off at setup, or with rspamd down, delivers exactly as today. That holds for forged spam headers too. Two layers hold this: Postfix strips inbound copies of the verdict header, and the API ignores the header unless the `spam` profile is on.
 
 ## Non-goals
 
@@ -28,9 +28,9 @@ This proposal adds a spam filter to Eigen's own mail server. Today every message
 - **Per-user statistics.** One classifier for the whole server in v1 ([§ Risks](#risks-and-caveats)).
 - **Training from IMAP clients.** Dragging mail to Junk in Thunderbird moves the file through Dovecot and never reaches the API. Catching that needs an IMAPSieve hook in the Dovecot container (phase 3, optional).
 
-## Current state
+## State before phase 1
 
-Full architecture in [IMAP.md](../IMAP.md) and [MAIL.md](../MAIL.md). The facts that drive this design:
+The code as it was before phase 1, whose facts drove this design. Several no longer hold: delivery now files spam in Junk, a move carries `train`, and Not spam runs iMIP. The architecture as built is in [IMAP.md](../IMAP.md) and [MAIL.md](../MAIL.md).
 
 - **Inbound**: internet → Postfix (:25) → pipe transport `eigen-deliver` (`docker/postfix/eigen-deliver`) → `POST /mail/deliver/:to` (`apps/api/src/routes/mail.ts`) → `Mail.mailboxDeliver` (`apps/api/src/lib/mail/mail-domain.ts`). That last step always appends to `MAILBOX_INBOX`.
 - **Outbound from the API uses the same listener.** `sendMail` relays through `SMTP_HOST=postfix` port 25 (`createTransport` in `apps/api/src/lib/mailer/mailer.ts`). Port 25 carries both internet mail and Eigen's own outbound, so the design must exempt the latter.
@@ -63,63 +63,35 @@ Built in phase 0: [MAIL.md § Only rspamd writes the spam verdict](../MAIL.md#on
 
 ### 3. Junk routing in `mailboxDeliver`
 
-The one real code change on the inbound path. Delivery bypasses Dovecot's LDA (pipe to HTTP), so no Sieve step can file spam, and the API routes it. `mailboxDeliver` already parses the message. The parse moves up. If the server declares rspamd (`RSPAMD_URL` set), the target mailbox comes from the trusted verdict header. Without it the header is ignored, so a server without rspamd keeps today's behavior even against forged headers:
+Built in phase 1: [MAIL.md § Delivery files marked mail in Junk while the filter runs](../MAIL.md#delivery-files-marked-mail-in-junk-while-the-filter-runs). Delivery bypasses Dovecot's LDA (pipe to HTTP), so no Sieve step can file spam, and the API routes it. Where the build differs from the design that stood here:
 
-```typescript
-// mail-domain.ts (sketch)
-public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
-    const parsed = parseMail(message);
-    // parseHeaders decodes X-Eigen-Spam into a typed field: the parser exposes no raw header map
-    const isSpam = rspamdEnabled() && parsed.spam;
-    const uniqueId = await this.store.append(isSpam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
-    // iMIP only for mail in INBOX, reusing `parsed`
-    return uniqueId;
-}
-```
+- The gate is the `spam` Compose profile (`isSpamFilterEnabled`), which the API reads from `COMPOSE_PROFILES` in `.env.production` as it does `edge`. No `RSPAMD_URL` exists.
+- The verdict comes from the root headers alone (`parseRootHeaders`), not from the full parse moved up: a message too large for the full parse still gives its envelope, and one whose headers even that reader refuses goes to Junk, so spam cannot escape Junk by failing it. The full parse runs only for mail that lands in the INBOX.
+- Mail in Junk raises no notification, and the `MAIL_RECEIVED` SSE still fires, so the Junk count updates.
 
-**An invitation in Junk waits for Not spam.** Mail routed to Junk does not reach `processInboundImip`, so calendar spam stays out of the calendar. A message can move out of Junk with `train: 'ham'` ([§ 4](#4-the-learn-loop-explicit-intent-not-folder-inference)). Then `messageMove` reads its raw file and runs `verifyImipSender` on its stored headers, as delivery does. If it carries a calendar part, `messageMove` runs `processInboundImip`. It needs no table and no MailDB migration. The calendar already drops an invitation that is not newer than the copy it holds, so running one twice changes nothing. A test proves that before anything relies on it: Not spam twice on one invitation gives one event, and an old REQUEST after an update changes nothing. If it does not hold, the fallback is a small `imip_pending` table in MailDB v8. Delivery writes a row for an invitation routed to Junk, and a run or a delete clears it.
+**An invitation in Junk waits for Not spam**, built in phase 2: [MAIL.md § Not spam lets through the invitation delivery held back](../MAIL.md#not-spam-lets-through-the-invitation-delivery-held-back). Not spam, a move from Junk to the INBOX with `train: 'ham'`, runs the invitation path delivery runs, through one method both share, with the sender check on the stored file, which reads only the topmost `Authentication-Results` and trusts it only with our authserv-id. It runs before the move, and a failure is logged while the message moves all the same. No `imip_pending` table: the tests show that Not spam twice gives one event and that an old REQUEST after an update changes nothing. A message the user put in Junk themselves runs the same path on Not spam.
 
-Accepted: a user reports an invitation from INBOX as spam, deletes its event, and then clicks Not spam. The event comes back. A move out of Junk through the folder picker sends no `train`, so it does not run the invitation.
-
-**Notification suppression.** The `received` callback (`Mail.init` in `mail-domain.ts`) skips `notifications.persist` for messages that arrive in Junk. The `MAIL_RECEIVED` SSE still fires, so the Junk count updates.
+What we live with, a hand-made `.eml` that the user imports, reports and rescues, and stale invitations an old message brings back, is in the `Accepted:` lines of that MAIL.md section. An old CANCEL leaves a newer copy alone ([CALENDAR.md § Inbound iMIP acts only on a sender our own MTA verified](../CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
 
 ### 4. The learn loop: explicit intent, not folder inference
 
 Folder moves cannot say what the user meant. Report Spam is offered from every mailbox except Junk, Trash included. So "undo a report that started in Trash" and "delete spam" are the same `Junk → Trash` move. The undo slot replays moves without knowing why. So the intent travels with the request:
 
-- `PUT /mail/:ownerId/message/move` gains an optional `train?: 'spam' | 'ham'` field. The server trains on that field alone, and never guesses.
-- The browser sets it. `handleReportSpamByIds` sends `'spam'`. The folder-picker move to Junk, which the UI already labels "Reported as spam", sends `'spam'`. A new Not spam button in the Junk view moves to INBOX with `'ham'`. The `Undoable` slot records the opposite value, so `z` and toast-undo reverse the training exactly, from any mailbox. `Junk → Trash` sends nothing: deleting spam is not a ham signal.
-- `train: 'ham'` out of Junk also runs a held invitation ([§ 3](#3-junk-routing-in-mailboxdeliver)).
+- `PUT /mail/:ownerId/message/move` gains an optional `train?: 'spam' | 'ham'` field. The server trains on that field alone and never guesses from folders, and it learns only a word the move can carry: `spam` on a move into Junk, `ham` on a move out of it. Any other move still happens and teaches nothing.
+- The browser sets it. Report spam, from the toolbar, the menus and the `!` key, sends `'spam'`. A Not spam action takes its place in Junk and moves to INBOX with `'ham'`. The folder picker, built, is a plain move: it teaches nothing and shows no toast, and a one-click move skips a message already in its target, so `!` in Junk and its undo teach nothing. The `Undoable` slot records the opposite value, so `z` and toast-undo reverse the training exactly, from any mailbox. `Junk → Trash` sends nothing: deleting spam is not a ham signal.
+- `train: 'ham'` from Junk to INBOX also runs a held invitation ([§ 3](#3-junk-routing-in-mailboxdeliver)).
 
-On the server, training runs after the move and apart from it:
+On the server, training runs after the move and apart from it, one learn at a time per user, as [MAIL.md § A move that carries the user's word teaches rspamd](../MAIL.md#a-move-that-carries-the-users-word-teaches-rspamd) describes.
 
-```typescript
-// mail-domain.ts (sketch)
-async messageMove(messageId: string, targetMailbox: string, train?: 'spam' | 'ham'): Promise<void> {
-    // ... existing lookup + canonicalisation ...
-    await this.store.move(messageId, targetMailbox);
-    this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox: email.mailbox, toMailbox: targetMailbox });
-    if (train) this.trainSpamFilter(messageId, train); // void async chain, fully caught
-}
-```
+`apps/api/src/lib/mail/rspamd.ts` holds the small HTTP client (`POST http://rspamd:11334/learnspam` or `/learnham`, the raw RFC 822 body, a plaintext `Password` header, a 10 s timeout). As built, the controller's address is fixed, the compose service name on the `eigen` network:
 
-`trainSpamFilter` reads the raw message by id, so its new location is fine, and posts it, inside one caught chain. A read failure, a network failure or an rspamd error only ever writes a log line, and never blocks or fails the move.
-
-A new `apps/api/src/lib/mail/rspamd.ts` holds the small HTTP client (`POST ${RSPAMD_URL}/learnspam` or `/learnham`, the raw RFC 822 body, a plaintext `Password` header):
-
-- **No-op without `RSPAMD_URL`.** Servers without the sidecar are unaffected.
+- **No-op without the `spam` profile.** Servers without the sidecar are unaffected.
 - **Two refusals are success.** HTTP 208 (`has been already learned as spam, ignore it` in `stat_process.c`): the learn cache dedupes a repeat by message hash. And the refusal for a message that rspamd already puts in that class with high confidence (`already in class ham; probability 99.05%`). Other failures (auth, transport, config) are logged.
 - **A class flip needs no unlearn call.** The learn cache sees a learn of the opposite class. It unlearns the old class and learns the new one in one step. Undo and redo therefore end on the user's last intent.
 
 ### 5. Config: one credential lifecycle
 
-Two API env vars: `RSPAMD_URL` (`http://rspamd:11334`, also the routing gate of phase 1) and `RSPAMD_PASSWORD`. Phase 0 built the password: `configureEntries` makes it once, `.env.example` describes it in prose, rspamd gets it as `RSPAMD_PASSWORD` and the subnet as `RSPAMD_SUBNET`, and its entrypoint refuses to start without it ([MAIL.md § Only rspamd's controller is on the network, behind a password](../MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)). Phase 1 adds `RSPAMD_URL`, and both reach the API. What is left:
-
-| Touchpoint | Change |
-|---|---|
-| `apps/api/src/cli/configure.ts` | If absent, `configureEntries` also sets `RSPAMD_URL=http://rspamd:11334`. `./eigen update` runs `configure --backfill`, which only appends missing keys. |
-| `.env.example` | `RSPAMD_URL` beside the password's prose. |
-| `docker-compose.yml` | `eigen-api` gets `RSPAMD_URL` and `RSPAMD_PASSWORD`. |
+Built. One credential and no URL: the API reaches the controller at the fixed `http://rspamd:11334`, and the `spam` profile is the gate, so the design's `RSPAMD_URL` and its backfill are not needed. Phase 0 built the password: `configureEntries` makes it once, `.env.example` describes it in prose, rspamd gets it as `RSPAMD_PASSWORD` and the subnet as `RSPAMD_SUBNET`, and its entrypoint refuses to start without it ([MAIL.md § Only rspamd's controller is on the network, behind a password](../MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)). The API reads it, and `COMPOSE_PROFILES`, from `.env.production` through `env_file`, so `docker-compose.yml` needed no change for it.
 
 **Frozen-format impact: none.** The added headers live in the message file like any other header. No MailDB migration, no Yjs root, drive value or MIME constant changes.
 
@@ -127,9 +99,9 @@ Two API env vars: `RSPAMD_URL` (`http://rspamd:11334`, also the routing gate of 
 
 | Phase | Scope | Result |
 |---|---|---|
-| **0: sidecar, observe only** | The `rspamd` and `valkey` Eigen images and their release wiring (`IMAGES`, `IMAGE_NAMES`, the `publish.yml` matrix). Milter wiring with per-milter timeouts and the submission and smtps overrides. The `X-Eigen-Spam` strip and stamp, the client map that keeps Eigen's own mail from rspamd, the gateway rule, the targeted OpenDKIM fallback. Greylisting off, reject off. The `RSPAMD_PASSWORD` lifecycle, since the image refuses to start without it. No change to how the API handles mail. | SPF, DKIM and DMARC checked. Scores visible as headers in delivered mail. No change a user sees. Fail-open measured. |
-| **1: Junk routing** | `RSPAMD_URL` (compose and backfill), the `mailboxDeliver` gate and header check, no iMIP for mail in Junk, notification suppression. | Spam lands in Junk. The fix a user sees. |
-| **2: learn loop** | `rspamd.ts`, `train` through the move API, the browser's intent callsites and the Not spam button. The opposite intent in undo, the invitation run on Not spam. | Report Spam trains the filter, undo untrains it, and a rescued invitation reaches the calendar. |
+| **0: sidecar, observe only** (built) | The `rspamd` and `valkey` Eigen images and their release wiring (`IMAGES`, `IMAGE_NAMES`, the `publish.yml` matrix). Milter wiring with per-milter timeouts and the submission and smtps overrides. The `X-Eigen-Spam` strip and stamp, the client map that keeps Eigen's own mail from rspamd, the gateway rule, the targeted OpenDKIM fallback. Greylisting off, reject off. The `RSPAMD_PASSWORD` lifecycle, since the image refuses to start without it. No change to how the API handles mail. | SPF, DKIM and DMARC checked. Scores visible as headers in delivered mail. No change a user sees. Fail-open measured. |
+| **1: Junk routing** (built) | The `mailboxDeliver` gate on the `spam` profile and the root-header check, no iMIP for mail in Junk, notification suppression. | Spam lands in Junk. The fix a user sees. |
+| **2: learn loop** (built) | `rspamd.ts`, `train` through the move API, the browser's intent callsites and the Not spam button. The opposite intent in undo, the invitation run on Not spam. | Report Spam trains the filter, undo untrains it, and a rescued invitation reaches the calendar. |
 | **3: rejection and polish (gated, optional)** | SMTP-time `reject` after measured production scores: a config flip, rolled back by turning it off. Dovecot IMAPSieve to `rspamc` for IMAP moves, ARC signing, greylisting revisited. | Rejection of the worst spam at the door. Training from outside IMAP clients. |
 
 Phases 1 and 2 ship in one release, so an invitation in Junk always has its way back. Phases 0 to 2 take about 4 to 6 working days, Tobias's estimate, not a measurement. The new images and their release wiring are most of the difference from the first estimate of 2 to 3 days.
@@ -140,7 +112,7 @@ Unit tests around `mailboxDeliver` alone are not enough. The change spans contai
 
 - The pinned images build, and rspamd's config check passes.
 - A forged `X-Eigen-Spam` or `X-Spam-Status` delivered with rspamd healthy, stopped, and hung (listening but silent) never routes to Junk. The worst SMTP delay stays within the milter timeouts, and port 25 keeps accepting.
-- With `RSPAMD_URL` unset, the API ignores a forged header.
+- Without the `spam` profile, the API ignores a forged header.
 - Authenticated submission on 465 and 587 is never scanned or rejected. API mail is delivered and unscored on the subnet setup chose.
 - A sender that arrives from the gateway is not judged by SPF or IP blocklists.
 - A DKIM-signed invitation still reaches the calendar with rspamd running.
@@ -181,6 +153,11 @@ From 1 December 2026, on Tobias's review in [issue #18](https://github.com/eigen
 - [x] rspamd's `authentication-results` routine off in v1.
 - [x] An rspamd rule turns off the IP-based checks for the subnet's gateway.
 - [x] It ships in a 0.5.x, after 0.5.0 is tagged.
+
+From 4 December 2026, in the same issue:
+
+- [x] Autolearn takes ham at -3, not -0.5, and the balance check is off ([MAIL.md § Autolearn takes only clear cases](../MAIL.md#autolearn-takes-only-clear-cases)).
+- [x] A stale invitation that Not spam replays is accepted as in [§ 3](#3-junk-routing-in-mailboxdeliver), and an old CANCEL leaves a newer copy alone.
 
 ## Reference
 

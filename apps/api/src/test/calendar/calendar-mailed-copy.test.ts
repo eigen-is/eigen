@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { processInboundImip } from '../../lib/calendar/imip';
 import { ApiError } from '../../lib/core';
+import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
@@ -36,17 +37,22 @@ afterEach(() => {
     sent.mockRestore();
 });
 
-const calendarMail = (method: 'REQUEST' | 'CANCEL', uid: string, sender: string) => {
+// `stated` are the lines a test varies, such as the title, the revision or a RECURRENCE-ID.
+const calendarMail = (
+    method: 'REQUEST' | 'CANCEL',
+    uid: string,
+    sender: string,
+    stated = ['SUMMARY:Mailed meeting', 'SEQUENCE:0'],
+) => {
     const ics = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         `METHOD:${method}`,
         'BEGIN:VEVENT',
         `UID:${uid}`,
-        'SUMMARY:Mailed meeting',
         'DTSTART:20270801T090000Z',
         'DTEND:20270801T100000Z',
-        'SEQUENCE:0',
+        ...stated,
         `STATUS:${method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
         `ORGANIZER;CN=Sender:mailto:${sender}`,
         `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${mira.email}`,
@@ -113,6 +119,73 @@ describe('a copy that came by mail', () => {
     test('is found by its sender’s CANCEL', async () => {
         const { home, uid } = await mailedCopy('jan@other.org');
         await processInboundImip(home, calendarMail('CANCEL', uid, 'jan@other.org'), VERIFIED);
+        expect(await home.calendar.getEventsByUid(uid)).toEqual([]);
+    });
+});
+
+// A whole-series CANCEL is ordered against the copy's master, as an update is (RFC 5546 § 2.1.5), so a greylisted
+// one landing behind the re-invite changes nothing.
+describe('a CANCEL for the whole series', () => {
+    const ORGANIZER = 'jan@other.org';
+    const mail = (home: Home, method: 'REQUEST' | 'CANCEL', uid: string, stated: string[]) =>
+        processInboundImip(home, calendarMail(method, uid, ORGANIZER, stated), VERIFIED);
+
+    async function invited(sequence: number) {
+        const uid = `mailed-${crypto.randomUUID()}@other.org`;
+        const home = await getHome(mira.id);
+        await mail(home, 'REQUEST', uid, ['SUMMARY:First', 'SEQUENCE:0', 'DTSTAMP:20260401T100000Z']);
+        if (sequence > 0) {
+            await mail(home, 'REQUEST', uid, ['SUMMARY:Moved', `SEQUENCE:${sequence}`, 'DTSTAMP:20260401T120000Z']);
+        }
+        return { home, uid };
+    }
+
+    test('arriving behind the re-invite leaves the re-invite, and a newer one removes the copy', async () => {
+        const { home, uid } = await invited(1);
+
+        await mail(home, 'CANCEL', uid, ['SEQUENCE:0', 'DTSTAMP:20260401T110000Z']);
+        const kept = await home.calendar.getEventsByUid(uid);
+        expect(kept.map((e) => [e.title, e.status])).toEqual([['Moved', 'confirmed']]);
+
+        await mail(home, 'CANCEL', uid, ['SEQUENCE:1', 'DTSTAMP:20260401T130000Z']);
+        expect(await home.calendar.getEventsByUid(uid)).toEqual([]);
+    });
+
+    test('without a SEQUENCE reads as 0, so it leaves a copy at SEQUENCE 1', async () => {
+        const { home, uid } = await invited(1);
+
+        await mail(home, 'CANCEL', uid, ['DTSTAMP:20260401T130000Z']);
+
+        expect((await home.calendar.getEventsByUid(uid)).map((e) => e.title)).toEqual(['Moved']);
+    });
+
+    test('without a SEQUENCE removes a copy at SEQUENCE 0 when its DTSTAMP is not older', async () => {
+        const { home, uid } = await invited(0);
+
+        await mail(home, 'CANCEL', uid, ['DTSTAMP:20260401T100000Z']);
+
+        expect(await home.calendar.getEventsByUid(uid)).toEqual([]);
+    });
+
+    test('without a SEQUENCE leaves a copy at SEQUENCE 0 when its DTSTAMP is older', async () => {
+        const { home, uid } = await invited(0);
+
+        await mail(home, 'CANCEL', uid, ['DTSTAMP:20260401T090000Z']);
+
+        expect((await home.calendar.getEventsByUid(uid)).map((e) => e.title)).toEqual(['First']);
+    });
+
+    // Another organizer may number its dates on their own, so a copy of single dates has no series number to order
+    // a CANCEL against.
+    test('removes a copy of single dates whatever its SEQUENCE', async () => {
+        const uid = `mailed-${crypto.randomUUID()}@other.org`;
+        const home = await getHome(mira.id);
+        const date = ['RECURRENCE-ID:20270801T090000Z', 'SUMMARY:One date', 'SEQUENCE:3', 'DTSTAMP:20260401T120000Z'];
+        await mail(home, 'REQUEST', uid, date);
+        expect(await home.calendar.getEventsByUid(uid)).toHaveLength(1);
+
+        await mail(home, 'CANCEL', uid, ['SEQUENCE:0', 'DTSTAMP:20260401T100000Z']);
+
         expect(await home.calendar.getEventsByUid(uid)).toEqual([]);
     });
 });

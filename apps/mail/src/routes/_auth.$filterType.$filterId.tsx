@@ -3,7 +3,7 @@
 // list, the reader and the composer, which share one set of mail actions and shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
-import { MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_TRASH, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
 import { useEmail, useEmails, useMailboxes } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
@@ -18,7 +18,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
-import { useMailActions } from '../components/mail/hooks/use-mail-actions';
+import type { OneClickMove } from '../components/mail/hooks/use-mail-actions';
+import { isAlreadyIn, useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
 import { MailShortcutsDialog } from '../components/mail/mail-shortcuts-dialog';
@@ -89,9 +90,6 @@ function MailRoute() {
     } = useEmails(filterId);
     const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
     const { data: mailboxes = [] } = useMailboxes();
-    // The URL's 'inbox' as the mailbox path an email carries ('INBOX'), so the list menu can hide the current
-    // box as a move target and leave out an Archive or Spam that would move nothing.
-    const currentFolderId = mailboxes.find((m) => mailboxRouteSegment(m.path) === filterId)?.path;
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
 
@@ -155,7 +153,7 @@ function MailRoute() {
 
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
     // So the next email to open is picked before it starts.
-    const actOnOpenEmail = (action: 'archive' | 'delete' | 'spam') => {
+    const actOnOpenEmail = (action: OneClickMove | 'delete') => {
         const id = mailId;
         if (!id) return;
         const idx = orderedEmails.findIndex((e) => e.id === id);
@@ -166,6 +164,7 @@ function MailRoute() {
                 : autoAdvance === 'older'
                   ? orderedEmails[idx + 1]?.id
                   : orderedEmails[idx - 1]?.id;
+        if (action !== 'delete' && selectedEmail && isAlreadyIn(selectedEmail.mailbox, action)) return;
         if (action === 'delete') {
             if (selectedEmail?.mailbox === MAILBOX_TRASH) {
                 deleteDialog.openDialog([selectedEmail]);
@@ -173,7 +172,7 @@ function MailRoute() {
             }
             void actions.deleteEmailByIdOnly(id);
         } else {
-            void actions.moveEmailByIdOnly(id, action === 'archive' ? MAILBOX_ARCHIVE : MAILBOX_JUNK);
+            void actions.moveEmailByIdOnly(id, action);
         }
         if (landId) openEmail(landId);
         else actions.closeDetail();
@@ -252,6 +251,7 @@ function MailRoute() {
             onDelete={() => actOnOpenEmail('delete')}
             onArchive={() => actOnOpenEmail('archive')}
             onReportSpam={() => actOnOpenEmail('spam')}
+            onNotSpam={() => actOnOpenEmail('notSpam')}
             onMoveToFolder={actions.handleMoveEmailToFolderById}
             onReply={actions.handleReplyEmail}
             onReplyAll={actions.handleReplyAllEmail}
@@ -353,10 +353,10 @@ function MailRoute() {
                         // typing, the list must not grab or reclaim focus.
                         isComposing={isComposing}
                         mailboxes={mailboxes}
-                        currentFolderId={currentFolderId}
                         onDelete={handleDeleteEmailsByIds}
                         onArchive={actions.handleArchiveEmailsByIds}
                         onReportSpam={actions.handleReportSpamByIds}
+                        onNotSpam={actions.handleNotSpamByIds}
                         onMoveToFolder={actions.handleMoveEmailsToFolderByIds}
                         onReply={actions.handleReplyEmail}
                         onReplyAll={actions.handleReplyAllEmail}

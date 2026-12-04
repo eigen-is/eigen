@@ -1,8 +1,8 @@
 // Invitations as they reach a Home. A REQUEST, from another Home on this server or from verified mail, carries one
 // series' events and takes one decision with at most one write: file a copy, update the copy linked to its organizer,
-// or drop it, as it does a message older than the copy. A cancellation follows the same link. rsvp sends the guest's
-// answer back, and the organizer's Home records it through receiveAttendeeStatus and receiveRsvpForOccurrence.
-// Callers, such as the home relay and inbound mail, use Calendar.
+// or drop it, as it does a message older than the copy. A cancellation follows the same link and the same order. rsvp
+// sends the guest's answer back, and the organizer's Home records it through receiveAttendeeStatus and
+// receiveRsvpForOccurrence. Callers, such as the home relay and inbound mail, use Calendar.
 
 import { isAttendee, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
@@ -123,15 +123,21 @@ export async function cancelInvitationOccurrence(
     notifyInvitationCancelled(calendar, cancelled.linked, cancelled.startTime, organizerEventId, organizerUserId);
 }
 
+// A late CANCEL, such as one rescued from Junk, must not remove the meeting a newer REQUEST filed.
 export async function removeInvitation(
     calendar: Calendar,
     organizerEventId: string,
     organizerUserId: Reference,
+    revision?: Revision,
 ): Promise<void> {
     const linked = await calendar.writeLock.run(async () => {
         const linked = findLinkedEvents(calendar, organizerEventId, organizerUserId).at(0);
         const resource = linked && events.resourceOf(calendar, linked.id);
         if (!linked || !resource) return null;
+        if (revision) {
+            const master = storedRevisions(events.storedComponent(calendar, resource)).get(null) ?? null;
+            if (!isNewerRevision(revision, master)) return null;
+        }
         await calendar.purgeResource(resource);
         return linked;
     });

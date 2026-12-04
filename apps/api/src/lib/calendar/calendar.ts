@@ -537,8 +537,8 @@ export class Calendar {
         return invitations.cancelInvitationOccurrence(this, orgEventId, orgUserId, occurrence);
     }
 
-    public async removeInvitation(orgEventId: string, orgUserId: Reference): Promise<void> {
-        return invitations.removeInvitation(this, orgEventId, orgUserId);
+    public async removeInvitation(orgEventId: string, orgUserId: Reference, revision?: Revision): Promise<void> {
+        return invitations.removeInvitation(this, orgEventId, orgUserId, revision);
     }
 
     public async receiveAttendeeStatus(

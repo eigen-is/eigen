@@ -1,19 +1,30 @@
-// Just enough RFC 8601 Authentication-Results parsing to answer one question: did OUR verifying MTA
-// (OpenDKIM, `Mode sv`) record a DKIM pass whose signing domain is aligned with the sender's `From:`
-// domain? Inbound iMIP acts automatically only on a verified sender; every other input is unverified.
+// Just enough RFC 8601 Authentication-Results parsing to answer one question: did our own verifying MTA
+// (OpenDKIM) record a DKIM pass whose signing domain is aligned with the sender's `From:` domain?
+// Mail calls it before inbound iMIP acts on an invitation, such as one just delivered.
 
 import { domainToASCII } from 'node:url';
 
-// Fold a domain to lowercase punycode. The mail parser decodes From domains to unicode
-// (`domainToUnicode`) while OpenDKIM writes `header.d` in ASCII, so both sides normalize here first.
-function normalizeDomain(domain: string): string {
-    const trimmed = domain.toLowerCase().replace(/\.$/, '');
-    return domainToASCII(trimmed) || trimmed;
-}
+// Postfix strips every Authentication-Results a sender wrote and OpenDKIM adds one only to signed mail, so on
+// delivered mail the topmost is ours or there is none.
+export function verifyImipSender(
+    authenticationResults: string[] | undefined,
+    ourAuthservId: string,
+    fromDomain: string | null,
+): { verified: boolean; reason: string } {
+    if (!fromDomain) return { verified: false, reason: 'no From address' };
+    if (!authenticationResults?.length) return { verified: false, reason: 'no Authentication-Results header' };
 
-// The authserv-id is the first token of the header value, before the first ';' and any version number.
-function authservIdOf(value: string): string {
-    return value.split(';', 1)[0].trim().split(/\s+/)[0].toLowerCase();
+    const [header] = authenticationResults;
+    if (authservIdOf(header) !== ourAuthservId.toLowerCase()) {
+        return { verified: false, reason: `topmost Authentication-Results is not from ${ourAuthservId}` };
+    }
+
+    const aligned = dkimResults(header).some(
+        (r) => r.result === 'pass' && r.domain !== null && domainsAligned(r.domain, fromDomain),
+    );
+    return aligned
+        ? { verified: true, reason: 'aligned dkim=pass' }
+        : { verified: false, reason: `no aligned dkim=pass for ${fromDomain}` };
 }
 
 // DMARC-style relaxed alignment: equal, or one is a subdomain of the other. A full organizational-domain
@@ -23,6 +34,11 @@ export function domainsAligned(a: string, b: string): boolean {
     const y = normalizeDomain(b);
     if (!x || !y) return false;
     return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
+}
+
+// The authserv-id is the first token of the header value, before the first ';' and any version number.
+function authservIdOf(value: string): string {
+    return value.split(';', 1)[0].trim().split(/\s+/)[0].toLowerCase();
 }
 
 // Each `dkim=<result>` method segment in one Authentication-Results value, with its signing domain
@@ -42,25 +58,9 @@ function dkimResults(value: string): { result: string; domain: string | null }[]
     return out;
 }
 
-// True when the topmost Authentication-Results header stamped with OUR authserv-id records a
-// dkim=pass whose domain aligns with `fromDomain`. Postfix strips every one a sender wrote before
-// OpenDKIM adds its own, so on delivered mail the header with our id is OpenDKIM's.
-export function verifyImipSender(
-    authenticationResults: string[] | undefined,
-    ourAuthservId: string,
-    fromDomain: string | null,
-): { verified: boolean; reason: string } {
-    if (!fromDomain) return { verified: false, reason: 'no From address' };
-    if (!authenticationResults?.length) return { verified: false, reason: 'no Authentication-Results header' };
-
-    const ours = ourAuthservId.toLowerCase();
-    const header = authenticationResults.find((value) => authservIdOf(value) === ours);
-    if (!header) return { verified: false, reason: `no Authentication-Results from ${ourAuthservId}` };
-
-    const aligned = dkimResults(header).some(
-        (r) => r.result === 'pass' && r.domain !== null && domainsAligned(r.domain, fromDomain),
-    );
-    return aligned
-        ? { verified: true, reason: 'aligned dkim=pass' }
-        : { verified: false, reason: `no aligned dkim=pass for ${fromDomain}` };
+// Fold a domain to lowercase punycode. The mail parser decodes From domains to unicode
+// (`domainToUnicode`) while OpenDKIM writes `header.d` in ASCII, so both sides normalize here first.
+function normalizeDomain(domain: string): string {
+    const trimmed = domain.toLowerCase().replace(/\.$/, '');
+    return domainToASCII(trimmed) || trimmed;
 }

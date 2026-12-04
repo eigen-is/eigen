@@ -55,15 +55,33 @@ describe('iMIP sender authentication (unit)', () => {
         expect(request('alice@partner.com', `relay.other.net; dkim=pass header.d=partner.com`).verified).toBe(false);
     });
 
-    test('only the topmost header with our authserv-id is trusted (MTA prepends)', () => {
-        // Our MTA prepends its own result; a header below it is a stale hop or a forgery. A genuine
-        // fail on top must win over a forged pass beneath it.
+    test('a forged pass below our genuine fail is ignored', () => {
+        // Only the topmost header counts, so a genuine fail on top wins over a pass beneath it.
         const verdict = request(
             'alice@partner.com',
             `${authserv}; dkim=fail header.d=partner.com`,
             `${authserv}; dkim=pass header.d=partner.com`,
         );
         expect(verdict.verified).toBe(false);
+    });
+
+    // Postfix strips every inbound header, so ours on top is the only one that was delivered here.
+    test('ours below a header from another server does not verify', () => {
+        const verdict = request(
+            'alice@partner.com',
+            'mx.google.com; dkim=pass header.i=@partner.com',
+            `${authserv}; dkim=pass header.d=partner.com`,
+        );
+        expect(verdict.verified).toBe(false);
+    });
+
+    test('ours on top verifies whatever sits below it', () => {
+        const verdict = request(
+            'alice@partner.com',
+            `${authserv}; dkim=pass header.d=partner.com`,
+            'mx.google.com; dkim=fail header.i=@partner.com',
+        );
+        expect(verdict.verified).toBe(true);
     });
 
     test('domainsAligned covers exact, subdomain, and unrelated', () => {
