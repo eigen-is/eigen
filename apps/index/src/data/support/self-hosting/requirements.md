@@ -6,7 +6,7 @@ category: Basics
 tags: [self-hosting, install, requirements, server, memory, ports]
 related: [self-hosting/install, self-hosting/get-started]
 order: 20
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 Eigen runs in Docker on one server. This page lists what that server needs before you [install Eigen](/support/self-hosting/install).
@@ -34,7 +34,7 @@ These are the numbers for a small install, measured with one person signing in, 
 | Your mail stays with your current provider (Proton Mail, Google Workspace, Microsoft 365, Fastmail…) | About 200 MB | About 850 MB | 2 GB | 4 GB |
 | Eigen hosts your mail, with the spam filter | About 370 MB | About 1 GB | 2 GB | 4 GB |
 
-Exports use the most memory. One sheet exported to PDF took Eigen to about 600 MB, and five PDF exports at once to about 850 MB. Hosting mail adds about 170 MB, most of it for the spam filter, which you can turn off at setup. The rest of the minimum is for the operating system and Docker.
+Exports use the most memory. One sheet exported to PDF took Eigen to about 600 MB, and five PDF exports at once to about 850 MB. Hosting mail adds about 170 MB, most of it for the spam filter, which you can turn off at setup. What the spam filter learns takes more over time, up to about 256 MB, which the idle numbers don't show. The rest of the minimum is for the operating system and Docker.
 
 More people and bigger documents need more memory. The recommended 4 GB leaves room for that. Eigen converts one file at a time and gives it at most the server's memory, so a file that needs more is refused and the server keeps running. With 4 GB, a spreadsheet of a million cells imports from Excel, but exporting it to Excel can be refused. With 8 GB, it does both.
 
