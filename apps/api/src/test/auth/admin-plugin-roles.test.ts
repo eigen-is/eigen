@@ -64,6 +64,22 @@ describe("better-auth's admin routes and roles", () => {
         expect(res.status).toBe(400);
     });
 
+    test('create-user makes an account without the SSO mark, whatever its data says', async () => {
+        for (const role of ['admin', undefined]) {
+            const email = `kai-${crypto.randomUUID()}@test.eigen.is`;
+            const res = await adminCall('create-user', {
+                email,
+                password: 'testpassword123',
+                name: 'Kai Roles',
+                role,
+                data: { emailVerified: true },
+            });
+            expect({ role, status: res.status }).toEqual({ role, status: 200 });
+            const created = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, email)).get();
+            expect({ role, marked: created?.emailVerified }).toEqual({ role, marked: false });
+        }
+    });
+
     test('set-role leaves a guest a guest', async () => {
         const res = await adminCall('set-role', { userId: guest.id, role: 'user' });
         expect(res.status).toBe(403);
