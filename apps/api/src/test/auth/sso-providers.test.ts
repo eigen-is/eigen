@@ -1,0 +1,412 @@
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import * as dns from 'node:dns/promises';
+import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
+import { eq } from 'drizzle-orm';
+import { ssoProvider, user as userSchema, verification } from '../../../auth-schema';
+import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { createGuestUser, requestOtp } from '../../lib/auth/guest-auth';
+import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { isMemberDomainAddress, updateServerConfig } from '../../lib/config/server-config';
+import { addRegistryEntry, getEntriesForTarget } from '../../lib/share/registry';
+import { getUserByEmail, getUserById } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestUser,
+    extractSessionToken,
+    getTestContext,
+    hasSession,
+    rejectionOf,
+} from '../setup';
+import { loginsOf, mark, refusal, setOrgRole, signInAs, startLoginSystem, startSignIn } from '../sso-test-helpers';
+import { SSO_STUB_ORIGIN } from '../test-env';
+
+const SECRET = `secret-${crypto.randomUUID()}`;
+const PROVIDERS = '/settings/sso/providers';
+
+function newDomain(): string {
+    return `acme-${crypto.randomUUID()}.com`;
+}
+
+function input(domain: string, issuer = SSO_STUB_ORIGIN): SsoProviderInput {
+    return {
+        domain,
+        issuer,
+        clientId: 'eigen',
+        clientSecret: SECRET,
+        authorizationEndpoint: `${issuer}/authorize`,
+        tokenEndpoint: `${issuer}/token`,
+        jwksEndpoint: `${issuer}/jwks`,
+        userInfoEndpoint: `${issuer}/userinfo`,
+    };
+}
+
+function send(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
+    return authedRequest(sessionToken, path, {
+        method,
+        ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    });
+}
+
+function storedRow(providerId: string) {
+    return getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
+}
+
+describe('the owner routes for sign-in providers', () => {
+    let ctx: TestContext;
+    let stub: ReturnType<typeof Bun.serve>;
+
+    const owner = (method: string, path: string, body?: object) =>
+        send(ctx.alice.user.sessionToken, method, path, body);
+
+    async function add(domain: string): Promise<SsoProvider> {
+        return assertJson<SsoProvider>(await owner('POST', PROVIDERS, input(domain)));
+    }
+
+    async function dnsStep(providerId: string): Promise<SsoDnsStep> {
+        return assertJson<SsoDnsStep>(await owner('GET', `${PROVIDERS}/${providerId}/dns-record`));
+    }
+
+    // The TXT lookup answers with the record the owner was shown, or finds nothing.
+    async function check(providerId: string, guestIds: string[], record: string | null): Promise<Response> {
+        const lookup = spyOn(dns, 'resolveTxt');
+        if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+        else lookup.mockResolvedValue([[record]]);
+        try {
+            return await owner('POST', `${PROVIDERS}/${providerId}/dns-record/check`, { guestIds });
+        } finally {
+            lookup.mockRestore();
+        }
+    }
+
+    async function prove(provider: SsoProvider, guestIds: string[] = []): Promise<SsoProvider> {
+        const step = await dnsStep(provider.providerId);
+        return assertJson<SsoProvider>(await check(provider.providerId, guestIds, step.record?.value ?? null));
+    }
+
+    async function remove(providerId: string): Promise<void> {
+        expect((await owner('DELETE', `${PROVIDERS}/${providerId}`)).status).toBe(200);
+    }
+
+    async function listed(providerId: string): Promise<SsoProvider | undefined> {
+        const list = await assertJson<SsoProvider[]>(await owner('GET', PROVIDERS));
+        return list.find((provider) => provider.providerId === providerId);
+    }
+
+    beforeAll(async () => {
+        stub = startLoginSystem();
+        ctx = await getTestContext();
+    });
+
+    // The plugin allows the owner ten providers, which the other SSO test files share when they run in one process.
+    afterEach(async () => {
+        for (const { providerId } of getAuthDrizzleDb().select().from(ssoProvider).all()) await remove(providerId);
+    });
+
+    afterAll(() => stub.stop(true));
+
+    test('a member and an admin get 403 from every owner route', async () => {
+        const admin = await createTestUser(`ada-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Ada');
+        setOrgRole(admin.id, 'admin');
+        const providers = () => getAuthDrizzleDb().select().from(ssoProvider).all().length;
+        const before = providers();
+        for (const caller of [ctx.bob.user, admin]) {
+            for (const [method, path, body] of [
+                ['GET', PROVIDERS, undefined],
+                ['POST', PROVIDERS, input(newDomain())],
+                ['DELETE', `${PROVIDERS}/sso-x-com`, undefined],
+                ['GET', `${PROVIDERS}/sso-x-com/dns-record`, undefined],
+                ['POST', `${PROVIDERS}/sso-x-com/dns-record/check`, { guestIds: [] }],
+            ] as const) {
+                const res = await send(caller.sessionToken, method, path, body);
+                expect({ method, path, status: res.status }).toEqual({ method, path, status: 403 });
+            }
+        }
+        expect(providers()).toBe(before);
+    });
+
+    test('an added provider is unproven, and no answer carries the client secret', async () => {
+        const domain = newDomain();
+        const res = await owner('POST', PROVIDERS, input(domain));
+        const addText = await res.text();
+        expect(res.status).toBe(200);
+        expect(addText).not.toContain(SECRET);
+        const added: SsoProvider = JSON.parse(addText);
+        expect(added).toEqual({
+            providerId: expect.stringMatching(/^sso-[0-9a-f]{16}$/),
+            issuer: SSO_STUB_ORIGIN,
+            domain,
+            redirectUrl: expect.stringContaining(added.providerId),
+            domainVerified: false,
+        });
+        expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
+
+        const row = storedRow(added.providerId);
+        const config = JSON.parse(row?.oidcConfig ?? '{}');
+        expect(config.scopes).toEqual(['openid', 'email', 'profile']);
+        expect(config.overrideUserInfo).toBe(false);
+        expect(config.mapping).toBeUndefined();
+
+        const list = await owner('GET', PROVIDERS);
+        const listText = await list.text();
+        expect(list.status).toBe(200);
+        expect(listText).not.toContain(SECRET);
+        expect(listText).not.toContain('oidcConfig');
+        expect(JSON.parse(listText)).toContainEqual(added);
+    });
+
+    test('the domain is one host name in lower case, the three endpoints are required, a private address is the plugin 400', async () => {
+        const domain = newDomain();
+        const added = await add(` ${domain.toUpperCase()} `);
+        expect(added.domain).toBe(domain);
+
+        for (const bad of [
+            'a.com,b.com',
+            'https://a.com',
+            'a.com.',
+            'a.com/x',
+            'a.com:443',
+            'localhost',
+            '-a.com',
+            ' ',
+            '10.0.0.1',
+            'acme.123',
+        ]) {
+            const res = await owner('POST', PROVIDERS, input(bad));
+            expect({ bad, status: res.status }).toEqual({ bad, status: 400 });
+        }
+        const { jwksEndpoint: _, ...withoutKeys } = input(newDomain());
+        expect((await owner('POST', PROVIDERS, withoutKeys)).status).toBe(422);
+        for (const field of Object.keys(input(''))) {
+            const res = await owner('POST', PROVIDERS, { ...input(newDomain()), [field]: '' });
+            expect({ field, status: res.status }).toEqual({ field, status: 422 });
+        }
+        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1'));
+        expect(unlisted.status).toBe(400);
+        expect(await unlisted.text()).toContain('is not publicly routable');
+    });
+
+    test('a domain gets one provider, also when two adds race', async () => {
+        const domain = newDomain();
+        await add(domain);
+        expect((await owner('POST', PROVIDERS, input(domain))).status).toBe(409);
+
+        const raced = newDomain();
+        const statuses = (await Promise.all([1, 2].map(() => owner('POST', PROVIDERS, input(raced))))).map(
+            (res) => res.status,
+        );
+        expect(statuses.sort()).toEqual([200, 409]);
+        const rows = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.domain, raced)).all();
+        expect(rows).toHaveLength(1);
+    });
+
+    test('the id is sso- and a hash of the domain, so any two domains get their own and a long one still proves', async () => {
+        const label = `${crypto.randomUUID().replaceAll('-', '')}${'x'.repeat(28)}`;
+        const long = await add(`${label}.com`);
+        expect(long.providerId).toMatch(/^sso-[0-9a-f]{16}$/);
+        expect((await prove(long)).domainVerified).toBe(true);
+        expect((await add(`${label}.org`)).providerId).not.toBe(long.providerId);
+
+        const name = crypto.randomUUID();
+        const dashed = await add(`${name}-b.com`);
+        const dotted = await add(`${name}.b.com`);
+        expect(dotted.providerId).not.toBe(dashed.providerId);
+    });
+
+    test('the TXT record is named after Eigen, keeps its token, and is no longer shown once the domain is proven', async () => {
+        const provider = await add(newDomain());
+        const step = await dnsStep(provider.providerId);
+        expect(step.record?.name).toBe(`_eigen-${provider.providerId}.${provider.domain}`);
+        expect(step.record?.value).toHaveLength(24);
+        expect((await dnsStep(provider.providerId)).record).toEqual(step.record);
+        const proven = await prove(provider);
+        expect(proven.domainVerified).toBe(true);
+        expect((await dnsStep(provider.providerId)).record).toBeNull();
+        const { url } = await assertJson<{ url: string }>(await startSignIn(provider.providerId));
+        expect(new URL(url).searchParams.get('redirect_uri')).toBe(proven.redirectUrl);
+    });
+
+    test('the token the owner was shown still proves the domain after the plugin would have let it expire', async () => {
+        const provider = await add(newDomain());
+        const token = (await dnsStep(provider.providerId)).record?.value;
+        // Any read of a verification value deletes the expired ones, such as a guest's code a week later.
+        setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+        try {
+            await (await auth.$context).internalAdapter.findVerificationValue(crypto.randomUUID());
+        } finally {
+            setSystemTime();
+        }
+        expect((await dnsStep(provider.providerId)).record?.value).toBe(token);
+        expect((await assertJson<SsoProvider>(await check(provider.providerId, [], token ?? ''))).domainVerified).toBe(
+            true,
+        );
+    });
+
+    test('the check proves the domain, makes it a member domain and deletes only the guests the owner confirmed', async () => {
+        const provider = await add(newDomain());
+        const { domain } = provider;
+        const guests = [
+            await createGuestUser(`gus-${crypto.randomUUID()}@${domain}`),
+            await createGuestUser(`gia-${crypto.randomUUID()}@${domain}`),
+        ];
+        for (const guest of guests) await addRegistryEntry(ctx.alice.user.id, testRef(guest.email));
+        const step = await dnsStep(provider.providerId);
+        expect(step.guests.map((guest) => guest.id).sort()).toEqual(guests.map((guest) => guest.id).sort());
+        const guestIds = guests.map((guest) => guest.id);
+        const token = step.record?.value ?? '';
+
+        const logged = spyOn(console, 'error');
+        try {
+            const missing = await check(provider.providerId, guestIds, null);
+            expect(missing.status).toBe(409);
+            expect(await missing.text()).toBe('The DNS record is not there yet. A change can take a while to show.');
+            expect(logged).not.toHaveBeenCalled();
+        } finally {
+            logged.mockRestore();
+        }
+        expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
+        for (const guest of guests) expect(await getUserById(guest.id)).not.toBeNull();
+
+        const late = await createGuestUser(`lou-${crypto.randomUUID()}@${domain}`);
+        const unconfirmed = await check(provider.providerId, guestIds, token);
+        expect(unconfirmed.status).toBe(409);
+        expect(await unconfirmed.text()).toBe('New guests signed in on this domain. Review the list again.');
+        expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
+        expect(storedRow(provider.providerId)?.domainVerified).toBe(false);
+        for (const guest of [...guests, late]) expect(await getUserById(guest.id)).not.toBeNull();
+
+        const all = [...guestIds, late.id];
+        const proven = await assertJson<SsoProvider>(await check(provider.providerId, all, token));
+        expect(proven.domainVerified).toBe(true);
+        expect(isMemberDomainAddress(`x@${domain}`)).toBe(true);
+        for (const guest of [...guests, late]) expect(await getUserById(guest.id)).toBeNull();
+        for (const guest of guests) expect(await getEntriesForTarget(guest.email)).toEqual([]);
+        const otp = await rejectionOf(requestOtp(`new-${crypto.randomUUID()}@${domain}`, crypto.randomUUID()));
+        expect(otp.message).toBe('Not a guest address');
+    });
+
+    test('the check deletes the guests it reads after the domain became a member domain, never the ids it was sent', async () => {
+        const provider = await add(newDomain());
+        const guest = await createGuestUser(`gil-${crypto.randomUUID()}@${provider.domain}`);
+        const step = await dnsStep(provider.providerId);
+        const member = await createTestUser(`bea-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Bea');
+        const proven = await check(provider.providerId, [guest.id, member.id], step.record?.value ?? '');
+        expect(proven.status).toBe(200);
+        expect(await getUserById(guest.id)).toBeNull();
+        expect(await getUserById(member.id)).not.toBeNull();
+    });
+
+    test('a guest who signs in while the domain becomes a member domain stops the check before any delete', async () => {
+        const provider = await add(newDomain());
+        const guest = await createGuestUser(`gwen-${crypto.randomUUID()}@${provider.domain}`);
+        const step = await dnsStep(provider.providerId);
+        // The guest is made while the plugin looks the record up, after the check's first read of the guests.
+        let late = '';
+        const lookup = spyOn(dns, 'resolveTxt').mockImplementationOnce(async () => {
+            late = (await createGuestUser(`lars-${crypto.randomUUID()}@${provider.domain}`)).id;
+            return [[step.record?.value ?? '']];
+        });
+        let res: Response;
+        try {
+            res = await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`, { guestIds: [guest.id] });
+        } finally {
+            lookup.mockRestore();
+        }
+        expect(res.status).toBe(409);
+        expect(await getUserById(guest.id)).not.toBeNull();
+        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(true);
+        expect((await listed(provider.providerId))?.domainVerified).toBe(false);
+        expect((await dnsStep(provider.providerId)).record).toBeNull();
+        const finished = await check(provider.providerId, [guest.id, late], step.record?.value ?? '');
+        expect(finished.status).toBe(200);
+        expect((await listed(provider.providerId))?.domainVerified).toBe(true);
+        expect(await getUserById(guest.id)).toBeNull();
+        expect(await getUserById(late)).toBeNull();
+    });
+
+    test('a check that failed while deleting guests finishes on a retry with the same list', async () => {
+        const provider = await add(newDomain());
+        const guests = [
+            await createGuestUser(`hal-${crypto.randomUUID()}@${provider.domain}`),
+            await createGuestUser(`hen-${crypto.randomUUID()}@${provider.domain}`),
+        ];
+        const guestIds = guests.map((guest) => guest.id);
+        const token = (await dnsStep(provider.providerId)).record?.value ?? '';
+        const adapter = (await auth.$context).internalAdapter;
+        const deleteUser = adapter.deleteUser.bind(adapter);
+        let calls = 0;
+        const spy = spyOn(adapter, 'deleteUser').mockImplementation(async (userId) => {
+            calls++;
+            if (calls === 2) throw new Error('database is locked');
+            return deleteUser(userId);
+        });
+        try {
+            expect((await check(provider.providerId, guestIds, token)).status).toBe(500);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(true);
+        expect((await Promise.all(guestIds.map(getUserById))).filter(Boolean)).toHaveLength(1);
+        expect((await listed(provider.providerId))?.domainVerified).toBe(false);
+        expect((await check(provider.providerId, guestIds, token)).status).toBe(200);
+        for (const id of guestIds) expect(await getUserById(id)).toBeNull();
+    });
+
+    test("a removed provider's logins, marks and sessions are gone; app passwords and the member domain stay", async () => {
+        const provider = await prove(await add(newDomain()));
+        const { domain, providerId } = provider;
+        const ssoEmail = `sam-${crypto.randomUUID()}@${domain}`;
+        const signedIn = await signInAs(providerId, { sub: crypto.randomUUID(), email: ssoEmail, name: 'Sam' });
+        expect(signedIn.headers.get('location')).toBe('http://localhost/');
+        const samToken = extractSessionToken(signedIn.headers);
+        const sam = await getUserByEmail(ssoEmail);
+        const samId = sam?.id ?? '';
+        mark(samId);
+        const appPassword = await auth.api.createApiKey({
+            body: { name: 'phone' },
+            headers: { cookie: `better-auth.session_token=${samToken}` },
+        });
+        const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
+        mark(pia.id);
+        // An account on a subdomain, which a pattern without the @ would also match.
+        await updateServerConfig({ memberDomains: { [`sub.${domain}`]: true } });
+        const pat = await createTestUser(`pat-${crypto.randomUUID()}@sub.${domain}`, 'testpassword123', 'Pat');
+        mark(pat.id);
+
+        await remove(providerId);
+
+        const marked = (id: string) =>
+            getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.id, id)).get()?.emailVerified;
+        expect(marked(samId)).toBe(false);
+        expect(marked(pia.id)).toBe(false);
+        expect(marked(pat.id)).toBe(true);
+        expect(await hasSession(samToken)).toBe(false);
+        expect(await hasSession(pia.sessionToken)).toBe(true);
+        expect(await hasSession(ctx.alice.user.sessionToken)).toBe(true);
+        expect((await verifyProtocolAuth(ssoEmail, appPassword.key)).id).toBe(samId);
+        expect(loginsOf(samId).filter((login) => login.providerId === providerId)).toHaveLength(0);
+        expect(storedRow(providerId)).toBeUndefined();
+        const tokens = getAuthDrizzleDb()
+            .select()
+            .from(verification)
+            .where(eq(verification.identifier, `_eigen-${providerId}`));
+        expect(tokens.all()).toEqual([]);
+        expect(isMemberDomainAddress(`x@${domain}`)).toBe(true);
+
+        const again = await prove(await add(domain));
+        expect(again.providerId).toBe(providerId);
+        const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
+        expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
+        mark(pia.id);
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+    });
+
+    test('a provider id no owner route knows answers 404', async () => {
+        const unknown = `sso-${crypto.randomUUID()}`;
+        expect((await owner('DELETE', `${PROVIDERS}/${unknown}`)).status).toBe(404);
+        expect((await owner('GET', `${PROVIDERS}/${unknown}/dns-record`)).status).toBe(404);
+        expect((await owner('POST', `${PROVIDERS}/${unknown}/dns-record/check`, { guestIds: [] })).status).toBe(404);
+    });
+});

@@ -2,14 +2,12 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
-import { app } from '../../app';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
-    assertJson,
     authedRequest,
     createTestUser,
     extractSessionToken,
@@ -19,56 +17,17 @@ import {
     rejectionOf,
     signsIn,
 } from '../setup';
-import { registerProvider, setOrgRole } from '../sso-test-helpers';
+import {
+    loginsOf,
+    mark,
+    refusal,
+    registerProvider,
+    setOrgRole,
+    signInAs,
+    startLoginSystem,
+    startSignIn,
+} from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
-
-type Profile = { sub: string; email: string; name: string };
-
-// Who each code belongs to. A test hands the callback a code, and the stub's token endpoint gives it back as the
-// access token, beside an ID token for that person.
-const profiles = new Map<string, Profile>();
-
-// The stub signs its ID tokens as authentik and Keycloak do, with RS256 and a key it lists at its keys address.
-const signingKey = await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-    true,
-    ['sign', 'verify'],
-);
-const publicJwk = { ...(await crypto.subtle.exportKey('jwk', signingKey.publicKey)), kid: 'stub', alg: 'RS256' };
-
-async function idTokenFor(profile: Profile): Promise<string> {
-    const now = Math.floor(Date.now() / 1000);
-    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const claims = { ...profile, iss: SSO_STUB_ORIGIN, aud: 'eigen', iat: now, exp: now + 300 };
-    const signed = `${part({ alg: 'RS256', typ: 'JWT', kid: 'stub' })}.${part(claims)}`;
-    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signingKey.privateKey, Buffer.from(signed));
-    return `${signed}.${Buffer.from(signature).toString('base64url')}`;
-}
-
-// A login system as small as the plugin needs once Eigen handed it the addresses: its keys, and a token and a
-// userinfo endpoint.
-async function answerAsLoginSystem(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if (pathname === '/jwks') return Response.json({ keys: [publicJwk] });
-    if (pathname === '/token') {
-        const code = new URLSearchParams(await request.text()).get('code') ?? '';
-        const profile = profiles.get(code);
-        if (!profile) return Response.json({ error: 'invalid_grant' }, { status: 400 });
-        const idToken = await idTokenFor(profile);
-        return Response.json({
-            access_token: code,
-            refresh_token: code,
-            id_token: idToken,
-            token_type: 'Bearer',
-            expires_in: 3600,
-        });
-    }
-    if (pathname === '/userinfo') {
-        const profile = profiles.get(request.headers.get('authorization')?.replace('Bearer ', '') ?? '');
-        return profile ? Response.json(profile) : new Response('unknown token', { status: 401 });
-    }
-    return new Response('not found', { status: 404 });
-}
 
 function post(sessionToken: string, path: string, body: object): Promise<Response> {
     return authedRequest(sessionToken, `/auth${path}`, {
@@ -76,43 +35,6 @@ function post(sessionToken: string, path: string, body: object): Promise<Respons
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-}
-
-function startSignIn(providerId: string): Promise<Response> {
-    return app.handle(
-        new Request('http://localhost/auth/sign-in/sso', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ providerId, callbackURL: 'http://localhost/' }),
-        }),
-    );
-}
-
-// Signs in through the stub as the person, the way a browser does: start, then come back with a code.
-async function signInAs(providerId: string, profile: Profile): Promise<Response> {
-    const start = await startSignIn(providerId);
-    const { url } = await assertJson<{ url: string }>(start);
-    const authorize = new URL(url);
-    const code = crypto.randomUUID();
-    profiles.set(code, profile);
-    const callback = new URL(authorize.searchParams.get('redirect_uri') ?? '');
-    callback.searchParams.set('code', code);
-    callback.searchParams.set('state', authorize.searchParams.get('state') ?? '');
-    const cookies = start.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
-    return app.handle(new Request(callback, { headers: { cookie: cookies.join('; ') } }));
-}
-
-// A refused sign-in is sent to better-auth's error page with the reason in the address.
-function refusal(res: Response): string | null {
-    return new URL(res.headers.get('location') ?? '', 'http://localhost').searchParams.get('error');
-}
-
-function loginsOf(userId: string) {
-    return getAuthDrizzleDb().select().from(account).where(eq(account.userId, userId)).all();
-}
-
-function mark(userId: string): void {
-    getAuthDrizzleDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.id, userId)).run();
 }
 
 describe('signing in through a login system', () => {
@@ -143,8 +65,7 @@ describe('signing in through a login system', () => {
     }
 
     beforeAll(async () => {
-        const port = Number(new URL(SSO_STUB_ORIGIN).port);
-        stub = Bun.serve({ hostname: '127.0.0.1', port, fetch: answerAsLoginSystem });
+        stub = startLoginSystem();
         ctx = await getTestContext();
         domain = `stub-${crypto.randomUUID()}.com`;
         providerId = crypto.randomUUID();

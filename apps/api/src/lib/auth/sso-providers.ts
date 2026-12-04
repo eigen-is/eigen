@@ -1,0 +1,177 @@
+// The owner's sign-in providers, one per domain, such as a company's authentik or Keycloak. The owner routes call
+// these to add, list, prove and remove a provider. The provider itself is added, proven and deleted through the SSO
+// plugin with the owner's request headers, and every answer is read from the provider rows, so none carries the
+// client secret.
+
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
+import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
+import { and, eq, like } from 'drizzle-orm';
+import { account, ssoProvider, user, verification } from '../../../auth-schema';
+import { addressDomain, getServerConfig, updateServerConfig } from '../config/server-config';
+import { ApiError } from '../core/errors';
+import { removeEntriesForTarget } from '../share/registry';
+import { getAdminGuestRows } from '../user/admin-users';
+import { deleteUserCompletely } from '../user/delete-user';
+import { auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
+
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const NO_EXPIRY = new Date('9999-12-31');
+
+type ProviderRow = typeof ssoProvider.$inferSelect;
+
+export async function listSsoProviders(): Promise<SsoProvider[]> {
+    const rows = getAuthDrizzleDb().select().from(ssoProvider).orderBy(ssoProvider.domain).all();
+    return Promise.all(rows.map(toSsoProvider));
+}
+
+export async function addSsoProvider(input: SsoProviderInput, headers: Headers): Promise<SsoProvider> {
+    const domain = input.domain.trim().toLowerCase();
+    const labels = domain.split('.');
+    // The last label holds a letter, so an address such as 10.0.0.1 is no domain.
+    const valid = labels.length >= 2 && labels.every((label) => DOMAIN_LABEL.test(label)) && /[a-z][^.]*$/.test(domain);
+    if (domain.length > 253 || !valid) throw new ApiError(400, 'Enter one domain, such as acme.com');
+    // A hash keeps the TXT record's name one DNS label and the id off the plugin's reserved ones, and a re-add of the
+    // domain gets the same redirect address.
+    const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
+    requireNoProvider(domain);
+    const { clientId, clientSecret, authorizationEndpoint, tokenEndpoint, jwksEndpoint, userInfoEndpoint } = input;
+    try {
+        await auth.api.registerSSOProvider({
+            body: {
+                providerId,
+                issuer: input.issuer,
+                domain,
+                oidcConfig: {
+                    clientId,
+                    clientSecret,
+                    authorizationEndpoint,
+                    tokenEndpoint,
+                    jwksEndpoint,
+                    userInfoEndpoint,
+                    // With the three endpoints given, no sign-in fetches the discovery document.
+                    skipDiscovery: true,
+                    scopes: ['openid', 'email', 'profile'],
+                },
+            },
+            headers,
+        });
+    } catch (error) {
+        // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
+        requireNoProvider(domain);
+        throw error;
+    }
+    return toSsoProvider(requireProvider(providerId));
+}
+
+export async function getSsoDnsStep(providerId: string, headers: Headers): Promise<SsoDnsStep> {
+    const provider = requireProvider(providerId);
+    const guests = guestsOn(provider.domain);
+    if (provider.domainVerified) return { record: null, guests };
+    const { domainVerificationToken } = await auth.api.requestDomainVerification({ body: { providerId }, headers });
+    // The plugin's token lasts a week, but it only says who put it in DNS, and a DNS change can take longer.
+    getAuthDrizzleDb()
+        .update(verification)
+        .set({ expiresAt: NO_EXPIRY })
+        .where(
+            and(
+                eq(verification.identifier, dnsRecordLabel(providerId)),
+                eq(verification.value, domainVerificationToken),
+            ),
+        )
+        .run();
+    const name = `${dnsRecordLabel(providerId)}.${provider.domain}`;
+    return { record: { name, value: domainVerificationToken }, guests };
+}
+
+// Every step can run again, so a check that failed halfway finishes on a retry with the same list.
+export async function checkSsoDnsRecord(
+    providerId: string,
+    guestIds: readonly string[],
+    headers: Headers,
+): Promise<SsoProvider> {
+    const provider = requireProvider(providerId);
+    const confirmed = new Set(guestIds);
+    confirmedGuestsOn(provider.domain, confirmed);
+    if (!provider.domainVerified) {
+        await auth.api.verifyDomain({ body: { providerId }, headers }).catch((error: unknown) => {
+            if (isAPIError(error) && error.body?.code === 'DOMAIN_VERIFICATION_FAILED' && error.statusCode === 502) {
+                throw new ApiError(409, 'The DNS record is not there yet. A change can take a while to show.');
+            }
+            throw error;
+        });
+    }
+    await updateServerConfig({ memberDomains: { [provider.domain]: true } });
+    // Read again now that no new guest can be made on the domain; a guest made since the first read stops the check.
+    for (const guest of confirmedGuestsOn(provider.domain, confirmed)) {
+        // Deleting a guest keeps the shares addressed to it, and the address is a member's from now on.
+        await removeEntriesForTarget(guest.email);
+        await deleteUserCompletely(guest.id, null);
+    }
+    return toSsoProvider(requireProvider(providerId));
+}
+
+// The marks go first, so the provider links no account again even if a later step fails. App passwords stay.
+export async function removeSsoProvider(providerId: string, headers: Headers): Promise<void> {
+    const provider = requireProvider(providerId);
+    const db = getAuthDrizzleDb();
+    db.update(user)
+        .set({ emailVerified: false })
+        .where(like(user.email, `%@${provider.domain}`))
+        .run();
+    const signedIn = db
+        .selectDistinct({ userId: account.userId })
+        .from(account)
+        .where(eq(account.providerId, providerId))
+        .all();
+    await auth.api.deleteSSOProvider({ body: { providerId }, headers });
+    const { internalAdapter } = await auth.$context;
+    await internalAdapter.deleteVerificationByIdentifier(dnsRecordLabel(providerId));
+    for (const { userId } of signedIn) await internalAdapter.deleteUserSessions(userId);
+}
+
+function requireProvider(providerId: string): ProviderRow {
+    const row = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
+    if (!row) throw new ApiError(404, 'Sign-in provider not found');
+    return row;
+}
+
+function requireNoProvider(domain: string): void {
+    const taken = getAuthDrizzleDb()
+        .select({ id: ssoProvider.id })
+        .from(ssoProvider)
+        .where(eq(ssoProvider.domain, domain))
+        .get();
+    if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
+}
+
+// The first label of the TXT record's name, which is also the plugin's name for the token's row.
+function dnsRecordLabel(providerId: string): string {
+    return `_${DNS_RECORD_PREFIX}-${providerId}`;
+}
+
+function guestsOn(domain: string): AdminUserRow[] {
+    return getAdminGuestRows().filter((guest) => addressDomain(guest.email) === domain);
+}
+
+function confirmedGuestsOn(domain: string, confirmed: ReadonlySet<string>): AdminUserRow[] {
+    const guests = guestsOn(domain);
+    if (guests.some((guest) => !confirmed.has(guest.id))) {
+        throw new ApiError(409, 'New guests signed in on this domain. Review the list again.');
+    }
+    return guests;
+}
+
+async function toSsoProvider(row: ProviderRow): Promise<SsoProvider> {
+    const { baseURL } = await auth.$context;
+    return {
+        providerId: row.providerId,
+        issuer: row.issuer,
+        domain: row.domain,
+        redirectUrl: `${baseURL}/sso/callback/${row.providerId}`,
+        domainVerified:
+            (row.domainVerified ?? false) &&
+            Object.hasOwn(getServerConfig()?.memberDomains ?? {}, row.domain) &&
+            guestsOn(row.domain).length === 0,
+    };
+}

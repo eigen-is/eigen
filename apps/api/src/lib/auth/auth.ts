@@ -49,6 +49,9 @@ import { dropSsoOfAdmin, NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 // tell one from an account password without a key lookup.
 export const APP_PASSWORD_LENGTH = 64;
 
+// The prefix of the TXT record that proves a provider's domain.
+export const DNS_RECORD_PREFIX = 'eigen';
+
 // A dev checkout serves each app on its own port, from 3000 to 3014.
 const DEV_ORIGINS = [
     'http://localhost',
@@ -271,7 +274,7 @@ export const auth = betterAuth({
             // through auth.api registers a provider for the owner only.
             providersLimit: async (user) => ((await getOrgRole(user.id)) === 'owner' ? 10 : 0),
             // Until the owner proves the domain with a DNS record, the plugin signs nobody in through the provider.
-            domainVerification: { enabled: true },
+            domainVerification: { enabled: true, tokenPrefix: DNS_RECORD_PREFIX },
         }),
     ],
     // A sign-in provider on a private network is trusted here: by the plugin's address check, for redirects and by the

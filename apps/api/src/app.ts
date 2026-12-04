@@ -38,6 +38,7 @@ import { settingsRouter } from './routes/settings';
 import { setupRouter } from './routes/setup';
 import { spaceRouter } from './routes/space';
 import { sseRouter } from './routes/sse';
+import { ssoProvidersRouter } from './routes/sso-providers';
 import { teamRouter } from './routes/team';
 import { usersRouter } from './routes/users';
 import { waitlistRouter } from './routes/waitlist';
@@ -134,6 +135,7 @@ export const app = new Elysia({
     .use(calendarRouter)
     .use(teamRouter)
     .use(settingsRouter)
+    .use(ssoProvidersRouter)
     .use(backupRouter)
     .use(serverBackupRouter)
     .use(waitlistRouter)
