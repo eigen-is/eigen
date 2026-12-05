@@ -1,9 +1,18 @@
 // The Admin app's navigation sidebar: one link per admin page, such as users, teams and guests. The
-// owner also sees the server settings, onboarding and guest access pages, and the waitlist while it is on.
-// The root route renders it inside the app shell for every signed-in admin.
+// owner also sees the pages only the owner may open, such as server settings and guest access, and the waitlist
+// while it is on. The root route renders it inside the app shell for every signed-in admin.
 
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
-import { ClipboardList, KeyRound, Settings, UserPlus, UserRoundCheck, Users, UsersRound } from 'lucide-react';
+import {
+    Building2,
+    ClipboardList,
+    KeyRound,
+    Settings,
+    UserPlus,
+    UserRoundCheck,
+    Users,
+    UsersRound,
+} from 'lucide-react';
 
 type AdminSidebarProps = {
     condensed?: boolean;
@@ -33,6 +42,12 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
                             icon={<KeyRound className="h-4 w-4" />}
                             label="Guest access"
                             to="/guest-settings"
+                            condensed={condensed}
+                        />
+                        <SidebarItem
+                            icon={<Building2 className="h-4 w-4" />}
+                            label="Single sign-on"
+                            to="/sso"
                             condensed={condensed}
                         />
                     </>

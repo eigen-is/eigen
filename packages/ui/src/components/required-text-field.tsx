@@ -21,7 +21,10 @@ type RequiredTextFieldProps = {
     className?: string;
     labelClassName?: string;
     inputClassName?: string;
-} & Pick<ComponentProps<'input'>, 'ref' | 'id' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'>;
+} & Pick<
+    ComponentProps<'input'>,
+    'ref' | 'id' | 'type' | 'autoComplete' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'
+>;
 
 export function RequiredTextField({
     label,

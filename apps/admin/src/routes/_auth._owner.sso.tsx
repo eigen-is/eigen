@@ -1,0 +1,56 @@
+// The Admin app's single sign-on page, which only the server's owner reaches: the sign-in providers people on another
+// domain sign in through, as a list like the teams page. The provider the URL's providerId names opens its detail
+// beside the list, where the owner proves its domain, changes its client secret or deletes it.
+
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useSsoProviders } from '@workspace/lib/settings';
+import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
+import { SsoProviderDetail, SsoProviderDetailToolbar } from '../components/admin/sso-provider-detail';
+import { SsoProvidersTable, SsoProvidersToolbar } from '../components/admin/sso-providers-table';
+
+type SsoSearch = {
+    providerId?: string;
+};
+
+export const Route = createFileRoute('/_auth/_owner/sso')({
+    component: SsoRoute,
+    validateSearch: (search: Record<string, unknown>): SsoSearch => ({
+        providerId: typeof search.providerId === 'string' ? search.providerId : undefined,
+    }),
+});
+
+function SsoRoute() {
+    const { providerId } = Route.useSearch();
+    const navigate = useNavigate();
+    const { data: providers = [], isLoading } = useSsoProviders();
+
+    const detail = useDetailHistory<string>(providerId !== undefined, (next, { replace, state }) =>
+        navigate({ to: '/sso', search: (prev) => ({ ...prev, providerId: next }), replace, state }),
+    );
+
+    const provider = providers.find((p) => p.providerId === providerId);
+
+    if (isLoading) {
+        return <LoadingState />;
+    }
+
+    return (
+        <ListDetailLayout
+            listToolbar={<SsoProvidersToolbar />}
+            detail={
+                providerId &&
+                (provider ? (
+                    // key: a new provider starts without the last one's guest confirmation.
+                    <SsoProviderDetail key={provider.providerId} provider={provider} />
+                ) : (
+                    <EmptyState message="Provider not found" />
+                ))
+            }
+            detailToolbar={provider ? <SsoProviderDetailToolbar provider={provider} /> : null}
+            onClose={detail.close}
+        >
+            <SsoProvidersTable providers={providers} activeProviderId={providerId} onRowClick={detail.open} />
+        </ListDetailLayout>
+    );
+}

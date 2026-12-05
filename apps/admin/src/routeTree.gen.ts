@@ -20,6 +20,7 @@ import { Route as AuthUsersRouteImport } from './routes/_auth.users'
 import { Route as AuthOwnerGuestSettingsRouteImport } from './routes/_auth._owner.guest-settings'
 import { Route as AuthOwnerOnboardingRouteImport } from './routes/_auth._owner.onboarding'
 import { Route as AuthOwnerSettingsRouteImport } from './routes/_auth._owner.settings'
+import { Route as AuthOwnerSsoRouteImport } from './routes/_auth._owner.sso'
 import { Route as AuthOwnerWaitlistRouteImport } from './routes/_auth._owner.waitlist'
 
 const IndexRoute = IndexRouteImport.update({
@@ -75,6 +76,11 @@ const AuthOwnerSettingsRoute = AuthOwnerSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthOwnerRoute,
 } as any)
+const AuthOwnerSsoRoute = AuthOwnerSsoRouteImport.update({
+  id: '/sso',
+  path: '/sso',
+  getParentRoute: () => AuthOwnerRoute,
+} as any)
 const AuthOwnerWaitlistRoute = AuthOwnerWaitlistRouteImport.update({
   id: '/waitlist',
   path: '/waitlist',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/onboarding': typeof AuthOwnerOnboardingRoute
   '/settings': typeof AuthOwnerSettingsRoute
+  '/sso': typeof AuthOwnerSsoRoute
   '/waitlist': typeof AuthOwnerWaitlistRoute
 }
 export interface FileRoutesByTo {
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/onboarding': typeof AuthOwnerOnboardingRoute
   '/settings': typeof AuthOwnerSettingsRoute
+  '/sso': typeof AuthOwnerSsoRoute
   '/waitlist': typeof AuthOwnerWaitlistRoute
 }
 export interface FileRoutesById {
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/_auth/_owner/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/_auth/_owner/onboarding': typeof AuthOwnerOnboardingRoute
   '/_auth/_owner/settings': typeof AuthOwnerSettingsRoute
+  '/_auth/_owner/sso': typeof AuthOwnerSsoRoute
   '/_auth/_owner/waitlist': typeof AuthOwnerWaitlistRoute
 }
 export interface FileRouteTypes {
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/guest-settings'
     | '/onboarding'
     | '/settings'
+    | '/sso'
     | '/waitlist'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/guest-settings'
     | '/onboarding'
     | '/settings'
+    | '/sso'
     | '/waitlist'
   id:
     | '__root__'
@@ -158,6 +169,7 @@ export interface FileRouteTypes {
     | '/_auth/_owner/guest-settings'
     | '/_auth/_owner/onboarding'
     | '/_auth/_owner/settings'
+    | '/_auth/_owner/sso'
     | '/_auth/_owner/waitlist'
   fileRoutesById: FileRoutesById
 }
@@ -246,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthOwnerSettingsRouteImport
       parentRoute: typeof AuthOwnerRoute
     }
+    '/_auth/_owner/sso': {
+      id: '/_auth/_owner/sso'
+      path: '/sso'
+      fullPath: '/sso'
+      preLoaderRoute: typeof AuthOwnerSsoRouteImport
+      parentRoute: typeof AuthOwnerRoute
+    }
     '/_auth/_owner/waitlist': {
       id: '/_auth/_owner/waitlist'
       path: '/waitlist'
@@ -260,6 +279,7 @@ interface AuthOwnerRouteChildren {
   AuthOwnerGuestSettingsRoute: typeof AuthOwnerGuestSettingsRoute
   AuthOwnerOnboardingRoute: typeof AuthOwnerOnboardingRoute
   AuthOwnerSettingsRoute: typeof AuthOwnerSettingsRoute
+  AuthOwnerSsoRoute: typeof AuthOwnerSsoRoute
   AuthOwnerWaitlistRoute: typeof AuthOwnerWaitlistRoute
 }
 
@@ -267,6 +287,7 @@ const AuthOwnerRouteChildren: AuthOwnerRouteChildren = {
   AuthOwnerGuestSettingsRoute: AuthOwnerGuestSettingsRoute,
   AuthOwnerOnboardingRoute: AuthOwnerOnboardingRoute,
   AuthOwnerSettingsRoute: AuthOwnerSettingsRoute,
+  AuthOwnerSsoRoute: AuthOwnerSsoRoute,
   AuthOwnerWaitlistRoute: AuthOwnerWaitlistRoute,
 }
 
