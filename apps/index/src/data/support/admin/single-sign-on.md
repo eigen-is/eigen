@@ -23,7 +23,7 @@ The login system must give each person an ID that it never gives to anyone else,
 1. On the [**Single sign-on**](/admin/sso) page, click the **+** button (**Add sign-in provider**) in the toolbar.
 2. Fill in the fields:
    - **Domain**: the domain of the people's email addresses, such as `acme.com`.
-   - **Issuer**: the issuer address of the client, such as `https://login.acme.com/application/o/eigen/`. Eigen reads the login system's settings from it.
+   - **Issuer**: the issuer address of the client, such as `https://login.acme.com/application/o/eigen/`, or the address of its OpenID configuration. Eigen reads the login system's settings from it.
    - **Client ID** and **Client secret**: copied from the client.
 3. Click **Add**. The new provider opens.
 4. Copy the **Redirect address** and add it to the client at your login system.
