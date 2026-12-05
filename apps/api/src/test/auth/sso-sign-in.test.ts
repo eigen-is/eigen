@@ -73,17 +73,12 @@ describe('signing in through a login system', () => {
         await prove(providerId, domain);
     });
 
-    function promote(userId: string, how: string, role: 'admin' | 'member' = 'admin'): Promise<Response> {
-        if (how === 'user.role') {
-            return post(ctx.alice.user.sessionToken, '/admin/set-role', {
-                userId,
-                role: role === 'admin' ? 'admin' : 'user',
-            });
-        }
+    function promote(userId: string, how: string): Promise<Response> {
+        if (how === 'user.role') return post(ctx.alice.user.sessionToken, '/admin/set-role', { userId, role: 'admin' });
         const row = getAuthDrizzleDb().select().from(memberSchema).where(eq(memberSchema.userId, userId)).get();
         return post(ctx.alice.user.sessionToken, '/organization/update-member-role', {
             memberId: row?.id,
-            role,
+            role: 'admin',
             organizationId: getServerConfig()?.orgId,
         });
     }
@@ -208,40 +203,6 @@ describe('signing in through a login system', () => {
             mark(leaId);
             expect(refusal(await signInAs(providerId, { sub, email, name: 'Lea' }))).toBe('password_required');
         }
-    });
-
-    test('a marked member made an admin loses the mark and keeps their session, so SSO is refused after a demotion', async () => {
-        for (const how of ['user.role', 'org role']) {
-            const email = `rui-${crypto.randomUUID()}@${domain}`;
-            const rui = await createTestUser(email, 'testpassword123', 'Rui');
-            mark(rui.id);
-            expect({ how, status: (await promote(rui.id, how)).status }).toEqual({ how, status: 200 });
-            expect({ how, marked: (await getUserByEmail(email))?.emailVerified }).toEqual({ how, marked: false });
-            expect({ how, alive: await hasSession(rui.sessionToken) }).toEqual({ how, alive: true });
-            expect({ how, status: (await promote(rui.id, how, 'member')).status }).toEqual({ how, status: 200 });
-            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Rui' });
-            expect({ how, refused: refusal(res) }).toEqual({ how, refused: 'account not linked' });
-            expect(loginsOf(rui.id).map((login) => login.providerId)).toEqual(['credential']);
-        }
-    });
-
-    test("a rename clears an admin's mark and keeps their session, so SSO is refused after a demotion", async () => {
-        const email = `una-${crypto.randomUUID()}@${domain}`;
-        const una = await createTestUser(email, 'testpassword123', 'Una');
-        expect((await promote(una.id, 'user.role')).status).toBe(200);
-        // No route marks an admin, so the mark is written directly.
-        mark(una.id);
-        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
-            userId: una.id,
-            data: { name: 'Una Renamed' },
-        });
-        expect(renamed.status).toBe(200);
-        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        expect(await hasSession(una.sessionToken)).toBe(true);
-        expect((await promote(una.id, 'user.role', 'member')).status).toBe(200);
-        expect(refusal(await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Una' }))).toBe(
-            'account not linked',
-        );
     });
 
     test("a change to a member's account keeps their SSO login, session and app password", async () => {

@@ -1,9 +1,8 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
 // address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
 // owner and admins sign in with a password. An existing account is linked only once an admin marked it. Making someone
-// an admin clears the mark and takes away every way in their SSO login gave them, as an admin's password reset does,
-// and no login keeps the provider's tokens. better-auth's hooks call these, whichever route the sign-in or the role
-// change came through.
+// an admin takes away every way in their SSO login gave them, as an admin's password reset does, and no login keeps
+// the provider's tokens. better-auth's hooks call these, whichever route the sign-in or the role change came through.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
@@ -48,13 +47,10 @@ export async function validateSsoLogin(data: {
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
 }
 
-// The mark goes on every write, so a member marked before a promotion isn't linked after a demotion. The rest runs
-// only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
+// Only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
 export async function dropSsoOfAdmin(userId: string): Promise<void> {
     if (!(await holdsAdminRole(userId))) return;
-    const db = getAuthDrizzleDb();
-    db.update(user).set({ emailVerified: false }).where(eq(user.id, userId)).run();
-    if (!db.select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
+    if (!getAuthDrizzleDb().select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
     await revokeSignIns(userId);
 }
 
