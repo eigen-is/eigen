@@ -158,9 +158,8 @@ export function useCreateUser(organizationId?: string) {
     });
 }
 
-// Two writes, and the one that gives admin power goes last: a promotion writes the org role, then user.role, and a
-// demotion takes user.role away first. So a refused second write never leaves the admin plugin's powers behind a row
-// that reads Member.
+// Two writes, ordered so a refused second one always leaves the org role admin and user.role user, a row that reads
+// Admin: a promotion writes the org role first, a demotion user.role.
 async function setMemberRole(
     organizationId: string | undefined,
     { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },

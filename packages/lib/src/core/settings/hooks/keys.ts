@@ -14,7 +14,7 @@ export const s3ConfigKeys = {
     all: [...settingsKeys.all, 's3config'] as const,
 };
 
-// An add or a check can change a provider and its DNS step together, so one prefix holds both.
+// A provider and its DNS step change together, so one prefix holds both.
 export const ssoKeys = {
     all: [...settingsKeys.all, 'sso'] as const,
     providers: () => [...ssoKeys.all, 'providers'] as const,
@@ -33,7 +33,7 @@ export function invalidateSsoProviders(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: ssoKeys.all });
 }
 
-// Only the list, for a remove: the removed provider's step, still on screen, would be asked for again.
+// Only the list: a provider that is gone has no step to ask for, though its detail is still on screen.
 export function invalidateSsoProviderList(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: ssoKeys.providers() });
 }

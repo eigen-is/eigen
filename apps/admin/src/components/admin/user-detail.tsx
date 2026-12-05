@@ -218,7 +218,6 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
     );
 }
 
-// No way back from Allowed here: a password reset ends the person's SSO sign-in and the mark with it.
 function SsoState({ user }: { user: AdminUserRow }) {
     const [showAllowSso, setShowAllowSso] = useState(false);
     if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
