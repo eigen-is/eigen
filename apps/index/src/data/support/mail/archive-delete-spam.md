@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, archive, delete, spam]
 related: [mail/move-email-between-folders, mail/work-with-several-emails, mail/get-started]
 order: 40
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 When you are done with a message, you can keep it out of the way without losing it, throw it away, or flag it as junk. This page covers all three: **Archive**, **Delete**, and **Report spam**.
@@ -36,6 +36,8 @@ The **Report spam** button is hidden when you are already in the **Spam** mailbo
 ## Get a message back from Spam
 
 A real message can end up in Spam by mistake, either reported by you or caught by the spam filter when it arrived. **Not spam** moves it back to your Inbox.
+
+A message stays in **Spam** for at least 30 days after it lands there, whether the spam filter put it there or you did, and is then deleted for good. To keep it, move it out of Spam before then.
 
 1. Open **Spam** in the sidebar.
 2. Open the message, or right-click it in the list.

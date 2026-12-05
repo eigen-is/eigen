@@ -9,6 +9,7 @@ import {
     isStandardMailbox,
     MAILBOX_DRAFTS,
     MAILBOX_INBOX,
+    MAILBOX_JUNK,
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
@@ -40,6 +41,7 @@ const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
 // A file uploaded for a draft is folded into the draft at its next save: one older than this was abandoned.
 const DRAFT_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const JUNK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Staged attachments are charged to the mail quota, and both surfaces that report it walk them here.
 function readDraftStagingSize(homeFs: LocalFilesystem): Promise<number> {
@@ -185,11 +187,10 @@ export class MaildirStore {
         );
     }
 
+    // Behind the lock, so work that already holds or awaits it, such as the Junk expiry, finishes first.
     public async destruct(): Promise<void> {
         // init() can throw before the db opens, and the home destructs regardless.
-        if (this.db) {
-            await this.db.destruct();
-        }
+        await this.storeLock.run(async () => this.db?.destruct());
     }
 
     public async size(): Promise<number> {
@@ -622,6 +623,21 @@ export class MaildirStore {
         }
         await this.storage.sweepStale(DRAFT_ATTACHMENTS_DIR, DRAFT_ATTACHMENT_MAX_AGE_MS);
         await this.recountStaged();
+    }
+
+    // Aged by change time, which the move into Junk sets, so an old message reported today keeps its 30 days. The rows
+    // drop in the same lock hold, so a move queued behind it finds the message gone, not a row without a file.
+    public async expireJunk(): Promise<void> {
+        await this.storeLock.run(async () => {
+            try {
+                for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
+                    const dir = path.join(this.mailboxDir(MAILBOX_JUNK), subdir);
+                    await this.storage.sweepStale(dir, JUNK_MAX_AGE_MS, (name) => !name.startsWith('.'));
+                }
+            } finally {
+                await this.doReconcileMailbox(MAILBOX_JUNK);
+            }
+        });
     }
 
     // -- Maildir filesystem primitives --
