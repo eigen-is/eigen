@@ -122,6 +122,18 @@ test('a new client secret is sent for its provider and the toast says it saved',
     expect(toasts).toEqual(['success: Client secret saved']);
 });
 
+test("a remove drops the removed provider's DNS step, so the closing detail never asks for it again", async () => {
+    answer = ok({ success: true });
+    const { queryClient } = trackingClient();
+    queryClient.setQueryData(ssoKeys.dnsStep('sso-1'), { record: null, guests: [] });
+    const { latest, unmount } = await renderHook(useRemoveSsoProvider, queryClient);
+    await act(async () => {
+        await latest.mutateAsync('sso-1');
+    });
+    await unmount();
+    expect(queryClient.getQueryData(ssoKeys.dnsStep('sso-1'))).toBeUndefined();
+});
+
 test('a remove refreshes the providers and the users, whose marks it cleared', async () => {
     answer = ok({ success: true });
     const { invalidated } = await run(useRemoveSsoProvider, 'sso-1');

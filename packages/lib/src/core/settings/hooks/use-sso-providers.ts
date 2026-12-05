@@ -103,7 +103,9 @@ export function useRemoveSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: () => {
+        onSuccess: (_, providerId) => {
+            // Dropped, not refreshed: the detail still on screen would ask the server for a provider that is gone.
+            queryClient.removeQueries({ queryKey: ssoKeys.dnsStep(providerId) });
             invalidateSsoProviders(queryClient);
             invalidateAdminUsers(queryClient);
         },
