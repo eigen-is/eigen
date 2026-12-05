@@ -17,7 +17,7 @@ import { defaultAc, userAc } from 'better-auth/plugins/admin/access';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import * as authSchema from '../../../auth-schema';
-import { getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -51,6 +51,12 @@ export const APP_PASSWORD_LENGTH = 64;
 
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
+
+// The plugin's shared callback, which finds the provider in the sign-in's state, and the address every login system
+// sends people back to. better-auth would build that address from baseURL, which lacks the proxy's path, such as
+// `/eigen`.
+export const SSO_CALLBACK_PATH = '/auth/sso/callback';
+export const SSO_REDIRECT_URI = `${getPublicApiUrl()}${SSO_CALLBACK_PATH}`;
 
 // A dev checkout serves each app on its own port, from 3000 to 3014.
 const DEV_ORIGINS = [
@@ -279,6 +285,7 @@ export const auth = betterAuth({
             rateLimit: { enabled: false },
         }),
         sso({
+            redirectURI: SSO_REDIRECT_URI,
             // A new account joins the one org in user.create.after, as every other account does.
             organizationProvisioning: { disabled: true },
             // A second lock behind the closed paths: the plugin reads this before anything else, so even a call

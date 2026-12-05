@@ -21,16 +21,15 @@ import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';
 import { deleteUserCompletely } from '../user/delete-user';
-import { auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
+import { auth, DNS_RECORD_PREFIX, getAuthDrizzleDb, SSO_REDIRECT_URI } from './auth';
 
 const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const NO_EXPIRY = new Date('9999-12-31');
 
 type ProviderRow = typeof ssoProvider.$inferSelect;
 
-export async function listSsoProviders(): Promise<SsoProvider[]> {
-    const rows = getAuthDrizzleDb().select().from(ssoProvider).orderBy(ssoProvider.domain).all();
-    return Promise.all(rows.map(toSsoProvider));
+export function listSsoProviders(): SsoProvider[] {
+    return getAuthDrizzleDb().select().from(ssoProvider).orderBy(ssoProvider.domain).all().map(toSsoProvider);
 }
 
 export async function addSsoProvider(input: SsoProviderInput, headers: Headers): Promise<SsoProvider> {
@@ -233,13 +232,12 @@ function confirmedGuestsOn(domain: string, confirmed: ReadonlySet<string>): Admi
     return guests;
 }
 
-async function toSsoProvider(row: ProviderRow): Promise<SsoProvider> {
-    const { baseURL } = await auth.$context;
+function toSsoProvider(row: ProviderRow): SsoProvider {
     return {
         providerId: row.providerId,
         issuer: row.issuer,
         domain: row.domain,
-        redirectUrl: `${baseURL}/sso/callback/${row.providerId}`,
+        redirectUrl: SSO_REDIRECT_URI,
         domainVerified:
             (row.domainVerified ?? false) && isMemberDomain(row.domain) && guestsOn(row.domain).length === 0,
     };

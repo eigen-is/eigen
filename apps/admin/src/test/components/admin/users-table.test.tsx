@@ -1,8 +1,10 @@
 // The users list sorts by name until a header is clicked: a text column then sorts A to Z, a size or date
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
-// left it empty.
-import { afterEach, expect, test } from 'bun:test';
+// left it empty. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
+// for everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account
+// that may not be its member's, then allows exactly those.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -10,9 +12,20 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
+const allowSso = mock(async (_userIds: readonly string[]) => {});
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realAdmin = { ...(await import('@workspace/lib/admin')) };
+mock.module('@workspace/lib/admin', () => ({
+    ...realAdmin,
+    useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
+}));
+afterAll(() => {
+    mock.module('@workspace/lib/admin', () => realAdmin);
+});
+
 const { act, createElement } = await import('react');
 const { AuthProvider } = await import('@workspace/lib/auth');
-const { AdminUsersTable } = await import('../../../components/admin/users-table');
+const { AdminUsersTable, AdminUsersToolbar } = await import('../../../components/admin/users-table');
 
 const user = (p: Partial<AdminUserRow> & { id: string; name: string; email: string }): AdminUserRow => ({
     memberId: `m-${p.id}`,
@@ -38,6 +51,7 @@ const usage = { [U1]: used(10), [U2]: used(3000), [U3]: used(500) };
 
 let unmount = async () => {};
 afterEach(() => unmount());
+beforeEach(() => allowSso.mockClear());
 
 async function renderTable(props: { users?: AdminUserRow[]; searchQuery?: string; guests?: boolean } = {}) {
     let container: HTMLElement;
@@ -103,4 +117,48 @@ test('an empty list says whether the search or the server left it empty', async 
     expect((await renderTable({ users: [] })).textContent).toContain('No users found');
     await unmount();
     expect((await renderTable({ users: [], guests: true })).textContent).toContain('No guest users');
+});
+
+test('only a member who signs in with SSO has a badge beside the role', async () => {
+    const table = await renderTable({
+        users: [
+            { ...grace, sso: 'linked' },
+            { ...ada, role: 'member', sso: 'allowed' },
+            { ...linus, memberId: 'm-l', role: 'member', sso: 'eligible' },
+        ],
+    });
+    const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
+        [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
+    );
+    expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
+});
+
+async function renderToolbar(users: AdminUserRow[]) {
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(
+        createElement(AdminUsersToolbar, { searchQuery: '', onSearchChange: () => {}, users }),
+    ));
+    return container;
+}
+const allowButton = (scope: ParentNode) => scope.querySelector('button[aria-label="Allow SSO for everyone"]');
+
+test('Allow SSO for everyone shows only while a member may be allowed', async () => {
+    expect(allowButton(await renderToolbar([grace, { ...ada, sso: 'linked' }]))).toBeNull();
+});
+
+test('Allow SSO for everyone asks first, naming how many and what to check, and allows exactly those members', async () => {
+    const toolbar = await renderToolbar([
+        { ...grace, sso: 'eligible' },
+        { ...ada, role: 'member', sso: 'allowed' },
+        { ...linus, sso: 'eligible' },
+    ]);
+    await act(async () => allowButton(toolbar)?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(allowSso).not.toHaveBeenCalled();
+    const question = document.querySelector('[role="dialog"]');
+    expect(question?.textContent).toContain('2 members');
+    expect(question?.textContent).toContain('reset the password first');
+    await act(async () =>
+        [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
+    );
+    expect(allowSso.mock.calls).toEqual([[[U2, U3]]]);
 });

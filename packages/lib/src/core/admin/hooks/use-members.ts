@@ -1,6 +1,7 @@
-// The Admin app's hooks for an organization's members: list them, change a member's role, create a user, delete a
-// user and reset a password. Members and their roles come from better-auth's organization plugin. Creating a user and
-// setting the user-level role that `useIsAdmin` reads go through its admin plugin. Deleting and resetting use the API.
+// The Admin app's hooks for an organization's members, such as listing them, changing a member's role, creating or
+// deleting a user, resetting a password and allowing SSO. Members and their roles come from better-auth's organization
+// plugin. Creating a user and setting the user-level role that `useIsAdmin` reads go through its admin plugin. The
+// rest use the API.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
@@ -45,27 +46,12 @@ export function useMembers(organizationId?: string) {
     });
 }
 
-async function setMemberRole(
-    organizationId: string | undefined,
-    { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
-) {
-    const { data, error } = await authClient.organization.updateMemberRole({
-        memberId,
-        role,
-        organizationId,
-    });
-    if (error) throw authFailure(error, 'Failed to update member role');
-    // Keep user.role in sync so useIsAdmin works without an API call
-    await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
-    return data;
-}
-
 export function useUpdateMemberRole(organizationId?: string) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (member: { memberId: string; userId: string; role: OrgRole }) =>
             setMemberRole(organizationId, member),
-        onSuccess: () => {
+        onSettled: () => {
             invalidateAdminMembers(queryClient, organizationId ?? '');
             invalidateAdminUsers(queryClient);
         },
@@ -91,16 +77,47 @@ export function useDeleteUser(organizationId?: string) {
     });
 }
 
+// A reset also ends the person's SSO sign-in, even one that failed after the new password was set, so the users list
+// reads their state again however it ends.
 export function useResetUserPassword() {
+    const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ userId, password }: { userId: string; password: string }) => {
-            const response = await settingsApi.user({ userId }).password.put({ password });
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
+        mutationFn: (input: { userId: string; password: string }) => setPassword(input),
         onSuccess: () => {
             toast.success('Password has been reset');
         },
+        onSettled: () => invalidateAdminUsers(queryClient),
+        onError: onMutationError,
+    });
+}
+
+// A member who signs in with SSO needs a password as an admin, so the password goes first. A failed role write keeps
+// the password; a retry sends the password and both roles again.
+export function useMakeAdminWithPassword(organizationId?: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ memberId, userId, password }: { memberId: string; userId: string; password: string }) => {
+            await setPassword({ userId, password });
+            return setMemberRole(organizationId, { memberId, userId, role: 'admin' });
+        },
+        onSettled: () => {
+            invalidateAdminMembers(queryClient, organizationId ?? '');
+            invalidateAdminUsers(queryClient);
+        },
+        onError: onMutationError,
+    });
+}
+
+export function useAllowSso() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (userIds: readonly string[]) => {
+            const response = await settingsApi.users['sso-mark'].put({ userIds: [...userIds] });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        // The server refuses the whole list once one account no longer qualifies, so a failure reads the list again.
+        onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,
     });
 }
@@ -133,10 +150,41 @@ export function useCreateUser(organizationId?: string) {
             }
             return data;
         },
-        onSuccess: () => {
+        onSettled: () => {
             invalidateAdminMembers(queryClient, organizationId ?? '');
             invalidateAdminUsers(queryClient);
         },
         onError: onMutationError,
     });
+}
+
+// Two writes, ordered so a refused second one always leaves the org role admin and user.role user, a row that reads
+// Admin: a promotion writes the org role first, a demotion user.role.
+async function setMemberRole(
+    organizationId: string | undefined,
+    { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
+) {
+    const writeOrgRole = async () => {
+        const { data, error } = await authClient.organization.updateMemberRole({ memberId, role, organizationId });
+        if (error) throw authFailure(error, 'Failed to update member role');
+        return data;
+    };
+    // user.role mirrors the org role, so useIsAdmin needs no API call.
+    const writeUserRole = async () => {
+        const { error } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
+        if (error) throw authFailure(error, 'Failed to update user role');
+    };
+    if (role === 'member') {
+        await writeUserRole();
+        return writeOrgRole();
+    }
+    const data = await writeOrgRole();
+    await writeUserRole();
+    return data;
+}
+
+async function setPassword({ userId, password }: { userId: string; password: string }) {
+    const response = await settingsApi.user({ userId }).password.put({ password });
+    if (response.error) throw new AppError(response);
+    return response.data;
 }

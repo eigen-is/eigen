@@ -29,7 +29,7 @@ describe('the closed plugin routes', () => {
     });
 
     // better-auth routes the exact spelling only, so the rows in another spelling pin its router, not the guard.
-    test('every SSO route but the callback answers 404 over HTTP, in any spelling', async () => {
+    test('every SSO route but the shared callback answers 404 over HTTP, in any spelling', async () => {
         const owner = ctx.alice.user.sessionToken;
         const providerId = crypto.randomUUID();
         for (const [method, path] of [
@@ -40,7 +40,9 @@ describe('the closed plugin routes', () => {
             ['POST', '/auth/sso/request-domain-verification'],
             ['GET', '/auth/sso/providers'],
             ['GET', `/auth/sso/get-provider?providerId=${providerId}`],
-            ['GET', '/auth/sso/callback'],
+            ['GET', `/auth/sso/callback/${providerId}`],
+            ['POST', '/auth/sso/callback'],
+            ['GET', '/auth/sso/callback/'],
             ['GET', `/auth/sso/saml2/sp/metadata?providerId=${providerId}`],
             ['POST', `/auth/sso/saml2/sp/acs/${providerId}`],
             ['POST', '/auth/sso/register/'],
@@ -50,8 +52,6 @@ describe('the closed plugin routes', () => {
             ['POST', '/auth/x/../sso/register'],
             ['POST', '/auth/%73so/register'],
             ['GET', '/auth/sso/%E0%A4%A'],
-            ['POST', `/auth/sso/callback/${providerId}`],
-            ['GET', `/auth/sso/callback/${providerId}/`],
         ]) {
             const res = await authedRequest(owner, path, {
                 method,
@@ -61,8 +61,8 @@ describe('the closed plugin routes', () => {
         }
     });
 
-    test("a provider's callback and the sign-in start stay open", async () => {
-        const callback = await app.handle(new Request(`http://localhost/auth/sso/callback/${crypto.randomUUID()}`));
+    test('the shared callback and the sign-in start stay open', async () => {
+        const callback = await app.handle(new Request('http://localhost/auth/sso/callback'));
         expect(callback.status).not.toBe(404);
         const start = await app.handle(
             new Request('http://localhost/auth/sign-in/sso', {

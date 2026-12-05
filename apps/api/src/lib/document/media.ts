@@ -6,6 +6,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { VectorScene } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector/fill';
+import { getPublicApiUrl } from '../config/env';
 import type { Mount } from '../mount';
 import { CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { ExportMedia, TransformMedia } from './transform/protocol';
@@ -37,17 +38,9 @@ export function sceneMediaNames(scene: VectorScene): Set<string> {
     return mediaNamesIn([scene.elements, scene.frames.map((frame) => parseBackgroundFill(frame.background))]);
 }
 
-// The API's absolute public URL, for the preview HTML embedded in exported documents. VITE_API_HOST may be relative,
-// such as "/eigen", so it is resolved against API_URL. These <img src> URLs end up in HTML that has no origin to
-// resolve against, such as a PDF export or a mail.
-function resolvePublicApiUrl(): string {
-    const apiHost = process.env['VITE_API_HOST'] || '';
-    const apiUrl = process.env['API_URL'] || 'http://localhost:8000';
-    if (/^https?:\/\//.test(apiHost)) return apiHost;
-    if (!apiHost) return apiUrl;
-    return `${apiUrl}${apiHost.startsWith('/') ? apiHost : `/${apiHost}`}`;
-}
-const PUBLIC_API_URL = resolvePublicApiUrl();
+// Absolute, because these <img src> URLs end up in HTML that has no origin to resolve against, such as a PDF export or
+// a mail.
+const PUBLIC_API_URL = getPublicApiUrl();
 
 // The map from each media name to the URL a preview embeds. A preview names its media by URL, so no bytes cross into
 // the transform process. It is a Map, because a mediaName is document data, and a name such as `constructor` must
