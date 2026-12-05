@@ -58,7 +58,7 @@ To allow every such member at once, click the **Allow SSO for everyone** button 
 
 Before you allow someone, make sure the account is really theirs. SSO lets them into the account as it is, and its password, sessions and app passwords keep working for whoever already has them. If the account isn't the person's own, [delete it](#remove-a-member) instead. If you're not sure who knows its password, [reset the password](#reset-a-members-password) first, which signs everyone out, and then allow SSO.
 
-There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again, as **Allow SSO for everyone** does. To keep someone out for good, remove them at your login system as well.
+There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also takes their permission away. An admin can give it back, one by one or with **Allow SSO for everyone**, so to keep someone out for good, remove them at your login system as well.
 
 ## Remove a member
 

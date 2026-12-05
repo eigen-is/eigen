@@ -131,7 +131,7 @@ better-auth 1.7.14 calls `validateUserInfo` with the target account's id for a l
 
 ### 3.6 When a person leaves the organization
 
-The provider stops their sign-in, so they cannot reach Eigen in the browser. Their app passwords still work until an admin deletes the account. v1 has no SCIM, so deleting is an admin's job.
+The provider stops their new sign-ins. A browser session they already have keeps working, since better-auth renews it while it is used, and so do their app passwords, until an admin resets the password or deletes the account. v1 has no SCIM, so deleting is an admin's job.
 
 **The honest limit.** Suppose the old account is never deleted, and the provider gives the address to a new person with a new `sub`. Then the guards refuse the new person ([3.4](#34-the-guards)). The new person cannot sign in at all, because the address is taken. An admin first deletes the old account. The ROADMAP row "Deactivate a user" gives an admin a gentler step for this.
 
