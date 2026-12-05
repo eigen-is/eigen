@@ -45,6 +45,14 @@ export function getApiBasePath(): string {
     return trimmed ? `/${trimmed}` : '';
 }
 
+// The API's address as a browser reaches it, such as `https://eigen.example.org/eigen`, for an address the API hands
+// out: the SSO redirect, or a media link in an exported document. better-auth's baseURL leaves the proxy's path out.
+export function getPublicApiUrl(): string {
+    const apiHost = process.env['VITE_API_HOST'] ?? '';
+    if (/^https?:\/\//.test(apiHost)) return apiHost.replace(/\/+$/, '');
+    return `${process.env['API_URL'] || 'http://localhost:8000'}${getApiBasePath()}`;
+}
+
 // The relay a mail-off install sends through; unset, it sends no email at all.
 export function getRelayHost(): string | undefined {
     return process.env['SMTP_RELAY_HOST'] || undefined;

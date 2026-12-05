@@ -88,7 +88,7 @@ In the Admin app a member's detail sends one id, and the Users toolbar's **Allow
 
 ## The SSO page shows what the server returns
 
-The owner's Single sign-on page (`apps/admin/src/routes/_auth._owner.sso.tsx`) adds, proves and removes the sign-in providers and changes a client secret. It shows only what the provider routes return: the issuer, the domain, whether it is proven and the redirect address, which the server builds from its own base URL, so the address the owner registers at the login system is the one the callback answers. Neither the client ID nor the secret comes back, so the page shows neither, and a wrong client ID means removing the provider, adding it again and proving the domain again. The re-add keeps the redirect address because the provider id is a hash of the domain.
+The owner's Single sign-on page (`apps/admin/src/routes/_auth._owner.sso.tsx`) adds, proves and removes the sign-in providers and changes a client secret. It shows only what the provider routes return: the issuer, the domain, whether it is proven and the redirect address, the same for every provider, which the server builds from the API's public address with the proxy's path (`getPublicApiUrl`), so the address the owner registers at the login system is the one the callback answers. Neither the client ID nor the secret comes back, so the page shows neither, and a wrong client ID means removing the provider, adding it again and proving the domain again.
 
 ## The DNS check deletes only the guests the owner saw
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { ROOT } from '../../cli/install';
-import { getSsoPrivateOrigins } from '../../lib/config/env';
+import { getPublicApiUrl, getSsoPrivateOrigins } from '../../lib/config/env';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 
 const MOUNTED = '/app/install/.env.production';
@@ -53,5 +53,25 @@ describe('EIGEN_SSO_PRIVATE_ORIGINS', () => {
         ]) {
             expect(() => readWith(entry)).toThrow('EIGEN_SSO_PRIVATE_ORIGINS');
         }
+    });
+});
+
+describe('the API address a browser outside reaches', () => {
+    restoreEnvAfterEach(['API_URL', 'VITE_API_HOST']);
+
+    function readWith(apiUrl: string, apiHost: string): string {
+        process.env['API_URL'] = apiUrl;
+        process.env['VITE_API_HOST'] = apiHost;
+        return getPublicApiUrl();
+    }
+
+    // Caddy serves the API under the path and strips it, so an address the API hands out must carry it.
+    test("an install's API_URL with the proxy's path, as setup writes them", () => {
+        expect(readWith('https://eigen.example.org', '/eigen')).toBe('https://eigen.example.org/eigen');
+    });
+
+    test('a dev API on its own port is that address', () => {
+        expect(readWith('http://localhost:8000', 'http://localhost:8000')).toBe('http://localhost:8000');
+        expect(readWith('http://localhost:8000', '')).toBe('http://localhost:8000');
     });
 });
