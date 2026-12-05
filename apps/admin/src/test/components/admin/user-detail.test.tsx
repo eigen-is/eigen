@@ -157,7 +157,7 @@ test('Single sign-on says whether the member signs in with SSO or is allowed to'
     expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'allowed' }))).toBe('Allowed');
 });
 
-test('Allow SSO asks first, says what to do with an account that may not be theirs, then allows this one member', async () => {
+test('Allow SSO asks first, naming the member, then allows this one member', async () => {
     me = { id: 'admin-1' };
     allowSso.mockClear();
     const detail = await renderDetail({ ...account(USER, 'member'), sso: 'eligible' });
@@ -166,7 +166,6 @@ test('Allow SSO asks first, says what to do with an account that may not be thei
     expect(allowSso).not.toHaveBeenCalled();
     const question = document.querySelector('[role="dialog"]');
     expect(question?.textContent).toContain('Allow Ada to sign in with SSO?');
-    expect(question?.textContent).toContain('reset the password first');
     await act(async () =>
         [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
     );

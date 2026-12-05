@@ -39,11 +39,10 @@ type AdminUsersToolbarProps = {
     onSearchChange: (query: string) => void;
     // A guest account comes from its own code sign-in, so the guests page has nothing to create.
     guests?: boolean;
-    // The users page's rows, so the toolbar can allow SSO for every member who may use it.
-    users?: readonly AdminUserRow[];
+    users: readonly AdminUserRow[];
 };
 
-export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users = [] }: AdminUsersToolbarProps) {
+export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }: AdminUsersToolbarProps) {
     const [showCreateDialog, setShowCreateDialog] = useState(false);
     const [showAllowSso, setShowAllowSso] = useState(false);
     const eligible = users.filter((u) => u.sso === 'eligible');

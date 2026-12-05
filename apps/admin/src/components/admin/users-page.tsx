@@ -37,12 +37,7 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
     }
 
     const listToolbar = (
-        <AdminUsersToolbar
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            guests={guests}
-            users={guests ? undefined : users}
-        />
+        <AdminUsersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} guests={guests} users={users} />
     );
 
     const detailToolbar = selected ? <UserDetailToolbar user={selected} guest={guests} /> : null;
