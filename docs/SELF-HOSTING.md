@@ -117,6 +117,10 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |
 | `COMPOSE_PROJECT_NAME`, `QUEUE_CHECK_INTERVAL`, `QUEUE_ALERT_THRESHOLD`, `QUEUE_ALERT_COOLDOWN`, `EIGEN_DEMO_ADMIN_PASSWORD`, `EIGEN_SSO_PRIVATE_ORIGINS` | you | Advanced: the Compose project, the mail queue alert, the password a [demo](DEMO_MODE.md)'s reset gives its admin, the origins of a sign-in provider on a private network, such as `https://auth.home.lan`, comma-separated; an entry that is not a bare origin stops the start. Add the key, then run `./eigen setup` again |
 
+A sign-in provider's addresses come from its settings page, which Eigen reads when the owner adds the provider, and the ones the server calls are fetched at every sign-in. Each of these fetches goes only to a public address, to Eigen's own origin, which is always trusted, or to an origin in `EIGEN_SSO_PRIVATE_ORIGINS`. The provider's DNS is trusted as the provider is: each fetch checks what the name resolves to, not the connection that follows.
+
+Accepted: for the addresses a provider's settings page lists, the add checks only the hostname as written. A public name that resolves to a private address passes the add and fails at the first sign-in, when the server fetches the token, the keys or the userinfo. The authorization address is opened by the browser, never by the server.
+
 ## The API reads three secrets as group 1000
 
 The whole-server backup runs in the API, as uid 1000, and archives three files the API does not write. Each is readable by group 1000:

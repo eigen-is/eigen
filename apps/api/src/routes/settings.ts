@@ -1,6 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the S3
-// configuration, the server status, the list of users and guests with their roles and teams, and a
-// user's deletion or password reset. Every route needs an admin or the owner.
+// configuration, the server status, the list of users and guests with their roles and teams, a
+// user's deletion or password reset, and the mark that lets a member sign in with SSO. Every route
+// needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -37,7 +38,7 @@ import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
-import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
+import { allowSso, getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
@@ -304,6 +305,16 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return getAllUsersUsage();
         },
         { auth: true },
+    )
+
+    .put(
+        '/settings/users/sso-mark',
+        async ({ body, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            allowSso(body.userIds);
+            return { success: true };
+        },
+        { body: t.Object({ userIds: t.Array(t.String()) }), auth: true },
     )
 
     .delete(

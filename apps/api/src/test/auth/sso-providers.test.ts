@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { eq } from 'drizzle-orm';
 import { ssoProvider, user as userSchema, verification } from '../../../auth-schema';
@@ -25,22 +26,14 @@ import { SSO_STUB_ORIGIN } from '../test-env';
 
 const SECRET = `secret-${crypto.randomUUID()}`;
 const PROVIDERS = '/settings/sso/providers';
+const MARK = '/settings/users/sso-mark';
 
 function newDomain(): string {
     return `acme-${crypto.randomUUID()}.com`;
 }
 
 function input(domain: string, issuer = SSO_STUB_ORIGIN): SsoProviderInput {
-    return {
-        domain,
-        issuer,
-        clientId: 'eigen',
-        clientSecret: SECRET,
-        authorizationEndpoint: `${issuer}/authorize`,
-        tokenEndpoint: `${issuer}/token`,
-        jwksEndpoint: `${issuer}/jwks`,
-        userInfoEndpoint: `${issuer}/userinfo`,
-    };
+    return { domain, issuer, clientId: 'eigen', clientSecret: SECRET };
 }
 
 function send(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
@@ -50,8 +43,16 @@ function send(sessionToken: string, method: string, path: string, body?: object)
     });
 }
 
+function unreadable(issuer: string): string {
+    return `Eigen could not read the login system's settings at ${issuer}/.well-known/openid-configuration. Check the issuer address.`;
+}
+
 function storedRow(providerId: string) {
     return getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
+}
+
+function marked(userId: string): boolean | undefined {
+    return getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.id, userId)).get()?.emailVerified;
 }
 
 describe('the owner routes for sign-in providers', () => {
@@ -117,6 +118,7 @@ describe('the owner routes for sign-in providers', () => {
                 ['GET', PROVIDERS, undefined],
                 ['POST', PROVIDERS, input(newDomain())],
                 ['DELETE', `${PROVIDERS}/sso-x-com`, undefined],
+                ['PUT', `${PROVIDERS}/sso-x-com/client-secret`, { clientSecret: 'stolen' }],
                 ['GET', `${PROVIDERS}/sso-x-com/dns-record`, undefined],
                 ['POST', `${PROVIDERS}/sso-x-com/dns-record/check`, { guestIds: [] }],
             ] as const) {
@@ -157,7 +159,7 @@ describe('the owner routes for sign-in providers', () => {
         expect(JSON.parse(listText)).toContainEqual(added);
     });
 
-    test('the domain is one host name in lower case, the three endpoints are required, a private address is the plugin 400', async () => {
+    test('the domain is one host name in lower case, every field is required', async () => {
         const domain = newDomain();
         const added = await add(` ${domain.toUpperCase()} `);
         expect(added.domain).toBe(domain);
@@ -177,15 +179,273 @@ describe('the owner routes for sign-in providers', () => {
             const res = await owner('POST', PROVIDERS, input(bad));
             expect({ bad, status: res.status }).toEqual({ bad, status: 400 });
         }
-        const { jwksEndpoint: _, ...withoutKeys } = input(newDomain());
-        expect((await owner('POST', PROVIDERS, withoutKeys)).status).toBe(422);
         for (const field of Object.keys(input(''))) {
             const res = await owner('POST', PROVIDERS, { ...input(newDomain()), [field]: '' });
             expect({ field, status: res.status }).toEqual({ field, status: 422 });
         }
-        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1'));
+    });
+
+    test("the add takes the issuer and the addresses from the provider's settings page", async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/`)),
+        );
+        expect(added.issuer).toBe(SSO_STUB_ORIGIN);
+        const config = JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}');
+        expect(config).toMatchObject({
+            issuer: SSO_STUB_ORIGIN,
+            authorizationEndpoint: `${SSO_STUB_ORIGIN}/authorize`,
+            tokenEndpoint: `${SSO_STUB_ORIGIN}/token`,
+            jwksEndpoint: `${SSO_STUB_ORIGIN}/jwks`,
+            userInfoEndpoint: `${SSO_STUB_ORIGIN}/userinfo`,
+        });
+    });
+
+    test('pasted values are trimmed, and a secret of only spaces is refused', async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, {
+                ...input(newDomain(), ` ${SSO_STUB_ORIGIN} `),
+                clientId: ' eigen ',
+                clientSecret: `${SECRET}\n`,
+            }),
+        );
+        const config = () => JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}');
+        expect(config()).toMatchObject({ clientId: 'eigen', clientSecret: SECRET });
+        const secretRoute = `${PROVIDERS}/${added.providerId}/client-secret`;
+        expect((await owner('PUT', secretRoute, { clientSecret: ' fresh\n' })).status).toBe(200);
+        expect(config().clientSecret).toBe('fresh');
+        expect((await owner('PUT', secretRoute, { clientSecret: ' \n' })).status).toBe(422);
+        const blank = await owner('POST', PROVIDERS, { ...input(newDomain()), clientSecret: '  ' });
+        expect(blank.status).toBe(422);
+    });
+
+    test("relative addresses are stored on the issuer's origin", async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/relative`)),
+        );
+        expect(JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}')).toMatchObject({
+            authorizationEndpoint: `${SSO_STUB_ORIGIN}/relative/authorize`,
+            tokenEndpoint: `${SSO_STUB_ORIGIN}/relative/token`,
+            jwksEndpoint: `${SSO_STUB_ORIGIN}/relative/jwks`,
+            userInfoEndpoint: `${SSO_STUB_ORIGIN}/relative/userinfo`,
+        });
+    });
+
+    test('a login system that takes the secret only in the request body gets it there', async () => {
+        const post = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/post`)),
+        );
+        const basic = await add(newDomain());
+        const method = (providerId: string) =>
+            JSON.parse(storedRow(providerId)?.oidcConfig ?? '{}').tokenEndpointAuthentication;
+        expect([method(post.providerId), method(basic.providerId)]).toEqual([
+            'client_secret_post',
+            'client_secret_basic',
+        ]);
+    });
+
+    test("the issuer is the settings page's own, with the slash the owner left off", async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/slash`)),
+        );
+        expect(added.issuer).toBe(`${SSO_STUB_ORIGIN}/slash/`);
+        expect(storedRow(added.providerId)?.issuer).toBe(`${SSO_STUB_ORIGIN}/slash/`);
+    });
+
+    test('the settings page is read only from a public or listed origin, and a redirect is refused', async () => {
+        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1/realms/acme'));
         expect(unlisted.status).toBe(400);
-        expect(await unlisted.text()).toContain('is not publicly routable');
+        expect(await unlisted.text()).toBe(
+            'The login system is on a private network. List http://10.255.255.1 in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+        );
+        const listsPrivate = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/private`));
+        expect(listsPrivate.status).toBe(400);
+        expect(await listsPrivate.text()).toBe(
+            'The login system is on a private network. List its origin in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+        );
+        const moved = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/moved`));
+        expect(moved.status).toBe(400);
+        expect(await moved.text()).toBe(unreadable(`${SSO_STUB_ORIGIN}/moved`));
+        const incomplete = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/incomplete`));
+        expect(incomplete.status).toBe(400);
+        expect(await incomplete.text()).toBe(
+            `The login system's settings at ${SSO_STUB_ORIGIN}/incomplete/.well-known/openid-configuration are missing jwks_uri.`,
+        );
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('a settings page that is not there, not reachable or not addresses answers one sentence', async () => {
+        for (const path of [
+            '/nothing',
+            '/numeric-issuer',
+            '/array-issuer',
+            '/object-token',
+            '/number-logout',
+            '/object-methods',
+        ]) {
+            const res = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}${path}`));
+            expect({ path, status: res.status, text: await res.text() }).toEqual({
+                path,
+                status: 400,
+                text: unreadable(`${SSO_STUB_ORIGIN}${path}`),
+            });
+        }
+        stub.stop(true);
+        try {
+            const res = await owner('POST', PROVIDERS, input(newDomain()));
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(unreadable(SSO_STUB_ORIGIN));
+        } finally {
+            stub = startLoginSystem();
+        }
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('an empty userinfo address on the settings page counts as none', async () => {
+        const added = await assertJson<SsoProvider>(
+            await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/empty-userinfo`)),
+        );
+        expect(JSON.parse(storedRow(added.providerId)?.oidcConfig ?? '{}').userInfoEndpoint).toBeUndefined();
+    });
+
+    test('a template issuer and a login system that takes only signed client keys are refused, and nothing is stored', async () => {
+        const common = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/common`));
+        expect(common.status).toBe(400);
+        expect(await common.text()).toBe(
+            "The login system's issuer is a template (https://login.microsoftonline.com/{tenantid}/v2.0). Use the address for your own tenant, not common or organizations.",
+        );
+        const signed = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/signed`));
+        expect(signed.status).toBe(400);
+        expect(await signed.text()).toBe(
+            'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
+        );
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('a new client secret is stored, and the logins, the marks and the proven domain stay', async () => {
+        const { domain, providerId } = await prove(await add(newDomain()));
+        const profile = { sub: crypto.randomUUID(), email: `sid-${crypto.randomUUID()}@${domain}`, name: 'Sid' };
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        const sid = await getUserByEmail(profile.email);
+        const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
+        mark(pia.id);
+        const before = await listed(providerId);
+
+        const fresh = `secret-${crypto.randomUUID()}`;
+        const res = await owner('PUT', `${PROVIDERS}/${providerId}/client-secret`, { clientSecret: fresh });
+        const text = await res.text();
+        expect(res.status).toBe(200);
+        expect(text).not.toContain(fresh);
+        expect(JSON.parse(text)).toEqual(before);
+        expect(JSON.parse(storedRow(providerId)?.oidcConfig ?? '{}').clientSecret).toBe(fresh);
+        expect(storedRow(providerId)?.domainVerified).toBe(true);
+        expect(loginsOf(sid?.id ?? '').map((login) => login.providerId)).toContain(providerId);
+        expect(marked(pia.id)).toBe(true);
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+
+        const unknown = `${PROVIDERS}/sso-${crypto.randomUUID()}/client-secret`;
+        expect((await owner('PUT', unknown, { clientSecret: fresh })).status).toBe(404);
+        expect((await owner('PUT', `${PROVIDERS}/${providerId}/client-secret`, { clientSecret: '' })).status).toBe(422);
+    });
+
+    test('an admin marks members on a proven domain, and a marked account links at its next SSO sign-in', async () => {
+        const { domain, providerId } = await prove(await add(newDomain()));
+        const admin = await createTestUser(`ada-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Ada');
+        setOrgRole(admin.id, 'admin');
+        const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
+        const pim = await createTestUser(`pim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pim');
+        const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
+        expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
+
+        expect((await send(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
+        expect([marked(pia.id), marked(pim.id)]).toEqual([true, true]);
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+        expect(loginsOf(pia.id).map((login) => login.providerId)).toContain(providerId);
+
+        const pat = await createTestUser(`pat-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pat');
+        expect((await owner('PUT', MARK, { userIds: [pat.id] })).status).toBe(200);
+        expect(marked(pat.id)).toBe(true);
+        expect((await send(ctx.bob.user.sessionToken, 'PUT', MARK, { userIds: [pat.id] })).status).toBe(403);
+
+        const marks = () =>
+            getAuthDrizzleDb().select({ id: userSchema.id, marked: userSchema.emailVerified }).from(userSchema).all();
+        const before = marks();
+        expect((await owner('PUT', MARK, { userIds: [] })).status).toBe(200);
+        expect(marks()).toEqual(before);
+    });
+
+    test('one id that may not use SSO refuses the whole list', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const unproven = newDomain();
+        await updateServerConfig({ memberDomains: { [unproven]: true } });
+        await add(unproven);
+        const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
+        const now = new Date();
+        const guest = getAuthDrizzleDb()
+            .insert(userSchema)
+            .values({
+                id: crypto.randomUUID(),
+                name: 'Gus',
+                email: `gus-${crypto.randomUUID()}@${domain}`,
+                emailVerified: false,
+                role: 'guest',
+                createdAt: now,
+                updatedAt: now,
+            })
+            .returning()
+            .get();
+        const elsewhere = await createTestUser(`uli-${crypto.randomUUID()}@${unproven}`, 'testpassword123', 'Uli');
+        for (const bad of [guest.id, ctx.bob.user.id, elsewhere.id, crypto.randomUUID()]) {
+            const res = await owner('PUT', MARK, { userIds: [pia.id, bad] });
+            expect({ bad, status: res.status }).toEqual({ bad, status: 400 });
+            expect([marked(pia.id), marked(bad) ?? false]).toEqual([false, false]);
+        }
+    });
+
+    test('each user row carries its SSO state, worked out on the server', async () => {
+        const { domain, providerId } = await prove(await add(newDomain()));
+        const unproven = newDomain();
+        await updateServerConfig({ memberDomains: { [unproven]: true } });
+        await add(unproven);
+        const sid = { sub: crypto.randomUUID(), email: `sid-${crypto.randomUUID()}@${domain}`, name: 'Sid' };
+        await signInAs(providerId, sid);
+        const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
+        mark(pia.id);
+        const pim = await createTestUser(`pim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pim');
+        const uli = await createTestUser(`uli-${crypto.randomUUID()}@${unproven}`, 'testpassword123', 'Uli');
+        mark(uli.id);
+        const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+        const state = (email: string) => rows.find((row) => row.email === email)?.sso;
+        expect(state(sid.email)).toBe('linked');
+        expect(state(pia.email)).toBe('allowed');
+        expect(state(pim.email)).toBe('eligible');
+        expect(state(uli.email)).toBeUndefined();
+        expect(state(ctx.bob.user.email)).toBeUndefined();
+
+        const guest = await createGuestUser(`gwen-${crypto.randomUUID()}@${newDomain()}`);
+        const guestRows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users/guests'));
+        expect(guestRows.find((row) => row.id === guest.id)).toBeDefined();
+        expect(guestRows.every((row) => row.sso === undefined)).toBe(true);
+    });
+
+    test('the owner and an admin on a proven domain have no SSO state, and the mark refuses them', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const ada = await createTestUser(`ada-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ada');
+        setOrgRole(ada.id, 'admin');
+        // The admin plugin's role alone, as /admin/set-role writes it, is an admin too.
+        const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');
+        getAuthDrizzleDb().update(userSchema).set({ role: 'user,admin' }).where(eq(userSchema.id, abe.id)).run();
+        const olly = await createTestUser(`olly-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Olly');
+        setOrgRole(olly.id, 'owner');
+        try {
+            const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+            for (const id of [ada.id, abe.id, olly.id]) {
+                expect({ id, sso: rows.find((row) => row.id === id)?.sso }).toEqual({ id, sso: undefined });
+                expect((await owner('PUT', MARK, { userIds: [id] })).status).toBe(400);
+                expect(marked(id)).toBe(false);
+            }
+        } finally {
+            setOrgRole(olly.id, 'member');
+        }
     });
 
     test('a domain gets one provider, also when two adds race', async () => {
@@ -377,8 +637,6 @@ describe('the owner routes for sign-in providers', () => {
 
         await remove(providerId);
 
-        const marked = (id: string) =>
-            getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.id, id)).get()?.emailVerified;
         expect(marked(samId)).toBe(false);
         expect(marked(pia.id)).toBe(false);
         expect(marked(pat.id)).toBe(true);
@@ -423,6 +681,7 @@ describe('the owner routes for sign-in providers', () => {
     test('a provider id no owner route knows answers 404', async () => {
         const unknown = `sso-${crypto.randomUUID()}`;
         expect((await owner('DELETE', `${PROVIDERS}/${unknown}`)).status).toBe(404);
+        expect((await owner('PUT', `${PROVIDERS}/${unknown}/client-secret`, { clientSecret: 'x' })).status).toBe(404);
         expect((await owner('GET', `${PROVIDERS}/${unknown}/dns-record`)).status).toBe(404);
         expect((await owner('POST', `${PROVIDERS}/${unknown}/dns-record/check`, { guestIds: [] })).status).toBe(404);
     });

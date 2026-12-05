@@ -141,6 +141,12 @@ export async function getOrgRole(userId: string): Promise<string | null> {
     return row?.role ?? null;
 }
 
+// Either role field, the admin plugin's user.role or the org member's role, can hold a comma list such as
+// "admin,member", which both plugins read as each of its roles.
+export function namesAdminRole(role: string | null | undefined): boolean {
+    return (role ?? '').split(',').some((name) => ['owner', 'admin'].includes(name.trim()));
+}
+
 export async function getOrgAdmins(): Promise<User[]> {
     // The owners and admins of the default org are the server admins.
     const orgId = getServerConfig()?.orgId;

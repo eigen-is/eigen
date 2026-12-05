@@ -134,7 +134,7 @@ Accepted: an access request from a member deleted before 0.5.0 still holds their
 
 ## SSO only answers which id a login belongs to
 
-With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. Those domains are kept in `memberDomains` in the server config, a set that only grows, so a domain never turns back into a guest domain and an old address on it never matches a returning guest. An SSO sign-in asks for no second factor of Eigen's, since the provider asks its own. The rest of Eigen does not care how a member signs in.
+With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. Those domains are kept in `memberDomains` in the server config, a set that only grows, so a domain never turns back into a guest domain and an old address on it never matches a returning guest. An account that existed before is linked to a login only once an admin marked it (`PUT /settings/users/sso-mark`). An SSO sign-in asks for no second factor of Eigen's, since the provider asks its own. The rest of Eigen does not care how a member signs in.
 
 ## See also
 

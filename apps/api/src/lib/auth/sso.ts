@@ -1,15 +1,16 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
 // address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
-// owner and admins sign in with a password. Making someone an admin therefore takes away every way in their SSO login
-// gave them, as an admin's password reset does, and no login keeps the provider's tokens. better-auth's hooks call
-// these, whichever route the sign-in or the role change came through.
+// owner and admins sign in with a password. An existing account is linked only once an admin marked it. Making someone
+// an admin clears the mark and takes away every way in their SSO login gave them, as an admin's password reset does,
+// and no login keeps the provider's tokens. better-auth's hooks call these, whichever route the sign-in or the role
+// change came through.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
-import { getOrgRole, getUserById, isGuest } from '../user';
+import { getOrgRole, getUserById, isGuest, namesAdminRole } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
@@ -46,10 +47,13 @@ export async function validateSsoLogin(data: {
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
 }
 
-// Only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
+// The mark goes on every write, so a member marked before a promotion isn't linked after a demotion. The rest runs
+// only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
 export async function dropSsoOfAdmin(userId: string): Promise<void> {
     if (!(await holdsAdminRole(userId))) return;
-    if (!getAuthDrizzleDb().select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
+    const db = getAuthDrizzleDb();
+    db.update(user).set({ emailVerified: false }).where(eq(user.id, userId)).run();
+    if (!db.select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
     await revokeSignIns(userId);
 }
 
@@ -64,11 +68,9 @@ export async function revokeSignIns(userId: string): Promise<void> {
     db.delete(account).where(ssoLoginsOf(userId)).run();
 }
 
-// The admin role lives in two fields, the admin plugin's user.role and the org member's role, and either can hold a
-// comma list such as "admin,member", which both plugins read as each of its roles.
+// The admin role lives in two fields, the admin plugin's user.role and the org member's role.
 async function holdsAdminRole(userId: string): Promise<boolean> {
-    const fields = [(await getUserById(userId))?.role ?? '', (await getOrgRole(userId)) ?? ''];
-    return fields.flatMap((field) => field.split(',')).some((role) => ['owner', 'admin'].includes(role.trim()));
+    return [(await getUserById(userId))?.role, await getOrgRole(userId)].some(namesAdminRole);
 }
 
 function ssoLoginsOf(userId: string) {

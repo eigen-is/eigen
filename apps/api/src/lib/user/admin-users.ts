@@ -1,18 +1,23 @@
-// What the admin's Users and Guests pages list: one row per account with its org role, teams and last activity,
-// read from the server-wide users database, and the storage each user's home takes. A home is sized from its folder
-// and databases through sizeUserHome, without booting it. That is still disk work, so a few homes are sized at once
-// and the result is cached for a few minutes.
+// What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
+// its org role, teams and last activity, and the storage each user's home takes. A member who is neither an admin
+// nor the owner, on a proven sign-in provider's domain, also gets its SSO state, and allowSso marks such members so
+// their first SSO sign-in links them.
+// A home is sized from its folder and databases through sizeUserHome, without booting it. That is still disk work, so
+// a few homes are sized at once and the result is cached for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { eq, isNull, ne, or, sql } from 'drizzle-orm';
-import { member, session, team, teamMember, user } from '../../../auth-schema';
+import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { account, member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { getServerConfig } from '../config/server-config';
+import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
+import { addressDomain, getServerConfig } from '../config/server-config';
+import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
+import { namesAdminRole } from './user';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CONCURRENCY = 4;
@@ -27,6 +32,23 @@ export function getAdminUserRows(): AdminUserRow[] {
 
 export function getAdminGuestRows(): AdminUserRow[] {
     return adminUserRows(eq(user.role, GUEST_ROLE));
+}
+
+// The mark is emailVerified, which better-auth requires before it links a login to an account. Only a row with an SSO
+// state qualifies, so a mark is always given for the provider that is there now, which removing it relies on.
+export function allowSso(userIds: readonly string[]): void {
+    const qualified = new Set(getAdminUserRows().flatMap((row) => (row.sso ? [row.id] : [])));
+    if (!userIds.every((id) => qualified.has(id))) {
+        throw new ApiError(
+            400,
+            "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO",
+        );
+    }
+    getAuthDrizzleDb()
+        .update(user)
+        .set({ emailVerified: true })
+        .where(inArray(user.id, [...userIds]))
+        .run();
 }
 
 // A home that fails to size is left out, so one broken home does not fail the page. The cache holds one exact set
@@ -84,6 +106,8 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             email: user.email,
             createdAt: user.createdAt,
             lastLoginAt: user.lastLoginAt,
+            role: user.role,
+            emailVerified: user.emailVerified,
         })
         .from(user)
         .where(where)
@@ -110,6 +134,23 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         .from(session)
         .groupBy(session.userId)
         .all();
+    // Only a proven provider links an account or signs anyone in.
+    const provenDomains = new Set(
+        db
+            .select({ domain: ssoProvider.domain })
+            .from(ssoProvider)
+            .where(eq(ssoProvider.domainVerified, true))
+            .all()
+            .map((row) => row.domain),
+    );
+    const ssoUsers = new Set(
+        db
+            .selectDistinct({ userId: account.userId })
+            .from(account)
+            .where(ne(account.providerId, CREDENTIAL_PROVIDER_ID))
+            .all()
+            .map((row) => row.userId),
+    );
     const memberByUser = new Map(members.map((m) => [m.userId, m]));
     const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
     const teamsByUser = new Map<string, AdminUserRow['teams']>();
@@ -122,6 +163,11 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const m = memberByUser.get(u.id);
         const seen = [u.lastLoginAt, sessionByUser.get(u.id)].filter((d): d is Date => d != null);
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
+        let sso: AdminUserRow['sso'];
+        if (m && ![m.role, u.role].some(namesAdminRole) && provenDomains.has(addressDomain(u.email))) {
+            if (ssoUsers.has(u.id)) sso = 'linked';
+            else sso = u.emailVerified ? 'allowed' : 'eligible';
+        }
         return {
             id: u.id,
             name: u.name,
@@ -131,6 +177,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             createdAt: u.createdAt,
             lastActiveAt,
             teams: teamsByUser.get(u.id) ?? [],
+            sso,
         };
     });
 }

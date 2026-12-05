@@ -1,6 +1,6 @@
 // The owner's routes for the sign-in providers people on another domain sign in through: list and add them, read the
-// DNS record that proves a provider's domain, check it, and remove a provider. Only the owner of the server may use
-// them, and their paths carry no owner id, as no Home holds a provider.
+// DNS record that proves a provider's domain, check it, change a provider's client secret and remove it. Only the
+// owner of the server may use them, and their paths carry no owner id, as no Home holds a provider.
 
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import type { Static } from 'elysia';
@@ -8,6 +8,7 @@ import { Elysia, t } from 'elysia';
 import { requireOwner } from '../lib/auth/access';
 import {
     addSsoProvider,
+    changeSsoClientSecret,
     checkSsoDnsRecord,
     getSsoDnsStep,
     listSsoProviders,
@@ -16,16 +17,14 @@ import {
 import { betterAuth } from './auth';
 import type { TypesEqual } from './shared-schemas';
 
-const endpoint = t.String({ minLength: 1, maxLength: 2048 });
+// A pasted value is trimmed before it is used, so one of only spaces is no value.
+const pasted = (maxLength: number) => t.String({ maxLength, pattern: '\\S' });
+const clientSecret = pasted(1024);
 const ssoProviderBody = t.Object({
     domain: t.String({ minLength: 1, maxLength: 253 }),
-    issuer: endpoint,
-    clientId: t.String({ minLength: 1, maxLength: 1024 }),
-    clientSecret: t.String({ minLength: 1, maxLength: 1024 }),
-    authorizationEndpoint: endpoint,
-    tokenEndpoint: endpoint,
-    jwksEndpoint: endpoint,
-    userInfoEndpoint: t.Optional(endpoint),
+    issuer: pasted(2048),
+    clientId: pasted(1024),
+    clientSecret,
 });
 const _ssoProviderBodyMatchesType: TypesEqual<Static<typeof ssoProviderBody>, SsoProviderInput> = true;
 void _ssoProviderBodyMatchesType;
@@ -49,6 +48,15 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
             return addSsoProvider(body, request.headers);
         },
         { auth: true, body: ssoProviderBody },
+    )
+
+    .put(
+        '/settings/sso/providers/:providerId/client-secret',
+        async ({ params, body, user, request }): Promise<SsoProvider> => {
+            await requireOwner(user.id);
+            return changeSsoClientSecret(params.providerId, body.clientSecret, request.headers);
+        },
+        { auth: true, body: t.Object({ clientSecret }) },
     )
 
     .delete(
