@@ -1,6 +1,7 @@
-// The Admin app's hooks for an organization's members: list them, change a member's role, create a user, delete a
-// user and reset a password. Members and their roles come from better-auth's organization plugin. Creating a user and
-// setting the user-level role that `useIsAdmin` reads go through its admin plugin. Deleting and resetting use the API.
+// The Admin app's hooks for an organization's members, such as listing them, changing a member's role, creating or
+// deleting a user, resetting a password and allowing SSO. Members and their roles come from better-auth's organization
+// plugin. Creating a user and setting the user-level role that `useIsAdmin` reads go through its admin plugin. The
+// rest use the API.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
@@ -92,18 +93,53 @@ export function useDeleteUser(organizationId?: string) {
     });
 }
 
+// A reset also ends the person's SSO sign-in, so the users list refreshes their state.
 export function useResetUserPassword() {
+    const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ userId, password }: { userId: string; password: string }) => {
-            const response = await settingsApi.user({ userId }).password.put({ password });
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
+        mutationFn: (input: { userId: string; password: string }) => setPassword(input),
         onSuccess: () => {
+            invalidateAdminUsers(queryClient);
             toast.success('Password has been reset');
         },
         onError: onMutationError,
     });
+}
+
+// A member who signs in with SSO needs a password as an admin, so the password goes first: a role write that fails
+// leaves a member with a password, and a retry sends both again.
+export function useMakeAdminWithPassword(organizationId?: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ memberId, userId, password }: { memberId: string; userId: string; password: string }) => {
+            await setPassword({ userId, password });
+            return setMemberRole(organizationId, { memberId, userId, role: 'admin' });
+        },
+        onSettled: () => {
+            invalidateAdminMembers(queryClient, organizationId ?? '');
+            invalidateAdminUsers(queryClient);
+        },
+        onError: onMutationError,
+    });
+}
+
+export function useAllowSso() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (userIds: readonly string[]) => {
+            const response = await settingsApi.users['sso-mark'].put({ userIds: [...userIds] });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onSuccess: () => invalidateAdminUsers(queryClient),
+        onError: onMutationError,
+    });
+}
+
+async function setPassword({ userId, password }: { userId: string; password: string }) {
+    const response = await settingsApi.user({ userId }).password.put({ password });
+    if (response.error) throw new AppError(response);
+    return response.data;
 }
 
 export function useCreateUser(organizationId?: string) {
