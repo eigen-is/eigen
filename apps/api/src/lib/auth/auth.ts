@@ -97,8 +97,7 @@ export const auth = betterAuth({
         user: {
             create: {
                 // A guest is made past this hook, so every account it sees is a member. A role address, such as
-                // postmaster, is for mail alone. A member starts without the SSO mark, which create-user's body
-                // could otherwise set.
+                // postmaster, is for mail alone.
                 before: async (user) => {
                     if (!isMemberDomainAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
@@ -108,6 +107,7 @@ export const auth = betterAuth({
                     if (isRoleAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
                     }
+                    // A member starts without the SSO mark, which create-user's body could otherwise set.
                     return { data: { emailVerified: false } };
                 },
                 after: async (created) => {

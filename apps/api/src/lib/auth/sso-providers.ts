@@ -4,11 +4,11 @@
 // headers, and every answer is read from the provider rows, so none carries the client secret.
 
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
+import type { OIDCDiscoveryDocument } from '@better-auth/sso';
 import {
     computeDiscoveryUrl,
     DiscoveryError,
     fetchDiscoveryDocument,
-    normalizeDiscoveryUrls,
     selectTokenEndpointAuthMethod,
     validateDiscoveryDocument,
 } from '@better-auth/sso';
@@ -43,77 +43,51 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
     // domain gets the same redirect address.
     const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
     requireNoProvider(domain);
-    const url = computeDiscoveryUrl(input.issuer.trim());
-    const unreadable = `Eigen could not read the login system's settings at ${url}. Check the issuer address.`;
+    // An owner may paste the settings page's own address, such as authentik's OpenID Configuration URL.
+    const url = computeDiscoveryUrl(input.issuer.trim().replace(/\/\.well-known\/openid-configuration$/, ''));
     const context = await auth.$context;
-    // The plugin's own discovery, by the rule its sign-in fetches follow. isTrustedOrigin reads `this`.
-    const settings = await fetchDiscoveryDocument(url, undefined, (address) => context.isTrustedOrigin(address))
-        .then((doc) => {
-            // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
-            validateDiscoveryDocument(doc, doc.issuer);
-            if (typeof doc.issuer !== 'string') throw new ApiError(400, unreadable);
-            // No token carries a template's issuer, such as the one Microsoft's common page lists.
-            if (doc.issuer.includes('{')) {
-                throw new ApiError(
-                    400,
-                    `The login system's issuer is a template (${doc.issuer}). Use the address for your own tenant, not common or organizations.`,
-                );
-            }
-            // Registration checks that each address is public or listed; the check here would take only listed ones.
-            const page = normalizeDiscoveryUrls(doc, doc.issuer, () => true);
-            // The plugin signs such a key with a private key of Eigen's, and Eigen has none.
-            if (selectTokenEndpointAuthMethod(page) === 'private_key_jwt') {
-                throw new ApiError(
-                    400,
-                    'This login system only accepts signed client keys, which Eigen does not support. Allow a client secret for this client.',
-                );
-            }
-            return page;
-        })
-        .catch((error: unknown) => {
-            if (error instanceof ApiError) throw error;
-            if (error instanceof DiscoveryError && error.code === 'discovery_private_host') {
-                throw privateNetwork(new URL(url).origin);
-            }
-            if (error instanceof DiscoveryError && error.code === 'discovery_incomplete') {
-                const missing = error.details?.['missingFields'];
-                const what = Array.isArray(missing) ? missing.join(', ') : missing;
-                throw new ApiError(400, `The login system's settings at ${url} are missing ${what}.`);
-            }
-            // Any other failure to fetch or read the page, such as a field of the wrong type, which another program wrote
-            // and the plugin's steps meet with a TypeError.
-            if (error instanceof DiscoveryError || error instanceof TypeError) throw new ApiError(400, unreadable);
-            throw error;
-        });
-    await auth.api
-        .registerSSOProvider({
+    let page: OIDCDiscoveryDocument;
+    try {
+        // The plugin's own fetch, by the rule its sign-in fetches follow. isTrustedOrigin reads `this`.
+        page = await fetchDiscoveryDocument(url, undefined, (address) => context.isTrustedOrigin(address));
+        // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
+        validateDiscoveryDocument(page, page.issuer);
+    } catch (error) {
+        if (!(error instanceof DiscoveryError)) throw error;
+        if (error.code === 'discovery_private_host') {
+            throw new ApiError(
+                400,
+                `The login system is on a private network. List ${new URL(url).origin} in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.`,
+            );
+        }
+        throw new ApiError(400, `Eigen could not read the login system's settings at ${url}: ${error.message}`);
+    }
+    try {
+        await auth.api.registerSSOProvider({
             body: {
                 providerId,
-                issuer: settings.issuer,
+                issuer: page.issuer,
                 domain,
                 oidcConfig: {
                     clientId: input.clientId.trim(),
                     clientSecret: input.clientSecret.trim(),
-                    authorizationEndpoint: settings.authorization_endpoint,
-                    tokenEndpoint: settings.token_endpoint,
-                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(settings),
-                    jwksEndpoint: settings.jwks_uri,
-                    // The address is optional, so an empty one counts as none.
-                    userInfoEndpoint: settings.userinfo_endpoint || undefined,
+                    authorizationEndpoint: page.authorization_endpoint,
+                    tokenEndpoint: page.token_endpoint,
+                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(page),
+                    jwksEndpoint: page.jwks_uri,
+                    userInfoEndpoint: page.userinfo_endpoint,
                     // With the addresses stored, no sign-in fetches the settings page again.
                     skipDiscovery: true,
                     scopes: ['openid', 'email', 'profile'],
                 },
             },
             headers,
-        })
-        .catch((error: unknown) => {
-            // The plugin's error names the address only in its message.
-            if (isAPIError(error) && error.body?.code === 'discovery_private_host') throw privateNetwork();
-            // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
-            requireNoProvider(domain);
-            throw error;
         });
+    } catch (error) {
+        // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
+        requireNoProvider(domain);
+        throw error;
+    }
     return toSsoProvider(requireProvider(providerId));
 }
 
@@ -123,7 +97,6 @@ export async function changeSsoClientSecret(
     clientSecret: string,
     headers: Headers,
 ): Promise<SsoProvider> {
-    requireProvider(providerId);
     await auth.api.updateSSOProvider({
         body: { providerId, oidcConfig: { clientSecret: clientSecret.trim() } },
         headers,
@@ -212,13 +185,6 @@ function requireNoProvider(domain: string): void {
         .where(eq(ssoProvider.domain, domain))
         .get();
     if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
-}
-
-function privateNetwork(origin = 'its origin'): ApiError {
-    return new ApiError(
-        400,
-        `The login system is on a private network. List ${origin} in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.`,
-    );
 }
 
 // The first label of the TXT record's name, which is also the plugin's name for the token's row.

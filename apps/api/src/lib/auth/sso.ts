@@ -7,6 +7,7 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
+import type { SQL } from 'drizzle-orm';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
@@ -73,6 +74,10 @@ async function holdsAdminRole(userId: string): Promise<boolean> {
     return [(await getUserById(userId))?.role, await getOrgRole(userId)].some(namesAdminRole);
 }
 
-function ssoLoginsOf(userId: string) {
-    return and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID));
+export function isSsoLogin(): SQL {
+    return ne(account.providerId, CREDENTIAL_PROVIDER_ID);
+}
+
+function ssoLoginsOf(userId: string): SQL | undefined {
+    return and(eq(account.userId, userId), isSsoLogin());
 }

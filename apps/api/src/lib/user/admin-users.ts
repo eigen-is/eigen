@@ -1,9 +1,7 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
-// its org role, teams and last activity, and the storage each user's home takes. A member who is neither an admin
-// nor the owner, on a proven sign-in provider's domain, also gets its SSO state, and allowSso marks such members so
-// their first SSO sign-in links them.
-// A home is sized from its folder and databases through sizeUserHome, without booting it. That is still disk work, so
-// a few homes are sized at once and the result is cached for a few minutes.
+// its org role, teams, last activity and, for a member who is no admin on a proven sign-in provider's domain, its SSO
+// state. allowSso marks such members so their first SSO sign-in links them. getAllUsersUsage sizes each home from its
+// folder and databases without booting it, a few at once, and caches the result for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -12,7 +10,7 @@ import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { account, member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
+import { isSsoLogin } from '../auth/sso';
 import { addressDomain, getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
@@ -147,7 +145,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         db
             .selectDistinct({ userId: account.userId })
             .from(account)
-            .where(ne(account.providerId, CREDENTIAL_PROVIDER_ID))
+            .where(isSsoLogin())
             .all()
             .map((row) => row.userId),
     );

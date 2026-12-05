@@ -67,24 +67,9 @@ const WELL_KNOWN = '/.well-known/openid-configuration';
 const settingsPages: Record<string, object> = {
     '': addresses,
     '/slash': { ...addresses, issuer: `${SSO_STUB_ORIGIN}/slash/` },
-    '/relative': {
-        issuer: `${SSO_STUB_ORIGIN}/relative`,
-        authorization_endpoint: '/authorize',
-        token_endpoint: 'token',
-        jwks_uri: '/jwks',
-        userinfo_endpoint: '/userinfo',
-    },
     '/post': { ...addresses, token_endpoint_auth_methods_supported: ['client_secret_post'] },
     '/private': { ...addresses, jwks_uri: 'http://10.255.255.1/jwks' },
     '/incomplete': { ...addresses, jwks_uri: undefined },
-    '/common': { ...addresses, issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' },
-    '/signed': { ...addresses, token_endpoint_auth_methods_supported: ['private_key_jwt'] },
-    '/numeric-issuer': { ...addresses, issuer: 123 },
-    '/object-token': { ...addresses, token_endpoint: {} },
-    '/array-issuer': { ...addresses, issuer: [`${SSO_STUB_ORIGIN}/array-issuer`] },
-    '/number-logout': { ...addresses, end_session_endpoint: 5 },
-    '/object-methods': { ...addresses, token_endpoint_auth_methods_supported: {} },
-    '/empty-userinfo': { ...addresses, userinfo_endpoint: '' },
 };
 
 // A login system as small as the plugin needs: its settings page, which lists its addresses, its keys, and a token and

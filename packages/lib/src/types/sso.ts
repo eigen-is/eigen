@@ -14,7 +14,6 @@ export type SsoProvider = {
     domainVerified: boolean;
 };
 
-// The API reads the provider's addresses, and the issuer as the provider writes it, from its settings page.
 export type SsoProviderInput = {
     domain: string;
     issuer: string;
