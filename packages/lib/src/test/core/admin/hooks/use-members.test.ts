@@ -169,32 +169,6 @@ test('useCreateUser makes an admin an organization admin the way the Role select
     await act(() => root.unmount());
 });
 
-test("useUpdateMemberRole fails when the user's own role can't be written, after the member role was", async () => {
-    authCalls.length = 0;
-    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
-    const seen: { latest: ReturnType<typeof useUpdateMemberRole> | null } = { latest: null };
-    function RoleHarness() {
-        seen.latest = useUpdateMemberRole('org1');
-        return null;
-    }
-    const root = createRoot(document.createElement('div'));
-    await act(async () => {
-        root.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RoleHarness)));
-    });
-    let failure: unknown = null;
-    await act(async () => {
-        await seen.latest
-            ?.mutateAsync({ memberId: 'm1', userId: 'u1', role: 'admin' })
-            .catch((error: unknown) => (failure = error));
-    });
-    setRoleError = null;
-
-    expect(authCalls.map(([call]) => call)).toEqual(['updateMemberRole', 'setRole']);
-    expect(failure).toBeInstanceOf(Error);
-    expect(failure).toMatchObject({ status: 403, message: 'You are not allowed to change users role' });
-    await act(() => root.unmount());
-});
-
 // Runs one mutation of a hook and records what it invalidated, and its failure if any.
 async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
     authCalls.length = 0;
@@ -215,6 +189,30 @@ async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown
     await act(() => root.unmount());
     return { invalidated, failure };
 }
+
+test('a role save refused after the member role was written fails, and still reads the members and users again', async () => {
+    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
+    const update = await mutate(() => useUpdateMemberRole('org1'), {
+        memberId: 'm1',
+        userId: 'u1',
+        role: 'admin' as const,
+    });
+    const updateCalls = authCalls.map(([call]) => call);
+    const create = await mutate(() => useCreateUser('org1'), {
+        name: 'Ada',
+        email: 'ada@eigen.test',
+        password: 'pw',
+        role: 'admin' as const,
+    });
+    setRoleError = null;
+
+    expect(updateCalls).toEqual(['updateMemberRole', 'setRole']);
+    for (const { failure, invalidated } of [update, create]) {
+        expect(failure).toMatchObject({ status: 403, message: 'You are not allowed to change users role' });
+        expect(hasKey(invalidated, adminKeys.members('org1'))).toBe(true);
+        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    }
+});
 
 test('useAllowSso marks exactly the given accounts and refreshes the users list', async () => {
     const { invalidated } = await mutate(useAllowSso, ['u1', 'u2']);

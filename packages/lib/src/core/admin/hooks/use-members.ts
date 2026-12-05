@@ -51,7 +51,7 @@ export function useUpdateMemberRole(organizationId?: string) {
     return useMutation({
         mutationFn: (member: { memberId: string; userId: string; role: OrgRole }) =>
             setMemberRole(organizationId, member),
-        onSuccess: () => {
+        onSettled: () => {
             invalidateAdminMembers(queryClient, organizationId ?? '');
             invalidateAdminUsers(queryClient);
         },
@@ -91,7 +91,7 @@ export function useResetUserPassword() {
 }
 
 // A member who signs in with SSO needs a password as an admin, so the password goes first. A failed role write keeps
-// the password and may leave the org role admin while user.role is still user; a retry sends all three again.
+// the password; a retry sends all three again.
 export function useMakeAdminWithPassword(organizationId?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -149,7 +149,7 @@ export function useCreateUser(organizationId?: string) {
             }
             return data;
         },
-        onSuccess: () => {
+        onSettled: () => {
             invalidateAdminMembers(queryClient, organizationId ?? '');
             invalidateAdminUsers(queryClient);
         },
@@ -157,6 +157,8 @@ export function useCreateUser(organizationId?: string) {
     });
 }
 
+// Two writes, so a refused second one leaves the org role written while user.role is not: every caller reads the
+// members and users again however it ends.
 async function setMemberRole(
     organizationId: string | undefined,
     { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
