@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2567 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2568 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1245,7 +1245,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1358)
+## Utilities & constants (1359)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1961,6 +1961,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
+| `isRefusedSsoAdd` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_STYLES` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |

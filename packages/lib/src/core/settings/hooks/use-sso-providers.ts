@@ -10,7 +10,7 @@ import type { SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { toast } from 'sonner';
 import { invalidateAdminUsers } from '../../admin/hooks/keys';
 import { AppError, onMutationError } from '../../api-error';
-import { invalidateSsoProviders, ssoKeys } from './keys';
+import { invalidateSsoProviderList, invalidateSsoProviders, ssoKeys } from './keys';
 
 export function useSsoProviders() {
     return useQuery({
@@ -24,7 +24,8 @@ export function useSsoProviders() {
     });
 }
 
-// A proven provider has no step left to show.
+// A proven provider has no step left to show. The step lives only while its detail is open, since a provider added
+// again gets the same id and a new token.
 export function useSsoDnsStep(provider: SsoProvider) {
     return useQuery({
         queryKey: ssoKeys.dnsStep(provider.providerId),
@@ -35,6 +36,7 @@ export function useSsoDnsStep(provider: SsoProvider) {
         },
         enabled: !provider.domainVerified,
         staleTime: STALE_TIME.ONE_MINUTE,
+        gcTime: 0,
     });
 }
 
@@ -52,13 +54,13 @@ export function useAddSsoProvider() {
             invalidateSsoProviders(queryClient);
         },
         onError: (error) => {
-            if (!isRefusedSsoProvider(error)) onMutationError(error);
+            if (!isRefusedSsoAdd(error)) onMutationError(error);
         },
     });
 }
 
 // A taken domain's 409 and a 400's long reason belong in the add form, where the owner can read and copy them.
-export function isRefusedSsoProvider(error: unknown): error is AppError {
+export function isRefusedSsoAdd(error: unknown): error is AppError {
     return error instanceof AppError && (error.status === 400 || error.status === 409);
 }
 
@@ -105,10 +107,9 @@ export function useRemoveSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        // A remove that failed halfway may have cleared the marks and ended sessions, so every outcome reads the list and
-        // the users again. Only the list: a refreshed step would ask the server for a provider that is gone.
+        // A remove that failed halfway may have cleared the marks and ended sessions, so every outcome reads again.
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: ssoKeys.providers() });
+            invalidateSsoProviderList(queryClient);
             invalidateAdminUsers(queryClient);
         },
         onError: onMutationError,

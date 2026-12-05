@@ -1,7 +1,8 @@
 // The single sign-on page's hooks send what the page gives them and refresh what each write changed. An added provider
 // joins the cached list at once, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
 // and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
-// remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone.
+// remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone;
+// a step is dropped once its detail closes.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -138,6 +139,17 @@ test('a remove leaves the step on screen alone, so the closing detail never asks
         ['step sso-1', undefined],
         ['delete sso-1', undefined],
     ]);
+});
+
+test("a closed detail's step is dropped, so a provider added again never opens on the deleted token", async () => {
+    answer = ok({ record: { name: '_eigen-sso-1.acme.com', value: 'OLD-TOKEN' }, guests: [] });
+    const { queryClient } = trackingClient();
+    const { unmount } = await renderHook(() => useSsoDnsStep(PROVIDER), queryClient);
+    expect(queryClient.getQueryData(ssoKeys.dnsStep('sso-1'))).toBeDefined();
+    await unmount();
+    // A query with no observer left is dropped on the next timer turn.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(queryClient.getQueryData(ssoKeys.dnsStep('sso-1'))).toBeUndefined();
 });
 
 test('a remove reads the providers and the users again however it ends, since a failure may have cleared marks', async () => {
