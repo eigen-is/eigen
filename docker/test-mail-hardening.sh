@@ -22,7 +22,8 @@
 #
 # Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
 # queue stay parked by `defer_transports`. Probes 24 to 26 drop that queue, deliver to Alice for real and read her mail
-# and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound.
+# and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
+# OpenDKIM reads.
 #
 # Runtime is about 8 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
 # for the queue monitor's next interval; everything else is quick. A PROBES subset that names any
@@ -1219,10 +1220,10 @@ header "Probe 26 — a DKIM-signed invitation from another domain reaches the ca
 ##############################################################################
 # Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
 # the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
-# The message must reach the Inbox with exactly one Authentication-Results, OpenDKIM's with our authserv-id, and none
-# from rspamd. OpenDKIM's key lookups don't reach Unbound, so it cannot see the test domain's key and records a fail;
-# the calendar half then cannot run here and is skipped with that reason. Where OpenDKIM does record a pass, the
-# invitation must have become an event in Alice's calendar.
+# OpenDKIM resolves keys itself, not through Unbound, so it reads the same key from a file (TestPublicKeys), which makes
+# it take every key from there; no probe comes after this one. The message must reach the Inbox with exactly
+# one Authentication-Results, OpenDKIM's dkim=pass with our authserv-id, none from rspamd, and become an event in
+# Alice's calendar.
 if should_run 26; then
     deliver_mail
     # A domain of this run, since Unbound keeps the first data it was given for a name.
@@ -1237,6 +1238,12 @@ if should_run 26; then
     dc exec -T -u 0 -e DOMAIN="$signer_domain" -e TXT="$txt" unbound sh -c '
 printf "server:\n    local-zone: \"%s.\" static\n    local-data: \"%s. A 192.0.2.1\"\n    local-data: \"%s. MX 10 %s.\"\n    local-data: '"'"'probe._domainkey.%s. TXT %s'"'"'\n" \
     "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN" "$TXT" >>/etc/unbound/unbound.conf && kill -HUP 1' >/dev/null 2>&1 || true
+    # OpenDKIM reads TestPublicKeys only at start, so it is stopped and started again with the line added.
+    dc exec -T -u 0 -e DOMAIN="$signer_domain" -e KEY="v=DKIM1; k=rsa; p=$public_key" postfix sh -c '
+printf "probe._domainkey.%s %s\n" "$DOMAIN" "$KEY" >/etc/opendkim/probe-keys &&
+echo "TestPublicKeys /etc/opendkim/probe-keys" >>/etc/opendkim.conf &&
+kill $(pidof opendkim) && while pidof opendkim >/dev/null; do sleep 0.2; done &&
+opendkim -x /etc/opendkim.conf' >/dev/null 2>&1 || true
     sleep 3
     signed=$(dc exec -T -e KEY="$(cat "$SCRATCH/dkim-probe.key")" -e DOMAIN="$signer_domain" -e FROM="$organizer" \
         -e TO="$ALICE_EMAIL" -e SUBJECT="$invite_subject" -e UID_="$invite_uid" eigen-api bun -e '
@@ -1295,12 +1302,7 @@ process.stdout.write(message.join("\r\n").replaceAll("\r\n", "\n"));
     elif ! printf '%s\n' "$invite_headers" | grep -q "^X-Spamd-Result: .*R_DKIM_ALLOW(.*)\[$signer_domain:s=probe\]"; then
         fail "rspamd did not find the signature of $signer_domain good, so the key or the signing is wrong: $(oneline "$invite_headers")"
     elif ! printf '%s\n' "$results" | grep -q "dkim=pass .*header\.d=$signer_domain"; then
-        ok "the signed invitation reached the Inbox, rspamd scored it and found its signature good, and it carries one Authentication-Results, OpenDKIM's"
-        if [ "$event" = yes ]; then
-            fail "OpenDKIM recorded no dkim=pass, yet the invitation became an event: $(oneline "$results")"
-        else
-            skip "probe 26's calendar half: OpenDKIM resolves keys itself, not through Unbound, so it cannot see $signer_domain's key: $(oneline "$results" | cut -c1-160)"
-        fi
+        fail "OpenDKIM did not verify $signer_domain's signature with the key from its test file: $(oneline "$results")"
     elif [ "$event" != yes ]; then
         fail "OpenDKIM verified the invitation and it is in the Inbox, but no event $invite_uid is in Alice's calendar"
     else
