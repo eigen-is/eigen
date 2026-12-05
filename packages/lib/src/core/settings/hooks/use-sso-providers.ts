@@ -46,10 +46,15 @@ export function useAddSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: () => invalidateSsoProviders(queryClient),
-        // The add dialog shows a taken domain's 409 under the Domain field, so a toast would say it twice.
+        // The dialog opens the new provider at once, so it joins the cached list before the list is read again.
+        onSuccess: (provider) => {
+            queryClient.setQueryData<SsoProvider[]>(ssoKeys.providers(), (old) => old && [...old, provider]);
+            invalidateSsoProviders(queryClient);
+        },
+        // The add dialog shows a taken domain's 409 under Domain and a 400's long reason in the form, where the owner
+        // can read and copy it, so a toast would say it twice.
         onError: (error) => {
-            if (error instanceof AppError && error.status === 409) return;
+            if (error instanceof AppError && (error.status === 400 || error.status === 409)) return;
             onMutationError(error);
         },
     });
@@ -65,16 +70,13 @@ export function useCheckSsoDnsRecord(providerId: string) {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: () => {
+        // A failed check may have written part of its work, such as the member domains, or found the step changed under
+        // the page, so every outcome reads the providers, the step and the users again.
+        onSettled: () => {
             invalidateSsoProviders(queryClient);
             invalidateAdminUsers(queryClient);
         },
-        // A 409 says the step changed under the page, such as a new guest or a record DNS doesn't show yet, so the step
-        // is read again while the toast gives the server's reason.
-        onError: (error) => {
-            if (error instanceof AppError && error.status === 409) invalidateSsoProviders(queryClient);
-            onMutationError(error);
-        },
+        onError: onMutationError,
     });
 }
 

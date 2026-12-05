@@ -1,6 +1,7 @@
 // Add sign-in provider keeps the dialog contract. It states the rule that the login system never reuses a person's ID
 // and what the mail domain gives, takes the client secret in a password field, sends the four values and opens the new
-// provider, where its redirect address shows. A taken domain's refusal shows the server's words under Domain.
+// provider, where its redirect address shows. A taken domain's refusal shows the server's words under Domain, and any
+// other refusal shows them in the form.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import { AppError } from '@workspace/lib/api-error';
@@ -108,4 +109,23 @@ test("a taken domain shows the server's words under Domain, and editing the doma
 
     await type('Domain', 'acme.org');
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
+});
+
+test("any other refusal shows the server's words in the form, and the next Add clears them", async () => {
+    const message =
+        'The login system is on a private network. List https://login.acme.com in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
+    addProvider.mockImplementationOnce(async () => {
+        throw new AppError({ status: 400, error: { status: 400, value: message } });
+    });
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await fillIn();
+    await act(async () => addButton()?.click());
+    expect(dialog()).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe(message);
+    expect(field('Domain').getAttribute('aria-invalid')).toBeNull();
+
+    await act(async () => addButton()?.click());
+    expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
+    expect(navigate.mock.calls).toEqual([[{ to: '/sso', search: { providerId: 'sso-1' } }]]);
 });

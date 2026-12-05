@@ -1,6 +1,6 @@
-// The single sign-on page's hooks send what the page gives them and refresh what each write changed. A taken domain's
-// 409 on add is left to the form, which shows it under Domain. A check's 409 reads the provider and its DNS step again
-// and toasts the server's reason; its success also refreshes the users list, since guests went and SSO states changed.
+// The single sign-on page's hooks send what the page gives them and refresh what each write changed. An added provider
+// joins the cached list at once, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
+// and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -14,6 +14,7 @@ const PROVIDER = {
     redirectUrl: 'https://eigen.test/api/auth/sso/callback/sso-1',
     domainVerified: false,
 };
+const OTHER = { ...PROVIDER, providerId: 'sso-0', domain: 'acme.org' };
 const ok = (data: unknown) => ({ data, error: null, status: 200 });
 const refusal = (status: number, value: string) => ({ data: null, error: { status, value }, status });
 
@@ -57,34 +58,40 @@ beforeEach(() => {
 
 async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
     const { queryClient, invalidated } = trackingClient();
+    queryClient.setQueryData(ssoKeys.providers(), [OTHER]);
     const { latest, unmount } = await renderHook(use, queryClient);
     let failure: unknown = null;
     await act(async () => {
         await latest.mutateAsync(input).catch((error: unknown) => (failure = error));
     });
     await unmount();
-    return { invalidated, failure };
+    return { invalidated, failure, providers: queryClient.getQueryData(ssoKeys.providers()) };
 }
 
 const INPUT = { domain: 'acme.com', issuer: 'https://login.acme.com', clientId: 'eigen', clientSecret: 's3cret' };
 
-test('Add sends what the owner typed and refreshes the providers', async () => {
-    const { invalidated, failure } = await run(useAddSsoProvider, INPUT);
+test('Add sends what the owner typed, puts the new provider in the list at once and refreshes it', async () => {
+    const { invalidated, failure, providers } = await run(useAddSsoProvider, INPUT);
     expect(failure).toBeNull();
     expect(sent).toEqual([['add', INPUT]]);
+    expect(providers).toEqual([OTHER, PROVIDER]);
     expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
 });
 
-test("a taken domain's 409 is left to the form, and any other refusal is toasted", async () => {
+test("a taken domain's 409 and a 400 are left to the form, and any other failure is toasted", async () => {
     answer = refusal(409, 'This domain already has a sign-in provider');
     const taken = await run(useAddSsoProvider, INPUT);
     expect(taken.failure).toMatchObject({ status: 409, message: 'This domain already has a sign-in provider' });
-    expect(toasts).toEqual([]);
 
     answer = refusal(400, 'Enter one domain, such as acme.com');
     const wrong = await run(useAddSsoProvider, INPUT);
-    expect(toasts).toEqual(['error: Enter one domain, such as acme.com']);
-    expect(wasToasted(wrong.failure)).toBe(true);
+    expect(wrong.failure).toMatchObject({ status: 400, message: 'Enter one domain, such as acme.com' });
+    expect(toasts).toEqual([]);
+
+    answer = refusal(403, 'Only the owner can do this');
+    const forbidden = await run(useAddSsoProvider, INPUT);
+    expect(toasts).toEqual(['error: Only the owner can do this']);
+    expect(wasToasted(forbidden.failure)).toBe(true);
 });
 
 test('the check sends exactly the guests it is given, and its success refreshes the providers and the users', async () => {
@@ -94,20 +101,19 @@ test('the check sends exactly the guests it is given, and its success refreshes 
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
-test("a check's 409 reads the provider and its step again and toasts the server's reason", async () => {
-    answer = refusal(409, 'New guests signed in on this domain. Review the list again.');
-    const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), []);
-    expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
-    expect(hasKey(invalidated, adminKeys.users())).toBe(false);
-    expect(toasts).toEqual(['error: New guests signed in on this domain. Review the list again.']);
-    expect(wasToasted(failure)).toBe(true);
-});
-
-test('any other failed check reads nothing again', async () => {
-    answer = refusal(403, 'Only the owner can do this');
-    const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), []);
-    expect(invalidated).toEqual([]);
-    expect(toasts).toEqual(['error: Only the owner can do this']);
+test("a failed check reads the providers, its step and the users again and toasts the server's reason", async () => {
+    for (const [status, reason] of [
+        [409, 'New guests signed in on this domain. Review the list again.'],
+        [500, 'Internal Server Error'],
+    ] as const) {
+        toasts.length = 0;
+        answer = refusal(status, reason);
+        const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), []);
+        expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
+        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+        expect(toasts).toEqual([`error: ${reason}`]);
+        expect(wasToasted(failure)).toBe(true);
+    }
 });
 
 test('a new client secret is sent for its provider and the toast says it saved', async () => {

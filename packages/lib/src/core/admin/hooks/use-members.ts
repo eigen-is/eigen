@@ -46,22 +46,6 @@ export function useMembers(organizationId?: string) {
     });
 }
 
-async function setMemberRole(
-    organizationId: string | undefined,
-    { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
-) {
-    const { data, error } = await authClient.organization.updateMemberRole({
-        memberId,
-        role,
-        organizationId,
-    });
-    if (error) throw authFailure(error, 'Failed to update member role');
-    // Keep user.role in sync so useIsAdmin works without an API call
-    const { error: roleError } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
-    if (roleError) throw authFailure(roleError, 'Failed to update user role');
-    return data;
-}
-
 export function useUpdateMemberRole(organizationId?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -106,8 +90,8 @@ export function useResetUserPassword() {
     });
 }
 
-// A member who signs in with SSO needs a password as an admin, so the password goes first: a role write that fails
-// leaves a member with a password, and a retry sends both again.
+// A member who signs in with SSO needs a password as an admin, so the password goes first. A failed role write keeps
+// the password and may leave the org role admin while user.role is still user; a retry sends all three again.
 export function useMakeAdminWithPassword(organizationId?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -131,15 +115,10 @@ export function useAllowSso() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateAdminUsers(queryClient),
+        // The server refuses the whole list once one account no longer qualifies, so a failure reads the list again.
+        onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,
     });
-}
-
-async function setPassword({ userId, password }: { userId: string; password: string }) {
-    const response = await settingsApi.user({ userId }).password.put({ password });
-    if (response.error) throw new AppError(response);
-    return response.data;
 }
 
 export function useCreateUser(organizationId?: string) {
@@ -176,4 +155,26 @@ export function useCreateUser(organizationId?: string) {
         },
         onError: onMutationError,
     });
+}
+
+async function setMemberRole(
+    organizationId: string | undefined,
+    { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
+) {
+    const { data, error } = await authClient.organization.updateMemberRole({
+        memberId,
+        role,
+        organizationId,
+    });
+    if (error) throw authFailure(error, 'Failed to update member role');
+    // user.role mirrors the org role, so useIsAdmin needs no API call.
+    const { error: roleError } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
+    if (roleError) throw authFailure(roleError, 'Failed to update user role');
+    return data;
+}
+
+async function setPassword({ userId, password }: { userId: string; password: string }) {
+    const response = await settingsApi.user({ userId }).password.put({ password });
+    if (response.error) throw new AppError(response);
+    return response.data;
 }

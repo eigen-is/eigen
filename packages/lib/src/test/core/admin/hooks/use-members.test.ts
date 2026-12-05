@@ -72,6 +72,12 @@ let passwordReply: { data: unknown; error: unknown; status: number } = {
     error: null,
     status: 200,
 };
+// The API's answer to the next SSO mark, which a test may make a refusal.
+let markReply: { data: unknown; error: unknown; status: number } = {
+    data: { success: true },
+    error: null,
+    status: 200,
+};
 mock.module('../../../../core/api', () => ({
     ...realApiModule,
     settingsApi: {
@@ -87,7 +93,7 @@ mock.module('../../../../core/api', () => ({
             'sso-mark': {
                 put: async (body: unknown) => {
                     authCalls.push(['sso-mark', body]);
-                    return { data: { success: true }, error: null, status: 200 };
+                    return markReply;
                 },
             },
         },
@@ -213,6 +219,16 @@ async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown
 test('useAllowSso marks exactly the given accounts and refreshes the users list', async () => {
     const { invalidated } = await mutate(useAllowSso, ['u1', 'u2']);
     expect(authCalls).toEqual([['sso-mark', { userIds: ['u1', 'u2'] }]]);
+    expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+});
+
+test('a refused SSO mark reads the users list again, since one account no longer qualifies', async () => {
+    const reason =
+        "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO";
+    markReply = { data: null, error: { status: 400, value: reason }, status: 400 };
+    const { invalidated, failure } = await mutate(useAllowSso, ['u1', 'u2']);
+    markReply = { data: { success: true }, error: null, status: 200 };
+    expect(failure).toMatchObject({ status: 400, message: reason });
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
