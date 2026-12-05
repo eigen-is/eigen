@@ -2,7 +2,8 @@
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
 // delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
 // button spins while it saves and sends once however often it is pressed. A member on a proven SSO domain shows
-// whether they sign in with SSO or are allowed to, or a button that allows them.
+// whether they sign in with SSO or are allowed to, or a button that allows them. Making a member who signs in with
+// SSO an admin asks for a password first; a member only allowed or not yet allowed is promoted at once.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -27,10 +28,12 @@ mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () =>
 const deleteUser = mock(async (_userId: string) => {});
 const updateRole = mock(async (_member: { memberId: string; userId: string; role: string }) => {});
 const allowSso = mock((_userIds: readonly string[]) => {});
+const makeAdmin = mock(async (_input: { memberId: string; userId: string; password: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAllowSso: () => ({ mutate: allowSso, isPending: false }),
+    useMakeAdminWithPassword: () => ({ mutateAsync: makeAdmin, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useUpdateMemberRole: () => ({ mutate: updateRole, mutateAsync: updateRole, isPending: false }),
 }));
@@ -51,7 +54,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
-const { UserDetail } = await import('../../../components/admin/user-detail');
+const { UserDetail, UserDetailToolbar } = await import('../../../components/admin/user-detail');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -161,4 +164,72 @@ test('Allow SSO allows this one member', async () => {
     expect(ssoRow(detail)).toBe('Allow SSO');
     await act(async () => [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Allow SSO')?.click());
     expect(allowSso.mock.calls).toEqual([[[USER]]]);
+});
+
+const pick = (element: Element | null | undefined) =>
+    act(async () => {
+        if (!element) throw new Error('nothing to click');
+        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+async function saveAsAdmin(detail: HTMLElement) {
+    await pick(detail.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
+}
+
+const prompt = () => document.querySelector('[role="dialog"]');
+const promptButton = (label: string) =>
+    [...(prompt()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label);
+
+test('Save of admin on a member who signs in with SSO asks for a password, which Make admin sends', async () => {
+    me = { id: 'admin-1' };
+    updateRole.mockClear();
+    makeAdmin.mockClear();
+    const detail = await renderDetail({ ...account(USER, 'member'), sso: 'linked' });
+    await saveAsAdmin(detail);
+    expect(prompt()?.textContent).toContain('This person signs in with SSO. As an admin they need a password.');
+    expect(updateRole).not.toHaveBeenCalled();
+    await pick(promptButton('Make admin'));
+    expect(makeAdmin.mock.calls).toEqual([
+        [{ memberId: `m-${USER}`, userId: USER, password: expect.stringMatching(/^[a-zA-Z2-9]{12}$/) }],
+    ]);
+    expect(updateRole).not.toHaveBeenCalled();
+    expect(prompt()).toBeNull();
+});
+
+test('Cancel on the password question changes nothing', async () => {
+    me = { id: 'admin-1' };
+    updateRole.mockClear();
+    makeAdmin.mockClear();
+    const detail = await renderDetail({ ...account(USER, 'member'), sso: 'linked' });
+    await saveAsAdmin(detail);
+    await pick(promptButton('Cancel'));
+    expect(prompt()).toBeNull();
+    expect(makeAdmin).not.toHaveBeenCalled();
+    expect(updateRole).not.toHaveBeenCalled();
+});
+
+test('a member only allowed, or not yet allowed, is made an admin with no question', async () => {
+    me = { id: 'admin-1' };
+    updateRole.mockImplementation(async () => {});
+    for (const sso of ['allowed', 'eligible'] as const) {
+        updateRole.mockClear();
+        const detail = await renderDetail({ ...account(USER, 'member'), sso });
+        await saveAsAdmin(detail);
+        expect(prompt()).toBeNull();
+        expect(updateRole.mock.calls).toEqual([[{ memberId: `m-${USER}`, userId: USER, role: 'admin' }]]);
+        await unmount();
+    }
+});
+
+test('Reset password on a member who signs in with SSO says it ends their SSO sign-in', async () => {
+    me = { id: 'admin-1' };
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(
+        createElement(UserDetailToolbar, { user: { ...account(USER, 'member'), sso: 'linked' } }),
+    ));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Reset password"]')?.click());
+    expect(prompt()?.textContent).toContain('Their SSO sign-in ends too');
 });

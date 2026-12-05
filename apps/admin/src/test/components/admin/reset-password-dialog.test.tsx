@@ -1,7 +1,9 @@
 // Reset password keeps the dialog contract and suggests a random password on every opening, which the admin may
 // edit, and sets it for the user. The dialog says the user is signed out everywhere, and a password shorter than the
-// minimum says so under the field and is not sent.
+// minimum says so under the field and is not sent. For a member who signs in with SSO or is allowed to, it also says
+// that the reset ends that until an admin allows it again.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -30,10 +32,10 @@ beforeEach(() => resetPassword.mockClear());
 
 // The dialog under a parent that owns `open`, as the user page does, so a test can close and reopen it.
 let setOpen = (_open: boolean) => {};
-function Toolbar() {
+function Toolbar({ sso }: { sso?: AdminUserRow['sso'] }) {
     const [open, setOpenState] = useState(true);
     setOpen = setOpenState;
-    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, userId: 'u1', userName: 'Ada' });
+    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, userId: 'u1', userName: 'Ada', sso });
 }
 
 const field = () => {
@@ -97,4 +99,18 @@ test('every opening suggests a new password', async () => {
     await act(async () => setOpen(false));
     await act(async () => setOpen(true));
     expect(field().value).toMatch(/^[a-zA-Z2-9]{12}$/);
+});
+
+test('for a member who signs in with SSO or is allowed to, it says the reset ends that', async () => {
+    const ends = 'Their SSO sign-in ends too, until an admin allows it again.';
+    for (const [sso, says] of [
+        ['linked', true],
+        ['allowed', true],
+        ['eligible', false],
+        [undefined, false],
+    ] as const) {
+        ({ unmount } = await renderInDocument(createElement(Toolbar, { sso })));
+        expect(document.querySelector('[role="dialog"]')?.textContent?.includes(ends)).toBe(says);
+        await unmount();
+    }
 });

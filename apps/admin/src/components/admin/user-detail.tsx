@@ -23,6 +23,7 @@ import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BackupSection } from './backup-section';
+import { MakeAdminDialog } from './make-admin-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
 import { UserTeamsSection } from './user-teams-section';
 
@@ -50,6 +51,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         onOpenChange={setShowResetPassword}
                         userId={user.id}
                         userName={user.name}
+                        sso={user.sso}
                     />
                 </>
             )}
@@ -68,6 +70,7 @@ type UserDetailProps = {
 export function UserDetail({ user, usage, organizationId, guest }: UserDetailProps) {
     const { user: me } = useAuth();
     const [draftRole, setDraftRole] = useState(user.role);
+    const [showMakeAdmin, setShowMakeAdmin] = useState(false);
     const updateRole = useUpdateMemberRole(organizationId);
     const { pending, run } = useDialogPending();
     const deleteUser = useDeleteUser(organizationId);
@@ -83,6 +86,10 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
         // Both are set wherever the select that changes the draft is rendered: a user with no
         // organization row has no role to pick and no member row to change.
         if (!user.memberId || !draftRole) return;
+        if (draftRole === 'admin' && user.sso === 'linked') {
+            setShowMakeAdmin(true);
+            return;
+        }
         await updateRole.mutateAsync({ memberId: user.memberId, userId: user.id, role: draftRole });
     };
 
@@ -153,6 +160,18 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                         Save
                     </Button>
                 </div>
+            )}
+
+            {/* Not tied to the SSO state, which a failed promotion changes while the dialog stays open. */}
+            {user.memberId && (
+                <MakeAdminDialog
+                    open={showMakeAdmin}
+                    onOpenChange={setShowMakeAdmin}
+                    organizationId={organizationId}
+                    memberId={user.memberId}
+                    userId={user.id}
+                    userName={user.name}
+                />
             )}
 
             {/* Only a member of the organization can join one of its teams. */}
