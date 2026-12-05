@@ -4,7 +4,7 @@
 // the owner's account has no delete. The users page shows it beside the list when the URL names an account.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useAllowSso, useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
+import { useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
 import { useAuth } from '@workspace/lib/auth';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -22,6 +22,7 @@ import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { MakeAdminDialog } from './make-admin-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
@@ -219,13 +220,21 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
 
 // No way back from Allowed here: a password reset ends the person's SSO sign-in and the mark with it.
 function SsoState({ user }: { user: AdminUserRow }) {
-    const allowSso = useAllowSso();
+    const [showAllowSso, setShowAllowSso] = useState(false);
     if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
     if (user.sso === 'allowed') return <span className="text-sm">Allowed</span>;
     return (
-        <Button variant="outline" size="sm" pending={allowSso.isPending} onClick={() => allowSso.mutate([user.id])}>
-            Allow SSO
-        </Button>
+        <>
+            <Button variant="outline" size="sm" onClick={() => setShowAllowSso(true)}>
+                Allow SSO
+            </Button>
+            <AllowSsoDialog
+                open={showAllowSso}
+                onOpenChange={setShowAllowSso}
+                title={`Allow SSO for ${user.name}`}
+                members={[user]}
+            />
+        </>
     );
 }
 

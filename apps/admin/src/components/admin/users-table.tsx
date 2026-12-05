@@ -4,14 +4,12 @@
 // adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
 // only the name.
 
-import { useAllowSso } from '@workspace/lib/admin';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
-import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { EmptyState } from '@workspace/ui/components/layout/app';
@@ -27,6 +25,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { Building2, Plus, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
+import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 
 const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
@@ -47,7 +46,6 @@ type AdminUsersToolbarProps = {
 export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users = [] }: AdminUsersToolbarProps) {
     const [showCreateDialog, setShowCreateDialog] = useState(false);
     const [showAllowSso, setShowAllowSso] = useState(false);
-    const allowSso = useAllowSso();
     const eligible = users.filter((u) => u.sso === 'eligible');
     return (
         <div className="flex items-center justify-between w-full gap-2">
@@ -77,15 +75,11 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users =
                         className="shrink-0"
                         onClick={() => setShowAllowSso(true)}
                     />
-                    <ConfirmDialog
+                    <AllowSsoDialog
                         open={showAllowSso}
                         onOpenChange={setShowAllowSso}
                         title="Allow SSO for everyone"
-                        description={`Allow ${eligible.length === 1 ? '1 member' : `${eligible.length} members`} on a proven domain to sign in with SSO? Their first SSO sign-in links to their account.`}
-                        onConfirm={async () => {
-                            await allowSso.mutateAsync(eligible.map((u) => u.id));
-                        }}
-                        confirmText="Allow"
+                        members={eligible}
                     />
                 </>
             )}

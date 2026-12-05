@@ -2,7 +2,8 @@
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
 // left it empty. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
-// for everyone only while a member may be allowed, and it asks first, naming how many, then allows exactly those.
+// for everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account
+// that may not be its member's, then allows exactly those.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -145,7 +146,7 @@ test('Allow SSO for everyone shows only while a member may be allowed', async ()
     expect(allowButton(await renderToolbar([grace, { ...ada, sso: 'linked' }]))).toBeNull();
 });
 
-test('Allow SSO for everyone asks first, naming how many, and allows exactly those members', async () => {
+test('Allow SSO for everyone asks first, naming how many and what to check, and allows exactly those members', async () => {
     const toolbar = await renderToolbar([
         { ...grace, sso: 'eligible' },
         { ...ada, role: 'member', sso: 'allowed' },
@@ -155,6 +156,7 @@ test('Allow SSO for everyone asks first, naming how many, and allows exactly tho
     expect(allowSso).not.toHaveBeenCalled();
     const question = document.querySelector('[role="dialog"]');
     expect(question?.textContent).toContain('2 members');
+    expect(question?.textContent).toContain('reset the password first');
     await act(async () =>
         [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
     );

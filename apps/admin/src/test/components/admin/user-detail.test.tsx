@@ -2,7 +2,7 @@
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
 // delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
 // button spins while it saves and sends once however often it is pressed. A member on a proven SSO domain shows
-// whether they sign in with SSO or are allowed to, or a button that allows them. Making a member who signs in with
+// whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member who signs in with
 // SSO an admin asks for a password first; a member only allowed or not yet allowed is promoted at once.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
@@ -27,12 +27,12 @@ const realRouter = { ...(await import('@tanstack/react-router')) };
 mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 const deleteUser = mock(async (_userId: string) => {});
 const updateRole = mock(async (_member: { memberId: string; userId: string; role: string }) => {});
-const allowSso = mock((_userIds: readonly string[]) => {});
+const allowSso = mock(async (_userIds: readonly string[]) => {});
 const makeAdmin = mock(async (_input: { memberId: string; userId: string; password: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useAllowSso: () => ({ mutate: allowSso, isPending: false }),
+    useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
     useMakeAdminWithPassword: () => ({ mutateAsync: makeAdmin, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useUpdateMemberRole: () => ({ mutate: updateRole, mutateAsync: updateRole, isPending: false }),
@@ -157,12 +157,19 @@ test('Single sign-on says whether the member signs in with SSO or is allowed to'
     expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'allowed' }))).toBe('Allowed');
 });
 
-test('Allow SSO allows this one member', async () => {
+test('Allow SSO asks first, says what to do with an account that may not be theirs, then allows this one member', async () => {
     me = { id: 'admin-1' };
     allowSso.mockClear();
     const detail = await renderDetail({ ...account(USER, 'member'), sso: 'eligible' });
     expect(ssoRow(detail)).toBe('Allow SSO');
     await act(async () => [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Allow SSO')?.click());
+    expect(allowSso).not.toHaveBeenCalled();
+    const question = document.querySelector('[role="dialog"]');
+    expect(question?.textContent).toContain('Allow Ada to sign in with SSO?');
+    expect(question?.textContent).toContain('reset the password first');
+    await act(async () =>
+        [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
+    );
     expect(allowSso.mock.calls).toEqual([[[USER]]]);
 });
 
