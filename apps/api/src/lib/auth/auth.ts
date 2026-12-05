@@ -52,9 +52,11 @@ export const APP_PASSWORD_LENGTH = 64;
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
 
-// The one address every login system sends people back to: the plugin's shared callback, which finds the provider in
-// the sign-in's state. better-auth would build it from baseURL, which lacks the proxy's path, such as `/eigen`.
-export const SSO_REDIRECT_URI = `${getPublicApiUrl()}/auth/sso/callback`;
+// The plugin's shared callback, which finds the provider in the sign-in's state, and the address every login system
+// sends people back to. better-auth would build that address from baseURL, which lacks the proxy's path, such as
+// `/eigen`.
+export const SSO_CALLBACK_PATH = '/auth/sso/callback';
+export const SSO_REDIRECT_URI = `${getPublicApiUrl()}${SSO_CALLBACK_PATH}`;
 
 // A dev checkout serves each app on its own port, from 3000 to 3014.
 const DEV_ORIGINS = [

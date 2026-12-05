@@ -17,7 +17,7 @@ const provider = (providerId: string, domain: string, domainVerified: boolean): 
     providerId,
     issuer: `https://login.${domain}/`,
     domain,
-    redirectUrl: `https://eigen.test/api/auth/sso/callback/${providerId}`,
+    redirectUrl: 'https://eigen.test/eigen/auth/sso/callback',
     domainVerified,
 });
 

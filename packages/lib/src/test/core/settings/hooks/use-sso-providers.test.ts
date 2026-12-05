@@ -13,7 +13,7 @@ const PROVIDER = {
     providerId: 'sso-1',
     issuer: 'https://login.acme.com/',
     domain: 'acme.com',
-    redirectUrl: 'https://eigen.test/api/auth/sso/callback/sso-1',
+    redirectUrl: 'https://eigen.test/eigen/auth/sso/callback',
     domainVerified: false,
 };
 const OTHER = { ...PROVIDER, providerId: 'sso-0', domain: 'acme.org' };

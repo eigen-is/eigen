@@ -46,7 +46,7 @@ export function getApiBasePath(): string {
 }
 
 // The API's address as a browser reaches it, such as `https://eigen.example.org/eigen`, for an address the API hands
-// out: the SSO redirect, or a media link in an exported document. better-auth's baseURL leaves the proxy's path out.
+// out.
 export function getPublicApiUrl(): string {
     const apiHost = process.env['VITE_API_HOST'] ?? '';
     if (/^https?:\/\//.test(apiHost)) return apiHost.replace(/\/+$/, '');

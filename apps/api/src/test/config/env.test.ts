@@ -74,4 +74,9 @@ describe('the API address a browser outside reaches', () => {
         expect(readWith('http://localhost:8000', 'http://localhost:8000')).toBe('http://localhost:8000');
         expect(readWith('http://localhost:8000', '')).toBe('http://localhost:8000');
     });
+
+    test('a path or a trailing slash in either form ends without a slash', () => {
+        expect(readWith('https://eigen.example.org', '/eigen/')).toBe('https://eigen.example.org/eigen');
+        expect(readWith('http://localhost:8000', 'https://demo.example/eigen/')).toBe('https://demo.example/eigen');
+    });
 });

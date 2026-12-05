@@ -4,7 +4,7 @@
 // shared callback, and in demo mode the auth calls a visitor must not make.
 
 import { Elysia } from 'elysia';
-import { auth } from '../lib/auth/auth';
+import { auth, SSO_CALLBACK_PATH } from '../lib/auth/auth';
 import { isDemo } from '../lib/config/env';
 import { ApiError } from '../lib/core';
 
@@ -19,10 +19,6 @@ const DEMO_BLOCKED_AUTH_PATHS = new Set([
     '/auth/revoke-other-sessions',
 ]);
 
-// Of the SSO plugin's routes under /auth/sso/ only the shared callback, the redirect address of every provider, stays
-// open over HTTP, so a route a later version adds stays closed too.
-const SSO_CALLBACK = '/auth/sso/callback';
-
 // What an answer without a login carries: a public link is no page for a search engine, and a shared computer's cache
 // must not keep what the link showed after it is closed.
 const VISITOR_HEADERS = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' };
@@ -32,7 +28,8 @@ const VISITOR_HEADERS = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store'
 export const betterAuth = new Elysia({ name: 'better-auth' })
     .onBeforeHandle(({ request }) => {
         const path = new URL(request.url).pathname;
-        if (path.startsWith('/auth/sso/') && !(request.method === 'GET' && path === SSO_CALLBACK)) {
+        // Of the SSO plugin's routes only the shared callback stays open, so a route a later version adds stays closed.
+        if (path.startsWith('/auth/sso/') && !(request.method === 'GET' && path === SSO_CALLBACK_PATH)) {
             throw new ApiError(404, 'Not found');
         }
         // Self-registration is off: accounts come from invites, the waitlist, admin user creation and an SSO provider.
