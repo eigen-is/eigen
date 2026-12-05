@@ -112,12 +112,12 @@ const DEFAULT_DIR: Record<SortCol, SortDir> = {
 // up with the cells visible there, and a wider container only adds columns on the right.
 const gridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
-    '@[420px]:grid-cols-[minmax(0,1fr)_90px]',
-    '@[550px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)]',
-    '@[650px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px]',
-    '@[750px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
-    '@[850px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
-    '@[950px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
+    '@[420px]:grid-cols-[minmax(0,1fr)_120px]',
+    '@[550px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)]',
+    '@[650px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px]',
+    '@[750px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
+    '@[850px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
+    '@[950px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
 );
 
 // Per-column visibility, shared by header and body cells so they collapse together. Name is
@@ -321,11 +321,6 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             {u.sso === 'linked' && (
                                 <Badge variant="secondary" className="text-xs">
                                     SSO
-                                </Badge>
-                            )}
-                            {u.sso === 'allowed' && (
-                                <Badge variant="outline" className="text-xs">
-                                    SSO allowed
                                 </Badge>
                             )}
                         </div>

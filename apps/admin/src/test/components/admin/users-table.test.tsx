@@ -118,7 +118,7 @@ test('an empty list says whether the search or the server left it empty', async 
     expect((await renderTable({ users: [], guests: true })).textContent).toContain('No guest users');
 });
 
-test('a member who signs in with SSO or may do so has a badge beside the role, and one who may be allowed has none', async () => {
+test('only a member who signs in with SSO has a badge beside the role', async () => {
     const table = await renderTable({
         users: [
             { ...grace, sso: 'linked' },
@@ -129,7 +129,7 @@ test('a member who signs in with SSO or may do so has a badge beside the role, a
     const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
         [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
     );
-    expect(roleCells).toEqual([['member', 'SSO allowed'], ['member', 'SSO'], ['member']]);
+    expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
 });
 
 async function renderToolbar(users: AdminUserRow[]) {
