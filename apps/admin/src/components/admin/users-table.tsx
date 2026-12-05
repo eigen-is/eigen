@@ -1,14 +1,17 @@
 // The list of accounts on the Admin app's users and guests pages, with the toolbar above it that
-// searches the list and creates a user. A click on a row opens that account's detail; a Shift- or
-// Cmd-click selects several users, and the context menu on the selection adds them to a team. Columns
-// appear as the list grows wider, so a narrow list beside an open detail keeps only the name.
+// searches the list, creates a user and allows SSO for every member who may use it. A click on a row opens
+// that account's detail; a Shift- or Cmd-click selects several users, and the context menu on the selection
+// adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
+// only the name.
 
+import { useAllowSso } from '@workspace/lib/admin';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
-import type { AdminUserRow } from '@workspace/lib/types/admin';
+import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { EmptyState } from '@workspace/ui/components/layout/app';
@@ -21,12 +24,12 @@ import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
 import { cn } from '@workspace/ui/lib/utils';
-import { Plus, UsersRound } from 'lucide-react';
+import { Building2, Plus, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 
-const roleBadgeVariant: Record<string, 'default' | 'secondary' | 'outline'> = {
+const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
     owner: 'default',
     admin: 'secondary',
     member: 'outline',
@@ -37,10 +40,15 @@ type AdminUsersToolbarProps = {
     onSearchChange: (query: string) => void;
     // A guest account comes from its own code sign-in, so the guests page has nothing to create.
     guests?: boolean;
+    // The users page's rows, so the toolbar can allow SSO for every member who may use it.
+    users?: readonly AdminUserRow[];
 };
 
-export function AdminUsersToolbar({ searchQuery, onSearchChange, guests }: AdminUsersToolbarProps) {
+export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users = [] }: AdminUsersToolbarProps) {
     const [showCreateDialog, setShowCreateDialog] = useState(false);
+    const [showAllowSso, setShowAllowSso] = useState(false);
+    const allowSso = useAllowSso();
+    const eligible = users.filter((u) => u.sso === 'eligible');
     return (
         <div className="flex items-center justify-between w-full gap-2">
             <SearchBar
@@ -59,6 +67,26 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests }: Admin
                         onClick={() => setShowCreateDialog(true)}
                     />
                     <CreateUserDialog open={showCreateDialog} onOpenChange={setShowCreateDialog} />
+                </>
+            )}
+            {eligible.length > 0 && (
+                <>
+                    <TooltipButton
+                        icon={Building2}
+                        tooltipText="Allow SSO for everyone"
+                        className="shrink-0"
+                        onClick={() => setShowAllowSso(true)}
+                    />
+                    <ConfirmDialog
+                        open={showAllowSso}
+                        onOpenChange={setShowAllowSso}
+                        title="Allow SSO for everyone"
+                        description={`Allow ${eligible.length === 1 ? '1 member' : `${eligible.length} members`} on a proven domain to sign in with SSO? Their first SSO sign-in links to their account.`}
+                        onConfirm={async () => {
+                            await allowSso.mutateAsync(eligible.map((u) => u.id));
+                        }}
+                        confirmText="Allow"
+                    />
                 </>
             )}
         </div>
@@ -280,14 +308,24 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             </div>
                         </div>
 
-                        <div className={cn('items-center pr-2', visibility.role)}>
+                        <div className={cn('flex-wrap items-center gap-1 pr-2', visibility.role)}>
                             {u.role ? (
-                                <Badge variant={roleBadgeVariant[u.role] ?? 'outline'} className="text-xs">
+                                <Badge variant={roleBadgeVariant[u.role]} className="text-xs">
                                     {u.role}
                                 </Badge>
                             ) : (
                                 <Badge variant="outline" className="text-xs text-muted-foreground">
                                     no organization
+                                </Badge>
+                            )}
+                            {u.sso === 'linked' && (
+                                <Badge variant="secondary" className="text-xs">
+                                    SSO
+                                </Badge>
+                            )}
+                            {u.sso === 'allowed' && (
+                                <Badge variant="outline" className="text-xs">
+                                    SSO allowed
                                 </Badge>
                             )}
                         </div>

@@ -1,10 +1,10 @@
-// The detail of one account on the Admin app's users and guests pages: its role and activity, then its
-// teams, storage and backups as sections like a team's detail, and a danger zone that deletes it. The
-// toolbar above it resets a password. The owner's backups and password are the owner's alone, and the
-// owner's account has no delete. The users page shows it beside the list when the URL names an account.
+// The detail of one account on the Admin app's users and guests pages: its role, whether it may sign in with SSO,
+// and its activity, then its teams, storage and backups as sections like a team's detail, and a danger zone that
+// deletes it. The toolbar above it resets a password. The owner's backups and password are the owner's alone, and
+// the owner's account has no delete. The users page shows it beside the list when the URL names an account.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
+import { useAllowSso, useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
 import { useAuth } from '@workspace/lib/auth';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -128,6 +128,12 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                         )}
                     </div>
                 )}
+                {user.sso && (
+                    <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm text-muted-foreground">Single sign-on</span>
+                        <SsoState user={user} />
+                    </div>
+                )}
                 <div className="flex items-center justify-between gap-3">
                     <span className="text-sm text-muted-foreground">Last active</span>
                     <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
@@ -189,6 +195,18 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                 />
             )}
         </div>
+    );
+}
+
+// No way back from Allowed here: a password reset ends the person's SSO sign-in and the mark with it.
+function SsoState({ user }: { user: AdminUserRow }) {
+    const allowSso = useAllowSso();
+    if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
+    if (user.sso === 'allowed') return <span className="text-sm">Allowed</span>;
+    return (
+        <Button variant="outline" size="sm" pending={allowSso.isPending} onClick={() => allowSso.mutate([user.id])}>
+            Allow SSO
+        </Button>
     );
 }
 

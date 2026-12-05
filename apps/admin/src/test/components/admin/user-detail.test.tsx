@@ -1,7 +1,8 @@
 // The owner's home is the owner's alone: an admin who opens the owner's account sees no Backup section, as they see
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
 // delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
-// button spins while it saves and sends once however often it is pressed.
+// button spins while it saves and sends once however often it is pressed. A member on a proven SSO domain shows
+// whether they sign in with SSO or are allowed to, or a button that allows them.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -25,9 +26,11 @@ const realRouter = { ...(await import('@tanstack/react-router')) };
 mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 const deleteUser = mock(async (_userId: string) => {});
 const updateRole = mock(async (_member: { memberId: string; userId: string; role: string }) => {});
+const allowSso = mock((_userIds: readonly string[]) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
+    useAllowSso: () => ({ mutate: allowSso, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useUpdateMemberRole: () => ({ mutate: updateRole, mutateAsync: updateRole, isPending: false }),
 }));
@@ -131,4 +134,31 @@ test('Save sends a role change once and spins while it saves', async () => {
     expect(saveButton()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => save());
     expect(saveButton()?.getAttribute('aria-busy')).toBeNull();
+});
+
+// The value beside "Single sign-on", or null when the row is not there.
+const ssoRow = (detail: HTMLElement) => {
+    const label = [...detail.querySelectorAll('span')].find((span) => span.textContent === 'Single sign-on');
+    return label ? (label.nextElementSibling?.textContent ?? '') : null;
+};
+
+test('a member off a proven SSO domain has no Single sign-on row', async () => {
+    me = { id: 'admin-1' };
+    expect(ssoRow(await renderDetail(account(USER, 'member')))).toBeNull();
+});
+
+test('Single sign-on says whether the member signs in with SSO or is allowed to', async () => {
+    me = { id: 'admin-1' };
+    expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'linked' }))).toBe('Signs in with SSO');
+    await unmount();
+    expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'allowed' }))).toBe('Allowed');
+});
+
+test('Allow SSO allows this one member', async () => {
+    me = { id: 'admin-1' };
+    allowSso.mockClear();
+    const detail = await renderDetail({ ...account(USER, 'member'), sso: 'eligible' });
+    expect(ssoRow(detail)).toBe('Allow SSO');
+    await act(async () => [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Allow SSO')?.click());
+    expect(allowSso.mock.calls).toEqual([[[USER]]]);
 });
