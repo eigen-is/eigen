@@ -1,5 +1,6 @@
 """Writes the generated workbook of the whole-app comparison in the benchmark README: 100,000 rows of ten whole numbers,
-a column K that sums each row and a column L that keeps a running total of K. The numbers come from a fixed seed, so
+a column K that sums each row and a column L that keeps a running total of K. L1 shows the last total, so a change to
+any row shows on the first screen only once the whole chain is recalculated. The numbers come from a fixed seed, so
 every copy is the same file. It uses the standard library only.
 
 usage:
@@ -24,8 +25,7 @@ def text(ref, value):
 
 def sheet():
     random.seed(42)
-    header = "".join(text(f"{c}1", c) for c in COLUMNS) + text("K1", "Sum") + text("L1", "Total")
-    rows = [f'<row r="1">{header}</row>']
+    rows = []
     total = 0
     for r in range(2, ROWS + 2):
         values = [random.randint(1, 100) for _ in COLUMNS]
@@ -35,6 +35,9 @@ def sheet():
         cells += f'<c r="K{r}"><f>SUM(A{r}:J{r})</f><v>{sum(values)}</v></c>'
         cells += f'<c r="L{r}"><f>{running}</f><v>{total}</v></c>'
         rows.append(f'<row r="{r}">{cells}</row>')
+    header = "".join(text(f"{c}1", c) for c in COLUMNS) + text("K1", "Sum")
+    header += f'<c r="L1"><f>L{ROWS + 1}</f><v>{total}</v></c>'
+    rows.insert(0, f'<row r="1">{header}</row>')
     return f'{HEAD}<worksheet xmlns="{MAIN}"><sheetData>{"".join(rows)}</sheetData></worksheet>'
 
 

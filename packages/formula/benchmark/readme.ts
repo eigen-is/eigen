@@ -9,17 +9,7 @@ import path from 'node:path';
 import type { Verdict } from './correctness';
 import { VERDICTS } from './correctness';
 import type { Partner } from './coverage';
-import type {
-    AppFigure,
-    AppMeasure,
-    AppResults,
-    EngineVerdicts,
-    Product,
-    Results,
-    SpeedCell,
-    SpeedRow,
-    SpeedRun,
-} from './run';
+import type { AppResults, EngineVerdicts, Product, Results, SpeedCell, SpeedRow, SpeedRun } from './run';
 import type { EngineName } from './speed';
 import { ENGINES, LONG_RUN, median } from './speed';
 
@@ -41,12 +31,14 @@ const FAMILIES: Readonly<Record<string, string>> = {
     reference: 'lookup and reference',
     text: 'text',
 };
-const RUNTIMES: Readonly<Record<string, string>> = { bun: 'Bun', node: 'Node' };
-const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel'];
+const RUNTIMES: Readonly<Record<string, string>> = { bun: 'Bun' };
+const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel', 'onlyoffice', 'collabora'];
 const PRODUCT_NAMES: Readonly<Record<Product, string>> = {
     eigen: 'Eigen',
     google: 'Google Sheets',
     excel: 'Excel for the web',
+    onlyoffice: 'OnlyOffice',
+    collabora: 'Collabora Online',
 };
 
 function cell(text: string): string {
@@ -182,9 +174,14 @@ function compared(run: SpeedRun, engine: EngineName): string {
     return `${shown(sorted[0])} to ${shown(sorted.at(-1))}`;
 }
 
-// The runs in the order the README shows them: Bun, then Node.
+// The runs the README shows: Bun's.
 function runsOf(results: Results): SpeedRun[] {
     return Object.keys(RUNTIMES).flatMap((runtime) => results.speed[runtime] ?? []);
+}
+
+// Which runtime a sentence is about, said only when the README shows more than one.
+function onRuntime(results: Results, run: SpeedRun): string {
+    return runsOf(results).length === 1 ? '' : ` on ${RUNTIMES[run.runtime]}`;
 }
 
 // Who won on every runtime, then per runtime how many times our time each other engine took.
@@ -193,18 +190,17 @@ function speedSummary(results: Results): string {
     const lost = runs.flatMap((run) =>
         PARTNERS.flatMap((engine) =>
             losses(run, engine).map(
-                (row) => `${LABELS[engine]} was as fast or faster in ${label(row)} on ${RUNTIMES[run.runtime]}.`,
+                (row) => `${LABELS[engine]} was as fast or faster in ${label(row)}${onRuntime(results, run)}.`,
             ),
         ),
     );
-    const runtimes = and(runs.map((run) => RUNTIMES[run.runtime]));
-    const won = `${OURS} was faster than the other three in ${lost.length === 0 ? 'every workload each of them ran' : 'most workloads'}, on ${runtimes}.`;
+    const won = `${OURS} was faster than the other three in ${lost.length === 0 ? 'every workload each of them ran' : 'most workloads'}.`;
     const ranges = runs.map((run) => {
         const each = PARTNERS.map(
             (engine, i) =>
                 `${LABELS[engine]}${i === 0 ? ' took' : ''} ${compared(run, engine)}${i === 0 ? ' as long' : ''}`,
         );
-        return `On ${RUNTIMES[run.runtime]}, ${and(each)}.`;
+        return runs.length === 1 ? `${and(each)}.` : `On ${RUNTIMES[run.runtime]}, ${and(each)}.`;
     });
     return [won, ...lost, ...ranges].join(' ');
 }
@@ -228,12 +224,11 @@ function lossList(results: Results): string {
         for (const engine of PARTNERS) {
             for (const row of losses(run, engine))
                 lines.push(
-                    `- On ${RUNTIMES[run.runtime]}, ${label(row)}: ${LABELS[engine]} took ${ratioCell(row, engine)} of our time.`,
+                    `- ${label(row)}${onRuntime(results, run)}: ${LABELS[engine]} took ${ratioCell(row, engine)} of our time.`,
                 );
         }
     }
-    if (lines.length === 0)
-        return `In speed, none of them was as fast as ${OURS} in any workload, on ${and(runsOf(results).map((run) => RUNTIMES[run.runtime]))}.`;
+    if (lines.length === 0) return `In speed, none of them was as fast as ${OURS} in any workload.`;
     return `In speed, another engine was as fast or faster in these workloads:\n\n${lines.join('\n')}`;
 }
 
@@ -331,190 +326,212 @@ function reading(value: number, decimals: number): string {
     return value.toLocaleString('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
-function windowText([from, to]: readonly [number, number]): string {
-    return from === 0 ? `at most ${number(to)}` : `${number(from)}–${number(to)}`;
+type AppRow = AppResults['measures'][number]['rows'][number];
+
+// A table row sums up its files: these units over every run of every file, the longest frame of all and the mean of
+// the average frames; any other as the mean of each file's median.
+const OVER_RUNS: ReadonlyMap<string, { readonly decimals: number; readonly said: string; of(runs: number[]): number }> =
+    new Map([
+        [
+            'average frame, ms',
+            {
+                decimals: 1,
+                said: 'is the mean over every run of',
+                of: (runs: number[]) => runs.reduce((sum, frame) => sum + frame, 0) / runs.length,
+            },
+        ],
+        [
+            'longest frame, ms',
+            { decimals: 0, said: 'is the longest frame in every run of', of: (runs: number[]) => Math.max(...runs) },
+        ],
+    ]);
+
+// The screen shows a frame every 1000/120 ms, so two times less than that apart are the same frame or the next, and an
+// average frame moves by a fraction of a millisecond between runs: below these gaps two figures count as equal.
+const FRAME_MS = 1000 / 120;
+const AVERAGE_FRAME_MS = 1;
+const HIGHER_IS_BETTER: ReadonlySet<string> = new Set(['frames showing values, %']);
+
+function equalBelow(unit: string): number {
+    if (unit === 'average frame, ms') return AVERAGE_FRAME_MS;
+    return unit.endsWith('ms') ? FRAME_MS : 0;
 }
 
-// The median and every run; for screenshot timing, the run whose window lies in the middle and every window. The
-// About page's narrow column shows the first part alone.
-function figure(found: AppFigure, narrow: boolean): string {
-    if ('missing' in found) return found.missing;
-    if ('runs' in found) {
-        const sorted = [...found.runs].sort((a, b) => a - b);
-        const decimals = sorted.some((run) => !Number.isInteger(run)) ? 1 : 0;
-        const shown = (value: number) => reading(value, decimals);
-        return narrow ? shown(median(sorted)) : `${shown(median(sorted))} (${sorted.map(shown).join(', ')})`;
+const EQUAL_RULE = `Times less than a frame apart (${FRAME_MS.toFixed(1)} ms at 120 Hz) count as equal, and so do average frames less than ${AVERAGE_FRAME_MS} ms apart.`;
+
+// A row of the tables: a measure and unit over all its files, labelled by the measure's name and the unit.
+type Line = { readonly label: string; readonly unit: string; readonly rows: readonly AppRow[] };
+
+function lines(found: AppResults): Line[] {
+    return found.measures.flatMap((measure) => {
+        const units = [...new Set(measure.rows.map((row) => row.unit))];
+        return units.map((unit) => ({
+            label: `${measure.name}, ${unit}`,
+            unit,
+            rows: measure.rows.filter((row) => row.unit === unit),
+        }));
+    });
+}
+
+// A product's figure on a line, or why it has none.
+function over(
+    line: Line,
+    product: Product,
+): { readonly value: number; readonly text: string } | { readonly missing: string } {
+    const runs: (readonly number[])[] = [];
+    for (const row of line.rows) {
+        const found = row.figures[product];
+        if ('missing' in found) return { missing: found.missing };
+        runs.push(found.runs);
     }
-    const sorted = middleFirst(found.windows);
-    const middle = windowText(sorted[(sorted.length - 1) >> 1]);
-    if (narrow) return middle;
-    return sorted.length === 1 ? `${middle} (one run)` : `${middle} (${sorted.map(windowText).join(', ')})`;
+    const by = OVER_RUNS.get(line.unit);
+    const medians = runs.map((each) => median([...each].sort((a, b) => a - b)));
+    const value = by === undefined ? medians.reduce((sum, each) => sum + each, 0) / medians.length : by.of(runs.flat());
+    return { value, text: reading(value, by?.decimals ?? 0) };
 }
 
-function middleFirst(windows: readonly (readonly [number, number])[]): (readonly [number, number])[] {
-    return [...windows].sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+// The best figure on a line, and every figure that counts as equal to it, are the line's winners.
+function winners(line: Line): Set<Product> {
+    const values = PRODUCTS.flatMap((product) => {
+        const found = over(line, product);
+        return 'missing' in found ? [] : [{ product, value: found.value }];
+    });
+    const higher = HIGHER_IS_BETTER.has(line.unit);
+    const best = higher ? Math.max(...values.map(({ value }) => value)) : Math.min(...values.map(({ value }) => value));
+    return new Set(
+        values.filter(({ value }) => Math.abs(value - best) <= equalBelow(line.unit)).map(({ product }) => product),
+    );
 }
 
-// The README's table, a row per measure and file, or the About page's, short enough for a phone: one label column
-// and a row per measure and unit over all its files.
-function appTable(found: AppResults, narrow: boolean): string {
-    const rows = narrow
-        ? [...aboutRows(found)].map(
-              ([label, rows]) =>
-                  `| ${label.replace(/, ms$/, ' (ms)')} | ${PRODUCTS.map((product) => cell(overFiles(rows, product))).join(' | ')} |`,
-          )
-        : found.measures.flatMap((measure) =>
-              measure.rows.map(
-                  (row) =>
-                      `| ${measure.name} | ${row.file} | ${row.unit} | ${PRODUCTS.map((product) => cell(figure(row.figures[product], false))).join(' | ')} |`,
-              ),
-          );
-    const products = PRODUCTS.map((product) => PRODUCT_NAMES[product]);
+// A figure in a table cell: in bold when it wins its line, with a % sign when the unit is one.
+function shown(line: Line, product: Product, won: ReadonlySet<Product>): string {
+    const found = over(line, product);
+    if ('missing' in found) return found.missing;
+    const text = line.unit.endsWith('%') ? `${found.text}%` : found.text;
+    return won.has(product) ? `**${text}**` : text;
+}
+
+// The README's and the About page's table, short enough for a phone: a row per measure and unit over all its files,
+// the figures right-aligned and the winners of each row in bold.
+function appTable(found: AppResults): string {
+    const rows = lines(found).map((line) => {
+        const won = winners(line);
+        const label = line.label.replace(/, ms$/, ' (ms)').replace(/, %$/, '');
+        return `| ${label} | ${PRODUCTS.map((product) => cell(shown(line, product, won))).join(' | ')} |`;
+    });
     return [
-        `| ${narrow ? 'Measure' : 'row | file | unit'} | ${products.join(' | ')} |`,
-        `|${narrow ? '---|' : '---|---|---|'}${PRODUCTS.map(() => '---').join('|')}|`,
+        `| Measure | ${PRODUCTS.map((product) => PRODUCT_NAMES[product]).join(' | ')} |`,
+        `|---|${PRODUCTS.map(() => '---:').join('|')}|`,
         ...rows,
     ].join('\n');
 }
 
-type AppRow = AppResults['measures'][number]['rows'][number];
-
-// The About page shows these units over every run of every file rather than as the mean of the medians: the longest
-// frame of all, and frames per second as the mean time of a frame.
-const OVER_RUNS: ReadonlyMap<
-    string,
-    { readonly label: string; readonly decimals: number; of(runs: number[]): number }
-> = new Map([
-    [
-        'frames per second',
-        {
-            label: 'average frame, ms',
-            decimals: 1,
-            of: (runs: number[]) => runs.reduce((sum, fps) => sum + 1000 / fps, 0) / runs.length,
-        },
-    ],
-    ['longest frame, ms', { label: 'longest frame, ms', decimals: 0, of: (runs: number[]) => Math.max(...runs) }],
-]);
-
-// The About page's rows by label, the measure's name up to its comma and the unit, so "Open, cold" and "Open, warm"
-// on every file share one.
-function aboutRows(found: AppResults): Map<string, AppRow[]> {
-    const groups = new Map<string, AppRow[]>();
-    for (const measure of found.measures) {
-        for (const row of measure.rows) {
-            const label = `${measure.name.split(',')[0]}, ${OVER_RUNS.get(row.unit)?.label ?? row.unit}`;
-            groups.set(label, [...(groups.get(label) ?? []), row]);
-        }
-    }
-    return groups;
-}
-
-// A product's figure over the rows: the mean of its medians, or a figure over every run, or, when a row has no runs,
-// that row's figure.
-function overFiles(rows: readonly AppRow[], product: Product): string {
-    const runs: (readonly number[])[] = [];
-    for (const row of rows) {
-        const found = row.figures[product];
-        if (!('runs' in found)) return figure(found, true);
-        runs.push(found.runs);
-    }
-    const over = OVER_RUNS.get(rows[0].unit);
-    if (over !== undefined) return reading(over.of(runs.flat()), over.decimals);
-    const medians = runs.map((each) => median([...each].sort((a, b) => a - b)));
-    return reading(medians.reduce((sum, value) => sum + value, 0) / medians.length, 0);
-}
-
-// One number per figure to compare products by: the median, or the middle of the middle window.
-function typical(found: AppFigure): number | undefined {
-    if ('missing' in found) return undefined;
-    if ('runs' in found) return median([...found.runs].sort((a, b) => a - b));
-    const windows = middleFirst(found.windows);
-    const [from, to] = windows[(windows.length - 1) >> 1];
-    return (from + to) / 2;
-}
-
-// Under the About page's table: how its rows sum up their files, then every row of the README's table where Google
-// Sheets or Excel for the web did better than Eigen, so the summing up hides no loss.
-function appSummary(found: AppResults): string {
-    const averages = new Set<string>();
-    const overRuns = new Map<string, number>();
-    for (const [label, rows] of aboutRows(found)) {
-        const family = label.split(',')[0];
-        if (OVER_RUNS.has(rows[0].unit)) overRuns.set(family, new Set(rows.map((row) => row.file)).size);
-        else if (rows.length > 1) averages.add(family);
-    }
-    const over = [...overRuns].map(
-        ([family, files]) => `${family} covers every run of ${files === 2 ? 'both files' : `all ${files} files`}.`,
-    );
-    const summed = [
-        ...(averages.size === 0
+// How the rows sum up their files, in words: what a row of one unit is called, then what its figure is.
+function summing(found: AppResults): string {
+    const noun = (line: Line) => {
+        const name = line.label.split(',')[0];
+        return line.unit === 'ms' ? name : `the ${name.toLowerCase()}'s ${line.unit.replace(/, (ms|%)$/, '')}`;
+    };
+    const upper = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
+    const files = (count: number) => (count === 2 ? 'both files' : `all ${count} files`);
+    const summed = lines(found).filter((line) => line.rows.length > 1);
+    const means = summed.filter((line) => !OVER_RUNS.has(line.unit)).map(noun);
+    const overRuns = summed.flatMap((line) => {
+        const by = OVER_RUNS.get(line.unit);
+        return by === undefined ? [] : [`${upper(noun(line))} ${by.said} ${files(line.rows.length)}.`];
+    });
+    return [
+        ...(means.length === 0
             ? []
-            : [`${and([...averages])} ${averages.size === 1 ? 'is' : 'are'} averaged across the test files.`]),
-        ...over,
-        'The full breakdown and methodology are in the benchmark README.',
-    ];
-    const losses = appLosses(found);
-    if (losses.length === 0) return [...summed, 'There, Eigen did as well or better in every row.'].join(' ');
-    const caveat = losses.length === 1 && losses[0].lost.length === 1 ? 'One caveat:' : 'Caveats:';
-    const parts = losses.map(
-        ({ product, lost }) =>
-            `${PRODUCT_NAMES[product]} still beat Eigen on ${and(lost.map(({ measure, row }) => `${row.file} (${measure.name})`))}.`,
-    );
-    return [...summed, caveat, ...parts].join(' ');
+            : [`${upper(and(means))} ${means.length === 1 ? 'is' : 'are'} the mean of each file's median.`]),
+        ...overRuns,
+    ].join(' ');
 }
 
-// Under the README's table: every row where Google Sheets or Excel for the web beat Eigen, with both figures.
-function appLossList(found: AppResults): string {
-    const losses = appLosses(found);
-    if (losses.length === 0) return 'Eigen did as well or better than both in every row.';
-    return losses
-        .map(({ product, lost }) => {
-            const rows = lost.map(
-                ({ measure, row }) =>
-                    `"${measure.name}" on ${row.file}, ${figure(row.figures[product], true)} ${row.unit} against Eigen's ${figure(row.figures.eigen, true)} ${row.unit}`,
-            );
-            return `${PRODUCT_NAMES[product]} beat Eigen in ${rows.length === 1 ? 'one row' : `${rows.length} rows`}: ${and(rows)}.`;
-        })
-        .join(' ');
-}
-
-// Per product other than Eigen, the rows where it did better than Eigen.
-function appLosses(
-    found: AppResults,
-): { readonly product: Product; readonly lost: { readonly measure: AppMeasure; readonly row: AppRow }[] }[] {
-    const rows = found.measures.flatMap((measure) => measure.rows.map((row) => ({ measure, row })));
+// Per product other than Eigen, the rows where it did better than Eigen by more than counts as equal.
+function appLosses(found: AppResults): {
+    readonly product: Product;
+    readonly lost: { readonly line: Line; readonly ours: string; readonly theirs: string }[];
+}[] {
     return PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
-        const lost = rows.filter(({ row }) => {
-            const ours = typical(row.figures.eigen);
-            const theirs = typical(row.figures[product]);
-            if (ours === undefined || theirs === undefined) return false;
-            return row.unit === 'frames per second' ? theirs > ours : theirs < ours;
+        const lost = lines(found).flatMap((line) => {
+            const ours = over(line, 'eigen');
+            const theirs = over(line, product);
+            if ('missing' in ours || 'missing' in theirs) return [];
+            const gap = HIGHER_IS_BETTER.has(line.unit) ? theirs.value - ours.value : ours.value - theirs.value;
+            return gap > equalBelow(line.unit) ? [{ line, ours: ours.text, theirs: theirs.text }] : [];
         });
         return lost.length === 0 ? [] : [{ product, lost }];
     });
 }
 
+// Above the About page's table: Eigen did as well or better in every row, or the rows where another product beat it,
+// so the summing up hides no loss.
+function appLead(found: AppResults): string {
+    const losses = appLosses(found);
+    if (losses.length === 0) return 'Eigen was as fast as or faster than all four in every row.';
+    const parts = losses.map(
+        ({ product, lost }) =>
+            `${PRODUCT_NAMES[product]} beat Eigen on ${and(lost.map(({ line }) => line.label.replace(/, ms$/, '')))}.`,
+    );
+    return ['Eigen was as fast as or faster than all four in most rows.', ...parts].join(' ');
+}
+
+// Under the About page's table: how the rows sum up their files, and the rule for equal figures.
+function appNote(found: AppResults): string {
+    const longest = lines(found).some((line) => line.unit === 'longest frame, ms');
+    return [
+        `Each figure is the average over the test files${longest ? ', except the longest frame, which is the longest in any run' : ''}.`,
+        EQUAL_RULE,
+        'The best figure in each row is in bold, and so is every figure equal to it.',
+    ].join(' ');
+}
+
+// The README's summary of the whole-app block: Eigen against the four, with the rule for equal figures.
+function appVerdict(found: AppResults): string {
+    const others = and(PRODUCTS.filter((product) => product !== 'eigen').map((product) => PRODUCT_NAMES[product]));
+    const losses = appLosses(found);
+    const rows = losses.length === 0 ? 'every row' : 'most rows';
+    const lost = losses.map(
+        ({ product, lost }) =>
+            ` ${PRODUCT_NAMES[product]} beat it on ${and(lost.map(({ line }) => line.label.replace(/, ms$/, '')))}.`,
+    );
+    return `As a whole app in Chrome, Eigen's Sheets was as fast as or faster than ${others} in ${rows}, with times less than a frame apart counted as equal.${lost.join('')}`;
+}
+
+// Under the README's table: the rule for equal figures, then every row where another product beat Eigen, with both
+// figures.
+function appLossList(found: AppResults): string {
+    const losses = appLosses(found);
+    if (losses.length === 0)
+        return `${EQUAL_RULE} Counted so, Eigen did as well or better than all of them in every row.`;
+    const each = losses.map(({ product, lost }) => {
+        const rows = lost.map(
+            ({ line, ours, theirs }) => `${line.label.replace(/, ms$/, '')}, ${theirs} against Eigen's ${ours}`,
+        );
+        return `${PRODUCT_NAMES[product]} beat Eigen in ${rows.length === 1 ? 'one row' : `${rows.length} rows`}: ${and(rows)}.`;
+    });
+    return [EQUAL_RULE, ...each].join(' ');
+}
+
 function app(results: Results): Readonly<Record<string, string>> {
     const found = appResults(results);
-    // Products timed the same way in a row share one line, and a way an earlier row gave is named, not repeated.
-    const said = new Map<string, string>();
     const how = found.measures.map((measure) => {
-        const ways = new Map<string, string[]>();
-        for (const product of PRODUCTS)
-            ways.set(measure.how[product], [...(ways.get(measure.how[product]) ?? []), PRODUCT_NAMES[product]]);
-        const lines = [...ways].map(([way, names]) => {
-            const earlier = said.get(way);
-            said.set(way, earlier ?? measure.name);
-            return `  - ${and(names)}: ${earlier === undefined ? way : `as for ${earlier}.`}`;
+        const quirks = PRODUCTS.flatMap((product) => {
+            const quirk = measure.quirks?.[product];
+            return quirk === undefined ? [] : [`  - ${PRODUCT_NAMES[product]}: ${quirk}`];
         });
-        return `- **${measure.name}.** ${measure.what}\n${lines.join('\n')}`;
+        return [`- **${measure.name}.** ${measure.what} ${measure.how}`, ...quirks].join('\n');
     });
     return {
         'app-setup': `Measured on ${found.date} with Eigen at commit ${found.head}, in ${found.browser} on ${found.machine}. ${found.load} ${found.eigen}`,
+        'app-versions': `OnlyOffice Docs ${found.versions.onlyoffice} and Collabora Online ${found.versions.collabora} ran from pinned Docker images on the same machine.`,
         'app-files': found.files.map((file) => `- **${file.name}**: ${file.what}`).join('\n'),
-        'app-table': appTable(found, false),
+        'app-table': appTable(found),
+        'app-summing': summing(found),
         'app-how': how.join('\n'),
         'app-losses': appLossList(found),
+        'summary-app': appVerdict(found),
     };
 }
 
@@ -554,9 +571,12 @@ export function marks(results: Results): Record<string, string> {
         'long-seconds': String(LONG_RUN.ms / 1000),
         'long-rounds': String(LONG_RUN.rounds),
         machine: `${machine.cpu}, ${machine.cores} cores, ${machine.memoryGb} GB, ${machine.os}`,
-        versions: `Bun ${versions.bun}, Node ${versions.node.replace(/^v/, '')}, HyperFormula ${versions.hyperformula}, IronCalc ${versions.ironcalc}, Univer ${versions.univer}`,
+        versions: `Bun ${versions.bun}, HyperFormula ${versions.hyperformula}, IronCalc ${versions.ironcalc}, Univer ${versions.univer}`,
         workloads: (first === undefined ? [] : bars(first))
-            .map(({ name, row }) => `- ${name}, ${row.workload}. ${row.what}`)
+            .map(
+                ({ name, row }) =>
+                    `- **${name}: ${row.workload[0].toUpperCase()}${row.workload.slice(1)}.** ${row.what}`,
+            )
             .join('\n'),
         'lookup-config': hyperformulaExtras(first),
         losses: lossList(results),
@@ -564,17 +584,13 @@ export function marks(results: Results): Record<string, string> {
     };
 }
 
-// The About page's names, shorter than the README's.
-const SAID: Readonly<Record<Product, string>> = { eigen: 'Eigen', google: 'Google Sheets', excel: 'Excel' };
-
 // A time in words: milliseconds below a second, else seconds.
 function spoken(ms: number, decimals: number): string {
     return ms < 1000 ? `${number(Math.round(ms))} ms` : `${(ms / 1000).toFixed(decimals)} s`;
 }
 
 // The marks of the Sheets About page's speed section, which about.md holds: the full-size exact VLOOKUPs of the Bun
-// run, ours and every engine that finished them, the speed chart's bar groups, and the whole app's test workbook
-// opened cold and its paste.
+// run, ours and every engine that finished them, the speed chart's bar groups, and the whole app's open and paste.
 function aboutMarks(results: Results): Record<string, string> {
     const bun = results.speed.bun;
     const lookup = bun?.rows.find((row) => row.workload.startsWith('exact VLOOKUP') && row.smallerFor === undefined);
@@ -585,46 +601,50 @@ function aboutMarks(results: Results): Record<string, string> {
     const theirs = PARTNERS.flatMap((engine) => {
         const { median, seconds } = lookup.engines[engine];
         if (median !== undefined) return [{ engine, said: spoken(median, 0) }];
-        return seconds === undefined ? [] : [{ engine, said: `${seconds} s for a single run` }];
+        return seconds === undefined ? [] : [{ engine, said: `${seconds} s (one run)` }];
     });
-    const took = theirs.map(({ engine, said }, i) => `${LABELS[engine]}${i === 0 ? ' took' : ''} ${said}`);
+    const took = theirs.map(({ engine, said }) => `${LABELS[engine]} ${said}`);
     const gaps = [...tooSlow(bun)].map(
         ([engine, labels]) =>
-            ` ${LABELS[engine]} has no bars for ${and(labels)} because a full run took over two minutes, so we had to benchmark it at a tenth of the size.`,
+            ` ${LABELS[engine]} has no bars for ${and(labels)}: a single run there took over two minutes, so it was timed at a tenth of the size instead.`,
     );
+    const beaten = PARTNERS.some((engine) => losses(bun, engine).length > 0);
     const groups = bars(bun);
     const found = appResults(results);
-    const open = found.measures
-        .find((measure) => measure.name === 'Open, cold')
-        ?.rows.find((row) => row.file === 'test');
-    const paste = found.measures.find((measure) => measure.name === 'Paste and recalc')?.rows[0];
+    const open = lines(found).find((line) => line.label === 'Open, ms');
+    const paste = lines(found).find((line) => line.label === 'Paste and recalc, ms');
     if (open === undefined || paste === undefined)
-        throw new Error("The app block lost test's cold open or the paste the About page quotes");
-    const opens = PRODUCTS.flatMap((product) => {
-        const value = typical(open.figures[product]);
-        return value === undefined ? [] : [`${spoken(value, 1)} in ${PRODUCT_NAMES[product]}`];
-    });
-    const takes = PRODUCTS.flatMap((product) => {
-        const value = typical(paste.figures[product]);
-        if (value === undefined) return [];
-        const windowed = 'windows' in paste.figures[product];
-        return [
-            `${windowed ? `around ${(value / 1000).toFixed(1)} s` : `${number(Math.round(value))} ms`} in ${SAID[product]}`,
-        ];
-    });
+        throw new Error('The app block lost the open or the paste the About page quotes');
+    // Eigen's figure on a line, and the range of the other products measured.
+    const against = (line: Line) => {
+        const ours = over(line, 'eigen');
+        const theirs = PRODUCTS.filter((product) => product !== 'eigen').flatMap((product) => {
+            const found = over(line, product);
+            return 'missing' in found ? [] : [found.value];
+        });
+        if ('missing' in ours || theirs.length === 0)
+            throw new Error(`The About page compares Eigen with the others on ${line.label}`);
+        return {
+            ours: spoken(ours.value, 1),
+            theirs: `${spoken(Math.min(...theirs), 1)} to ${spoken(Math.max(...theirs), 1)}`,
+        };
+    };
+    const opens = against(open);
+    const pastes = against(paste);
     return {
         'lookup-ours': spoken(ours, 0),
-        'lookup-theirs': took.length === 0 ? '' : ` ${and(took)}.`,
+        'lookup-theirs': took.length === 0 ? '' : `, ${and(took)}`,
+        'engines-won': `Eigen was the fastest of the four in ${beaten ? 'most workloads' : 'every workload'}.`,
         'bar-gaps': gaps.join(''),
         'bar-first': groups[0].name,
         'bar-last': groups.at(-1)?.name ?? '',
         'bar-names': groups
             .map(({ name, row }) => `- **${name}:** ${row.workload[0].toUpperCase()}${row.workload.slice(1)}`)
             .join('\n'),
-        'app-opens': and(opens),
-        'app-pastes': and(takes),
-        'app-about-table': appTable(found, true),
-        'app-about-summary': appSummary(found),
+        'app-about-lead': appLead(found),
+        'app-about-figures': `With the app already in the browser's cache, Eigen opens a workbook in ${opens.ours}, where the others take ${opens.theirs}. Eigen recalculates a paste of 10,000 rows of ten numbers in ${pastes.ours}, where the others take ${pastes.theirs}.`,
+        'app-about-table': appTable(found),
+        'app-about-note': appNote(found),
     };
 }
 

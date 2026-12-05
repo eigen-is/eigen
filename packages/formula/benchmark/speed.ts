@@ -225,12 +225,10 @@ function key(value: Value): string {
     return JSON.stringify(value);
 }
 
+// Bun counts typed arrays and WebAssembly memory in heapUsed.
 function heap(): number {
-    if (process.versions.bun !== undefined) Bun.gc(true);
-    else globalThis.gc?.();
-    const { heapUsed, external } = process.memoryUsage();
-    // Bun counts typed arrays in heapUsed; Node counts them in external. Both count WebAssembly memory there too.
-    return process.versions.bun !== undefined ? heapUsed : heapUsed + external;
+    Bun.gc(true);
+    return process.memoryUsage().heapUsed;
 }
 
 function makeEngine(name: EngineName, workload: Workload): CellEngine {

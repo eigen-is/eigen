@@ -9,7 +9,6 @@
   },
   "versions": {
     "bun": "1.4.5",
-    "node": "v24.15.0",
     "hyperformula": "3.5.0",
     "ironcalc": "0.9.1",
     "univer": "1.4.0"
@@ -46,665 +45,6 @@
     "maxColumns": 16384
   },
   "speed": {
-    "node": {
-      "runtime": "node",
-      "scale": 1,
-      "rounds": 5,
-      "reps": 3,
-      "load": {
-        "before": "2.23 3.02 3.34",
-        "after": "2.82 2.82 2.77",
-        "highest": 4.185546875,
-        "discarded": 0
-      },
-      "seconds": 3814,
-      "rows": [
-        {
-          "workload": "load and compute 300,000 formulas",
-          "what": "100,000 rows, each with two numbers and three formulas (arithmetic, IF, ROUND), loaded and computed.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 424.6039169999999,
-              "median": 431.47395900000004,
-              "step": 371.473667
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 2417.231208,
-              "median": 2425.10675,
-              "step": 2425.085833
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 8811.423375,
-              "median": 8948.868104000001,
-              "step": 8458.7183335,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 17043.062250000003,
-              "median": 17055.5430625,
-              "step": 261.88614599999994,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "edit a cell with 3 dependents",
-          "what": "In that workbook, one number in row 50,001 changes, and the three formulas on its row recompute.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 0.078125,
-              "median": 0.08591599999999744,
-              "step": 0.016707999999880485
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 0.19820900000013353,
-              "median": 0.2055000000000291,
-              "step": 0.20304200000009587
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 323.26404100000036,
-              "median": 325.1168749999997,
-              "step": 0.07695799999964947
-            },
-            "univer": {
-              "status": "measured",
-              "min": 6729.299374999999,
-              "median": 6753.9533125,
-              "step": 1.9881249999998545,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "edit a cell read by 100,000 formulas",
-          "what": "Cell A1 is read by 100,000 formulas (=B1*$A$1+1 and so on); A1 changes and every formula recomputes. This is a full recalculation.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 15.058582999999999,
-              "median": 15.099125000000015,
-              "step": 0.014667000000031294
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 125.56604100000004,
-              "median": 125.61862500000007,
-              "step": 125.60654200000045
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 60.45720799999981,
-              "median": 61.12770900000032,
-              "step": 0.04529199999979028
-            },
-            "univer": {
-              "status": "too slow",
-              "note": "one run took 342 s",
-              "seconds": 342
-            }
-          }
-        },
-        {
-          "workload": "load a chain of 100,000 formulas",
-          "what": "A1 is 1 and each cell below adds 1 to the cell above it (=A1+1, =A2+1, ...), 100,000 cells deep.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 61.39541699999995,
-              "median": 61.56483300000002,
-              "step": 49.00158399999998
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 366.2662499999999,
-              "median": 369.1577910000001,
-              "step": 369.1508329999999
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 489.66125,
-              "median": 493.13875,
-              "step": 407.71291699999995
-            },
-            "univer": {
-              "status": "measured",
-              "min": 4879.300125000001,
-              "median": 4887.186583000001,
-              "step": 146.37845899999957
-            }
-          }
-        },
-        {
-          "workload": "edit the start of a chain of 100,000",
-          "what": "In that chain, A1 changes, so all 100,000 cells below it recompute in order.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 16.93754100000001,
-              "median": 17.12900000000002,
-              "step": 0.006458000000009179
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 89.28016600000001,
-              "median": 90.7087919999999,
-              "step": 90.69970799999987
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 41.02212499999996,
-              "median": 41.46791599999983,
-              "step": 0.04712500000005093
-            },
-            "univer": {
-              "status": "measured",
-              "min": 4735.302207999999,
-              "median": 4750.970541000002,
-              "step": 0.34354199999870616
-            }
-          }
-        },
-        {
-          "workload": "200 sums of 90,000 cells each",
-          "what": "200 formulas =SUM(A1:A90000), =SUM(A2:A90001) and so on, over 100,000 numbers.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 43.020374999999945,
-              "median": 44.14133300000003,
-              "step": 11.698167000000012
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 2841.841624999999,
-              "median": 2998.37525,
-              "step": 2998.361417
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 867.9648749999999,
-              "median": 872.0556669999999,
-              "step": 179.61087500000008
-            },
-            "univer": {
-              "status": "measured",
-              "min": 13625.997083999999,
-              "median": 13787.2480005,
-              "step": 107.84350049999921,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "running total down 20,000 rows",
-          "what": "Each of 20,000 rows sums everything above it and itself: =SUM($A$1:A1), =SUM($A$1:A2) and so on.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 25.29445800000002,
-              "median": 25.45158299999997,
-              "step": 17.07787499999995
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 175.40208299999995,
-              "median": 176.22624999999994,
-              "step": 176.2204999999999
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 5745.818958,
-              "median": 5754.185020499999,
-              "step": 115.61320800000021,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "failed",
-              "note": "41: 0x1025febb4 node::Start(int, char**) [/Users/reinder/.nvm/versions/node/v24.15.0/bin/node] 42: 0x1844f0d7c start [/usr/lib/dyld]"
-            }
-          }
-        },
-        {
-          "workload": "exact VLOOKUP, 2,000 over 100,000 rows",
-          "what": "2,000 formulas =VLOOKUP(E1,$A$1:$B$100000,2,FALSE) over 100,000 keys in no order.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 28.84091699999999,
-              "median": 28.976208000000042,
-              "step": 20.019499999999994
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 17362.378750000003,
-              "median": 17727.7240205,
-              "step": 17727.712604,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 92267.19525,
-              "median": 92835.1583545,
-              "step": 308.84175,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "too slow",
-              "note": "one run took 175 s",
-              "seconds": 175
-            }
-          }
-        },
-        {
-          "workload": "approximate VLOOKUP, 2,000 over 100,000 rows",
-          "what": "2,000 formulas =VLOOKUP(E1,$A$1:$B$100000,2,TRUE) over 100,000 sorted keys; each key falls between two.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 22.986999999999966,
-              "median": 28.28033300000004,
-              "step": 25.828458000000012
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 17301.834458999998,
-              "median": 17340.360896,
-              "step": 17340.351416999998,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 15873.033916999999,
-              "median": 15892.041146,
-              "step": 303.2275625,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 381.42270900000017,
-              "median": 386.24691699999994,
-              "step": 113.59500000000003
-            }
-          }
-        },
-        {
-          "workload": "exact MATCH, 2,000 over 100,000 rows",
-          "what": "2,000 formulas =MATCH(E1,$A$1:$A$100000,0) over 100,000 keys in no order.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 27.596915999999965,
-              "median": 27.78137499999997,
-              "step": 19.431832999999983
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 10270.326584,
-              "median": 11197.849021,
-              "step": 11197.839396,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 16260.3565,
-              "median": 17026.357833500002,
-              "step": 428.763354,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 1449.8818339999998,
-              "median": 1459.5970420000003,
-              "step": 109.27674999999999
-            }
-          }
-        },
-        {
-          "workload": "approximate MATCH, 2,000 over 100,000 rows",
-          "what": "2,000 formulas =MATCH(E1,$A$1:$A$100000,1) over 100,000 sorted keys.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 22.623167000000024,
-              "median": 28.54595800000004,
-              "step": 26.456999999999994
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 8712.022625000001,
-              "median": 9723.8263545,
-              "step": 9723.8183335,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 15865.408958,
-              "median": 16481.5471875,
-              "step": 306.039979,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "too slow",
-              "note": "one run took 284 s",
-              "seconds": 284
-            }
-          }
-        },
-        {
-          "workload": "exact XLOOKUP, 2,000 over 100,000 rows",
-          "what": "2,000 formulas =XLOOKUP(E1,$A$1:$A$100000,$B$1:$B$100000) over 100,000 keys in no order.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 28.839875000000006,
-              "median": 30.054834000000028,
-              "step": 20.834749999999985
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 40288.9565,
-              "median": 40397.31275,
-              "step": 40397.299645499996,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 91974.235,
-              "median": 92380.130229,
-              "step": 300.361292,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 79669.856666,
-              "median": 79778.4845205,
-              "step": 132.1721455,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "SUMIFS, 200 over 100,000 rows",
-          "what": "200 formulas =SUMIFS($A$1:$A$100000,$B$1:$B$100000,E1,$C$1:$C$100000,F1), each with its own pair of criteria such as \"k3\" and \">37\".",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 80.14220800000004,
-              "median": 80.93558300000001,
-              "step": 33.73741600000005
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 12899.712,
-              "median": 13120.913708,
-              "step": 13120.904645499999,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 3055.32575,
-              "median": 3106.807166,
-              "step": 674.670083
-            },
-            "univer": {
-              "status": "measured",
-              "min": 9363.507875,
-              "median": 9368.058916999998,
-              "step": 138.65250050000017,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "COUNTIFS, 200 over 100,000 rows",
-          "what": "200 formulas =COUNTIFS($B$1:$B$100000,E1,$C$1:$C$100000,F1) on the same data.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 73.05837500000001,
-              "median": 75.08633399999997,
-              "step": 34.908792000000005
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 10030.900583,
-              "median": 10188.946854000002,
-              "step": 10188.9381245,
-              "rounds": 2
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 6310.381792,
-              "median": 6466.9788960000005,
-              "step": 704.178042,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 9187.765959,
-              "median": 9205.474542,
-              "step": 140.97808349999923,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "text functions on 100,000 rows",
-          "what": "100,000 formulas =UPPER(LEFT(A1,6))&\"-\"&LEN(TRIM(A1))&\"-\"&SUBSTITUTE(A1,\"a\",\"o\") over short texts.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 573.785083,
-              "median": 574.891541,
-              "step": 348.92670799999996
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 2294.6492910000006,
-              "median": 2321.1654160000007,
-              "step": 2321.1591660000004
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 3845.964542,
-              "median": 3864.402958,
-              "step": 3480.1777079999997
-            },
-            "univer": {
-              "status": "measured",
-              "min": 12679.716041999998,
-              "median": 12692.5335,
-              "step": 189.1850629999999,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "insert a row near the top",
-          "what": "In the workbook of 300,000 formulas, one row is inserted above row 2, so every formula below it moves and its references change.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 1.4349999999999454,
-              "median": 1.5043330000000878,
-              "step": 0.7953330000000278
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 16.033290999999736,
-              "median": 16.14883400000008,
-              "step": 16.143666999999823
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 6342.548875,
-              "median": 6355.541354000001,
-              "step": 6025.872646000001,
-              "rounds": 2
-            },
-            "univer": {
-              "status": "measured",
-              "min": 38990.043709000005,
-              "median": 40078.904667,
-              "step": 22850.363729,
-              "rounds": 2
-            }
-          }
-        },
-        {
-          "workload": "memory after loading 300,000 formulas",
-          "what": "The memory the engine holds after the load and first compute of that workbook, in MB.",
-          "memory": true,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 9.189072,
-              "median": 9.193544,
-              "step": 9.193544
-            },
-            "hyperformula": {
-              "status": "measured",
-              "min": 219.369353,
-              "median": 221.49868,
-              "step": 221.49868
-            },
-            "ironcalc": {
-              "status": "measured",
-              "min": 227.575091,
-              "median": 227.577099,
-              "step": 227.577099
-            },
-            "univer": {
-              "status": "measured",
-              "min": 512.282684,
-              "median": 514.394371,
-              "step": 514.394371
-            }
-          }
-        },
-        {
-          "workload": "edit a cell read by 10,000 formulas",
-          "what": "Cell A1 is read by 10,000 formulas (=B1*$A$1+1 and so on); A1 changes and every formula recomputes. This is a full recalculation.",
-          "memory": false,
-          "hyperformula": "{}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 1.511334000000005,
-              "median": 1.5241660000000081,
-              "step": 0.006791999999990139
-            },
-            "hyperformula": {
-              "status": "not run"
-            },
-            "ironcalc": {
-              "status": "not run"
-            },
-            "univer": {
-              "status": "measured",
-              "min": 2564.633875,
-              "median": 2572.6669170000005,
-              "step": 0.3326250000000073
-            }
-          },
-          "smallerFor": ["univer"]
-        },
-        {
-          "workload": "exact VLOOKUP, 200 over 10,000 rows",
-          "what": "200 formulas =VLOOKUP(E1,$A$1:$B$10000,2,FALSE) over 10,000 keys in no order.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 7.060000000000002,
-              "median": 8.601875000000007,
-              "step": 6.502542000000005
-            },
-            "hyperformula": {
-              "status": "not run"
-            },
-            "ironcalc": {
-              "status": "not run"
-            },
-            "univer": {
-              "status": "measured",
-              "min": 1821.7435410000003,
-              "median": 1833.4596249999995,
-              "step": 45.373875000000226
-            }
-          },
-          "smallerFor": ["univer"]
-        },
-        {
-          "workload": "approximate MATCH, 200 over 10,000 rows",
-          "what": "200 formulas =MATCH(E1,$A$1:$A$10000,1) over 10,000 sorted keys.",
-          "memory": false,
-          "hyperformula": "{\"useColumnIndex\":true}",
-          "engines": {
-            "ours": {
-              "status": "measured",
-              "min": 7.138709000000006,
-              "median": 7.188416999999987,
-              "step": 6.213291999999996
-            },
-            "hyperformula": {
-              "status": "not run"
-            },
-            "ironcalc": {
-              "status": "not run"
-            },
-            "univer": {
-              "status": "measured",
-              "min": 3056.716042,
-              "median": 3058.852,
-              "step": 39.75683299999946
-            }
-          },
-          "smallerFor": ["univer"]
-        }
-      ]
-    },
     "bun": {
       "runtime": "bun",
       "scale": 1,
@@ -2746,48 +2086,50 @@
     ]
   },
   "app": {
-    "date": "2026-12-02",
-    "head": "c281e8ee0b",
-    "browser": "Chrome 158.0.8127.38",
+    "date": "2026-12-05",
+    "head": "2eb0d1cd3b",
+    "browser": "Chrome 158.0.8127.108",
     "machine": "an Apple M1 Pro with 10 cores and 32 GB, macOS (Darwin 27.2.0 arm64), on a display at 120 Hz and a device pixel ratio of 2",
-    "load": "The 1-minute load average stayed between 2.5 and 4 during the browser runs, and between 1.6 and 4.9 during Eigen's other timed rows. Eigen's six open rows were measured later, on a quiet machine: the 1-minute load was 2.9 when the cold opens began, 2.2 when they ended and 3.3 when the warm opens ended, and a first pass that began at 5.8 was thrown away.",
-    "eigen": "Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Its six open rows, cold and warm, were measured on commit 8154b3370e, with timing marks added to the build and no probe; every other row of this block comes from c281e8ee0b.",
+    "load": "The runs were made at night, with only the machine's background services and the suites' servers running beside them: every run began at a 1-minute load average under 6. From the start to the end of each app's runs it went from 2.6 to 3.9 for Eigen, 6.7 to 2.7 for Excel, 3.1 to 2.9 for OnlyOffice, 2.9 to 3.6 for Collabora Online, and 3.5 to 4.2 for Google Sheets. The Keystroke row was timed later the same morning, between 11:05 and 11:40, at a 1-minute load of 2.7 to 2.7 for Eigen, 5.1 to 4.4 for Excel, 4.3 to 4.2 for OnlyOffice, 4.3 to 4.5 for Collabora Online and 4.6 to 5.4 for Google Sheets. The Open row was timed the same day between 12:26 and 12:54, at a 1-minute load of 3.4 to 2.9 for Eigen, 3.4 to 4.0 for Excel, 4.0 to 3.9 for OnlyOffice, 4.1 to 3.6 for Collabora Online and 3.7 to 3.8 for Google Sheets.",
+    "eigen": "Eigen ran as a production build of the Sheets app (`vite build`, served by `vite preview`) against the API in development mode. Every app was driven by one script in the same Chrome, on a page of 1600 by 1000 CSS pixels at a device pixel ratio of 2: Excel for the web and Google Sheets in a profile signed in to them, the others in a new profile for every run.",
     "files": [
       {
         "name": "test",
-        "what": "a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it."
+        "what": "a real workbook from Eigen's maintainer, not in the repo, with 209,000 cells, 125,000 of them formulas; its largest sheet holds 78,500 of the formulas. Excel for the web reports it as repaired when it opens it, and opens it read-only until its repair bar's Save and continue."
       },
       {
         "name": "smolskulls by Mark Knol",
-        "what": "a real pixel-art workbook by Mark Knol, not in the repo: its third sheet fills 585,225 cells, 765 rows by 765 columns, with colour and no values."
+        "what": "a real pixel-art workbook by Mark Knol, not in the repo, with its cells made square: its third sheet fills 585,225 cells, 765 rows by 765 columns of 10 pixels, with colour and no values. Google Sheets' import of an xlsx drops the empty cells past column Z, colour and all, so the workbook was built in Google Sheets by pasting each sheet from Eigen, and the other apps open the xlsx Google Sheets exports from it."
       },
       {
         "name": "plain100k",
-        "what": "a generated workbook: 100,000 rows of ten whole numbers in A to J, a column K of `=SUM(A2:J2)` per row and a column L that keeps a running total of K, so the last total reads all 100,000 rows. Google Sheets kept only twelve of its columns on import, so column M was added there by hand for the fill."
+        "what": "a generated workbook: 100,000 rows of ten whole numbers in A to J, a column K of `=SUM(A2:J2)` per row and a column L that keeps a running total of K, so the last total reads all 100,000 rows. L1 shows that last total, so a change to any row is on the first screen only once all of K and L is recalculated. Google Sheets keeps only its twelve columns on import, so empty columns were added after L there, for the fill into M."
       }
     ],
     "measures": [
       {
-        "name": "Open, cold",
-        "what": "From navigation start, coming from another site, to the first grid painted with values.",
-        "how": {
-          "eigen": "Marks inside a build of the same commit with timing marks added time the first painted frame with values, in ms from navigation start, in headless Chrome with a fresh profile and an empty cache for every run, so each run is a first visit. No probe is on the page: a canvas probe would add its late reading and its own work to Eigen's time, while Google and Excel are timed by their own marks at no cost to them. Five runs per file, after one pass that warmed the server.",
-          "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
-          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
-        },
+        "name": "Open",
+        "what": "Open a workbook as a person opens one in an app they use: with the app already in the browser's cache and another workbook opened just before, from navigation start to the first frame of the grid with values.",
+        "how": "A script in the frame that draws the grid copies its canvases into a small image every frame from the first one and takes the first frame with at least half the dark or coloured pixels of the settled grid, in ms from navigation start. Each run opens one of the other files first, untimed, then this one in the same tab from a blank page. Five runs per file, after one that warmed the server.",
         "rows": [
           {
             "file": "test",
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [325, 337, 344, 333, 334]
+                "runs": [262, 257, 260, 254, 251]
               },
               "google": {
-                "runs": [462, 440, 456]
+                "runs": [1254, 945, 1095, 908, 901]
               },
               "excel": {
-                "runs": [9149, 7930, 7575]
+                "runs": [1121, 1395, 1505, 1724, 1913]
+              },
+              "onlyoffice": {
+                "runs": [1834, 1880, 1840, 1855, 1833]
+              },
+              "collabora": {
+                "runs": [1225, 1071, 1144, 1140, 1139]
               }
             }
           },
@@ -2796,13 +2138,19 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [276, 285, 282, 308, 286]
+                "runs": [204, 205, 201, 209, 220]
               },
               "google": {
-                "runs": [522, 419, 385]
+                "runs": [834, 913, 830, 842, 857]
               },
               "excel": {
-                "runs": [10046, 1997, 1590]
+                "runs": [2257, 2425, 2314, 2327, 2380]
+              },
+              "onlyoffice": {
+                "runs": [1249, 1265, 1266, 1305, 1303]
+              },
+              "collabora": {
+                "runs": [731, 723, 748, 737, 733]
               }
             }
           },
@@ -2811,95 +2159,53 @@
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [451, 430, 443, 439, 442]
+                "runs": [371, 379, 369, 367, 366]
               },
               "google": {
-                "runs": [476, 366, 408]
+                "runs": [746, 759, 812, 772, 802]
               },
               "excel": {
-                "runs": [5173, 9666]
+                "runs": [2424, 2464, 2514, 2493, 2530]
+              },
+              "onlyoffice": {
+                "runs": [1623, 1597, 1607, 1615, 1623]
+              },
+              "collabora": {
+                "runs": [1438, 1498, 1552, 1497, 1458]
               }
             }
           }
-        ]
-      },
-      {
-        "name": "Open, warm",
-        "what": "The same, opening the same address again in the same tab.",
-        "how": {
-          "eigen": "The same marks as the cold open, in one headless Chrome profile per file with its cache kept: the file is opened once and not timed, then the tab goes to a blank page and opens the same address again, five times, each time timed from navigation start to the first painted frame with values. No probe is on the page. What differs from the cold open is only the browser's cache, which holds the app's files, as for a person who opens the file again.",
-          "google": "Google's own user-timing mark `mark_fully_visible`, in ms from navigation start. A canvas probe cannot see Google's first paint: the browser tool injects a script only after the page loaded, and Google's isolation headers keep a script in the opening page out.",
-          "excel": "The page's own user-timing mark `owlOnBootComplete`, in ms from navigation start: the app has booted with the document. The grid lives in a frame from another origin that no script can reach; screenshots show it painted by then."
-        },
-        "rows": [
-          {
-            "file": "test",
-            "unit": "ms",
-            "figures": {
-              "eigen": {
-                "runs": [204, 212, 207, 215, 195]
-              },
-              "google": {
-                "runs": [440, 587, 547]
-              },
-              "excel": {
-                "runs": [8326, 8983, 8986]
-              }
-            }
-          },
-          {
-            "file": "smolskulls by Mark Knol",
-            "unit": "ms",
-            "figures": {
-              "eigen": {
-                "runs": [160, 155, 154, 161, 169]
-              },
-              "google": {
-                "runs": [425, 445, 387]
-              },
-              "excel": {
-                "runs": [1284, 2330, 1456]
-              }
-            }
-          },
-          {
-            "file": "plain100k",
-            "unit": "ms",
-            "figures": {
-              "eigen": {
-                "runs": [315, 316, 303, 305, 300]
-              },
-              "google": {
-                "runs": [387, 420, 380]
-              },
-              "excel": {
-                "runs": [4634, 5454]
-              }
-            }
-          }
-        ]
+        ],
+        "quirks": {
+          "google": "plain100k and test were uploaded to Drive again and saved as Google Sheets; smolskulls is the Sheet it was built as. Gemini's panel and a notice about the file's label, which Google shows on some opens, are closed before an edit or a scroll, so the grid has one size.",
+          "excel": "Excel reopens a workbook where its last viewer left it, so every file was a new upload to OneDrive.",
+          "onlyoffice": "The server keeps a document converted under its key once it has opened it, as for a file opened before.",
+          "collabora": "Each open is a new document on the server, so none joins a copy still open there."
+        }
       },
       {
         "name": "Scroll",
-        "what": "A page script moves the product's own scroller by a fixed step every animation frame, 120 frames down and then 120 across, and times every frame on the main thread. On smolskulls' third sheet it covers the whole height and then the whole width; on plain100k, 10,000 rows down and about 50 columns across. The display runs at 120 Hz, so 120 frames per second is the most there can be.",
-        "how": {
-          "eigen": "The page script, down and then across.",
-          "google": "The page script, down only: Google gave neither file a range to scroll across, and it draws smolskulls' narrow columns as wide blocks.",
-          "excel": "Not measurable: the grid lives in a frame from another origin, so no script reaches its frames."
-        },
+        "what": "Real wheel input through Chrome's DevTools protocol, a step every 1/120 s at the middle of the grid, always inside the data, with every frame timed in the frame that draws the grid. On smolskulls' third sheet, 120 steps cover the whole height and then 120 the whole width. On plain100k, 120 steps cover 10,000 rows down; its twelve columns fit on the screen, so it is not scrolled across. The display runs at 120 Hz, so a frame takes at least 8.3 ms. A second pass down counts the frames whose grid has at least half the dark or coloured pixels it had before the scroll: the frames showing values.",
+        "how": "Wheel steps of a size tried until 120 of them cover the distances above.",
         "rows": [
           {
             "file": "smolskulls by Mark Knol",
-            "unit": "frames per second",
+            "unit": "average frame, ms",
             "figures": {
               "eigen": {
-                "runs": [120, 120.2, 120.1]
+                "runs": [8.3, 8.3, 8.4]
               },
               "google": {
-                "runs": [119.7, 120.1, 119.9]
+                "runs": [23.1, 23.1, 23.2]
               },
               "excel": {
-                "missing": "not measurable"
+                "runs": [16, 15.2, 14.6]
+              },
+              "onlyoffice": {
+                "runs": [9.2, 9.2, 9.2]
+              },
+              "collabora": {
+                "runs": [8.4, 8.4, 8.4]
               }
             }
           },
@@ -2908,28 +2214,61 @@
             "unit": "longest frame, ms",
             "figures": {
               "eigen": {
-                "runs": [13, 12, 13]
+                "runs": [14, 12, 16]
               },
               "google": {
-                "runs": [17, 14, 14]
+                "runs": [37, 28, 39]
               },
               "excel": {
-                "missing": "not measurable"
+                "runs": [160, 106, 104]
+              },
+              "onlyoffice": {
+                "runs": [44, 44, 46]
+              },
+              "collabora": {
+                "runs": [17, 17, 19]
+              }
+            }
+          },
+          {
+            "file": "smolskulls by Mark Knol",
+            "unit": "frames showing values, %",
+            "figures": {
+              "eigen": {
+                "runs": [100, 100, 100]
+              },
+              "google": {
+                "runs": [100, 100, 100]
+              },
+              "excel": {
+                "runs": [62.5, 57.4, 60]
+              },
+              "onlyoffice": {
+                "runs": [100, 100, 100]
+              },
+              "collabora": {
+                "runs": [100, 100, 100]
               }
             }
           },
           {
             "file": "plain100k",
-            "unit": "frames per second",
+            "unit": "average frame, ms",
             "figures": {
               "eigen": {
-                "runs": [120, 120, 120]
+                "runs": [8.4, 8.5, 8.3]
               },
               "google": {
-                "runs": [117.6, 119.9, 120]
+                "runs": [27.1, 26.3, 27.1]
               },
               "excel": {
-                "missing": "not measurable"
+                "runs": [35, 37, 36.4]
+              },
+              "onlyoffice": {
+                "runs": [8.3, 8.3, 8.3]
+              },
+              "collabora": {
+                "runs": [8.3, 8.4, 8.4]
               }
             }
           },
@@ -2938,91 +2277,168 @@
             "unit": "longest frame, ms",
             "figures": {
               "eigen": {
-                "runs": [10, 10, 10]
+                "runs": [15, 15, 12]
               },
               "google": {
-                "runs": [26, 10, 10]
+                "runs": [41, 34, 48]
               },
               "excel": {
-                "missing": "not measurable"
+                "runs": [89, 110, 115]
+              },
+              "onlyoffice": {
+                "runs": [20, 17, 21]
+              },
+              "collabora": {
+                "runs": [12, 14, 14]
+              }
+            }
+          },
+          {
+            "file": "plain100k",
+            "unit": "frames showing values, %",
+            "figures": {
+              "eigen": {
+                "runs": [100, 100, 100]
+              },
+              "google": {
+                "runs": [100, 100, 100]
+              },
+              "excel": {
+                "runs": [3.1, 6.1, 3.1]
+              },
+              "onlyoffice": {
+                "runs": [100, 100, 100]
+              },
+              "collabora": {
+                "runs": [4.8, 4, 4.8]
               }
             }
           }
-        ]
+        ],
+        "quirks": {
+          "excel": "Excel draws fewer frames while the second pass counts, so that pass saw only 32 to 54 of them.",
+          "onlyoffice": "OnlyOffice moves about 48 pixels per wheel step whatever its size, so it got Eigen's steps and covered less: about 330 rows of plain100k and 600 of smolskulls' 765.",
+          "collabora": "Collabora Online shows the tiles its server has drawn so far, so a smooth frame can show cells without their values."
+        }
       },
       {
-        "name": "Type",
-        "what": "Type a number into A2 of plain100k, which every running total reads, and press Enter, until the grid shows the new values.",
-        "how": {
-          "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first screenshot after the Enter key, 283 ms after it, already showed the new values."
-        },
+        "name": "Keystroke",
+        "what": "With A2 of plain100k selected, press a digit, until the screen shows it in the cell: the latency that makes typing feel fast or slow.",
+        "how": "Chrome's screencast of the page sends a frame on every change, on the clock the key press is read from, so a cell editor in the page, in a canvas or in tiles a server draws is timed alike: the clock stops at the first frame whose top left of the grid, around A2, differs from the frame before the key by at least half as much as the frame 1.5 s later. Escape after each key; the median of five keys on a fresh copy of the workbook, three runs. The screen shows a frame every 8.3 ms, so figures less than that apart are the same frame or the next.",
         "rows": [
           {
             "file": "plain100k",
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [46, 54, 68]
+                "runs": [21, 19, 19]
               },
               "google": {
-                "runs": [133, 134, 1299]
+                "runs": [19, 21, 20]
               },
               "excel": {
-                "windows": [[0, 283]]
+                "runs": [20, 16, 17]
+              },
+              "onlyoffice": {
+                "runs": [48, 51, 51]
+              },
+              "collabora": {
+                "runs": [41, 40, 41]
               }
             }
           }
-        ]
+        ],
+        "quirks": {
+          "onlyoffice": "OnlyOffice shows the digit in its formula bar, and its caret in A2, about 15 ms before the digit shows in the cell: the clock stops at the cell.",
+          "collabora": "Collabora Online shows the digit in its formula bar, and its caret in A2, about 10 ms before its server's tile shows the digit in the cell: the clock stops at the cell."
+        }
+      },
+      {
+        "name": "Type and recalc",
+        "what": "Type a number into A2 of plain100k and press Enter, until the grid shows every value that depends on it: K2's row sum, the running totals in column L and, in L1, the last of the 100,000 running totals. So it times the recalculation as well as the typing; how soon the typed digit itself shows is Keystroke.",
+        "how": "A script in the frame that draws the grid hashes a small copy of its canvases every frame and takes the last change before 5 s without one, in ms from the key press. Each run opens a fresh copy of the workbook, so no run sees another's edit; three runs.",
+        "rows": [
+          {
+            "file": "plain100k",
+            "unit": "ms",
+            "figures": {
+              "eigen": {
+                "runs": [67, 62, 62]
+              },
+              "google": {
+                "runs": [2232, 2293, 2037]
+              },
+              "excel": {
+                "runs": [189, 256, 182]
+              },
+              "onlyoffice": {
+                "runs": [303, 300, 307]
+              },
+              "collabora": {
+                "runs": [231, 228, 243]
+              }
+            }
+          }
+        ],
+        "quirks": {
+          "google": "Google Sheets shows the typed number at once, K2 and the running totals on screen after about 1.3 s, and the last total in L1 only after about 2.2 s: the clock stops at L1."
+        }
       },
       {
         "name": "Fill",
         "what": "Select M2:M10001 of plain100k under a formula `=K2*2` in M2 and fill it down with Cmd+D, until the grid settles.",
-        "how": {
-          "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. One run counts: in the other, the jump to the range through the name box left M2 empty."
-        },
+        "how": "Timed as Type and recalc.",
         "rows": [
           {
             "file": "plain100k",
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [32, 46]
+                "runs": [48, 44, 52]
               },
               "google": {
-                "runs": [58, 81]
+                "runs": [69, 124, 119]
               },
               "excel": {
-                "windows": [[0, 221]]
+                "runs": [266, 270, 275]
+              },
+              "onlyoffice": {
+                "runs": [1275, 1318, 1286]
+              },
+              "collabora": {
+                "runs": [1059, 1050, 1046]
               }
             }
           }
-        ]
+        ],
+        "quirks": {
+          "excel": "Excel sometimes ignored Cmd+D on a fresh copy; such a run was tried again.",
+          "onlyoffice": "The key is Ctrl+D, which fills down in OnlyOffice."
+        }
       },
       {
         "name": "Row insert",
         "what": "Insert one row near the top of test's largest sheet through the row header's menu, until the grid settles.",
-        "how": {
-          "eigen": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
-          "google": "A page script hashes the canvas every frame from the mousedown on the menu item and takes the last change. Google acts on the mouseup, so a timer started on the click would miss its work.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. Excel opened the file read-only until its repair bar's Save and continue."
-        },
+        "how": "Timed as Type and recalc, from the mousedown on the menu's item, as Google Sheets acts on the mouseup.",
         "rows": [
           {
             "file": "test",
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [47, 39, 39]
+                "runs": [49, 47, 45]
               },
               "google": {
-                "runs": [57, 46, 44]
+                "runs": [69, 70, 69]
               },
               "excel": {
-                "windows": [[303, 499], [302, 505], [302, 491]]
+                "runs": [520, 483, 685]
+              },
+              "onlyoffice": {
+                "runs": [653, 623, 626]
+              },
+              "collabora": {
+                "runs": [163, 166, 156]
               }
             }
           }
@@ -3030,31 +2446,42 @@
       },
       {
         "name": "Paste and recalc",
-        "what": "Paste 10,000 rows of ten numbers into A2:J10001 of plain100k, until K's row sums and L's running totals show the new values.",
-        "how": {
-          "eigen": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "google": "A page script hashes the canvas every frame from the key press and takes the last change, in ms from the key press.",
-          "excel": "Screenshots about every 200 ms after the action, since the grid lives in a frame from another origin that no script on the page can reach. The figure is the window between the last screenshot without the change and the first with it, so it is precise to about 200 ms. The first run's screenshots came far apart."
-        },
+        "what": "Paste 10,000 rows of ten numbers into A2:J10001 of plain100k, until K's row sums, L's running totals and the last total in L1 show the new values.",
+        "how": "Timed as Type and recalc. The rows are on the clipboard as tab-separated text.",
         "rows": [
           {
             "file": "plain100k",
             "unit": "ms",
             "figures": {
               "eigen": {
-                "runs": [251, 299, 232]
+                "runs": [265, 267, 273]
               },
               "google": {
-                "runs": [1064, 1099, 1047]
+                "runs": [3003, 3205, 3149]
               },
               "excel": {
-                "windows": [[850, 5800], [2081, 2309], [1935, 2116]]
+                "runs": [1266, 1349, 1205]
+              },
+              "onlyoffice": {
+                "runs": [1777, 1793, 1792]
+              },
+              "collabora": {
+                "runs": [359, 347, 357]
               }
             }
           }
-        ]
+        ],
+        "quirks": {
+          "google": "Google Sheets shows the pasted numbers after about 0.6 s, columns K and L on screen after about 2.2 s, and the last total in L1 only after about 3.1 s: the clock stops at L1.",
+          "onlyoffice": "With an HTML table beside the text, as a copy from another spreadsheet gives, the same paste took 42 s in a trial.",
+          "collabora": "Collabora Online asks in a dialog how to split pasted text, so the clock starts at the mousedown on its OK."
+        }
       }
-    ]
+    ],
+    "versions": {
+      "onlyoffice": "10.0.0-169",
+      "collabora": "26.04.6.2"
+    }
   },
   "seconds": 10595
 }
