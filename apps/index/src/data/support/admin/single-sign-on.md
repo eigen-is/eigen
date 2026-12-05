@@ -1,0 +1,73 @@
+---
+title: "Set up single sign-on"
+description: "Add your organization's login system as a sign-in provider for one domain, prove that you own the domain, and change or delete the provider later."
+type: how-to
+tags: [admin, sso, sign-in, security]
+related: [admin/manage-members, admin/guests]
+order: 55
+updated: 2026-12-05
+---
+
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then prove that the domain is yours with a DNS record. Admins then choose which members may use SSO.
+
+Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
+
+## Prepare your login system
+
+At your login system, create an OpenID Connect client for Eigen that uses a client secret. Keep its client ID, its client secret, and its issuer address at hand.
+
+The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account.
+
+## Add a sign-in provider
+
+1. On the [**Single sign-on**](/admin/sso) page, click the **+** button (**Add sign-in provider**) in the toolbar.
+2. Fill in the fields:
+   - **Domain**: the domain of the people's email addresses, such as `acme.com`.
+   - **Issuer**: the issuer address of the client, such as `https://login.acme.com/application/o/eigen/`. Eigen reads the login system's settings from it.
+   - **Client ID** and **Client secret**: copied from the client.
+3. Click **Add**. The new provider opens.
+4. Copy the **Redirect address** and add it to the client at your login system.
+
+A domain can have one provider. If it already has one, Eigen says so under **Domain**. If Eigen can't read the login system's settings, the message names the address it tried, so you can check the issuer.
+
+When your login system is on a private network, Eigen refuses it and names the setting it needs: whoever runs the server lists the login system's address in `EIGEN_SSO_PRIVATE_ORIGINS` and runs `./eigen setup` again.
+
+## Prove the domain
+
+A new provider shows **not proven**, and nobody signs in through it until you prove the domain.
+
+1. Open the provider on the [**Single sign-on**](/admin/sso) page.
+2. Under **Prove the domain**, copy the **Name** and the **Value**, and add a TXT record with them in your domain's DNS settings.
+3. Click **Check record**.
+
+If the record doesn't show yet, Eigen says "The DNS record is not there yet. A change can take a while to show." Wait a little and click **Check record** again.
+
+Once the check passes, the provider shows **proven**. Admins can then allow members on that domain to use SSO from the **Users** page: see [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
+
+### Guests on the domain
+
+Once a domain is proven, its addresses belong to members, so nobody on it can be a guest. If guests with an address on the domain exist, the provider lists them under **Prove the domain**, and the check deletes their guest accounts.
+
+Tick **Delete this guest** (or **Delete these 3 guests**, with your count) before you click **Check record**. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you tick the box again.
+
+## Change the client secret
+
+When the secret at your login system expires or you make a new one, give Eigen the new one.
+
+1. Open the provider on the [**Single sign-on**](/admin/sso) page.
+2. Click the key icon (**Change client secret**) in the toolbar.
+3. Paste the new secret into **Client secret** and click **Save**.
+
+Only the secret changes. The proven domain and the members admins allowed stay as they are.
+
+## Delete a provider
+
+The domain and the issuer of a provider can't be changed. To change either, delete the provider and add it again.
+
+1. Open the provider on the [**Single sign-on**](/admin/sso) page.
+2. In the **Danger zone**, click **Delete provider**.
+3. Read the confirmation and click **Delete**.
+
+Members on the domain keep their accounts, and their app passwords keep working. Anyone signed in through the provider is signed out. Addresses on the domain still belong to members, so nobody on it can be a guest. An account that was made by an SSO sign-in has no password until an admin [resets it](/support/admin/manage-members#reset-a-members-password).
+
+If you add the provider again, its redirect address stays the same, but you prove the domain again with a new TXT record, and admins allow the members again.

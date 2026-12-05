@@ -1,11 +1,11 @@
 ---
 title: "Add and manage members"
-description: "Create a new user account, change a member's role, reset their password, or remove them from your Eigen server."
+description: "Create a new user account, change a member's role, reset their password, allow single sign-on, or remove them from your Eigen server."
 type: how-to
 tags: [admin, members, users, roles, password]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-11-30
+updated: 2026-12-05
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -31,6 +31,8 @@ The account is ready immediately. The new member joins the [team](/support/admin
 
 The change takes effect straight away. Owners cannot have their role changed this way.
 
+Admins always sign in with a password. So when the member's **Single sign-on** row says **Signs in with SSO**, **Save** opens **Make [name] an admin** instead, with a new password filled in. Copy it or type your own, click **Make admin**, and share the password with them. Like a password reset, this signs them out everywhere and their app passwords stop working. Making an admin of a member who is only allowed to use SSO takes that permission away, with no password prompt.
+
 ## Reset a member's password
 
 You can set a new password for any non-owner member, for example if they are locked out.
@@ -43,6 +45,18 @@ You can set a new password for any non-owner member, for example if they are loc
 The dialog generates a random password. The reset signs the person out on every device, and their [app passwords](/support/connect/app-passwords) stop working, so they add new ones in their mail, calendar and file apps. Share the new password with them securely. They can change it themselves from [Security settings](/space/security/password) after signing in.
 
 Only the owner can reset the owner's password here. Whoever runs the server can also reset it with `./eigen reset-password` and the owner's address: see [Reset a password from the server](/support/self-hosting/reset-a-password).
+
+## Allow single sign-on
+
+Once the owner has [set up single sign-on](/support/admin/single-sign-on) for a domain and proven it, members with an address on that domain who aren't an admin or the owner show a **Single sign-on** row in their detail panel:
+
+- **Allow SSO**: a button that lets this member use SSO. Their first SSO sign-in then links to the account they already have.
+- **Allowed**: the member may use SSO and hasn't signed in with it yet. The list shows **SSO allowed** beside their role.
+- **Signs in with SSO**: the member has signed in with SSO. The list shows **SSO** beside their role.
+
+To allow every such member at once, click the **Allow SSO for everyone** button in the toolbar of the [**Users**](/admin/users) page. It shows only while at least one member can be allowed. The confirmation names how many members it allows. Click **Allow**.
+
+There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again, or delete their account.
 
 ## Remove a member
 
