@@ -132,7 +132,7 @@ test('Delete says what removing the provider does, removes it and closes the det
     for (const claim of [
         'signed out',
         'SSO logins are deleted',
-        'an admin allows them again',
+        'existing members need an admin to allow them again',
         'App passwords keep working',
         'stays a member domain',
         'new TXT record',
