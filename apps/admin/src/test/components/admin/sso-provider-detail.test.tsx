@@ -1,9 +1,8 @@
 // A provider's detail shows its issuer and the redirect address to register. While its domain is unproven it shows the
 // TXT record and the guests on the domain, whose deletion the owner confirms before Check record sends exactly the
-// guests shown; a failed check or a new list takes the confirmation back. Once DNS passed with guests left it shows
-// only those. A proven domain points to Users. Delete says what removing the provider does, then leaves for the list.
+// guests shown; a new list takes the confirmation back. Once DNS passed with guests left it shows only those. A proven
+// domain points to Users. Delete says what removing the provider does, then closes the detail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -32,12 +31,9 @@ const RECORD = { name: '_eigen-sso-1.acme.com', value: 'tok3n' };
 
 // The step the page reads, which a test changes between renders, and the check's spy, which may fail.
 let step: SsoDnsStep | undefined = { record: RECORD, guests: [] };
-let checkFails = false;
-const check = mock((_guestIds: readonly string[], _options?: { onError?: (error: Error) => void }) => {
-    if (checkFails) _options?.onError?.(new Error('New guests signed in on this domain. Review the list again.'));
-});
+const check = mock((_guestIds: readonly string[]) => {});
 const removeProvider = mock(async (_providerId: string) => {});
-const navigate = mock(async (_options: NavigateOptions) => {});
+const closeDetail = mock(() => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({
@@ -46,11 +42,8 @@ mock.module('@workspace/lib/settings', () => ({
     useCheckSsoDnsRecord: () => ({ mutate: check, isPending: false }),
     useRemoveSsoProvider: () => ({ mutateAsync: removeProvider, isPending: false }),
 }));
-const realRouter = { ...(await import('@tanstack/react-router')) };
-mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 afterAll(() => {
     mock.module('@workspace/lib/settings', () => realSettings);
-    mock.module('@tanstack/react-router', () => realRouter);
 });
 
 const { act, createElement, useState } = await import('react');
@@ -60,15 +53,16 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     step = { record: RECORD, guests: [] };
-    checkFails = false;
     check.mockClear();
     removeProvider.mockClear();
-    navigate.mockClear();
+    closeDetail.mockClear();
 });
 
 async function renderDetail(provider: SsoProvider = PROVIDER) {
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(SsoProviderDetail, { provider })));
+    ({ container, unmount } = await renderInDocument(
+        createElement(SsoProviderDetail, { provider, onRemoved: closeDetail }),
+    ));
     return container;
 }
 
@@ -101,16 +95,6 @@ test('guests on the domain wait for the confirmation, and the check sends exactl
     expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1', 'g2']]);
 });
 
-test('a failed check takes the confirmation back', async () => {
-    step = { record: RECORD, guests: [guest('g1', 'Bea')] };
-    checkFails = true;
-    const detail = await renderDetail();
-    await click(checkbox(detail));
-    await click(button(detail, 'Check record'));
-    expect(checkbox(detail)?.getAttribute('aria-checked')).toBe('false');
-    expect(button(detail, 'Check record')?.disabled).toBe(true);
-});
-
 test('a new guest list takes the confirmation back', async () => {
     step = { record: RECORD, guests: [guest('g1', 'Bea')] };
     const { container, unmount: stop } = await renderInDocument(createElement(Reread));
@@ -141,7 +125,7 @@ test('a proven domain says so and points to Users, with no record and no check',
     expect(button(detail, 'Check record')).toBeUndefined();
 });
 
-test('Delete says what removing the provider does, removes it and leaves for the list', async () => {
+test('Delete says what removing the provider does, removes it and closes the detail', async () => {
     const detail = await renderDetail();
     await click(button(detail, 'Delete provider'));
     const question = document.querySelector('[role="dialog"]');
@@ -158,7 +142,7 @@ test('Delete says what removing the provider does, removes it and leaves for the
     }
     await click(question && button(question, 'Delete'));
     expect(removeProvider.mock.calls).toEqual([['sso-1']]);
-    expect(navigate.mock.calls).toEqual([[{ to: '/sso', search: {} }]]);
+    expect(closeDetail).toHaveBeenCalledTimes(1);
 });
 
 test('the toolbar opens Change client secret', async () => {
@@ -176,5 +160,5 @@ function Reread() {
     const [current, setCurrent] = useState(step);
     reread = setCurrent;
     step = current;
-    return createElement(SsoProviderDetail, { provider: PROVIDER });
+    return createElement(SsoProviderDetail, { provider: PROVIDER, onRemoved: closeDetail });
 }

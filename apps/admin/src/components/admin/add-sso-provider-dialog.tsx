@@ -4,8 +4,7 @@
 // owner can fix here, such as an issuer whose settings can't be read, shows in the form.
 
 import { useNavigate } from '@tanstack/react-router';
-import { AppError } from '@workspace/lib/api-error';
-import { useAddSsoProvider } from '@workspace/lib/settings';
+import { isRefusedSsoProvider, useAddSsoProvider } from '@workspace/lib/settings';
 import { FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
@@ -51,7 +50,7 @@ function AddSsoProviderForm() {
                     const provider = await addProvider.mutateAsync({ domain, issuer, clientId, clientSecret });
                     await navigate({ to: '/sso', search: { providerId: provider.providerId } });
                 } catch (error) {
-                    if (!(error instanceof AppError) || (error.status !== 400 && error.status !== 409)) throw error;
+                    if (!isRefusedSsoProvider(error)) throw error;
                     if (error.status === 409) setDomainError(error.message);
                     else setRefusal(error.message);
                     return false;

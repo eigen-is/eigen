@@ -3,7 +3,6 @@
 // The step shows the TXT record to set and the guests on the domain, whom the check deletes once the owner confirmed
 // them. The toolbar above it changes the client secret.
 
-import { useNavigate } from '@tanstack/react-router';
 import { useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } from '@workspace/lib/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoProvider } from '@workspace/lib/types/sso';
@@ -20,11 +19,7 @@ import { useId, useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
 import { ProvenBadge } from './sso-providers-table';
 
-type SsoProviderDetailProps = {
-    provider: SsoProvider;
-};
-
-export function SsoProviderDetailToolbar({ provider }: SsoProviderDetailProps) {
+export function SsoProviderDetailToolbar({ provider }: { provider: SsoProvider }) {
     const [showChangeSecret, setShowChangeSecret] = useState(false);
     return (
         <div className="flex items-center gap-1 ml-auto">
@@ -42,14 +37,18 @@ export function SsoProviderDetailToolbar({ provider }: SsoProviderDetailProps) {
     );
 }
 
-export function SsoProviderDetail({ provider }: SsoProviderDetailProps) {
+type SsoProviderDetailProps = {
+    provider: SsoProvider;
+    onRemoved: () => void;
+};
+
+export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProps) {
     const removeProvider = useRemoveSsoProvider();
-    const navigate = useNavigate();
     const { domain } = provider;
 
     const handleRemove = async () => {
         await removeProvider.mutateAsync(provider.providerId);
-        await navigate({ to: '/sso', search: {} });
+        onRemoved();
     };
 
     return (
@@ -98,10 +97,10 @@ export function SsoProviderDetail({ provider }: SsoProviderDetailProps) {
     );
 }
 
-function DnsStepSection({ provider }: SsoProviderDetailProps) {
+function DnsStepSection({ provider }: { provider: SsoProvider }) {
     const { data: step } = useSsoDnsStep(provider);
     const check = useCheckSsoDnsRecord(provider.providerId);
-    // The guest list the owner confirmed, so a list read again after a failed check needs a new confirmation.
+    // The guest list the owner confirmed, so a list that changed needs a new confirmation.
     const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
     const confirmId = useId();
 
@@ -149,12 +148,7 @@ function DnsStepSection({ provider }: SsoProviderDetailProps) {
                         size="sm"
                         disabled={!confirmed}
                         pending={check.isPending}
-                        onClick={() =>
-                            check.mutate(
-                                guests.map((g) => g.id),
-                                { onError: () => setConfirmedFor(null) },
-                            )
-                        }
+                        onClick={() => check.mutate(guests.map((g) => g.id))}
                     >
                         Check record
                     </Button>

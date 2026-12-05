@@ -1,6 +1,7 @@
 // The single sign-on page's hooks send what the page gives them and refresh what each write changed. An added provider
 // joins the cached list at once, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
-// and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason.
+// and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
+// remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -46,9 +47,8 @@ const { act } = await import('react');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const { ssoKeys } = await import('../../../../core/settings/hooks/keys');
-const { useAddSsoProvider, useChangeSsoClientSecret, useCheckSsoDnsRecord, useRemoveSsoProvider } = await import(
-    '../../../../core/settings/hooks/use-sso-providers'
-);
+const { useAddSsoProvider, useChangeSsoClientSecret, useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } =
+    await import('../../../../core/settings/hooks/use-sso-providers');
 
 beforeEach(() => {
     sent.length = 0;
@@ -122,22 +122,29 @@ test('a new client secret is sent for its provider and the toast says it saved',
     expect(toasts).toEqual(['success: Client secret saved']);
 });
 
-test("a remove drops the removed provider's DNS step, so the closing detail never asks for it again", async () => {
-    answer = ok({ success: true });
+test('a remove leaves the step on screen alone, so the closing detail never asks for the removed provider', async () => {
+    answer = ok({ record: null, guests: [] });
     const { queryClient } = trackingClient();
-    queryClient.setQueryData(ssoKeys.dnsStep('sso-1'), { record: null, guests: [] });
-    const { latest, unmount } = await renderHook(useRemoveSsoProvider, queryClient);
+    const { latest, unmount } = await renderHook(() => {
+        useSsoDnsStep(PROVIDER);
+        return useRemoveSsoProvider();
+    }, queryClient);
+    answer = ok({ success: true });
     await act(async () => {
         await latest.mutateAsync('sso-1');
     });
     await unmount();
-    expect(queryClient.getQueryData(ssoKeys.dnsStep('sso-1'))).toBeUndefined();
+    expect(sent).toEqual([
+        ['step sso-1', undefined],
+        ['delete sso-1', undefined],
+    ]);
 });
 
-test('a remove refreshes the providers and the users, whose marks it cleared', async () => {
-    answer = ok({ success: true });
-    const { invalidated } = await run(useRemoveSsoProvider, 'sso-1');
-    expect(sent).toEqual([['delete sso-1', undefined]]);
-    expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
-    expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+test('a remove reads the providers and the users again however it ends, since a failure may have cleared marks', async () => {
+    for (const outcome of [ok({ success: true }), refusal(500, 'Internal Server Error')]) {
+        answer = outcome;
+        const { invalidated } = await run(useRemoveSsoProvider, 'sso-1');
+        expect(hasKey(invalidated, ssoKeys.providers())).toBe(true);
+        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    }
 });

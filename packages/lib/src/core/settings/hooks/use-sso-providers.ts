@@ -46,18 +46,20 @@ export function useAddSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        // The dialog opens the new provider at once, so it joins the cached list before the list is read again.
+        // A new provider joins the cached list before the list is read again, so it can be opened at once.
         onSuccess: (provider) => {
             queryClient.setQueryData<SsoProvider[]>(ssoKeys.providers(), (old) => old && [...old, provider]);
             invalidateSsoProviders(queryClient);
         },
-        // The add dialog shows a taken domain's 409 under Domain and a 400's long reason in the form, where the owner
-        // can read and copy it, so a toast would say it twice.
         onError: (error) => {
-            if (error instanceof AppError && (error.status === 400 || error.status === 409)) return;
-            onMutationError(error);
+            if (!isRefusedSsoProvider(error)) onMutationError(error);
         },
     });
+}
+
+// A taken domain's 409 and a 400's long reason belong in the add form, where the owner can read and copy them.
+export function isRefusedSsoProvider(error: unknown): error is AppError {
+    return error instanceof AppError && (error.status === 400 || error.status === 409);
 }
 
 export function useCheckSsoDnsRecord(providerId: string) {
@@ -103,10 +105,10 @@ export function useRemoveSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: (_, providerId) => {
-            // Dropped, not refreshed: the detail still on screen would ask the server for a provider that is gone.
-            queryClient.removeQueries({ queryKey: ssoKeys.dnsStep(providerId) });
-            invalidateSsoProviders(queryClient);
+        // A remove that failed halfway may have cleared the marks and ended sessions, so every outcome reads the list and
+        // the users again. Only the list: a refreshed step would ask the server for a provider that is gone.
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: ssoKeys.providers() });
             invalidateAdminUsers(queryClient);
         },
         onError: onMutationError,

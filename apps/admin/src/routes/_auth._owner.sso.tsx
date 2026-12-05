@@ -41,8 +41,8 @@ function SsoRoute() {
             detail={
                 providerId &&
                 (provider ? (
-                    // key: a new provider starts without the last one's guest confirmation.
-                    <SsoProviderDetail key={provider.providerId} provider={provider} />
+                    // key: each provider's detail starts fresh, without the last one's check in flight.
+                    <SsoProviderDetail key={provider.providerId} provider={provider} onRemoved={detail.close} />
                 ) : (
                     <EmptyState message="Provider not found" />
                 ))
