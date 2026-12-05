@@ -240,10 +240,10 @@ describe('the owner routes for sign-in providers', () => {
     });
 
     test('the settings page is read only from a public or listed origin, and a redirect is refused', async () => {
-        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'http://10.255.255.1/realms/acme'));
+        const unlisted = await owner('POST', PROVIDERS, input(newDomain(), 'https://10.255.255.1/realms/acme'));
         expect(unlisted.status).toBe(400);
         expect(await unlisted.text()).toBe(
-            'The login system is on a private network. List http://10.255.255.1 in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
+            'The login system is on a private network. List https://10.255.255.1 in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.',
         );
         const listsPrivate = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/private`));
         expect(listsPrivate.status).toBe(400);
@@ -251,6 +251,20 @@ describe('the owner routes for sign-in providers', () => {
         const moved = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/moved`));
         expect(moved.status).toBe(400);
         expect(await moved.text()).toStartWith(unreadable(`${SSO_STUB_ORIGIN}/moved`));
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
+    test('every address is https unless its origin is listed, and nothing is stored', async () => {
+        const plainIssuer = await owner('POST', PROVIDERS, input(newDomain(), 'http://login.example.com'));
+        expect(plainIssuer.status).toBe(400);
+        expect(await plainIssuer.text()).toBe(
+            "The login system's address http://login.example.com/.well-known/openid-configuration does not use https. Use https, or list its origin in EIGEN_SSO_PRIVATE_ORIGINS and run ./eigen setup again.",
+        );
+        const plainKeys = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/plain`));
+        expect(plainKeys.status).toBe(400);
+        expect(await plainKeys.text()).toStartWith(
+            "The login system's address http://login.example.com/jwks does not use https.",
+        );
         expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
     });
 

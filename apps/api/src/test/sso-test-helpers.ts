@@ -70,6 +70,7 @@ const settingsPages: Record<string, object> = {
     '/post': { ...addresses, token_endpoint_auth_methods_supported: ['client_secret_post'] },
     '/private': { ...addresses, jwks_uri: 'http://10.255.255.1/jwks' },
     '/incomplete': { ...addresses, jwks_uri: undefined },
+    '/plain': { ...addresses, jwks_uri: 'http://login.example.com/jwks' },
     '/common': { ...addresses, issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' },
 };
 

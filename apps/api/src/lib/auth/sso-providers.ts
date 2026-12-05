@@ -46,10 +46,13 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
     // An owner may paste the settings page's own address, such as authentik's OpenID Configuration URL.
     const url = computeDiscoveryUrl(input.issuer.trim().replace(/\/\.well-known\/openid-configuration$/, ''));
     const context = await auth.$context;
+    // isTrustedOrigin reads `this`.
+    const trusted = (address: string) => context.isTrustedOrigin(address);
+    requireHttps([url], trusted);
     let page: OIDCDiscoveryDocument;
     try {
-        // The plugin's own fetch, by the rule its sign-in fetches follow. isTrustedOrigin reads `this`.
-        page = await fetchDiscoveryDocument(url, undefined, (address) => context.isTrustedOrigin(address));
+        // The plugin's own fetch, by the rule its sign-in fetches follow.
+        page = await fetchDiscoveryDocument(url, undefined, trusted);
         // The plugin compares the token's issuer exactly, so the issuer is the page's own, trailing slash included.
         validateDiscoveryDocument(page, page.issuer);
     } catch (error) {
@@ -62,6 +65,10 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         }
         throw new ApiError(400, `Eigen could not read the login system's settings at ${url}: ${error.message}`);
     }
+    requireHttps(
+        [page.issuer, page.authorization_endpoint, page.token_endpoint, page.jwks_uri, page.userinfo_endpoint],
+        trusted,
+    );
     // A template's addresses, such as those on Microsoft's common page, sign in people of every tenant, and the plugin
     // checks the issuer only on an ID token.
     if (page.issuer.includes('{')) {
@@ -193,6 +200,20 @@ function requireNoProvider(domain: string): void {
         .where(eq(ssoProvider.domain, domain))
         .get();
     if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
+}
+
+// Over plain http anyone on the way could answer for the provider and sign in as anyone on its domain, so only an origin
+// the self-hoster listed, such as a login system on a home network, may use it.
+function requireHttps(addresses: readonly (string | undefined)[], trusted: (address: string) => boolean): void {
+    const plain = addresses.find(
+        (address) => address !== undefined && !/^https:\/\//i.test(address) && !trusted(address),
+    );
+    if (plain) {
+        throw new ApiError(
+            400,
+            `The login system's address ${plain} does not use https. Use https, or list its origin in EIGEN_SSO_PRIVATE_ORIGINS and run ./eigen setup again.`,
+        );
+    }
 }
 
 // The first label of the TXT record's name, which is also the plugin's name for the token's row.
