@@ -54,11 +54,11 @@ Once the owner has [set up single sign-on](/support/admin/single-sign-on) for a 
 - **Allowed**: the member may use SSO and hasn't signed in with it yet.
 - **Signs in with SSO**: the member has signed in with SSO. The list shows **SSO** beside their role.
 
-To allow every such member at once, click the **Allow SSO for everyone** button in the toolbar of the [**Users**](/admin/users) page. It shows only while at least one member can be allowed. The confirmation names how many members it allows. Click **Allow**.
+To allow every such member at once, click the **Allow SSO for everyone** button in the toolbar of the [**Users**](/admin/users) page. It shows only while at least one member can be allowed. The confirmation names the member, or how many members it allows. Click **Allow**.
 
 Before you allow someone, make sure the account is really theirs. SSO lets them into the account as it is, and its password, sessions and app passwords keep working for whoever already has them. If the account isn't the person's own, [delete it](#remove-a-member) instead. If you're not sure who knows its password, [reset the password](#reset-a-members-password) first, which signs everyone out, and then allow SSO.
 
-There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again, or delete their account.
+There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again. Deleting their account doesn't keep them out: their next SSO sign-in makes a new account. To keep someone out for good, remove them at your login system as well.
 
 ## Remove a member
 

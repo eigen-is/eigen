@@ -16,7 +16,7 @@ Only the server owner can do this. To open the page, sign in as the owner, go to
 
 At your login system, create an OpenID Connect client for Eigen that uses a client secret. Keep its client ID, its client secret, and its issuer address at hand.
 
-The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account.
+The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account. For the same reason, people must not be able to change their own email address there: someone who enters a member's address could sign in to that member's account once an admin allows SSO for it.
 
 ## Add a sign-in provider
 
