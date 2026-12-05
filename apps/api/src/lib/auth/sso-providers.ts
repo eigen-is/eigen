@@ -62,6 +62,14 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
         }
         throw new ApiError(400, `Eigen could not read the login system's settings at ${url}: ${error.message}`);
     }
+    // A template's addresses, such as those on Microsoft's common page, sign in people of every tenant, and the plugin
+    // checks the issuer only on an ID token.
+    if (page.issuer.includes('{')) {
+        throw new ApiError(
+            400,
+            `The login system's issuer is a template (${page.issuer}). Use the address for your own tenant, not common or organizations.`,
+        );
+    }
     try {
         await auth.api.registerSSOProvider({
             body: {

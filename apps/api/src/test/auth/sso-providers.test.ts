@@ -278,6 +278,15 @@ describe('the owner routes for sign-in providers', () => {
         expect(added.issuer).toBe(SSO_STUB_ORIGIN);
     });
 
+    test("a template issuer, such as on Microsoft's common page, is refused and nothing is stored", async () => {
+        const common = await owner('POST', PROVIDERS, input(newDomain(), `${SSO_STUB_ORIGIN}/common`));
+        expect(common.status).toBe(400);
+        expect(await common.text()).toBe(
+            "The login system's issuer is a template (https://login.microsoftonline.com/{tenantid}/v2.0). Use the address for your own tenant, not common or organizations.",
+        );
+        expect(getAuthDrizzleDb().select().from(ssoProvider).all()).toEqual([]);
+    });
+
     test('a new client secret is stored, and the logins, the marks and the proven domain stay', async () => {
         const { domain, providerId } = await prove(await add(newDomain()));
         const profile = { sub: crypto.randomUUID(), email: `sid-${crypto.randomUUID()}@${domain}`, name: 'Sid' };
