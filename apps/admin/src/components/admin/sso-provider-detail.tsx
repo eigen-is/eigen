@@ -7,7 +7,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } from '@workspace/lib/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoProvider } from '@workspace/lib/types/sso';
-import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { CopyInput } from '@workspace/ui/components/copy-input';
@@ -15,9 +14,11 @@ import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
 import { Label } from '@workspace/ui/components/label';
 import { DetailSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Separator } from '@workspace/ui/components/separator';
 import { KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
+import { ProvenBadge } from './sso-providers-table';
 
 type SsoProviderDetailProps = {
     provider: SsoProvider;
@@ -67,9 +68,12 @@ export function SsoProviderDetail({ provider }: SsoProviderDetailProps) {
             </div>
 
             {provider.domainVerified ? (
-                <DetailSection label="Domain">
-                    <p>Domain proven. Admins allow members on {domain} to sign in with SSO in Users.</p>
-                </DetailSection>
+                <>
+                    <Separator />
+                    <DetailSection label="Domain">
+                        <p>Domain proven. Admins allow members on {domain} to sign in with SSO in Users.</p>
+                    </DetailSection>
+                </>
             ) : (
                 <DnsStepSection provider={provider} />
             )}
@@ -94,18 +98,6 @@ export function SsoProviderDetail({ provider }: SsoProviderDetailProps) {
     );
 }
 
-export function ProvenBadge({ provider }: SsoProviderDetailProps) {
-    return provider.domainVerified ? (
-        <Badge variant="secondary" className="text-xs">
-            proven
-        </Badge>
-    ) : (
-        <Badge variant="outline" className="text-xs text-muted-foreground">
-            not proven
-        </Badge>
-    );
-}
-
 function DnsStepSection({ provider }: SsoProviderDetailProps) {
     const { data: step } = useSsoDnsStep(provider);
     const check = useCheckSsoDnsRecord(provider.providerId);
@@ -120,52 +112,55 @@ function DnsStepSection({ provider }: SsoProviderDetailProps) {
     const confirmed = guests.length === 0 || confirmedFor === guestKey;
 
     return (
-        <DetailSection label="Prove the domain">
-            <div className="space-y-4">
-                {step.record && (
-                    <>
-                        <p className="text-muted-foreground">
-                            Add this TXT record to the DNS of {provider.domain}. Until it is checked, nobody signs in
-                            through this provider.
-                        </p>
-                        <CopyInput label="Name" value={step.record.name} />
-                        <CopyInput label="Value" value={step.record.value} />
-                    </>
-                )}
-                {guests.length > 0 && (
-                    <>
-                        <p className="text-muted-foreground">
-                            These guests have addresses on {provider.domain}. Once the domain is proven, those addresses
-                            belong to members, so the check deletes these guests.
-                        </p>
-                        <GuestList guests={guests} />
-                        <div className="flex items-center gap-2">
-                            <Checkbox
-                                id={confirmId}
-                                checked={confirmed}
-                                onCheckedChange={(checked) => setConfirmedFor(checked === true ? guestKey : null)}
-                            />
-                            <Label htmlFor={confirmId} className="text-sm font-normal">
-                                Delete {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`}
-                            </Label>
-                        </div>
-                    </>
-                )}
-                <Button
-                    size="sm"
-                    disabled={!confirmed}
-                    pending={check.isPending}
-                    onClick={() =>
-                        check.mutate(
-                            guests.map((g) => g.id),
-                            { onError: () => setConfirmedFor(null) },
-                        )
-                    }
-                >
-                    Check record
-                </Button>
-            </div>
-        </DetailSection>
+        <>
+            <Separator />
+            <DetailSection label="Prove the domain">
+                <div className="space-y-4">
+                    {step.record && (
+                        <>
+                            <p className="text-muted-foreground">
+                                Add this TXT record to the DNS of {provider.domain}. Until it is checked, nobody signs
+                                in through this provider.
+                            </p>
+                            <CopyInput label="Name" value={step.record.name} />
+                            <CopyInput label="Value" value={step.record.value} />
+                        </>
+                    )}
+                    {guests.length > 0 && (
+                        <>
+                            <p className="text-muted-foreground">
+                                These guests have addresses on {provider.domain}. Once the domain is proven, those
+                                addresses belong to members, so the check deletes these guests.
+                            </p>
+                            <GuestList guests={guests} />
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    id={confirmId}
+                                    checked={confirmed}
+                                    onCheckedChange={(checked) => setConfirmedFor(checked === true ? guestKey : null)}
+                                />
+                                <Label htmlFor={confirmId} className="text-sm font-normal">
+                                    Delete {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`}
+                                </Label>
+                            </div>
+                        </>
+                    )}
+                    <Button
+                        size="sm"
+                        disabled={!confirmed}
+                        pending={check.isPending}
+                        onClick={() =>
+                            check.mutate(
+                                guests.map((g) => g.id),
+                                { onError: () => setConfirmedFor(null) },
+                            )
+                        }
+                    >
+                        Check record
+                    </Button>
+                </div>
+            </DetailSection>
+        </>
     );
 }
 

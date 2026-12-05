@@ -1,7 +1,7 @@
-// A labelled text field a form can't do without, such as a name or a title. Once its form's Save was pressed, a blank
-// value shows the field's message under it and marks the field invalid, so the shell focuses it, unless the user may
-// not change it; a reason from elsewhere, such as a name the server says is taken, shows the same way. An addon, such
-// as a color swatch, sits inside the field before the text.
+// A labelled text field a form can't do without, such as a name, a title or a secret. Once its form's Save was
+// pressed, a blank value shows the field's message under it and marks the field invalid, so the shell focuses it,
+// unless the user may not change it; a reason from elsewhere, such as a name the server says is taken, shows the same
+// way. An addon, such as a color swatch, sits inside the field before the text.
 
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';

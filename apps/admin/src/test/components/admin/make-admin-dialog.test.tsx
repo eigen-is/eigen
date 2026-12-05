@@ -1,5 +1,6 @@
-// Make admin keeps the dialog contract. It says why a member who signs in with SSO needs a password, suggests one the
-// admin may edit, and sends it with the member. A failure keeps the dialog open, and a retry sends the same password.
+// Make admin keeps the dialog contract. It says why a member who signs in with SSO needs a password and what setting it
+// ends, suggests one the admin may edit, and sends it with the member. A failure keeps the dialog open, and a retry
+// sends the same password.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -63,11 +64,11 @@ test('Make admin keeps the dialog contract', async () => {
     });
 });
 
-test('it says why a password is needed and sends it with the member, and the dialog closes', async () => {
+test('it says why a password is needed and what it ends, sends it with the member, and the dialog closes', async () => {
     ({ unmount } = await renderInDocument(createElement(Detail)));
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Make Ada an admin');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-        'This person signs in with SSO. As an admin they need a password. Set one now.',
+        'This person signs in with SSO, and an admin signs in with a password. They are signed out everywhere and their app passwords stop working. Share the new password with them securely.',
     );
     expect(field('Password')).toHaveProperty('value', expect.stringMatching(/^[a-zA-Z2-9]{12}$/));
     await type('Password', 'correct horse');

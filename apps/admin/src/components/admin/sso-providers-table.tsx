@@ -1,15 +1,16 @@
-// The list of the owner's sign-in providers on the single sign-on page, one row per domain with whether the domain is
-// proven, and the toolbar above it whose + adds a provider. A click on a row opens that provider's detail. A server
-// has a few providers at most, so the list has no search and no sort.
+// The list of the owner's sign-in providers on the single sign-on page, one row per domain with a badge that says
+// whether the domain is proven, and the toolbar above it whose + adds a provider. A click on a row opens that
+// provider's detail, which shows the same badge. A server has a few providers at most, so the list has no search and
+// no sort.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
+import { Badge } from '@workspace/ui/components/badge';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
-import { ProvenBadge } from './sso-provider-detail';
 
 export function SsoProvidersToolbar() {
     const [showAddDialog, setShowAddDialog] = useState(false);
@@ -54,5 +55,17 @@ export function SsoProvidersTable({ providers, activeProviderId, onRowClick }: S
                 </button>
             ))}
         </div>
+    );
+}
+
+export function ProvenBadge({ provider }: { provider: SsoProvider }) {
+    return provider.domainVerified ? (
+        <Badge variant="secondary" className="text-xs">
+            proven
+        </Badge>
+    ) : (
+        <Badge variant="outline" className="text-xs text-muted-foreground">
+            not proven
+        </Badge>
     );
 }

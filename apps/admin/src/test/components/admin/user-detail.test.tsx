@@ -189,7 +189,7 @@ test('Save of admin on a member who signs in with SSO asks for a password, which
     makeAdmin.mockClear();
     const detail = await renderDetail({ ...account(USER, 'member'), sso: 'linked' });
     await saveAsAdmin(detail);
-    expect(prompt()?.textContent).toContain('This person signs in with SSO. As an admin they need a password.');
+    expect(prompt()?.textContent).toContain('This person signs in with SSO, and an admin signs in with a password.');
     expect(updateRole).not.toHaveBeenCalled();
     await pick(promptButton('Make admin'));
     expect(makeAdmin.mock.calls).toEqual([

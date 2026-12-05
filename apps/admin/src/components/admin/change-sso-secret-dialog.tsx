@@ -1,6 +1,6 @@
 // The owner's dialog that gives a sign-in provider a new client secret, such as when the old one expires at the login
-// system. The provider's detail opens it from its toolbar. Only the secret changes, so the people who sign in through
-// the provider and the members allowed to stay as they are.
+// system. The provider's detail opens it from its toolbar. Only the secret changes: everyone who signs in through the
+// provider keeps their login, and members allowed to use SSO stay allowed.
 
 import { useChangeSsoClientSecret } from '@workspace/lib/settings';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
