@@ -8,7 +8,7 @@ order: 55
 updated: 2026-12-05
 ---
 
-Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then prove that the domain is yours with a DNS record. Admins then choose which members may use SSO.
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then prove that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in.
 
 Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
 
@@ -16,7 +16,9 @@ Only the server owner can do this. To open the page, sign in as the owner, go to
 
 At your login system, create an OpenID Connect client for Eigen that uses a client secret. Keep its client ID, its client secret, and its issuer address at hand.
 
-The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account. For the same reason, people must not be able to change their own email address there: someone who enters a member's address could sign in to that member's account once an admin allows SSO for it.
+The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account.
+
+Everyone your login system lets use this client, with an address on the domain, can sign in to Eigen, and a new address becomes a new member at its first sign-in. So let only the people who should use Eigen use the client. People must also not be able to choose or change their own email address there: someone who enters a member's address could sign in to that member's account once an admin allows SSO for it.
 
 ## Add a sign-in provider
 
@@ -30,7 +32,7 @@ The login system must give each person an ID that it never gives to anyone else,
 
 A domain can have one provider. If it already has one, Eigen says so under **Domain**. If Eigen can't read the login system's settings, the message names the address it tried, so you can check the issuer.
 
-When your login system is on a private network, Eigen refuses it and names the setting it needs: whoever runs the server lists the login system's address in `EIGEN_SSO_PRIVATE_ORIGINS` and runs `./eigen setup` again.
+The issuer and every address in the login system's settings must use https. When your login system is on a private network, or one of its addresses doesn't use https, Eigen refuses it and names the setting it needs: whoever runs the server lists the login system's origin, such as `https://auth.home.lan`, in `EIGEN_SSO_PRIVATE_ORIGINS` and runs `./eigen setup` again.
 
 ## Prove the domain
 
@@ -42,7 +44,7 @@ A new provider shows **not proven** until you prove the domain.
 
 If the record doesn't show yet, Eigen says "The DNS record is not there yet. A change can take a while to show." Wait a little and click **Check record** again.
 
-Once the check passes, the provider shows **proven**. Admins can then allow members on that domain to use SSO from the **Users** page: see [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
+Once the check passes, the provider shows **proven**. Admins can then allow existing members on that domain to use SSO from the **Users** page: see [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on). Someone on the domain without an account gets one at their first SSO sign-in, with no admin step.
 
 ### Guests on the domain
 
@@ -70,4 +72,4 @@ The domain and the issuer of a provider can't be changed. To change either, dele
 
 Members on the domain keep their accounts, and their app passwords keep working. Anyone signed in through the provider is signed out. Addresses on the domain still belong to members, so nobody on it can be a guest. An account that was made by an SSO sign-in has no password until an admin [resets it](/support/admin/manage-members#reset-a-members-password).
 
-If you add the provider again, its redirect address stays the same, but you prove the domain again with a new TXT record, and admins allow the members again.
+If you add the provider again, its redirect address stays the same, but you prove the domain again with a new TXT record, and admins allow existing members again.

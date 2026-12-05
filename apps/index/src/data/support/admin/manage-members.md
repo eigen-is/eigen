@@ -58,7 +58,7 @@ To allow every such member at once, click the **Allow SSO for everyone** button 
 
 Before you allow someone, make sure the account is really theirs. SSO lets them into the account as it is, and its password, sessions and app passwords keep working for whoever already has them. If the account isn't the person's own, [delete it](#remove-a-member) instead. If you're not sure who knows its password, [reset the password](#reset-a-members-password) first, which signs everyone out, and then allow SSO.
 
-There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again. Deleting their account doesn't keep them out: their next SSO sign-in makes a new account. To keep someone out for good, remove them at your login system as well.
+There is no button to take this back. To end a member's SSO sign-in, [reset their password](#reset-a-members-password), which also ends their permission until an admin allows it again, as **Allow SSO for everyone** does. To keep someone out for good, remove them at your login system as well.
 
 ## Remove a member
 
@@ -74,5 +74,7 @@ Deleting a user permanently removes their account, files, emails, contacts, and 
 4. Read the confirmation and click to confirm.
 
 The account and all associated data are deleted. Owners cannot be removed this way.
+
+Deleting doesn't keep out someone who can sign in with [SSO](#allow-single-sign-on): their next SSO sign-in makes a new account. Remove them at your login system as well.
 
 Where the person still appears, such as in a share list, a chat, or an event's guest list, they show as their name followed by **(deleted)**. A member deleted before Eigen 0.5.0 shows as **Deleted account** in a file's history, and as their email address in older chats and comments. If you later create an account with the same address, it is a new person: it gets none of the old account's shares, chats, or invitations.
