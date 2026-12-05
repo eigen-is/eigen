@@ -18,6 +18,8 @@ const PAGE = 100;
 const TOTAL = 103;
 const calls: ListMembersQuery[] = [];
 const authCalls: [string, unknown][] = [];
+// The refusal the next setRole answers with, if any.
+let setRoleError: { status: number; message: string } | null = null;
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     authClient: {
         admin: {
@@ -27,7 +29,7 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
             },
             setRole: async (body: unknown) => {
                 authCalls.push(['setRole', body]);
-                return { data: {}, error: null };
+                return setRoleError ? { data: null, error: setRoleError } : { data: {}, error: null };
             },
         },
         organization: {
@@ -71,7 +73,7 @@ afterAll(() => {
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
-const { useCreateUser, useMembers } = await import('../../../../core/admin/hooks/use-members');
+const { useCreateUser, useMembers, useUpdateMemberRole } = await import('../../../../core/admin/hooks/use-members');
 
 type Result = ReturnType<typeof useMembers>;
 
@@ -126,5 +128,31 @@ test('useCreateUser makes an admin an organization admin the way the Role select
         ['updateMemberRole', { memberId: 'new-member', role: 'admin', organizationId: 'org1' }],
         ['setRole', { userId: 'new-user', role: 'admin' }],
     ]);
+    await act(() => root.unmount());
+});
+
+test("useUpdateMemberRole fails when the user's own role can't be written, after the member role was", async () => {
+    authCalls.length = 0;
+    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
+    const seen: { latest: ReturnType<typeof useUpdateMemberRole> | null } = { latest: null };
+    function RoleHarness() {
+        seen.latest = useUpdateMemberRole('org1');
+        return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => {
+        root.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RoleHarness)));
+    });
+    let failure: unknown = null;
+    await act(async () => {
+        await seen.latest
+            ?.mutateAsync({ memberId: 'm1', userId: 'u1', role: 'admin' })
+            .catch((error: unknown) => (failure = error));
+    });
+    setRoleError = null;
+
+    expect(authCalls.map(([call]) => call)).toEqual(['updateMemberRole', 'setRole']);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toMatchObject({ status: 403, message: 'You are not allowed to change users role' });
     await act(() => root.unmount());
 });

@@ -56,7 +56,8 @@ async function setMemberRole(
     });
     if (error) throw authFailure(error, 'Failed to update member role');
     // Keep user.role in sync so useIsAdmin works without an API call
-    await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
+    const { error: roleError } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
+    if (roleError) throw authFailure(roleError, 'Failed to update user role');
     return data;
 }
 
