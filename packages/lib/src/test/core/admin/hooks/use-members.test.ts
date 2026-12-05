@@ -214,6 +214,18 @@ test('a role save refused after the member role was written fails, and still rea
     }
 });
 
+test("a demotion takes the user's own admin role away first, so a refusal leaves both roles admin", async () => {
+    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
+    const { failure } = await mutate(() => useUpdateMemberRole('org1'), {
+        memberId: 'm1',
+        userId: 'u1',
+        role: 'member' as const,
+    });
+    setRoleError = null;
+    expect(failure).toMatchObject({ status: 403 });
+    expect(authCalls).toEqual([['setRole', { userId: 'u1', role: 'user' }]]);
+});
+
 test('useAllowSso marks exactly the given accounts and refreshes the users list', async () => {
     const { invalidated } = await mutate(useAllowSso, ['u1', 'u2']);
     expect(authCalls).toEqual([['sso-mark', { userIds: ['u1', 'u2'] }]]);
@@ -230,10 +242,14 @@ test('a refused SSO mark reads the users list again, since one account no longer
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
-test('a password reset refreshes the users list, since it ends an SSO sign-in', async () => {
-    const { invalidated } = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
+test('a password reset reads the users list again however it ends, since it ends an SSO sign-in', async () => {
+    const done = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
     expect(authCalls).toEqual([['password', { userId: 'u1', password: 'correct horse' }]]);
-    expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    passwordReply = { data: null, error: { status: 500, value: 'Internal Server Error' }, status: 500 };
+    const failed = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
+    passwordReply = { data: { success: true }, error: null, status: 200 };
+    expect(failed.failure).toMatchObject({ status: 500 });
+    for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
 test('making an SSO member an admin sets the password first, then both roles', async () => {

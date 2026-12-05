@@ -77,21 +77,22 @@ export function useDeleteUser(organizationId?: string) {
     });
 }
 
-// A reset also ends the person's SSO sign-in, so the users list refreshes their state.
+// A reset also ends the person's SSO sign-in, even one that failed after the new password was set, so the users list
+// reads their state again however it ends.
 export function useResetUserPassword() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (input: { userId: string; password: string }) => setPassword(input),
         onSuccess: () => {
-            invalidateAdminUsers(queryClient);
             toast.success('Password has been reset');
         },
+        onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,
     });
 }
 
 // A member who signs in with SSO needs a password as an admin, so the password goes first. A failed role write keeps
-// the password; a retry sends all three again.
+// the password; a retry sends the password and both roles again.
 export function useMakeAdminWithPassword(organizationId?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -157,21 +158,29 @@ export function useCreateUser(organizationId?: string) {
     });
 }
 
-// Two writes, so a refused second one leaves the org role written while user.role is not: every caller reads the
-// members and users again however it ends.
+// Two writes, and the one that gives admin power goes last: a promotion writes the org role, then user.role, and a
+// demotion takes user.role away first. So a refused second write never leaves the admin plugin's powers behind a row
+// that reads Member.
 async function setMemberRole(
     organizationId: string | undefined,
     { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
 ) {
-    const { data, error } = await authClient.organization.updateMemberRole({
-        memberId,
-        role,
-        organizationId,
-    });
-    if (error) throw authFailure(error, 'Failed to update member role');
+    const writeOrgRole = async () => {
+        const { data, error } = await authClient.organization.updateMemberRole({ memberId, role, organizationId });
+        if (error) throw authFailure(error, 'Failed to update member role');
+        return data;
+    };
     // user.role mirrors the org role, so useIsAdmin needs no API call.
-    const { error: roleError } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
-    if (roleError) throw authFailure(roleError, 'Failed to update user role');
+    const writeUserRole = async () => {
+        const { error } = await authClient.admin.setRole({ userId, role: role === 'member' ? 'user' : 'admin' });
+        if (error) throw authFailure(error, 'Failed to update user role');
+    };
+    if (role === 'member') {
+        await writeUserRole();
+        return writeOrgRole();
+    }
+    const data = await writeOrgRole();
+    await writeUserRole();
     return data;
 }
 
