@@ -34,7 +34,7 @@ When your login system is on a private network, Eigen refuses it and names the s
 
 ## Prove the domain
 
-A new provider shows **not proven**, and nobody signs in through it until you prove the domain.
+A new provider shows **not proven** until you prove the domain.
 
 1. Open the provider on the [**Single sign-on**](/admin/sso) page.
 2. Under **Prove the domain**, copy the **Name** and the **Value**, and add a TXT record with them in your domain's DNS settings.
