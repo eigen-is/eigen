@@ -94,13 +94,14 @@ export class Mail {
                     });
                 }
             },
+            // Only the inbox's own rows change its unread count.
             flagsChanged: (messageId, mailbox) => {
                 this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
-                this.readNotificationOnceInboxRead();
+                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
                 this.emit(SSEventType.MAIL_DELETED, { messageId, mailbox });
-                this.readNotificationOnceInboxRead();
+                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
         // Every user Home has a Mail, and with mail off it seeds and cleans nothing. Its folder watchers start
@@ -112,6 +113,7 @@ export class Mail {
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true, arrival: false });
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
+        this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
     }
 
     private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
