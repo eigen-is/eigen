@@ -323,6 +323,8 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox', 
 
 test('the folder picker moves to Spam', async () => {
     await open('/box/inbox');
+    // The list takes the focus a moment after it mounts, and a submenu closes when the focus leaves it.
+    await waitUntil(() => row(0)?.closest('[tabindex="0"]') === document.activeElement, 'the list to take the focus');
     moves.length = 0;
     const folder = await menuItem(0, 'Move to folder');
     await settle(() => folder?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
