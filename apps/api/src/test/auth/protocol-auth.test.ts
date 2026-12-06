@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
-import type { TestUser } from '../setup';
-import { app, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { basicAuth } from '../dav-test-helpers';
+import type { TestContext, TestUser } from '../setup';
+import { app, createTestGuest, createTestUser, extractSessionToken, getTestContext, present } from '../setup';
 
 describe('Protocol Auth', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let verifyProtocolAuth: typeof import('../../lib/auth/protocol-auth').verifyProtocolAuth;
     let auth: typeof import('../../lib/auth/auth').auth;
 
@@ -108,7 +109,7 @@ describe('Protocol Auth', () => {
                 const res = await app.handle(
                     new Request('http://localhost/dav/', {
                         method: 'PROPFIND',
-                        headers: { Authorization: `Basic ${btoa(`${email}:${password}`)}`, Depth: '0' },
+                        headers: { Authorization: basicAuth(email, password), Depth: '0' },
                     }),
                 );
                 expect(res.status).toBe(401);
@@ -154,9 +155,7 @@ describe('Protocol Auth', () => {
                 cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}`,
             },
         });
-        expect(created?.key).toBeDefined();
-
-        const user = await verifyProtocolAuth(ctx.alice.user.email, created!.key!);
+        const user = await verifyProtocolAuth(ctx.alice.user.email, created.key);
         expect(user.id).toBe(ctx.alice.user.id);
     });
 
@@ -168,7 +167,7 @@ describe('Protocol Auth', () => {
             },
         });
 
-        await expect(verifyProtocolAuth(ctx.bob.user.email, created!.key!)).rejects.toThrow();
+        await expect(verifyProtocolAuth(ctx.bob.user.email, created.key)).rejects.toThrow();
     });
 
     test('internal auth endpoint accepts correct password', async () => {
@@ -206,7 +205,7 @@ describe('Protocol Auth', () => {
             new Request('http://localhost/dav/', {
                 method: 'PROPFIND',
                 headers: {
-                    Authorization: `Basic ${btoa(`${ctx.alice.user.email}:testpassword123`)}`,
+                    Authorization: basicAuth(ctx.alice.user.email),
                     Depth: '0',
                 },
             }),
@@ -219,7 +218,7 @@ describe('Protocol Auth', () => {
             new Request('http://localhost/dav/', {
                 method: 'PROPFIND',
                 headers: {
-                    Authorization: `Basic ${btoa(`${ctx.alice.user.email}:wrongpassword`)}`,
+                    Authorization: basicAuth(ctx.alice.user.email, 'wrongpassword'),
                     Depth: '0',
                 },
             }),
@@ -343,16 +342,15 @@ describe('Protocol Auth', () => {
                 returnHeaders: true,
                 body: { email, password: primaryPassword },
             });
-            const sessionToken =
-                (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+            const sessionToken = extractSessionToken(signIn.headers);
             const created = await auth.api.createApiKey({
                 body: { name: 'twofa-app-password' },
                 headers: { cookie: `better-auth.session_token=${sessionToken}` },
             });
-            appPassword = created!.key!;
+            appPassword = created.key;
 
             const row = await getUserByEmail(email);
-            userId = row!.id;
+            userId = present(row, 'the new member').id;
 
             // Flip the real column true — reproduces the exact production end-state the gate keys on.
             await getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, userId));
@@ -451,7 +449,7 @@ describe('Protocol Auth', () => {
                 body: { name: 'saturation-app-password' },
                 headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
             });
-            const appPassword = created!.key!;
+            const appPassword = created.key;
 
             // Saturate the email bucket: the primary-password path is now refused with 429.
             for (let i = 0; i < 10; i++) {

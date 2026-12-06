@@ -6,9 +6,8 @@ import * as Y from 'yjs';
 
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, drivePost, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // A genuine Yjs sync-update frame (MESSAGE_SYNC=0 + messageYjsUpdate), the exact
 // shape the client sends and CollabDocument.handleMessage applies to the shared doc.
@@ -74,7 +73,7 @@ function sendBytes(sock: WebSocket, bytes: Uint8Array): void {
 // allocates the per-event ElysiaWS wrappers whose identity mismatch this fix addresses;
 // app.handle() never completes the upgrade.
 describe('Collab edited file-events', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let ownerId: string;
     let mountId: string;
     let token: string;

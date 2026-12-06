@@ -12,10 +12,11 @@ import { getHome } from '../../lib/home';
 import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
+import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Team Calendar Share (push to existing members)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
     let teamId: string;
     let aliceCalendarId: string;
@@ -240,7 +241,7 @@ describe('Team Calendar Share (push to existing members)', () => {
 });
 
 describe('Regression: Team calendar permission enforcement', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
     let permTeamId: string;
     let permTeamCalId: string;
@@ -420,7 +421,7 @@ describe('Regression: Team calendar permission enforcement', () => {
 });
 
 describe('Team calendar administration', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let adminTeamId: string;
     let adminTeamCalId: string;
 
@@ -687,7 +688,7 @@ describe('Team calendar administration', () => {
 });
 
 describe("A team that is no longer among the member's teams", () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
 
     beforeAll(async () => {

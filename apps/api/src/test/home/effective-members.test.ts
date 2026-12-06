@@ -2,9 +2,18 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { testRef } from '../reference-test-helpers';
-import { assertJson, authedRequest, driveGet, drivePost, drivePut, findOrFail, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    driveGet,
+    drivePost,
+    drivePut,
+    findOrFail,
+    firstMountId,
+    getTestContext,
+} from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
@@ -13,14 +22,13 @@ function getEffectiveMembers(token: string, ownerId: string, mountId: string, pa
 }
 
 describe('Effective Members', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
     });

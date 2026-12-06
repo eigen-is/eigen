@@ -5,18 +5,11 @@ import { requireAdmin } from '../../lib/auth/access';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
-import { authedRequest, getTestContext } from '../setup';
-
-// Mirrors setup.ts's extractSessionToken so this file stays self-contained (do not edit setup.ts).
-function extractSessionToken(headers: Headers): string {
-    const setCookie = headers.get('set-cookie') || '';
-    const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-    if (!match) throw new Error(`Session token not found in set-cookie header: ${setCookie}`);
-    return match[1];
-}
+import type { TestContext } from '../setup';
+import { authedRequest, extractSessionToken, getTestContext } from '../setup';
 
 describe('Org role privilege escalation: requireAdmin is scoped to the default org', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let defaultOrgId: string;
     let attackerId: string;
     let attackerToken: string;

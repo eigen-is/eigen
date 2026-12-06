@@ -2,10 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TeamSettings } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
 
 describe('Team settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let ownerId: string;
 
     beforeAll(async () => {

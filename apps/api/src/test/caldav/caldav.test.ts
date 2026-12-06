@@ -7,10 +7,11 @@ import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';
 import { receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
+import type { TestContext } from '../setup';
 import { app, createTestUser, findOrFail, getTestContext } from '../setup';
 
 describe('CalDAV', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let userId: string;
     let defaultCalendarId: string;
 

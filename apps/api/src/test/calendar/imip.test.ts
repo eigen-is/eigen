@@ -19,6 +19,7 @@ import { basicAuth } from '../dav-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Inbound iMIP acts only on a message our verifying MTA authenticated. These helpers stand in for
@@ -434,7 +435,7 @@ describe("iMIP mail on a user's behalf", () => {
 });
 
 describe('iMIP Inbound Processing (integration)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -654,7 +655,7 @@ describe('iMIP Inbound Processing (integration)', () => {
 });
 
 describe('iMIP METHOD:REPLY inbound (integration)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
 
     beforeAll(async () => {
@@ -753,7 +754,7 @@ describe('iMIP METHOD:REPLY inbound (integration)', () => {
 });
 
 describe('iMIP RSVP Reply to External Organizer', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -921,7 +922,7 @@ describe('Calendar recurrence DoS guard (audit P2-7)', () => {
 });
 
 describe('Calendar timezone crash (audit P1-7b, integration)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
 
     beforeAll(async () => {
@@ -1015,7 +1016,7 @@ describe('Calendar timezone crash (audit P1-7b, integration)', () => {
 // A row poisoned BEFORE the ingestion fix (bad TZID stored verbatim) must not 500 reads forever.
 // A REQUEST whose parsed zone is that TZID stands in for such a row; isolated on `charlie`.
 describe('Calendar timezone read-side degrade (audit P1-7b)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calendarId: string;
 
     async function receivePoisonedInvite(uid: string): Promise<string> {
@@ -1116,7 +1117,7 @@ describe('Calendar timezone read-side degrade (audit P1-7b)', () => {
 // Isolated on `bob` so the P1-7b Windows-TZID events created on alice's calendar above can't
 // poison bob's range fetch (a single bad recurring TZID makes every getEventsInRange throw).
 describe('iMIP inbound sender binding (audit P1-7a)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let bobCalendarId: string;
 
     beforeAll(async () => {
@@ -1627,7 +1628,7 @@ describe('iMIP inbound sender binding (audit P1-7a)', () => {
 // An external organizer editing or canceling ONE occurrence of a recurring meeting sends a lone VEVENT with a
 // RECURRENCE-ID. It reaches that occurrence of the attendee's series alone, never the whole series.
 describe('iMIP inbound single-occurrence scoping (audit #A/#B)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     const ORG = 'external.series.organizer@example.com';
 
     const VTIMEZONE_NY = [
@@ -2362,7 +2363,7 @@ describe('iMIP inbound single-occurrence scoping (audit #A/#B)', () => {
 // Home: acting on it would stamp their own event as somebody else's copy, after which every CalDAV PUT on
 // it is reduced to alarms.
 describe('iMIP inbound self-addressed messages', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

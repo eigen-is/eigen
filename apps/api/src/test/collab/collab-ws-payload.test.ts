@@ -5,9 +5,8 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
+import type { TestContext } from '../setup';
 import { getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // Regression net for collab/Yjs audit finding #5 (deep-dive doc removed — see git history): app.ts
 // must keep an explicit maxPayloadLength on the root websocket config — Bun's
@@ -110,7 +109,7 @@ describe('Collab WS payload limits (audit finding #5)', () => {
     let appWsOptions: Record<string, unknown>;
 
     beforeAll(async () => {
-        const ctx: TestCtx = await getTestContext();
+        const ctx: TestContext = await getTestContext();
         // The seam Elysia hands to Bun.serve — only root-instance config counts.
         appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
     });
@@ -175,7 +174,7 @@ describe('Collab WS deflate output', () => {
     // deflated whole (a state vector past ~170 clients) would never load there. Bun's shared compressor
     // (`perMessageDeflate: true`) stopped doing this in 1.4.4; this fails on an older Bun.
     test('a deflated frame leaves the deflate stream open', async () => {
-        const ctx: TestCtx = await getTestContext();
+        const ctx: TestContext = await getTestContext();
         const appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
         const frame = sheetFlushFrame(2048);
         const server = Bun.serve({

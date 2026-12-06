@@ -24,7 +24,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -34,11 +34,11 @@ import {
     drivePost,
     eventually,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
@@ -46,8 +46,7 @@ const NO_ACCOUNT_YET = 'No account with this address yet. Ask an admin to create
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    mountId = mounts![0].id;
+    mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
 });
 

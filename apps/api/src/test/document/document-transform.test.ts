@@ -90,6 +90,7 @@ import {
 } from '../fixtures/transform-results';
 import { linkRels, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { seedFile } from '../mount-test-helpers';
+import type { TestContext } from '../setup';
 import {
     authedRequest,
     driveGet,
@@ -151,7 +152,7 @@ function callsOfKind(
     return spy.mock.calls.filter(([request]) => request.kind === kind);
 }
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let rootId: string;
 const mountId = 'default';
 

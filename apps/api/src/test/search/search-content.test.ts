@@ -7,6 +7,7 @@ import { ApiError } from '../../lib/core/errors';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { contentOf } from '../fixtures/sheets-book';
 import { flushContentReindex, overwriteFile } from '../mount-test-helpers';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -18,19 +19,19 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
 describe('Drive content-index', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let home: Awaited<ReturnType<typeof import('../../lib/home').getHome>>;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
         const { getHome } = await import('../../lib/home');

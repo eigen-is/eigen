@@ -6,6 +6,7 @@ import { user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -14,18 +15,17 @@ import {
     driveGet,
     drivePost,
     eventually,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let aliceMountId: string;
 let aliceRootId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    aliceMountId = mounts![0].id;
+    aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
     aliceRootId = root.id;
 });

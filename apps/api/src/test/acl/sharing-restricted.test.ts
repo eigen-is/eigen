@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DriveACL, DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -10,10 +11,10 @@ import {
     drivePost,
     drivePut,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
@@ -34,14 +35,13 @@ async function movePath(token: string, ownerId: string, mountId: string, pathId:
 }
 
 describe('Sharing Restricted', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let aliceRootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         aliceRootId = root.id;
     });

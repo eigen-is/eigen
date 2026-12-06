@@ -11,6 +11,7 @@ import type { User } from '../../lib/user';
 import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer, waitFor } from '../fault-storage-helpers';
+import type { TestContext } from '../setup';
 import { getTestContext } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
@@ -23,7 +24,7 @@ const MOUNT_ID = 'collab-open-s3';
 
 type CollabClient = { ws: WebSocket; frames: number[]; closed: Promise<{ code: number; reason: string }> };
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let drive: Drive;
 let mount: Mount;
 let user: User;

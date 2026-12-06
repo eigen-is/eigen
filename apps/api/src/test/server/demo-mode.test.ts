@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 import { account as accountSchema, member as memberSchema, user as userSchema } from '../../../auth-schema';
 import { requireMailEnabled } from '../../lib/auth/access';
@@ -7,16 +7,9 @@ import { getDemoPersonaPool } from '../../lib/auth/demo-persona-pool';
 import { signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { sendMail } from '../../lib/mailer/mailer';
-import { authedRequest, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
-function extractSessionToken(headers: Headers): string {
-    const setCookie = headers.get('set-cookie') || '';
-    const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-    if (!match) throw new Error(`Session token not found in set-cookie header: ${setCookie}`);
-    return match[1]!;
-}
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import type { TestContext } from '../setup';
+import { authedRequest, extractSessionToken, getTestContext } from '../setup';
 
 async function resolveUserId(res: Response): Promise<string> {
     const token = extractSessionToken(res.headers);
@@ -28,7 +21,7 @@ async function resolveUserId(res: Response): Promise<string> {
 }
 
 describe('Demo mode', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let originalPasswords: { id: string; password: string | null }[];
 
@@ -55,9 +48,7 @@ describe('Demo mode', () => {
 
     // Restore the toggle after every test — a leaked EIGEN_DEMO would 403 api-key creation and
     // skip sendMail across the rest of the shared suite.
-    afterEach(() => {
-        delete process.env['EIGEN_DEMO'];
-    });
+    restoreEnvAfterEach(['EIGEN_DEMO']);
 
     // Optional X-Real-IP so loop tests spread across distinct IPs and never trip the per-IP
     // entry limiter (10/min); the burst test reuses one dedicated IP to prove the cap.

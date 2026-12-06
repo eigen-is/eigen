@@ -8,7 +8,7 @@ import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { createTestUser, driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
 // A varuint has more than one encoding: 0x82 0x00 reads as 2, an update, but its first byte is 130. A reader's sync
@@ -17,7 +17,7 @@ import { createTestUser, driveGet, drivePost, firstMountId, getTestContext } fro
 
 const MESSAGE_SYNC = 0;
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let port: number | undefined;
 let reader: TestUser;
 const sockets = new Set<WebSocket>();

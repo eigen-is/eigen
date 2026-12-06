@@ -27,13 +27,11 @@ import {
     driveUpload,
     findOrFail,
     getTestContext,
+    present,
     rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, snapshotInto, waitForJob } from './backup-test-helpers';
-
-// A home with damaged rows or a lost file is archived with a cleaned table and warnings that name them, and an archive
-// of a store that holds no object at all fails the home: an empty store is an outage, not a store with holes.
 
 const ORPHAN_WARNING = "entries that do not reach the drive's root, left out:";
 const UNUSABLE_WARNING = 'entries with a name no path can hold, left out';
@@ -142,7 +140,9 @@ describe('Backup of a home whose drives hold rows that do not reach the root', (
         const settings = await home.settings.set({
             mounts: { [LOCAL_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'By name' } },
         });
-        await home.drive.addMount(createMountConfig(LOCAL_MOUNT_ID, settings.mounts![LOCAL_MOUNT_ID]));
+        await home.drive.addMount(
+            createMountConfig(LOCAL_MOUNT_ID, present(settings.mounts?.[LOCAL_MOUNT_ID], 'the by-name mount')),
+        );
         // The suite's default mount is local-key; the second one stores files by name.
         expect(findOrFail(home.drive.getMounts(), (m) => m.id === mountId).config.storageType).toBe('local-key');
         await seed(mountId);
@@ -267,13 +267,13 @@ describe('Backup of a home whose drive lost files', () => {
             { method: 'POST' },
         );
         expect(saved.status).toBe(200);
-        const versions = (await mount.getChildByName(versioned.id, 'versions'))!;
+        const versions = present(await mount.getChildByName(versioned.id, 'versions'), 'the versions folder');
         const [snapshot] = await mount.db.select().from(paths).where(eq(paths.parentId, versions.id)).all();
 
         // Closed first: with a live handle the copy comes from VACUUM INTO and never reaches storage. The close's
         // final sync kicks a content reindex, which would open data.db again.
-        const dataDb = (await mount.getChildByName(container.id, 'data.db'))!;
-        const kick = spyOn(mount.reindexQueue!, 'kick').mockImplementation(() => {});
+        const dataDb = present(await mount.getChildByName(container.id, 'data.db'), 'data.db');
+        const kick = spyOn(present(mount.reindexQueue, 'the reindex queue'), 'kick').mockImplementation(() => {});
         try {
             await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
             for (const id of [plain.id, dataDb.id, snapshot.id]) await dropObject(id);
@@ -311,7 +311,7 @@ describe('Backup of a home whose drive lost files', () => {
         expect(artifact.verify.status).toBe('verified');
         expect(artifact.manifest?.warnings?.[0]).toStartWith(`mount ${mountId}: ${LOST_WARNING}`);
 
-        await restoreHome(job.artifact!, user.id, `restore-lost-${Date.now()}`);
+        await restoreHome(artifact.name, user.id, `restore-lost-${Date.now()}`);
         const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
         for (const id of lost.values()) {
             expect(await restored.getPath(id)).not.toBeNull();
@@ -356,7 +356,9 @@ describe('Backup of a drive that holds no object at all', () => {
         const settings = await home.settings.set({
             mounts: { [BY_NAME_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'By name' } },
         });
-        await home.drive.addMount(createMountConfig(BY_NAME_MOUNT_ID, settings.mounts![BY_NAME_MOUNT_ID]));
+        await home.drive.addMount(
+            createMountConfig(BY_NAME_MOUNT_ID, present(settings.mounts?.[BY_NAME_MOUNT_ID], 'the by-name mount')),
+        );
         for (const id of [mountId, BY_NAME_MOUNT_ID]) {
             const mount = findOrFail(home.drive.getMounts(), (m) => m.id === id);
             const root = await rootOf(user, id);

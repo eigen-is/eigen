@@ -1,16 +1,26 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import type { getPublicConfig } from '../../lib/config/server-config';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { assertJson, authedRequest, createTestGuest, createTestUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import type { TestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    createTestUser,
+    getTestContext,
+    present,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
 describe('Public Routes', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -27,7 +37,7 @@ describe('Public Routes', () => {
 
         test('does not expose storage configuration', async () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/config'));
-            const data = (await response.json()) as Record<string, unknown>;
+            const data = await assertJson<Record<string, unknown>>(response);
 
             expect(data).not.toHaveProperty('storage');
             expect(data).not.toHaveProperty('setupCompleted');
@@ -220,12 +230,7 @@ describe('Public Routes', () => {
 
             // Get bob's "me" contact to update it with the avatar
             const meRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/me`);
-            const meContact = (await meRes.json()) as {
-                id: string;
-                firstName: string;
-                lastName: string;
-                email: string[];
-            };
+            const meContact = present(await assertJson<Contact | null>(meRes), "bob's own contact");
 
             // Update contact with avatar (triggers writeUserProfile)
             await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts/${meContact.id}`, {
@@ -253,12 +258,7 @@ describe('Public Routes', () => {
         test('returns fallback SVG after avatar removal', async () => {
             // Get bob's "me" contact
             const meRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/me`);
-            const meContact = (await meRes.json()) as {
-                id: string;
-                firstName: string;
-                lastName: string;
-                email: string[];
-            };
+            const meContact = present(await assertJson<Contact | null>(meRes), "bob's own contact");
 
             // Update contact with empty avatar (triggers deletion)
             await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts/${meContact.id}`, {

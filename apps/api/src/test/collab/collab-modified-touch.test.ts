@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // A document's Modified time moves for a content change only: opening and closing it leaves
@@ -44,7 +45,7 @@ function updateFrame(value: string): Uint8Array {
 }
 
 describe('CollabDocument Modified touch', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     let mountId: string;
     let rootId: string;

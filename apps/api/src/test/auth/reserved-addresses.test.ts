@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { createMember } from '../../lib/user/member';
+import type { TestContext } from '../setup';
 import { authedRequest, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();
@@ -32,17 +32,12 @@ describe('Reserved mail addresses', () => {
     });
 
     test('a non-role internal address (admin@) is not refused by this rule', async () => {
-        // The auth DB is shared across files, so admin@ may already exist — that's still not a "reserved" refusal.
-        try {
-            const created = await createMember({
-                email: 'admin@test.eigen.is',
-                password: 'testpassword123',
-                name: 'Real Admin',
-            });
-            expect(created.email).toBe('admin@test.eigen.is');
-        } catch (error) {
-            expect(error instanceof Error ? error.message : String(error)).not.toMatch(/reserved/i);
-        }
+        const created = await createMember({
+            email: 'admin@test.eigen.is',
+            password: 'testpassword123',
+            name: 'Real Admin',
+        });
+        expect(created.email).toBe('admin@test.eigen.is');
     });
 
     test('POST /guest-auth/request-otp refuses an address on the mail domain', async () => {

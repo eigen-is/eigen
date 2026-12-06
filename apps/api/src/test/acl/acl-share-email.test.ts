@@ -3,17 +3,25 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
 import { testRef } from '../reference-test-helpers';
-import { assertJson, authedRequest, driveDelete, driveGet, drivePost, drivePut, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    driveDelete,
+    driveGet,
+    drivePost,
+    drivePut,
+    firstMountId,
+    getTestContext,
+} from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let aliceMountId: string;
 let aliceRootId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    aliceMountId = mounts![0].id;
+    aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
     aliceRootId = root.id;
 });

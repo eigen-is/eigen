@@ -8,13 +8,9 @@ import { createGuestUser } from '../../lib/auth/guest-auth';
 import { validateSsoLogin } from '../../lib/auth/sso';
 import { updateServerConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
-import { authedRequest, createTestUser, getTestContext } from '../setup';
+import { authedRequest, createTestUser, getTestContext, newDomain } from '../setup';
 import { registerProvider, setOrgRole } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
-
-function newDomain(): string {
-    return `acme-${crypto.randomUUID()}.com`;
-}
 
 function sso(action: ValidateUserInfoSource['action'], providerId: string): ValidateUserInfoSource {
     return { method: 'sso-oidc', action, sso: { providerId } };

@@ -1,7 +1,3 @@
-// A guest invited to ONE occurrence of a series they do not hold: the message names the series plus the
-// occurrence key, and the guest has no copy of that series to hang an exception on, so the occurrence
-// files as a standalone event of its own. Later messages about that same occurrence — a move, a
-// cancellation — find it, and an invitation to the whole series replaces it instead of twinning it.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
@@ -13,6 +9,7 @@ import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed, storedEvents } from '.
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const SERIES_START = '2028-03-06T09:00:00Z';
@@ -21,7 +18,7 @@ const HOUR = 3600_000;
 const TZ = 'Europe/Amsterdam';
 
 describe('An invitation to one occurrence of a series the guest does not hold', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let bobCalendarId: string;
 

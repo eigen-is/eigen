@@ -2,10 +2,10 @@ import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
-import type { S3Config } from '@workspace/lib/types';
-import { teamOwnerId } from '@workspace/lib/types';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { S3Config } from '@workspace/lib/types/mount';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import type {
     HomeSizeResponse,
     MountSettings,
@@ -20,28 +20,32 @@ import { ssoProvider, user } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
 import { getServerDataPath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { atHome } from '../../lib/home/get-home';
 import { sizeUserHome } from '../../lib/home/home-jobs';
 import type { TeamHome } from '../../lib/home/team-home';
 import * as s3Storage from '../../lib/storage/s3-storage';
+import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
+    assertRevivedJson,
     authedRequest,
     createTeam,
     createTestUser,
     driveGet,
     driveUpload,
+    findOrFail,
     getTestContext,
+    present,
 } from '../setup';
 
 // A new mount answers with its id. A list or an update answers with the settings alone.
 type AddedMount = Awaited<ReturnType<TeamHome['addMount']>>;
 
 describe('Server Settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -128,7 +132,7 @@ describe('Server Settings', () => {
 });
 
 describe('landing links', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -177,7 +181,7 @@ describe('landing links', () => {
 });
 
 describe('Quota Enforcement', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceMountId: string;
     let aliceRootId: string;
 
@@ -190,7 +194,7 @@ describe('Quota Enforcement', () => {
             ctx.alice.user.sessionToken,
             `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
         );
-        const root = await assertJson<DrivePath>(rootRes);
+        const root = await assertRevivedJson<DrivePath>(rootRes);
         aliceRootId = root.id;
     });
 
@@ -233,26 +237,20 @@ describe('Quota Enforcement', () => {
 });
 
 describe('Team Mount Management', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
+        const orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: config!.orgId }),
+            body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Settings Test Team', organizationId: config!.orgId }),
-        });
-        const team = (await res.json()) as { id: string; name: string };
-        teamId = team.id;
+        teamId = await createTeam(ctx, orgId, 'Settings Test Team');
     });
 
     test('team starts with no mounts', async () => {
@@ -308,7 +306,7 @@ describe('Team Mount Management', () => {
 
         const getRes = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`);
         const settings = await assertJson<TeamSettings>(getRes);
-        expect(settings.memberOverrides!.homeDataMaxMB).toBe(200);
+        expect(settings.memberOverrides?.homeDataMaxMB).toBe(200);
     });
 
     test('clearing memberOverride sets to null', async () => {
@@ -350,8 +348,8 @@ describe('Team Mount Management', () => {
         const mounts = await assertJson<Record<string, MountSettings>>(listRes);
         // Select by name, not Object.keys order — all-digit mount ids reorder the keys
         // numerically, which can surface a residual-disabled mount from an earlier test.
-        const sharedId = Object.entries(mounts).find(([, m]) => m.name === 'Shared Files')![0];
-        const archiveId = Object.entries(mounts).find(([, m]) => m.name === 'Archives')![0];
+        const sharedId = findOrFail(Object.entries(mounts), ([, m]) => m.name === 'Shared Files')[0];
+        const archiveId = findOrFail(Object.entries(mounts), ([, m]) => m.name === 'Archives')[0];
 
         // Normalize both to enabled so the assertion doesn't depend on earlier tests' state.
         for (const id of [sharedId, archiveId]) {
@@ -377,7 +375,7 @@ describe('Team Mount Management', () => {
     test('admin can update specific mount among multiple', async () => {
         const listRes = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mounts`);
         const mounts = await assertJson<Record<string, MountSettings>>(listRes);
-        const archiveId = Object.entries(mounts).find(([, m]) => m.name === 'Archives')![0];
+        const archiveId = findOrFail(Object.entries(mounts), ([, m]) => m.name === 'Archives')[0];
 
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
@@ -515,32 +513,21 @@ describe('Team Mount Management', () => {
 });
 
 describe('Quota Resolution with Team Overrides', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
+        const orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: config!.orgId }),
+            body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Quota Test Team', organizationId: config!.orgId }),
-        });
-        const team = (await teamRes.json()) as { id: string; name: string };
-        teamId = team.id;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-        });
+        teamId = await createTeam(ctx, orgId, 'Quota Test Team');
+        await addMember(ctx, teamId, ctx.alice.user.id);
     });
 
     test('team override elevates user quota via home/size', async () => {
@@ -568,25 +555,15 @@ describe('Quota Resolution with Team Overrides', () => {
     });
 
     test('most permissive team override wins', async () => {
-        const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Quota Test Team 2', organizationId: getServerConfig()!.orgId }),
-        });
-        const team2 = (await team2Res.json()) as { id: string; name: string };
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: team2.id, userId: ctx.alice.user.id }),
-        });
+        const team2Id = await createTeam(ctx, getPublicConfig().orgId, 'Quota Test Team 2');
+        await addMember(ctx, team2Id, ctx.alice.user.id);
 
         await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: 200 } }),
         });
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2.id)}/settings`, {
+        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2Id)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: 800 } }),
@@ -602,7 +579,7 @@ describe('Quota Resolution with Team Overrides', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: null } }),
         });
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2.id)}/settings`, {
+        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2Id)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: null } }),
@@ -633,10 +610,8 @@ describe('Quota Resolution with Team Overrides', () => {
 describe('Setup Flow', () => {
     test('setup generates auth secret in config', async () => {
         await getTestContext();
-        const config = getServerConfig();
-        expect(config).not.toBeNull();
-        expect(config!.secret).toBeTruthy();
-        expect(config!.secret.length).toBeGreaterThan(20);
+        const { secret } = present(getServerConfig(), 'the server config');
+        expect(secret.length).toBeGreaterThan(20);
     });
 
     test('server settings have sensible defaults', async () => {
@@ -650,7 +625,7 @@ describe('Setup Flow', () => {
 });
 
 describe('Email notification toggles', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -695,7 +670,7 @@ describe('Email notification toggles', () => {
 });
 
 describe('User Settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -933,7 +908,7 @@ describe('lastLoginAt', () => {
 });
 
 describe('S3 Config Persistence', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -1067,7 +1042,7 @@ describe('S3 Config Persistence', () => {
 });
 
 describe('S3 Bucket Hardening', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     // Every test here spies on the same function; restoring it centrally keeps the bucket untouched
     // even when an assertion throws.
     let spy: ReturnType<typeof spyOn<typeof s3Storage, 'hardenS3Bucket'>>;
@@ -1218,7 +1193,7 @@ describe('GET /settings/users', () => {
     // The user detail takes a member out of a team by its id, so a row names each team by id and name.
     test('names each team a user is in by id and name', async () => {
         const ctx = await getTestContext();
-        const teamId = await createTeam(ctx, getServerConfig()!.orgId, 'Users Row Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Users Row Team');
         await addMember(ctx, teamId, ctx.bob.user.id);
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users');
         const rows: AdminUserRow[] = await res.json();
@@ -1274,7 +1249,7 @@ describe('GET /settings/users/guests', () => {
             role: 'guest',
         });
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/guests');
-        const rows = await assertJson<AdminUserRow[]>(res);
+        const rows = await assertRevivedJson<AdminUserRow[]>(res);
         const guest = rows.find((r) => r.id === 'guest-row-id');
         expect(guest).toMatchObject({ name: 'Guest Row', role: null, teams: [] });
         expect(guest?.lastActiveAt).not.toBeNull();

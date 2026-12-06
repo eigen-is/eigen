@@ -8,6 +8,7 @@ import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocJson, GOLDEN_MEDIA_NAME, seedDocumentMedia, seedEigendoc } from '../fixtures/golden-documents';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A doc export whose embedded image comes over Bun's real S3 client from a fake S3.
@@ -15,7 +16,7 @@ import { authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-export-s3-${Date.now()}`);
 const MOUNT_ID = 'export-s3';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let s3: FakeS3Mount;
 let docPath: DrivePath;
 let mediaId: string;

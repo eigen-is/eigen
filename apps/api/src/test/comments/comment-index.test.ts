@@ -8,6 +8,7 @@ import { CommentIndex } from '../../lib/chat';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import * as commentSchema from '../../lib/chat/comment-schema';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -16,10 +17,10 @@ import {
     drivePost,
     drivePut,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 
 function collabGet(token: string, ownerId: string, mountId: string, pathId: string, sub: string) {
@@ -42,15 +43,14 @@ function collabPatch(
 }
 
 describe('Comment Index', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let docId: string;
     let chatFolderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
 

@@ -13,7 +13,7 @@ import { getSharedDatabase } from '../../lib/drive/shared';
 import { recentPaths } from '../../lib/drive/shared-schema';
 import { clearHomeRestoring, getHome, markHomeRestoring } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -35,7 +35,7 @@ import {
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let orgId: string;
 let socketBase: string;
 

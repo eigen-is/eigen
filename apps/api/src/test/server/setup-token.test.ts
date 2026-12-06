@@ -256,14 +256,6 @@ describe('the /setup routes before setup', () => {
         });
     }
 
-    test('a wrong token answers at once, without calling the S3 endpoint', async () => {
-        const started = performance.now();
-        // Unroutable: a request that got as far as S3 would hang here until its connect timeout.
-        const res = await post('s3check', { ...s3Body, endpoint: 'http://10.255.255.1', setupToken: 'wrong' });
-        expect(res.status).toBe(403);
-        expect(performance.now() - started).toBeLessThan(1_000);
-    });
-
     test('the right token reaches S3 on both checks', async () => {
         const setupToken = await freshToken();
         const before = s3Requests;

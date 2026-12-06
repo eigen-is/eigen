@@ -5,6 +5,7 @@ import type { FileEvent } from '@workspace/lib/types/file-history';
 import { withCommentIndex } from '../../lib/chat';
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -13,13 +14,12 @@ import {
     drivePost,
     drivePut,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 describe('Comment lifecycle via chat-create', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let docId: string;
     let docChatFolderId: string;
@@ -27,8 +27,7 @@ describe('Comment lifecycle via chat-create', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         mountRootId = root.id;

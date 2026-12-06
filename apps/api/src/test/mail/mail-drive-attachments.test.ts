@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import type { EmailDraft } from '@workspace/lib/types/mail';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -39,7 +40,7 @@ async function saveAttachmentsToDrive(
     });
 }
 
-async function deliverEml(ctx: Awaited<ReturnType<typeof getTestContext>>, recipientEmail: string, eml: string) {
+async function deliverEml(ctx: TestContext, recipientEmail: string, eml: string) {
     return ctx.app.handle(
         new Request(`http://localhost/mail/deliver/${recipientEmail}`, {
             method: 'POST',
@@ -104,7 +105,7 @@ function buildEmlWithTwoAttachments(
 }
 
 describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     const mountId = 'default';
     let aliceRootId: string;
     let bobRootId: string;

@@ -7,11 +7,10 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome } from '../../lib/home/get-home';
 import { boxDir, fileUntilIndexed, WATCHER_TEST_TIMEOUT_MS } from '../mail-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, collectSSE, createTestUser, eventually, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();

@@ -13,7 +13,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     assertJson,
@@ -22,6 +22,7 @@ import {
     createTestUserOnStorage,
     driveUpload,
     eventually,
+    extractSessionToken,
     findOrFail,
     getTestContext,
     openMountMetadata,
@@ -33,7 +34,7 @@ import {
 const EVERY_MEMBER = 100_000;
 
 describe('Delete user', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let deleteTarget: { id: string; email: string; sessionToken: string };
 
     beforeAll(async () => {
@@ -48,12 +49,10 @@ describe('Delete user', () => {
             returnHeaders: true,
             body: { email: 'deleteme@test.eigen.is', password: 'testpassword123' },
         });
-        const setCookie = signIn.headers.get('set-cookie') || '';
-        const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
         deleteTarget = {
             id: signUp.user.id,
             email: 'deleteme@test.eigen.is',
-            sessionToken: match![1],
+            sessionToken: extractSessionToken(signIn.headers),
         };
 
         // Initialize the user's home so data exists on disk
@@ -147,7 +146,7 @@ describe('Delete user', () => {
         // Verify it's set
         const { auth } = await import('../../lib/auth/auth');
         const sessionBefore = await auth.api.getSession({ headers: aliceHeaders });
-        expect(sessionBefore!.session.activeOrganizationId).toBe(orgId);
+        expect(sessionBefore?.session.activeOrganizationId).toBe(orgId);
 
         // Create and delete another user
         const signUp2 = await auth.api.signUpEmail({
@@ -157,11 +156,9 @@ describe('Delete user', () => {
             returnHeaders: true,
             body: { email: 'deleteme2@test.eigen.is', password: 'testpassword123' },
         });
-        const setCookie2 = signIn2.headers.get('set-cookie') || '';
-        const match2 = setCookie2.match(/better-auth\.session_token=([^;]+)/);
 
         // Initialize home
-        await authedRequest(match2![1], `/home/${signUp2.user.id}/size`);
+        await authedRequest(extractSessionToken(signIn2.headers), `/home/${signUp2.user.id}/size`);
 
         // Delete the user
         const delRes = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${signUp2.user.id}`, {
@@ -171,7 +168,7 @@ describe('Delete user', () => {
 
         // Check: does admin still have activeOrganizationId?
         const sessionAfter = await auth.api.getSession({ headers: aliceHeaders });
-        expect(sessionAfter!.session.activeOrganizationId).toBe(orgId);
+        expect(sessionAfter?.session.activeOrganizationId).toBe(orgId);
 
         // Check: can admin still list members?
         const listRes = await authedRequest(
@@ -200,7 +197,7 @@ describe('Delete user', () => {
         const signUp = await auth.api.signUpEmail({ body: { ...credentials, name: 'Busy Home' } });
         const userId = signUp.user.id;
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: credentials });
-        const token = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)![1];
+        const token = extractSessionToken(signIn.headers);
         await getHome(userId);
         await evictHome(userId);
         const homePath = join(TEST_DATA_DIR, 'home', userId);
@@ -270,8 +267,8 @@ describe('Delete user', () => {
     test('deleting a user removes org and team membership rows', async () => {
         const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
         const { member, teamMember } = await import('../../../auth-schema');
-        const { getServerConfig } = await import('../../lib/config/server-config');
-        const orgId = getServerConfig()!.orgId;
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const orgId = getPublicConfig().orgId;
         const db = getAuthDrizzleDb();
 
         const signUp = await auth.api.signUpEmail({
@@ -303,7 +300,7 @@ describe('Delete user', () => {
 
 describe("Delete user: the home's bucket objects", () => {
     const backing = join(TEST_DATA_DIR, 'delete-user-s3-backing');
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let fake: FakeS3Server;
     // Users the tests keep: a later whole-server backup would try their homes on a bucket that is gone.
     const kept: { user: TestUser; keys: string[] }[] = [];

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
     capUserDrive,
@@ -16,7 +16,7 @@ import {
 import { getDefaultMountId, webdavRequest } from './setup';
 
 describe('WebDAV MOVE/COPY', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let baseHref: string;
     const lockBody = `<?xml version="1.0" encoding="utf-8" ?>

@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getTeamHomePath, getUserHomePath } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { pushToHomes } from '../../lib/home/home-relay';
@@ -23,7 +23,7 @@ beforeAll(async () => {
     await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: getServerConfig()!.orgId }),
+        body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
     });
 });
 
@@ -54,7 +54,7 @@ const NO_ACCESS = { event: 403, sharedWithMe: [], access: 403 };
 
 // A team alice made, which bob may join. Its home folder appears only once something opens the home.
 async function createTeamFor(member: 'bob' | 'nobody'): Promise<string> {
-    const teamId = await createTeam(ctx, getServerConfig()!.orgId, `Owner kind ${crypto.randomUUID()}`);
+    const teamId = await createTeam(ctx, getPublicConfig().orgId, `Owner kind ${crypto.randomUUID()}`);
     if (member === 'bob') await addMember(ctx, teamId, ctx.bob.user.id);
     return teamId;
 }
@@ -92,7 +92,7 @@ describe('A calendar read for an owner without a calendar of theirs to see', () 
     });
 
     test('an organization answers as no access', async () => {
-        expect(await answersFor(orgOwnerId(getServerConfig()!.orgId))).toEqual(NO_ACCESS);
+        expect(await answersFor(orgOwnerId(getPublicConfig().orgId))).toEqual(NO_ACCESS);
     });
 
     test('an id without a user answers the same as a user without a share', async () => {
@@ -257,7 +257,7 @@ describe("A calendar collection route on another user's id", () => {
         const aliceBefore = await calendarsOf(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const foreign = [
             ctx.alice.user.id,
-            orgOwnerId(getServerConfig()!.orgId),
+            orgOwnerId(getPublicConfig().orgId),
             crypto.randomUUID().replaceAll('-', ''),
         ];
         for (const ownerId of foreign) {

@@ -4,16 +4,15 @@ import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import type { TestContext } from '../setup';
 import { driveGet, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const MOUNT = 'default';
 
 // A trash sends nothing to the homes a path is shared with. What Bob's Shared with me lists must still match
 // what Alice's ACL and trash say, whatever runs at the same time.
 describe('Shared with me around a trash', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let alice: Home;
     let bob: Home;
     let rootId: string;

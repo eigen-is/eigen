@@ -5,10 +5,11 @@ import { encodePathSegment } from '../../lib/dav/href';
 import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
+import type { TestContext } from '../setup';
 import { app, getTestContext } from '../setup';
 
 describe('CardDAV', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let userId: string;
 
     const propfind = (path: string, depth: string) =>

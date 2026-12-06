@@ -1,5 +1,3 @@
-// A REST bound is never tighter than what a CalDAV PUT may store: the per-resource byte ceiling is the real
-// bound, and anything below it would make an event a device wrote uneditable in the web app forever.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { davRequest } from '../dav-test-helpers';

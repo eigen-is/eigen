@@ -1,11 +1,10 @@
-// DELETE on one occurrence of a series: a live override is the occurrence, so deleting it drops that
-// instance, and deleting the cancelled row that stands for a dropped instance changes nothing.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
 const FROM = Math.floor(Date.parse('2030-01-01T00:00:00Z') / 1000);
@@ -14,7 +13,7 @@ const SERIES_START = '2030-01-07T09:00:00Z';
 const TARGET = '2030-01-14';
 
 describe('Removing one occurrence of a series', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calendarId: string;
 
     beforeAll(async () => {

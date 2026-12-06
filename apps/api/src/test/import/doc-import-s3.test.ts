@@ -8,6 +8,7 @@ import { getHome } from '../../lib/home';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocx, GOLDEN_DOCX_IMAGE_NAME } from '../fixtures/golden-docx';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, collectSSE, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A docx import into a doc on an S3 mount: its image goes through Drive into the bucket and reads back from it.
@@ -15,7 +16,7 @@ import { assertJson, authedRequest, collectSSE, getTestContext, TEST_PNG_BYTES }
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-doc-import-s3-${Date.now()}`);
 const MOUNT_ID = 'import-s3';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let s3: FakeS3Mount;
 let docPath: DrivePath;
 

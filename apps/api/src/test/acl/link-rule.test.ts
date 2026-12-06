@@ -4,6 +4,7 @@ import type { DriveAccessCheckResult, DriveVisibility } from '@workspace/lib/typ
 import { arePublicLinksEnabled, getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { canReadByLink } from '../../lib/drive/acl';
 import { getHome } from '../../lib/home';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -16,8 +17,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 type Crumb = { type: DrivePathType; name?: string; visibility?: DriveVisibility; trashed?: boolean };
 
@@ -168,7 +167,7 @@ describe('canReadByLink', () => {
 
 // The value through the ACL route: what saves it, what refuses it, and what a signed-in non-member gets from it.
 describe("visibility 'link'", () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let folder: DrivePath;
     let child: DrivePath;

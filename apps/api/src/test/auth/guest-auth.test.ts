@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import type { DrivePath } from '@workspace/lib/types';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq } from 'drizzle-orm';
 import { account, user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -7,12 +7,14 @@ import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { getSharedDatabase } from '../../lib/drive/shared';
+import { sharedPaths } from '../../lib/drive/shared-schema';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
-import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
+import type { TestContext } from '../setup';
+import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, present } from '../setup';
 
 // A member made with no login at all, as the tests of the credential account start from.
 async function memberWithoutLogins(email: string, name: string) {
@@ -67,7 +69,7 @@ describe('Guest Auth', () => {
         expect(await (await auth.$context).internalAdapter.findCredentialAccount(created.id)).not.toBeNull();
     });
 
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
 
     beforeAll(async () => {
@@ -358,14 +360,7 @@ describe('Guest Auth', () => {
             const match = text.match(/\b(\d{6})\b/);
             if (!match) throw new Error(`OTP not found in email body: ${text}`);
             spy.mockRestore();
-            return match[1]!;
-        }
-
-        function extractSessionTokenFromResponse(res: Response): string {
-            const setCookie = res.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            if (!match) throw new Error(`No session cookie: ${setCookie}`);
-            return match[1]!;
+            return match[1];
         }
 
         async function verifyOtp(email: string, otp: string): Promise<Response> {
@@ -414,7 +409,7 @@ describe('Guest Auth', () => {
             expect(retry.status).toBe(400);
         });
 
-        // Ten wrong guesses, each a hash verify, plus a sign-in: 1.3 s on CI, past the 5 s default under heavy local load.
+        // Ten wrong guesses, each a hash verify, plus a sign-in: past the 5 s default on a loaded machine.
         test('a fresh code gets a fresh set of guesses', async () => {
             const email = `again-${crypto.randomUUID()}@external.com`;
             const first = await requestOtpAndCapture(email);
@@ -426,7 +421,7 @@ describe('Guest Auth', () => {
             expect(res.status).toBe(200);
         }, 20_000);
 
-        // Eleven full sign-ins, each a handful of password hashes: ~3.4 s on CI, too close to the 5 s default.
+        // Eleven full sign-ins, each a handful of password hashes: too close to the 5 s default.
         test('a successful sign-in does not count toward the request limit', async () => {
             const email = `regular-${crypto.randomUUID()}@external.com`;
             for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL + 1; i++) {
@@ -456,13 +451,13 @@ describe('Guest Auth', () => {
             if (!guestUserRow) throw new Error('guest user not created');
             const guestId = guestUserRow.id;
 
-            // Regression test for the parseOwnerId bug — guest ids must be 32-char alphanumeric.
+            // Guest ids are 32 alphanumeric characters, as parseOwnerId takes them.
             expect(guestId).toMatch(/^[0-9A-Za-z]{32}$/);
 
             // The sign-in org join must skip guests: a member row would put them in Admin → Users.
             expect(await getOrgRole(guestId)).toBeNull();
 
-            const guestToken = extractSessionTokenFromResponse(verifyRes);
+            const guestToken = extractSessionToken(verifyRes.headers);
 
             // /notifications must not 404 — getHome(guestId) needs parseOwnerId to accept the id.
             const notifRes = await authedRequest(guestToken, `/notifications/${guestId}`);
@@ -509,15 +504,10 @@ describe('Guest Auth', () => {
             const otp1 = await requestOtpAndCapture(email);
             const verify1 = await verifyOtp(email, otp1);
             expect(verify1.status).toBe(200);
-            const guestId = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, email)).get()!.id;
+            const guestId = present(await getUserByEmail(email), 'the guest').id;
 
-            // Wipe the guest's shared_paths rows to simulate a first-login that did NOT
-            // reconcile (the bug we just fixed). Then assert second login restores it.
-            const { getHome } = await import('../../lib/home/get-home');
-            const home = await getHome(guestId);
-            // biome-ignore lint/suspicious/noExplicitAny: test reaches into private state on purpose
-            const sharedDb = (home.drive as any).sharedDb as ReturnType<typeof getAuthDrizzleDb>;
-            const { sharedPaths } = await import('../../lib/drive/shared-schema');
+            // A first sign-in that left the guest's shared_paths empty: the next sign-in reconciles them.
+            const sharedDb = await getSharedDatabase(await getHome(guestId));
             sharedDb.delete(sharedPaths).run();
 
             // Second login.
@@ -525,7 +515,7 @@ describe('Guest Auth', () => {
             const verify2 = await verifyOtp(email, otp2);
             expect(verify2.status).toBe(200);
 
-            const guestToken = extractSessionTokenFromResponse(verify2);
+            const guestToken = extractSessionToken(verify2.headers);
             const sharedRes = await authedRequest(guestToken, `/drive/${guestId}/shared/with-me`);
             const shared = await assertJson<DrivePath[]>(sharedRes);
             expect(shared.some((p) => p.id === folder2.id)).toBe(true);
@@ -535,9 +525,7 @@ describe('Guest Auth', () => {
             const email = `race-${crypto.randomUUID()}@external.com`;
             await updateServerSettings({ guests: { openSignup: true } });
 
-            // Fire N concurrent request-otp calls. Without the fix (delete + await + insert),
-            // multiple rows can survive in the verification table because each request
-            // deletes the row that's about to be inserted by the previous one.
+            // Concurrent requests for one address: a delete, then an insert, per request could leave several rows.
             await Promise.all(
                 Array.from({ length: 5 }, () =>
                     ctx.app.handle(
@@ -569,7 +557,6 @@ describe('Guest Auth', () => {
             const guestId = (await createGuestUser(guestEmail)).id;
 
             // Initialize GuestHome so the data directory is created
-            const { getHome, evictHome } = await import('../../lib/home/get-home');
             const home = await getHome(guestId);
             expect(home).toBeTruthy();
             await evictHome(guestId);

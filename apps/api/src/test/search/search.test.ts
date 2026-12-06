@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import type { TestContext } from '../setup';
 import {
     app,
     assertJson,
@@ -12,6 +13,7 @@ import {
     drivePut,
     driveUpload,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
@@ -48,7 +50,7 @@ async function deliverMail(ownerId: string, to: string, subject: string, body: s
 }
 
 describe.skipIf(isWindows)('mail.db FTS5 schema', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     beforeAll(async () => {
         ctx = await getTestContext();
     });
@@ -76,7 +78,7 @@ describe.skipIf(isWindows)('mail.db FTS5 schema', () => {
 });
 
 describe.skipIf(isWindows)('Mail search (Maildir)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -419,7 +421,7 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
 });
 
 describe.skipIf(isWindows)('Search endpoint', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -637,15 +639,14 @@ describe.skipIf(isWindows)('Search endpoint', () => {
 // Drive tests run on Windows (unlike the mail blocks above) — drive ops bypass the
 // maildir filesystem-watcher races that force the mail tests' skipIf(isWindows).
 describe('Drive search', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let home: Awaited<ReturnType<typeof import('../../lib/home').getHome>>;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
         const { getHome } = await import('../../lib/home');

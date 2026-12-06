@@ -15,10 +15,10 @@ import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
-    authedRequest,
+    call,
     createTestGuest,
     createTestUser,
     driveGet,
@@ -28,8 +28,7 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
@@ -57,14 +56,6 @@ async function chatWith(...people: string[]): Promise<string> {
         await assertJson(await call(alice(), 'PUT', `/drive/${alice().id}/${mountId}/path/${chat.id}/acl`, { add }));
     }
     return chat.id;
-}
-
-function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body && JSON.stringify(body),
-    });
 }
 
 function post(user: TestUser, chatId: string, body: object): Promise<Response> {

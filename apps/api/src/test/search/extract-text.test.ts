@@ -3,7 +3,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home';
 import { collectStickiesText, extractText } from '../../lib/search/extract-text';
 import { CONTENT_INDEX_MAX_BYTES } from '../../lib/search/limits';
-import { driveGet, driveUpload, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import { driveGet, driveUpload, firstMountId, getTestContext } from '../setup';
 
 // The main-thread half of search extraction — stickies, chat and plain files are light
 // reads. The three collab types extract in the Worker (extract-render.test.ts).
@@ -22,14 +23,13 @@ describe('content collectors', () => {
 });
 
 describe('extraction dispatch', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
     });

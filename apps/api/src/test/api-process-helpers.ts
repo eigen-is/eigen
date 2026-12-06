@@ -1,5 +1,6 @@
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 
 // A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
 // `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
@@ -117,11 +118,11 @@ export function apiFetch(api: ApiProcess, path: string, token: string, init?: Re
     });
 }
 
-// No Eden reviver on a plain fetch, so every Date in these types arrives as its ISO string and
-// nothing below reads one.
+// A plain fetch has no Eden, so the body is parsed with its reviver: a timestamp is a Date as its type says.
 export async function json<T>(res: Response): Promise<T> {
-    if (!res.ok) throw new Error(`${res.url} answered ${res.status}: ${await res.text()}`);
-    return (await res.json()) as T;
+    const text = await res.text();
+    if (!res.ok) throw new Error(`${res.url} answered ${res.status}: ${text}`);
+    return JSON.parse(text, reviveTimestamp);
 }
 
 // A development boot logs the one-time setup link, as `bun run dev` does.

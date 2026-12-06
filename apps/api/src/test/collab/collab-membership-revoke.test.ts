@@ -15,7 +15,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { Drive } from '../../lib/drive';
 import { getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -39,7 +39,7 @@ const MESSAGE_SYNC = 0;
 
 const REVOKED = { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON };
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let orgId: string;
 let port: number | undefined;
 const sockets = new Set<WebSocket>();

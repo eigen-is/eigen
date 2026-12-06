@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { TestContext } from '../setup';
 import { app, getTestContext } from '../setup';
 import { basicAuth, getDefaultMountId } from './setup';
 
 describe('WebDAV auth', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountUrl: string;
     beforeAll(async () => {
         ctx = await getTestContext();

@@ -8,9 +8,8 @@ import { cleanupInactiveGuests } from '../../lib/auth/guest-cleanup';
 import { getGuestHomePath } from '../../lib/config/paths';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { atHome, evictHome, getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import { authedRequest, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -37,7 +36,7 @@ function insertSession(userId: string, updatedAt: Date): void {
 }
 
 describe('Guest cleanup', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

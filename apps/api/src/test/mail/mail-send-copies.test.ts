@@ -9,11 +9,12 @@ import { parseMail } from '../../lib/mail/mail-parser';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { makeEml } from '../mail-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let sent: mailer.OutboundMail[] = [];
 let spy: ReturnType<typeof spyOn> | undefined;
 

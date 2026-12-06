@@ -14,7 +14,7 @@ import { getThumbnail } from '../../lib/shared/thumbnails';
 import { getUserById } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { flushContentReindex } from '../mount-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -70,7 +70,7 @@ async function importFromDrive(
 }
 
 describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     const mountId = 'default';
     let aliceRootId: string;
     let bobRootId: string;

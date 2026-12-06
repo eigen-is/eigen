@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
-import { member, organization, team } from '../../../auth-schema';
+import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
-import { authedRequest, findOrFail, getTestContext } from '../setup';
+import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { addMember, assertRevivedJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -24,15 +24,14 @@ describe('Organization Infrastructure', () => {
             await getTestContext();
             const config = getServerConfig();
             expect(config).not.toBeNull();
-            expect(config!.orgName).toBe('Test Organization');
-            expect(config!.orgId).toBeTruthy();
-            expect(typeof config!.orgId).toBe('string');
+            expect(config?.orgName).toBe('Test Organization');
+            expect(config?.orgId).toBeTruthy();
+            expect(typeof config?.orgId).toBe('string');
         });
 
         test('setup made the organization', async () => {
             await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             expect(org).not.toBeNull();
             expect(org.name).toBe('Test Organization');
             expect(org.slug).toBe('test-organization');
@@ -42,8 +41,7 @@ describe('Organization Infrastructure', () => {
     describe('Admin is org owner', () => {
         test('alice (admin) is org owner', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const aliceMember = findOrFail(org.members, (m) => m.userId === ctx.alice.user.id);
             expect(aliceMember.role).toBe('owner');
         });
@@ -52,16 +50,14 @@ describe('Organization Infrastructure', () => {
     describe('Auto-join org on user creation', () => {
         test('bob is auto-joined as member', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
             expect(bobMember.role).toBe('member');
         });
 
         test('charlie is auto-joined as member', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const charlieMember = findOrFail(org.members, (m) => m.userId === ctx.charlie.user.id);
             expect(charlieMember.role).toBe('member');
         });
@@ -70,13 +66,13 @@ describe('Organization Infrastructure', () => {
     describe('Teams', () => {
         test('can create team via API', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
+            const orgId = getPublicConfig().orgId;
 
             // Set active org first
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: config!.orgId }),
+                body: JSON.stringify({ organizationId: orgId }),
             });
 
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
@@ -84,11 +80,10 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: 'Engineering',
-                    organizationId: config!.orgId,
+                    organizationId: orgId,
                 }),
             });
-            const team = (await res.json()) as OrgTeam;
-            expect(team).not.toBeNull();
+            const team = await assertRevivedJson<OrgTeam>(res);
             expect(team.name).toBe('Engineering');
 
             // cleanup
@@ -103,8 +98,7 @@ describe('Organization Infrastructure', () => {
     describe('Organization member count', () => {
         test('org has at least alice, bob, and charlie', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             expect(org.members.length).toBeGreaterThanOrEqual(3);
             expect(org.members.some((m) => m.userId === ctx.alice.user.id)).toBe(true);
             expect(org.members.some((m) => m.userId === ctx.bob.user.id)).toBe(true);
@@ -118,8 +112,7 @@ describe('Organization Infrastructure', () => {
 
         beforeAll(async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            orgId = config!.orgId;
+            orgId = getPublicConfig().orgId;
 
             // Set active org
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -154,8 +147,7 @@ describe('Organization Infrastructure', () => {
                     organizationId: orgId,
                 }),
             });
-            expect(res.status).toBe(200);
-            const team = (await res.json()) as OrgTeam;
+            const team = await assertRevivedJson<OrgTeam>(res);
             teamId = team.id;
             expect(team.name).toBe('Edge Case Team');
         });
@@ -243,9 +235,6 @@ describe('Organization Infrastructure', () => {
             });
             expect(res.status).toBe(400); // Invalid team returns 400
         });
-
-        // NOTE: Team deletion tests removed - team deletion not yet implemented in API
-        // TODO: Add these tests back when team deletion is properly implemented
     });
 
     describe('Team Membership Validation Edge Cases', () => {
@@ -255,8 +244,7 @@ describe('Organization Infrastructure', () => {
 
         beforeAll(async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            orgId = config!.orgId;
+            orgId = getPublicConfig().orgId;
 
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
                 method: 'POST',
@@ -264,50 +252,24 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            // Create two teams
-            const team1Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Membership Test Team 1',
-                    organizationId: orgId,
-                }),
-            });
-            team1Id = ((await team1Res.json()) as OrgTeam).id;
-
-            const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Membership Test Team 2',
-                    organizationId: orgId,
-                }),
-            });
-            team2Id = ((await team2Res.json()) as OrgTeam).id;
+            team1Id = await createTeam(ctx, orgId, 'Membership Test Team 1');
+            team2Id = await createTeam(ctx, orgId, 'Membership Test Team 2');
         });
 
         test('user can be member of multiple teams', async () => {
             const ctx = await getTestContext();
 
-            // Add bob to both teams
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id }),
-            });
+            await addMember(ctx, team1Id, ctx.bob.user.id);
+            await addMember(ctx, team2Id, ctx.bob.user.id);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team2Id, userId: ctx.bob.user.id }),
-            });
-
-            // Verify bob is in both teams by checking team membership directly
-            const org = getFullOrganization(orgId);
-            expect(org).toBeDefined();
-            // Basic check that org exists and has teams
-            expect(org.teams).toBeDefined();
-            expect(Array.isArray(org.teams)).toBe(true);
+            const bobTeams = getAuthDrizzleDb()
+                .select({ teamId: teamMember.teamId })
+                .from(teamMember)
+                .where(eq(teamMember.userId, ctx.bob.user.id))
+                .all()
+                .map((row) => row.teamId);
+            expect(bobTeams).toContain(team1Id);
+            expect(bobTeams).toContain(team2Id);
         });
 
         test('user cannot join same team twice', async () => {
@@ -341,13 +303,6 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ teamId: team1Id }),
             });
             expect(res.status).toBe(404); // Owner leaving returns 404 (not found)
-        });
-
-        afterAll(async () => {
-            // const ctx = await getTestContext();
-            // NOTE: Team cleanup removed - team deletion not yet implemented in API
-            // TODO: Add cleanup back when team deletion is properly implemented
-            // Teams will remain in test environment for now
         });
     });
 });

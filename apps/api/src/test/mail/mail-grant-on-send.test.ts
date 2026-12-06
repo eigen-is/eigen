@@ -10,6 +10,7 @@ import { ApiError } from '../../lib/core/errors';
 import { Drive } from '../../lib/drive/drive';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share/registry';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -25,7 +26,7 @@ import {
 
 const isWindows = process.platform === 'win32';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let aliceMountId: string;
 let aliceRootId: string;
 
@@ -35,8 +36,7 @@ let daclSpy: ReturnType<typeof spyOn> | undefined;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    aliceMountId = mounts![0].id;
+    aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     aliceRootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
 });
 

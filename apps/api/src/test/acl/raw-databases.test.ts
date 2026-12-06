@@ -10,7 +10,7 @@ import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount';
 import type { User } from '../../lib/user';
 import { getUserByEmail } from '../../lib/user';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
     chatPost,
@@ -32,7 +32,7 @@ let bob: TestUser;
 let charlie: TestUser;
 let mountId: string;
 let port: number | undefined;
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 const sockets = new Set<WebSocket>();
 
 const SECRET = `DELETED-${crypto.randomUUID()}`;

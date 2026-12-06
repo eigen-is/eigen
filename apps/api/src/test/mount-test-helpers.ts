@@ -1,5 +1,5 @@
-import type { MountConfig } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { MountConfig } from '@workspace/lib/types/mount';
 import { getS3Config } from '../lib/config/server-settings';
 import type { Drive } from '../lib/drive';
 import type { Mount } from '../lib/mount';

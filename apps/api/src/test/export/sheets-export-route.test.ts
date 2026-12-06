@@ -6,6 +6,7 @@ import { getHome } from '../../lib/home/get-home';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
 import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
@@ -14,7 +15,7 @@ import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 // change what the route hands back.
 
 const mountId = 'default';
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let sheetsPath: DrivePath;
 
 beforeAll(async () => {

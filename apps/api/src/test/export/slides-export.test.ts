@@ -19,6 +19,7 @@ import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { openZip } from '../../lib/ooxml/zip';
 import { sampleChartParts } from '../fixtures/chart-parts';
 import { seedDocumentMedia, seedVectorDoc } from '../fixtures/golden-documents';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // End-to-end guard for the download/print surface: a collaborator can put arbitrary strings
@@ -26,7 +27,7 @@ import { driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 // color, a script tag and a rich-text body's own hostile markup (a javascript: link, an onerror
 // handler) — the same guarantee the preview surface already gives.
 describe('deck export — assembled HTML surface', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let rootId: string;
 
     beforeAll(async () => {

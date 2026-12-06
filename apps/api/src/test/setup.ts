@@ -3,9 +3,12 @@ import './test-env';
 import { Database } from 'bun:sqlite';
 import { afterAll, expect } from 'bun:test';
 import { treaty } from '@elysiajs/eden';
-import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
-import { teamOwnerId } from '@workspace/lib/types';
+import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
+import type { OrgTeam } from '@workspace/lib/types/admin';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftUpdateOptions, EmailDraft } from '@workspace/lib/types/mail';
+import type { MountInfo } from '@workspace/lib/types/mount';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { ServerStorageType } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
@@ -248,6 +251,20 @@ export async function authedRequest(sessionToken: string, path: string, options?
     );
 }
 
+// A JSON request as `user`, for a test that drives routes by method and path.
+export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
+    return authedRequest(user.sessionToken, path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body && JSON.stringify(body),
+    });
+}
+
+// A mail domain no other test has used.
+export function newDomain(): string {
+    return `acme-${crypto.randomUUID()}.com`;
+}
+
 // The server-wide upload bound every 413 test drives. Server settings are global, so
 // a test that lowers it must restore 35 (the seeded default) in a finally block.
 export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Promise<void> {
@@ -262,6 +279,18 @@ export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Prom
 export async function assertJson<T>(res: Response, expectedStatus = 200): Promise<T> {
     expect(res.status).toBe(expectedStatus);
     return (await res.json()) as T;
+}
+
+// A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
+export function present<T>(value: T | null | undefined, what: string): T {
+    if (value === null || value === undefined) throw new Error(`Expected ${what}`);
+    return value;
+}
+
+// assertJson for a body that carries a Date: parsed with the treaty's reviver, so a timestamp is a Date as its type says.
+export async function assertRevivedJson<T>(res: Response, expectedStatus = 200): Promise<T> {
+    expect(res.status).toBe(expectedStatus);
+    return JSON.parse(await res.text(), reviveTimestamp);
 }
 
 export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {

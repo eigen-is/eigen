@@ -17,6 +17,7 @@ import {
     assertJson,
     authedRequest,
     driveUpload,
+    extractSessionToken,
     getTestContext,
     openMountMetadata,
     TEST_DATA_DIR,
@@ -103,10 +104,8 @@ describe.skipIf(!live)('Backup round trip on a real S3 mount (MinIO)', () => {
         const email = `backup-minio-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Backup MinIO' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-        const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        if (!match) throw new Error('no session cookie');
         userId = signUp.user.id;
-        token = match[1];
+        token = extractSessionToken(signIn.headers);
 
         storage = new S3Storage(s3Config);
         const home = await getHome(userId);

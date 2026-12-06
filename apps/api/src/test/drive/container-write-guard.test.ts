@@ -3,6 +3,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { ApiError } from '../../lib/core';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import {
     authedRequest,
     driveGet,
@@ -21,7 +22,7 @@ import {
 const REFUSED = '423 Cannot change the inside of a document';
 
 describe('Container write guard', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     const mountId = 'default';
     let rootId: string;
     const aliceId = () => ctx.alice.user.id;

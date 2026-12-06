@@ -3,12 +3,13 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // A copy makes the new container before it copies data.db into it. A socket that opens the copy in
 // between must not make a data.db of its own, or the copy's data.db can't land.
 describe('opening a document copy before its data.db lands', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     let rootId: string;
     const mountId = 'default';

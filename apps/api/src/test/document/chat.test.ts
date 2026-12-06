@@ -5,16 +5,16 @@ import { messages } from '../../lib/chat/schema';
 import { readChatContent } from '../../lib/document/chat';
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
-import { driveGet, drivePost, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    mountId = mounts![0].id;
+    mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
     rootId = root.id;
 });

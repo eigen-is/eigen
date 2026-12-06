@@ -11,6 +11,7 @@ import { evictHome, getTeamHome } from '../../lib/home/get-home';
 import type { TeamHome } from '../../lib/home/team-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
+import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
@@ -26,7 +27,7 @@ import {
 // A team mount's storage change or on/off switch saves the settings and unloads the team's home, so the next request
 // opens it on the new settings. A name or quota change reaches the live mount and keeps the home.
 describe('Changing a team mount', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
     const backings = ['team-mount-a', 'team-mount-b'].map((name) => join(TEST_DATA_DIR, name));
     const buckets = backings.map((backing) => new FakeS3Server(new LocalStorage(backing)));
