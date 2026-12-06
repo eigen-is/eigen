@@ -79,6 +79,7 @@ test('it says the ID must never be reused and what the mail domain gives, and hi
     expect(dialog()?.textContent).toContain('never gives to anyone else');
     expect(dialog()?.textContent).toContain("server's mail domain");
     expect(field('Client secret').getAttribute('type')).toBe('password');
+    expect(field('Client secret').getAttribute('autocomplete')).toBe('new-password');
 });
 
 test('Add sends the four values and opens the new provider', async () => {

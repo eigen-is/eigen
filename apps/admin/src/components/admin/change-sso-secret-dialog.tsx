@@ -43,7 +43,7 @@ function ChangeSsoSecretForm({ providerId }: { providerId: string }) {
             <RequiredTextField
                 label="Client secret"
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={clientSecret}
                 onChange={setClientSecret}
                 message="Add the client secret"

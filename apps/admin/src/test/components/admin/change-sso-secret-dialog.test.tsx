@@ -57,6 +57,7 @@ test('Change client secret keeps the dialog contract', async () => {
 test('Save sends the new secret for its provider, and the dialog closes', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
     expect(field('Client secret').getAttribute('type')).toBe('password');
+    expect(field('Client secret').getAttribute('autocomplete')).toBe('new-password');
     await type('Client secret', 'n3w');
     await save();
     expect(providers.at(-1)).toBe('sso-1');
