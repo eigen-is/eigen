@@ -17,7 +17,7 @@ import { defaultAc, userAc } from 'better-auth/plugins/admin/access';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import * as authSchema from '../../../auth-schema';
-import { getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -51,6 +51,10 @@ export const APP_PASSWORD_LENGTH = 64;
 
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
+
+// better-auth's routes as a browser reaches them. It builds every address it hands out from this, such as a login
+// system's redirect address, so the address carries the path the proxy serves the API under, such as `/eigen`.
+export const AUTH_BASE_URL = `${getPublicApiUrl()}/auth`;
 
 // A dev checkout serves each app on its own port, from 3000 to 3014.
 const DEV_ORIGINS = [
@@ -292,8 +296,7 @@ export const auth = betterAuth({
     // origin check on better-auth's routes. Not for CORS, or a page on its site could read signed-in API answers.
     trustedOrigins: [...getTrustedOrigins(), ...getSsoPrivateOrigins()],
     appName: 'eigen',
-    baseURL: process.env['API_URL'],
-    basePath: '/auth',
+    baseURL: AUTH_BASE_URL,
     // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
     // reset ends.
     disabledPaths: [

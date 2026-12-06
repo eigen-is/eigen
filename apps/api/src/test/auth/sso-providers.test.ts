@@ -7,6 +7,7 @@ import { ssoProvider, user as userSchema, verification } from '../../../auth-sch
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser, requestOtp } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { getPublicApiUrl } from '../../lib/config/env';
 import { isMemberDomainAddress, updateServerConfig } from '../../lib/config/server-config';
 import { addRegistryEntry, getEntriesForTarget } from '../../lib/share/registry';
 import { getUserByEmail, getUserById } from '../../lib/user';
@@ -140,7 +141,7 @@ describe('the owner routes for sign-in providers', () => {
             providerId: expect.stringMatching(/^sso-[0-9a-f]{16}$/),
             issuer: SSO_STUB_ORIGIN,
             domain,
-            redirectUrl: expect.stringContaining(added.providerId),
+            redirectUrl: `${getPublicApiUrl()}/auth/sso/callback/${added.providerId}`,
             domainVerified: false,
         });
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);

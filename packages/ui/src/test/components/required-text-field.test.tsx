@@ -1,5 +1,5 @@
 // A required field says nothing while the form is fresh, shows its message under it once Save was pressed with it
-// blank, and shows a reason from elsewhere, such as a taken name, the same way.
+// blank, and shows a reason from elsewhere, such as a taken name, the same way. A description shows inside the field.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -14,7 +14,7 @@ const { field, type } = await import('../form-contract');
 let unmount = async () => {};
 afterEach(() => unmount());
 
-function Form({ error, disabled }: { error?: string; disabled?: boolean }) {
+function Form({ error, disabled, description }: { error?: string; disabled?: boolean; description?: string }) {
     const [name, setName] = useState('');
     return (
         <FormShell onSubmit={() => (name.trim() ? undefined : false)}>
@@ -25,6 +25,7 @@ function Form({ error, disabled }: { error?: string; disabled?: boolean }) {
                 message="Add a name"
                 error={error}
                 disabled={disabled}
+                description={description}
             />
             <button type="submit">Save</button>
         </FormShell>
@@ -62,4 +63,11 @@ test('a field the user may not change asks for nothing', async () => {
     await save();
     expect(field('Name').getAttribute('aria-invalid')).toBeNull();
     expect(messageUnder('Name')).toBeUndefined();
+});
+
+test('a description shows inside the field', async () => {
+    ({ unmount } = await renderInDocument(<Form description="Use your team's name" />));
+    expect(
+        field('Name').closest('[data-slot="field"]')?.querySelector('[data-slot="field-description"]')?.textContent,
+    ).toBe("Use your team's name");
 });

@@ -24,7 +24,7 @@ The public config carries `defaultTeamId` next to `orgId`, since the client has 
 
 | Role     | Can                                             |
 |----------|-------------------------------------------------|
-| `owner`  | Everything an admin can, plus the server settings, S3 config, waitlist, onboarding, whole-server backups and the backups of the owner's own home. The setup admin |
+| `owner`  | Everything an admin can, plus the server settings, S3 config, sign-in providers, waitlist, onboarding, whole-server backups and the backups of the owner's own home. The setup admin |
 | `admin`  | Users, teams, team drives, guests and per-home backups, except of the owner's home |
 | `member` | Default. Uses the shared drives their teams own |
 
@@ -41,6 +41,12 @@ Every org admin also holds better-auth's `user.role: 'admin'`, which lets the ad
 ## The owner and admins sign in with a password
 
 Whoever holds the owner's or an admin's role, in `user.role` or the org role and also as part of a comma list, never signs in through a sign-in provider ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The SSO callback refuses them, and giving someone either role, by any route, takes away what an SSO login gave them: `dropSsoOfAdmin` in `apps/api/src/lib/auth/sso.ts` runs after every write to a user row or an org role through better-auth and, when the person still has an SSO login, deletes it, clears the mark that would link one again, and ends every session and app password, as an admin's password reset does. A person with no SSO login keeps everything. So the organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past these hooks and people join through the waitlist or an admin anyway, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion.
+
+An account that SSO created has no password, and the promotion deletes its only way in, so the Admin app sets a password before the role. Saving the admin role on a member whose state is `linked` opens a password prompt, and `useMakeAdminWithPassword` (`packages/lib/src/core/admin/hooks/use-members.ts`) resets the password first, then writes both roles. In that order a failed write keeps the new password and the prompt stays open, so a retry sends the same password and the role again. The role write sets the org role first and `user.role` second: when the first fails the person is still a member, whose state is `eligible`, and when the second fails the org role is already admin. An `allowed` or `eligible` member has no SSO login to lose, so Save promotes them with no prompt.
+
+A demotion goes the other way, `user.role` first, so a refused second write never leaves the admin plugin's powers behind a row that reads Member. So every role save in the Admin app reads the members and users again, whether it succeeded or failed.
+
+Accepted: a promotion decided from a stale row, or of an `allowed` member who has no password, can leave the new admin with no way in until an admin resets their password. The Admin app asks for a password only from the state of the row it shows, and the browser's role writes can't check that state again. The real fix is the [ROADMAP.md](ROADMAP.md) row "One write for a member's role".
 
 Accepted: a promotion that lands in the milliseconds between the callback's refusal and its writes leaves the new admin with an SSO login and the session it made, until the next write to their account or org role through better-auth takes both away. It needs the person's own sign-in at the moment an admin promotes them. Closing it would need a session to record how it was made, which is a migration.
 

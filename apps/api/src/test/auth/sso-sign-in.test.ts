@@ -18,10 +18,14 @@ import {
     signsIn,
 } from '../setup';
 import {
+    beginSignIn,
+    codeFor,
+    codesSent,
     loginsOf,
     mark,
     refusal,
     registerProvider,
+    returnWith,
     setOrgRole,
     signInAs,
     startLoginSystem,
@@ -158,6 +162,10 @@ describe('signing in through a login system', () => {
         const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });
         expect(refusal(off)).toBe('address_not_allowed');
         expect(await getUserByEmail(outside)).toBeNull();
+        const twoAts = `max@other.org@${domain}`;
+        const smuggled = await signInAs(providerId, { sub: crypto.randomUUID(), email: twoAts, name: 'Max' });
+        expect(refusal(smuggled)).toBe('address_not_allowed');
+        expect(await getUserByEmail(twoAts)).toBeNull();
 
         const email = `ole-${crypto.randomUUID()}@${domain}`;
         await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Ole' });
@@ -287,6 +295,30 @@ describe('signing in through a login system', () => {
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
         expect(await signsIn(email, 'new-password-1')).toBe(true);
+    });
+
+    // A rogue login system sends the person on to the honest one, which returns them to its own redirect address with
+    // a code but the rogue's state. A callback that found the provider in the state would hand the code to the rogue,
+    // whose owner could then redeem it as the person.
+    test("a code returned with another provider's state reaches no token endpoint and signs nobody in", async () => {
+        const rogueId = crypto.randomUUID();
+        const rogueDomain = `rogue-${crypto.randomUUID()}.com`;
+        await register(rogueId, rogueDomain, `${SSO_STUB_ORIGIN}/rogue`);
+        await prove(rogueId, rogueDomain);
+        const honest = await beginSignIn(providerId);
+        const viaRogue = await beginSignIn(rogueId);
+        const code = codeFor({ sub: crypto.randomUUID(), email: `vic-${crypto.randomUUID()}@${domain}`, name: 'Vic' });
+
+        await returnWith({ ...viaRogue, redirectUri: honest.redirectUri }, code);
+        const stolen = codesSent.find((sent) => sent.at === '/rogue/token')?.code ?? '';
+        const attacker = await returnWith(await beginSignIn(providerId), stolen);
+
+        expect({
+            sentTo: codesSent.filter((sent) => sent.code === code).map((sent) => sent.at),
+            attackerSignedIn: attacker.headers
+                .getSetCookie()
+                .some((cookie) => cookie.startsWith('better-auth.session_token=')),
+        }).toEqual({ sentTo: [], attackerSignedIn: false });
     });
 
     test('a provider whose domain is not proven signs nobody in', async () => {

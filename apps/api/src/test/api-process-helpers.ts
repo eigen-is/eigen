@@ -30,7 +30,12 @@ function freePort(): number {
 }
 
 // Starts the process and returns at once, for a start that is not expected to listen. The log goes beside the data root.
-export function spawnApi(dataRoot: string, backupsDir: string, label: string): ApiProcess {
+export function spawnApi(
+    dataRoot: string,
+    backupsDir: string,
+    label: string,
+    env: Record<string, string> = {},
+): ApiProcess {
     mkdirSync(join(dataRoot, 'server'), { recursive: true });
     mkdirSync(join(dataRoot, 'home'), { recursive: true });
     const logPath = join(dirname(dataRoot), `${label}.log`);
@@ -48,6 +53,7 @@ export function spawnApi(dataRoot: string, backupsDir: string, label: string): A
             EIGEN_API_PORT: String(port),
             API_URL: `http://localhost:${port}`,
             DOMAIN: 'test.eigen.is',
+            ...env,
         },
         stdin: 'ignore',
         stdout: logFd,
@@ -63,8 +69,13 @@ export function spawnApi(dataRoot: string, backupsDir: string, label: string): A
     return api;
 }
 
-export async function startApi(dataRoot: string, backupsDir: string, label: string): Promise<ApiProcess> {
-    const api = spawnApi(dataRoot, backupsDir, label);
+export async function startApi(
+    dataRoot: string,
+    backupsDir: string,
+    label: string,
+    env: Record<string, string> = {},
+): Promise<ApiProcess> {
+    const api = spawnApi(dataRoot, backupsDir, label, env);
     await waitForListen(api);
     return api;
 }

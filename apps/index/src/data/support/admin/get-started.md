@@ -6,7 +6,7 @@ category: Basics
 tags: [admin, setup, getting-started, configuration]
 related: [admin/manage-members, admin/server-settings]
 order: 10
-updated: 2026-11-25
+updated: 2026-12-06
 ---
 
 The setup wizard creates your admin account and gets the server ready for everyone else. It opens from the setup link that `./eigen setup` prints when it finishes. This page walks you through what to expect.
@@ -55,6 +55,7 @@ As the server owner, you also see:
 - **Settings**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, and email notifications.
 - **Onboarding**: control the waitlist, the invite email, and the welcome email sent to new users.
 - **Guest access**: control whether guests can sign in without a prior share, and how long inactive guest accounts are kept.
+- **Single sign-on**: add your organization's login system for a domain and verify the domain. See [Set up single sign-on](/support/admin/single-sign-on).
 - **Waitlist**: if the waitlist is enabled, review and accept or reject applications here.
 
 See [Add and manage members](/support/admin/manage-members) to invite your first users, and [Server settings](/support/admin/server-settings) to adjust quotas and defaults.

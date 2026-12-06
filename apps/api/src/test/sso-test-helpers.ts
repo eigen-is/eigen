@@ -36,6 +36,9 @@ export function setOrgRole(userId: string, role: string): void {
 // access token, beside an ID token for that person.
 const profiles = new Map<string, Profile>();
 
+// Every code a token endpoint was sent, with the endpoint's path, so a test sees where a code went.
+export const codesSent: { at: string; code: string }[] = [];
+
 // The stub signs its ID tokens as authentik and Keycloak do, with RS256 and a key it lists at its keys address.
 const signingKey = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
@@ -82,8 +85,9 @@ async function answerAsLoginSystem(request: Request): Promise<Response> {
     if (page) return Response.json(page);
     if (pathname === `/moved${WELL_KNOWN}`) return Response.redirect(`${SSO_STUB_ORIGIN}${WELL_KNOWN}`, 302);
     if (pathname === '/jwks') return Response.json({ keys: [publicJwk] });
+    const code = pathname.endsWith('/token') ? (new URLSearchParams(await request.text()).get('code') ?? '') : '';
+    if (code) codesSent.push({ at: pathname, code });
     if (pathname === '/token') {
-        const code = new URLSearchParams(await request.text()).get('code') ?? '';
         const profile = profiles.get(code);
         if (!profile) return Response.json({ error: 'invalid_grant' }, { status: 400 });
         const idToken = await idTokenFor(profile);
@@ -118,18 +122,38 @@ export function startSignIn(providerId: string): Promise<Response> {
     );
 }
 
-// Signs in through the stub as the person, the way a browser does: start, then come back with a code.
-export async function signInAs(providerId: string, profile: Profile): Promise<Response> {
+export type SignInStart = { redirectUri: string; state: string; cookies: string };
+
+// A sign-in as the browser holds it while the person is at the login system.
+export async function beginSignIn(providerId: string): Promise<SignInStart> {
     const start = await startSignIn(providerId);
-    const { url } = await assertJson<{ url: string }>(start);
-    const authorize = new URL(url);
+    const authorize = new URL((await assertJson<{ url: string }>(start)).url).searchParams;
+    const cookies = start.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
+    return {
+        redirectUri: authorize.get('redirect_uri') ?? '',
+        state: authorize.get('state') ?? '',
+        cookies: cookies.join('; '),
+    };
+}
+
+// The stub's code for the person, as its token endpoint will redeem it.
+export function codeFor(profile: Profile): string {
     const code = crypto.randomUUID();
     profiles.set(code, profile);
-    const callback = new URL(authorize.searchParams.get('redirect_uri') ?? '');
+    return code;
+}
+
+// The browser's way back from the login system to the redirect address, with the code.
+export function returnWith(signIn: SignInStart, code: string): Promise<Response> {
+    const callback = new URL(signIn.redirectUri);
     callback.searchParams.set('code', code);
-    callback.searchParams.set('state', authorize.searchParams.get('state') ?? '');
-    const cookies = start.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
-    return app.handle(new Request(callback, { headers: { cookie: cookies.join('; ') } }));
+    callback.searchParams.set('state', signIn.state);
+    return app.handle(new Request(callback, { headers: { cookie: signIn.cookies } }));
+}
+
+// Signs in through the stub as the person, the way a browser does: start, then come back with a code.
+export async function signInAs(providerId: string, profile: Profile): Promise<Response> {
+    return returnWith(await beginSignIn(providerId), codeFor(profile));
 }
 
 // A refused sign-in is sent to better-auth's error page with the reason in the address.

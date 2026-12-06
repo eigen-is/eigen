@@ -1,7 +1,8 @@
 // The list of accounts on the Admin app's users and guests pages, with the toolbar above it that
-// searches the list and creates a user. A click on a row opens that account's detail; a Shift- or
-// Cmd-click selects several users, and the context menu on the selection adds them to a team. Columns
-// appear as the list grows wider, so a narrow list beside an open detail keeps only the name.
+// searches the list, creates a user and allows SSO for every member who may use it. A click on a row opens
+// that account's detail; a Shift- or Cmd-click selects several users, and the context menu on the selection
+// adds them to a team. Columns appear as the list grows wider, so a narrow list beside an open detail keeps
+// only the name.
 
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
@@ -21,9 +22,10 @@ import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
 import { cn } from '@workspace/ui/lib/utils';
-import { Plus, UsersRound } from 'lucide-react';
+import { Building2, Plus, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
+import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 
 const roleBadgeVariant: Record<string, 'default' | 'secondary' | 'outline'> = {
@@ -37,10 +39,13 @@ type AdminUsersToolbarProps = {
     onSearchChange: (query: string) => void;
     // A guest account comes from its own code sign-in, so the guests page has nothing to create.
     guests?: boolean;
+    users: readonly AdminUserRow[];
 };
 
-export function AdminUsersToolbar({ searchQuery, onSearchChange, guests }: AdminUsersToolbarProps) {
+export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }: AdminUsersToolbarProps) {
     const [showCreateDialog, setShowCreateDialog] = useState(false);
+    const [showAllowSso, setShowAllowSso] = useState(false);
+    const eligible = users.filter((u) => u.sso === 'eligible');
     return (
         <div className="flex items-center justify-between w-full gap-2">
             <SearchBar
@@ -59,6 +64,17 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests }: Admin
                         onClick={() => setShowCreateDialog(true)}
                     />
                     <CreateUserDialog open={showCreateDialog} onOpenChange={setShowCreateDialog} />
+                </>
+            )}
+            {eligible.length > 0 && (
+                <>
+                    <TooltipButton
+                        icon={Building2}
+                        tooltipText="Allow SSO for everyone"
+                        className="shrink-0"
+                        onClick={() => setShowAllowSso(true)}
+                    />
+                    <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={eligible} />
                 </>
             )}
         </div>
@@ -84,12 +100,12 @@ const DEFAULT_DIR: Record<SortCol, SortDir> = {
 // up with the cells visible there, and a wider container only adds columns on the right.
 const gridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
-    '@[420px]:grid-cols-[minmax(0,1fr)_90px]',
-    '@[550px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)]',
-    '@[650px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px]',
-    '@[750px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
-    '@[850px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
-    '@[950px]:grid-cols-[minmax(0,1.5fr)_90px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
+    '@[420px]:grid-cols-[minmax(0,1fr)_120px]',
+    '@[550px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)]',
+    '@[650px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px]',
+    '@[750px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
+    '@[850px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
+    '@[950px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
 );
 
 // Per-column visibility, shared by header and body cells so they collapse together. Name is
@@ -169,8 +185,8 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
         return [...filtered].sort((a, b) => compare(a, b) * factor);
     }, [users, usage, searchQuery, sort]);
 
-    // Only org members can join a team (addTeamMember needs org membership). A guest or an orphan
-    // without a member row still shows, but takes no part in the selection or its menu.
+    // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in
+    // the selection or its menu.
     const selectableUsers = useMemo(
         () => (guests ? [] : visible.filter((u) => u.memberId !== null)),
         [visible, guests],
@@ -280,7 +296,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             </div>
                         </div>
 
-                        <div className={cn('items-center pr-2', visibility.role)}>
+                        <div className={cn('flex-wrap items-center gap-1 pr-2', visibility.role)}>
                             {u.role ? (
                                 <Badge variant={roleBadgeVariant[u.role] ?? 'outline'} className="text-xs">
                                     {u.role}
@@ -288,6 +304,11 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             ) : (
                                 <Badge variant="outline" className="text-xs text-muted-foreground">
                                     no organization
+                                </Badge>
+                            )}
+                            {u.sso === 'linked' && (
+                                <Badge variant="secondary" className="text-xs">
+                                    SSO
                                 </Badge>
                             )}
                         </div>

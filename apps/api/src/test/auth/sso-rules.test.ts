@@ -29,7 +29,7 @@ describe('the closed plugin routes', () => {
     });
 
     // better-auth routes the exact spelling only, so the rows in another spelling pin its router, not the guard.
-    test('every SSO route but the callback answers 404 over HTTP, in any spelling', async () => {
+    test("every SSO route but a provider's callback answers 404 over HTTP, in any spelling", async () => {
         const owner = ctx.alice.user.sessionToken;
         const providerId = crypto.randomUUID();
         for (const [method, path] of [
@@ -138,8 +138,8 @@ describe('the SSO login guards', () => {
         expect(result).toBeUndefined();
     });
 
-    test('an address off the provider domain, or on a subdomain of it, is refused', async () => {
-        for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is']) {
+    test('an address off the provider domain, on a subdomain of it, or with a second @ is refused', async () => {
+        for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is', `jan@other.org@${domain}`]) {
             const result = await validateSsoLogin({ user: { email }, source: sso('create-user', providerId) });
             expect(result?.error).toBe('address_not_allowed');
         }

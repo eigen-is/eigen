@@ -1,11 +1,12 @@
-// A labelled text field a form can't do without, such as a name or a title. Once its form's Save was pressed, a blank
-// value shows the field's message under it and marks the field invalid, so the shell focuses it, unless the user may
-// not change it; a reason from elsewhere, such as a name the server says is taken, shows the same way. An addon, such
-// as a color swatch, sits inside the field before the text.
+// A labelled text field a form can't do without, such as a name, a title or a secret. Once its form's Save was
+// pressed, a blank value shows the field's message under it and marks the field invalid, so the shell focuses it,
+// unless the user may not change it; a reason from elsewhere, such as a name the server says is taken, shows the same
+// way. An addon, such as a color swatch, sits inside the field before the text, and a description, such as a hint on
+// what to enter, under it.
 
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
-import { Field, FieldError, FieldLabel } from './field';
+import { Field, FieldDescription, FieldError, FieldLabel } from './field';
 import { useFormSubmitted } from './form-shell';
 import { Input } from './input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './input-group';
@@ -18,10 +19,14 @@ type RequiredTextFieldProps = {
     message: string;
     error?: string;
     addon?: ReactNode;
+    description?: ReactNode;
     className?: string;
     labelClassName?: string;
     inputClassName?: string;
-} & Pick<ComponentProps<'input'>, 'ref' | 'id' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'>;
+} & Pick<
+    ComponentProps<'input'>,
+    'ref' | 'id' | 'type' | 'autoComplete' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'
+>;
 
 export function RequiredTextField({
     label,
@@ -30,6 +35,7 @@ export function RequiredTextField({
     message,
     error,
     addon,
+    description,
     className,
     labelClassName,
     inputClassName,
@@ -38,6 +44,7 @@ export function RequiredTextField({
 }: RequiredTextFieldProps) {
     const ownId = useId();
     const errorId = useId();
+    const descriptionId = useId();
     const submitted = useFormSubmitted();
     const fieldId = id ?? ownId;
     const shown = error || (submitted && !inputProps.disabled && !value.trim() ? message : undefined);
@@ -48,7 +55,7 @@ export function RequiredTextField({
         value,
         onChange: (event: { target: { value: string } }) => onChange(event.target.value),
         'aria-invalid': !!shown || undefined,
-        'aria-describedby': shown ? errorId : undefined,
+        'aria-describedby': [description && descriptionId, shown && errorId].filter(Boolean).join(' ') || undefined,
     };
     return (
         <Field className={className}>
@@ -63,6 +70,7 @@ export function RequiredTextField({
             ) : (
                 <Input {...props} />
             )}
+            {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
             {shown && <FieldError id={errorId}>{shown}</FieldError>}
         </Field>
     );

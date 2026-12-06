@@ -1,7 +1,7 @@
-// The detail of one account on the Admin app's users and guests pages: its role and activity, then its
-// teams, storage and backups as sections like a team's detail, and a danger zone that deletes it. The
-// toolbar above it resets a password. The owner's backups and password are the owner's alone, and the
-// owner's account has no delete. The users page shows it beside the list when the URL names an account.
+// The detail of one account on the Admin app's users and guests pages: its role, whether it may sign in with SSO,
+// and its activity, then its teams, storage and backups as sections like a team's detail, and a danger zone that
+// deletes it. The toolbar above it resets a password. The owner's backups and password are the owner's alone, and
+// the owner's account has no delete. The users page shows it beside the list when the URL names an account.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
@@ -22,7 +22,9 @@ import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
+import { MakeAdminDialog } from './make-admin-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
 import { UserTeamsSection } from './user-teams-section';
 
@@ -45,12 +47,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         tooltipText="Reset password"
                         onClick={() => setShowResetPassword(true)}
                     />
-                    <ResetPasswordDialog
-                        open={showResetPassword}
-                        onOpenChange={setShowResetPassword}
-                        userId={user.id}
-                        userName={user.name}
-                    />
+                    <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
         </div>
@@ -68,6 +65,7 @@ type UserDetailProps = {
 export function UserDetail({ user, usage, organizationId, guest }: UserDetailProps) {
     const { user: me } = useAuth();
     const [draftRole, setDraftRole] = useState(user.role);
+    const [showMakeAdmin, setShowMakeAdmin] = useState(false);
     const updateRole = useUpdateMemberRole(organizationId);
     const { pending, run } = useDialogPending();
     const deleteUser = useDeleteUser(organizationId);
@@ -83,6 +81,10 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
         // Both are set wherever the select that changes the draft is rendered: a user with no
         // organization row has no role to pick and no member row to change.
         if (!user.memberId || !draftRole) return;
+        if (draftRole === 'admin' && user.sso === 'linked') {
+            setShowMakeAdmin(true);
+            return;
+        }
         await updateRole.mutateAsync({ memberId: user.memberId, userId: user.id, role: draftRole });
     };
 
@@ -128,6 +130,12 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                         )}
                     </div>
                 )}
+                {user.sso && (
+                    <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm text-muted-foreground">Single sign-on</span>
+                        <SsoState user={user} />
+                    </div>
+                )}
                 <div className="flex items-center justify-between gap-3">
                     <span className="text-sm text-muted-foreground">Last active</span>
                     <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
@@ -147,6 +155,18 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                         Save
                     </Button>
                 </div>
+            )}
+
+            {/* Not tied to the SSO state, which a failed promotion changes while the dialog stays open. */}
+            {user.memberId && (
+                <MakeAdminDialog
+                    open={showMakeAdmin}
+                    onOpenChange={setShowMakeAdmin}
+                    organizationId={organizationId}
+                    memberId={user.memberId}
+                    userId={user.id}
+                    userName={user.name}
+                />
             )}
 
             {/* Only a member of the organization can join one of its teams. */}
@@ -189,6 +209,20 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                 />
             )}
         </div>
+    );
+}
+
+function SsoState({ user }: { user: AdminUserRow }) {
+    const [showAllowSso, setShowAllowSso] = useState(false);
+    if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
+    if (user.sso === 'allowed') return <span className="text-sm">Allowed</span>;
+    return (
+        <>
+            <Button variant="outline" size="sm" onClick={() => setShowAllowSso(true)}>
+                Allow SSO
+            </Button>
+            <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={[user]} />
+        </>
     );
 }
 

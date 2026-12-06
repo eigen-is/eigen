@@ -31,6 +31,7 @@ export {
 export { validateCommand } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
+export { validateDomainName } from './domain';
 export { MAX_EMAIL_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';

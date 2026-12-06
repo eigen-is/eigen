@@ -1,7 +1,9 @@
 // The admin's dialog that gives a user a new password. A user's detail page opens it from its toolbar. It suggests a
-// random password the admin may edit or copy, and its hook sets it on the server, which signs the user out everywhere.
+// random password the admin may edit or copy, and its hook sets it on the server, which signs the user out everywhere
+// and ends their SSO sign-in until an admin allows it again.
 
 import { useResetUserPassword } from '@workspace/lib/admin';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useState } from 'react';
@@ -10,19 +12,19 @@ import { generatePassword, NewPasswordField } from './new-password-field';
 type ResetPasswordDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    userId: string;
-    userName: string;
+    user: AdminUserRow;
 };
 
-export function ResetPasswordDialog({ open, onOpenChange, userId, userName }: ResetPasswordDialogProps) {
+export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordDialogProps) {
+    const endsSso = user.sso === 'linked' || user.sso === 'allowed';
     return (
         <FormDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={`Reset password for ${userName}`}
-            description="They are signed out everywhere. Share the new password with them securely."
+            title={`Reset password for ${user.name}`}
+            description={`They are signed out everywhere.${endsSso ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''} Share the new password with them securely.`}
         >
-            <ResetPasswordForm userId={userId} />
+            <ResetPasswordForm userId={user.id} />
         </FormDialog>
     );
 }
