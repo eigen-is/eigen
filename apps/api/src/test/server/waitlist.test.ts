@@ -294,7 +294,7 @@ describe('Waitlist', () => {
         expect(await signsIn(mira?.email ?? '', 'testpassword123')).toBe(true);
 
         const taken = await register(await invite('mira-two@example.com'), 'mira');
-        expect(taken.status).toBe(400);
+        expect(taken.status).toBe(409);
         expect(await taken.text()).toBe('Username is already taken');
     });
 
@@ -313,7 +313,7 @@ describe('Waitlist', () => {
 
     test('a refused registration leaves the invitation open', async () => {
         const token = await invite('second-try@example.com');
-        expect((await register(token, 'mira')).status).toBe(400);
+        expect((await register(token, 'mira')).status).toBe(409);
         expect((await register(token, 'second-try')).status).toBe(200);
     });
 

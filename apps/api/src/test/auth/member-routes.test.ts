@@ -125,19 +125,29 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('an outside, reserved, taken or malformed address and a short password are 400 and make nothing', async () => {
-            const taken = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, ctx.bob.user.email));
+        test('an outside, reserved or malformed address and a short password are 400 and make nothing', async () => {
             for (const [email, password] of [
                 [`jan-${crypto.randomUUID()}@other.org`, PASSWORD],
                 ['postmaster@test.eigen.is', PASSWORD],
-                [ctx.bob.user.email, PASSWORD],
                 ['not-an-address', PASSWORD],
                 [address('short'), 'short'],
             ]) {
                 const res = await create(admin.sessionToken, { name: 'Refused', email, password, role: 'member' });
                 expect({ email, status: res.status }).toEqual({ email, status: 400 });
-                if (email !== ctx.bob.user.email) expect(await getUserByEmail(email)).toBeNull();
+                expect(await getUserByEmail(email)).toBeNull();
             }
+        });
+
+        test('a taken address is 409 and leaves its account as it was', async () => {
+            const res = await create(admin.sessionToken, {
+                name: 'Refused',
+                email: ctx.bob.user.email,
+                password: NEW_PASSWORD,
+                role: 'member',
+            });
+            expect(res.status).toBe(409);
+            expect(await res.text()).toBe('An account with this address already exists');
+            const taken = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, ctx.bob.user.email));
             expect(taken.all()).toHaveLength(1);
             expect(await signsIn(ctx.bob.user.email, PASSWORD)).toBe(true);
         });

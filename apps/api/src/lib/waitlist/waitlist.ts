@@ -2,6 +2,7 @@
 // rejects them. An accepted person gets an email with a link that expires, which they use to register. The data is
 // server-wide, in its own database.
 
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { escapeHtml } from '@workspace/lib/html';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { validateEmailAddress, validateUsername } from '@workspace/lib/validation';
@@ -160,9 +161,8 @@ export async function registerFromInvite(
     } catch (err) {
         // A refusal such as a taken username leaves the invitation open for another try.
         await reopenInvite(entry.id, token);
-        if (err instanceof ApiError) throw err;
-        const msg = err instanceof Error ? err.message : 'Failed to create account';
-        throw new ApiError(400, msg.includes('already') ? 'Username is already taken' : msg);
+        if (isAPIError(err) && err.statusCode === 409) throw new ApiError(409, 'Username is already taken');
+        throw err;
     }
 
     setRegisteredUser(entry.email, userId).catch(() => {});

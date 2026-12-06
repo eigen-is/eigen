@@ -75,8 +75,10 @@ const eigenMembers = {
                 const { internalAdapter, password } = ctx.context;
                 const email = ctx.body.email.toLowerCase();
                 if (await internalAdapter.findUserByEmail(email)) {
-                    throw new APIError('BAD_REQUEST', { message: 'An account with this address already exists' });
+                    throw new APIError('CONFLICT', { message: 'An account with this address already exists' });
                 }
+                // Hashed first, so nothing but the link runs between the user row and its password.
+                const hash = await password.hash(ctx.body.password);
                 // The generic names the columns better-auth's schema adds, which it returns but doesn't type.
                 const user = await internalAdapter.createUser<
                     Pick<typeof authSchema.user.$inferSelect, 'role' | 'twoFactorEnabled'>
@@ -84,7 +86,7 @@ const eigenMembers = {
                 await internalAdapter.linkAccount({
                     providerId: CREDENTIAL_PROVIDER_ID,
                     accountId: user.id,
-                    password: await password.hash(ctx.body.password),
+                    password: hash,
                     userId: user.id,
                 });
                 return ctx.json({ user });
