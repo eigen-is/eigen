@@ -29,7 +29,7 @@ const reply = (request: string, body?: unknown) => {
     sent.push([request, body]);
     return answer;
 };
-const realApiModule = await import('../../../../core/api');
+const realApiModule = { ...(await import('../../../../core/api')) };
 const providers = Object.assign(
     ({ providerId }: { providerId: string }) => ({
         delete: async () => reply(`delete ${providerId}`),
@@ -50,7 +50,7 @@ const providers = Object.assign(
 mock.module('../../../../core/api', () => ({ ...realApiModule, settingsApi: { sso: { providers } } }));
 // The signed-in user, whom a test may make a guest.
 let me: { id: string; role: string } = { id: 'u1', role: 'user' };
-const realAuthContextModule = await import('../../../../core/auth/auth-context');
+const realAuthContextModule = { ...(await import('../../../../core/auth/auth-context')) };
 mock.module('../../../../core/auth/auth-context', () => ({ useAuth: () => ({ user: me }) }));
 afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
