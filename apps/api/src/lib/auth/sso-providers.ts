@@ -157,7 +157,7 @@ export async function checkSsoDnsRecord(
     for (const guest of confirmedGuestsOn(provider.domain, confirmed)) {
         // Deleting a guest keeps the shares addressed to it, and the address is a member's from now on.
         await removeEntriesForTarget(guest.email);
-        await deleteUserCompletely(guest.id, null);
+        await deleteUserCompletely(guest.id);
     }
     return toSsoProvider(requireProvider(providerId));
 }

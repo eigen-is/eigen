@@ -43,7 +43,7 @@ const LOST_WARNING = 'files with no object in storage, archived without their by
 const created: string[] = [];
 
 afterAll(async () => {
-    for (const id of created) await deleteUserCompletely(id, null);
+    for (const id of created) await deleteUserCompletely(id);
 });
 
 async function newUser(label: string): Promise<{ user: TestUser; home: Home; mountId: string; mount: Mount }> {

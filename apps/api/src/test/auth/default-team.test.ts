@@ -54,13 +54,13 @@ describe('a new user joins the default team', () => {
 
     async function adminCreatesUser(local: string): Promise<{ id: string; email: string }> {
         const email = `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/create-user', {
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
             method: 'POST',
             headers: JSON_HEADERS,
-            body: JSON.stringify({ email, password: PASSWORD, name: local, role: 'user' }),
+            body: JSON.stringify({ email, password: PASSWORD, name: local, role: 'member' }),
         });
-        const created = await assertJson<{ user: { id: string } }>(res);
-        return { id: created.user.id, email };
+        const created = await assertJson<{ id: string }>(res);
+        return { id: created.id, email };
     }
 
     test('setup pins the team it made', () => {

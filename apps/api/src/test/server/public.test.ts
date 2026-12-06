@@ -129,7 +129,7 @@ describe('Public Routes', () => {
                 'testpassword123',
                 'P',
             );
-            await deleteUserCompletely(leaver.id, null);
+            await deleteUserCompletely(leaver.id);
             const guest = await createTestGuest('Public Guest');
             const team = `team_${getServerConfig()?.defaultTeamId}`;
             const ids = [
@@ -192,7 +192,7 @@ describe('Public Routes', () => {
                 'Fallback Leaver',
             );
             const whileMember = await fallbackOf(leaver.id);
-            await deleteUserCompletely(leaver.id, null);
+            await deleteUserCompletely(leaver.id);
             expect(await fallbackOf(leaver.id)).toBe(whileMember);
         });
 

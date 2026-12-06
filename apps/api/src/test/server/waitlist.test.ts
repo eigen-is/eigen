@@ -4,7 +4,7 @@ import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -255,6 +255,42 @@ describe('Waitlist', () => {
             }),
         );
         expect(res.status).toBe(400);
+    });
+
+    test('a registration is a member of the org who signs in, and a taken username is refused', async () => {
+        const { getOrgRole, getUserByEmail } = await import('../../lib/user');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const register = async (email: string, username: string) => {
+            await ctx.app.handle(
+                new Request('http://localhost/p/waitlist', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, notes: '' }),
+                }),
+            );
+            const entries = await assertJson<WaitlistEntry[]>(
+                await authedRequest(ctx.alice.user.sessionToken, '/waitlist/entries?status=pending'),
+            );
+            const id = entries.find((e) => e.email === email)?.id;
+            const accepted = await assertJson<{ inviteToken: string }>(
+                await authedRequest(ctx.alice.user.sessionToken, `/waitlist/entries/${id}/accept`, { method: 'PUT' }),
+            );
+            return ctx.app.handle(
+                new Request(`http://localhost/p/invite/${accepted.inviteToken}/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: 'Mira', username, password: 'testpassword123' }),
+                }),
+            );
+        };
+        expect((await register('mira@example.com', 'mira')).status).toBe(200);
+        const mira = await getUserByEmail(`mira@${getPublicConfig().mailDomain}`);
+        expect(await getOrgRole(mira?.id ?? '')).toBe('member');
+        expect(await signsIn(mira?.email ?? '', 'testpassword123')).toBe(true);
+
+        const taken = await register('mira-two@example.com', 'mira');
+        expect(taken.status).toBe(400);
+        expect(await taken.text()).toBe('Username is already taken');
     });
 
     // -- Reject and delete --

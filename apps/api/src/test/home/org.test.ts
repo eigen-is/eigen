@@ -1,15 +1,22 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { OrgMember, OrgTeam } from '@workspace/lib/types/admin';
+import type { OrgTeam } from '@workspace/lib/types/admin';
+import { eq } from 'drizzle-orm';
+import { member, organization, team } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgOwner } from '../../lib/user';
 import { authedRequest, findOrFail, getTestContext } from '../setup';
 
-// What better-auth's get-full-organization answers, as far as these tests read it.
-type FullOrganization = { name: string; slug: string; members: OrgMember[]; teams: OrgTeam[] };
-
-async function getFullOrganization(sessionToken: string, orgId: string) {
-    const res = await authedRequest(sessionToken, `/auth/organization/get-full-organization?organizationId=${orgId}`);
-    return (await res.json()) as FullOrganization;
+// The org as the database holds it, since its get-full-organization route is closed.
+function getFullOrganization(orgId: string) {
+    const db = getAuthDrizzleDb();
+    const org = db.select().from(organization).where(eq(organization.id, orgId)).get();
+    return {
+        name: org?.name,
+        slug: org?.slug,
+        members: db.select().from(member).where(eq(member.organizationId, orgId)).all(),
+        teams: db.select().from(team).where(eq(team.organizationId, orgId)).all(),
+    };
 }
 
 describe('Organization Infrastructure', () => {
@@ -23,10 +30,10 @@ describe('Organization Infrastructure', () => {
             expect(typeof config!.orgId).toBe('string');
         });
 
-        test('organization exists via API', async () => {
-            const ctx = await getTestContext();
+        test('setup made the organization', async () => {
+            await getTestContext();
             const config = getServerConfig();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, config!.orgId);
+            const org = getFullOrganization(config!.orgId);
             expect(org).not.toBeNull();
             expect(org.name).toBe('Test Organization');
             expect(org.slug).toBe('test-organization');
@@ -37,7 +44,7 @@ describe('Organization Infrastructure', () => {
         test('alice (admin) is org owner', async () => {
             const ctx = await getTestContext();
             const config = getServerConfig();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, config!.orgId);
+            const org = getFullOrganization(config!.orgId);
             const aliceMember = findOrFail(org.members, (m) => m.userId === ctx.alice.user.id);
             expect(aliceMember.role).toBe('owner');
         });
@@ -47,7 +54,7 @@ describe('Organization Infrastructure', () => {
         test('bob is auto-joined as member', async () => {
             const ctx = await getTestContext();
             const config = getServerConfig();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, config!.orgId);
+            const org = getFullOrganization(config!.orgId);
             const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
             expect(bobMember.role).toBe('member');
         });
@@ -55,7 +62,7 @@ describe('Organization Infrastructure', () => {
         test('charlie is auto-joined as member', async () => {
             const ctx = await getTestContext();
             const config = getServerConfig();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, config!.orgId);
+            const org = getFullOrganization(config!.orgId);
             const charlieMember = findOrFail(org.members, (m) => m.userId === ctx.charlie.user.id);
             expect(charlieMember.role).toBe('member');
         });
@@ -98,7 +105,7 @@ describe('Organization Infrastructure', () => {
         test('org has at least alice, bob, and charlie', async () => {
             const ctx = await getTestContext();
             const config = getServerConfig();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, config!.orgId);
+            const org = getFullOrganization(config!.orgId);
             expect(org.members.length).toBeGreaterThanOrEqual(3);
             expect(org.members.some((m) => m.userId === ctx.alice.user.id)).toBe(true);
             expect(org.members.some((m) => m.userId === ctx.bob.user.id)).toBe(true);
@@ -257,27 +264,21 @@ describe('Organization Infrastructure', () => {
             });
         });
 
-        // better-auth's update-member-role takes the member row's id, not the user id.
-        async function setRole(sessionToken: string, userId: string, role: string): Promise<Response> {
-            const ctx = await getTestContext();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
-            const memberId = findOrFail(org.members, (m) => m.userId === userId).id;
-            return authedRequest(sessionToken, '/auth/organization/update-member-role', {
-                method: 'POST',
+        function setRole(sessionToken: string, userId: string, role: string): Promise<Response> {
+            return authedRequest(sessionToken, `/settings/user/${userId}/role`, {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId, memberId, role }),
+                body: JSON.stringify({ role }),
             });
         }
 
-        async function roleOf(userId: string): Promise<string> {
-            const ctx = await getTestContext();
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
-            return findOrFail(org.members, (m) => m.userId === userId).role;
+        function roleOf(userId: string): string {
+            return findOrFail(getFullOrganization(orgId).members, (m) => m.userId === userId).role;
         }
 
         async function expectAliceStillOwner(): Promise<void> {
             const ctx = await getTestContext();
-            expect(await roleOf(ctx.alice.user.id)).toBe('owner');
+            expect(roleOf(ctx.alice.user.id)).toBe('owner');
             expect((await getOrgOwner())?.id).toBe(ctx.alice.user.id);
         }
 
@@ -286,21 +287,21 @@ describe('Organization Infrastructure', () => {
             expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
             try {
                 expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'admin')).status).toBe(200);
-                expect(await roleOf(ctx.charlie.user.id)).toBe('admin');
+                expect(roleOf(ctx.charlie.user.id)).toBe('admin');
                 expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'member')).status).toBe(200);
-                expect(await roleOf(ctx.charlie.user.id)).toBe('member');
+                expect(roleOf(ctx.charlie.user.id)).toBe('member');
             } finally {
                 await setRole(ctx.alice.user.sessionToken, ctx.charlie.user.id, 'member');
                 await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
             }
-            expect(await roleOf(ctx.bob.user.id)).toBe('member');
+            expect(roleOf(ctx.bob.user.id)).toBe('member');
         });
 
         test('nobody sets the owner role, not even the owner on their own row', async () => {
             const ctx = await getTestContext();
             const res = await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'owner');
-            expect(res.status).toBe(403);
-            expect(await roleOf(ctx.bob.user.id)).toBe('member');
+            expect(res.status).toBe(422);
+            expect(roleOf(ctx.bob.user.id)).toBe('member');
             await expectAliceStillOwner();
 
             for (const role of ['owner,admin', 'admin,owner', ' Owner']) {
@@ -311,8 +312,8 @@ describe('Organization Infrastructure', () => {
 
             expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
             try {
-                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'owner')).status).toBe(403);
-                expect(await roleOf(ctx.charlie.user.id)).toBe('member');
+                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'owner')).status).toBe(422);
+                expect(roleOf(ctx.charlie.user.id)).toBe('member');
                 await expectAliceStillOwner();
             } finally {
                 await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
@@ -321,7 +322,7 @@ describe('Organization Infrastructure', () => {
 
         test("nobody changes the owner's row", async () => {
             const ctx = await getTestContext();
-            expect((await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, 'admin')).status).toBe(400);
+            expect((await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, 'admin')).status).toBe(403);
             await expectAliceStillOwner();
 
             expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
@@ -333,7 +334,8 @@ describe('Organization Infrastructure', () => {
             }
         });
 
-        test('cannot remove owner from organization', async () => {
+        // No screen removes a membership; deleting the account does.
+        test('the remove-member route is closed, for the owner too', async () => {
             const ctx = await getTestContext();
 
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-member', {
@@ -344,11 +346,10 @@ describe('Organization Infrastructure', () => {
                     memberIdOrEmail: ctx.alice.user.email,
                 }),
             });
-            expect(res.status).toBe(400);
-            expect(await res.text()).toContain('only owner');
+            expect(res.status).toBe(404);
         });
 
-        test('non-owner cannot remove organization members', async () => {
+        test('and for a member', async () => {
             const ctx = await getTestContext();
 
             const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/remove-member', {
@@ -359,9 +360,7 @@ describe('Organization Infrastructure', () => {
                     memberIdOrEmail: ctx.charlie.user.email,
                 }),
             });
-            // better-auth answers a role that may not remove members with 401.
-            expect(res.status).toBe(401);
-            expect(await res.text()).toContain('not allowed to delete this member');
+            expect(res.status).toBe(404);
         });
     });
 
@@ -420,7 +419,7 @@ describe('Organization Infrastructure', () => {
             });
 
             // Verify bob is in both teams by checking team membership directly
-            const org = await getFullOrganization(ctx.alice.user.sessionToken, orgId);
+            const org = getFullOrganization(orgId);
             expect(org).toBeDefined();
             // Basic check that org exists and has teams
             expect(org.teams).toBeDefined();

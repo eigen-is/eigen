@@ -225,7 +225,7 @@ beforeAll(async () => {
     expect((await eventsOf(anna)).map((e) => e.uid)).toContain(meeting.uid);
 
     mailedBeforeDelete = mailed.length;
-    await deleteUserCompletely(anna.id, null);
+    await deleteUserCompletely(anna.id);
     await phoneAddsAnna();
 
     mailedBeforeNewAnna = mailed.length;

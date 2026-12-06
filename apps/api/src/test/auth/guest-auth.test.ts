@@ -1,24 +1,30 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
-import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
+import { account, user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
+import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
+// A member made with no login at all, as the tests of the credential account start from.
+async function memberWithoutLogins(email: string, name: string) {
+    const created = await createMember({ email, password: crypto.randomUUID(), name });
+    getAuthDrizzleDb().delete(account).where(eq(account.userId, created.id)).run();
+    return created;
+}
+
 describe('Guest Auth', () => {
     test('a scoped sign-in stores the HMAC-SHA256 of scope:email under the auth secret, one per scope', async () => {
         const email = `scoped-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await auth.api.createUser({
-            body: { email, password: crypto.randomUUID(), name: 'Scoped', role: 'user' },
-        });
+        const created = await createMember({ email, password: crypto.randomUUID(), name: 'Scoped' });
         const signIn = (scope: string) => {
             const password = new Bun.CryptoHasher('sha256', auth.options.secret)
                 .update(`${scope}:${email}`)
@@ -26,39 +32,39 @@ describe('Guest Auth', () => {
             return auth.api.signInEmail({ body: { email, password }, asResponse: true });
         };
 
-        expect((await signInWithScopedPassword('guest', created.user.id, email)).status).toBe(200);
+        expect((await signInWithScopedPassword('guest', created.id, email)).status).toBe(200);
         expect((await signIn('guest')).status).toBe(200);
         expect((await signIn('demo')).status).toBe(401);
     });
 
     test("a scoped sign-in writes the credential account and leaves another provider's account alone", async () => {
         const email = `scoped-provider-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await auth.api.createUser({ body: { email, name: 'Scoped Provider', role: 'user' } });
+        const created = await memberWithoutLogins(email, 'Scoped Provider');
         const context = await auth.$context;
         // The other provider's row comes first, so a lookup by user alone finds it before the credential row.
         await context.internalAdapter.createAccount({
-            userId: created.user.id,
+            userId: created.id,
             providerId: 'oidc',
             accountId: `oidc-${crypto.randomUUID()}`,
         });
         await context.internalAdapter.createAccount({
-            userId: created.user.id,
+            userId: created.id,
             providerId: 'credential',
-            accountId: created.user.id,
+            accountId: created.id,
             password: await context.password.hash(crypto.randomUUID()),
         });
 
-        expect((await signInWithScopedPassword('guest', created.user.id, email)).status).toBe(200);
-        const accounts = await context.internalAdapter.findAccounts(created.user.id);
+        expect((await signInWithScopedPassword('guest', created.id, email)).status).toBe(200);
+        const accounts = await context.internalAdapter.findAccounts(created.id);
         expect(accounts.find((account) => account.providerId === 'oidc')?.password).toBeFalsy();
     });
 
     test('a scoped sign-in creates the credential account when there is none', async () => {
         const email = `scoped-none-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await auth.api.createUser({ body: { email, name: 'Scoped None', role: 'user' } });
+        const created = await memberWithoutLogins(email, 'Scoped None');
 
-        expect((await signInWithScopedPassword('demo', created.user.id, email)).status).toBe(200);
-        expect(await (await auth.$context).internalAdapter.findCredentialAccount(created.user.id)).not.toBeNull();
+        expect((await signInWithScopedPassword('demo', created.id, email)).status).toBe(200);
+        expect(await (await auth.$context).internalAdapter.findCredentialAccount(created.id)).not.toBeNull();
     });
 
     let ctx: TestCtx;

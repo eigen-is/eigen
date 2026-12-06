@@ -103,7 +103,7 @@ describe('a calendar shared with a member who was deleted', () => {
         calendar = await assertJson<CalendarItem>(
             await saveCalendar(await newCalendar('With Anna'), { shares: [read(anna.email)] }),
         );
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
     });
 

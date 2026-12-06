@@ -62,6 +62,6 @@ export const TEST_ACTOR: User = {
     emailVerified: true,
     createdAt: new Date(0),
     updatedAt: new Date(0),
-    banned: false,
     twoFactorEnabled: false,
+    role: null,
 };

@@ -141,7 +141,7 @@ describe('an imported organizer', () => {
     test('is not claimed by the next holder of the address by mail, whatever stamp the mail carries', async () => {
         const anna = await createTestUser(`imported-mailer-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
         const uid = await imported(anna.email);
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         await createTestUser(anna.email, PASSWORD, 'New Anna');
 
         const forged = event(uid, anna.email)
@@ -155,7 +155,7 @@ describe('an imported organizer', () => {
     test('is not claimed by the next holder of the address', async () => {
         const anna = await createTestUser(`imported-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
         const uid = await imported(anna.email);
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         const newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
 
         await relayed(uid, { email: anna.email, ref: testRef(newAnna.id) }, newAnna.id);

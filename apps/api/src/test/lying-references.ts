@@ -15,7 +15,7 @@ export async function lyingReferences(): Promise<LyingReference[]> {
         createTestUser(`lying-leaver-${slug}@test.eigen.is`, 'testpassword123', 'Lying Leaver'),
         createTestUser(`lying-member-${slug}@test.eigen.is`, 'testpassword123', 'Lying Member'),
     ]);
-    await deleteUserCompletely(leaver.id, null);
+    await deleteUserCompletely(leaver.id);
     return [
         { what: "a guest's account id", value: guest.id },
         { what: "a former member's id", value: leaver.id },

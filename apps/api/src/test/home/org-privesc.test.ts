@@ -48,13 +48,12 @@ describe('Org role privilege escalation: requireAdmin is scoped to the default o
     });
 
     test('a normal member cannot create an organization', async () => {
-        // allowUserToCreateOrganization:false — better-auth rejects the session-bearing create.
         const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: 'Bob Org', slug: `bob-${crypto.randomUUID()}` }),
         });
-        expect(res.status).toBe(403);
+        expect(res.status).toBe(404);
     });
 
     test('a self-created owner membership does not grant instance admin', async () => {

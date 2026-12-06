@@ -557,7 +557,7 @@ describe('Backup safety copies of a home on the server bucket', () => {
 
     afterAll(async () => {
         if (user) {
-            await deleteUserCompletely(user.id, null);
+            await deleteUserCompletely(user.id);
             await eventually(async () => {
                 for (const key of liveKeys) if (await fake.store.exists(key)) return undefined;
                 return true;

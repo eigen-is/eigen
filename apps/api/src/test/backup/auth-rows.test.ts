@@ -161,6 +161,28 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(signIn.headers.get('set-cookie')).toContain('better-auth.session_token=');
     });
 
+    // An older build's admin plugin wrote these columns, which this schema no longer has.
+    test("an older archive's ban fields are dropped, and the person comes back and signs in", async () => {
+        const person = await createTestUser('backup-authrows-banned@test.eigen.is', PASSWORD, 'Auth Rows Banned');
+        await authedRequest(person.sessionToken, `/drive/${person.id}/mounts`);
+        const artifact = await backupWithAuthRows(person.id, new Date(), (rows) => {
+            Object.assign(rows['user'][0], {
+                banned: true,
+                banReason: 'spam',
+                banExpires: new Date(Date.now() + 86_400_000).toISOString(),
+            });
+        });
+        expect((await authedRequest(admin, `/settings/user/${person.id}`, { method: 'DELETE' })).status).toBe(200);
+        await restoreHome(artifact, person.id, `auth-rows-banned-${Date.now()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        const restored = getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, person.id)).get();
+        expect(restored?.role).toBe('user');
+        expect((await auth.api.signInEmail({ body: { email: person.email, password: PASSWORD } })).user.id).toBe(
+            person.id,
+        );
+    });
+
     test('an archive whose user row is not this owner is refused and inserts nothing', async () => {
         const stranger = await createTestUser('backup-authrows-stranger@test.eigen.is', PASSWORD, 'Auth Rows Stranger');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);

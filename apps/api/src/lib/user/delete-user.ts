@@ -31,19 +31,13 @@ export async function teardownUserData(user: User): Promise<void> {
     authDeleteUserReferences(user.id);
 }
 
-// Null `requestHeaders` deletes without a signed-in admin, as the inactive-guest sweep does. Both ways go through
-// better-auth, which deletes the sessions and the accounts and then the user row, with teardownUserData in its hook.
-export async function deleteUserCompletely(userId: string, requestHeaders: Headers | null): Promise<void> {
+// better-auth deletes the sessions and the accounts and then the user row, with teardownUserData in its hook.
+export async function deleteUserCompletely(userId: string): Promise<void> {
     const user = await getUserById(userId);
     if (!user) {
         throw new ApiError(404, 'User not found');
     }
     // better-auth drops the sessions and the password before the hook can refuse, with no rollback.
     requireHomeSlotFree(userId);
-
-    if (requestHeaders) {
-        await auth.api.removeUser({ body: { userId }, headers: requestHeaders });
-    } else {
-        await (await auth.$context).internalAdapter.deleteUser(userId);
-    }
+    await (await auth.$context).internalAdapter.deleteUser(userId);
 }

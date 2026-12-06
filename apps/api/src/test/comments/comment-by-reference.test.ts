@@ -119,7 +119,7 @@ async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () =
     return {
         oldAnna,
         newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id, null);
+            await deleteUserCompletely(oldAnna.id);
             return createTestUser(email, 'testpassword123', 'Anna Bakker');
         },
     };

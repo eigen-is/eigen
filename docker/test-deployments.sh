@@ -61,9 +61,9 @@ admin() {
 # admin.
 probe_share_mail() {
     local code folder_id id message=''
-    code=$(call POST /auth/admin/create-user \
-        "{\"name\":\"Bea User\",\"email\":\"bea@eigen.test\",\"password\":\"$PASSWORD\",\"role\":\"user\"}")
-    if [ "$code" != 200 ]; then fail "creating bea@eigen.test through the admin API → $code"; return; fi
+    code=$(call POST /settings/users \
+        "{\"name\":\"Bea User\",\"email\":\"bea@eigen.test\",\"password\":\"$PASSWORD\",\"role\":\"member\"}")
+    if [ "$code" != 200 ]; then fail "creating bea@eigen.test in Admin → $code"; return; fi
     code=$(call PUT /settings/server '{"notifications":{"email":{"userOnAclAdd":true}}}')
     if [ "$code" != 200 ]; then fail "turning on share mail for users → $code"; return; fi
     call GET "/drive/$ADMIN_ID/default/root" >/dev/null
@@ -72,7 +72,7 @@ probe_share_mail() {
     if [ "$code" != 200 ]; then fail "creating a folder to share → $code"; return; fi
     code=$(call PUT "/drive/$ADMIN_ID/default/path/$folder_id/acl" '{"add":[{"id":"bea@eigen.test","read":true,"write":false}]}')
     if [ "$code" != 200 ]; then fail "sharing the folder with bea@eigen.test → $code"; return; fi
-    ok "the admin shares a folder with a user made through the admin API"
+    ok "the admin shares a folder with a user made in Admin"
 
     # The notification leaves after the share answers.
     for _ in $(seq 1 30); do
