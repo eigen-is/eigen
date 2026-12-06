@@ -56,22 +56,18 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
                 }
             }}
         >
-            <div className="space-y-1">
-                <RequiredTextField
-                    label="Domain"
-                    value={domain}
-                    onChange={(value) => {
-                        setDomain(value);
-                        setDomainError(undefined);
-                    }}
-                    message="Add a domain"
-                    error={domainError}
-                    placeholder="acme.com"
-                />
-                <p className="text-xs text-muted-foreground">
-                    Use the server's mail domain to give everyone who signs in a full mailbox.
-                </p>
-            </div>
+            <RequiredTextField
+                label="Domain"
+                value={domain}
+                onChange={(value) => {
+                    setDomain(value);
+                    setDomainError(undefined);
+                }}
+                message="Add a domain"
+                error={domainError}
+                placeholder="acme.com"
+                description="Use the server's mail domain to give everyone who signs in a full mailbox."
+            />
             <RequiredTextField
                 label="Issuer"
                 value={issuer}
