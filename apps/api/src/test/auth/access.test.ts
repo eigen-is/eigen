@@ -114,7 +114,8 @@ describe('requireLocalhost', () => {
         expect(() => requireLocalhost(mkRequest(), mkServer('203.0.113.9'))).toThrow(/localhost only/);
     });
 
-    test('allows when there is no server (tests via app.handle())', () => {
-        expect(() => requireLocalhost(mkRequest(), null)).not.toThrow();
+    test('rejects a request with no peer address', () => {
+        expect(() => requireLocalhost(mkRequest(), null)).toThrow(/localhost only/);
+        expect(() => requireLocalhost(mkRequest(), { requestIP: () => null })).toThrow(/localhost only/);
     });
 });

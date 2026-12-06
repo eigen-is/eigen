@@ -26,13 +26,9 @@ export function clientIpKey(request: Request, server: RequestServer): string {
 export function requireLocalhost(request: Request, server: RequestServer): void {
     // A second guard behind Caddy's 404: every request Caddy proxies carries these headers, and a bridge caller none,
     // so Caddy's own trusted address can't pass a client through.
-    if (request.headers.has('x-real-ip') || request.headers.has('x-forwarded-for')) {
-        throw new ApiError(403, 'Access denied: localhost only');
-    }
+    const proxied = request.headers.has('x-real-ip') || request.headers.has('x-forwarded-for');
     const ip = server?.requestIP(request)?.address;
-    // requestIP() is null once the peer's socket is gone, and a request handled without a server has no peer at all.
-    if (!ip) return;
-    if (!isIpTrusted(ip)) {
+    if (proxied || !ip || !isIpTrusted(ip)) {
         throw new ApiError(403, 'Access denied: localhost only');
     }
 }

@@ -23,6 +23,7 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    testServer,
 } from '../setup';
 
 const PASSWORD = 'testpassword123';
@@ -284,18 +285,12 @@ describe('Mail transfer routes', () => {
     // server-wide idle timeout the way the raw import and both contacts imports do.
     test('import-from-drive exempts its request from the idle timeout', async () => {
         const uploaded = await uploadEml(message(`Timeout ${crypto.randomUUID()}`));
-        // app.handle() runs with no server, so the route's `server?.timeout` is a no-op in tests: give the
-        // app a real one to observe the call, and take it away again.
-        const server = Bun.serve({ port: 0, fetch: () => new Response('') });
-        app.server = server;
-        const timeout = spyOn(server, 'timeout');
+        const timeout = spyOn(testServer, 'timeout');
         try {
             expect((await importFromDrive(alice, uploaded)).status).toBe(200);
             expect(timeout.mock.calls.map(([, seconds]) => seconds)).toEqual([0]);
         } finally {
             timeout.mockRestore();
-            app.server = null;
-            server.stop(true);
         }
     });
 

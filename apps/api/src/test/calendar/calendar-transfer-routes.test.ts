@@ -32,6 +32,7 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    testServer,
 } from '../setup';
 import { importFromDriveRequest, importRaw } from '../transfer-test-helpers';
 
@@ -1381,19 +1382,13 @@ describe('Calendar transfer routes', () => {
             vcal(vevent(`timeout-drive-${stamp}@other`, 'Long run', '20260428T090000Z', '20260428T100000Z')),
         );
         const raw = vcal(vevent(`timeout-raw-${stamp}@other`, 'Long run', '20260428T110000Z', '20260428T120000Z'));
-        // app.handle() runs with no server, so the route's `server?.timeout` is a no-op in tests: give the
-        // app a real one to observe the call, and take it away again.
-        const server = Bun.serve({ port: 0, fetch: () => new Response('') });
-        app.server = server;
-        const timeout = spyOn(server, 'timeout');
+        const timeout = spyOn(testServer, 'timeout');
         try {
             expect((await importFromDrive(alice, calendarId, uploaded)).status).toBe(200);
             expect((await importRequest(alice, calendarId, raw)).status).toBe(200);
             expect(timeout.mock.calls.map(([, seconds]) => seconds)).toEqual([0, 0]);
         } finally {
             timeout.mockRestore();
-            app.server = null;
-            server.stop(true);
         }
     });
 
