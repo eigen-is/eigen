@@ -1,8 +1,8 @@
-// The speed workloads, built in code so they need nothing but the repo, and the child process that times one
-// workload on one engine. A child builds a fresh engine per run, does the run up to three times and reports its
-// fastest, so the first run warms the runtime up; it also reports the values of a sample of cells, which the run
-// compares across engines before a time counts. A workload without an edit times the load and first compute; one
-// with an edit times the edit and the recompute after it. How many rounds a long run gets is set here too.
+// The speed workloads, built in code so they need nothing but the repo, and the child process the benchmark run
+// spawns to time one workload on one engine. The child builds a fresh engine per run, does the run up to three times
+// so the first one warms the runtime up, and reports the fastest along with the values of a sample of cells, which
+// the run compares across engines before a time counts. A workload without an edit times the load and first compute;
+// one with an edit times the edit and the recompute after it. How many rounds a long run gets is set here too.
 
 import { parseArgs } from 'node:util';
 import type { ConfigParams } from 'hyperformula';
@@ -17,7 +17,7 @@ export type Workload = {
     readonly name: string;
     // One sentence for the README on what the workload is.
     readonly what: string;
-    readonly sheets: () => SheetInput[];
+    readonly sheets: () => readonly SheetInput[];
     readonly edit?: (engine: CellEngine) => void;
     // The cells whose values are compared across engines, after the timed step.
     readonly reads: () => readonly Cell[];
@@ -29,29 +29,17 @@ export type Workload = {
 // `step` is the part of `ms` spent in the load or the edit, before the engine's own recalc call.
 export type Measured = { readonly ms: number; readonly step: number; readonly values: readonly string[] };
 
+// An engine whose first timed run of a workload took longer than `ms` is timed in at most `rounds` rounds of it: such
+// a run moves only a few percent between rounds, and every round of it would take most of a full run.
+export const LONG_RUN = { ms: 5000, rounds: 2 } as const;
 // A child stops repeating a run once its runs took this long, so a slow engine is timed fewer times per process.
 const ENOUGH_MS = 20_000;
-// An engine whose first timed run of a workload took longer than `ms` is timed in at most `rounds` rounds of it. Such
-// a run moves a few percent between rounds, and five of them would take most of a full run.
-export const LONG_RUN = { ms: 5000, rounds: 2 } as const;
 const LOOKUP_INDEX: Partial<ConfigParams> = { useColumnIndex: true };
 
 export function median(sorted: readonly number[]): number {
     const half = sorted.length >> 1;
     return sorted.length % 2 === 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 }
-
-function grid(count: number, row: (r: number) => Input[]): SheetInput[] {
-    return [{ name: 'Sheet1', rows: Array.from({ length: count }, (_, r) => row(r)) }];
-}
-
-function every(count: number, step: number, columns: readonly number[], shift = 0): Cell[] {
-    const cells: Cell[] = [];
-    for (let r = 0; r < count; r += step) for (const column of columns) cells.push([0, r + shift, column]);
-    return cells;
-}
-
-const shown = (count: number) => count.toLocaleString('en');
 
 // The workloads with every count divided by `scale`, so a quick run has the same shapes at a smaller size.
 export function workloads(scale: number): readonly Workload[] {
@@ -63,7 +51,6 @@ export function workloads(scale: number): readonly Workload[] {
     const CRITERIA = 200 / scale;
     const MIDDLE = ROWS / 2;
 
-    // ROWS rows of two numbers and three formulas on each row.
     const threeFormulas = (): SheetInput[] =>
         grid(ROWS, (r) => {
             const n = r + 1;
@@ -217,43 +204,23 @@ export function workloads(scale: number): readonly Workload[] {
     ];
 }
 
-// A value as the engines are compared on it: numbers at 10 significant digits, since HyperFormula rounds what it
-// gives out to 10 unless told otherwise.
-function key(value: Value): string {
-    if (typeof value === 'number') return String(Number(value.toPrecision(10)));
-    if (value !== null && typeof value === 'object') return value.text;
-    return JSON.stringify(value);
+function grid(count: number, row: (r: number) => Input[]): SheetInput[] {
+    return [{ name: 'Sheet1', rows: Array.from({ length: count }, (_, r) => row(r)) }];
 }
 
-// Bun counts typed arrays and WebAssembly memory in heapUsed.
-function heap(): number {
-    Bun.gc(true);
-    return process.memoryUsage().heapUsed;
+function every(count: number, step: number, columns: readonly number[], shift = 0): Cell[] {
+    const cells: Cell[] = [];
+    for (let r = 0; r < count; r += step) for (const column of columns) cells.push([0, r + shift, column]);
+    return cells;
 }
 
-function makeEngine(name: EngineName, workload: Workload): CellEngine {
-    if (name === 'ours') return new OursEngine();
-    if (name === 'ironcalc') return new IronCalcEngine();
-    if (name === 'univer') return new UniverEngine();
-    return new HyperFormulaEngine(workload.hyperformula);
+function shown(count: number): string {
+    return count.toLocaleString('en');
 }
 
-// The fastest of up to `reps` runs, each timed by `run`, which builds what it needs untimed.
-async function fastest(reps: number, run: () => Promise<Timed>): Promise<Timed> {
-    let best: Timed = { ms: Number.POSITIVE_INFINITY, step: 0 };
-    for (let rep = 0, spent = 0; rep < reps && spent < ENOUGH_MS; rep += 1) {
-        const began = performance.now();
-        const timed = await run();
-        if (timed.ms < best.ms) best = timed;
-        spent += performance.now() - began;
-    }
-    return best;
-}
-type Timed = { readonly ms: number; readonly step: number };
-
-export async function measure(workload: Workload, name: EngineName, reps: number): Promise<Measured | null> {
+async function measure(workload: Workload, name: EngineName, reps: number): Promise<Measured> {
     let engine = makeEngine(name, workload);
-    const read = () => workload.reads().map(([sheet, row, column]) => key(engine.read(sheet, row, column)));
+    const read = () => workload.reads().map(([sheet, row, column]) => comparable(engine.read(sheet, row, column)));
     if (workload.memory) {
         const before = heap();
         engine.load(workload.sheets());
@@ -262,7 +229,9 @@ export async function measure(workload: Workload, name: EngineName, reps: number
         return { ms, step: ms, values: read() };
     }
     const { edit } = workload;
-    const timed = await fastest(reps, async () => {
+    let best = { ms: Number.POSITIVE_INFINITY, step: 0 };
+    for (let rep = 0, spent = 0; rep < reps && spent < ENOUGH_MS; rep += 1) {
+        const began = performance.now();
         engine = makeEngine(name, workload);
         const sheets = workload.sheets();
         if (edit !== undefined) {
@@ -274,25 +243,47 @@ export async function measure(workload: Workload, name: EngineName, reps: number
         else edit(engine);
         const step = performance.now() - start;
         await engine.recalc();
-        return { ms: performance.now() - start, step };
-    });
-    return { ...timed, values: read() };
+        const ms = performance.now() - start;
+        if (ms < best.ms) best = { ms, step };
+        spent += performance.now() - began;
+    }
+    return { ...best, values: read() };
+}
+
+function makeEngine(name: EngineName, workload: Workload): CellEngine {
+    if (name === 'ours') return new OursEngine();
+    if (name === 'ironcalc') return new IronCalcEngine();
+    if (name === 'univer') return new UniverEngine();
+    return new HyperFormulaEngine(workload.hyperformula);
+}
+
+// A value as the engines are compared on it: numbers at 10 significant digits, since HyperFormula rounds what it
+// gives out to 10 unless told otherwise.
+function comparable(value: Value): string {
+    if (typeof value === 'number') return String(Number(value.toPrecision(10)));
+    if (value !== null && typeof value === 'object') return value.text;
+    return JSON.stringify(value);
+}
+
+// Bun counts typed arrays and WebAssembly memory in heapUsed.
+function heap(): number {
+    Bun.gc(true);
+    return process.memoryUsage().heapUsed;
 }
 
 // A child process: one workload on one engine, its fastest run and its values as one line of JSON.
-const { values: child } = parseArgs({
-    options: {
-        workload: { type: 'string' },
-        engine: { type: 'string' },
-        reps: { type: 'string', default: '3' },
-        scale: { type: 'string', default: '1' },
-    },
-    strict: false,
-});
-if (typeof child.workload === 'string') {
-    const workload = workloads(Number(child.scale)).find((candidate) => candidate.name === child.workload);
-    const engine = ENGINES.find((name) => name === child.engine);
+if (import.meta.main) {
+    const { values } = parseArgs({
+        options: {
+            workload: { type: 'string', default: '' },
+            engine: { type: 'string', default: '' },
+            reps: { type: 'string', default: '3' },
+            scale: { type: 'string', default: '1' },
+        },
+    });
+    const workload = workloads(Number(values.scale)).find((candidate) => candidate.name === values.workload);
+    const engine = ENGINES.find((name) => name === values.engine);
     if (workload === undefined || engine === undefined)
-        throw new Error(`No workload ${child.workload} on ${child.engine}`);
-    console.log(JSON.stringify(await measure(workload, engine, Number(child.reps))));
+        throw new Error(`No workload ${values.workload} on ${values.engine}`);
+    console.log(JSON.stringify(await measure(workload, engine, Number(values.reps))));
 }

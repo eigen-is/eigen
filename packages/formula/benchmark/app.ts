@@ -1,9 +1,8 @@
-// Times the README's whole-app rows in five spreadsheet apps the same way: Eigen, Google Sheets, Excel for the web,
-// OnlyOffice Docs and Collabora Online. Chrome is driven with Playwright, every page at 1600x1000 CSS pixels and a
-// device pixel ratio of 2, and a script in the editor's frame watches the grid's canvases, so a row ends when the
-// grid shows it. Scrolls send real wheel input. It attaches to a Chrome its owner started with a debugging port, on
-// a profile signed in to Google and Microsoft; the self-hosted suites run from pinned Docker images, on a Mac, whose
-// Docker reaches the host's loopback as host.docker.internal. Eigen runs as a local build against the API.
+// Times whole spreadsheet apps the same way, as a person uses them: opens, edits, a keystroke and scrolls, in Eigen (a
+// local build against its API), Google Sheets, Excel for the web and self-hosted suites such as OnlyOffice. Run by
+// hand on a Mac, it attaches to a Chrome its owner started with a debugging port, signed in to Google and Microsoft,
+// and starts the suites' pinned Docker images. A script in the editor's frame watches the grid's canvases, so a row
+// ends when the grid shows it. Each app's figures go to the shots folder; --save copies them into the results file.
 
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -19,7 +18,7 @@ import type { AppFigure, Product, Results } from './run';
 const HERE = import.meta.dir;
 const CHROME = 'http://localhost:9333';
 const VIEWPORT = { width: 1600, height: 1000 };
-// Five opens per file and three runs of every other row; --runs makes both smaller for a trial.
+// --runs lowers both for a trial.
 let OPENS = 5;
 let RUNS = 3;
 // A row has settled when the grid has not changed for this long.
@@ -27,30 +26,31 @@ const SETTLE_MS = 5000;
 // A run starts only below this 1-minute load: a busier machine times itself, not the app.
 const MOST_LOAD = 6;
 const LONGEST_MS = 180_000;
-// The display runs at 120 Hz; a wheel step goes out every frame's worth of time.
+// One wheel step per frame of the 120 Hz display.
 const WHEEL_MS = 1000 / 120;
 const EIGEN_API = 'http://localhost:8000';
 const EIGEN_APP = 'http://localhost:3013';
 
-type Workbook = 'plain100k' | 'test' | 'smolskulls';
+const WORKBOOKS = ['plain100k', 'test', 'smolskulls'] as const;
+type Workbook = (typeof WORKBOOKS)[number];
 type Scrolled = 'plain100k' | 'smolskulls';
-const SHOWN: Readonly<Record<Workbook, string>> = {
+// The workbook's name in the results file.
+const TITLES: Readonly<Record<Workbook, string>> = {
     plain100k: 'plain100k',
     test: 'test',
     smolskulls: 'smolskulls by Mark Knol',
 };
 
-type Opened = { readonly page: Page; readonly editor: Frame; readonly navigated: number };
+type Opened = { readonly page: Page; readonly editor: Frame; readonly navigated: number; readonly key: string };
 
 // How the harness reaches one app. Rows and pixel positions hold at the fixed viewport.
 type App = {
     // Runs in the profile's own context, signed in, rather than in a fresh one.
     readonly signedIn: boolean;
     // A part of the editor frame's address, when the grid lives in a frame.
-    readonly frame: string | undefined;
+    readonly frame?: string;
     readonly grid: string;
-    // Origins that get the clipboard.
-    readonly origins: readonly string[];
+    readonly clipboardOrigins: readonly string[];
     // Loads the workbook in the tab: the same copy to read, a fresh one to edit. Returns the document's key.
     load(page: Page, file: Workbook, fresh: boolean): Promise<string>;
     // What an opened workbook asks before it can be edited or scrolled, such as Excel's repair of test.
@@ -70,15 +70,524 @@ type App = {
     released?(key: string, since: number, edited: boolean): Promise<void>;
 };
 
+type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
 declare global {
     interface Window {
         watched?: { readonly changes: [number, number][] };
+        scrolled?: { readonly frames: [number, number, number][]; ticking: boolean };
+        // Set by the office host's page once the suite's editor has the document.
+        ready?: boolean;
     }
 }
 
-// In every frame from its first script: composite every canvas the selector matches into an 800x500 copy of the
-// frame's viewport each animation frame, hash it, and keep each change as its time, in ms since the epoch, and its
-// ink, the pixels that are dark or coloured. The small copy costs about 2 ms a frame.
+// Every row for one app. Each edit and scroll leaves its last screen in the shots folder, the proof that it did what
+// it says.
+async function measureApp(
+    browser: Browser,
+    name: Product,
+    app: App,
+    shots: string,
+    parts: string | undefined,
+    workbooks: readonly Workbook[],
+) {
+    const figures = new Map<string, number[]>();
+    const load = os.loadavg()[0].toFixed(1);
+    const shot = (what: string, type = 'png') => path.join(shots, `${name}-${what}.${type}`);
+    const wanted = (part: string) => parts === undefined || parts.split(',').includes(part);
+    if (wanted('opens'))
+        for (const file of (['test', 'smolskulls', 'plain100k'] as const).filter((file) => workbooks.includes(file))) {
+            const runs = await retried(`${name} opens ${file}`, () => opens(browser, app, file));
+            figures.set(figureKey('Open', TITLES[file], 'ms'), runs);
+            process.stderr.write(`${name} opens ${file}: ${runs}\n`);
+        }
+    if (wanted('edits'))
+        for (const row of EDITS.filter((row) => workbooks.includes(row.file))) {
+            const runs: number[] = [];
+            for (let run = 0; run < RUNS; run++)
+                runs.push(
+                    await retried(`${name} ${row.measure}`, () =>
+                        edit(browser, app, row, shot(`${row.measure}-${run}`)),
+                    ),
+                );
+            figures.set(figureKey(row.measure, TITLES[row.file], 'ms'), runs);
+            process.stderr.write(`${name} ${row.measure}: ${runs}\n`);
+        }
+    if (wanted('keys') && workbooks.includes('plain100k')) {
+        const runs: number[] = [];
+        for (let run = 0; run < RUNS; run++)
+            runs.push(
+                await retried(`${name} Keystroke`, () => keystroke(browser, app, shot(`Keystroke-${run}`, 'jpg'))),
+            );
+        figures.set(figureKey('Keystroke', TITLES.plain100k, 'ms'), runs);
+        process.stderr.write(`${name} Keystroke: ${runs}\n`);
+    }
+    if (wanted('scrolls'))
+        for (const file of (['plain100k', 'smolskulls'] as const).filter((file) => workbooks.includes(file))) {
+            const runs: { frame: number; longest: number }[] = [];
+            const shown: number[] = [];
+            for (let run = 0; run < RUNS; run++)
+                runs.push(
+                    await retried(`${name} scroll ${file}`, () =>
+                        scroll(browser, app, file, shot(`scroll-${file}-${run}`), false),
+                    ),
+                );
+            for (let run = 0; run < RUNS; run++) {
+                const counted = await retried(`${name} values ${file}`, () =>
+                    scroll(browser, app, file, shot(`values-${file}-${run}`), true),
+                );
+                shown.push(counted.shown);
+                process.stderr.write(`${name} values ${file}: moved in ${counted.moved} of ${counted.frames} frames\n`);
+            }
+            figures.set(
+                figureKey('Scroll', TITLES[file], 'average frame, ms'),
+                runs.map(({ frame }) => frame),
+            );
+            figures.set(
+                figureKey('Scroll', TITLES[file], 'longest frame, ms'),
+                runs.map(({ longest }) => longest),
+            );
+            figures.set(figureKey('Scroll', TITLES[file], 'frames showing values, %'), shown);
+            process.stderr.write(`${name} scroll ${file}: ${JSON.stringify(runs)}, values ${shown}\n`);
+        }
+    process.stderr.write(`${name}: 1-minute load ${load} to ${os.loadavg()[0].toFixed(1)}\n`);
+    return figures;
+}
+
+function figureKey(measure: string, file: string, unit: string): string {
+    return `${measure}|${file}|${unit}`;
+}
+
+// Runs a timed run on a quiet machine, and up to twice again when it fails, such as on a grid that never settles.
+async function retried<T>(what: string, run: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+        while (os.loadavg()[0] >= MOST_LOAD) await Bun.sleep(5000);
+        try {
+            return await run();
+        } catch (error) {
+            if (attempt === 3) throw error;
+            process.stderr.write(`${what} failed, trying again: ${error instanceof Error ? error.message : error}\n`);
+        }
+    }
+}
+
+// An open as a person makes one in an app they use: the app's code in the cache, and the file opened after another.
+// Each run opens one of the other workbooks first, untimed, then this one in the same tab, from a blank page. Run 0
+// only warms the server.
+async function opens(browser: Browser, app: App, file: Workbook): Promise<number[]> {
+    const other: Workbook = file === 'test' ? 'smolskulls' : 'test';
+    const context = await contextFor(browser, app);
+    const page = await tab(context, app, true);
+    const leave = async (opened: Opened) => {
+        const since = Date.now();
+        await page.goto('about:blank');
+        await app.released?.(opened.key, since, false);
+    };
+    const times: number[] = [];
+    try {
+        for (let run = 0; run <= OPENS; run++) {
+            const before = await openOn(page, app, other, false);
+            await painted(before);
+            await leave(before);
+            const opened = await openOn(page, app, file, false);
+            const ms = await painted(opened);
+            await leave(opened);
+            if (run > 0) times.push(ms);
+        }
+    } finally {
+        await page.close();
+        if (!app.signedIn) await context.close();
+    }
+    return times;
+}
+
+// The first frame with the workbook's values: the first change with at least half the ink the settled grid has.
+async function painted(opened: Opened): Promise<number> {
+    const all = await settled(opened.editor, 0);
+    const last = all[all.length - 1];
+    const first = all.find(([, ink]) => ink >= last[1] / 2) ?? last;
+    return Math.round(first[0] - opened.navigated);
+}
+
+// A row that edits: what it does before the clock starts, and the action it times.
+type Edit = {
+    readonly measure: string;
+    readonly file: Workbook;
+    prepare(opened: Opened, app: App): Promise<void>;
+    act(opened: Opened, app: App): Promise<void>;
+};
+
+const EDITS: readonly Edit[] = [
+    {
+        measure: 'Type and recalc',
+        file: 'plain100k',
+        prepare: async (opened, app) => {
+            await app.goTo(opened, 'A2');
+            await opened.page.keyboard.type('4242');
+        },
+        act: (opened) => opened.page.keyboard.press('Enter'),
+    },
+    {
+        measure: 'Fill',
+        file: 'plain100k',
+        prepare: async (opened, app) => {
+            await app.goTo(opened, 'M2');
+            await opened.page.keyboard.type('=K2*2');
+            await opened.page.keyboard.press('Enter');
+            await Bun.sleep(1000);
+            await app.goTo(opened, 'M2:M10001');
+        },
+        act: (opened, app) => opened.page.keyboard.press(app.fillDown),
+    },
+    {
+        measure: 'Row insert',
+        file: 'test',
+        prepare: async (opened, app) => {
+            await app.sheet(opened, 'MASTER DATA');
+            await opened.page.mouse.click(app.rowHeader.x, app.rowHeader.y, { button: 'right' });
+            const exact = typeof app.insertRow === 'string' ? { exact: true } : undefined;
+            await opened.editor.getByText(app.insertRow, exact).filter({ visible: true }).first().hover();
+        },
+        // The clock starts at the mousedown, since a menu may act on it before the mouseup.
+        act: (opened) => click(opened.page),
+    },
+    {
+        measure: 'Paste and recalc',
+        file: 'plain100k',
+        // An app that asks how to split the text is timed from its OK.
+        prepare: async (opened, app) => {
+            await app.goTo(opened, 'A2');
+            // A suite's editor frame may block the clipboard; Excel's page refuses it while its frame has the focus.
+            const write = (frame: Frame) => frame.evaluate((text) => navigator.clipboard.writeText(text), pasteRows());
+            await write(opened.page.mainFrame()).catch(() => write(opened.editor));
+            if (app.pasteOk === undefined) return;
+            await opened.page.keyboard.press('Meta+V');
+            await opened.editor.locator(app.pasteOk).hover();
+        },
+        act: (opened, app) => (app.pasteOk === undefined ? opened.page.keyboard.press('Meta+V') : click(opened.page)),
+    },
+];
+
+async function click(page: Page): Promise<void> {
+    await page.mouse.down();
+    await page.mouse.up();
+}
+
+// 10,000 rows of ten numbers from 1 to 100, from a fixed seed, as tab-separated text.
+function pasteRows(): string {
+    let seed = 7;
+    const rows = Array.from({ length: 10_000 }, () =>
+        Array.from({ length: 10 }, () => {
+            seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+            return (seed % 100) + 1;
+        }),
+    );
+    return rows.map((row) => row.join('\t')).join('\n');
+}
+
+// Times one edit on a fresh copy of the workbook, from the action, in the editor frame's clock, to the grid's last
+// change. Each run opens a document of its own, so no run sees another's edit.
+async function edit(browser: Browser, app: App, row: Edit, shot: string): Promise<number> {
+    const context = await contextFor(browser, app);
+    const page = await tab(context, app, true);
+    let done: { readonly key: string; readonly at: number; readonly ms: number } | undefined;
+    let key: string | undefined;
+    let acted = false;
+    try {
+        const opened = await openOn(page, app, row.file, true);
+        key = opened.key;
+        await settled(opened.editor, 0);
+        await app.ready?.(opened, row.file);
+        await row.prepare(opened, app);
+        const before = (await changes(opened.editor)).length;
+        const at = await opened.editor.evaluate(() => performance.timeOrigin + performance.now());
+        await row.act(opened, app);
+        acted = true;
+        // A late repaint of the preparation can land between reading the log and the action: only later ones count.
+        const after = (await settled(opened.editor, before)).filter(([time]) => time >= at);
+        if (after.length === 0) throw new Error('the action changed nothing on screen');
+        await page.screenshot({ path: shot });
+        // Every change is logged, so a late one, such as an app's own overlay, shows why a time is long.
+        const trace = after.map(([time, ink]) => `+${Math.round(time - at)} ms (${ink} ink)`).join(', ');
+        process.stderr.write(`${row.measure} changes: ${trace}\n`);
+        done = { key: opened.key, at, ms: Math.round(after[after.length - 1][0] - at) };
+    } catch (error) {
+        await page.screenshot({ path: failed(shot) }).catch(() => undefined);
+        throw error;
+    } finally {
+        const closed = Date.now();
+        await page.close();
+        if (!app.signedIn) await context.close();
+        // A failed run waits too, so its document's save does not land on the run that retries it.
+        if (done === undefined && key !== undefined) await app.released?.(key, closed, acted).catch(() => undefined);
+    }
+    await app.released?.(done.key, done.at, true);
+    return done.ms;
+}
+
+function failed(shot: string): string {
+    return shot.replace(/\.(\w+)$/, `-failed-${Date.now()}.$1`);
+}
+
+const KEYS = 5;
+// The top left of the grid, where A2 is in every app, clear of side panels that change as an edit begins.
+const CORNER = { width: 360, height: 140 };
+
+// Times a key typed into A2 until the screen shows it, KEYS times on a fresh plain100k with Escape after each, and
+// returns the median. The screen is Chrome's screencast, whose frames carry the wall clock this process reads, so a
+// cell editor in the page, in a canvas or in tiles a server draws is timed alike. The key shows in the first frame
+// whose CORNER differs from the frame before the key by at least half as much as the last frame does; that frame is
+// kept.
+async function keystroke(browser: Browser, app: App, shot: string): Promise<number> {
+    const context = await contextFor(browser, app);
+    const page = await tab(context, app, true);
+    const times: number[] = [];
+    let doneAt: number | undefined;
+    let key: string | undefined;
+    try {
+        const opened = await openOn(page, app, 'plain100k', true);
+        key = opened.key;
+        await settled(opened.editor, 0);
+        await app.ready?.(opened, 'plain100k');
+        const grid = await gridBox(opened, app);
+        const cdp = await context.newCDPSession(page);
+        const helper = await context.newPage();
+        // Excel at times keeps the focus in its name box after the Enter, and the key would go there.
+        const inNameBox = () =>
+            opened.editor.evaluate(() => {
+                const active = document.activeElement;
+                return active instanceof HTMLInputElement && active.value.toUpperCase() === 'A2';
+            });
+        try {
+            for (let press = 0; press < KEYS; press++) {
+                for (let tries = 0; ; tries++) {
+                    await app.goTo(opened, 'A2');
+                    if (!(await inNameBox())) break;
+                    if (tries === 2) throw new Error('the name box kept the focus');
+                }
+                // Off the name box, whose tooltip would fade in over the grid, to an empty part of the grid.
+                await page.mouse.move(grid.x + grid.width - 40, grid.y + grid.height - 40);
+                await Bun.sleep(1000);
+                const frames: { time: number; data: string }[] = [];
+                const frame = (event: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
+                    frames.push({ time: (event.metadata.timestamp ?? 0) * 1000, data: event.data });
+                    cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
+                };
+                cdp.on('Page.screencastFrame', frame);
+                await cdp.send('Page.startScreencast', {
+                    format: 'jpeg',
+                    quality: 90,
+                    maxWidth: 1600,
+                    maxHeight: 1000,
+                });
+                await Bun.sleep(700);
+                const at = Date.now();
+                await page.keyboard.down('4');
+                await page.keyboard.up('4');
+                await Bun.sleep(1500);
+                await cdp.send('Page.stopScreencast');
+                cdp.off('Page.screencastFrame', frame);
+                await page.keyboard.press('Escape');
+                const before = frames.filter(({ time }) => time < at).at(-1);
+                const after = frames.filter(({ time }) => time >= at);
+                if (before === undefined || after.length === 0) throw new Error('no screencast frame around the key');
+                // Each later frame's count of corner pixels that differ from the frame before the key.
+                const counts = await helper.evaluate(
+                    async ({ images, box }) => {
+                        const pixels = async (data: string) => {
+                            const image = new Image();
+                            image.src = `data:image/jpeg;base64,${data}`;
+                            await image.decode();
+                            const canvas = document.createElement('canvas');
+                            [canvas.width, canvas.height] = [box.width, box.height];
+                            const context = canvas.getContext('2d');
+                            if (!context) throw new Error('no 2d canvas to decode a frame on');
+                            context.drawImage(image, -box.x, -box.y);
+                            return context.getImageData(0, 0, box.width, box.height).data;
+                        };
+                        const [first, ...rest] = await Promise.all(images.map(pixels));
+                        return rest.map((data) => {
+                            let n = 0;
+                            for (let i = 0; i < data.length; i += 4) {
+                                const d =
+                                    Math.abs(data[i] - first[i]) +
+                                    Math.abs(data[i + 1] - first[i + 1]) +
+                                    Math.abs(data[i + 2] - first[i + 2]);
+                                if (d > 96) n++;
+                            }
+                            return n;
+                        });
+                    },
+                    {
+                        images: [before.data, ...after.map(({ data }) => data)],
+                        box: {
+                            x: Math.round(grid.x),
+                            y: Math.round(grid.y),
+                            width: Math.round(Math.min(grid.width, CORNER.width)),
+                            height: Math.round(Math.min(grid.height, CORNER.height)),
+                        },
+                    },
+                );
+                const full = counts[counts.length - 1];
+                const shown = counts.findIndex((n) => n >= full / 2);
+                const trace = after.map(({ time }, i) => `+${Math.round(time - at)} ms (${counts[i]} px)`).join(', ');
+                process.stderr.write(`Keystroke frames: ${trace}\n`);
+                if (full === 0 || shown < 0) throw new Error('the key never showed');
+                times.push(Math.round(after[shown].time - at));
+                fs.writeFileSync(shot.replace(/\.jpg$/, `-${press}.jpg`), Buffer.from(after[shown].data, 'base64'));
+                await Bun.sleep(1000);
+            }
+        } finally {
+            await helper.close();
+        }
+        doneAt = Date.now();
+    } catch (error) {
+        await page.screenshot({ path: failed(shot) }).catch(() => undefined);
+        throw error;
+    } finally {
+        const closed = Date.now();
+        await page.close();
+        if (!app.signedIn) await context.close();
+        // A failed run may have left a key in a cell, so it waits as for an edited document.
+        if (doneAt === undefined && key !== undefined) await app.released?.(key, closed, true).catch(() => undefined);
+    }
+    // Escape leaves the document as it was, so a suite lets go of it as of one only opened.
+    await app.released?.(key, doneAt, false);
+    return times.sort((a, b) => a - b)[Math.floor(times.length / 2)];
+}
+
+// 120 wheel steps down and 120 across, one every WHEEL_MS as real input at the grid's middle. Either it times every
+// frame on the editor's main thread, or, in a pass of its own since reading the grid costs frames, it reads the ink of
+// every frame going down and counts the frames with at least half the ink of the grid before the scroll.
+async function scroll(browser: Browser, app: App, file: Scrolled, shot: string, values: boolean) {
+    const context = await contextFor(browser, app);
+    const page = await tab(context, app, false);
+    let [began, downEnded, ended] = [0, 0, 0];
+    let frames: [number, number, number][] = [];
+    let key: string | undefined;
+    let measured = false;
+    try {
+        const opened = await openOn(page, app, file, false);
+        key = opened.key;
+        // Every app gets the same time to finish loading before the scroll.
+        await Bun.sleep(8000);
+        await app.ready?.(opened, file);
+        if (file === 'smolskulls') await app.sheet(opened, 'ALL SMOLSKULLS');
+        // Excel reopens a workbook where its last viewer left it, so every scroll starts from A1.
+        await app.goTo(opened, 'A1');
+        await Bun.sleep(1500);
+        const grid = await gridBox(opened, app);
+        const at = { x: grid.x + grid.width / 2, y: grid.y + grid.height / 2 };
+        await page.mouse.move(at.x, at.y);
+        await opened.editor.evaluate(
+            ({ grid, values }) => {
+                const frames: [number, number, number][] = [];
+                const scrolled = { frames, ticking: true };
+                window.scrolled = scrolled;
+                const copy = document.createElement('canvas');
+                copy.width = 400;
+                copy.height = 250;
+                const context = copy.getContext('2d', { willReadFrequently: true });
+                const ink = (): [number, number] => {
+                    if (!values || !context) return [0, 0];
+                    const [sx, sy] = [copy.width / innerWidth, copy.height / innerHeight];
+                    context.fillStyle = '#fff';
+                    context.fillRect(0, 0, copy.width, copy.height);
+                    for (const canvas of document.querySelectorAll<HTMLCanvasElement>(grid)) {
+                        const box = canvas.getBoundingClientRect();
+                        if (canvas.width > 0 && box.width > 0 && box.height > 0)
+                            context.drawImage(canvas, box.left * sx, box.top * sy, box.width * sx, box.height * sy);
+                    }
+                    const pixels = context.getImageData(0, 0, copy.width, copy.height).data;
+                    let [n, hash] = [0, 0];
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+                        if (r + g + b < 450 || Math.max(r, g, b) - Math.min(r, g, b) > 40) n++;
+                        hash = (hash * 31 + r + g * 7 + b * 13) | 0;
+                    }
+                    return [n, hash];
+                };
+                const frame = () => {
+                    frames.push([performance.timeOrigin + performance.now(), ...ink()]);
+                    if (scrolled.ticking) requestAnimationFrame(frame);
+                };
+                requestAnimationFrame(frame);
+            },
+            { grid: app.grid, values },
+        );
+        await Bun.sleep(300);
+        const cdp = await context.newCDPSession(page);
+        const [down, across] = app.steps[file];
+        const sent: Promise<unknown>[] = [];
+        const start = performance.now();
+        began = Date.now();
+        for (let n = 0; n < (across === 0 ? 120 : 240); n++) {
+            if (n === 120) downEnded = Date.now();
+            const [deltaX, deltaY] = n < 120 ? [0, down] : [across, 0];
+            sent.push(cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX, deltaY }));
+            await Bun.sleep(Math.max(0, start + (n + 1) * WHEEL_MS - performance.now()));
+        }
+        await Promise.all(sent);
+        ended = Date.now();
+        if (downEnded === 0) downEnded = ended;
+        await Bun.sleep(300);
+        frames = await opened.editor.evaluate(() => {
+            if (window.scrolled) window.scrolled.ticking = false;
+            return window.scrolled?.frames ?? [];
+        });
+        await Bun.sleep(1500);
+        await page.screenshot({ path: shot });
+        measured = true;
+    } finally {
+        const closed = Date.now();
+        await page.close();
+        if (!app.signedIn) await context.close();
+        // OnlyOffice reopens a read under the same key, and an open before it lets go would join this run's document.
+        // A failed run waits too, but its error is the one that counts.
+        const release = key === undefined ? undefined : app.released?.(key, closed, false);
+        await (measured ? release : release?.catch(() => undefined));
+    }
+    const before = frames.filter(([time]) => time < began).map(([, ink]) => ink);
+    const reference = before.sort((a, b) => a - b)[Math.floor(before.length / 2)];
+    const going = frames.filter(([time]) => time >= began && time < downEnded + 50);
+    const times = frames.map(([time]) => time).filter((time) => time >= began && time <= ended + 50);
+    const gaps = times.slice(1).map((time, i) => time - times[i]);
+    if (gaps.length === 0 || going.length === 0 || reference === undefined)
+        throw new Error('the editor drew no frames around the scroll');
+    return {
+        frame: Math.round(((times[times.length - 1] - times[0]) * 10) / gaps.length) / 10,
+        longest: Math.round(Math.max(...gaps)),
+        shown: Math.round((going.filter(([, ink]) => ink >= reference / 2).length * 1000) / going.length) / 10,
+        // The frames going down whose grid differs from the frame before: a grid that waits out the input moves little.
+        moved: going.filter(([, , hash], i) => i > 0 && hash !== going[i - 1][2]).length,
+        frames: going.length,
+    };
+}
+
+async function contextFor(browser: Browser, app: App): Promise<BrowserContext> {
+    const context = app.signedIn
+        ? browser.contexts()[0]
+        : await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, bypassCSP: true });
+    for (const origin of app.clipboardOrigins)
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    if (!app.signedIn && eigenToken !== undefined)
+        await context.addCookies([
+            { name: 'better-auth.session_token', value: eigenToken, domain: 'localhost', path: '/' },
+        ]);
+    return context;
+}
+
+async function tab(context: BrowserContext, app: App, watched: boolean): Promise<Page> {
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 2, mobile: false });
+    if (watched) await page.addInitScript(watch, app.grid);
+    return page;
+}
+
+// Runs in every frame from its first script. Each animation frame it hashes a small copy of the grid's canvases, small
+// to keep its cost per frame low, and logs each change as its time, in ms since the epoch, and its ink: the pixels
+// that are dark or colored.
 function watch(grid: string): void {
     const changes: [number, number][] = [];
     window.watched = { changes };
@@ -117,37 +626,23 @@ function watch(grid: string): void {
     requestAnimationFrame(tick);
 }
 
-// A new tab at the benchmark's size, with the watcher in every frame when asked.
-async function tab(context: BrowserContext, app: App, watched: boolean): Promise<Page> {
-    const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 2, mobile: false });
-    if (watched) await page.addInitScript(watch, app.grid);
-    return page;
-}
-
-async function editorOf(page: Page, app: App): Promise<Frame> {
-    const until = Date.now() + LONGEST_MS;
-    for (;;) {
-        const editor =
-            app.frame === undefined ? page.mainFrame() : page.frames().find((f) => f.url().includes(app.frame ?? ''));
-        if (editor && (await editor.$(app.grid).catch(() => null))) return editor;
-        if (Date.now() > until) throw new Error(`no grid at ${page.url()}`);
-        await Bun.sleep(100);
-    }
-}
-
-async function openOn(page: Page, app: App, file: Workbook, fresh: boolean): Promise<Opened & { key: string }> {
+async function openOn(page: Page, app: App, file: Workbook, fresh: boolean): Promise<Opened> {
     const key = await app.load(page, file, fresh);
     const navigated = await page.evaluate(() => performance.timeOrigin);
     return { page, editor: await editorOf(page, app), navigated, key };
 }
 
-async function changes(editor: Frame): Promise<[number, number][]> {
-    return editor.evaluate(() => window.watched?.changes ?? []);
+async function editorOf(page: Page, app: App): Promise<Frame> {
+    const { frame, grid } = app;
+    const until = Date.now() + LONGEST_MS;
+    for (;;) {
+        const editor = frame === undefined ? page.mainFrame() : page.frames().find((f) => f.url().includes(frame));
+        if (editor && (await editor.$(grid).catch(() => null))) return editor;
+        if (Date.now() > until) throw new Error(`no grid at ${page.url()}`);
+        await Bun.sleep(100);
+    }
 }
 
-// Waits until the grid has not changed for SETTLE_MS and returns its changes since the first'th.
 async function settled(editor: Frame, first: number): Promise<[number, number][]> {
     const until = Date.now() + LONGEST_MS;
     for (;;) {
@@ -159,442 +654,18 @@ async function settled(editor: Frame, first: number): Promise<[number, number][]
     }
 }
 
-// The first frame with the workbook's values: the first change with at least half the ink the settled grid has.
-async function painted(opened: Opened): Promise<number> {
-    const all = await settled(opened.editor, 0);
-    const full = all[all.length - 1][1];
-    const first = all.find(([, ink]) => ink >= full / 2) ?? all[all.length - 1];
-    return Math.round(first[0] - opened.navigated);
+async function changes(editor: Frame): Promise<[number, number][]> {
+    return editor.evaluate(() => window.watched?.changes ?? []);
 }
 
-// An open as a person makes one in an app they use: the app's code in the cache, and the file opened after another.
-// Each run opens one of the other workbooks first, untimed, then this one in the same tab, from a blank page. One run
-// before them warms the server.
-async function opens(browser: Browser, app: App, file: Workbook): Promise<number[]> {
-    const other: Workbook = file === 'test' ? 'smolskulls' : 'test';
-    const context = await contextFor(browser, app);
-    const page = await tab(context, app, true);
-    const leave = async (opened: Opened & { key: string }) => {
-        const since = Date.now();
-        await page.goto('about:blank');
-        await app.released?.(opened.key, since, false);
-    };
-    const times: number[] = [];
-    try {
-        for (let run = 0; run <= OPENS; run++) {
-            const before = await openOn(page, app, other, false);
-            await painted(before);
-            await leave(before);
-            const opened = await openOn(page, app, file, false);
-            const ms = await painted(opened);
-            await leave(opened);
-            if (run > 0) times.push(ms);
-        }
-    } finally {
-        await page.close();
-        if (!app.signedIn) await context.close();
-    }
-    return times;
-}
-
-async function contextFor(browser: Browser, app: App): Promise<BrowserContext> {
-    const context = app.signedIn
-        ? browser.contexts()[0]
-        : await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, bypassCSP: true });
-    for (const origin of app.origins) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-    if (!app.signedIn && eigenToken !== undefined)
-        await context.addCookies([
-            { name: 'better-auth.session_token', value: eigenToken, domain: 'localhost', path: '/' },
-        ]);
-    return context;
-}
-
-// A row that edits: what it does before the clock starts, and the action it times.
-type Edit = {
-    readonly measure: string;
-    readonly file: Workbook;
-    prepare(opened: Opened, app: App): Promise<void>;
-    act(opened: Opened, app: App): Promise<void>;
-};
-
-async function click(page: Page): Promise<void> {
-    await page.mouse.down();
-    await page.mouse.up();
-}
-
-const EDITS: readonly Edit[] = [
-    {
-        measure: 'Type and recalc',
-        file: 'plain100k',
-        prepare: async (opened, app) => {
-            await app.goTo(opened, 'A2');
-            await opened.page.keyboard.type('4242');
-        },
-        act: (opened) => opened.page.keyboard.press('Enter'),
-    },
-    {
-        measure: 'Fill',
-        file: 'plain100k',
-        prepare: async (opened, app) => {
-            await app.goTo(opened, 'M2');
-            await opened.page.keyboard.type('=K2*2');
-            await opened.page.keyboard.press('Enter');
-            await Bun.sleep(1000);
-            await app.goTo(opened, 'M2:M10001');
-        },
-        act: (opened, app) => opened.page.keyboard.press(app.fillDown),
-    },
-    {
-        measure: 'Row insert',
-        file: 'test',
-        prepare: async (opened, app) => {
-            await app.sheet(opened, 'MASTER DATA');
-            await opened.page.mouse.click(app.rowHeader.x, app.rowHeader.y, { button: 'right' });
-            await menuItem(opened, app.insertRow).hover();
-        },
-        // The clock starts at the mousedown, since a menu may act on it before the mouseup.
-        act: (opened) => click(opened.page),
-    },
-    {
-        measure: 'Paste and recalc',
-        file: 'plain100k',
-        // An app that asks how to split the text is timed from its OK.
-        prepare: async (opened, app) => {
-            await app.goTo(opened, 'A2');
-            // A suite's editor frame may block the clipboard; Excel's page refuses it while its frame has the focus.
-            const write = (frame: Frame) => frame.evaluate((text) => navigator.clipboard.writeText(text), pasteRows());
-            await write(opened.page.mainFrame()).catch(() => write(opened.editor));
-            if (app.pasteOk === undefined) return;
-            await opened.page.keyboard.press('Meta+V');
-            await opened.editor.locator(app.pasteOk).hover();
-        },
-        act: (opened, app) => (app.pasteOk === undefined ? opened.page.keyboard.press('Meta+V') : click(opened.page)),
-    },
-];
-
-function menuItem(opened: Opened, text: string | RegExp) {
-    return opened.editor
-        .getByText(text, typeof text === 'string' ? { exact: true } : undefined)
-        .filter({ visible: true })
-        .first();
-}
-
-// Times one edit on a fresh copy of the workbook, from the action, in the editor frame's clock, to the grid's last
-// change. Each run opens a document of its own, so no run sees another's edit.
-async function edit(browser: Browser, app: App, row: Edit, shot: string): Promise<number> {
-    const context = await contextFor(browser, app);
-    const page = await tab(context, app, true);
-    let done: { readonly key: string; readonly at: number; readonly ms: number } | undefined;
-    let key: string | undefined;
-    let acted = false;
-    try {
-        const opened = await openOn(page, app, row.file, true);
-        key = opened.key;
-        await settled(opened.editor, 0);
-        await app.ready?.(opened, row.file);
-        await row.prepare(opened, app);
-        const before = (await changes(opened.editor)).length;
-        const at = await opened.editor.evaluate(() => performance.timeOrigin + performance.now());
-        await row.act(opened, app);
-        acted = true;
-        // A late repaint of the preparation can land between reading the log and the action: only later ones count.
-        const after = (await settled(opened.editor, before)).filter(([time]) => time >= at);
-        if (after.length === 0) throw new Error('the action changed nothing on screen');
-        await page.screenshot({ path: shot });
-        // The grid's changes after the action, so a late one, such as an app's own overlay, shows in the log.
-        const trace = after.map(([time, ink]) => `+${Math.round(time - at)} ms (${ink} ink)`).join(', ');
-        process.stderr.write(`${row.measure} changes: ${trace}\n`);
-        done = { key: opened.key, at, ms: Math.round(after[after.length - 1][0] - at) };
-    } catch (error) {
-        await page.screenshot({ path: failed(shot) }).catch(() => undefined);
-        throw error;
-    } finally {
-        const closed = Date.now();
-        await page.close();
-        if (!app.signedIn) await context.close();
-        // A failed run waits too, so its document's save does not land on the run that retries it.
-        if (done === undefined && key !== undefined) await app.released?.(key, closed, acted).catch(() => undefined);
-    }
-    await app.released?.(done.key, done.at, true);
-    return done.ms;
-}
-
-function failed(shot: string): string {
-    return shot.replace(/\.(\w+)$/, `-failed-${Date.now()}.$1`);
-}
-
-const KEYS = 5;
-// The top left of the grid, where A2 is in every app, clear of side panels that change as an edit begins.
-const CORNER = { width: 360, height: 140 };
-
-// Times a key into a selected cell until the screen shows it, KEYS times on a fresh copy of plain100k, Escape after
-// each, and returns their median. The screen is Chrome's screencast of the page: a frame comes on every change, with
-// its time on the wall clock this process also reads, so a cell editor in the page, in a canvas or in tiles a server
-// draws is timed the same way. The key shows in the first frame whose CORNER of the grid differs from the frame before
-// the key by at least half as much as the frame 1.5 s after it does; that frame of every key is kept.
-async function keystroke(browser: Browser, app: App, shot: string): Promise<number> {
-    const context = await contextFor(browser, app);
-    const page = await tab(context, app, true);
-    const times: number[] = [];
-    let done: { readonly key: string; readonly at: number } | undefined;
-    let key: string | undefined;
-    try {
-        const opened = await openOn(page, app, 'plain100k', true);
-        key = opened.key;
-        await settled(opened.editor, 0);
-        await app.ready?.(opened, 'plain100k');
-        let grid = { x: 0, y: 0, width: 0, height: 0 };
-        for (const canvas of await opened.editor.locator(app.grid).all()) {
-            const box = await canvas.boundingBox();
-            if (box && box.width * box.height > grid.width * grid.height) grid = box;
-        }
-        const cdp = await context.newCDPSession(page);
-        const helper = await context.newPage();
-        try {
-            for (let key = 0; key < KEYS; key++) {
-                // Excel at times keeps the focus in its name box after the Enter, and the key would go there.
-                const inNameBox = () =>
-                    opened.editor.evaluate(() => {
-                        const active = document.activeElement;
-                        return active instanceof HTMLInputElement && active.value.toUpperCase() === 'A2';
-                    });
-                for (let tries = 0; ; tries++) {
-                    await app.goTo(opened, 'A2');
-                    if (!(await inNameBox())) break;
-                    if (tries === 2) throw new Error('the name box kept the focus');
-                }
-                // Off the name box, whose tooltip would fade in over the grid, to an empty part of the grid.
-                await page.mouse.move(grid.x + grid.width - 40, grid.y + grid.height - 40);
-                await Bun.sleep(1000);
-                const frames: { time: number; data: string }[] = [];
-                const frame = (event: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
-                    frames.push({ time: (event.metadata.timestamp ?? 0) * 1000, data: event.data });
-                    cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
-                };
-                cdp.on('Page.screencastFrame', frame);
-                await cdp.send('Page.startScreencast', {
-                    format: 'jpeg',
-                    quality: 90,
-                    maxWidth: 1600,
-                    maxHeight: 1000,
-                });
-                await Bun.sleep(700);
-                const at = Date.now();
-                await page.keyboard.down('4');
-                await page.keyboard.up('4');
-                await Bun.sleep(1500);
-                await cdp.send('Page.stopScreencast');
-                cdp.off('Page.screencastFrame', frame);
-                await page.keyboard.press('Escape');
-                const before = frames.filter(({ time }) => time < at).at(-1);
-                const after = frames.filter(({ time }) => time >= at);
-                if (before === undefined || after.length === 0) throw new Error('no screencast frame around the key');
-                // Each frame's count of grid pixels that differ from the frame before the key, decoded in a blank page.
-                const counts = await helper.evaluate(
-                    async ({ images, box }) => {
-                        const pixels = async (data: string) => {
-                            const image = new Image();
-                            image.src = `data:image/jpeg;base64,${data}`;
-                            await image.decode();
-                            const canvas = document.createElement('canvas');
-                            [canvas.width, canvas.height] = [box.width, box.height];
-                            const context = canvas.getContext('2d') as CanvasRenderingContext2D;
-                            context.drawImage(image, -box.x, -box.y);
-                            return context.getImageData(0, 0, box.width, box.height).data;
-                        };
-                        const [first, ...rest] = await Promise.all(images.map(pixels));
-                        return rest.map((data) => {
-                            let n = 0;
-                            for (let i = 0; i < data.length; i += 4) {
-                                const d =
-                                    Math.abs(data[i] - first[i]) +
-                                    Math.abs(data[i + 1] - first[i + 1]) +
-                                    Math.abs(data[i + 2] - first[i + 2]);
-                                if (d > 96) n++;
-                            }
-                            return n;
-                        });
-                    },
-                    {
-                        images: [before.data, ...after.map(({ data }) => data)],
-                        box: {
-                            x: Math.round(grid.x),
-                            y: Math.round(grid.y),
-                            width: Math.round(Math.min(grid.width, CORNER.width)),
-                            height: Math.round(Math.min(grid.height, CORNER.height)),
-                        },
-                    },
-                );
-                const full = counts[counts.length - 1];
-                const shown = counts.findIndex((n) => n >= full / 2);
-                const trace = after.map(({ time }, i) => `+${Math.round(time - at)} ms (${counts[i]} px)`).join(', ');
-                process.stderr.write(`Keystroke frames: ${trace}\n`);
-                if (full === 0 || shown < 0) throw new Error('the key never showed');
-                times.push(Math.round(after[shown].time - at));
-                fs.writeFileSync(shot.replace(/\.jpg$/, `-${key}.jpg`), Buffer.from(after[shown].data, 'base64'));
-                await Bun.sleep(1000);
-            }
-        } finally {
-            await helper.close();
-        }
-        done = { key: opened.key, at: Date.now() };
-    } catch (error) {
-        await page.screenshot({ path: failed(shot) }).catch(() => undefined);
-        throw error;
-    } finally {
-        const closed = Date.now();
-        await page.close();
-        if (!app.signedIn) await context.close();
-        // A failed run may have left a key in a cell, so it waits as for an edited document.
-        if (done === undefined && key !== undefined) await app.released?.(key, closed, true).catch(() => undefined);
-    }
-    // Escape leaves the document as it was, so a suite lets go of it as of one only opened.
-    await app.released?.(done.key, done.at, false);
-    return times.sort((a, b) => a - b)[Math.floor(times.length / 2)];
-}
-
-// Runs one timed run again, up to twice, when it fails, such as a grid that never settles. The failed screen is kept.
-async function retried<T>(what: string, run: () => Promise<T>): Promise<T> {
-    for (let attempt = 1; ; attempt++) {
-        while (os.loadavg()[0] >= MOST_LOAD) await Bun.sleep(5000);
-        try {
-            return await run();
-        } catch (error) {
-            if (attempt === 3) throw error;
-            process.stderr.write(`${what} failed, trying again: ${error instanceof Error ? error.message : error}\n`);
-        }
-    }
-}
-
-// The grid's middle in page pixels: the middle of its largest canvas.
-async function middle(opened: Opened, app: App): Promise<{ x: number; y: number }> {
-    let best = { x: 0, y: 0, area: 0 };
+// The grid's largest canvas, in page pixels.
+async function gridBox(opened: Opened, app: App): Promise<Box> {
+    let largest: Box = { x: 0, y: 0, width: 0, height: 0 };
     for (const canvas of await opened.editor.locator(app.grid).all()) {
         const box = await canvas.boundingBox();
-        if (box && box.width * box.height > best.area)
-            best = { x: box.x + box.width / 2, y: box.y + box.height / 2, area: box.width * box.height };
+        if (box && box.width * box.height > largest.width * largest.height) largest = box;
     }
-    return best;
-}
-
-// 120 wheel steps down and 120 across, one every 1/120 s as real input at the grid's middle. Either it times every
-// frame on the editor's main thread, or, in a pass of its own since the reading costs frames, it reads the ink of
-// every frame while going down and counts the frames with at least half the ink of the grid before the scroll.
-async function scroll(browser: Browser, app: App, file: Scrolled, shot: string, values: boolean) {
-    const context = await contextFor(browser, app);
-    const page = await tab(context, app, false);
-    let [began, downEnded, ended] = [0, 0, 0];
-    let frames: [number, number, number][] = [];
-    let key: string | undefined;
-    let measured = false;
-    try {
-        const opened = await openOn(page, app, file, false);
-        key = opened.key;
-        // Every app gets the same time to finish loading before the scroll.
-        await Bun.sleep(8000);
-        await app.ready?.(opened, file);
-        if (file === 'smolskulls') await app.sheet(opened, 'ALL SMOLSKULLS');
-        // Excel reopens a workbook where its last viewer left it, so every scroll starts from A1.
-        await app.goTo(opened, 'A1');
-        await Bun.sleep(1500);
-        const at = await middle(opened, app);
-        await page.mouse.move(at.x, at.y);
-        await opened.editor.evaluate(
-            ({ grid, values }) => {
-                const w = window as unknown as { frames_: [number, number, number][]; ticking: boolean };
-                w.frames_ = [];
-                w.ticking = true;
-                const copy = document.createElement('canvas');
-                copy.width = 400;
-                copy.height = 250;
-                const context = copy.getContext('2d', { willReadFrequently: true });
-                const ink = (): [number, number] => {
-                    if (!values || !context) return [0, 0];
-                    const [sx, sy] = [copy.width / innerWidth, copy.height / innerHeight];
-                    context.fillStyle = '#fff';
-                    context.fillRect(0, 0, copy.width, copy.height);
-                    for (const canvas of document.querySelectorAll<HTMLCanvasElement>(grid)) {
-                        const box = canvas.getBoundingClientRect();
-                        if (canvas.width > 0 && box.width > 0 && box.height > 0)
-                            context.drawImage(canvas, box.left * sx, box.top * sy, box.width * sx, box.height * sy);
-                    }
-                    const pixels = context.getImageData(0, 0, copy.width, copy.height).data;
-                    let [n, hash] = [0, 0];
-                    for (let i = 0; i < pixels.length; i += 4) {
-                        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
-                        if (r + g + b < 450 || Math.max(r, g, b) - Math.min(r, g, b) > 40) n++;
-                        hash = (hash * 31 + r + g * 7 + b * 13) | 0;
-                    }
-                    return [n, hash];
-                };
-                const frame = () => {
-                    w.frames_.push([performance.timeOrigin + performance.now(), ...ink()]);
-                    if (w.ticking) requestAnimationFrame(frame);
-                };
-                requestAnimationFrame(frame);
-            },
-            { grid: app.grid, values },
-        );
-        await Bun.sleep(300);
-        const cdp = await context.newCDPSession(page);
-        const [down, across] = app.steps[file];
-        const sent: Promise<unknown>[] = [];
-        const start = performance.now();
-        began = Date.now();
-        for (let n = 0; n < (across === 0 ? 120 : 240); n++) {
-            if (n === 120) downEnded = Date.now();
-            const [deltaX, deltaY] = n < 120 ? [0, down] : [across, 0];
-            sent.push(cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX, deltaY }));
-            await Bun.sleep(Math.max(0, start + (n + 1) * WHEEL_MS - performance.now()));
-        }
-        await Promise.all(sent);
-        ended = Date.now();
-        if (downEnded === 0) downEnded = ended;
-        await Bun.sleep(300);
-        frames = await opened.editor.evaluate(() => {
-            const w = window as unknown as { frames_: [number, number, number][]; ticking: boolean };
-            w.ticking = false;
-            return w.frames_;
-        });
-        await Bun.sleep(1500);
-        await page.screenshot({ path: shot });
-        measured = true;
-    } finally {
-        const closed = Date.now();
-        await page.close();
-        if (!app.signedIn) await context.close();
-        // OnlyOffice reopens a read under the same key, and an open before it lets go would join this run's document.
-        // A failed run waits too, but its error is the one that counts.
-        const release = key === undefined ? undefined : app.released?.(key, closed, false);
-        await (measured ? release : release?.catch(() => undefined));
-    }
-    const before = frames.filter(([time]) => time < began).map(([, ink]) => ink);
-    const reference = before.sort((a, b) => a - b)[Math.floor(before.length / 2)];
-    const going = frames.filter(([time]) => time >= began && time < downEnded + 50);
-    const times = frames.map(([time]) => time).filter((time) => time >= began && time <= ended + 50);
-    const gaps = times.slice(1).map((time, i) => time - times[i]);
-    if (gaps.length === 0 || going.length === 0 || reference === undefined)
-        throw new Error('the editor drew no frames around the scroll');
-    return {
-        frame: Math.round(((times[times.length - 1] - times[0]) * 10) / gaps.length) / 10,
-        longest: Math.round(Math.max(...gaps)),
-        shown: Math.round((going.filter(([, ink]) => ink >= reference / 2).length * 1000) / going.length) / 10,
-        // The frames going down whose grid differs from the frame before: a grid that waits out the input moves little.
-        moved: going.filter(([, , hash], i) => i > 0 && hash !== going[i - 1][2]).length,
-        frames: going.length,
-    };
-}
-
-// 10,000 rows of ten numbers from 1 to 100, from a fixed seed, as tab-separated text.
-function pasteRows(): string {
-    let seed = 7;
-    const rows = Array.from({ length: 10_000 }, () =>
-        Array.from({ length: 10 }, () => {
-            seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-            return (seed % 100) + 1;
-        }),
-    );
-    return rows.map((row) => row.join('\t')).join('\n');
+    return largest;
 }
 
 // --- The apps --------------------------------------------------------------------------------------------------
@@ -603,7 +674,7 @@ let eigenToken: string | undefined;
 
 // Eigen: every copy is uploaded to the benchmark user's drive and converted through the API. Its name box shows the
 // selection but takes no input, so cells are reached by clicking the canvas and ranges by extending with keys.
-async function eigenApp(files: ReadonlyMap<Workbook, string>, token: string): Promise<App> {
+async function eigenApp(files: Readonly<Record<Workbook, string>>, token: string): Promise<App> {
     eigenToken = token;
     const headers = { cookie: `better-auth.session_token=${token}`, origin: EIGEN_APP };
     const json = async (url: string, init?: RequestInit) => {
@@ -613,18 +684,18 @@ async function eigenApp(files: ReadonlyMap<Workbook, string>, token: string): Pr
     };
     const owner: string = (await json('/auth/get-session')).user.id;
     const root: string = (await json(`/drive/${owner}/default/root`)).id;
-    const upload = async (file: Workbook) => {
+    const upload = async (file: Workbook): Promise<string> => {
         const form = new FormData();
-        form.append(
-            'file',
-            new File([await Bun.file(files.get(file) ?? '').arrayBuffer()], `${file}-${Date.now()}.xlsx`),
-        );
+        form.append('file', new File([await Bun.file(files[file]).arrayBuffer()], `${file}-${Date.now()}.xlsx`));
         const [uploaded] = await json(`/drive/${owner}/default/file/${root}`, { method: 'POST', body: form });
         return (await json(`/drive/${owner}/default/file/${uploaded.id}/convert/eigensheets`, { method: 'POST' })).id;
     };
-    const kept = new Map<Workbook, string>();
-    for (const file of ['plain100k', 'test', 'smolskulls'] as const) kept.set(file, await upload(file));
-    const cells: Record<string, { x: number; y: number }> = {
+    const kept: Readonly<Record<Workbook, string>> = {
+        plain100k: await upload('plain100k'),
+        test: await upload('test'),
+        smolskulls: await upload('smolskulls'),
+    };
+    const cells: Readonly<Partial<Record<string, { readonly x: number; readonly y: number }>>> = {
         A1: { x: 77, y: 152 },
         A2: { x: 77, y: 172 },
         M2: { x: 845, y: 172 },
@@ -633,11 +704,10 @@ async function eigenApp(files: ReadonlyMap<Workbook, string>, token: string): Pr
         opened.page.evaluate(() => document.querySelector('div.w-full.text-center.px-2')?.textContent?.trim() ?? '');
     return {
         signedIn: false,
-        frame: undefined,
         grid: 'canvas',
-        origins: [EIGEN_APP],
+        clipboardOrigins: [EIGEN_APP],
         load: async (page, file, fresh) => {
-            const id = fresh ? await upload(file) : (kept.get(file) ?? '');
+            const id = fresh ? await upload(file) : kept[file];
             await page.goto(`${EIGEN_APP}/sheets/sheet/${owner}/default/${id}`);
             return id;
         },
@@ -672,7 +742,7 @@ async function eigenApp(files: ReadonlyMap<Workbook, string>, token: string): Pr
 // Excel's start page into the signed-in OneDrive, which opens it in the same tab.
 async function excelApp(
     browser: Browser,
-    files: ReadonlyMap<Workbook, string>,
+    files: Readonly<Record<Workbook, string>>,
     reuse: readonly string[] | undefined,
 ): Promise<App> {
     const upload = async (page: Page, file: Workbook) => {
@@ -681,18 +751,20 @@ async function excelApp(
         await button.waitFor({ timeout: 60_000 });
         const chooser = page.waitForEvent('filechooser');
         await button.click();
-        await (await chooser).setFiles(files.get(file) ?? '');
+        await (await chooser).setFiles(files[file]);
         await page.waitForURL(/doc2\.aspx|Doc\.aspx/i, { timeout: LONGEST_MS });
         return page.url();
     };
-    const kept = new Map<Workbook, string>();
     const page = await browser.contexts()[0].newPage();
-    for (const [i, file] of (['plain100k', 'test', 'smolskulls'] as const).entries())
-        kept.set(file, reuse?.[i] ?? (await upload(page, file)));
+    const keep = async (file: Workbook) => reuse?.[WORKBOOKS.indexOf(file)] ?? (await upload(page, file));
+    const kept: Readonly<Record<Workbook, string>> = {
+        plain100k: await keep('plain100k'),
+        test: await keep('test'),
+        smolskulls: await keep('smolskulls'),
+    };
     await page.close();
-    process.stderr.write(`excel copies: --excel '${[...kept.values()].join(' ')}'\n`);
+    process.stderr.write(`excel copies: --excel '${WORKBOOKS.map((file) => kept[file]).join(' ')}'\n`);
     const nameBox = '#FormulaBar-NameBox-input';
-    // Excel finds test's links outdated and offers a repair: Skip, then Save and continue.
     const press = async (opened: Opened, text: string) => {
         const button = opened.editor.locator('button', { hasText: text }).filter({ visible: true }).first();
         await button.waitFor({ timeout: 60_000 });
@@ -712,12 +784,13 @@ async function excelApp(
         signedIn: true,
         frame: 'xlviewerinternal.aspx',
         grid: 'canvas.ewr-sheettable',
-        origins: ['https://euc-excel.officeapps.live.com', 'https://infinl-my.sharepoint.com'],
+        clipboardOrigins: ['https://euc-excel.officeapps.live.com', 'https://infinl-my.sharepoint.com'],
         load: async (page, file, fresh) => {
             if (fresh) return upload(page, file);
-            await page.goto(kept.get(file) ?? '', { waitUntil: 'commit' });
+            await page.goto(kept[file], { waitUntil: 'commit' });
             return page.url();
         },
+        // Excel finds test's links outdated and offers a repair: Skip, then Save and continue.
         ready: async (opened, file) => {
             if (file !== 'test') return;
             await press(opened, 'Skip');
@@ -748,9 +821,8 @@ function googleApp(ids: Readonly<Record<Workbook, string>>): App {
     };
     return {
         signedIn: true,
-        frame: undefined,
         grid: 'canvas',
-        origins: ['https://docs.google.com'],
+        clipboardOrigins: ['https://docs.google.com'],
         load: async (page, file, fresh) => {
             const address = `https://docs.google.com/spreadsheets/d/${ids[file]}`;
             if (!fresh) {
@@ -807,7 +879,7 @@ const SUITES: Readonly<
             signedIn: false,
             frame: 'spreadsheeteditor',
             grid: '#ws-canvas',
-            origins: [HOST, ONLYOFFICE],
+            clipboardOrigins: [HOST, ONLYOFFICE],
             fillDown: 'Control+D',
             rowHeader: { x: 88, y: 341 },
             insertRow: 'Insert row above',
@@ -834,7 +906,7 @@ const SUITES: Readonly<
             signedIn: false,
             frame: 'cool.html',
             grid: '#document-canvas',
-            origins: [HOST, COLLABORA],
+            clipboardOrigins: [HOST, COLLABORA],
             fillDown: 'Meta+D',
             rowHeader: { x: 53, y: 323 },
             insertRow: 'Insert Rows Above',
@@ -844,10 +916,9 @@ const SUITES: Readonly<
     },
 };
 
-// A self-hosted suite opens the workbooks through the host beside this file. OnlyOffice's key names a document the
-// server keeps converted, so a read reuses it; Collabora gets a new document each time. The host page sets
-// window.ready once the editor has the document.
-function suiteApp(suite: Suite, host: Host, files: ReadonlyMap<Workbook, string>): App {
+// A self-hosted suite opens the workbooks through the office host. OnlyOffice's key names a document the server keeps
+// converted, so a read reuses it; Collabora gets a new document each time.
+function suiteApp(suite: Suite, host: Host, files: Readonly<Record<Workbook, string>>): App {
     const { app, nameBox, sheet } = SUITES[suite];
     const goTo = async (opened: Opened, reference: string) => {
         // Escape first: Collabora sometimes leaves its formula suggestions open after Enter, over the name box.
@@ -860,23 +931,21 @@ function suiteApp(suite: Suite, host: Host, files: ReadonlyMap<Workbook, string>
     };
     return {
         ...app,
-        // Collabora shows its welcome and its tour only to a first visit, so every page is one that has seen them.
         load: async (page, file, fresh) => {
+            // Collabora shows its welcome and its tour only to a first visit, so every page is one that has seen them.
             if (suite === 'collabora')
                 await page.addInitScript(() => {
                     if (location.port !== '9980') return;
                     localStorage.setItem('WSDWelcomeVersion', '26.04.6.2');
                     localStorage.setItem('spreadsheet.onboardingTourSeen', 'true');
                 });
-            const stat = fs.statSync(files.get(file) ?? '');
+            const stat = fs.statSync(files[file]);
             const key =
                 suite === 'onlyoffice' && !fresh
                     ? `${file}-${stat.size}-${Math.round(stat.mtimeMs)}`
                     : `${file}-${Date.now()}`;
             await page.goto(`${HOST}/${suite}/${file}.xlsx?id=${encodeURIComponent(key)}`);
-            await page.waitForFunction(() => (window as unknown as { ready?: boolean }).ready === true, null, {
-                timeout: LONGEST_MS,
-            });
+            await page.waitForFunction(() => window.ready === true, null, { timeout: LONGEST_MS });
             return key;
         },
         goTo,
@@ -895,13 +964,7 @@ function suiteApp(suite: Suite, host: Host, files: ReadonlyMap<Workbook, string>
     };
 }
 
-function docker(args: readonly string[]): string {
-    const done = spawnSync('docker', args, { encoding: 'utf8' });
-    if (done.status !== 0) throw new Error(`docker ${args.join(' ')}: ${done.stderr}`);
-    return done.stdout.trim();
-}
-
-// Starts each suite's container unless it runs, and waits until it answers. Returns the ones it started.
+// Starts each suite's container unless it runs, and waits until every suite answers. Returns the ones it started.
 async function startSuites(): Promise<Suite[]> {
     const names = Object.keys(SUITES) as Suite[];
     const started = names.filter((suite) => {
@@ -927,85 +990,13 @@ async function startSuites(): Promise<Suite[]> {
     return started;
 }
 
-type Figures = Map<string, number[]>;
-
-function figureKey(measure: string, file: string, unit: string): string {
-    return `${measure}|${file}|${unit}`;
+function docker(args: readonly string[]): string {
+    const done = spawnSync('docker', args, { encoding: 'utf8' });
+    if (done.status !== 0) throw new Error(`docker ${args.join(' ')}: ${done.stderr}`);
+    return done.stdout.trim();
 }
 
-// Every row for one app. Each edit and scroll leaves its last screen in the shots folder, the proof that it did what
-// it says.
-async function measure(
-    browser: Browser,
-    name: Product,
-    app: App,
-    shots: string,
-    only: string | undefined,
-    files: readonly Workbook[],
-) {
-    const figures: Figures = new Map();
-    const loads = [os.loadavg()[0].toFixed(1)];
-    const shot = (what: string, type = 'png') => path.join(shots, `${name}-${what}.${type}`);
-    const wanted = (part: string) => only === undefined || only.split(',').includes(part);
-    if (wanted('opens'))
-        for (const file of (['test', 'smolskulls', 'plain100k'] as const).filter((file) => files.includes(file))) {
-            const runs = await retried(`${name} opens ${file}`, () => opens(browser, app, file));
-            figures.set(figureKey('Open', SHOWN[file], 'ms'), runs);
-            process.stderr.write(`${name} opens ${file}: ${runs}\n`);
-        }
-    if (wanted('edits'))
-        for (const row of EDITS.filter((row) => files.includes(row.file))) {
-            const runs: number[] = [];
-            for (let run = 0; run < RUNS; run++)
-                runs.push(
-                    await retried(`${name} ${row.measure}`, () =>
-                        edit(browser, app, row, shot(`${row.measure}-${run}`)),
-                    ),
-                );
-            figures.set(figureKey(row.measure, SHOWN[row.file], 'ms'), runs);
-            process.stderr.write(`${name} ${row.measure}: ${runs}\n`);
-        }
-    if (wanted('keys') && files.includes('plain100k')) {
-        const runs: number[] = [];
-        for (let run = 0; run < RUNS; run++)
-            runs.push(
-                await retried(`${name} Keystroke`, () => keystroke(browser, app, shot(`Keystroke-${run}`, 'jpg'))),
-            );
-        figures.set(figureKey('Keystroke', SHOWN.plain100k, 'ms'), runs);
-        process.stderr.write(`${name} Keystroke: ${runs}\n`);
-    }
-    if (wanted('scrolls'))
-        for (const file of (['plain100k', 'smolskulls'] as const).filter((file) => files.includes(file))) {
-            const runs: { frame: number; longest: number }[] = [];
-            const shown: number[] = [];
-            for (let run = 0; run < RUNS; run++)
-                runs.push(
-                    await retried(`${name} scroll ${file}`, () =>
-                        scroll(browser, app, file, shot(`scroll-${file}-${run}`), false),
-                    ),
-                );
-            for (let run = 0; run < RUNS; run++) {
-                const counted = await retried(`${name} values ${file}`, () =>
-                    scroll(browser, app, file, shot(`values-${file}-${run}`), true),
-                );
-                shown.push(counted.shown);
-                process.stderr.write(`${name} values ${file}: moved in ${counted.moved} of ${counted.frames} frames\n`);
-            }
-            figures.set(
-                figureKey('Scroll', SHOWN[file], 'average frame, ms'),
-                runs.map(({ frame }) => frame),
-            );
-            figures.set(
-                figureKey('Scroll', SHOWN[file], 'longest frame, ms'),
-                runs.map(({ longest }) => longest),
-            );
-            figures.set(figureKey('Scroll', SHOWN[file], 'frames showing values, %'), shown);
-            process.stderr.write(`${name} scroll ${file}: ${JSON.stringify(runs)}, values ${shown}\n`);
-        }
-    loads.push(os.loadavg()[0].toFixed(1));
-    process.stderr.write(`${name}: 1-minute load ${loads.join(' to ')}\n`);
-    return figures;
-}
+// --- The results -----------------------------------------------------------------------------------------------
 
 // One app's measured figures, as a run leaves them in the shots folder and --save reads them back.
 type Measured = {
@@ -1018,7 +1009,7 @@ type Measured = {
 
 const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel', 'onlyoffice', 'collabora'];
 
-async function versionOf(name: Product, commit?: string): Promise<string | undefined> {
+async function versionOf(name: Product, commit: string | undefined): Promise<string | undefined> {
     if (name === 'eigen')
         return commit ?? spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
     if (name === 'onlyoffice')
@@ -1037,29 +1028,23 @@ async function versionOf(name: Product, commit?: string): Promise<string | undef
 function save(folder: string): void {
     const file = path.join(HERE, 'results.json');
     const results: Results = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (results.app === undefined) throw new Error('results.json has no app block to add to');
+    const app = results.app;
+    if (app === undefined) throw new Error('results.json has no app block to add to');
+    const missing: AppFigure = { missing: 'not measured' };
+    const unmeasured = { eigen: missing, google: missing, excel: missing, onlyoffice: missing, collabora: missing };
     const found = new Map<Product, Measured>();
     for (const name of fs.readdirSync(folder)) {
-        const product = /^figures-(\w+)\.json$/.exec(name)?.[1] as Product | undefined;
-        if (product !== undefined && PRODUCTS.includes(product))
-            found.set(product, JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')));
+        const product = PRODUCTS.find((each) => name === `figures-${each}.json`);
+        if (product !== undefined) found.set(product, JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')));
     }
-    const measures = results.app.measures.map((measure) => {
+    const measures = app.measures.map((measure) => {
         const rows = [...measure.rows];
         for (const each of found.values())
             for (const key of Object.keys(each.figures)) {
                 const [name, file, unit] = key.split('|');
                 if (name !== measure.name || rows.some((row) => row.file === file && row.unit === unit)) continue;
                 const after = rows.findLastIndex((row) => row.file === file);
-                const missing: AppFigure = { missing: 'not measured' };
-                rows.splice(after + 1, 0, {
-                    file,
-                    unit,
-                    figures: Object.fromEntries(PRODUCTS.map((product) => [product, missing])) as Record<
-                        Product,
-                        AppFigure
-                    >,
-                });
+                rows.splice(after + 1, 0, { file, unit, figures: unmeasured });
             }
         return {
             ...measure,
@@ -1075,7 +1060,6 @@ function save(folder: string): void {
     });
     const latest = [...found.values()].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     const version = (product: Product, kept: string) => found.get(product)?.version ?? kept;
-    const app = results.app;
     fs.writeFileSync(
         file,
         `${JSON.stringify(
@@ -1140,18 +1124,20 @@ if (import.meta.main) {
     fs.mkdirSync(shots, { recursive: true });
     const plain = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'formula-app-')), 'plain100k.xlsx');
     if (spawnSync('python3', [path.join(HERE, 'gen.py'), plain]).status !== 0) throw new Error('gen.py failed');
-    const files = new Map<Workbook, string>([
-        ['plain100k', plain],
-        ['test', path.resolve(values.test)],
-        ['smolskulls', path.resolve(values.smolskulls)],
-    ]);
+    const files: Readonly<Record<Workbook, string>> = {
+        plain100k: plain,
+        test: path.resolve(values.test),
+        smolskulls: path.resolve(values.smolskulls),
+    };
     const names = (values.apps ?? PRODUCTS.join(',')).split(',') as Product[];
     const browser = await chromium.connectOverCDP(CHROME);
     const usesSuites = names.some((name) => name === 'onlyoffice' || name === 'collabora');
     const started = usesSuites ? await startSuites() : [];
     let host: Host | undefined;
     try {
-        if (usesSuites) host = await startHost(new Map([...files].map(([file, where]) => [`${file}.xlsx`, where])));
+        if (usesSuites)
+            host = await startHost(new Map(Object.entries(files).map(([file, where]) => [`${file}.xlsx`, where])));
+        const [plain100k, test, smolskulls] = (values.google ?? '').split(',');
         for (const name of names) {
             const app =
                 name === 'eigen'
@@ -1159,21 +1145,14 @@ if (import.meta.main) {
                     : name === 'excel'
                       ? await excelApp(browser, files, values.excel?.split(' '))
                       : name === 'google'
-                        ? googleApp(
-                              Object.fromEntries(
-                                  (['plain100k', 'test', 'smolskulls'] as const).map((file, i) => [
-                                      file,
-                                      (values.google ?? '').split(',')[i],
-                                  ]),
-                              ) as Record<Workbook, string>,
-                          )
+                        ? googleApp({ plain100k, test, smolskulls })
                         : suiteApp(name, host as Host, files);
             const steps = { ...app.steps };
             for (const each of values.steps ?? []) {
                 const [file, pair] = each.split('=');
                 steps[file as Scrolled] = pair.split(',').map(Number) as [number, number];
             }
-            const figures = await measure(
+            const figures = await measureApp(
                 browser,
                 name,
                 { ...app, steps },
