@@ -105,7 +105,7 @@ export const app = new Elysia({
             duration: 60_000,
             max: 1000,
             generator: (request, server) => clientIpKey(request, server),
-            skip: (request, key) => {
+            skip: (request) => {
                 const path = new URL(request.url).pathname;
                 // /p/avatar is public, cached, and fetched in bulk (member lists) — exempt it
                 return path === '/health' || path.endsWith('/events') || path.startsWith('/p/avatar/');
