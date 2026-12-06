@@ -3,7 +3,7 @@
 // plugin. Creating a user and setting the user-level role that `useIsAdmin` reads go through its admin plugin. The
 // rest use the API.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { OrgMember, OrgRole } from '@workspace/lib/types/admin';
 import { toast } from 'sonner';
@@ -19,29 +19,31 @@ export function useMembers(organizationId?: string) {
     const isGuest = useIsGuest();
     return useQuery({
         queryKey: adminKeys.members(organizationId ?? ''),
-        queryFn: async (): Promise<OrgMember[]> => {
-            // better-auth serves at most 100 members per call, so page until total is reached
-            const members: OrgMember[] = [];
-            for (let offset = 0; ; offset += MEMBERS_PAGE_SIZE) {
-                const { data } = await authClient.organization.listMembers({
-                    query: { organizationId, limit: MEMBERS_PAGE_SIZE, offset },
-                });
-                if (!data?.members.length) break;
-                for (const m of data.members) {
-                    members.push({
-                        id: m.id,
-                        userId: m.userId,
-                        role: m.role,
-                        email: m.user?.email ?? '',
-                        name: m.user?.name ?? '',
-                        createdAt: new Date(m.createdAt),
-                    });
-                }
-                if (members.length >= data.total) break;
-            }
-            return members;
-        },
-        enabled: !!organizationId && !isGuest,
+        queryFn:
+            organizationId && !isGuest
+                ? async (): Promise<OrgMember[]> => {
+                      // better-auth serves at most 100 members per call, so page until total is reached
+                      const members: OrgMember[] = [];
+                      for (let offset = 0; ; offset += MEMBERS_PAGE_SIZE) {
+                          const { data } = await authClient.organization.listMembers({
+                              query: { organizationId, limit: MEMBERS_PAGE_SIZE, offset },
+                          });
+                          if (!data?.members.length) break;
+                          for (const m of data.members) {
+                              members.push({
+                                  id: m.id,
+                                  userId: m.userId,
+                                  role: m.role,
+                                  email: m.user?.email ?? '',
+                                  name: m.user?.name ?? '',
+                                  createdAt: new Date(m.createdAt),
+                              });
+                          }
+                          if (members.length >= data.total) break;
+                      }
+                      return members;
+                  }
+                : skipToken,
         staleTime: STALE_TIME.TWO_MINUTES,
     });
 }
@@ -82,7 +84,7 @@ export function useDeleteUser(organizationId?: string) {
 export function useResetUserPassword() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (input: { userId: string; password: string }) => setPassword(input),
+        mutationFn: setPassword,
         onSuccess: () => {
             toast.success('Password has been reset');
         },
@@ -158,8 +160,8 @@ export function useCreateUser(organizationId?: string) {
     });
 }
 
-// Two writes, ordered so a refused second one always leaves the org role admin and user.role user, a row that reads
-// Admin: a promotion writes the org role first, a demotion user.role.
+// The two writes are ordered so that whichever one fails, the stored roles never give the admin plugin's powers to a
+// person whose row reads Member.
 async function setMemberRole(
     organizationId: string | undefined,
     { memberId, userId, role }: { memberId: string; userId: string; role: OrgRole },
