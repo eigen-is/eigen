@@ -54,7 +54,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
     return (
         <div className="space-y-6">
             <div className="flex items-center gap-3">
-                <h2 className="truncate text-lg font-semibold">{domain}</h2>
+                <h2 className="truncate text-xl font-medium">{domain}</h2>
                 <VerifiedBadge provider={provider} />
             </div>
 
