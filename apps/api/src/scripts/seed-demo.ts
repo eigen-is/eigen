@@ -328,8 +328,7 @@ async function main(): Promise<void> {
             new File([readFileSync(join(AVATARS_DIR, fixtureFile))], fixtureFile, { type: 'image/jpeg' }),
         );
 
-    // --- Own cards: every account's portrait, and for a persona the job title, the festival and a phone. An update
-    // of your own card goes through writeUserProfile, which stores the avatar and sets user.image. ---
+    // --- Own cards: each portrait, and a persona's job title, festival and phone, through writeUserProfile. ---
     const seedOwnCard = async (
         user: User,
         avatarFile: string,
@@ -374,8 +373,7 @@ async function main(): Promise<void> {
         await auth.api.signInEmail({ body: { email: emailFor(persona.key, MAIL_DOMAIN), password: PERSONA_PASSWORD } });
     }
 
-    // --- Team (the whole crew shares one workspace): the default team, which every persona joined
-    // with the org, renamed from the org's name to the crew's. ---
+    // --- Team: the default team every persona joined with the org, renamed to the crew's name. ---
     const teamId = getServerConfig()?.defaultTeamId;
     if (!teamId) throw new Error('defaultTeamId missing after setup');
     await auth.api.updateTeam({
@@ -404,8 +402,7 @@ async function main(): Promise<void> {
     if (!logo) throw new Error('The team avatar thumbnail failed');
     await writeTeamAvatar(teamId, logo.data);
 
-    // --- Team home: enable the calendar (starts disabled) and add the shared mount, raised above the default quota
-    // for the crew's photos. ---
+    // --- Team home: the calendar on, and the shared mount raised above the default quota for the photos. ---
     const teamHome = await getTeamHome(teamOwnerId(teamId));
     await teamHome.settings.set({ calendar: { enabled: true } });
     const mount = await teamHome.addMount({ name: TEAM_MOUNT_NAME, maxSizeMB: 100 });
@@ -453,8 +450,7 @@ async function main(): Promise<void> {
         );
     }
 
-    // --- Contact cards: each spec goes through the shipped vCard writer and is uploaded as a .vcf like any other
-    // file. The uid is deterministic, so a reseed writes the same card. ---
+    // --- Contact cards: .vcf files from the shipped vCard writer, with a uid a reseed repeats. ---
     // Both card writers take this input. The empty defaults write nothing for a field the spec leaves out.
     const contactInput = (spec: VCardSpec): CreateContactInput => ({
         eigenId: '',
@@ -514,8 +510,7 @@ async function main(): Promise<void> {
         return docPath;
     };
 
-    // --- Volunteer roster: a doc in volunteers/ that links each name to its team contact card. It is built here,
-    // because the links carry this run's team id and user ids. They have no host, so any domain serves them. ---
+    // --- Volunteer roster: built here, as its links to the team's contact cards carry this run's ids. ---
     {
         const author = userForRole('volunteers');
         const rosterItems = PERSONAS.map((persona) => {
@@ -557,8 +552,7 @@ async function main(): Promise<void> {
         return uploads;
     };
 
-    // --- Threads: the room's own post stamps the seed minute, so a thread's rows are dated after it, in the order
-    // they were posted and never back in time, which the paging by time and row needs. Returns the first time. ---
+    // --- Threads: dated after the room's own post and in posting order, which paging by time and row needs. ---
     const postThread = async (chat: DrivePath, start: SeededTime | Date, lines: readonly ChatLine[]): Promise<Date> => {
         const room = await teamDrive.getChat(teamMountId, chat.id);
         const times = threadTimes(now, start, lines.slice(1));
@@ -620,8 +614,7 @@ async function main(): Promise<void> {
         };
     };
 
-    // --- Docs: each HTML spec becomes an eigendoc in one write, its comment marks anchored first. The container
-    // comes before it: its chat/ holds the threads the marks point at, and its media/ the photos its figures show. ---
+    // --- Docs: the container first, as its chat/ and media/ hold what the doc's marks and figures point at. ---
     for (const doc of DOCS) {
         const author = userForRole(doc.author);
         const parentId = lookup(folderId, doc.folder);
@@ -663,8 +656,7 @@ async function main(): Promise<void> {
         await teamDrive.flushContainerDb(teamMountId, docPath.id);
     }
 
-    // --- The containers built straight into their Y.Doc from a typed spec, such as the site plan and the budget. A
-    // canvas comment is written in the editor's order: the thread, the card, then its id on the element. ---
+    // --- Built containers, such as the site plan; a comment goes thread, card, then its id on the element. ---
     const seedBuiltContainer = async (
         spec: { folder: string; name: string; author: LeadRole; comments?: CanvasComment[] },
         type: 'vector' | 'slides' | 'sheets',
@@ -724,8 +716,7 @@ async function main(): Promise<void> {
         await seedBuiltContainer(BUDGET, 'sheets', [], (doc) => buildWorkbookDoc(doc, BUDGET.sheets)),
     );
 
-    // --- Stickies: a byte copy of the fixture's databases. A container finds its parts by name, so the copy works,
-    // and they go in through the mount, as no person writes inside a document. ---
+    // --- Stickies: a byte copy of the fixture's databases, through the mount, as no person writes them. ---
     const boardAuthor = userForRole('production');
     const boardFolderId = lookup(folderId, KANBAN.folder);
     const { mount: teamMount } = await teamDrive.resolveFile(teamMountId, boardFolderId);
@@ -1112,8 +1103,7 @@ async function main(): Promise<void> {
         );
     }
 
-    // --- Personal docs: "my notes" and "trying eigen" in every persona's own drive, the same for all. Each JSON is
-    // built once, and its photos go into the doc's media/. ---
+    // --- Personal docs: "my notes" and "trying eigen" in every persona's own drive, each built once. ---
     const personalDocs = [NOTES, TRYING_EIGEN].map((doc) => ({
         name: doc.name,
         json: htmlToDocJson(docSchema(), doc.html),
@@ -1130,8 +1120,7 @@ async function main(): Promise<void> {
         }
     }
 
-    // --- Unread: only the newest message in each persona's inbox, the rest read as if they had opened it. Runs last,
-    // after every delivery, through the store's mark-read path, which sets the message's Maildir seen flag. ---
+    // --- Unread: only the newest message in each inbox, last, once every delivery has landed. ---
     for (const persona of PERSONAS) {
         const ownerMail = (await getHome(lookup(userByKey, persona.key).id)).mail;
         // Newest first, so everything after the head is older.
