@@ -1,21 +1,37 @@
-// The list of the owner's sign-in providers on the single sign-on page, one row per domain with a badge that says
-// whether the domain is verified, and the toolbar above it whose + adds a provider. A click on a row opens that
-// provider's detail, which shows the same badge. A server has a few providers at most, so the list has no search and
-// no sort.
+// The list of the owner's sign-in providers on the single sign-on page, with the toolbar above it that searches the
+// list by domain or issuer and adds a provider. The table follows the teams table: sortable headers, a badge that says
+// whether each domain is verified, and an issuer column that appears as the list grows wider. A click on a row opens
+// that provider's detail, which shows the same badge.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { Badge } from '@workspace/ui/components/badge';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
+import type { SortDir } from '@workspace/ui/components/sort-header';
+import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
 import { cn } from '@workspace/ui/lib/utils';
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { Building2, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
 
-export function SsoProvidersToolbar({ onAdded }: { onAdded: (providerId: string) => void }) {
+type SsoProvidersToolbarProps = {
+    searchQuery: string;
+    onSearchChange: (query: string) => void;
+    onAdded: (providerId: string) => void;
+};
+
+export function SsoProvidersToolbar({ searchQuery, onSearchChange, onAdded }: SsoProvidersToolbarProps) {
     const [showAddDialog, setShowAddDialog] = useState(false);
     return (
-        <div className="flex items-center justify-end w-full gap-2">
+        <div className="flex items-center justify-between w-full gap-2">
+            <SearchBar
+                placeholder="Search providers..."
+                value={searchQuery}
+                onChange={onSearchChange}
+                maxWidth="full"
+                inputClassName="h-8 bg-background"
+            />
             <TooltipButton
                 icon={Plus}
                 tooltipText="Add sign-in provider"
@@ -27,31 +43,103 @@ export function SsoProvidersToolbar({ onAdded }: { onAdded: (providerId: string)
     );
 }
 
+type SortCol = 'domain' | 'issuer' | 'status';
+type SortState = { col: SortCol; dir: SortDir };
+
+const DEFAULT_DIR: Record<SortCol, SortDir> = { domain: 'asc', issuer: 'asc', status: 'asc' };
+
+const gridCols = cn('grid-cols-[minmax(0,1fr)_110px]', '@[550px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px]');
+const issuerVisibility = 'hidden @[550px]:flex';
+
+// The issuer is the login system's own https address, so it parses, and its host comes lowercase like the domain.
+const issuerHost = (provider: SsoProvider) => new URL(provider.issuer).host;
+
 type SsoProvidersTableProps = {
     providers: readonly SsoProvider[];
+    searchQuery: string;
     activeProviderId?: string;
     onRowClick: (providerId: string) => void;
 };
 
-export function SsoProvidersTable({ providers, activeProviderId, onRowClick }: SsoProvidersTableProps) {
-    if (providers.length === 0) {
-        return <EmptyState message="No sign-in providers yet." />;
+export function SsoProvidersTable({ providers, searchQuery, activeProviderId, onRowClick }: SsoProvidersTableProps) {
+    const [sort, setSort] = useState<SortState>({ col: 'domain', dir: 'asc' });
+
+    const handleSort = (col: SortCol) => {
+        setSort((prev) => ({ col, dir: nextSortDir(col, prev.col, prev.dir, DEFAULT_DIR).dir }));
+    };
+
+    const visible = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = q ? providers.filter((p) => p.domain.includes(q) || issuerHost(p).includes(q)) : providers;
+        const compare = (a: SsoProvider, b: SsoProvider): number => {
+            switch (sort.col) {
+                case 'domain':
+                    return a.domain.localeCompare(b.domain);
+                case 'issuer':
+                    return issuerHost(a).localeCompare(issuerHost(b));
+                case 'status':
+                    return Number(a.domainVerified) - Number(b.domainVerified);
+            }
+        };
+        const factor = sort.dir === 'asc' ? 1 : -1;
+        return [...filtered].sort((a, b) => compare(a, b) * factor);
+    }, [providers, searchQuery, sort]);
+
+    if (visible.length === 0) {
+        return (
+            <EmptyState
+                message={searchQuery ? 'No sign-in providers match your search.' : 'No sign-in providers yet.'}
+            />
+        );
     }
 
     return (
-        <div className="flex-1 overflow-auto relative w-full text-sm focus:outline-none">
-            {providers.map((provider) => (
+        <div className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none">
+            <SortHeaderRow className={gridCols}>
+                <SortHeader
+                    label="Domain"
+                    active={sort.col === 'domain'}
+                    dir={sort.dir}
+                    onClick={() => handleSort('domain')}
+                    className="flex pr-2"
+                />
+                <SortHeader
+                    label="Issuer"
+                    active={sort.col === 'issuer'}
+                    dir={sort.dir}
+                    onClick={() => handleSort('issuer')}
+                    className={cn('pr-2', issuerVisibility)}
+                />
+                <SortHeader
+                    label="Status"
+                    active={sort.col === 'status'}
+                    dir={sort.dir}
+                    onClick={() => handleSort('status')}
+                    className="flex pr-2"
+                />
+            </SortHeaderRow>
+
+            {visible.map((provider) => (
                 <button
                     key={provider.providerId}
                     type="button"
                     onClick={() => onRowClick(provider.providerId)}
                     className={cn(
-                        'flex w-full app-gutter-x items-center justify-between gap-2 py-2 text-left eigen-list-item',
+                        'grid w-full app-gutter-x items-center text-left eigen-list-item',
+                        gridCols,
                         activeProviderId === provider.providerId && 'eigen-list-item-active',
                     )}
                 >
-                    <span className="truncate font-medium text-foreground">{provider.domain}</span>
-                    <VerifiedBadge provider={provider} />
+                    <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
+                        <Building2 className="size-6 shrink-0 text-muted-foreground" />
+                        <div className="truncate font-medium text-foreground">{provider.domain}</div>
+                    </div>
+                    <div className={cn('min-w-0 items-center text-muted-foreground pr-2', issuerVisibility)}>
+                        <span className="truncate">{issuerHost(provider)}</span>
+                    </div>
+                    <div className="flex items-center pr-2">
+                        <VerifiedBadge provider={provider} />
+                    </div>
                 </button>
             ))}
         </div>

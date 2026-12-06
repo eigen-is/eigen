@@ -1,5 +1,6 @@
-// The providers list names each provider by its domain with whether that domain is verified, opens one on a click, and
-// says so when there are none. The + in its toolbar opens Add sign-in provider.
+// The providers list names each provider by its domain, its issuer's host and whether the domain is verified, opens one
+// on a click, sorts by domain until a header is clicked, searches domain and issuer, and says so when nothing shows.
+// The + in its toolbar opens Add sign-in provider.
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -13,13 +14,18 @@ const { SsoProvidersTable, SsoProvidersToolbar } = await import('../../../compon
 let unmount = async () => {};
 afterEach(() => unmount());
 
-const provider = (providerId: string, domain: string, domainVerified: boolean): SsoProvider => ({
-    providerId,
-    issuer: `https://login.${domain}/`,
-    domain,
-    redirectUrl: 'https://eigen.test/eigen/auth/sso/callback',
-    domainVerified,
-});
+const provider = (providerId: string, domain: string, domainVerified: boolean, issuer = `https://login.${domain}/`) =>
+    ({
+        providerId,
+        issuer,
+        domain,
+        redirectUrl: 'https://eigen.test/eigen/auth/sso/callback',
+        domainVerified,
+    }) satisfies SsoProvider;
+
+const acmeOrg = provider('sso-2', 'acme.org', false);
+const acmeCom = provider('sso-1', 'acme.com', true);
+const zeta = provider('sso-3', 'zeta.test', true, 'https://auth.acme.test/realms/zeta/');
 
 async function render(element: Parameters<typeof renderInDocument>[0]) {
     let container: HTMLElement;
@@ -27,27 +33,65 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
     return container;
 }
 
-test('each provider shows its domain and whether it is verified, and a click opens it', async () => {
+async function renderTable(searchQuery = '', onRowClick = (_providerId: string) => {}) {
+    return render(createElement(SsoProvidersTable, { providers: [acmeOrg, zeta, acmeCom], searchQuery, onRowClick }));
+}
+
+// Each row's domain, in the order the list shows them.
+const domains = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.eigen-list-item .truncate.font-medium')].map((cell) => cell.textContent);
+const sortBy = (container: HTMLElement, label: string) =>
+    act(async () => {
+        [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)?.click();
+    });
+
+test('each provider shows its domain, its issuer host and whether it is verified, and a click opens it', async () => {
     const onRowClick = mock((_providerId: string) => {});
-    const list = await render(
-        createElement(SsoProvidersTable, {
-            providers: [provider('sso-1', 'acme.com', true), provider('sso-2', 'acme.org', false)],
-            onRowClick,
-        }),
-    );
-    const rows = [...list.querySelectorAll('button')].map((row) => row.textContent);
-    expect(rows).toEqual(['acme.comVerified', 'acme.orgNot verified']);
-    await act(async () => list.querySelectorAll('button')[1]?.click());
+    const list = await renderTable('', onRowClick);
+    const rows = [...list.querySelectorAll('button.eigen-list-item')].map((row) => row.textContent);
+    expect(rows).toEqual([
+        'acme.comlogin.acme.comVerified',
+        'acme.orglogin.acme.orgNot verified',
+        'zeta.testauth.acme.testVerified',
+    ]);
+    await act(async () => list.querySelectorAll<HTMLButtonElement>('button.eigen-list-item')[1]?.click());
     expect(onRowClick.mock.calls).toEqual([['sso-2']]);
 });
 
-test('with no providers the list says so', async () => {
-    const list = await render(createElement(SsoProvidersTable, { providers: [], onRowClick: () => {} }));
+test('the list sorts by domain until a header is clicked, and a second click flips it', async () => {
+    const table = await renderTable();
+    expect(domains(table)).toEqual(['acme.com', 'acme.org', 'zeta.test']);
+    await sortBy(table, 'Domain');
+    expect(domains(table)).toEqual(['zeta.test', 'acme.org', 'acme.com']);
+});
+
+test('Issuer sorts A to Z by host, and Status puts the unverified first', async () => {
+    const table = await renderTable();
+    await sortBy(table, 'Issuer');
+    expect(domains(table)).toEqual(['zeta.test', 'acme.com', 'acme.org']);
+    await sortBy(table, 'Status');
+    expect(domains(table)[0]).toBe('acme.org');
+});
+
+test('a search matches a domain or an issuer host, in any case', async () => {
+    expect(domains(await renderTable('ACME.ORG'))).toEqual(['acme.org']);
+    await unmount();
+    expect(domains(await renderTable('auth.acme'))).toEqual(['zeta.test']);
+});
+
+test('with no providers the list says so, and a search with no match says that', async () => {
+    const list = await render(
+        createElement(SsoProvidersTable, { providers: [], searchQuery: '', onRowClick: () => {} }),
+    );
     expect(list.textContent).toContain('No sign-in providers yet');
+    await unmount();
+    expect((await renderTable('nothing')).textContent).toContain('No sign-in providers match your search');
 });
 
 test('the + opens Add sign-in provider', async () => {
-    const toolbar = await render(createElement(SsoProvidersToolbar, { onAdded: () => {} }));
+    const toolbar = await render(
+        createElement(SsoProvidersToolbar, { searchQuery: '', onSearchChange: () => {}, onAdded: () => {} }),
+    );
     await act(async () =>
         toolbar.querySelector<HTMLButtonElement>('button[aria-label="Add sign-in provider"]')?.click(),
     );

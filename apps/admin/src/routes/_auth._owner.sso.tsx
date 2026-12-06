@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useSsoProviders } from '@workspace/lib/settings';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
+import { useState } from 'react';
 import { SsoProviderDetail, SsoProviderDetailToolbar } from '../components/admin/sso-provider-detail';
 import { SsoProvidersTable, SsoProvidersToolbar } from '../components/admin/sso-providers-table';
 
@@ -23,6 +24,7 @@ export const Route = createFileRoute('/_auth/_owner/sso')({
 function SsoRoute() {
     const { providerId } = Route.useSearch();
     const navigate = useNavigate();
+    const [searchQuery, setSearchQuery] = useState('');
     const { data: providers = [], isLoading } = useSsoProviders();
 
     const detail = useDetailHistory<string>(providerId !== undefined, (next, { replace, state }) =>
@@ -37,7 +39,9 @@ function SsoRoute() {
 
     return (
         <ListDetailLayout
-            listToolbar={<SsoProvidersToolbar onAdded={detail.open} />}
+            listToolbar={
+                <SsoProvidersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} onAdded={detail.open} />
+            }
             detail={
                 providerId &&
                 (provider ? (
@@ -50,7 +54,12 @@ function SsoRoute() {
             detailToolbar={provider ? <SsoProviderDetailToolbar provider={provider} /> : null}
             onClose={detail.close}
         >
-            <SsoProvidersTable providers={providers} activeProviderId={providerId} onRowClick={detail.open} />
+            <SsoProvidersTable
+                providers={providers}
+                searchQuery={searchQuery}
+                activeProviderId={providerId}
+                onRowClick={detail.open}
+            />
         </ListDetailLayout>
     );
 }
