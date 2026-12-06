@@ -34,7 +34,7 @@ import { composeOtpEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
-import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
+import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -75,8 +75,10 @@ const eigenMembers = {
                 const { internalAdapter, password } = ctx.context;
                 const email = ctx.body.email.toLowerCase();
                 if (await internalAdapter.findUserByEmail(email)) {
-                    throw new APIError('BAD_REQUEST', { message: 'An account with this address already exists' });
+                    throw new APIError('CONFLICT', { message: 'An account with this address already exists' });
                 }
+                // Hashed first, so nothing but the link runs between the user row and its password.
+                const hash = await password.hash(ctx.body.password);
                 // The generic names the columns better-auth's schema adds, which it returns but doesn't type.
                 const user = await internalAdapter.createUser<
                     Pick<typeof authSchema.user.$inferSelect, 'role' | 'twoFactorEnabled'>
@@ -84,7 +86,7 @@ const eigenMembers = {
                 await internalAdapter.linkAccount({
                     providerId: CREDENTIAL_PROVIDER_ID,
                     accountId: user.id,
-                    password: await password.hash(ctx.body.password),
+                    password: hash,
                     userId: user.id,
                 });
                 return ctx.json({ user });
@@ -182,7 +184,7 @@ export const auth = betterAuth({
     user: {
         validateUserInfo: validateSsoLogin,
         // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
-        additionalFields: { role: { type: 'string', required: false, defaultValue: 'user', input: false } },
+        additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
     },
     emailAndPassword: {
         enabled: true,

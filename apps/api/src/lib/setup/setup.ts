@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
-import { validateEmailAddress, validateUsername } from '@workspace/lib/validation';
+import { validateUsername } from '@workspace/lib/validation';
 import { auth } from '../auth/auth';
 import { ensureAuthSchemaColumns } from '../auth/auth-schema-columns';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
@@ -19,7 +19,6 @@ import { storedSender } from '../mailer/mailer';
 import { findDefaultTeamId } from '../org';
 import { checkS3Connection } from '../storage/s3-storage';
 import { createMember } from '../user/member';
-import type { User } from '../user/user';
 import { clearSetupToken } from './setup-token';
 
 export type SetupInput = {
@@ -71,7 +70,6 @@ export async function completeSetup(input: SetupInput): Promise<SetupResult> {
         const usernameErr = validateUsername(username);
         if (usernameErr) throw new ApiError(400, usernameErr);
         const adminEmail = `${username}@${getMailDomain()}`;
-        if (!validateEmailAddress(adminEmail)) throw new ApiError(400, `${adminEmail} is not a valid email address`);
         const mailSender = storedSender(
             { senderName: input.senderName ?? '', senderAddress: input.senderAddress ?? '' },
             input.orgName,
@@ -79,24 +77,14 @@ export async function completeSetup(input: SetupInput): Promise<SetupResult> {
 
         resetAuthDatabase();
 
-        // better-auth's errors (a duplicate email, a bad slug) reach the wizard as 400s with their own message.
-        let user: User;
-        let org: Awaited<ReturnType<typeof auth.api.createOrganization>>;
-        try {
-            user = await createMember({ email: adminEmail, password: input.adminPassword, name: input.adminName });
-
-            const orgSlug = input.orgName
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-|-$/g, '');
-            org = await auth.api.createOrganization({
-                body: { name: input.orgName, slug: orgSlug, userId: user.id },
-            });
-        } catch (error) {
-            console.error('Setup failed during admin/org creation:', error);
-            throw new ApiError(400, error instanceof Error ? error.message : 'Setup failed');
-        }
-        if (!org) throw new Error('Failed to create default organization');
+        const user = await createMember({ email: adminEmail, password: input.adminPassword, name: input.adminName });
+        const orgSlug = input.orgName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+        const org = await auth.api.createOrganization({
+            body: { name: input.orgName, slug: orgSlug, userId: user.id },
+        });
 
         await updateServerSettings({
             defaults: { mount: { storageType: input.storageType, s3Config } },

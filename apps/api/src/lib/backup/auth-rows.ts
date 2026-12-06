@@ -24,6 +24,7 @@ import { getAuthDrizzleDb } from '../auth/auth';
 import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
+import { USER_ROLE } from '../user/guest';
 import { ARCHIVE_AUTH_FILE } from './paths';
 
 // A union, not a string: restore branches on the key, and a typo would read as a table nobody archived.
@@ -60,7 +61,6 @@ const AUTH_TABLES: AuthTableSpec[] = [
 
 // A restore never makes a guest or carries a role in: an uploaded file brings no role, no mark that links a provider's
 // login and no provider's login. An admin from before the restore is made one again by hand.
-const RESTORED_USER_ROLE = 'user';
 const RESTORED_MEMBER_ROLE = 'member';
 
 // The rows auth.json holds for one user, keyed the way the file spells them.
@@ -94,7 +94,7 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                     continue;
                 }
                 if (spec.key === 'user') {
-                    row['role'] = RESTORED_USER_ROLE;
+                    row['role'] = USER_ROLE;
                     row['emailVerified'] = false;
                 }
                 // The provider may have been removed and added again since, and its sub given to someone else.

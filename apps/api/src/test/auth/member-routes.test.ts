@@ -3,6 +3,7 @@ import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { CREDENTIAL_PROVIDER_ID } from '../../lib/auth/credential-password';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgOwner, getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
@@ -17,6 +18,7 @@ import {
     hasSession,
     signsIn,
 } from '../setup';
+import { setOrgRole } from '../sso-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';
@@ -44,14 +46,10 @@ function signedOut(method: string, path: string, body: object): Promise<Response
     );
 }
 
-function setStoredOrgRole(userId: string, role: string): void {
-    getAuthDrizzleDb().$client.run('UPDATE "member" SET "role" = ? WHERE "user_id" = ?', [role, userId]);
-}
-
 function dropCredential(userId: string): void {
     getAuthDrizzleDb()
         .delete(account)
-        .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+        .where(and(eq(account.userId, userId), eq(account.providerId, CREDENTIAL_PROVIDER_ID)))
         .run();
 }
 
@@ -66,7 +64,7 @@ describe('the member routes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         admin = await createTestUser(address('route-admin'), PASSWORD, 'Route Admin');
-        setStoredOrgRole(admin.id, 'admin');
+        setOrgRole(admin.id, 'admin');
     });
 
     const create = (sessionToken: string, body: object) => send(sessionToken, 'POST', '/settings/users', body);
@@ -125,19 +123,41 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('an outside, reserved, taken or malformed address and a short password are 400 and make nothing', async () => {
-            const taken = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, ctx.bob.user.email));
+        test('a name over 100 characters is 422 and makes nothing', async () => {
+            const email = address('long-name');
+            const res = await create(admin.sessionToken, {
+                name: 'x'.repeat(101),
+                email,
+                password: PASSWORD,
+                role: 'member',
+            });
+            expect(res.status).toBe(422);
+            expect(await getUserByEmail(email)).toBeNull();
+        });
+
+        test('an outside, reserved or malformed address and a short password are 400 and make nothing', async () => {
             for (const [email, password] of [
                 [`jan-${crypto.randomUUID()}@other.org`, PASSWORD],
                 ['postmaster@test.eigen.is', PASSWORD],
-                [ctx.bob.user.email, PASSWORD],
                 ['not-an-address', PASSWORD],
                 [address('short'), 'short'],
             ]) {
                 const res = await create(admin.sessionToken, { name: 'Refused', email, password, role: 'member' });
                 expect({ email, status: res.status }).toEqual({ email, status: 400 });
-                if (email !== ctx.bob.user.email) expect(await getUserByEmail(email)).toBeNull();
+                expect(await getUserByEmail(email)).toBeNull();
             }
+        });
+
+        test('a taken address is 409 and leaves its account as it was', async () => {
+            const res = await create(admin.sessionToken, {
+                name: 'Refused',
+                email: ctx.bob.user.email,
+                password: NEW_PASSWORD,
+                role: 'member',
+            });
+            expect(res.status).toBe(409);
+            expect(await res.text()).toBe('An account with this address already exists');
+            const taken = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, ctx.bob.user.email));
             expect(taken.all()).toHaveLength(1);
             expect(await signsIn(ctx.bob.user.email, PASSWORD)).toBe(true);
         });
@@ -281,7 +301,7 @@ describe('the member routes', () => {
 
         test("an org role list such as 'admin,member' is no admin", async () => {
             const vera = await createTestUser(address('vera'), PASSWORD, 'Vera');
-            setStoredOrgRole(vera.id, 'admin,member');
+            setOrgRole(vera.id, 'admin,member');
             expect((await send(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
         });
