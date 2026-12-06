@@ -20,10 +20,6 @@ import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../setup';
 
-// The one decision an inbound iMIP REQUEST takes (L36): update the copy it is linked to, adopt an event
-// this Home already holds when the verified sender is the organizer it names, or drop it — never a second
-// master for one UID.
-
 const ORG = 'organizer@external.com';
 const OTHER = 'someone.else@external.com';
 const UID = 'inbound-request@external.com';

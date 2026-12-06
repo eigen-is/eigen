@@ -1,6 +1,3 @@
-// Zone math every expansion, every parsed TZID datetime and every serialized wall time runs through.
-// A wall time an hour either side of a DST transition is the case that decides whether an occurrence
-// lands on the clock its author named.
 import { describe, expect, test } from 'bun:test';
 import { localToUtc, truncateRRule, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';

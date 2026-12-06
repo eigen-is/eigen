@@ -7,10 +7,6 @@ import { SHARE_REGISTRY_DB_CONFIG } from '../../lib/share/db-config';
 import { countLoopTurns, TEST_DATA_DIR } from '../setup';
 import { holdLock } from './backup-test-helpers';
 
-// The database check a restore and a rollback end on reads files another process may be writing, such as the live
-// API's. A writer that holds its lock for a moment must be waited out, not read as a database at version 0 or one
-// that is damaged.
-
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'check-databases-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

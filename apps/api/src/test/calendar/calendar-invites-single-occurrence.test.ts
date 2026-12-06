@@ -1,7 +1,3 @@
-// A guest invited to ONE occurrence of a series they do not hold: the message names the series plus the
-// occurrence key, and the guest has no copy of that series to hang an exception on, so the occurrence
-// files as a standalone event of its own. Later messages about that same occurrence — a move, a
-// cancellation — find it, and an invitation to the whole series replaces it instead of twinning it.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';

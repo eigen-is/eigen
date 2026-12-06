@@ -40,10 +40,6 @@ import {
 } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
-// The capture mode a whole-server archive adds to snapshotHome, and the manifest field that says a
-// member is not a complete home: Full keeps an s3 mount's metadata.db and staged uploads and leaves
-// its objects to the bucket.
-
 const S3_MOUNT_ID = 'modes-s3';
 // A flat-key mount on local disk: remote in its key shape, local in where its bytes live.
 const LOCAL_KEY_MOUNT_ID = 'modes-local-key';
@@ -393,8 +389,8 @@ describe('Backup capture modes', () => {
 });
 
 describe('Backup of a disabled team drive switched on while it is captured', () => {
-    // The switch closes the home under the capture. Taken on, the capture skipped the drive as a disabled one whose
-    // database had closed, and archived the settings that switch it on: a restore brought it back empty.
+    // The switch closes the home under the capture. A capture that went on would skip the drive as disabled yet archive
+    // the settings that switch it on, and a restore would bring it back empty.
     test('fails the capture', async () => {
         const ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;

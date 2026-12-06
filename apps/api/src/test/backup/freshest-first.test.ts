@@ -29,10 +29,6 @@ import { seedFile } from '../mount-test-helpers';
 import { createTestUser, findOrFail, getTestContext, rejectionOf, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
-// The remote half of snapshotHome: an `s3` mount is materialized into the archive's data/ tree by
-// path, and wherever local bytes are newer than the stored object — a container database or a plain
-// file whose upload is parked mid-outage — the archive takes the local ones.
-
 const STALE_MOUNT_ID = 'backup-s3-stale';
 const FULL_MOUNT_ID = 'backup-s3-full';
 const STALLED_MOUNT_ID = 'backup-s3-stalled';

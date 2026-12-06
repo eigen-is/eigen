@@ -23,9 +23,6 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 
-// A manifest that spells a mount id as `../../{victim}/mounts/{id}` is no manifest this server reads, and a mount id
-// in settings.json of that shape names no mount, so neither reaches another user's live home.
-
 const PASSWORD = 'testpassword123';
 
 type TestUser = { id: string; email: string; sessionToken: string };

@@ -8,9 +8,6 @@ import { vcal } from '../ics-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 
-// A team calendar is an import and export target on the access team members already have for it: the rule
-// `createEvent` takes, which is a write share on the team home's own calendar and nothing new.
-
 const vevent = (uid: string, summary: string) => [
     'BEGIN:VEVENT',
     `UID:${uid}`,

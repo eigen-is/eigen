@@ -409,7 +409,7 @@ describe('Guest Auth', () => {
             expect(retry.status).toBe(400);
         });
 
-        // Ten wrong guesses, each a hash verify, plus a sign-in: 1.3 s on CI, past the 5 s default under heavy local load.
+        // Ten wrong guesses, each a hash verify, plus a sign-in: past the 5 s default on a loaded machine.
         test('a fresh code gets a fresh set of guesses', async () => {
             const email = `again-${crypto.randomUUID()}@external.com`;
             const first = await requestOtpAndCapture(email);
@@ -421,7 +421,7 @@ describe('Guest Auth', () => {
             expect(res.status).toBe(200);
         }, 20_000);
 
-        // Eleven full sign-ins, each a handful of password hashes: ~3.4 s on CI, too close to the 5 s default.
+        // Eleven full sign-ins, each a handful of password hashes: too close to the 5 s default.
         test('a successful sign-in does not count toward the request limit', async () => {
             const email = `regular-${crypto.randomUUID()}@external.com`;
             for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL + 1; i++) {
@@ -451,7 +451,7 @@ describe('Guest Auth', () => {
             if (!guestUserRow) throw new Error('guest user not created');
             const guestId = guestUserRow.id;
 
-            // Regression test for the parseOwnerId bug — guest ids must be 32-char alphanumeric.
+            // Guest ids are 32 alphanumeric characters, as parseOwnerId takes them.
             expect(guestId).toMatch(/^[0-9A-Za-z]{32}$/);
 
             // The sign-in org join must skip guests: a member row would put them in Admin → Users.
@@ -506,8 +506,7 @@ describe('Guest Auth', () => {
             expect(verify1.status).toBe(200);
             const guestId = present(await getUserByEmail(email), 'the guest').id;
 
-            // Wipe the guest's shared_paths rows to simulate a first-login that did NOT
-            // reconcile (the bug we just fixed). Then assert second login restores it.
+            // A first sign-in that left the guest's shared_paths empty: the next sign-in reconciles them.
             const sharedDb = await getSharedDatabase(await getHome(guestId));
             sharedDb.delete(sharedPaths).run();
 
@@ -526,9 +525,7 @@ describe('Guest Auth', () => {
             const email = `race-${crypto.randomUUID()}@external.com`;
             await updateServerSettings({ guests: { openSignup: true } });
 
-            // Fire N concurrent request-otp calls. Without the fix (delete + await + insert),
-            // multiple rows can survive in the verification table because each request
-            // deletes the row that's about to be inserted by the previous one.
+            // Concurrent requests for one address: a delete, then an insert, per request could leave several rows.
             await Promise.all(
                 Array.from({ length: 5 }, () =>
                     ctx.app.handle(

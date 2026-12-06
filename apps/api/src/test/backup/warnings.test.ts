@@ -33,9 +33,6 @@ import {
 } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, snapshotInto, waitForJob } from './backup-test-helpers';
 
-// A home with damaged rows or a lost file is archived with a cleaned table and warnings that name them, and an archive
-// of a store that holds no object at all fails the home: an empty store is an outage, not a store with holes.
-
 const ORPHAN_WARNING = "entries that do not reach the drive's root, left out:";
 const UNUSABLE_WARNING = 'entries with a name no path can hold, left out';
 const LOST_WARNING = 'files with no object in storage, archived without their bytes:';

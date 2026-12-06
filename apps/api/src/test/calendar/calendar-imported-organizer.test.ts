@@ -1,7 +1,3 @@
-// An imported event keeps its organizer as one inert line, X-EIGEN-IMPORTED-ORGANIZER, so that organizer's own
-// invitation can claim it later. When a member holds the address at the import, the line names them with a stamp,
-// and only that person may claim the event, or a delegate's save in their calendar: never the next holder of the
-// address, and on a team event the member who wrote the line rather than the team.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';

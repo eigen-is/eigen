@@ -423,8 +423,7 @@ describe('Server backup job', () => {
         JOB_TIMEOUT_MS,
     );
 
-    // A staged folder is deleted between its pack and its append: thousands of files deleted in one step froze every
-    // request for a second.
+    // A staged folder is deleted between its pack and its append, in steps, so a large one never holds every request.
     test(
         'gives the event loop turns while it deletes a staged folder of thousands of files',
         async () => {

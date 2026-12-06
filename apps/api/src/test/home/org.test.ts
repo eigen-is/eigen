@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
 import { member, organization, team } from '../../../auth-schema';
@@ -235,9 +235,6 @@ describe('Organization Infrastructure', () => {
             });
             expect(res.status).toBe(400); // Invalid team returns 400
         });
-
-        // NOTE: Team deletion tests removed - team deletion not yet implemented in API
-        // TODO: Add these tests back when team deletion is properly implemented
     });
 
     describe('Team Membership Validation Edge Cases', () => {
@@ -314,13 +311,6 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ teamId: team1Id }),
             });
             expect(res.status).toBe(404); // Owner leaving returns 404 (not found)
-        });
-
-        afterAll(async () => {
-            // const ctx = await getTestContext();
-            // NOTE: Team cleanup removed - team deletion not yet implemented in API
-            // TODO: Add cleanup back when team deletion is properly implemented
-            // Teams will remain in test environment for now
         });
     });
 });

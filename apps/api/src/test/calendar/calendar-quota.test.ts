@@ -15,10 +15,6 @@ import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
 
-// The calendar's VCALENDAR bytes are metered against the Home's one data budget, the same budget mail and
-// contacts share. Every test here owns its own Home, because the ceiling is a server-wide setting and the
-// projection is against everything that Home already holds.
-
 const MB = 1024 * 1024;
 
 let ctx: TestContext;

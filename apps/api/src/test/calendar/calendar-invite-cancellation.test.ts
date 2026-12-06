@@ -1,6 +1,3 @@
-// What an organizer's removals owe the guests: dropping the last name on the list cancels their copy
-// just as dropping one of several does, a cancelled occurrence says so in the notification centre, and a deleted
-// series' CANCEL raises its SEQUENCE.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';

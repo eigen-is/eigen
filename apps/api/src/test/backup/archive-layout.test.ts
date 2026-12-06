@@ -1,6 +1,3 @@
-// A backup copies the databases a mount manages under the lock of their document, and every other file byte for
-// byte. A document's versions folder is found the way every lookup finds it, whatever the case of its name. A row that
-// no path can be built for is told apart from the rest, and has no path of its own.
 import { expect, test } from 'bun:test';
 import type { DrivePathType } from '@workspace/lib/types/drive';
 import type { MountPathRow } from '../../lib/backup/archive-layout';

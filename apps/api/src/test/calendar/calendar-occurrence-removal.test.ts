@@ -1,5 +1,3 @@
-// DELETE on one occurrence of a series: a live override is the occurrence, so deleting it drops that
-// instance, and deleting the cancelled row that stands for a dropped instance changes nothing.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';

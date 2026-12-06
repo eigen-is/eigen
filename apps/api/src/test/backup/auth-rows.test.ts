@@ -22,11 +22,6 @@ import { getHome } from '../../lib/home/get-home';
 import type { TestUser } from '../setup';
 import { authedRequest, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
 
-// `auth.json` is the one part of an archive that writes to users3.db, and an archive is a file an
-// admin uploaded. Taken as it stood, a planted `member` row with the public org id and role `owner`
-// would make its user an instance admin, and a planted `user` row would give them an account to sign
-// in with. A restore puts one home's identity back and nothing else.
-
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
 

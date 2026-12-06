@@ -1,9 +1,3 @@
-// New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
-// edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
-// mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, and the
-// invitation by mail and nothing else on one that sends through a relay. No invitation waits for an account. A member
-// still on the event answers by mail for their own line. An organizer who swaps the deleted guest for the new holder in
-// one save invites the new holder, as a new guest.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
