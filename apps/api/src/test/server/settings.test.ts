@@ -29,6 +29,7 @@ import * as s3Storage from '../../lib/storage/s3-storage';
 import {
     addMember,
     assertJson,
+    assertRevivedJson,
     authedRequest,
     createTeam,
     createTestUser,
@@ -192,7 +193,7 @@ describe('Quota Enforcement', () => {
             ctx.alice.user.sessionToken,
             `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
         );
-        const root = await assertJson<DrivePath>(rootRes);
+        const root = await assertRevivedJson<DrivePath>(rootRes);
         aliceRootId = root.id;
     });
 
@@ -1247,7 +1248,7 @@ describe('GET /settings/users/guests', () => {
             role: 'guest',
         });
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/guests');
-        const rows = await assertJson<AdminUserRow[]>(res);
+        const rows = await assertRevivedJson<AdminUserRow[]>(res);
         const guest = rows.find((r) => r.id === 'guest-row-id');
         expect(guest).toMatchObject({ name: 'Guest Row', role: null, teams: [] });
         expect(guest?.lastActiveAt).not.toBeNull();
