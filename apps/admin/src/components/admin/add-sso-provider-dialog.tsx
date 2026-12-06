@@ -1,10 +1,9 @@
 // The owner's dialog that adds a sign-in provider, such as a company's authentik or Keycloak, for one domain. The
 // single sign-on page opens it from the + in its toolbar. The server reads the provider's addresses from the issuer,
 // and the new provider opens in the page's detail, where its redirect address and DNS record show. A refusal the
-// owner can fix here, such as an issuer whose settings can't be read, shows in the form.
+// owner can fix here shows under its field, such as a taken domain under Domain or unreadable settings under Issuer.
 
 import { isRefusedSsoAdd, useAddSsoProvider } from '@workspace/lib/settings';
-import { FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { useState } from 'react';
@@ -35,7 +34,7 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
     const [clientId, setClientId] = useState('');
     const [clientSecret, setClientSecret] = useState('');
     const [domainError, setDomainError] = useState<string>();
-    const [refusal, setRefusal] = useState<string>();
+    const [issuerError, setIssuerError] = useState<string>();
     const addProvider = useAddSsoProvider();
 
     return (
@@ -44,14 +43,18 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
             submitLabel="Add"
             onSubmit={async () => {
                 if (![domain, issuer, clientId, clientSecret].every((value) => value.trim())) return false;
-                setRefusal(undefined);
+                setIssuerError(undefined);
                 try {
                     const provider = await addProvider.mutateAsync({ domain, issuer, clientId, clientSecret });
                     onAdded(provider.providerId);
                 } catch (error) {
                     if (!isRefusedSsoAdd(error)) throw error;
-                    if (error.status === 409) setDomainError(error.message);
-                    else setRefusal(error.message);
+                    // The server's one 400 about the domain asks for one; every other 400 is about the issuer.
+                    if (error.status === 409 || error.message.startsWith('Enter one domain')) {
+                        setDomainError(error.message);
+                    } else {
+                        setIssuerError(error.message);
+                    }
                     return false;
                 }
             }}
@@ -71,8 +74,12 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
             <RequiredTextField
                 label="Issuer"
                 value={issuer}
-                onChange={setIssuer}
+                onChange={(value) => {
+                    setIssuer(value);
+                    setIssuerError(undefined);
+                }}
                 message="Add the issuer"
+                error={issuerError}
                 placeholder="https://login.acme.com/application/o/eigen/"
             />
             <RequiredTextField label="Client ID" value={clientId} onChange={setClientId} message="Add the client ID" />
@@ -84,7 +91,6 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
                 onChange={setClientSecret}
                 message="Add the client secret"
             />
-            {refusal && <FieldError>{refusal}</FieldError>}
         </FormDialogForm>
     );
 }

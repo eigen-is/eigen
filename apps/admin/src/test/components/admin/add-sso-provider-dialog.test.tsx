@@ -1,7 +1,7 @@
 // Add sign-in provider keeps the dialog contract. It states the rule that the login system never reuses a person's ID
 // and what the mail domain gives, takes the client secret in a password field, sends the four values and opens the new
-// provider, where its redirect address shows. A taken domain's refusal shows the server's words under Domain, and any
-// other refusal shows them in the form.
+// provider, where its redirect address shows. A taken or malformed domain's refusal shows the server's words under
+// Domain, and any other refusal shows them under Issuer.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import type { SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
@@ -60,6 +60,10 @@ async function fillIn() {
 }
 const addButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add');
 const dialog = () => document.querySelector('[role="dialog"]');
+const messageUnder = (label: string) => {
+    const id = field(label).getAttribute('aria-describedby');
+    return id ? document.getElementById(id)?.textContent : undefined;
+};
 
 test('Add sign-in provider keeps the dialog contract', async () => {
     await expectFormContract({
@@ -108,7 +112,19 @@ test("a taken domain shows the server's words under Domain, and editing the doma
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
 });
 
-test("any other refusal shows the server's words in the form, and the next Add clears them", async () => {
+test("a malformed domain's refusal shows the server's words under Domain", async () => {
+    addProvider.mockImplementationOnce(async () => {
+        throw new AppError({ status: 400, error: { status: 400, value: 'Enter one domain, such as acme.com' } });
+    });
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await fillIn();
+    await act(async () => addButton()?.click());
+    expect(dialog()).not.toBeNull();
+    expect(messageUnder('Domain')).toBe('Enter one domain, such as acme.com');
+    expect(field('Issuer').getAttribute('aria-invalid')).toBeNull();
+});
+
+test("any other refusal shows the server's words under Issuer, and the next Add clears them", async () => {
     const message =
         'The login system is on a private network. List https://login.acme.com in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
     addProvider.mockImplementationOnce(async () => {
@@ -119,7 +135,7 @@ test("any other refusal shows the server's words in the form, and the next Add c
     await act(async () => addButton()?.click());
     expect(dialog()).not.toBeNull();
     expect(onAdded).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe(message);
+    expect(messageUnder('Issuer')).toBe(message);
     expect(field('Domain').getAttribute('aria-invalid')).toBeNull();
 
     await act(async () => addButton()?.click());
