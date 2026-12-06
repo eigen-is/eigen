@@ -8,7 +8,7 @@ order: 55
 updated: 2026-12-06
 ---
 
-Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in.
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. The login page doesn't have a single sign-on button yet: it comes in a later version.
 
 Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
 
