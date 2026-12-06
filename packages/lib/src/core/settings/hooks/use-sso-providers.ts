@@ -48,11 +48,8 @@ export function useAddSsoProvider() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        // A new provider joins the cached list before the list is read again, so it can be opened at once.
-        onSuccess: (provider) => {
-            queryClient.setQueryData<SsoProvider[]>(ssoKeys.providers(), (old) => old && [...old, provider]);
-            invalidateSsoProviders(queryClient);
-        },
+        // The add resolves once the list holds the new provider, so its detail can open at once.
+        onSuccess: () => invalidateSsoProviders(queryClient),
         onError: (error) => {
             if (!isRefusedSsoAdd(error)) onMutationError(error);
         },

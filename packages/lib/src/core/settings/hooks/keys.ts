@@ -29,8 +29,9 @@ export function invalidateServerS3Config(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: s3ConfigKeys.all });
 }
 
-export function invalidateSsoProviders(queryClient: QueryClient): void {
-    queryClient.invalidateQueries({ queryKey: ssoKeys.all });
+// The promise settles once the shown list has been read again.
+export function invalidateSsoProviders(queryClient: QueryClient): Promise<void> {
+    return queryClient.invalidateQueries({ queryKey: ssoKeys.all });
 }
 
 // Only the list: a provider that is gone has no step to ask for, though its detail is still on screen.
