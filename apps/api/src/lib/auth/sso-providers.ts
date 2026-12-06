@@ -17,7 +17,7 @@ import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/t
 import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { and, eq, like } from 'drizzle-orm';
 import { account, ssoProvider, user, verification } from '../../../auth-schema';
-import { addressDomain, isMemberDomain, updateServerConfig } from '../config/server-config';
+import { addressDomain, updateServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';
@@ -135,7 +135,6 @@ export async function getSsoDnsStep(providerId: string, headers: Headers): Promi
     return { record: { name, value: domainVerificationToken }, guests };
 }
 
-// Every step can run again, so a check that failed halfway finishes on a retry.
 export async function checkSsoDnsRecord(providerId: string, headers: Headers): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
     if (!provider.domainVerified) {
@@ -221,7 +220,6 @@ function toSsoProvider(row: ProviderRow): SsoProvider {
         issuer: row.issuer,
         domain: row.domain,
         redirectUrl: `${AUTH_BASE_URL}/sso/callback/${row.providerId}`,
-        domainVerified:
-            (row.domainVerified ?? false) && isMemberDomain(row.domain) && guestsOn(row.domain).length === 0,
+        domainVerified: row.domainVerified ?? false,
     };
 }

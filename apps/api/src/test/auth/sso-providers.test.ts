@@ -527,34 +527,6 @@ describe('the owner routes for sign-in providers', () => {
         expect(otp.message).toBe('Not a guest address');
     });
 
-    test('a check that failed while deleting guests finishes on a retry with the same list', async () => {
-        const provider = await add(newDomain());
-        const guests = [
-            await createGuestUser(`hal-${crypto.randomUUID()}@${provider.domain}`),
-            await createGuestUser(`hen-${crypto.randomUUID()}@${provider.domain}`),
-        ];
-        const guestIds = guests.map((guest) => guest.id);
-        const token = (await dnsStep(provider.providerId)).record?.value ?? '';
-        const adapter = (await auth.$context).internalAdapter;
-        const deleteUser = adapter.deleteUser.bind(adapter);
-        let calls = 0;
-        const spy = spyOn(adapter, 'deleteUser').mockImplementation(async (userId) => {
-            calls++;
-            if (calls === 2) throw new Error('database is locked');
-            return deleteUser(userId);
-        });
-        try {
-            expect((await check(provider.providerId, token)).status).toBe(500);
-        } finally {
-            spy.mockRestore();
-        }
-        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(true);
-        expect((await Promise.all(guestIds.map(getUserById))).filter(Boolean)).toHaveLength(1);
-        expect((await listed(provider.providerId))?.domainVerified).toBe(false);
-        expect((await check(provider.providerId, token)).status).toBe(200);
-        for (const id of guestIds) expect(await getUserById(id)).toBeNull();
-    });
-
     test("a removed provider's logins, marks and sessions are gone; app passwords and the member domain stay", async () => {
         const provider = await prove(await add(newDomain()));
         const { domain, providerId } = provider;

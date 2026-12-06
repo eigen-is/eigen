@@ -178,7 +178,9 @@ The check runs in this order:
 2. It adds the domain to `memberDomains`.
 3. It deletes every guest on the domain at that moment, and the share registry rows addressed to them. No guest can be made on the domain any more by then. That is the list the page showed, plus any guest who signed in while the owner read it.
 
-The guests go last, because a record that has not reached the DNS yet fails the check, and the guests must still have their accounts then. Each step can run again, so a check that failed halfway is repeated with the same button. Until step 3 is done, a guest on the domain still exists while the plugin already trusts the provider, so the guards refuse a link to a guest ([3.4](#34-the-guards)). A provider as the routes return it says `domainVerified` only when the whole check finished: the domain is proven, a member domain and holds no guest.
+The guests go last, because a record that has not reached the DNS yet fails the check, and the guests must still have their accounts then. Until step 3 is done, a guest on the domain still exists while the plugin already trusts the provider, so the guards refuse a link to a guest ([3.4](#34-the-guards)).
+
+Accepted: a check that fails after `verifyDomain` leaves the provider verified, so the page offers no second check, and any guests left on the domain stay. The guards refuse each of them at an SSO sign-in, and an admin deletes them in Admin → Guests; with the member domain not yet written, the user hook refuses every new account on the domain, so the failure locks people out and lets nobody in. Reopen if such a failure shows up outside a forced test.
 
 ### 4.3 Removing a provider
 
@@ -263,7 +265,7 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 - Making an SSO member an admin without a password is refused. With one, it deletes their SSO logins and ends their sessions and app passwords. Their next SSO sign-in is refused.
 - A password sign-in, `createMember` and a guest sign-in pass the hook unchanged.
 - After a first sign-in, a link and a second sign-in, the `account` row holds no access, refresh or ID token.
-- Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and every guest on the domain is deleted after a check that passes. A check that fails deletes no guest. A second check after a failure halfway finishes the job.
+- Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and every guest on the domain is deleted after a check that passes. A check that fails deletes no guest.
 - A second provider for a domain that has one is refused, also when two adds run at once: one gets a 409. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 56 characters is never made, and the TXT record is named `_eigen-<providerId>`.
 - Nobody sets the `owner` role: the role route takes only `admin` or `member` and refuses the owner's row, and `/organization/update-member-role` answers 404. An admin can change member and admin roles.
 - Changing the client secret keeps the logins, the marks and `domainVerified`.

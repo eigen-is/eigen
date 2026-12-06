@@ -10,7 +10,6 @@ export type SsoProvider = {
     domain: string;
     // The address the owner registers at the login system.
     redirectUrl: string;
-    // The DNS check finished: the domain is proven, a member domain and holds no guest, so no retry is left to offer.
     domainVerified: boolean;
 };
 
@@ -24,6 +23,6 @@ export type SsoProviderInput = {
 export type SsoDnsStep = {
     // null once the domain is proven.
     record: { name: string; value: string } | null;
-    // The guests on the domain, whom the check deletes once the owner confirmed them.
+    // The guests on the domain, whom the check deletes.
     guests: AdminUserRow[];
 };
