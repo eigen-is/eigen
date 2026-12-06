@@ -111,7 +111,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 |---|---|---|---|---|
 | 14 | A central admin console | Yes | The Admin app: users, guests, teams, server settings, waitlist and backups | |
 | 15 | Create and delete users | Yes | | |
-| 16 | (Temporarily) deactivate users | No | better-auth's ban routes are turned off on purpose ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)). The only way to lock someone out is a new password or deleting the account | [Admin pack](ROADMAP.md#admin-pack) |
+| 16 | (Temporarily) deactivate users | No | Eigen offers no bans on purpose ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)). The only way to lock someone out is a new password or deleting the account | [Admin pack](ROADMAP.md#admin-pack) |
 | 17 | Groups to share files and folders with | Yes | Teams, which a file or folder can be shared with | |
 | 18 | Distribution lists | No | A team has no mail address | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), phase 1; [Mail pack](ROADMAP.md#mail-pack) |
 | 19 | Shared mailboxes | No | One mailbox per user, and a user can send only as themselves | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), phase 2, as a copy per member rather than one shared mailbox; [Mail pack](ROADMAP.md#mail-pack) |

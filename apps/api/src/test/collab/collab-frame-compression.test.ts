@@ -4,12 +4,11 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { getHome } from '../../lib/home/get-home';
-import { driveGet, drivePost, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
 // The y-websocket message type of a sync frame.
 const MESSAGE_SYNC = 0;
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // Bun negotiates permessage-deflate but only deflates a frame when send() gets compress=true, so the
 // spy records that flag.
@@ -51,14 +50,13 @@ function syncStep1Frame(): Uint8Array {
 }
 
 describe('Collab frame compression', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let docId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         const doc = await drivePost(
             ctx.alice.user.sessionToken,

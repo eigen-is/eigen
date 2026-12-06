@@ -2,15 +2,15 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const MOUNT = 'default';
 
 // An ACL id is an email or a team id; the chat invite route bounds the same field by MAX_EMAIL_LENGTH,
 // and an unbounded one would flow into the share registry, notifications and invite mail as-is.
 describe('ACL entry bounds', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let folderId: string;
 
     beforeAll(async () => {

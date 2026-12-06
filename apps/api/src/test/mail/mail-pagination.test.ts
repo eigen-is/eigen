@@ -3,6 +3,7 @@ import { utimesSync } from 'node:fs';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
@@ -25,7 +26,7 @@ type Seed = { id: string; subject: string };
 const receivedMs = (row: EmailSummary) => new Date(row.receivedAt).getTime();
 
 describe.skipIf(isWindows)('Mail pagination', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let box: string;
     let token: string;
     let ownerId: string;

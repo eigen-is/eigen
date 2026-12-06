@@ -11,6 +11,7 @@ import {
     driveGet,
     drivePut,
     driveUpload,
+    eventually,
     getTestContext,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
@@ -434,13 +435,16 @@ describe('WebDAV PUT thumbnails', () => {
         return child;
     }
 
-    async function pollThumbnail(pathId: string): Promise<DrivePath> {
-        let path = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${pathId}`);
-        for (let i = 0; i < 40 && !path.thumbnail; i++) {
-            await Bun.sleep(50);
-            path = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${pathId}`);
-        }
-        return path;
+    function pollThumbnail(pathId: string): Promise<DrivePath> {
+        return eventually(async () => {
+            const path = await driveGet<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `path/${pathId}`,
+            );
+            return path.thumbnail ? path : undefined;
+        }, `a thumbnail on ${pathId}`);
     }
 
     test('Finder two-step copy (empty PUT, then real bytes) generates a thumbnail', async () => {

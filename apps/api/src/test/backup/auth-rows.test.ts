@@ -16,16 +16,11 @@ import { packFolder } from '../../lib/backup/archive';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { restoreHome } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
 import type { TestUser } from '../setup';
 import { authedRequest, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
-
-// `auth.json` is the one part of an archive that writes to users3.db, and an archive is a file an
-// admin uploaded. Taken as it stood, a planted `member` row with the public org id and role `owner`
-// would make its user an instance admin, and a planted `user` row would give them an account to sign
-// in with. A restore puts one home's identity back and nothing else.
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
@@ -76,13 +71,15 @@ describe('Backup restore of the identity an archive carries', () => {
     beforeAll(async () => {
         const ctx = await getTestContext();
         admin = ctx.alice.user.sessionToken;
-        orgId = getServerConfig()!.orgId;
+        orgId = getPublicConfig().orgId;
         owner = await createTestUser('backup-authrows@test.eigen.is', PASSWORD, 'Backup Auth Rows');
         await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`);
-        apiKeyId = (await auth.api.createApiKey({
-            body: { name: 'auth-rows-app-password' },
-            headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
-        }))!.id;
+        apiKeyId = (
+            await auth.api.createApiKey({
+                body: { name: 'auth-rows-app-password' },
+                headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
+            })
+        ).id;
         twoFactorId = `auth-rows-2fa-${Date.now()}`;
         getAuthDrizzleDb()
             .insert(twoFactorScheme)
@@ -159,6 +156,28 @@ describe('Backup restore of the identity an archive carries', () => {
             body: { email: owner.email, password: PASSWORD },
         });
         expect(signIn.headers.get('set-cookie')).toContain('better-auth.session_token=');
+    });
+
+    // An older build's admin plugin wrote these columns, which this schema no longer has.
+    test("an older archive's ban fields are dropped, and the person comes back and signs in", async () => {
+        const person = await createTestUser('backup-authrows-banned@test.eigen.is', PASSWORD, 'Auth Rows Banned');
+        await authedRequest(person.sessionToken, `/drive/${person.id}/mounts`);
+        const artifact = await backupWithAuthRows(person.id, new Date(), (rows) => {
+            Object.assign(rows['user'][0], {
+                banned: true,
+                banReason: 'spam',
+                banExpires: new Date(Date.now() + 86_400_000).toISOString(),
+            });
+        });
+        expect((await authedRequest(admin, `/settings/user/${person.id}`, { method: 'DELETE' })).status).toBe(200);
+        await restoreHome(artifact, person.id, `auth-rows-banned-${Date.now()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        const restored = getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, person.id)).get();
+        expect(restored?.role).toBe('user');
+        expect((await auth.api.signInEmail({ body: { email: person.email, password: PASSWORD } })).user.id).toBe(
+            person.id,
+        );
     });
 
     test('an archive whose user row is not this owner is refused and inserts nothing', async () => {

@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, firstMountId, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // Same rule as the drive copy route: the dedup compare runs in NFC, the form the store keeps names in.
 describe('chat rooms dedupeName normalizes to NFC', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
 
     beforeAll(async () => {

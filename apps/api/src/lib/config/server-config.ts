@@ -4,6 +4,7 @@
 // goes to every app through the public config route.
 
 import { randomBytes } from 'node:crypto';
+import type { PublicConfig } from '@workspace/lib/types/public';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
@@ -12,7 +13,7 @@ import { LocalFilesystem } from '../core/local-filesystem';
 import { getBuildCommit, isMailAppEnabled, isProduction } from './env';
 import { getServerDataPath, SERVER_FILES } from './paths';
 
-const VERSION: string = pkg.version;
+const VERSION = pkg.version;
 const COMMIT = getBuildCommit();
 const BUILT_AT: Date | undefined = process.env['EIGEN_BUILT_AT'] ? new Date(process.env['EIGEN_BUILT_AT']) : undefined;
 
@@ -139,7 +140,10 @@ export function getOrgName(): string {
     return store.get().orgName || 'Eigen';
 }
 
-export function getPublicConfig() {
+export function getPublicConfig(): Pick<
+    PublicConfig,
+    'domain' | 'mailDomain' | 'orgName' | 'orgId' | 'defaultTeamId' | 'version' | 'commit' | 'builtAt'
+> {
     const config = store.get();
     return {
         domain: getDomain(),

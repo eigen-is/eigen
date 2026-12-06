@@ -1,6 +1,3 @@
-// A calendar share names its person by a reference, as a Drive share does. The settings dialog sends the whole list
-// on every save: a share already on it is kept as stored, a former member's included, and only an added one is
-// checked. A calendar is never shared outside the server, since a guest has no calendar.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
@@ -103,7 +100,7 @@ describe('a calendar shared with a member who was deleted', () => {
         calendar = await assertJson<CalendarItem>(
             await saveCalendar(await newCalendar('With Anna'), { shares: [read(anna.email)] }),
         );
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
     });
 

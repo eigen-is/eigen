@@ -1,7 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the S3
-// configuration, the server status, the list of users and guests with their roles and teams, a
-// user's deletion or password reset, and the mark that lets a member sign in with SSO. Every route
-// needs an admin or the owner.
+// configuration, the server status, the list of users and guests with their roles and teams, a new
+// member, a member's role, a user's deletion or password reset, and the mark that lets a member sign
+// in with SSO. Every route needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -40,6 +40,7 @@ import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
 import { allowSso, getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
+import { createMember, setMemberRole } from '../lib/user/member';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
@@ -307,6 +308,25 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { auth: true },
     )
 
+    .post(
+        '/settings/users',
+        async ({ body, user }): Promise<{ id: string }> => {
+            await requireAdmin(user.id);
+            const created = await createMember(body);
+            if (body.role === 'admin') await setMemberRole(created, 'admin');
+            return { id: created.id };
+        },
+        {
+            body: t.Object({
+                name: t.String({ minLength: 1, maxLength: 100 }),
+                email: t.String(),
+                password: t.String(),
+                role: t.UnionEnum(['admin', 'member']),
+            }),
+            auth: true,
+        },
+    )
+
     .put(
         '/settings/users/sso-mark',
         async ({ body, user }): Promise<{ success: boolean }> => {
@@ -319,7 +339,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
 
     .delete(
         '/settings/user/:userId',
-        async ({ params, user, request }): Promise<{ success: boolean }> => {
+        async ({ params, user }): Promise<{ success: boolean }> => {
             await requireAdmin(user.id);
             if (params.userId === user.id) {
                 throw new ApiError(400, 'Cannot delete your own account');
@@ -327,7 +347,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if ((await getOrgRole(params.userId)) === 'owner') {
                 throw new ApiError(400, 'The server owner cannot be deleted');
             }
-            await deleteUserCompletely(params.userId, request.headers);
+            await deleteUserCompletely(params.userId);
             return { success: true };
         },
         { auth: true },
@@ -346,6 +366,21 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return { success: true };
         },
         { body: t.Object({ password: t.String() }), auth: true },
+    )
+
+    .put(
+        '/settings/user/:userId/role',
+        async ({ params, body, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            const target = await getUserById(params.userId);
+            if (!target) throw new ApiError(404, 'User not found');
+            await setMemberRole(target, body.role, body.password);
+            return { success: true };
+        },
+        {
+            body: t.Object({ role: t.UnionEnum(['admin', 'member']), password: t.Optional(t.String()) }),
+            auth: true,
+        },
     )
 
     .post(

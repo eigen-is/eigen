@@ -6,12 +6,13 @@ import type { Email } from '@workspace/lib/types/mail';
 import { getHome } from '../../lib/home';
 import { makeEml } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
 describe.skipIf(isWindows)('the sender of a message', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

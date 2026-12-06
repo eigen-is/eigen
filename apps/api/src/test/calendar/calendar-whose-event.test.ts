@@ -1,6 +1,3 @@
-// "Is this event mine?" on the server: an event is the calendar owner's own when its organizer's stamp is their id, and
-// an organizer with no stamp is an outsider, so the event is an invitation. The REST event carries the answer as
-// `invitation`, and an override is judged by its series.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { eq } from 'drizzle-orm';

@@ -1,12 +1,15 @@
 // The admin app's signed-in area. The shared guard sends a signed-out visitor to /login and hands the user
 // to every child route's context. The page then makes the instance's organization active and shows the admin
-// pages only to its admins and owners, hiding the sidebar from anyone else.
+// pages only to its admins and owners, read from the user's own org role, hiding the sidebar from anyone else. A role
+// read that failed, such as on a lost connection, offers to try again.
 
 import { createFileRoute, Outlet } from '@tanstack/react-router';
-import { useMembers } from '@workspace/lib/admin';
+import { useOrgRole } from '@workspace/lib/admin';
 import { authClient } from '@workspace/lib/auth';
 import { usePublicConfig } from '@workspace/lib/public';
-import { EmptyState, LoadingState, useLayout } from '@workspace/ui/components/layout/app';
+import { isAdminRole } from '@workspace/lib/types/admin';
+import { Button } from '@workspace/ui/components/button';
+import { EmptyState, ErrorState, LoadingState, useLayout } from '@workspace/ui/components/layout/app';
 import { createAuthRouteOptions } from '@workspace/ui/components/layout/pages';
 import { useEffect, useRef } from 'react';
 
@@ -16,22 +19,22 @@ export const Route = createFileRoute('/_auth')({
 });
 
 function AuthGuard() {
-    const { user } = Route.useRouteContext();
     const { data: config, isLoading: configLoading } = usePublicConfig();
-    const { data: members, isLoading: membersLoading } = useMembers(config?.orgId);
+    const { data: role, isLoading: roleLoading, error: roleError, refetch: refetchRole } = useOrgRole();
     const { setSidebarHidden } = useLayout();
     const activatedRef = useRef(false);
 
     useEffect(() => {
         if (config?.orgId && !activatedRef.current) {
             activatedRef.current = true;
-            authClient.organization.setActive({ organizationId: config.orgId });
+            authClient.organization
+                .setActive({ organizationId: config.orgId })
+                .catch((error: unknown) => console.error('Failed to make the organization active', error));
         }
     }, [config]);
 
-    const isLoading = configLoading || membersLoading;
-    const currentMember = members?.find((m) => m.userId === user.id);
-    const isAdmin = currentMember?.role === 'admin' || currentMember?.role === 'owner';
+    const isLoading = configLoading || roleLoading;
+    const isAdmin = isAdminRole(role);
 
     useEffect(() => {
         if (!isLoading) setSidebarHidden(!isAdmin);
@@ -46,8 +49,19 @@ function AuthGuard() {
         return <EmptyState message="No organization found." />;
     }
 
+    // A failed background refetch keeps the role already known.
+    if (roleError && role === undefined) {
+        return (
+            <ErrorState
+                message="Couldn't check your role."
+                detail={roleError.message}
+                action={<Button onClick={() => refetchRole()}>Try again</Button>}
+            />
+        );
+    }
+
     if (!isAdmin) {
-        return <EmptyState message="You need admin or owner privileges to access this page." />;
+        return <EmptyState message="You need admin access to view this page." />;
     }
 
     return <Outlet />;

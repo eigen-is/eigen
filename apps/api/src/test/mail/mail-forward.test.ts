@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Email, EmailDraft, EmailSummary } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
 // A forward carries the original's parts through two routes that already exist: the composer fetches each
@@ -15,7 +16,7 @@ const PDF_BYTES = '%PDF-1.4 forwarded stub';
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80]);
 
 describe.skipIf(isWindows)('Mail — forwarding a message with its attachments', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let token: string;
     let ownerId: string;
 

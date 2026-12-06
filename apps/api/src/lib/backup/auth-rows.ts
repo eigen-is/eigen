@@ -24,6 +24,7 @@ import { getAuthDrizzleDb } from '../auth/auth';
 import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
+import { USER_ROLE } from '../user/guest';
 import { ARCHIVE_AUTH_FILE } from './paths';
 
 // A union, not a string: restore branches on the key, and a typo would read as a table nobody archived.
@@ -58,9 +59,8 @@ const AUTH_TABLES: AuthTableSpec[] = [
     },
 ];
 
-// A restore never hands out privilege: an uploaded file carries in no role, no mark that links a provider's login and
-// no provider's login. An admin from before the restore is made one again by hand.
-const RESTORED_USER_ROLE = 'user';
+// A restore never makes a guest or carries a role in: an uploaded file brings no role, no mark that links a provider's
+// login and no provider's login. An admin from before the restore is made one again by hand.
 const RESTORED_MEMBER_ROLE = 'member';
 
 // The rows auth.json holds for one user, keyed the way the file spells them.
@@ -94,7 +94,7 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                     continue;
                 }
                 if (spec.key === 'user') {
-                    row['role'] = RESTORED_USER_ROLE;
+                    row['role'] = USER_ROLE;
                     row['emailVerified'] = false;
                 }
                 // The provider may have been removed and added again since, and its sub given to someone else.
@@ -103,8 +103,7 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                     continue;
                 }
                 if (spec.key === 'member') {
-                    // A user belongs to this server's one organization, whichever one the archive
-                    // named, so a second row would be a second membership of the same org.
+                    // A user belongs to this server's one organization, whichever one the archive named.
                     if (membership) {
                         drop(spec.key, 'this server gives a user one organization');
                         continue;
@@ -113,11 +112,8 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                     row['organizationId'] = orgId;
                     row['role'] = RESTORED_MEMBER_ROLE;
                 }
-                // `team_member` needs no rewrite of its own: it carries no role, and the parent check
-                // below is what keeps a membership of a team this server does not have out.
                 if (spec.parent) {
-                    // A membership whose organization or team is gone would be an orphan, and
-                    // better-auth's listMembers fails on those.
+                    // better-auth's listMembers fails on a membership whose organization or team is gone.
                     const parentId = row[spec.parent.column];
                     const found =
                         typeof parentId === 'string' &&
@@ -178,16 +174,14 @@ export function authRowsToRestore(ownerId: string, manifest: BackupManifest, fol
     return archive;
 }
 
-// The key auth.json spells the owner column under: a Drizzle select keys its rows by the schema's
-// property name, not by the SQL column name, and a restore filters the archive's rows on that key.
+// A Drizzle select keys its rows by the schema's property name, not the SQL column's, so auth.json does too.
 function ownerKeyOf(spec: AuthTableSpec): string {
     const found = Object.entries(getTableColumns(spec.table)).find(([, column]) => column === spec.owner);
     if (!found) throw new Error(`${spec.key}: its owner column is not one of its own`);
     return found[0];
 }
 
-// JSON.stringify wrote every timestamp column as an ISO string and Drizzle wants a Date back. Which
-// columns those are comes from the schema itself, so a new better-auth column needs no edit here.
+// JSON.stringify wrote every timestamp as an ISO string, and Drizzle wants a Date. The schema says which columns.
 function reviveDates(row: Record<string, unknown>, table: SQLiteTable): void {
     for (const [name, column] of Object.entries(getTableColumns(table))) {
         if (column.dataType !== 'date') continue;

@@ -4,7 +4,7 @@ import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -47,8 +47,7 @@ describe('Waitlist', () => {
             }),
         );
         expect(res.status).toBe(200);
-        const ok = await res.json();
-        expect(ok).toBe(true);
+        expect(await res.json()).toEqual({ success: true });
     });
 
     test('submit deduplicates by email', async () => {
@@ -257,6 +256,66 @@ describe('Waitlist', () => {
         expect(res.status).toBe(400);
     });
 
+    // An invitation for a fresh waitlist entry, through the public submit and the owner's accept.
+    const invite = async (email: string): Promise<string> => {
+        await ctx.app.handle(
+            new Request('http://localhost/p/waitlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, notes: '' }),
+            }),
+        );
+        const entries = await assertJson<WaitlistEntry[]>(
+            await authedRequest(ctx.alice.user.sessionToken, '/waitlist/entries?status=pending'),
+        );
+        const id = entries.find((e) => e.email === email)?.id;
+        const accepted = await assertJson<{ inviteToken: string }>(
+            await authedRequest(ctx.alice.user.sessionToken, `/waitlist/entries/${id}/accept`, { method: 'PUT' }),
+        );
+        return accepted.inviteToken;
+    };
+
+    const register = (token: string, username: string): Promise<Response> =>
+        ctx.app.handle(
+            new Request(`http://localhost/p/invite/${token}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: 'Mira', username, password: 'testpassword123' }),
+            }),
+        );
+
+    test('a registration is a member of the org who signs in, and a taken username is refused', async () => {
+        const { getOrgRole, getUserByEmail } = await import('../../lib/user');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        expect((await register(await invite('mira@example.com'), 'mira')).status).toBe(200);
+        const mira = await getUserByEmail(`mira@${getPublicConfig().mailDomain}`);
+        expect(await getOrgRole(mira?.id ?? '')).toBe('member');
+        expect(await signsIn(mira?.email ?? '', 'testpassword123')).toBe(true);
+
+        const taken = await register(await invite('mira-two@example.com'), 'mira');
+        expect(taken.status).toBe(409);
+        expect(await taken.text()).toBe('Username is already taken');
+    });
+
+    test('one invitation makes one account, however many registrations race it', async () => {
+        const { getUserByEmail } = await import('../../lib/user');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const token = await invite('racer@example.com');
+        const usernames = ['racer1', 'racer2', 'racer3', 'racer4', 'racer5'];
+        const statuses = await Promise.all(usernames.map(async (username) => (await register(token, username)).status));
+        expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+        const accounts = await Promise.all(
+            usernames.map((username) => getUserByEmail(`${username}@${getPublicConfig().mailDomain}`)),
+        );
+        expect(accounts.filter((account) => account !== null)).toHaveLength(1);
+    });
+
+    test('a refused registration leaves the invitation open', async () => {
+        const token = await invite('second-try@example.com');
+        expect((await register(token, 'mira')).status).toBe(409);
+        expect((await register(token, 'second-try')).status).toBe(200);
+    });
+
     // -- Reject and delete --
 
     test('submit another entry for reject/delete tests', async () => {
@@ -381,27 +440,6 @@ describe('Waitlist', () => {
                 },
             }),
         });
-    });
-
-    // -- Concurrent invite claim (one invite must never mint more than one account) --
-
-    test('concurrent claims of the same invite token succeed exactly once', async () => {
-        const { submitWaitlist, listWaitlist, acceptWaitlistEntry, claimInviteToken } = await import(
-            '../../lib/waitlist/waitlist'
-        );
-
-        const email = 'race-claim@example.com';
-        await submitWaitlist(email, '');
-        const entry = (await listWaitlist()).find((e) => e.email === email);
-        expect(entry).toBeDefined();
-        const accepted = await acceptWaitlistEntry(entry!.id);
-        const token = accepted!.inviteToken!;
-
-        // Two registrations racing the same token: only the caller whose UPDATE actually cleared
-        // the token may claim it. Before the affected-row-count fix, both re-selected the cleared
-        // row and both returned true.
-        const results = await Promise.all([claimInviteToken(token), claimInviteToken(token)]);
-        expect(results.filter(Boolean).length).toBe(1);
     });
 
     test('welcomeMail encodes non-ASCII names in headers per RFC 2047', async () => {

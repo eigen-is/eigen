@@ -1,6 +1,7 @@
 // The User type and the lookups in the server-wide users database, such as a user by email or id, their org and
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
+import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
@@ -10,8 +11,9 @@ import { getAuthDrizzleDb } from '../auth/auth';
 import { getServerConfig } from '../config/server-config';
 import { getTeamExists } from '../team/team';
 
-// The better-auth session user with its plugin columns, such as role and twoFactorEnabled. It is inferred from the
-// configured `auth`, so it follows the plugins and matches what getSession hands the route handlers.
+// The better-auth session user with its plugin and Eigen's own columns, such as twoFactorEnabled and the guest marker
+// role. It is inferred from the configured `auth`, so it follows the plugins and matches what getSession hands the
+// route handlers.
 export type User = typeof auth.$Infer.Session.user;
 
 // The name to show for whoever did something: their name, else the part of their address before the @.
@@ -106,7 +108,7 @@ export function makeSyntheticUser(id: string, name: string, email: string): User
         createdAt: now,
         updatedAt: now,
         twoFactorEnabled: null,
-        banned: null,
+        role: null,
     };
 }
 
@@ -127,7 +129,7 @@ export async function getMemberships(userId: string): Promise<Memberships> {
     };
 }
 
-export async function getOrgRole(userId: string): Promise<string | null> {
+export async function getOrgRole(userId: string): Promise<OrgRole | null> {
     // The role in the default org is the server-wide role that requireAdmin checks. The lookup names the org
     // pinned at setup, because the order of member rows is unspecified if a stray second org exists.
     const orgId = getServerConfig()?.orgId;
@@ -139,12 +141,6 @@ export async function getOrgRole(userId: string): Promise<string | null> {
         .where(and(eq(member.userId, userId), eq(member.organizationId, orgId)))
         .get();
     return row?.role ?? null;
-}
-
-// Either role field, the admin plugin's user.role or the org member's role, can hold a comma list such as
-// "admin,member", which both plugins read as each of its roles.
-export function namesAdminRole(role: string | null | undefined): boolean {
-    return (role ?? '').split(',').some((name) => ['owner', 'admin'].includes(name.trim()));
 }
 
 export async function getOrgAdmins(): Promise<User[]> {

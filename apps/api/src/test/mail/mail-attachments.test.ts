@@ -6,6 +6,7 @@ import type { FileSink } from 'bun';
 import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { mailRootOf } from '../mail-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
 const isWindows = process.platform === 'win32';
@@ -13,7 +14,7 @@ const isWindows = process.platform === 'win32';
 const named = (parts: EmailDraft['attachments']) => parts.map((a) => ({ filename: a.filename ?? '', size: a.size }));
 
 describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

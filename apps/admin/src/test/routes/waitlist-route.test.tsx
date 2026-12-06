@@ -1,5 +1,7 @@
 // The waitlist lists its entries alone until one is opened, which then shows beside the list as a detail column. X
-// closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar.
+// closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar. A
+// member who is no admin gets no waitlist, only word that the page needs an admin, and a role read that failed says
+// that instead.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -29,6 +31,13 @@ const mutation = () => ({
     isPending: false,
 });
 const reject = mutation();
+// The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
+// or failed.
+let myRole = 'owner';
+let roleRead: 'done' | 'loading' | 'failed' | 'refetchFailed' = 'done';
+const refetchRole = mock(async () => {});
+// Only the owner may read the server settings, so the app shell must not ask for them.
+const readServerSettings = mock(() => ({ data: undefined }));
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -43,7 +52,12 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
-    useMembers: () => ({ data: [{ userId: ME, role: 'owner' }], isLoading: false }),
+    useOrgRole: () => ({
+        data: roleRead === 'done' || roleRead === 'refetchFailed' ? myRole : undefined,
+        isLoading: roleRead === 'loading',
+        error: roleRead === 'failed' || roleRead === 'refetchFailed' ? new Error('Network error') : null,
+        refetch: refetchRole,
+    }),
     useIsOrgOwner: () => true,
     useWaitlistEntries: () => ({ data: [entry], isLoading: false }),
     useAcceptWaitlistEntry: mutation,
@@ -53,9 +67,9 @@ mock.module('@workspace/lib/admin', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'o1' }, isLoading: false }),
+    usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: true }, isLoading: false }),
 }));
-mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: () => ({ data: undefined }) }));
+mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: readServerSettings }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -77,7 +91,13 @@ const auth = {
 
 let unmount = async () => {};
 afterEach(() => unmount());
-beforeEach(() => reject.mutate.mockClear());
+beforeEach(() => {
+    reject.mutate.mockClear();
+    readServerSettings.mockClear();
+    refetchRole.mockClear();
+    myRole = 'owner';
+    roleRead = 'done';
+});
 
 async function open(url: string) {
     const history = createMemoryHistory({ initialEntries: [url] });
@@ -129,4 +149,43 @@ test('Reject is its own button, not an X', async () => {
     expect(rejectButton?.querySelector('.lucide-x')).toBeNull();
     await click(rejectButton);
     expect(reject.mutate.mock.calls.map(([id]) => id)).toEqual(['w1']);
+});
+
+test("the sidebar's Waitlist comes from the public config, with no read of the server settings", async () => {
+    await open('/waitlist');
+    expect(document.querySelector('a[href="/waitlist"]')).not.toBeNull();
+    expect(readServerSettings).not.toHaveBeenCalled();
+});
+
+test('a member who is no admin gets no waitlist, only word that the page needs an admin', async () => {
+    myRole = 'member';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.body.textContent).toContain('You need admin access to view this page.');
+    expect(document.querySelector('a[href="/waitlist"]')).toBeNull();
+});
+
+test('while the role is read the page shows it loads, and the sidebar stays', async () => {
+    roleRead = 'loading';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+    expect(document.querySelector('a[href="/waitlist"]')).not.toBeNull();
+});
+
+test('a failed role read says so with a way to try again, not that the page needs an admin', async () => {
+    roleRead = 'failed';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.body.textContent).toContain("Couldn't check your role.");
+    expect(document.body.textContent).not.toContain('You need admin access');
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
+    expect(refetchRole).toHaveBeenCalledTimes(1);
+});
+
+test('a failed background read keeps the page of an admin whose role is already known', async () => {
+    roleRead = 'refetchFailed';
+    await open('/waitlist');
+    expect(entryRow()).toBeDefined();
+    expect(document.body.textContent).not.toContain("Couldn't check your role.");
 });

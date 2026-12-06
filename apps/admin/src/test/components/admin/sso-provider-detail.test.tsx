@@ -1,7 +1,6 @@
 // A provider's detail shows its issuer and the redirect address to register. While its domain is unverified it shows the
 // TXT record and the guests on the domain. Check record checks at once with no guests; with guests it asks first, by
-// name, and sends exactly the guests that question showed, even if the list changed under it. Once DNS passed with
-// guests left it shows only those. A verified domain points to Users. Delete says what removing the provider does, then closes the detail.
+// name, then checks. Once DNS passed with guests left it shows only those. A verified domain points to Users. Delete says what removing the provider does, then closes the detail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
@@ -21,7 +20,7 @@ const guest = (id: string, name: string): AdminUserRow => ({
     id,
     name,
     email: `${name.toLowerCase()}@acme.com`,
-    memberId: null,
+    promotionNeedsPassword: false,
     role: null,
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,
@@ -31,7 +30,7 @@ const RECORD = { name: '_eigen-sso-1.acme.com', value: 'tok3n' };
 
 // The step the page reads, which a test changes between renders, and the check's spy, which may fail.
 let step: SsoDnsStep | undefined = { record: RECORD, guests: [] };
-const check = mock(async (_guestIds: readonly string[]) => {});
+const check = mock(async () => {});
 const removeProvider = mock(async (_providerId: string) => {});
 const closeDetail = mock(() => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -46,7 +45,7 @@ afterAll(() => {
     mock.module('@workspace/lib/settings', () => realSettings);
 });
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement } = await import('react');
 const { SsoProviderDetail, SsoProviderDetailToolbar } = await import('../../../components/admin/sso-provider-detail');
 
 let unmount = async () => {};
@@ -81,10 +80,10 @@ test('an unverified provider shows its addresses and the TXT record, and checks 
     expect(values(detail)).toEqual([PROVIDER.issuer, PROVIDER.redirectUrl, RECORD.name, RECORD.value]);
     await click(button(detail, 'Check record'));
     expect(confirmation()).toBeNull();
-    expect(check.mock.calls.map(([ids]) => ids)).toEqual([[]]);
+    expect(check).toHaveBeenCalledTimes(1);
 });
 
-test('guests on the domain are asked about by name first, and the check sends exactly them', async () => {
+test('guests on the domain are asked about by name first, then the check runs', async () => {
     step = { record: RECORD, guests: [guest('g1', 'Bea'), guest('g2', 'Cy')] };
     const detail = await renderDetail();
     expect(detail.textContent).toContain('bea@acme.com');
@@ -93,19 +92,7 @@ test('guests on the domain are asked about by name first, and the check sends ex
     expect(check).not.toHaveBeenCalled();
     expect(confirmation()?.textContent).toContain('Check the record and delete these 2 guests, Bea and Cy?');
     await click(button(confirmation() ?? document, 'Delete'));
-    expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1', 'g2']]);
-});
-
-test('a guest list that changes while the question is open sends only the guests it showed', async () => {
-    step = { record: RECORD, guests: [guest('g1', 'Bea')] };
-    const { container, unmount: stop } = await renderInDocument(createElement(Reread));
-    unmount = stop;
-    await click(button(container, 'Check record'));
-    await act(async () => reread({ record: RECORD, guests: [guest('g1', 'Bea'), guest('g3', 'Dan')] }));
-    expect(container.textContent).toContain('dan@acme.com');
-    expect(confirmation()?.textContent).toContain('Check the record and delete this guest, Bea?');
-    await click(button(confirmation() ?? document, 'Delete'));
-    expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1']]);
+    expect(check).toHaveBeenCalledTimes(1);
 });
 
 test('with DNS passed and guests left, only the guests and Check record show', async () => {
@@ -115,7 +102,7 @@ test('with DNS passed and guests left, only the guests and Check record show', a
     expect(detail.textContent).toContain('bea@acme.com');
     await click(button(detail, 'Check record'));
     await click(button(confirmation() ?? document, 'Delete'));
-    expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1']]);
+    expect(check).toHaveBeenCalledTimes(1);
 });
 
 test('a verified domain says so and points to Users, with no record and no check', async () => {
@@ -155,12 +142,3 @@ test('the toolbar opens Change client secret', async () => {
     await click(container.querySelector('button[aria-label="Change client secret"]'));
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Change client secret');
 });
-
-// The detail under a parent whose state stands in for a refetched step, so a test can hand it a new guest list.
-let reread = (_next: SsoDnsStep) => {};
-function Reread() {
-    const [current, setCurrent] = useState(step);
-    reread = setCurrent;
-    step = current;
-    return createElement(SsoProviderDetail, { provider: PROVIDER, onRemoved: closeDetail });
-}

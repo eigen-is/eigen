@@ -4,10 +4,11 @@ import type { Label } from '@workspace/lib/types/label';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { getUserById, updateUser } from '../../lib/user';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
 describe('Contacts', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let contactId: string;
     let labelId: string;
     let initialContactCount: number;

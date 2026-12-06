@@ -28,7 +28,7 @@ Use your own when the running server serves another branch, or a pixel-gate base
 
 ## Test users and auth
 
-- **Creating users**: the public `POST /auth/sign-up/email` returns 403 (self-registration is off). Create test users server-side with `auth.api.signUpEmail` (see `apps/api/src/test/setup.ts`) or the admin Users page, then `POST /auth/sign-in/email` for the `better-auth.session_token` cookie.
+- **Creating users**: the public `POST /auth/sign-up/email` returns 403 (self-registration is off). Create test users server-side with `auth.api.signUpEmail` (see `apps/api/src/test/setup.ts`) or the admin Users page, then `POST /auth/sign-in/email` for the `better-auth.session_token` cookie. A scripted member or admin is made as an admin with `POST /settings/users` (`{ name, email, password, role }`), and a role changed with `PUT /settings/user/:userId/role`; `/auth/admin/*` is gone.
 - **Convention**: one throwaway account per task, `<task>-verify@eigen.test` with password `<account>-password-123` (`cycle8-verify@eigen.test` / `cycle8-verify@eigen.test-password-123`). Never verify in a real user's drive. Keep documents that are useful reproducers; trash the rest (`DELETE /drive/:owner/:mount/path/:pathId`, a soft delete).
 - **Cookie injection**: cookies are host-scoped, not port-scoped, so a cookie from `:8000` authenticates every app port: `context.addCookies([{ name: 'better-auth.session_token', value, domain: 'localhost', path: '/' }])`. A release Docker install, such as a harness install, names it `__Secure-better-auth.session_token`, even over http.
 

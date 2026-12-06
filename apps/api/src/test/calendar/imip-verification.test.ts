@@ -2,11 +2,8 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { getMailDomain } from '../../lib/config/server-config';
 import { domainsAligned, verifyImipSender } from '../../lib/mail/imip-auth';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
-
-// `From:` is spoofable, so a spoofed REQUEST could inject an event and a spoofed CANCEL with a known UID
-// delete a victim's meeting. Inbound iMIP acts only when our verifying MTA stamped an aligned DKIM pass in an Authentication-Results header with our authserv-id.
-// Delivered on `charlie` in a dedicated 2026-11 window so the other suites' events never interfere.
 
 describe('iMIP sender authentication (unit)', () => {
     const authserv = 'mail.example.com';
@@ -93,7 +90,7 @@ describe('iMIP sender authentication (unit)', () => {
 });
 
 describe('iMIP inbound authentication (integration)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

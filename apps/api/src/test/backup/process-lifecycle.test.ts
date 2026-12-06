@@ -20,12 +20,6 @@ import {
 } from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
-// The backup promises only a real process can keep. Every test here spawns `bun src/index.ts` as a
-// child on its own data root, backups folder and port, and drives it over HTTP: what is asserted is
-// the shipped boot sequence (recoverRestoresAfterRestart, then listen) and the
-// shipped SIGTERM handler (drainBackupJobs before the homes close), not a re-implementation of them.
-// The rest of the suite covers the same code in-process; this file covers the process itself.
-
 const RUN_DIR = join(TEST_DATA_DIR, 'process-lifecycle');
 // The restore has to still be running when the SIGTERM lands. 48 MB of incompressible bytes puts
 // seconds of extract, hash and copy between the job's start and its end, so the poll below sees it

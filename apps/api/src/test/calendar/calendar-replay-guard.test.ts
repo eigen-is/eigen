@@ -10,10 +10,6 @@ import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-tes
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 
-// RFC 5546 § 2.1.5 orders scheduling messages by SEQUENCE and then DTSTAMP, so a message that arrives out
-// of order — a greylisted mail landing after the one that followed it, an unordered relay fan-out — never
-// overwrites newer state, and a redelivery of one already applied changes nothing.
-
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';
 const ORG_USER = ORG;

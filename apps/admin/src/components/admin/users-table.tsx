@@ -6,7 +6,7 @@
 
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
-import type { AdminUserRow } from '@workspace/lib/types/admin';
+import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
@@ -28,7 +28,7 @@ import { AddToTeamDialog } from './add-to-team-dialog';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 
-const roleBadgeVariant: Record<string, 'default' | 'secondary' | 'outline'> = {
+const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
     owner: 'default',
     admin: 'secondary',
     member: 'outline',
@@ -137,7 +137,7 @@ const GUEST_COL_VISIBILITY: typeof COL_VISIBILITY = {
 const teamNames = (u: AdminUserRow) => u.teams.map((t) => t.name).join(', ');
 
 type AdminUsersTableProps = {
-    users: AdminUserRow[];
+    users: readonly AdminUserRow[];
     usage?: Record<string, HomeSizeResponse>;
     searchQuery: string;
     activeUserId?: string;
@@ -187,10 +187,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
 
     // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in
     // the selection or its menu.
-    const selectableUsers = useMemo(
-        () => (guests ? [] : visible.filter((u) => u.memberId !== null)),
-        [visible, guests],
-    );
+    const selectableUsers = useMemo(() => (guests ? [] : visible.filter((u) => u.role !== null)), [visible, guests]);
     const selection = useListSelection({ items: selectableUsers, getId: (u) => u.id, openId: activeUserId });
     const { contextMenu, handleContextMenu, openAt } = useSelectableContextMenu({ selection, getId: (u) => u.id });
     const longPress = useLongPress(openAt);
@@ -263,7 +260,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
             </SortHeaderRow>
 
             {visible.map((u) => {
-                const selectable = !guests && u.memberId !== null;
+                const selectable = !guests && u.role !== null;
                 return (
                     <button
                         key={u.id}
@@ -298,7 +295,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
 
                         <div className={cn('flex-wrap items-center gap-1 pr-2', visibility.role)}>
                             {u.role ? (
-                                <Badge variant={roleBadgeVariant[u.role] ?? 'outline'} className="text-xs">
+                                <Badge variant={roleBadgeVariant[u.role]} className="text-xs">
                                     {u.role}
                                 </Badge>
                             ) : (

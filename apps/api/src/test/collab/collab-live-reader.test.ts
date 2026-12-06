@@ -14,7 +14,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     app,
@@ -42,7 +42,7 @@ const STEP_2 = syncProtocol.messageYjsSyncStep2;
 const ACCESS_LOST = { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON };
 const NO_INFO = { canRead: false, canWrite: false, live: false, path: null, folderContents: null };
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let alice: TestUser;
 let bob: TestUser;
 let charlie: TestUser;

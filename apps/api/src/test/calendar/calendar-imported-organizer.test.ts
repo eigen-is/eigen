@@ -1,7 +1,3 @@
-// An imported event keeps its organizer as one inert line, X-EIGEN-IMPORTED-ORGANIZER, so that organizer's own
-// invitation can claim it later. When a member holds the address at the import, the line names them with a stamp,
-// and only that person may claim the event, or a delegate's save in their calendar: never the next holder of the
-// address, and on a team event the member who wrote the line rather than the team.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -141,7 +137,7 @@ describe('an imported organizer', () => {
     test('is not claimed by the next holder of the address by mail, whatever stamp the mail carries', async () => {
         const anna = await createTestUser(`imported-mailer-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
         const uid = await imported(anna.email);
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         await createTestUser(anna.email, PASSWORD, 'New Anna');
 
         const forged = event(uid, anna.email)
@@ -155,7 +151,7 @@ describe('an imported organizer', () => {
     test('is not claimed by the next holder of the address', async () => {
         const anna = await createTestUser(`imported-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
         const uid = await imported(anna.email);
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         const newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
 
         await relayed(uid, { email: anna.email, ref: testRef(newAnna.id) }, newAnna.id);

@@ -23,7 +23,7 @@ import { avatarNameOf } from '../../lib/contacts/card-store';
 import { getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -40,8 +40,6 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';
@@ -80,7 +78,7 @@ function syncUpdateMessage(doc: Y.Doc): Uint8Array {
 }
 
 describe('Backup snapshotHome', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let folder: string;
     let manifest: BackupManifest;
     let files: string[];

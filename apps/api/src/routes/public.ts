@@ -9,11 +9,15 @@ import { Elysia, t } from 'elysia';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
 import { getPublicConfig } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
-import { ApiError } from '../lib/core/errors';
 import { setCacheHeaders } from '../lib/core/http';
 import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
 import { lookUpReferencesForVisitor } from '../lib/user/references';
-import { registerFromInvite, submitWaitlist, validateInviteToken } from '../lib/waitlist/waitlist';
+import {
+    registerFromInvite,
+    requireWaitlistEnabled,
+    submitWaitlist,
+    validateInviteToken,
+} from '../lib/waitlist/waitlist';
 
 export const publicRouter = new Elysia({ name: 'public' })
     // An avatar URL built from an empty id, such as the plain picture of a person with no photo, ends at `/p/avatar/`,
@@ -41,12 +45,10 @@ export const publicRouter = new Elysia({ name: 'public' })
     })
     .post(
         '/p/waitlist',
-        async ({ body }) => {
-            const settings = getServerSettings();
-            if (!settings.onboarding.waitlist.enabled) {
-                throw new ApiError(403, 'Waitlist is not enabled');
-            }
-            return submitWaitlist(body.email, body.notes);
+        async ({ body }): Promise<{ success: boolean }> => {
+            requireWaitlistEnabled();
+            await submitWaitlist(body.email, body.notes);
+            return { success: true };
         },
         {
             body: t.Object({

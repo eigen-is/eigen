@@ -8,15 +8,24 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
-import { assertJson, authedRequest, chatGet, chatPost, driveGet, drivePost, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    chatGet,
+    chatPost,
+    driveGet,
+    drivePost,
+    firstMountId,
+    getTestContext,
+} from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 type DriveT = Awaited<ReturnType<typeof getHome>>['drive'];
 
 const macrotask = () => new Promise<void>((r) => setTimeout(r, 0));
 
 describe('chat restore racing message posts', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let drive: DriveT;
     let alice: User;
     let mountId: string;
@@ -24,8 +33,7 @@ describe('chat restore racing message posts', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
         const home = await getHome(ctx.alice.user.id);
@@ -81,7 +89,7 @@ describe('chat restore racing message posts', () => {
 // A chat request that is still using data.db when a version restore of the chat replaces it. The
 // restore waits for the request, so the request never reads a closed database.
 describe('chat request in flight across a version restore', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let drive: DriveT;
     let alice: User;
     let mountId: string;

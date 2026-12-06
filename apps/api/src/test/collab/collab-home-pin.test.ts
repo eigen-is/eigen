@@ -9,7 +9,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { createTestUser, driveDelete, driveGet, drivePost, getTestContext } from '../setup';
 
 // An open collab socket holds the Home of the document's owner, so the Home never goes idle under an editor. A Home
@@ -18,7 +18,7 @@ import { createTestUser, driveDelete, driveGet, drivePost, getTestContext } from
 
 const USER_IDLE_MS = 5 * 60_000;
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let user: TestUser;
 let url: string;
 let socketBase: string;

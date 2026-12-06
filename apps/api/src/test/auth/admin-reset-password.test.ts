@@ -4,12 +4,13 @@ import { member as memberSchema, user as userSchema } from '../../../auth-schema
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import { authedRequest, createTestUser, getTestContext, hasSession, signsIn } from '../setup';
 
 const OLD_PASSWORD = 'old-password-1';
 
 describe('PUT /settings/user/:userId/password', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -88,17 +89,6 @@ describe('PUT /settings/user/:userId/password', () => {
     test('an unknown user is a 404', async () => {
         const res = await resetAs(ctx.alice.user.sessionToken, '00000000000000000000000000000000', 'new-password-1');
         expect(res.status).toBe(404);
-    });
-
-    test("better-auth's own set-user-password, which revokes nothing, is closed", async () => {
-        const fern = await createTestUser('fern-admin-reset@test.eigen.is', OLD_PASSWORD, 'Fern Reset');
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/set-user-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: fern.id, newPassword: 'new-password-1' }),
-        });
-        expect(res.status).toBe(404);
-        expect(await signsIn(fern.email, OLD_PASSWORD)).toBe(true);
     });
 
     test('a non-admin is refused', async () => {

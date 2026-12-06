@@ -1,7 +1,7 @@
 // The users list sorts by name until a header is clicked: a text column then sorts A to Z, a size or date
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
-// left it empty. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
+// left it empty. Only a member of the organization joins the selection. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
 // for everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account
 // that may not be its member's, then allows exactly those.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -28,7 +28,7 @@ const { AuthProvider } = await import('@workspace/lib/auth');
 const { AdminUsersTable, AdminUsersToolbar } = await import('../../../components/admin/users-table');
 
 const user = (p: Partial<AdminUserRow> & { id: string; name: string; email: string }): AdminUserRow => ({
-    memberId: `m-${p.id}`,
+    promotionNeedsPassword: false,
     role: 'member',
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,
@@ -41,7 +41,7 @@ const U2 = 'u2'.padEnd(32, '0');
 const U3 = 'u3'.padEnd(32, '0');
 const ada = user({ id: U1, name: 'Ada Lovelace', email: 'lovelace@test.eigen.is', role: 'owner' });
 const grace = user({ id: U2, name: 'Grace Hopper', email: 'hopper@test.eigen.is' });
-const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', memberId: null, role: null });
+const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', role: null });
 const used = (bytes: number): HomeSizeResponse => ({
     homeData: { used: 0, max: 0 },
     drive: { default: { used: bytes, max: 0 } },
@@ -111,6 +111,16 @@ test('an account outside the organization says so where its role would be', asyn
     expect(table.textContent).toContain('no organization');
 });
 
+test('a Cmd-click selects a member but not an account outside the organization', async () => {
+    const table = await renderTable();
+    const rows = [...table.querySelectorAll('button.eigen-list-item')];
+    for (const row of rows) {
+        await act(async () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    }
+    const selected = [...table.querySelectorAll('button.eigen-list-item-selected .truncate.font-medium')];
+    expect(selected.map((cell) => cell.textContent)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+});
+
 test('an empty list says whether the search or the server left it empty', async () => {
     expect((await renderTable({ searchQuery: 'nobody' })).textContent).toContain('No users match your search.');
     await unmount();
@@ -124,7 +134,7 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
         users: [
             { ...grace, sso: 'linked' },
             { ...ada, role: 'member', sso: 'allowed' },
-            { ...linus, memberId: 'm-l', role: 'member', sso: 'eligible' },
+            { ...linus, role: 'member', sso: 'eligible' },
         ],
     });
     const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>

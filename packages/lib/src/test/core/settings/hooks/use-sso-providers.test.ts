@@ -2,7 +2,7 @@
 // once the shown list was read again, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
 // and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
 // remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone;
-// a step is dropped once its detail closes.
+// a step is dropped once its detail closes. A guest asks for no list.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -29,14 +29,14 @@ const reply = (request: string, body?: unknown) => {
     sent.push([request, body]);
     return answer;
 };
-const realApiModule = await import('../../../../core/api');
+const realApiModule = { ...(await import('../../../../core/api')) };
 const providers = Object.assign(
     ({ providerId }: { providerId: string }) => ({
         delete: async () => reply(`delete ${providerId}`),
         'client-secret': { put: async (body: unknown) => reply(`secret ${providerId}`, body) },
         'dns-record': Object.assign(
             { get: async () => reply(`step ${providerId}`) },
-            { check: { post: async (body: unknown) => reply(`check ${providerId}`, body) } },
+            { check: { post: async () => reply(`check ${providerId}`) } },
         ),
     }),
     {
@@ -48,8 +48,13 @@ const providers = Object.assign(
     },
 );
 mock.module('../../../../core/api', () => ({ ...realApiModule, settingsApi: { sso: { providers } } }));
+// The signed-in user, whom a test may make a guest.
+let me: { id: string; role: string } = { id: 'u1', role: 'user' };
+const realAuthContextModule = { ...(await import('../../../../core/auth/auth-context')) };
+mock.module('../../../../core/auth/auth-context', () => ({ useAuth: () => ({ user: me }) }));
 afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
+    mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
 });
 
 const { act } = await import('react');
@@ -70,6 +75,7 @@ beforeEach(() => {
     toasts.length = 0;
     answer = ok(PROVIDER);
     listDelay = Promise.resolve();
+    me = { id: 'u1', role: 'user' };
 });
 
 async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
@@ -83,6 +89,14 @@ async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }
     await unmount();
     return { invalidated, failure, providers: queryClient.getQueryData(ssoKeys.providers()) };
 }
+
+test('a guest asks for no provider list', async () => {
+    me = { id: 'u1', role: 'guest' };
+    const { queryClient } = trackingClient();
+    const { unmount } = await renderHook(() => useSsoProviders(), queryClient);
+    await unmount();
+    expect(sent).toEqual([]);
+});
 
 const INPUT = { domain: 'acme.com', issuer: 'https://login.acme.com', clientId: 'eigen', clientSecret: 's3cret' };
 
@@ -121,21 +135,21 @@ test("a taken domain's 409 and a 400 are left to the form, and any other failure
     expect(wasToasted(forbidden.failure)).toBe(true);
 });
 
-test('the check sends exactly the guests it is given, and its success refreshes the providers and the users', async () => {
-    const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), ['g1', 'g2']);
-    expect(sent).toEqual([['check sso-1', { guestIds: ['g1', 'g2'] }]]);
+test('a check that succeeds refreshes the providers and the users', async () => {
+    const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
+    expect(sent).toEqual([['check sso-1', undefined]]);
     expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
 test("a failed check reads the providers, its step and the users again and toasts the server's reason", async () => {
     for (const [status, reason] of [
-        [409, 'New guests signed in on this domain. Review the list again.'],
+        [409, 'The DNS record is not there yet. A change can take a while to show.'],
         [500, 'Internal Server Error'],
     ] as const) {
         toasts.length = 0;
         answer = refusal(status, reason);
-        const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), []);
+        const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
         expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
         expect(toasts).toEqual([`error: ${reason}`]);

@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, chatPost, driveGet, drivePost, drivePut, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const MOUNT = 'default';
 
 // A trashed chat refuses reads, and its restore brings its history back.
 describe('A trashed chat', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let chat: DrivePath;
 
     function getMessages(token: string): Promise<Response> {

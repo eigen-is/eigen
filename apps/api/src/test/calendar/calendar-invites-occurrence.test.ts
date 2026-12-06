@@ -1,8 +1,3 @@
-// One occurrence of an invited series, over the Home relay: the organizer's "this event" edit must reach
-// the guest as an exception on their linked series — never as an update of the whole series — and the
-// same for a second edit, a cancellation and a guest's RSVP. Every date stores its whole guest list, follows the
-// series' guest changes and each guest's answer for the whole series, and a recolour tells no guest. Driven through
-// the routes the calendar app calls (docs/CALENDAR.md § An occurrence message names the series).
 import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem, EventData } from '@workspace/lib/types/calendar';
@@ -12,6 +7,7 @@ import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const SERIES_START = '2027-02-02T09:00:00Z';
@@ -20,7 +16,7 @@ const HOUR = 3600_000;
 const TZ = 'Europe/Amsterdam';
 
 describe('Occurrence edits of an invited series', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let bobCalendarId: string;
 

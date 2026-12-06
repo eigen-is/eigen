@@ -74,8 +74,6 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
                     condensed={condensed}
                 />
             </SidebarSection>
-
-            {/* No StorageUsage: Admin is a server-admin surface, not a personal-storage context. */}
         </SidebarBody>
     );
 }

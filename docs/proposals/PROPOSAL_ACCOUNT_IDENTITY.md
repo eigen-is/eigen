@@ -1,6 +1,6 @@
 # Identity: how Eigen names people
 
-**Status:** built on `develop` since 30 November 2026, all but the eigen.is scripts ([5.5](#55-eigenis)). [IDENTITY.md](../IDENTITY.md) now says how identity works, and where the two differ, IDENTITY.md wins. This proposal stays only until the SSO work of [issue #16](https://github.com/eigen-is/eigen/issues/16) is merged, because the issue links to it. Then it is deleted. What builds on top is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md). [Section 9](#9-the-owners-rulings) lists the rulings.
+**Status:** built on `develop` since 30 November 2026, and the eigen.is scripts ([5.5](#55-eigenis)) have run. [IDENTITY.md](../IDENTITY.md) now says how identity works, and where the two differ, IDENTITY.md wins. This proposal stays only until the SSO work of [issue #16](https://github.com/eigen-is/eigen/issues/16) is merged, because the issue links to it. Then it is deleted. What builds on top is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md). [Section 9](#9-the-owners-rulings) lists the rulings.
 
 Part B, what can be built on top later, moved to [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md).
 
@@ -21,7 +21,7 @@ Part B, what can be built on top later, moved to [PROPOSAL_IDENTITY_NEXT.md](PRO
 This section describes Eigen before 0.5.0. Eigen writes the address on a share, a chat message, a comment and an assignment. To check access it asks: "is this person's address on the list?" That is only right while one address is always one person.
 
 - **Old Anna, new Anna.** Anna leaves Acme and her account is deleted. A year later a new Anna gets anna@acme.com. Eigen cannot tell them apart.
-- **Sara.** Sara's address changes from sara.devries@ to sara.bakker@. Everything stored under the old address no longer points to her. (No Eigen screen can do this today. better-auth's `/admin/update-user` can.)
+- **Sara.** Sara's address changes from sara.devries@ to sara.bakker@. Everything stored under the old address no longer points to her. (No Eigen screen or route can do this today.)
 - **SSO makes it common.** With SSO an account is made at the first sign-in, with nobody watching. Companies reuse addresses.
 
 What new Anna gets today:
@@ -108,11 +108,11 @@ A **member** is a person with a password or an SSO login. A **guest** is an outs
 - **One function answers "is this address on a member domain?"**, and every identity question calls it. It is `isMemberDomainAddress` in `apps/api/src/lib/config/server-config.ts`, and it is synchronous. In 0.5.0 it answers for the server's mail domain (acme.com), so for now it returns `isInternalAddress`. With SSO the same function also answers yes for each domain on `memberDomains`, a list in `config.json` that only grows ([section 6](#6-sso-how-it-fits)).
 - **Mail asks its own questions, in the same file.** `isInternalAddress` says which recipients this server delivers to (`lib/mail/mail-domain.ts`). It says who sends as themselves (`sendsAsThemselves` in `lib/mailer/mailer.ts`). It says whether a mail link carries the recipient's address (`buildAttachmentUrl` in `lib/mailer/mail-template.ts`). These callers stay on `isInternalAddress`, because this server does not deliver mail to an SSO provider's domain. `isHostedAddress` says whether this server keeps the address's mailbox: the mail app is on and the address is on the mail domain. `isRoleAddress` says whether an address is a role mailbox on the mail domain, for mail (`lib/mail/mail.ts`) and for identity.
 - **A member's address is always on a member domain.** The screens build `username@mailDomain` (setup, the Admin app and the waitlist), and the server checks it. `user.create.before` in `lib/auth/auth.ts` refuses an address off the member domain, and a role address. Guest creation does not pass the create hook, so every account the hook sees is a member.
-- **An address does not change.** `user.update.before` refuses an update whose `email` no account holds, because the hook is not told whose row changes. An update that changes only the name or the photo has no `email`, so a guest who changes their name passes. The admin role has no `set-email` right.
+- **An address does not change.** `user.update.before` refuses an update whose `email` no account holds, because the hook is not told whose row changes. An update that changes only the name or the photo has no `email`, so a guest who changes their name passes. No admin route changes a user's account.
 - **Every other address is a guest address.** A guest can never have an address on a member domain. `requestOtp` in `lib/auth/guest-auth.ts` refuses a sign-in code for an address on a member domain (SERVER-SETTINGS.md).
 - **So a guest never becomes a member, and a stored email never turns into an id.** There is nothing to rewrite, ever.
 
-The code already refuses to turn a guest account into a member (`/admin/set-role` and `/admin/update-user` in `auth.ts`). That alone does not hold, because the guest account is temporary: the cleanup deletes it and the stored address stays. Only the domain rule makes the promise true.
+The code already refuses to turn a guest account into a member: no route writes `user.role`, no request may set it (`input: false` in `auth.ts`), and the role route answers 400 for a guest, who has no member row. That alone does not hold, because the guest account is temporary: the cleanup deletes it and the stored address stays. Only the domain rule makes the promise true.
 
 What the server does with an address that comes in:
 

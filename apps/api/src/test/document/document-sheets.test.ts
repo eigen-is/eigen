@@ -7,10 +7,11 @@ import { getHome } from '../../lib/home/get-home';
 import { importIntoDocument } from '../../lib/import/import-document';
 import { readPersistedDoc } from '../fixtures/transform-results';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 describe('document/sheets', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 

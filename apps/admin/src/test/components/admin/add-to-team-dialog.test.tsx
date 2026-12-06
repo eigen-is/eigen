@@ -65,7 +65,7 @@ const user = (id: string, teams: AdminUserRow['teams'] = []): AdminUserRow => ({
     id,
     name: `User ${id}`,
     email: `${id}@test.eigen.is`,
-    memberId: `m-${id}`,
+    promotionNeedsPassword: false,
     role: 'member',
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,

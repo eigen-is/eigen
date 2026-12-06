@@ -1,15 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, drivePut, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const MOUNT = 'default';
 
 // A move takes an item out of one folder and into another, so it needs write on the item and on both
 // folders. Rename already needs write on the folder, and a move must not be looser.
 describe('Moving a shared item', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let rootId: string;
 
     async function folder(name: string, bobWrites: boolean): Promise<DrivePath> {

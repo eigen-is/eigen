@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -12,17 +13,17 @@ import {
     drivePost,
     drivePut,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
 function commentSearch(token: string, ownerId: string, mountId: string, pathId: string, q: string) {
     return authedRequest(token, `/collab/${ownerId}/${mountId}/${pathId}/comments/search?q=${encodeURIComponent(q)}`);
 }
 
-async function createThread(ctx: TestCtx, mountId: string, chatFolderId: string, name: string) {
+async function createThread(ctx: TestContext, mountId: string, chatFolderId: string, name: string) {
     return drivePost<DrivePath>(
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
@@ -32,22 +33,21 @@ async function createThread(ctx: TestCtx, mountId: string, chatFolderId: string,
     );
 }
 
-async function postComment(ctx: TestCtx, mountId: string, chatId: string, content: string) {
+async function postComment(ctx: TestContext, mountId: string, chatId: string, content: string) {
     return chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chatId}/messages`, {
         content,
     });
 }
 
 describe('Comment search', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let docId: string;
     let chatFolderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         const doc = await drivePost<DrivePath>(

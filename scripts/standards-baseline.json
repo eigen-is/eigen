@@ -64,7 +64,6 @@
     "apps/api/src/test/preview/ics-preview.test.ts": 2,
     "apps/api/src/test/scripts/docx-audit.test.ts": 2,
     "apps/api/src/test/scripts/xlsx-audit.test.ts": 2,
-    "apps/api/src/test/server/setup-token.test.ts": 2,
     "apps/api/src/test/setup.ts": 3,
     "apps/api/src/test/transform-benchmark.ts": 10,
     "apps/docs/src/test/fixtures/browser-frames.ts": 1,

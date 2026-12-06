@@ -12,7 +12,8 @@ import {
     parseFlagsFromFilename,
 } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, makeEml } from '../mail-test-helpers';
-import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
@@ -110,7 +111,7 @@ describe('Maildir Utility Functions', () => {
 });
 
 describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let charlieId: string;
 
     beforeAll(async () => {
@@ -122,16 +123,17 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     // A non-empty mailbox is served stale + reconciled by a background sync (Step 3). Poll until
     // an external maildir change is picked up, then assert.
-    async function pollList(box: string, predicate: (rows: EmailSummary[]) => boolean): Promise<EmailSummary[]> {
-        let rows: EmailSummary[] = [];
-        for (let i = 0; i < 60; i++) {
-            rows = await assertJson<EmailSummary[]>(
-                await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/${box}`),
-            );
-            if (predicate(rows)) return rows;
-            await Bun.sleep(50);
-        }
-        return rows; // let the caller's assertion produce the failure message
+    function pollList(box: string, predicate: (rows: EmailSummary[]) => boolean): Promise<EmailSummary[]> {
+        return eventually(
+            async () => {
+                const rows = await assertJson<EmailSummary[]>(
+                    await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/${box}`),
+                );
+                return predicate(rows) ? rows : undefined;
+            },
+            `the ${box} listing`,
+            3_000,
+        );
     }
 
     // -- Mailbox structure --

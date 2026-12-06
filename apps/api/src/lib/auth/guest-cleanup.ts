@@ -54,7 +54,7 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
         }
 
         try {
-            await deleteUserCompletely(guest.id, null);
+            await deleteUserCompletely(guest.id);
             deleted.push(guest.id);
         } catch (error) {
             console.error(`[guest-cleanup] Failed to delete guest ${guest.id}:`, error);

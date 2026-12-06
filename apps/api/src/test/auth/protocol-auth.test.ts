@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
-import type { TestUser } from '../setup';
-import { app, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { basicAuth } from '../dav-test-helpers';
+import type { TestContext, TestUser } from '../setup';
+import { app, createTestGuest, createTestUser, extractSessionToken, getTestContext, present } from '../setup';
 
 describe('Protocol Auth', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let verifyProtocolAuth: typeof import('../../lib/auth/protocol-auth').verifyProtocolAuth;
     let auth: typeof import('../../lib/auth/auth').auth;
 
@@ -73,12 +74,12 @@ describe('Protocol Auth', () => {
     // An unknown address, a guest and a 2FA account's account password all answer as a wrong password does, at the
     // cost of one password hash, so neither the answer nor its time tells them apart.
     describe('every refusal looks the same', () => {
-        async function flaggedMember(flag: { twoFactorEnabled: true } | { banned: true }): Promise<string> {
+        async function twoFactorMember(): Promise<string> {
             const member = await freshMember();
             const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { user } = await import('../../../auth-schema');
             const { eq } = await import('drizzle-orm');
-            getAuthDrizzleDb().update(user).set(flag).where(eq(user.id, member.id)).run();
+            getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, member.id)).run();
             return member.email;
         }
 
@@ -98,14 +99,7 @@ describe('Protocol Auth', () => {
         const refusals: [string, () => Promise<[string, string]>][] = [
             ['an unknown address', async () => [`nobody-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123']],
             ['a guest address', async () => [(await createTestGuest('Protocol Guest')).email, 'testpassword123']],
-            [
-                'a 2FA account on its account password',
-                async () => [await flaggedMember({ twoFactorEnabled: true }), 'testpassword123'],
-            ],
-            [
-                'a banned account on its account password',
-                async () => [await flaggedMember({ banned: true }), 'testpassword123'],
-            ],
+            ['a 2FA account on its account password', async () => [await twoFactorMember(), 'testpassword123']],
             ['a wrong password', async () => [(await freshMember()).email, 'wrongpassword']],
         ];
 
@@ -115,7 +109,7 @@ describe('Protocol Auth', () => {
                 const res = await app.handle(
                     new Request('http://localhost/dav/', {
                         method: 'PROPFIND',
-                        headers: { Authorization: `Basic ${btoa(`${email}:${password}`)}`, Depth: '0' },
+                        headers: { Authorization: basicAuth(email, password), Depth: '0' },
                     }),
                 );
                 expect(res.status).toBe(401);
@@ -130,30 +124,6 @@ describe('Protocol Auth', () => {
                 await expect(verifyProtocolAuth(email, password)).rejects.toThrow('Too many failed');
             });
         }
-
-        test("a banned account's app password answers 401 and counts toward the failure limit", async () => {
-            const member = await createTestUser('protocol-banned-key@test.eigen.is', 'testpassword123', 'Banned Key');
-            const created = await auth.api.createApiKey({
-                body: { name: 'banned-app-password' },
-                headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
-            });
-            expect((await verifyProtocolAuth(member.email, created.key)).id).toBe(member.id);
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
-            const { user } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
-            getAuthDrizzleDb().update(user).set({ banned: true }).where(eq(user.id, member.id)).run();
-            const res = await app.handle(
-                new Request('http://localhost/dav/', {
-                    method: 'PROPFIND',
-                    headers: { Authorization: `Basic ${btoa(`${member.email}:${created.key}`)}`, Depth: '0' },
-                }),
-            );
-            expect(res.status).toBe(401);
-            for (let i = 0; i < 9; i++) {
-                await expect(verifyProtocolAuth(member.email, created.key)).rejects.toThrow('Unauthorized');
-            }
-            await expect(verifyProtocolAuth(member.email, created.key)).rejects.toThrow('Too many failed');
-        });
 
         test("a guest's own app password is refused as well", async () => {
             const guest = await createTestGuest('Protocol Guest');
@@ -185,9 +155,7 @@ describe('Protocol Auth', () => {
                 cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}`,
             },
         });
-        expect(created?.key).toBeDefined();
-
-        const user = await verifyProtocolAuth(ctx.alice.user.email, created!.key!);
+        const user = await verifyProtocolAuth(ctx.alice.user.email, created.key);
         expect(user.id).toBe(ctx.alice.user.id);
     });
 
@@ -199,7 +167,7 @@ describe('Protocol Auth', () => {
             },
         });
 
-        await expect(verifyProtocolAuth(ctx.bob.user.email, created!.key!)).rejects.toThrow();
+        await expect(verifyProtocolAuth(ctx.bob.user.email, created.key)).rejects.toThrow();
     });
 
     test('internal auth endpoint accepts correct password', async () => {
@@ -237,7 +205,7 @@ describe('Protocol Auth', () => {
             new Request('http://localhost/dav/', {
                 method: 'PROPFIND',
                 headers: {
-                    Authorization: `Basic ${btoa(`${ctx.alice.user.email}:testpassword123`)}`,
+                    Authorization: basicAuth(ctx.alice.user.email),
                     Depth: '0',
                 },
             }),
@@ -250,7 +218,7 @@ describe('Protocol Auth', () => {
             new Request('http://localhost/dav/', {
                 method: 'PROPFIND',
                 headers: {
-                    Authorization: `Basic ${btoa(`${ctx.alice.user.email}:wrongpassword`)}`,
+                    Authorization: basicAuth(ctx.alice.user.email, 'wrongpassword'),
                     Depth: '0',
                 },
             }),
@@ -374,16 +342,15 @@ describe('Protocol Auth', () => {
                 returnHeaders: true,
                 body: { email, password: primaryPassword },
             });
-            const sessionToken =
-                (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+            const sessionToken = extractSessionToken(signIn.headers);
             const created = await auth.api.createApiKey({
                 body: { name: 'twofa-app-password' },
                 headers: { cookie: `better-auth.session_token=${sessionToken}` },
             });
-            appPassword = created!.key!;
+            appPassword = created.key;
 
             const row = await getUserByEmail(email);
-            userId = row!.id;
+            userId = present(row, 'the new member').id;
 
             // Flip the real column true — reproduces the exact production end-state the gate keys on.
             await getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, userId));
@@ -482,7 +449,7 @@ describe('Protocol Auth', () => {
                 body: { name: 'saturation-app-password' },
                 headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
             });
-            const appPassword = created!.key!;
+            const appPassword = created.key;
 
             // Saturate the email bucket: the primary-password path is now refused with 429.
             for (let i = 0; i < 10; i++) {

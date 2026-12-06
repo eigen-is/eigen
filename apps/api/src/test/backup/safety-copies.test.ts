@@ -49,9 +49,11 @@ import {
     driveGetList,
     driveUpload,
     eventually,
+    extractSessionToken,
     firstMountId,
     getTestContext,
     openMountMetadata,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -82,7 +84,8 @@ function fileKeysOf(metadataPath: string): string[] {
 function keyOf(metadataPath: string, pathId: string): string {
     const db = openMountMetadata(metadataPath);
     try {
-        return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
+        const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
+        return present(row, `the paths row of ${pathId}`).file;
     } finally {
         db.close();
     }
@@ -124,10 +127,8 @@ describe('Backup safety copies of an s3 home', () => {
         const email = 'safety-s3@test.eigen.is';
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety S3' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-        const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        if (!match) throw new Error('no session cookie');
         userId = signUp.user.id;
-        token = match[1];
+        token = extractSessionToken(signIn.headers);
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
@@ -166,7 +167,7 @@ describe('Backup safety copies of an s3 home', () => {
         pngKey = await mount.getStorageKey(pngId);
         versionKey = await mount.getStorageKey(versionId);
         ghostKey = await mount.getStorageKey(ghostId);
-        dataDbKey = await mount.getStorageKey((await mount.getChildByName(doc.id, 'data.db'))!.id);
+        dataDbKey = await mount.getStorageKey(present(await mount.getChildByName(doc.id, 'data.db'), 'data.db').id);
         keysBefore = fileKeysOf(metadataPath);
 
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'safety-s3-backup-'));
@@ -240,9 +241,8 @@ describe('Backup safety copies of an s3 home', () => {
         const { mount: back } = createHomeFaultMount(home, MOUNT_ID, BACKING);
         await back.init();
         try {
-            const file = await back.readFile(pngId);
-            expect(file).not.toBeNull();
-            expect(new Uint8Array(await file!.arrayBuffer())).toEqual(EDITED_BYTES);
+            const file = present(await back.readFile(pngId), 'the restored png');
+            expect(new Uint8Array(await file.arrayBuffer())).toEqual(EDITED_BYTES);
         } finally {
             await back.closeAllDatabases();
         }
@@ -370,10 +370,8 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
         const email = 'safety-rollback@test.eigen.is';
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety Rollback' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-        const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        if (!match) throw new Error('no session cookie');
         userId = signUp.user.id;
-        token = match[1];
+        token = extractSessionToken(signIn.headers);
         homeDir = (await getHome(userId)).homeDir;
 
         const mounts = await assertJson<{ id: string }[]>(await authedRequest(token, `/drive/${userId}/mounts`));
@@ -557,7 +555,7 @@ describe('Backup safety copies of a home on the server bucket', () => {
 
     afterAll(async () => {
         if (user) {
-            await deleteUserCompletely(user.id, null);
+            await deleteUserCompletely(user.id);
             await eventually(async () => {
                 for (const key of liveKeys) if (await fake.store.exists(key)) return undefined;
                 return true;

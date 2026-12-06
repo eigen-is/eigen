@@ -4,10 +4,11 @@ import { member as memberSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb, getTrustedOrigins } from '../../lib/auth/auth';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import type { TestContext } from '../setup';
 import { app, authedRequest, getTestContext } from '../setup';
 
 describe('Auth', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

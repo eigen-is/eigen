@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getAvatarsDir } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import { addMember, authedRequest, createTeam, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 function avatarForm(): FormData {
@@ -13,7 +14,7 @@ function avatarForm(): FormData {
 }
 
 describe('Team Avatar', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {

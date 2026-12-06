@@ -1,7 +1,7 @@
 // The Server settings page has one Save for its three drafts: the organization's name, the default S3 storage and the
 // server settings. It writes only the parts it is given, in that order, refreshes what each write changed and says
 // "Settings saved" once. A refused write stops the ones after it and toasts only its error.
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -81,6 +81,19 @@ test('a part left out is not written', async () => {
     expect(toasts).toEqual(['success: Settings saved']);
 });
 
+test('a settings write alone refreshes the public config too, which carries whether the waitlist is on', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
+    await act(async () => {
+        await latest.mutateAsync({ settings: { onboarding: { waitlist: { enabled: true } } } });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['settings']);
+    expect(hasKey(invalidated, settingsKeys.server())).toBe(true);
+    expect(hasKey(invalidated, publicKeys.config)).toBe(true);
+});
+
 test('a refused write stops the rest, toasts only its error, and what landed before it is refreshed', async () => {
     refuse = 's3';
     const { queryClient, invalidated } = trackingClient();
@@ -104,10 +117,10 @@ test('a rename refreshes the teams and users, and the next write waits for the p
     const { queryClient, invalidated } = trackingClient();
     const refetch = Promise.withResolvers<void>();
     const track = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = ((filters?: { queryKey?: readonly unknown[] }) => {
-        const result = track(filters as never);
+    spyOn(queryClient, 'invalidateQueries').mockImplementation((filters, options) => {
+        const result = track(filters, options);
         return hasKey([[...(filters?.queryKey ?? [])]], publicKeys.config) ? refetch.promise : result;
-    }) as typeof queryClient.invalidateQueries;
+    });
     const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
     let save: Promise<unknown> = Promise.resolve();
     await act(async () => {

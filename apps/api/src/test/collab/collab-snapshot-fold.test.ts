@@ -5,11 +5,12 @@ import { docSnapshots, docUpdates } from '../../lib/collab/schema';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // Every 100 stored updates fold into one snapshot. data.db then keeps that snapshot and the updates after it.
 describe('a collab document folds its updates into one snapshot', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     let rootId: string;
     const mountId = 'default';

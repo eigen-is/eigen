@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import type { parseArgs } from 'node:util';
 import { APP_URLS } from '@workspace/lib/constants/app-urls';
 import { DEFAULT_RELAY_PORT } from '@workspace/lib/constants/mail';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { isRecord } from '@workspace/lib/guards';
+import { isStringList, parseJson, validateDomainName, validateEmailAddress } from '@workspace/lib/validation';
 import { isMailEnabled } from '../lib/config/env';
 import { SERVER_DIR, SERVER_FILES } from '../lib/config/paths';
 import { PIN_KEYS } from '../lib/config/release';
@@ -310,12 +311,8 @@ export async function configure(
             existing.get('COMPOSE_PROJECT_NAME') ||
             process.env['EIGEN_PROJECT'] ||
             ui.fail('EIGEN_PROJECT is not set.', 'Run configure through ./eigen setup.');
-        let networks: DockerNetwork[];
-        try {
-            networks = JSON.parse(readFileSync(networksFile, 'utf8'));
-        } catch {
-            ui.fail('Could not read the list of Docker networks.', 'Run ./eigen setup again.');
-        }
+        const networks = readDockerNetworks(networksFile);
+        if (!networks) ui.fail('Could not read the list of Docker networks.', 'Run ./eigen setup again.');
         subnet =
             chooseSubnet(networks, project) ??
             ui.fail(
@@ -425,19 +422,16 @@ function isPort(value: string): boolean {
     return /^\d{1,5}$/.test(value) && +value > 0 && +value < 65536;
 }
 
-function isDottedDomain(value: string): boolean {
-    return /^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/.test(cleanDomain(value));
-}
-
 function validateDomain(value: string): string | undefined {
-    if (cleanDomain(value) !== 'localhost' && !isDottedDomain(value)) {
+    const domain = cleanDomain(value);
+    if (domain !== 'localhost' && !validateDomainName(domain)) {
         return 'Enter a web address, like eigen.example.com, without https:// or a path.';
     }
 }
 
 // User addresses need a dot in their domain, so a mail domain cannot be localhost.
 function validateMailDomain(value: string): string | undefined {
-    if (!isDottedDomain(value)) {
+    if (!validateDomainName(cleanDomain(value))) {
         return 'Enter a mail domain with a dot, like example.com. To try Eigen locally, use eigen.localhost.';
     }
 }
@@ -480,6 +474,32 @@ function readSetMailDomain(): string | undefined {
     }
 }
 
+// The launcher's `docker network inspect` output: another program's, so its shape is checked. Undefined when the file
+// can't be read or holds something else.
+function readDockerNetworks(file: string): DockerNetwork[] | undefined {
+    let text: string;
+    try {
+        text = readFileSync(file, 'utf8');
+    } catch {
+        return undefined;
+    }
+    const networks = parseJson(text);
+    return Array.isArray(networks) && networks.every(isDockerNetwork) ? networks : undefined;
+}
+
+function isDockerNetwork(value: unknown): value is DockerNetwork {
+    if (!isRecord(value) || typeof value['Name'] !== 'string') return false;
+    const { Labels: labels, IPAM: ipam } = value;
+    if (labels !== null && !(isRecord(labels) && isStringList(Object.values(labels)))) return false;
+    if (!isRecord(ipam)) return false;
+    const config = ipam['Config'];
+    return config === null || (Array.isArray(config) && config.every(isSubnetConfig));
+}
+
+function isSubnetConfig(value: unknown): value is { Subnet?: string } {
+    return isRecord(value) && (value['Subnet'] === undefined || typeof value['Subnet'] === 'string');
+}
+
 function cidrRange(cidr: string): [number, number] {
     const [ip = '', prefix = '32'] = cidr.split('/');
     const start = ip.split('.').reduce((sum, octet) => sum * 256 + Number(octet), 0);
@@ -487,7 +507,7 @@ function cidrRange(cidr: string): [number, number] {
 }
 
 // A rerun reuses the live network's subnet, or the running containers are orphaned. Undefined when all are taken.
-export function chooseSubnet(networks: DockerNetwork[], project: string): string | undefined {
+export function chooseSubnet(networks: readonly DockerNetwork[], project: string): string | undefined {
     const live = networks.find(
         (network) => network.Name === `${project}_eigen` && network.Labels?.['com.docker.compose.project'] === project,
     );
@@ -502,7 +522,10 @@ export function chooseSubnet(networks: DockerNetwork[], project: string): string
     });
 }
 
-export function configureEntries(existing: Map<string, string>, answers: ConfigureAnswers): Map<string, string> {
+export function configureEntries(
+    existing: ReadonlyMap<string, string>,
+    answers: ConfigureAnswers,
+): Map<string, string> {
     const entries = new Map(existing);
     const [staticHost = '', staticPort = ''] = answers.staticAddress.split(':');
     entries.set('DOMAIN', answers.domain);

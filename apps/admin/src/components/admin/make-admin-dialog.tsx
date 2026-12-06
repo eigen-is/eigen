@@ -1,43 +1,38 @@
-// The dialog that makes a member who signs in with SSO an admin. A user's detail opens it from Save when the role
-// changes to admin, since an admin signs in with a password. It suggests a random password the admin may edit or copy,
-// and its hook sets it before the role, which ends the person's sessions, app passwords and SSO sign-in.
+// The dialog that makes a member an admin when the account needs a password for it, such as one who signs in with
+// SSO or has none yet. A user's detail opens it from Save. It suggests a random password the admin may edit or copy,
+// and sends it with the admin role in one write, which signs the person out everywhere else.
 
-import { useMakeAdminWithPassword } from '@workspace/lib/admin';
+import { useSetMemberRole } from '@workspace/lib/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
 
-type MakeAdminFormProps = {
-    organizationId: string;
-    memberId: string;
-    userId: string;
-};
-
-type MakeAdminDialogProps = MakeAdminFormProps & {
+type MakeAdminDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    userId: string;
     userName: string;
 };
 
-export function MakeAdminDialog({ open, onOpenChange, userName, ...member }: MakeAdminDialogProps) {
+export function MakeAdminDialog({ open, onOpenChange, userId, userName }: MakeAdminDialogProps) {
     return (
         <FormDialog
             open={open}
             onOpenChange={onOpenChange}
             title={`Make ${userName} an admin`}
-            description="This person signs in with SSO, and an admin signs in with a password. They are signed out everywhere and their app passwords stop working. Share the new password with them securely."
+            description={`${userName} is signed out everywhere and their app passwords stop working. From now on they sign in with this password. Share it with them securely.`}
         >
-            <MakeAdminForm {...member} />
+            <MakeAdminForm userId={userId} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, so each opening suggests a new password, and a retry after a failure sends the same one.
-function MakeAdminForm({ organizationId, memberId, userId }: MakeAdminFormProps) {
+function MakeAdminForm({ userId }: { userId: string }) {
     const [suggested] = useState(generatePassword);
     const [password, setPassword] = useState(suggested);
-    const makeAdmin = useMakeAdminWithPassword(organizationId);
+    const setRole = useSetMemberRole();
 
     return (
         <FormDialogForm
@@ -45,7 +40,7 @@ function MakeAdminForm({ organizationId, memberId, userId }: MakeAdminFormProps)
             submitLabel="Make admin"
             onSubmit={async () => {
                 if (password.length < MIN_PASSWORD_LENGTH) return false;
-                await makeAdmin.mutateAsync({ memberId, userId, password });
+                await setRole.mutateAsync({ userId, role: 'admin', password });
             }}
         >
             <NewPasswordField label="Password" password={password} onPasswordChange={setPassword} />

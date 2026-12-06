@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -15,13 +16,11 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 const MOUNT = 'default';
 
 // Trash takes access away from everyone but the owner, and restore gives it back unchanged.
 describe('Trash revokes access', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let rootId: string;
     // A doc shared with Bob directly, a folder shared with Bob with a doc inside it, and a doc nobody
     // shared, which is what Bob's answers are compared with.

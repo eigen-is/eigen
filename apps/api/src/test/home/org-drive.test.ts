@@ -3,7 +3,7 @@ import type { MountInfo, OrgTeam } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { getServerConfig } from '../../lib/config/server-config';
-import type { PermissionResult } from '../setup';
+import type { PermissionResult, TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -16,8 +16,6 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 async function addTeamMount(sessionToken: string, teamId: string, name = 'Team Drive') {
     return authedRequest(sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
         method: 'POST',
@@ -27,7 +25,7 @@ async function addTeamMount(sessionToken: string, teamId: string, name = 'Team D
 }
 
 describe('Team Drives', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let teamId: string;
     let teamOwner: string;
@@ -209,7 +207,7 @@ describe('Team Drives', () => {
 });
 
 describe('Team ACL on personal drive', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let teamId: string;
 
@@ -366,7 +364,7 @@ describe('Team ACL on personal drive', () => {
 });
 
 describe('Redundant ACL filtering', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let aliceMountId: string;
     let aliceRootId: string;
@@ -586,7 +584,7 @@ describe('Redundant ACL filtering', () => {
 });
 
 describe('Team Drive Security Edge Cases', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let teamId: string;
     let teamOwner: string;
@@ -735,7 +733,7 @@ describe('Team Drive Security Edge Cases', () => {
 });
 
 describe('Cross-Team Access Edge Cases', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let team1Id: string;
     let team2Id: string;
@@ -981,7 +979,7 @@ describe('Cross-Team Access Edge Cases', () => {
 });
 
 describe('Team ACL Edge Cases with Personal Drives', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let teamId: string;
     let aliceMountId: string;

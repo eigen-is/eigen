@@ -3,13 +3,13 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { createTestUser, driveDelete, driveGet, drivePost, getTestContext } from '../setup';
 
 // A socket the Home's teardown closes reaches the route's close handler after the document has dropped
 // every connection. Needs a real listening server.
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let user: TestUser;
 let url: string;
 let socketBase: string;

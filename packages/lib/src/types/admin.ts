@@ -1,24 +1,32 @@
 // The shapes the Admin app works with: a row of its users and guests lists, and an organization's
-// members and teams. The API builds them and the admin hooks hand them to the pages.
+// members and teams. The API builds them and the admin hooks hand them to the pages. isAdminRole is
+// the one rule for which org role makes an admin, read by the API's guards and the browser alike.
 
 export type OrgRole = 'owner' | 'admin' | 'member';
+
+// The roles an admin can give; the owner's is set once, at setup.
+export type AssignableRole = Exclude<OrgRole, 'owner'>;
+
+export function isAdminRole(role: string | null | undefined): boolean {
+    return role === 'admin' || role === 'owner';
+}
 
 export type AdminUserRow = {
     id: string;
     name: string;
     email: string;
-    memberId: string | null; // member-table row id — the role mutation needs it; null = orphan
-    role: OrgRole | null; // null = orphan (no organization)
+    role: OrgRole | null;
     createdAt: Date;
-    lastActiveAt: Date | null; // max(lastLoginAt, MAX(session.updatedAt)); null = never seen
-    teams: Pick<OrgTeam, 'id' | 'name'>[]; // the org's teams the user is a member of
-    sso?: 'linked' | 'allowed' | 'eligible'; // only for a non-admin member on a proven sign-in provider's domain
+    lastActiveAt: Date | null;
+    teams: Pick<OrgTeam, 'id' | 'name'>[];
+    sso?: 'linked' | 'allowed' | 'eligible'; // only for a plain member on a proven sign-in provider's domain
+    promotionNeedsPassword: boolean;
 };
 
 export type OrgMember = {
     id: string;
     userId: string;
-    role: string;
+    role: OrgRole;
     email: string;
     name: string;
     createdAt: Date;

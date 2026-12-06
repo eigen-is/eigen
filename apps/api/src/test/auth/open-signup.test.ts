@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { TestContext } from '../setup';
 import { getTestContext } from '../setup';
 
 describe('Public sign-up', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

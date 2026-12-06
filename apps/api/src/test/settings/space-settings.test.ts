@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { DRIVE_SORT_KEYS } from '@workspace/lib/types/drive-view';
 import type { UserSettings } from '@workspace/lib/types/settings';
 import { THEMES } from '@workspace/lib/types/settings';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 
 describe('Space settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

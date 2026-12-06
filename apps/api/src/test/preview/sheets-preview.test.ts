@@ -29,6 +29,7 @@ import {
 } from '../fixtures/heavy-sheets';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext, NO_MEDIA } from '../setup';
 
 // Golden output assertions for the eigensheets preview pipeline. The hash at
@@ -39,7 +40,7 @@ import { authedRequest, driveGet, drivePost, getTestContext, NO_MEDIA } from '..
 type TextPreview = { body: string; mode: string };
 
 describe('eigensheets preview (golden)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let body: string;
@@ -387,7 +388,7 @@ describe('eigensheets preview (charts)', () => {
 });
 
 describe('eigensheets preview (heavy fixture)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

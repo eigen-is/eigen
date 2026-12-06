@@ -18,7 +18,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 
@@ -26,7 +26,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 // Settings, its PUT, the waitlist and the server's own facts are the owner's; an admin keeps users, teams and team mounts.
 describe('owner-only settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let admin: TestUser;
 
     function membership(userId: string) {

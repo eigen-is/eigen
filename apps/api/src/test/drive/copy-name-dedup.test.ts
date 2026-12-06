@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, drivePut, driveUpload, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const MOUNT = 'default';
 
 describe('copy route name dedup', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let folderId: string;
     let fileId: string;
 

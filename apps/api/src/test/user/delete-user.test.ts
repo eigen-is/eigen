@@ -13,8 +13,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
-import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     assertJson,
@@ -23,6 +22,7 @@ import {
     createTestUserOnStorage,
     driveUpload,
     eventually,
+    extractSessionToken,
     findOrFail,
     getTestContext,
     openMountMetadata,
@@ -34,7 +34,7 @@ import {
 const EVERY_MEMBER = 100_000;
 
 describe('Delete user', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let deleteTarget: { id: string; email: string; sessionToken: string };
 
     beforeAll(async () => {
@@ -49,12 +49,10 @@ describe('Delete user', () => {
             returnHeaders: true,
             body: { email: 'deleteme@test.eigen.is', password: 'testpassword123' },
         });
-        const setCookie = signIn.headers.get('set-cookie') || '';
-        const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
         deleteTarget = {
             id: signUp.user.id,
             email: 'deleteme@test.eigen.is',
-            sessionToken: match![1],
+            sessionToken: extractSessionToken(signIn.headers),
         };
 
         // Initialize the user's home so data exists on disk
@@ -148,7 +146,7 @@ describe('Delete user', () => {
         // Verify it's set
         const { auth } = await import('../../lib/auth/auth');
         const sessionBefore = await auth.api.getSession({ headers: aliceHeaders });
-        expect(sessionBefore!.session.activeOrganizationId).toBe(orgId);
+        expect(sessionBefore?.session.activeOrganizationId).toBe(orgId);
 
         // Create and delete another user
         const signUp2 = await auth.api.signUpEmail({
@@ -158,11 +156,9 @@ describe('Delete user', () => {
             returnHeaders: true,
             body: { email: 'deleteme2@test.eigen.is', password: 'testpassword123' },
         });
-        const setCookie2 = signIn2.headers.get('set-cookie') || '';
-        const match2 = setCookie2.match(/better-auth\.session_token=([^;]+)/);
 
         // Initialize home
-        await authedRequest(match2![1], `/home/${signUp2.user.id}/size`);
+        await authedRequest(extractSessionToken(signIn2.headers), `/home/${signUp2.user.id}/size`);
 
         // Delete the user
         const delRes = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${signUp2.user.id}`, {
@@ -172,7 +168,7 @@ describe('Delete user', () => {
 
         // Check: does admin still have activeOrganizationId?
         const sessionAfter = await auth.api.getSession({ headers: aliceHeaders });
-        expect(sessionAfter!.session.activeOrganizationId).toBe(orgId);
+        expect(sessionAfter?.session.activeOrganizationId).toBe(orgId);
 
         // Check: can admin still list members?
         const listRes = await authedRequest(
@@ -201,7 +197,7 @@ describe('Delete user', () => {
         const signUp = await auth.api.signUpEmail({ body: { ...credentials, name: 'Busy Home' } });
         const userId = signUp.user.id;
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: credentials });
-        const token = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)![1];
+        const token = extractSessionToken(signIn.headers);
         await getHome(userId);
         await evictHome(userId);
         const homePath = join(TEST_DATA_DIR, 'home', userId);
@@ -220,22 +216,7 @@ describe('Delete user', () => {
             };
             expect(res.status).toBe(409);
             await expectStillSignedIn();
-            const raw = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId }),
-            });
-            expect(raw.status).toBe(409);
-            await expectStillSignedIn();
-            // A non-admin learns nothing about a running job: the plugin's own refusal.
-            const byMember = await authedRequest(ctx.bob.user.sessionToken, '/auth/admin/remove-user', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId }),
-            });
-            expect(byMember.status).toBe(403);
-            await expectStillSignedIn();
-            await expect(deleteUserCompletely(userId, null)).rejects.toMatchObject({ status: 409 });
+            await expect(deleteUserCompletely(userId)).rejects.toMatchObject({ status: 409 });
             await expectStillSignedIn();
             expect(existsSync(homePath)).toBe(true);
             expect(existsSync(preRestore)).toBe(true);
@@ -249,7 +230,7 @@ describe('Delete user', () => {
         expect(existsSync(preRestore)).toBe(false);
     });
 
-    test('a home slot taken after the pre-checks still answers 409 from the delete hook on both routes, as a team delete does', async () => {
+    test('a home slot taken after the pre-check still answers 409 from the delete hook, as a team delete does', async () => {
         const { auth } = await import('../../lib/auth/auth');
         const jobs = await import('../../lib/backup/jobs');
         const signUp = await auth.api.signUpEmail({
@@ -260,30 +241,20 @@ describe('Delete user', () => {
         await evictHome(userId);
 
         const release = await jobs.waitForHomeSlot(userId, 'restore');
-        // The pre-checks pass, as if a job took the slot right after them: the settings route's and the plugin's
-        // before-hook's, then the plugin's alone.
-        const preCheck = spyOn(jobs, 'requireHomeSlotFree')
-            .mockImplementationOnce(() => {})
-            .mockImplementationOnce(() => {});
+        // The pre-check passes, as if a job took the slot right after it.
+        const preCheck = spyOn(jobs, 'requireHomeSlotFree').mockImplementationOnce(() => {});
         try {
             const viaSettings = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, {
                 method: 'DELETE',
             });
             expect(viaSettings.status).toBe(409);
             expect(await viaSettings.text()).toBe('A restore of this home is running');
-            preCheck.mockImplementationOnce(() => {});
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId }),
-            });
-            expect(res.status).toBe(409);
             expect(existsSync(join(TEST_DATA_DIR, 'home', userId))).toBe(true);
         } finally {
             preCheck.mockRestore();
             release();
         }
-        await deleteUserCompletely(userId, null);
+        await deleteUserCompletely(userId);
     });
 
     test('deleting same user again returns 404', async () => {
@@ -296,8 +267,8 @@ describe('Delete user', () => {
     test('deleting a user removes org and team membership rows', async () => {
         const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
         const { member, teamMember } = await import('../../../auth-schema');
-        const { getServerConfig } = await import('../../lib/config/server-config');
-        const orgId = getServerConfig()!.orgId;
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const orgId = getPublicConfig().orgId;
         const db = getAuthDrizzleDb();
 
         const signUp = await auth.api.signUpEmail({
@@ -325,128 +296,11 @@ describe('Delete user', () => {
         );
         expect(listRes.status).toBe(200);
     });
-
-    test("better-auth's raw admin remove-user leaves no orphaned membership rows", async () => {
-        const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
-        const { member, teamMember } = await import('../../../auth-schema');
-        const { getServerConfig } = await import('../../lib/config/server-config');
-        const orgId = getServerConfig()!.orgId;
-        const db = getAuthDrizzleDb();
-
-        const signUp = await auth.api.signUpEmail({
-            body: { email: 'raw-remove@test.eigen.is', password: 'testpassword123', name: 'Raw Remove' },
-        });
-        const userId = signUp.user.id;
-        const teamId = await createTeam(ctx, orgId, 'Raw Remove Team');
-        await addMember(ctx, teamId, userId);
-
-        // Deletion path that bypasses deleteUserCompletely — better-auth removes only
-        // session/account/user rows itself, and the auth DB's FK cascades are inert
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId }),
-        });
-        expect(res.status).toBe(200);
-
-        expect(db.select().from(member).where(eq(member.userId, userId)).all()).toHaveLength(0);
-        expect(db.select().from(teamMember).where(eq(teamMember.userId, userId)).all()).toHaveLength(0);
-
-        // The regression that locked the admin UI: one orphaned member row 500s
-        // listMembers for the whole org
-        const listRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/auth/organization/list-members?organizationId=${orgId}&limit=${EVERY_MEMBER}`,
-        );
-        expect(listRes.status).toBe(200);
-    });
-
-    test("better-auth's raw admin remove-user runs the complete Eigen teardown", async () => {
-        const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
-        const { member, teamMember } = await import('../../../auth-schema');
-        const { addRegistryEntry } = await import('../../lib/share/registry');
-        const { getEigenDb } = await import('../../lib/share/db');
-        const { shareRegistry } = await import('../../lib/share/schema');
-        const { getServerConfig } = await import('../../lib/config/server-config');
-        const orgId = getServerConfig()!.orgId;
-        const db = getAuthDrizzleDb();
-
-        const email = 'raw-teardown@test.eigen.is';
-        const signUp = await auth.api.signUpEmail({
-            body: { email, password: 'testpassword123', name: 'Raw Teardown' },
-        });
-        const userId = signUp.user.id;
-        const signIn = await auth.api.signInEmail({
-            returnHeaders: true,
-            body: { email, password: 'testpassword123' },
-        });
-        const token = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)![1];
-
-        // Materialize the home directory on disk
-        await authedRequest(token, `/home/${userId}/size`);
-        const homePath = join(TEST_DATA_DIR, 'home', userId);
-        expect(existsSync(homePath)).toBe(true);
-
-        // Team membership + a share-registry entry from the user; a member is never an entry's target
-        const teamId = await createTeam(ctx, orgId, 'Raw Teardown Team');
-        await addMember(ctx, teamId, userId);
-        await addRegistryEntry(userId, testRef('external-target@example.com'));
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId }),
-        });
-        expect(res.status).toBe(200);
-
-        // Complete teardown, same as deleteUserCompletely: home directory gone,
-        // the user's share registry entries gone, auth reference rows gone
-        expect(existsSync(homePath)).toBe(false);
-        const eigenDb = await getEigenDb();
-        expect(eigenDb.select().from(shareRegistry).where(eq(shareRegistry.fromUserId, userId)).all()).toHaveLength(0);
-        expect(db.select().from(member).where(eq(member.userId, userId)).all()).toHaveLength(0);
-        expect(db.select().from(teamMember).where(eq(teamMember.userId, userId)).all()).toHaveLength(0);
-
-        const listRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/auth/organization/list-members?organizationId=${orgId}&limit=${EVERY_MEMBER}`,
-        );
-        expect(listRes.status).toBe(200);
-    });
-
-    test("better-auth's raw admin remove-user rejects self-removal without tearing data down", async () => {
-        // Materialize Alice's home so a destructive teardown would be observable
-        await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/size`);
-        const homePath = join(TEST_DATA_DIR, 'home', ctx.alice.user.id);
-        expect(existsSync(homePath)).toBe(true);
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: ctx.alice.user.id }),
-        });
-        expect(res.status).toBe(400);
-        expect(existsSync(homePath)).toBe(true);
-    });
-
-    test("better-auth's raw admin remove-user rejects non-admin callers", async () => {
-        await authedRequest(ctx.charlie.user.sessionToken, `/home/${ctx.charlie.user.id}/size`);
-        const homePath = join(TEST_DATA_DIR, 'home', ctx.charlie.user.id);
-        expect(existsSync(homePath)).toBe(true);
-
-        const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/admin/remove-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: ctx.charlie.user.id }),
-        });
-        expect(res.status).toBe(403);
-        expect(existsSync(homePath)).toBe(true);
-    });
 });
 
 describe("Delete user: the home's bucket objects", () => {
     const backing = join(TEST_DATA_DIR, 'delete-user-s3-backing');
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let fake: FakeS3Server;
     // Users the tests keep: a later whole-server backup would try their homes on a bucket that is gone.
     const kept: { user: TestUser; keys: string[] }[] = [];
@@ -459,7 +313,7 @@ describe("Delete user: the home's bucket objects", () => {
 
     afterAll(async () => {
         for (const { user, keys } of kept) {
-            await deleteUserCompletely(user.id, null);
+            await deleteUserCompletely(user.id);
             await deleted(keys);
         }
         await updateServerSettings({ defaults: { mount: { s3Config: undefined } } });

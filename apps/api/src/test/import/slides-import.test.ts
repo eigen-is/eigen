@@ -14,6 +14,7 @@ import { convertToDocument, importIntoDocument } from '../../lib/import/import-d
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import { getUserById } from '../../lib/user';
 import { box, buildPptx, graphicFrame, PIXEL_PNG, para, pic, rel, solid, sp, xfrm } from '../fixtures/pptx';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -71,7 +72,7 @@ const TEXT_PPTX = toTransferableBuffer(
     buildPptx({ slides: [{ shapes: sp({ xfrm: box(100, 50, 1000, 100), text: para('Only text') }) }] }),
 );
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 const mountId = 'default';
 let rootId: string;
 

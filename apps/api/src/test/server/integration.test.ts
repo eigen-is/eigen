@@ -2,12 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, driveGet, drivePost, driveUpload, findOrFail, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 describe('Cross-Domain Integration', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
     let aliceMountId: string;
 

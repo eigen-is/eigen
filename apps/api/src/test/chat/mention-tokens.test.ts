@@ -14,10 +14,10 @@ import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
-    authedRequest,
+    call,
     createTestGuest,
     createTestUser,
     driveGet,
@@ -28,8 +28,7 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
@@ -41,14 +40,6 @@ beforeAll(async () => {
 
 const alice = () => ctx.alice.user;
 const mention = (value: string) => formatMention(testRef(value));
-
-function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body && JSON.stringify(body),
-    });
-}
 
 async function share(pathId: string, people: readonly string[]): Promise<void> {
     const add = people.map((id) => ({ id, read: true, write: true }));
@@ -157,7 +148,7 @@ describe('A mention is a token', () => {
     test('new Anna: an old mention of old Anna’s address notifies nobody', async () => {
         const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
         const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
-        await deleteUserCompletely(oldAnna.id, null);
+        await deleteUserCompletely(oldAnna.id);
         const newAnna = await createTestUser(email, 'testpassword123', 'Anna Bakker');
         const chat = await chatWith(newAnna.email);
         await assertJson(await post(alice(), chat.id, { content: `for ${email}` }));
@@ -269,7 +260,7 @@ describe('The server checks every token', () => {
         const message = await assertJson<ChatMessage>(
             await post(alice(), chat.id, { content: `thanks ${mention(former.id)}` }),
         );
-        await deleteUserCompletely(former.id, null);
+        await deleteUserCompletely(former.id);
         const res = await edit(alice(), chat.id, message.id, `thanks again ${mention(former.id)}`);
         expect(res.status).toBe(200);
         const [stored] = await messagesFor(alice(), chat.id);
@@ -361,7 +352,7 @@ describe('The search text names each token', () => {
         const chat = await chatWith(leaver.email);
         await assertJson(await post(leaver, chat.id, { content: `/wave ${mention(alice().id)}` }));
         await assertJson(await post(alice(), chat.id, { content: `bye ${mention(leaver.id)}` }));
-        await deleteUserCompletely(leaver.id, null);
+        await deleteUserCompletely(leaver.id);
 
         const { drive } = await getHome(alice().id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);

@@ -16,19 +16,14 @@ import { useState } from 'react';
 import { AddMemberDialog } from './add-member-dialog';
 import { RemoveFromTeamDialog } from './remove-from-team-dialog';
 
-type TeamMembersSectionProps = {
-    team: OrgTeam;
-    organizationId: string;
-};
-
-export function TeamMembersSection({ team, organizationId }: TeamMembersSectionProps) {
+export function TeamMembersSection({ team }: { team: OrgTeam }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
     // Kept after the question closes, so it still names the member while it fades out.
     const [removing, setRemoving] = useState({ userId: '', name: '' });
     const [confirmOpen, setConfirmOpen] = useState(false);
 
     const { data: teamMembers = [] } = useTeamMembers(team.id);
-    const { data: allMembers = [] } = useMembers(organizationId);
+    const { data: allMembers = [] } = useMembers();
     const { data: config } = usePublicConfig();
     const isDefaultTeam = team.id === config?.defaultTeamId;
 

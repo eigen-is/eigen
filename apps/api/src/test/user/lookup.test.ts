@@ -35,7 +35,7 @@ describe('POST /users/lookup', () => {
             'testpassword123',
             'Anna Jansen',
         );
-        await deleteUserCompletely(leaver.id, null);
+        await deleteUserCompletely(leaver.id);
         const orgId = getServerConfig()?.orgId ?? '';
         teamRef = teamOwnerId(await createTeam(ctx, orgId, 'Lookup Team'));
         const goneTeamId = await createTeam(ctx, orgId, 'Gone Team');

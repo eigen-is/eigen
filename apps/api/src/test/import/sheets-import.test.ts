@@ -43,6 +43,7 @@ import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
 import { exportXlsx, linkRels, rowsXml, SML, sheetXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -200,7 +201,7 @@ test('a tab named with a ! comes in under its name, and a formula naming it read
 });
 
 describe('Sheets xlsx import/convert', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 

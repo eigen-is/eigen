@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2569 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2571 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -422,8 +422,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useHardenSetupS3` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-setup-status.ts |
 | `useIsAdmin` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-is-admin.ts |
 | `useIsOrgOwner` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-is-admin.ts |
-| `useMakeAdminWithPassword` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useMembers` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
+| `useOrgRole` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-is-admin.ts |
 | `useRejectWaitlistEntry` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-waitlist.ts |
 | `useRemoveTeam` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
 | `useRemoveTeamMember` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
@@ -433,11 +433,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRestoreSafetyCopy` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
 | `useServerArchives` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useServerBackupJobs` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
+| `useSetMemberRole` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useSetupStatus` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-setup-status.ts |
 | `useStartBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
 | `useStartServerBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useTeams` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
-| `useUpdateMemberRole` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useUploadBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
 | `useUploadServerArchive` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useVerifyBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
@@ -741,7 +741,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (499)
+## Types (500)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -848,6 +848,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Address` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `AddressObject` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `AdminUserRow` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
+| `AssignableRole` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `Attachment` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `AttachmentMeta` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `Attendee` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
@@ -1245,7 +1246,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1360)
+## Utilities & constants (1361)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2076,6 +2077,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ICS_CONTENT_TYPE` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `ICS_MIME` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `IMIP_METHODS` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `isAdminRole` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `isAttachmentReference` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `isCalendarPart` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `isChatType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

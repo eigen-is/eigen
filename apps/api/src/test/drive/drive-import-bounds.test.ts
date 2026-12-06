@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext, setMaxUploadSizeMB } from '../setup';
 
 // The raw import route reads its body through the shared bounded reader (the contacts import's seam), so a
@@ -8,7 +9,7 @@ import { authedRequest, driveGet, drivePost, getTestContext, setMaxUploadSizeMB 
 
 const MB = 1024 * 1024;
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 const mountId = 'default';
 let targetId: string;
 

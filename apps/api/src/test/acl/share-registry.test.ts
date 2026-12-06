@@ -7,6 +7,7 @@ import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -16,6 +17,7 @@ import {
     driveGet,
     drivePost,
     drivePut,
+    extractSessionToken,
     findOrFail,
     firstMountId,
     getTestContext,
@@ -25,7 +27,7 @@ import {
 const PENDING_GUEST = `pending-${crypto.randomUUID()}@other.example`;
 
 describe('Share Registry', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let aliceRootId: string;
 
@@ -230,9 +232,7 @@ describe('Share Registry', () => {
                 body: { email: 'newuser@test.eigen.is', password: 'testpassword123' },
             });
 
-            const setCookie = signIn.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            const sessionToken = match?.[1] || '';
+            const sessionToken = extractSessionToken(signIn.headers);
 
             const sharedRes = await authedRequest(sessionToken, `/calendar/${newUserId}/shared`);
             const shared = await assertJson<SharedCalendar[]>(sharedRes);
@@ -330,9 +330,7 @@ describe('Share Registry', () => {
                 returnHeaders: true,
                 body: { email: 'teamuser@test.eigen.is', password: 'testpassword123' },
             });
-            const setCookie = signIn.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            const teamUserToken = match?.[1] || '';
+            const teamUserToken = extractSessionToken(signIn.headers);
 
             // Before joining team: should NOT have the shared items
             const preCalRes = await authedRequest(teamUserToken, `/calendar/${teamUserId}/shared`);
@@ -505,8 +503,7 @@ describe('Share Registry', () => {
                 returnHeaders: true,
                 body: { email, password: 'testpassword123' },
             });
-            const memberToken =
-                (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] || '';
+            const memberToken = extractSessionToken(signIn.headers);
 
             const preShared = await assertJson<DrivePath[]>(
                 await authedRequest(memberToken, `/drive/${memberId}/shared/with-me`),
@@ -640,8 +637,7 @@ describe('Share Registry', () => {
                     }),
                 );
                 expect(verifyRes.status).toBe(200);
-                const guestToken =
-                    (verifyRes.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] || '';
+                const guestToken = extractSessionToken(verifyRes.headers);
 
                 const { getUserByEmail } = await import('../../lib/user');
                 const guest = await getUserByEmail(guestEmail);

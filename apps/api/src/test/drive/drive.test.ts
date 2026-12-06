@@ -13,6 +13,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -31,12 +32,11 @@ import {
 } from '../setup';
 import { webdavRequest } from '../webdav/setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
 describe('Drive', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
     let aliceMountId: string;
 

@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, driveGet, drivePost, drivePut, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const MOUNT = 'default';
 const BOB_EMAIL = 'bob@test.eigen.is';
 
 describe('Delete of a direct share leaves it', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let folderId: string;
 
     beforeAll(async () => {

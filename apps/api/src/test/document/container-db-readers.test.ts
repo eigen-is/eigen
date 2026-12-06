@@ -7,13 +7,14 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import type { Mount } from '../../lib/mount';
 import { IDLE_CLOSE_MS } from '../../lib/mount/document-db';
+import type { TestContext } from '../setup';
 import { chatPost, driveGet, drivePost, getTestContext } from '../setup';
 
 // A reader, such as the content reindex, holds a container's data.db only while it reads. Once it lets
 // go, the database closes after the idle window, unless an open collab document still holds it.
 
 describe('container database readers', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     const mountId = 'default';
     let rootId: string;

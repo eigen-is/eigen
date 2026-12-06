@@ -1,12 +1,15 @@
 // The owner's home is the owner's alone: an admin who opens the owner's account sees no Backup section, as they see
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
-// delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
-// button spins while it saves and sends once however often it is pressed. A member on a proven SSO domain shows
-// whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member who signs in with
-// SSO an admin asks for a password first; a member only allowed or not yet allowed is promoted at once.
+// delete keeps its question busy until the page has left for the users list. A role change keeps the page contract:
+// it waits for Save, which spins while it saves and sends once however often it is pressed, Cmd+Enter saves it, and
+// a leave with it unsaved asks first. Cancel puts the saved role back. A member on a proven SSO domain shows
+// whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
+// an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
+// otherwise sends the one role write at once.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -26,16 +29,14 @@ const navigate = mock(async (_options: NavigateOptions) => {});
 const realRouter = { ...(await import('@tanstack/react-router')) };
 mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 const deleteUser = mock(async (_userId: string) => {});
-const updateRole = mock(async (_member: { memberId: string; userId: string; role: string }) => {});
+const setRole = mock(async (_input: { userId: string; role: string; password?: string }) => {});
 const allowSso = mock(async (_userIds: readonly string[]) => {});
-const makeAdmin = mock(async (_input: { memberId: string; userId: string; password: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
-    useMakeAdminWithPassword: () => ({ mutateAsync: makeAdmin, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
-    useUpdateMemberRole: () => ({ mutate: updateRole, mutateAsync: updateRole, isPending: false }),
+    useSetMemberRole: () => ({ mutateAsync: setRole, isPending: false }),
 }));
 const sections = {
     '../../../components/admin/backup-section': 'BackupSection',
@@ -54,6 +55,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const router = await import('@tanstack/react-router');
 const { UserDetail, UserDetailToolbar } = await import('../../../components/admin/user-detail');
 
 let unmount = async () => {};
@@ -63,16 +65,28 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
     id,
     name: 'Ada',
     email: 'ada@test.eigen.is',
-    memberId: `m-${id}`,
     role,
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,
     teams: [],
+    promotionNeedsPassword: false,
 });
 
+// In a memory router, since the role's leave guard asks the router.
 async function renderDetail(user: AdminUserRow) {
+    const root = router.createRootRoute({ component: router.Outlet });
+    const page = router.createRoute({
+        getParentRoute: () => root,
+        path: '/',
+        component: () => createElement(UserDetail, { user }),
+    });
+    const memory = router.createRouter({
+        routeTree: root.addChildren([page]),
+        history: router.createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    await memory.load();
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user, organizationId: 'org-1' })));
+    ({ container, unmount } = await renderInDocument(createElement(router.RouterProvider, { router: memory })));
     return container;
 }
 
@@ -109,16 +123,17 @@ test('Delete user keeps its question busy until the page has left for the users 
     const confirm = () => button(document.querySelector('[role="dialog"]') ?? document, 'Delete');
     await act(async () => confirm()?.click());
     expect(deleteUser.mock.calls).toEqual([[USER]]);
-    expect(navigate.mock.calls).toEqual([[{ to: '/users', search: {} }]]);
+    // An unsaved role change must not ask about leaving the page of an account that is gone.
+    expect(navigate.mock.calls).toEqual([[{ to: '/users', search: {}, ignoreBlocker: true }]]);
     expect(confirm()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => leave());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test('Save sends a role change once and spins while it saves', async () => {
+test('Save sends one role write once and spins while it saves', async () => {
     me = { id: 'admin-1' };
     const { promise: saved, resolve: save } = Promise.withResolvers<void>();
-    updateRole.mockImplementation(() => saved);
+    setRole.mockImplementation(() => saved);
     const detail = await renderDetail(account(USER, 'member'));
     const click = (element: Element | null | undefined) =>
         act(async () => {
@@ -129,11 +144,11 @@ test('Save sends a role change once and spins while it saves', async () => {
         });
     await click(detail.querySelector('[role="combobox"]'));
     await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
-    expect(updateRole).not.toHaveBeenCalled();
+    expect(setRole).not.toHaveBeenCalled();
     const saveButton = () => [...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save'));
     await click(saveButton());
     await click(saveButton());
-    expect(updateRole.mock.calls).toEqual([[{ memberId: `m-${USER}`, userId: USER, role: 'admin' }]]);
+    expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
     expect(saveButton()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => save());
     expect(saveButton()?.getAttribute('aria-busy')).toBeNull();
@@ -190,45 +205,77 @@ const prompt = () => document.querySelector('[role="dialog"]');
 const promptButton = (label: string) =>
     [...(prompt()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label);
 
-test('Save of admin on a member who signs in with SSO asks for a password, which Make admin sends', async () => {
+test('Save of admin asks for a password when the row says a promotion needs one, whatever the SSO state', async () => {
     me = { id: 'admin-1' };
-    updateRole.mockClear();
-    makeAdmin.mockClear();
-    const detail = await renderDetail({ ...account(USER, 'member'), sso: 'linked' });
-    await saveAsAdmin(detail);
-    expect(prompt()?.textContent).toContain('This person signs in with SSO, and an admin signs in with a password.');
-    expect(updateRole).not.toHaveBeenCalled();
-    await pick(promptButton('Make admin'));
-    expect(makeAdmin.mock.calls).toEqual([
-        [{ memberId: `m-${USER}`, userId: USER, password: expect.stringMatching(/^[a-zA-Z2-9]{12}$/) }],
-    ]);
-    expect(updateRole).not.toHaveBeenCalled();
-    expect(prompt()).toBeNull();
+    setRole.mockImplementation(async () => {});
+    for (const sso of [undefined, 'linked', 'allowed', 'eligible'] as const) {
+        setRole.mockClear();
+        const detail = await renderDetail({ ...account(USER, 'member'), sso, promotionNeedsPassword: true });
+        await saveAsAdmin(detail);
+        expect(prompt()?.textContent).toContain('From now on they sign in with this password.');
+        expect(setRole).not.toHaveBeenCalled();
+        await pick(promptButton('Make admin'));
+        expect(setRole.mock.calls).toEqual([
+            [{ userId: USER, role: 'admin', password: expect.stringMatching(/^[a-zA-Z2-9]{12}$/) }],
+        ]);
+        expect(prompt()).toBeNull();
+        await unmount();
+    }
 });
 
 test('Cancel on the password question changes nothing', async () => {
     me = { id: 'admin-1' };
-    updateRole.mockClear();
-    makeAdmin.mockClear();
-    const detail = await renderDetail({ ...account(USER, 'member'), sso: 'linked' });
+    setRole.mockClear();
+    const detail = await renderDetail({ ...account(USER, 'member'), promotionNeedsPassword: true });
     await saveAsAdmin(detail);
     await pick(promptButton('Cancel'));
     expect(prompt()).toBeNull();
-    expect(makeAdmin).not.toHaveBeenCalled();
-    expect(updateRole).not.toHaveBeenCalled();
+    expect(setRole).not.toHaveBeenCalled();
 });
 
-test('a member only allowed, or not yet allowed, is made an admin with no question', async () => {
+test('a member who has a password is made an admin with no question', async () => {
     me = { id: 'admin-1' };
-    updateRole.mockImplementation(async () => {});
-    for (const sso of ['allowed', 'eligible'] as const) {
-        updateRole.mockClear();
+    setRole.mockImplementation(async () => {});
+    for (const sso of [undefined, 'allowed', 'eligible'] as const) {
+        setRole.mockClear();
         const detail = await renderDetail({ ...account(USER, 'member'), sso });
         await saveAsAdmin(detail);
         expect(prompt()).toBeNull();
-        expect(updateRole.mock.calls).toEqual([[{ memberId: `m-${USER}`, userId: USER, role: 'admin' }]]);
+        expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
         await unmount();
     }
+});
+
+test('the role keeps the page contract', async () => {
+    me = { id: 'admin-1' };
+    setRole.mockReset();
+    setRole.mockImplementation(async () => {});
+    await expectFormContract({
+        kind: 'page',
+        render: () => createElement(UserDetail, { user: account(USER, 'member') }),
+        submitLabel: 'Save',
+        firstField: 'Role',
+        onSubmit: setRole,
+        // Radix hands the focus back to the select a task after it closes, as a person's next click comes later.
+        makeChanged: async () => {
+            await pick(document.querySelector('[role="combobox"]'));
+            await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+            await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        },
+        except: { focus: 'the detail opens on the account it shows, not on its role select' },
+    });
+});
+
+test('Cancel puts the saved role back and saves nothing', async () => {
+    me = { id: 'admin-1' };
+    setRole.mockClear();
+    const detail = await renderDetail(account(USER, 'member'));
+    await pick(detail.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+    expect(detail.querySelector('[role="combobox"]')?.textContent).toBe('Member');
+    expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.endsWith('Save'))).toBe(false);
+    expect(setRole).not.toHaveBeenCalled();
 });
 
 test('Reset password on a member who signs in with SSO says it ends their SSO sign-in', async () => {

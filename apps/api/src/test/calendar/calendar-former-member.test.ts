@@ -1,9 +1,3 @@
-// New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
-// edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
-// mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, and the
-// invitation by mail and nothing else on one that sends through a relay. No invitation waits for an account. A member
-// still on the event answers by mail for their own line. An organizer who swaps the deleted guest for the new holder in
-// one save invites the new holder, as a new guest.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
@@ -19,7 +13,7 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertRevivedJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -30,7 +24,7 @@ let sent: Mock<typeof mailer.sendMail>;
 beforeAll(async () => {
     await ensureServer();
     olivia = await createTestUser(`former-olivia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Olivia Former');
-    const calendars = await assertJson<CalendarItem[]>(
+    const calendars = await assertRevivedJson<CalendarItem[]>(
         await authedRequest(olivia.sessionToken, `/calendar/${olivia.id}/calendars`),
     );
     calendarId = findOrFail(calendars, (c) => c.isDefault).id;
@@ -70,7 +64,7 @@ function postEvent(title: string, emails: readonly string[]): Promise<Response> 
 }
 
 async function createEvent(title: string, emails: readonly string[]): Promise<CalendarEvent> {
-    return assertJson<CalendarEvent>(await postEvent(title, emails));
+    return assertRevivedJson<CalendarEvent>(await postEvent(title, emails));
 }
 
 // An event a phone stores in Olivia's calendar with one guest, as its client writes it.
@@ -106,12 +100,12 @@ async function saveEvent(event: CalendarEvent, body: object): Promise<Response> 
 async function eventsOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
     const from = Date.parse('2027-01-01T00:00:00Z') / 1000;
     const to = Date.parse('2028-01-01T00:00:00Z') / 1000;
-    return assertJson(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
+    return assertRevivedJson(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
 }
 
 // Anna is deleted, and an admin gives her address to a new account.
 async function replaceAnna(anna: TestUser): Promise<TestUser> {
-    await deleteUserCompletely(anna.id, null);
+    await deleteUserCompletely(anna.id);
     return createTestUser(anna.email, PASSWORD, 'New Anna');
 }
 
@@ -159,7 +153,7 @@ describe('a guest whose account was deleted', () => {
             endTime: new Date('2027-06-02T10:00:00Z'),
             data: { ...event.data, attendees: [...(event.data?.attendees ?? []), guest(watcher)] },
         });
-        const saved = await assertJson<CalendarEvent>(res);
+        const saved = await assertRevivedJson<CalendarEvent>(res);
         expect(saved.data?.attendees?.map((a) => [a.email, a.ref])).toEqual([
             [anna.email, anna.id],
             [watcher, undefined],
@@ -194,7 +188,7 @@ describe('a guest whose account was deleted', () => {
         const watcher = control();
         const watched = await createEvent('Cancelled with Bea', [bea.email, watcher]);
         await controlMailed(watcher);
-        await deleteUserCompletely(bea.id, null);
+        await deleteUserCompletely(bea.id);
         sent.mockClear();
 
         const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${watched.id}`, { method: 'DELETE' });
@@ -214,7 +208,7 @@ describe('a deleted guest the organizer swaps for the new holder of her address 
         const res = await saveEvent(event, {
             data: { ...event.data, attendees: [{ ...guest(anna.email), ref: newAnna.id }] },
         });
-        const saved = await assertJson<CalendarEvent>(res);
+        const saved = await assertRevivedJson<CalendarEvent>(res);
         expect(saved.data?.attendees).toHaveLength(1);
         expect<string | undefined>(saved.data?.attendees?.[0].ref).toBe(newAnna.id);
         return { anna, newAnna, event };
@@ -266,7 +260,7 @@ describe('an own-domain address', () => {
         expect(mailsTo(address)).toBe(0);
 
         const late = await createTestUser(address, PASSWORD, 'Late Lena');
-        const renamed = await assertJson<CalendarEvent>(res);
+        const renamed = await assertRevivedJson<CalendarEvent>(res);
         const again = await saveEvent(renamed, { title: 'After her account' });
         expect(again.status).toBe(200);
         expect(mailsTo(address)).toBe(0);
@@ -319,7 +313,7 @@ describe('an own-domain address', () => {
 
     test('that a phone adds after its member was deleted names the former member, and reaches nobody', async () => {
         const anna = await createTestUser(`former-phoned-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         const phoned = await putPhoned('Phoned with Anna', anna.email);
         expect<string | undefined>(phoned.data?.attendees?.[0].ref).toBe(anna.id);
 
@@ -338,7 +332,7 @@ describe('an own-domain address', () => {
     test('that a rehired member holds again is stamped with the live account', async () => {
         const address = `former-rehired-${crypto.randomUUID()}@test.eigen.is`;
         const first = await createTestUser(address, PASSWORD, 'Rita');
-        await deleteUserCompletely(first.id, null);
+        await deleteUserCompletely(first.id);
         const rehired = await createTestUser(address, PASSWORD, 'Rita');
 
         const event = await createEvent('Rita is back', [address]);
@@ -383,12 +377,12 @@ describe('a write that copies the people of an event with a deleted guest', () =
                 data: copiedPeople(watcher),
             }),
         });
-        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+        await expectNothingForNewAnna(await assertRevivedJson<CalendarEvent>(res), watcher);
     });
 
     test("keeps her on a move to another owner's calendar, and the new holder gets nothing", async () => {
         const bob = await createTestUser(`former-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bob');
-        const calendars = await assertJson<CalendarItem[]>(
+        const calendars = await assertRevivedJson<CalendarItem[]>(
             await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars`),
         );
         const bobsCalendar = findOrFail(calendars, (c) => c.isDefault).id;
@@ -404,7 +398,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
                 data: copiedPeople(watcher),
             }),
         });
-        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+        await expectNothingForNewAnna(await assertRevivedJson<CalendarEvent>(res), watcher);
     });
 
     test('keeps her stamp on a phone that moves the event and keeps the parameter', async () => {
@@ -422,7 +416,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
 
     test('refuses a former member a browser picks for an address that was never theirs', async () => {
         const leaver = await createTestUser(`former-leaver-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Leo');
-        await deleteUserCompletely(leaver.id, null);
+        await deleteUserCompletely(leaver.id);
         const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

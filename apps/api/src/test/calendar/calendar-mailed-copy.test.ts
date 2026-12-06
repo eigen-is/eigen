@@ -1,6 +1,3 @@
-// A copy that came by mail links to its sender's mailbox, an email reference, where a copy from this server links to a
-// Home. The link says where the answer goes: a mailbox hears by mail, a Home through the relay. A mailbox has no
-// Home, so asking for one is refused.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';

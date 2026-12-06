@@ -61,7 +61,7 @@ async function render(teamId: string) {
     const team: OrgTeam = { id: teamId, name: 'Design', createdAt: new Date('2026-10-01') };
     let container: HTMLElement;
     ({ container, unmount } = await renderInDocument(
-        createElement(AuthProvider, null, createElement(TeamMembersSection, { team, organizationId: 'org-1' })),
+        createElement(AuthProvider, null, createElement(TeamMembersSection, { team })),
     ));
     return container;
 }

@@ -22,6 +22,7 @@ import {
 } from '../fixtures/golden-documents';
 import { sheetsDocOf } from '../fixtures/sheets-book';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
@@ -30,7 +31,7 @@ import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_P
 // cannot change what the route hands back.
 
 const mountId = 'default';
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let docPath: DrivePath;
 let deckPath: DrivePath;
 let hatchedDeckPath: DrivePath;

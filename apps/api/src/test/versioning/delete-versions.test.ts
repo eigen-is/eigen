@@ -6,6 +6,7 @@ import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
 import { getUserById } from '../../lib/user';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -19,11 +20,9 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 // Delete history: an owner of the drive deletes every version of a document and of its comment threads.
 describe('DELETE .../file/:pathId/versions', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let aliceRootId: string;
     let teamOwner: string;

@@ -1,6 +1,7 @@
 // Sets a user's password without the old one. resetUserPassword is an admin's or the control socket's reset: it ends
 // every other way into the account, so only the new password opens it, and an account that had only an SSO login now
-// has a password. A guest has no password to reset.
+// has a password. A guest has no password to reset. checkPasswordLength is better-auth's length rule, for a password
+// Eigen sets itself, such as a new member's.
 
 import { auth } from '../auth/auth';
 import { setCredentialPassword } from '../auth/credential-password';
@@ -15,6 +16,12 @@ export async function resetUserPassword(user: User, password: string): Promise<v
     if (isGuest(user)) {
         throw new ApiError(400, `${user.email} is a guest. Guests sign in with a code by email, not a password.`);
     }
+    await checkPasswordLength(password);
+    await setCredentialPassword(user.id, password);
+    await revokeSignIns(user.id);
+}
+
+export async function checkPasswordLength(password: string): Promise<void> {
     const { minPasswordLength, maxPasswordLength } = (await auth.$context).password.config;
     if (password.length < minPasswordLength) {
         throw new ApiError(400, `The password needs at least ${minPasswordLength} characters.`);
@@ -22,6 +29,4 @@ export async function resetUserPassword(user: User, password: string): Promise<v
     if (password.length > maxPasswordLength) {
         throw new ApiError(400, `The password can have at most ${maxPasswordLength} characters.`);
     }
-    await setCredentialPassword(user.id, password);
-    await revokeSignIns(user.id);
 }

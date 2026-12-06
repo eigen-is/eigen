@@ -8,7 +8,7 @@ import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as userModule from '../../lib/user/user';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -29,7 +29,7 @@ const MIME = 'application/x-eigen-deleted-owner';
 const MIME_SEGMENT = 'application-x-eigen-deleted-owner';
 
 describe('Shared with me leaves out the items of a deleted owner', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
 
     beforeAll(async () => {

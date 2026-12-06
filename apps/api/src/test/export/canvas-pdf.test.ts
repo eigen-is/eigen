@@ -17,6 +17,7 @@ import { getHome } from '../../lib/home/get-home';
 import { seedVectorDoc } from '../fixtures/golden-documents';
 import type { Raster, Rgb } from '../pdf-test-helpers';
 import { pixelAt, rasterize, rasterizer, weasyPrintPython } from '../pdf-test-helpers';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // What a canvas PDF looks like, read off its pixels. WeasyPrint 68 loses two things a scaled or shifted
@@ -119,7 +120,7 @@ function area(frameId: string, x: number, y: number, height: number) {
 const suite = weasyPrintPython && rasterizer ? describe : describe.skip;
 
 suite('canvas PDF — text, opaque and translucent elements print wherever they sit', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let rootId: string;
 
     beforeAll(async () => {

@@ -1,6 +1,3 @@
-// The person stamp as the calendar server writes it: a web save and a CalDAV PUT look up each address they add and
-// stamp the person behind it, a picked reference is checked, and the copy an attendee on this server gets carries the
-// stamps of the guests and the organizer. Pinned on the stored bytes and on what the routes answer.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { eq } from 'drizzle-orm';

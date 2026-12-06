@@ -12,9 +12,6 @@ import {
 import { waitFor } from '../fault-storage-helpers';
 import { vcal } from '../ics-test-helpers';
 
-// What one `.ics` import promises per series: the series that landed stay, the one whose commit failed
-// leaves neither bytes nor rows, and a retry finishes the file without duplicating anything.
-
 const series = (uid: string, summary: string): string[] => [
     'BEGIN:VEVENT',
     `UID:${uid}`,

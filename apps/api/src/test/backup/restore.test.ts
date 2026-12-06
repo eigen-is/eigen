@@ -55,7 +55,7 @@ import { shareRegistry } from '../../lib/share/schema';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -67,17 +67,17 @@ import {
     driveGetList,
     drivePost,
     driveUpload,
+    extractSessionToken,
     firstMountId,
     getTestContext,
     openMountMetadata,
     rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
+    testServer,
 } from '../setup';
 import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const PASSWORD = 'testpassword123';
 // A share to an address with no account is what writes a share_registry row (acl-propagation.ts).
@@ -233,7 +233,7 @@ function mailSubjectsIn(homeFolder: string): string[] {
 }
 
 describe('Backup restoreHome', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let target: TestUser;
     let mountId: string;
     let rootId: string;
@@ -399,13 +399,16 @@ describe('Backup restoreHome', () => {
 
         artifact = await backup(target.id, new Date());
 
-        const listenPort = ctx.app.listen(0).server?.port;
-        expect(listenPort).toBeDefined();
-        port = listenPort!;
+        // Listening replaces the setup's loopback server, so mail handed to app.handle() needs its peer back.
+        const server = ctx.app.listen(0).server;
+        if (!server?.port) throw new Error('the app did not start listening');
+        server.requestIP = testServer.requestIP;
+        port = server.port;
     });
 
-    afterAll(() => {
-        ctx.app.stop();
+    afterAll(async () => {
+        await ctx.app.stop();
+        ctx.app.server = testServer;
     });
 
     test('puts the home back and keeps the changed state in .pre-restore', async () => {
@@ -1074,7 +1077,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
 });
 
 describe('Backup restore after the user is deleted', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let deleted: TestUser;
     let mountId: string;
     let rootId: string;
@@ -1160,9 +1163,8 @@ describe('Backup restore after the user is deleted', () => {
             returnHeaders: true,
             body: { email: deleted.email, password: PASSWORD },
         });
-        const token = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        expect(token).toBeTruthy();
-        expect(await rootNames(token![1], deleted.id, mountId, rootId)).toEqual([CHATS_FOLDER, 'gone-with-me.png']);
+        const token = extractSessionToken(signIn.headers);
+        expect(await rootNames(token, deleted.id, mountId, rootId)).toEqual([CHATS_FOLDER, 'gone-with-me.png']);
 
         // Deleting the user took the avatar with it; the archive puts it back.
         expect(existsSync(avatarPath)).toBe(true);
@@ -1288,7 +1290,7 @@ describe('Backup restore when a share row cannot be written', () => {
 describe('Backup restore of a team home', () => {
     // The primitive is owner-kind-agnostic, and a team home is the other half of what it covers:
     // no auth rows, no mail, no contacts — one calendar and the mounts an admin gave it.
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let ownerId: string;
     let mountId: string;
     let rootId: string;

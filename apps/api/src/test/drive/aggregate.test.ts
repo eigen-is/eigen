@@ -9,7 +9,7 @@ import { sharedPaths } from '../../lib/drive/shared-schema';
 import { clearHomeRestoring, getHome, markHomeRestoring } from '../../lib/home/get-home';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -29,7 +29,7 @@ const MIME = 'application/x-eigen-aggregate';
 const NAME_TOKEN = 'quillaggregatetoken';
 
 describe('Reads across homes', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let caller: User;
     let personalFile: DrivePath;
     let liveTeamFile: DrivePath;

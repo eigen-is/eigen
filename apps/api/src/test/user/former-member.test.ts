@@ -38,7 +38,7 @@ describe('Former members', () => {
 
     test('deleting a guest leaves none', async () => {
         const guest = await createTestGuest('Former Guest');
-        await deleteUserCompletely(guest.id, null);
+        await deleteUserCompletely(guest.id);
         expect(rowsOf(guest.id)).toEqual([]);
     });
 
