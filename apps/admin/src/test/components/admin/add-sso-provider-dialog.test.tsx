@@ -1,10 +1,11 @@
 // Add sign-in provider keeps the dialog contract. It states the rule that the login system never reuses a person's ID
 // and what the mail domain gives, takes the client secret in a password field, sends the four values and opens the new
-// provider, where its redirect address shows. A taken or malformed domain's refusal shows the server's words under
-// Domain, and any other refusal shows them under Issuer.
+// provider, where its redirect address shows. A malformed domain is refused before it is sent, a taken domain's
+// refusal shows the server's words under Domain, and a 400 shows them under Issuer.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import type { SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -112,19 +113,19 @@ test("a taken domain shows the server's words under Domain, and editing the doma
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
 });
 
-test("a malformed domain's refusal shows the server's words under Domain", async () => {
-    addProvider.mockImplementationOnce(async () => {
-        throw new AppError({ status: 400, error: { status: 400, value: 'Enter one domain, such as acme.com' } });
-    });
+test('a malformed domain is refused under Domain without reaching the server', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
     await fillIn();
+    await type('Domain', 'https://acme.com');
     await act(async () => addButton()?.click());
+    expect(addProvider).not.toHaveBeenCalled();
     expect(dialog()).not.toBeNull();
-    expect(messageUnder('Domain')).toBe('Enter one domain, such as acme.com');
+    expect(messageUnder('Domain')).toBe(FIELD_MESSAGES.invalidDomain);
+    expect(document.activeElement).toBe(field('Domain'));
     expect(field('Issuer').getAttribute('aria-invalid')).toBeNull();
 });
 
-test("any other refusal shows the server's words under Issuer, and the next Add clears them", async () => {
+test("a 400 shows the server's words under Issuer, and the next Add clears them", async () => {
     const message =
         'The login system is on a private network. List https://login.acme.com in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
     addProvider.mockImplementationOnce(async () => {

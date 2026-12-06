@@ -1,9 +1,11 @@
 // The owner's dialog that adds a sign-in provider, such as a company's authentik or Keycloak, for one domain. The
 // single sign-on page opens it from the + in its toolbar. The server reads the provider's addresses from the issuer,
 // and the new provider opens in the page's detail, where its redirect address and DNS record show. A refusal the
-// owner can fix here shows under its field, such as a taken domain under Domain or unreadable settings under Issuer.
+// owner can fix here shows under its field, such as a malformed or taken domain under Domain or unreadable settings
+// under Issuer.
 
 import { isRefusedSsoAdd, useAddSsoProvider } from '@workspace/lib/settings';
+import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { useState } from 'react';
@@ -42,15 +44,17 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
             changed={domain !== '' || issuer !== '' || clientId !== '' || clientSecret !== ''}
             submitLabel="Add"
             onSubmit={async () => {
-                if (![domain, issuer, clientId, clientSecret].every((value) => value.trim())) return false;
+                const domainValid = validateDomainName(domain);
+                if (!domainValid && domain.trim()) setDomainError(FIELD_MESSAGES.invalidDomain);
+                if (!domainValid || ![issuer, clientId, clientSecret].every((value) => value.trim())) return false;
                 setIssuerError(undefined);
                 try {
                     const provider = await addProvider.mutateAsync({ domain, issuer, clientId, clientSecret });
                     onAdded(provider.providerId);
                 } catch (error) {
                     if (!isRefusedSsoAdd(error)) throw error;
-                    // The server's one 400 about the domain asks for one; every other 400 is about the issuer.
-                    if (error.status === 409 || error.message.startsWith('Enter one domain')) {
+                    // The form checked the domain's shape, so a 400 is about the issuer.
+                    if (error.status === 409) {
                         setDomainError(error.message);
                     } else {
                         setIssuerError(error.message);

@@ -14,6 +14,7 @@ import {
 } from '@better-auth/sso';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
+import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { and, eq, like } from 'drizzle-orm';
 import { account, ssoProvider, user, verification } from '../../../auth-schema';
 import { addressDomain, isMemberDomain, updateServerConfig } from '../config/server-config';
@@ -23,7 +24,6 @@ import { getAdminGuestRows } from '../user/admin-users';
 import { deleteUserCompletely } from '../user/delete-user';
 import { AUTH_BASE_URL, auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
 
-const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const NO_EXPIRY = new Date('9999-12-31');
 
 type ProviderRow = typeof ssoProvider.$inferSelect;
@@ -34,10 +34,7 @@ export function listSsoProviders(): SsoProvider[] {
 
 export async function addSsoProvider(input: SsoProviderInput, headers: Headers): Promise<SsoProvider> {
     const domain = input.domain.trim().toLowerCase();
-    const labels = domain.split('.');
-    // The last label holds a letter, so an address such as 10.0.0.1 is no domain.
-    const valid = labels.length >= 2 && labels.every((label) => DOMAIN_LABEL.test(label)) && /[a-z][^.]*$/.test(domain);
-    if (domain.length > 253 || !valid) throw new ApiError(400, 'Enter one domain, such as acme.com');
+    if (!validateDomainName(domain)) throw new ApiError(400, FIELD_MESSAGES.invalidDomain);
     // A hash keeps the TXT record's name one DNS label and the id off the plugin's reserved ones, and a re-add of the
     // domain gets the same redirect address.
     const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
