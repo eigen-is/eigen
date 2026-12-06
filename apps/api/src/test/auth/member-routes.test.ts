@@ -113,6 +113,18 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
+        test('with role owner is 422 and makes nothing', async () => {
+            const email = address('made-owner');
+            const res = await create(admin.sessionToken, {
+                name: 'Made Owner',
+                email,
+                password: PASSWORD,
+                role: 'owner',
+            });
+            expect(res.status).toBe(422);
+            expect(await getUserByEmail(email)).toBeNull();
+        });
+
         test('an outside, reserved, taken or malformed address and a short password are 400 and make nothing', async () => {
             const taken = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, ctx.bob.user.email));
             for (const [email, password] of [
@@ -163,13 +175,17 @@ describe('the member routes', () => {
             expect(await getOrgRole(olga.id)).toBe('member');
         });
 
-        test("the owner's row is refused, for an admin and for the owner herself", async () => {
+        test("the owner's row is refused, for an admin and for the owner herself, and her password stays", async () => {
             for (const caller of [admin, ctx.alice.user]) {
-                const res = await setRole(caller.sessionToken, ctx.alice.user.id, { role: 'member' });
-                expect(res.status).toBe(403);
-                expect(await res.text()).toBe("The owner's role can't be changed");
+                for (const body of [{ role: 'member' }, { role: 'admin', password: NEW_PASSWORD }]) {
+                    const res = await setRole(caller.sessionToken, ctx.alice.user.id, body);
+                    expect(res.status).toBe(403);
+                    expect(await res.text()).toBe("The owner's role can't be changed");
+                }
             }
             expect((await getOrgOwner())?.id).toBe(ctx.alice.user.id);
+            expect(await hasSession(ctx.alice.user.sessionToken)).toBe(true);
+            expect(await signsIn(ctx.alice.user.email, PASSWORD)).toBe(true);
         });
 
         test('a guest and an account outside the org are 400, an unknown id 404', async () => {
@@ -275,8 +291,11 @@ describe('the member routes', () => {
             const guest = await createTestGuest('Role Setter');
             for (const person of [wim, guest]) {
                 const before = (await getUserById(person.id))?.role;
-                const res = await send(person.sessionToken, 'POST', '/auth/update-user', { role: 'admin' });
-                expect(res.status).toBe(400);
+                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
+                    name: 'Role Setter',
+                    role: 'admin',
+                });
+                expect((await assertJson<{ message: string }>(res, 400)).message).toBe('role is not allowed to be set');
                 expect((await getUserById(person.id))?.role).toBe(before);
             }
         });

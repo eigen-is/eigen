@@ -16,7 +16,7 @@ describe('Reserved mail addresses', () => {
         ).rejects.toThrow(/reserved/i);
     });
 
-    test('POST /settings/users returns 4xx for a reserved address', async () => {
+    test('POST /settings/users returns 400 for a reserved address', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -27,8 +27,7 @@ describe('Reserved mail addresses', () => {
                 role: 'member',
             }),
         });
-        expect(res.status).toBeGreaterThanOrEqual(400);
-        expect(res.status).toBeLessThan(500);
+        expect(res.status).toBe(400);
         expect(await res.text()).toMatch(/reserved/i);
     });
 
