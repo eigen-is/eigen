@@ -5,7 +5,7 @@ import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
 import { useIsOrgOwner, useSetupStatus } from '@workspace/lib/admin';
 import { useAuth } from '@workspace/lib/auth';
 import { SETUP_LINK_PARAM } from '@workspace/lib/constants/setup';
-import { useServerSettings } from '@workspace/lib/settings';
+import { usePublicConfig } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
 import { Button } from '@workspace/ui/components/button';
 import { AppShell, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
@@ -55,9 +55,8 @@ function AdminApp() {
 }
 
 function AuthenticatedAdmin() {
-    const { data: serverSettings } = useServerSettings();
+    const { data: config } = usePublicConfig();
     const isOwner = useIsOrgOwner();
-    const waitlistEnabled = serverSettings?.onboarding?.waitlist?.enabled ?? false;
 
     return (
         <AppShell
@@ -65,7 +64,7 @@ function AuthenticatedAdmin() {
             rootRoute={Route}
             sidebarMode="collapsible"
             sidebar={({ condensed }) => (
-                <AdminSidebar condensed={condensed} isOwner={isOwner} waitlistEnabled={waitlistEnabled} />
+                <AdminSidebar condensed={condensed} isOwner={isOwner} waitlistEnabled={config?.waitlistEnabled} />
             )}
         >
             <Outlet />

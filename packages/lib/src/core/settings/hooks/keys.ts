@@ -3,6 +3,7 @@
 // ownerId in its key.
 
 import type { QueryClient } from '@tanstack/react-query';
+import { invalidatePublicConfig } from '../../public/hooks/keys';
 
 export const settingsKeys = {
     all: ['settings'] as const,
@@ -21,8 +22,10 @@ export const ssoKeys = {
     dnsStep: (providerId: string) => [...ssoKeys.all, 'dns-step', providerId] as const,
 };
 
+// The public config carries some of the settings, such as whether the waitlist is on.
 export function invalidateServerSettings(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: settingsKeys.server() });
+    invalidatePublicConfig(queryClient);
 }
 
 export function invalidateServerS3Config(queryClient: QueryClient): void {

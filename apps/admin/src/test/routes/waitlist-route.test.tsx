@@ -32,6 +32,8 @@ const mutation = () => ({
 const reject = mutation();
 // The signed-in user's role in the organization, which the Admin app's guard reads.
 let myRole = 'owner';
+// Only the owner may read the server settings, so the app shell must not ask for them.
+const readServerSettings = mock(() => ({ data: undefined }));
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -56,9 +58,9 @@ mock.module('@workspace/lib/admin', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'o1' }, isLoading: false }),
+    usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: true }, isLoading: false }),
 }));
-mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: () => ({ data: undefined }) }));
+mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: readServerSettings }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -82,6 +84,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     reject.mutate.mockClear();
+    readServerSettings.mockClear();
     myRole = 'owner';
 });
 
@@ -135,6 +138,12 @@ test('Reject is its own button, not an X', async () => {
     expect(rejectButton?.querySelector('.lucide-x')).toBeNull();
     await click(rejectButton);
     expect(reject.mutate.mock.calls.map(([id]) => id)).toEqual(['w1']);
+});
+
+test("the sidebar's Waitlist comes from the public config, with no read of the server settings", async () => {
+    await open('/waitlist');
+    expect(document.querySelector('a[href="/waitlist"]')).not.toBeNull();
+    expect(readServerSettings).not.toHaveBeenCalled();
 });
 
 test('a member who is no admin gets no waitlist, only word that the page needs an admin', async () => {
