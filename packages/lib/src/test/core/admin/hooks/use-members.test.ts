@@ -9,44 +9,15 @@ const realAuthClientModule = await import('../../../../core/auth/hooks/use-auth-
 const realAuthContextModule = await import('../../../../core/auth/auth-context');
 const realApiModule = { ...(await import('../../../../core/api')) };
 
-type ListMembersQuery = {
-    organizationId: string;
-    limit?: number;
-    offset?: number;
-    filterField?: string;
-    filterValue?: string;
-};
+type ListMembersQuery = { organizationId: string; limit?: number; offset?: number };
 const PAGE = 100;
 const TOTAL = 103;
 const calls: ListMembersQuery[] = [];
 const authCalls: [string, unknown][] = [];
-// The refusal the next setRole answers with, if any.
-let setRoleError: { status: number; message: string } | null = null;
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     authClient: {
-        admin: {
-            createUser: async (body: { email: string }) => {
-                authCalls.push(['createUser', body]);
-                return { data: { user: { id: 'new-user', email: body.email } }, error: null };
-            },
-            setRole: async (body: unknown) => {
-                authCalls.push(['setRole', body]);
-                return setRoleError ? { data: null, error: setRoleError } : { data: {}, error: null };
-            },
-        },
         organization: {
-            updateMemberRole: async (body: unknown) => {
-                authCalls.push(['updateMemberRole', body]);
-                return { data: {}, error: null };
-            },
             listMembers: async ({ query }: { query: ListMembersQuery }) => {
-                if (query.filterField === 'userId') {
-                    authCalls.push(['listMembers', query]);
-                    return {
-                        data: { members: [{ id: 'new-member', userId: query.filterValue }], total: 1 },
-                        error: null,
-                    };
-                }
                 calls.push(query);
                 // better-auth serves 100 rows when no limit is given
                 const offset = query.offset ?? 0;
@@ -66,18 +37,13 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
 mock.module('../../../../core/auth/auth-context', () => ({
     useAuth: () => ({ user: { id: 'u0', role: 'member' } }),
 }));
-// The API's answer to the next password reset, which a test may make a refusal.
-let passwordReply: { data: unknown; error: unknown; status: number } = {
-    data: { success: true },
-    error: null,
-    status: 200,
-};
-// The API's answer to the next SSO mark, which a test may make a refusal.
-let markReply: { data: unknown; error: unknown; status: number } = {
-    data: { success: true },
-    error: null,
-    status: 200,
-};
+type Reply = { data: unknown; error: unknown; status: number };
+const OK: Reply = { data: { success: true }, error: null, status: 200 };
+// The API's answers to the next write of each kind, which a test may make a refusal.
+let passwordReply = OK;
+let markReply = OK;
+let roleReply = OK;
+let createReply: Reply = { data: { id: 'new-user' }, error: null, status: 200 };
 mock.module('../../../../core/api', () => ({
     ...realApiModule,
     settingsApi: {
@@ -88,8 +54,18 @@ mock.module('../../../../core/api', () => ({
                     return passwordReply;
                 },
             },
+            role: {
+                put: async (body: unknown) => {
+                    authCalls.push(['role', { userId, body }]);
+                    return roleReply;
+                },
+            },
         }),
         users: {
+            post: async (body: unknown) => {
+                authCalls.push(['create', body]);
+                return createReply;
+            },
             'sso-mark': {
                 put: async (body: unknown) => {
                     authCalls.push(['sso-mark', body]);
@@ -110,8 +86,9 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
-const { useAllowSso, useCreateUser, useMakeAdminWithPassword, useMembers, useResetUserPassword, useUpdateMemberRole } =
-    await import('../../../../core/admin/hooks/use-members');
+const { useAllowSso, useCreateUser, useMembers, useResetUserPassword, useSetMemberRole } = await import(
+    '../../../../core/admin/hooks/use-members'
+);
 
 type Result = ReturnType<typeof useMembers>;
 
@@ -145,30 +122,6 @@ test('useMembers pages through list-members until every member is loaded', async
     await act(() => root.unmount());
 });
 
-test('useCreateUser makes an admin an organization admin the way the Role select does', async () => {
-    const seen: { latest: ReturnType<typeof useCreateUser> | null } = { latest: null };
-    function CreateHarness() {
-        seen.latest = useCreateUser('org1');
-        return null;
-    }
-    const queryClient = new QueryClient();
-    const root = createRoot(document.createElement('div'));
-    await act(async () => {
-        root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(CreateHarness)));
-    });
-    await act(async () => {
-        await seen.latest?.mutateAsync({ name: 'Ada', email: 'ada@eigen.test', password: 'pw', role: 'admin' });
-    });
-
-    expect(authCalls).toEqual([
-        ['createUser', { name: 'Ada', email: 'ada@eigen.test', password: 'pw' }],
-        ['listMembers', { organizationId: 'org1', filterField: 'userId', filterValue: 'new-user' }],
-        ['updateMemberRole', { memberId: 'new-member', role: 'admin', organizationId: 'org1' }],
-        ['setRole', { userId: 'new-user', role: 'admin' }],
-    ]);
-    await act(() => root.unmount());
-});
-
 // Runs one mutation of a hook and records what it invalidated, and its failure if any.
 async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
     authCalls.length = 0;
@@ -190,40 +143,42 @@ async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown
     return { invalidated, failure };
 }
 
-test('a role save refused after the member role was written fails, and still reads the members and users again', async () => {
-    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
-    const update = await mutate(() => useUpdateMemberRole('org1'), {
-        memberId: 'm1',
-        userId: 'u1',
-        role: 'admin' as const,
-    });
-    const updateCalls = authCalls.map(([call]) => call);
-    const create = await mutate(() => useCreateUser('org1'), {
-        name: 'Ada',
-        email: 'ada@eigen.test',
-        password: 'pw',
-        role: 'admin' as const,
-    });
-    setRoleError = null;
+const refusal = (status: number, value: string): Reply => ({ data: null, error: { status, value }, status });
 
-    expect(updateCalls).toEqual(['updateMemberRole', 'setRole']);
-    for (const { failure, invalidated } of [update, create]) {
-        expect(failure).toMatchObject({ status: 403, message: 'You are not allowed to change users role' });
+test('useCreateUser creates the account with its role in one request, and reads the members and users again', async () => {
+    const input = { name: 'Ada', email: 'ada@eigen.test', password: 'correct horse', role: 'admin' as const };
+    calls.length = 0;
+    const done = await mutate(() => useCreateUser('org1'), input);
+    expect(authCalls).toEqual([['create', input]]);
+    expect(calls).toEqual([]);
+    createReply = refusal(400, 'An account with this address already exists');
+    const failed = await mutate(() => useCreateUser('org1'), input);
+    createReply = { data: { id: 'new-user' }, error: null, status: 200 };
+    expect(failed.failure).toMatchObject({ status: 400, message: 'An account with this address already exists' });
+    for (const { invalidated } of [done, failed]) {
         expect(hasKey(invalidated, adminKeys.members('org1'))).toBe(true);
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
     }
 });
 
-test("a demotion takes the user's own admin role away first, so a refusal leaves both roles admin", async () => {
-    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
-    const { failure } = await mutate(() => useUpdateMemberRole('org1'), {
-        memberId: 'm1',
-        userId: 'u1',
-        role: 'member' as const,
-    });
-    setRoleError = null;
-    expect(failure).toMatchObject({ status: 403 });
-    expect(authCalls).toEqual([['setRole', { userId: 'u1', role: 'user' }]]);
+test('useSetMemberRole sends one role write, with the password when one is given', async () => {
+    await mutate(() => useSetMemberRole('org1'), { userId: 'u1', role: 'member' as const });
+    expect(authCalls).toEqual([['role', { userId: 'u1', body: { role: 'member' } }]]);
+    await mutate(() => useSetMemberRole('org1'), { userId: 'u1', role: 'admin' as const, password: 'correct horse' });
+    expect(authCalls).toEqual([['role', { userId: 'u1', body: { role: 'admin', password: 'correct horse' } }]]);
+});
+
+test('a role write reads the members and users again however it ends, since a failure may follow the password', async () => {
+    const done = await mutate(() => useSetMemberRole('org1'), { userId: 'u1', role: 'admin' as const });
+    roleReply = refusal(409, 'This person is no longer a member of the organization');
+    const failed = await mutate(() => useSetMemberRole('org1'), { userId: 'u1', role: 'admin' as const });
+    roleReply = OK;
+    expect(done.failure).toBeNull();
+    expect(failed.failure).toMatchObject({ status: 409 });
+    for (const { invalidated } of [done, failed]) {
+        expect(hasKey(invalidated, adminKeys.members('org1'))).toBe(true);
+        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    }
 });
 
 test('useAllowSso marks exactly the given accounts and refreshes the users list', async () => {
@@ -235,9 +190,9 @@ test('useAllowSso marks exactly the given accounts and refreshes the users list'
 test('a refused SSO mark reads the users list again, since one account no longer qualifies', async () => {
     const reason =
         "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO";
-    markReply = { data: null, error: { status: 400, value: reason }, status: 400 };
+    markReply = refusal(400, reason);
     const { invalidated, failure } = await mutate(useAllowSso, ['u1', 'u2']);
-    markReply = { data: { success: true }, error: null, status: 200 };
+    markReply = OK;
     expect(failure).toMatchObject({ status: 400, message: reason });
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
@@ -245,53 +200,9 @@ test('a refused SSO mark reads the users list again, since one account no longer
 test('a password reset reads the users list again however it ends, since it ends an SSO sign-in', async () => {
     const done = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
     expect(authCalls).toEqual([['password', { userId: 'u1', password: 'correct horse' }]]);
-    passwordReply = { data: null, error: { status: 500, value: 'Internal Server Error' }, status: 500 };
+    passwordReply = refusal(500, 'Internal Server Error');
     const failed = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
-    passwordReply = { data: { success: true }, error: null, status: 200 };
+    passwordReply = OK;
     expect(failed.failure).toMatchObject({ status: 500 });
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
-});
-
-test('making an SSO member an admin sets the password first, then both roles', async () => {
-    const { invalidated, failure } = await mutate(() => useMakeAdminWithPassword('org1'), {
-        memberId: 'm1',
-        userId: 'u1',
-        password: 'correct horse',
-    });
-    expect(failure).toBeNull();
-    expect(authCalls).toEqual([
-        ['password', { userId: 'u1', password: 'correct horse' }],
-        ['updateMemberRole', { memberId: 'm1', role: 'admin', organizationId: 'org1' }],
-        ['setRole', { userId: 'u1', role: 'admin' }],
-    ]);
-    expect(hasKey(invalidated, adminKeys.users())).toBe(true);
-    expect(hasKey(invalidated, adminKeys.members('org1'))).toBe(true);
-});
-
-test('a refused password changes no role', async () => {
-    passwordReply = {
-        data: null,
-        error: { status: 400, value: 'The password needs at least 8 characters.' },
-        status: 400,
-    };
-    const { failure } = await mutate(() => useMakeAdminWithPassword('org1'), {
-        memberId: 'm1',
-        userId: 'u1',
-        password: 'short',
-    });
-    passwordReply = { data: { success: true }, error: null, status: 200 };
-    expect(authCalls.map(([call]) => call)).toEqual(['password']);
-    expect(failure).toMatchObject({ status: 400 });
-});
-
-test('a role write that fails after the password still refreshes the users list', async () => {
-    setRoleError = { status: 403, message: 'You are not allowed to change users role' };
-    const { invalidated, failure } = await mutate(() => useMakeAdminWithPassword('org1'), {
-        memberId: 'm1',
-        userId: 'u1',
-        password: 'correct horse',
-    });
-    setRoleError = null;
-    expect(failure).toMatchObject({ status: 403 });
-    expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });

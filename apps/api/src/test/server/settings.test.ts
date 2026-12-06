@@ -1205,8 +1205,8 @@ describe('GET /settings/users', () => {
         const rows: AdminUserRow[] = await res.json();
         const orphan = rows.find((r) => r.id === 'orphan-test-id');
         expect(orphan?.role).toBeNull();
-        expect(orphan?.memberId).toBeNull();
         expect(rows.find((r) => r.id === 'guest-test-id')).toBeUndefined();
+        for (const row of rows) expect(row).not.toHaveProperty('memberId');
         const aliceRow = rows.find((r) => r.email === 'alice@test.eigen.is');
         expect(aliceRow?.role).toBe('owner');
         expect(aliceRow?.lastActiveAt).not.toBeNull();
@@ -1276,7 +1276,7 @@ describe('GET /settings/users/guests', () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/guests');
         const rows = await assertJson<AdminUserRow[]>(res);
         const guest = rows.find((r) => r.id === 'guest-row-id');
-        expect(guest).toMatchObject({ name: 'Guest Row', memberId: null, role: null, teams: [] });
+        expect(guest).toMatchObject({ name: 'Guest Row', role: null, teams: [] });
         expect(guest?.lastActiveAt).not.toBeNull();
         expect(rows.find((r) => r.email === 'alice@test.eigen.is')).toBeUndefined();
         await db.delete(user).where(eq(user.id, 'guest-row-id'));

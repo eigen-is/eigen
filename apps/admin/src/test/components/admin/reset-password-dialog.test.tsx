@@ -39,7 +39,7 @@ function Toolbar({ sso }: { sso?: AdminUserRow['sso'] }) {
         id: 'u1',
         name: 'Ada',
         email: 'ada@acme.com',
-        memberId: 'm1',
+        promotionNeedsPassword: false,
         role: 'member',
         createdAt: new Date(0),
         lastActiveAt: null,

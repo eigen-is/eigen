@@ -1,7 +1,8 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
-// its org role, teams, last activity, whether making it an admin needs a password and, for a plain member on a proven
-// sign-in provider's domain, its SSO state. allowSso marks such members so their first SSO sign-in links them. getAllUsersUsage sizes each home from its
-// folder and databases without booting it, a few at once, and caches the result for a few minutes.
+// its org role, teams, last activity, whether making it an admin needs a password and, for a plain member on a
+// proven sign-in provider's domain, its SSO state. allowSso marks such members so their first SSO sign-in links
+// them. getAllUsersUsage sizes each home from its folder and databases without booting it, a few at once, and caches
+// the result for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -111,7 +112,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         .all();
     const members = orgId
         ? db
-              .select({ id: member.id, userId: member.userId, role: member.role })
+              .select({ userId: member.userId, role: member.role })
               .from(member)
               .where(eq(member.organizationId, orgId))
               .all()
@@ -141,17 +142,17 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             .map((row) => row.domain),
     );
     const loginsByUser = Map.groupBy(getLogins(undefined), (login) => login.userId);
-    const memberByUser = new Map(members.map((m) => [m.userId, m]));
+    const roleByUser = new Map(members.map((m) => [m.userId, m.role]));
     const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
     const teamsByUser = Map.groupBy(teamRows, (row) => row.userId);
     return users.map((u) => {
-        const m = memberByUser.get(u.id);
+        const role = roleByUser.get(u.id) ?? null;
         const seen = [u.lastLoginAt, sessionByUser.get(u.id)].filter((d): d is Date => d != null);
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
         const logins = loginsByUser.get(u.id) ?? [];
         let sso: AdminUserRow['sso'];
         // Exactly 'member', so a role list such as 'admin,member' fails closed.
-        if (m?.role === 'member' && provenDomains.has(addressDomain(u.email))) {
+        if (role === 'member' && provenDomains.has(addressDomain(u.email))) {
             if (logins.some((login) => login.providerId !== CREDENTIAL_PROVIDER_ID)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }
@@ -159,8 +160,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             id: u.id,
             name: u.name,
             email: u.email,
-            memberId: m?.id ?? null,
-            role: m?.role ?? null,
+            role,
             createdAt: u.createdAt,
             lastActiveAt,
             teams: (teamsByUser.get(u.id) ?? []).map(({ id, name }) => ({ id, name })),
