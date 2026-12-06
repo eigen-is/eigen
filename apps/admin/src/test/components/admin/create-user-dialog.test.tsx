@@ -1,7 +1,8 @@
 // Create user keeps the dialog contract and turns the username into an address on the server's mail domain:
 // lowercase, and anything an admin pastes after an @ dropped. It suggests a password in clear text, so Chrome fills in
 // no saved login, with a button that copies it. Create with a field missing or wrong names the problem under each
-// field and creates nothing, and the dialog shows no form until the server's config has loaded.
+// field and creates nothing, an address the server already has shows under the username, and the dialog shows no form
+// until the server's config has loaded.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -30,6 +31,7 @@ afterAll(() => {
 });
 
 const { act, createElement, useState } = await import('react');
+const { AppError } = await import('@workspace/lib/api-error');
 const { CreateUserDialog } = await import('../../../components/admin/create-user-dialog');
 
 let unmount = async () => {};
@@ -106,6 +108,25 @@ test('Create with every field missing or wrong names each problem under its fiel
     expect(messageUnder('Username')).toBe('Username must be 2-30 characters');
     expect(messageUnder('Password')).toBe(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     expect(createUser).not.toHaveBeenCalled();
+});
+
+test('an address the server already has shows under the username, and a new username clears it', async () => {
+    const taken = 'An account with this address already exists';
+    createUser.mockImplementationOnce(async () => {
+        throw new AppError({ status: 409, error: { status: 409, value: { message: taken } } });
+    });
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await fill({ Name: 'Ada', Username: 'ada', Password: 'correct horse' });
+    await create();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(messageUnder('Username')).toBe(taken);
+    expect(document.activeElement).toBe(field('Username'));
+
+    await type('Username', 'ada2');
+    expect(messageUnder('Username')).toBeUndefined();
+    await create();
+    expect(createUser.mock.calls.at(-1)?.[0].email).toBe('ada2@example.org');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
 test('the dialog shows no form until the config has loaded', async () => {

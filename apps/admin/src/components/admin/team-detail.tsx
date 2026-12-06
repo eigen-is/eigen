@@ -82,7 +82,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
 
             <Separator />
 
-            <TeamMembersSection team={team} organizationId={organizationId} />
+            <TeamMembersSection team={team} />
         </div>
     );
 }

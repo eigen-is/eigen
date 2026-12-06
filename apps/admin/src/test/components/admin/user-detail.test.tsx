@@ -1,7 +1,8 @@
 // The owner's home is the owner's alone: an admin who opens the owner's account sees no Backup section, as they see
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
 // delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
-// button spins while it saves and sends once however often it is pressed. A member on a proven SSO domain shows
+// button spins while it saves and sends once however often it is pressed, holds a leave until it is saved or cancelled,
+// and Cmd+Enter saves it. A member on a proven SSO domain shows
 // whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
 // an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
 // otherwise sends the one role write at once.
@@ -24,8 +25,17 @@ let me = { id: 'admin-1' };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: me }) }));
 const navigate = mock(async (_options: NavigateOptions) => {});
+// The leave guard's question to the router: whether a navigation now would be held.
+let holdsLeave = () => false;
 const realRouter = { ...(await import('@tanstack/react-router')) };
-mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
+mock.module('@tanstack/react-router', () => ({
+    ...realRouter,
+    useNavigate: () => navigate,
+    useBlocker: ({ shouldBlockFn }: { shouldBlockFn: (args: unknown) => boolean }) => {
+        holdsLeave = () => shouldBlockFn({ current: { pathname: '/users' }, next: { pathname: '/teams' } });
+        return { status: 'idle' };
+    },
+}));
 const deleteUser = mock(async (_userId: string) => {});
 const setRole = mock(async (_input: { userId: string; role: string; password?: string }) => {});
 const allowSso = mock(async (_userIds: readonly string[]) => {});
@@ -71,7 +81,7 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
 
 async function renderDetail(user: AdminUserRow) {
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user, organizationId: 'org-1' })));
+    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user })));
     return container;
 }
 
@@ -196,7 +206,7 @@ test('Save of admin asks for a password when the row says a promotion needs one,
         setRole.mockClear();
         const detail = await renderDetail({ ...account(USER, 'member'), sso, promotionNeedsPassword: true });
         await saveAsAdmin(detail);
-        expect(prompt()?.textContent).toContain('Ada gets this password');
+        expect(prompt()?.textContent).toContain('From now on they sign in with this password.');
         expect(setRole).not.toHaveBeenCalled();
         await pick(promptButton('Make admin'));
         expect(setRole.mock.calls).toEqual([
@@ -228,6 +238,28 @@ test('a member who has a password is made an admin with no question', async () =
         expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
         await unmount();
     }
+});
+
+test('a changed role holds a leave until it is saved or cancelled, and Cmd+Enter saves it', async () => {
+    me = { id: 'admin-1' };
+    setRole.mockReset();
+    setRole.mockImplementation(async () => {});
+    const detail = await renderDetail(account(USER, 'member'));
+    expect(holdsLeave()).toBe(false);
+    await pick(detail.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    expect(holdsLeave()).toBe(true);
+    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+    expect(holdsLeave()).toBe(false);
+
+    await pick(detail.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    const trigger = detail.querySelector('[role="combobox"]');
+    await act(async () => {
+        trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
 });
 
 test('Reset password on a member who signs in with SSO says it ends their SSO sign-in', async () => {

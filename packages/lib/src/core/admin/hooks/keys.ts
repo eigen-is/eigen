@@ -11,7 +11,6 @@ export const adminKeys = {
     // Under members, so a role save that refreshes the members refreshes the caller's own role too.
     memberRole: (orgId: string, userId: string) => [...adminKeys.members(orgId), userId, 'role'] as const,
     teams: (orgId: string) => [...adminKeys.org(orgId), 'teams'] as const,
-    // Users come from a server-wide admin endpoint (not org-scoped), so no orgId slot.
     users: () => [...adminKeys.all, 'users'] as const,
     usersList: () => [...adminKeys.users(), 'list'] as const,
     usersUsage: () => [...adminKeys.users(), 'usage'] as const,
@@ -19,13 +18,12 @@ export const adminKeys = {
     setupStatus: () => [...adminKeys.all, 'setup-status'] as const,
 };
 
-// Waitlist is server-wide (home-independent route), so keys have no ownerId level.
 export const waitlistKeys = {
     all: ['waitlist'] as const,
     entries: (status?: string) => [...waitlistKeys.all, 'entries', status ?? 'all'] as const,
 };
 
-export function invalidateWaitlistEntries(queryClient: QueryClient) {
+export function invalidateWaitlistEntries(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: waitlistKeys.all });
 }
 
@@ -49,9 +47,8 @@ export function invalidateTeamLists(queryClient: QueryClient, organizationId: st
     invalidateAdminUsers(queryClient);
 }
 
-// Backup routes are server-wide (the settings.ts carve-out, no `:ownerId` path segment), but every
-// artifact and job belongs to one home — the ownerId stays in the key so the admin pane never shows
-// another user's archives after switching rows.
+// Backup routes are server-wide, with no `:ownerId` path segment, but every artifact and job belongs to one home, so
+// the ownerId stays in the key and the admin pane never shows another user's archives after switching rows.
 export const backupKeys = {
     all: ['backup'] as const,
     owner: (ownerId: string) => [...backupKeys.all, ownerId] as const,

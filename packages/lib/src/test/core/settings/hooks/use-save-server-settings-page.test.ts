@@ -81,6 +81,19 @@ test('a part left out is not written', async () => {
     expect(toasts).toEqual(['success: Settings saved']);
 });
 
+test('a settings write alone refreshes the public config too, which carries whether the waitlist is on', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
+    await act(async () => {
+        await latest.mutateAsync({ settings: { onboarding: { waitlist: { enabled: true } } } });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['settings']);
+    expect(hasKey(invalidated, settingsKeys.server())).toBe(true);
+    expect(hasKey(invalidated, publicKeys.config)).toBe(true);
+});
+
 test('a refused write stops the rest, toasts only its error, and what landed before it is refreshed', async () => {
     refuse = 's3';
     const { queryClient, invalidated } = trackingClient();
