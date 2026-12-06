@@ -185,8 +185,8 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
         return [...filtered].sort((a, b) => compare(a, b) * factor);
     }, [users, usage, searchQuery, sort]);
 
-    // Only org members can join a team (addTeamMember needs org membership). A guest or an orphan
-    // without a member row still shows, but takes no part in the selection or its menu.
+    // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in
+    // the selection or its menu.
     const selectableUsers = useMemo(
         () => (guests ? [] : visible.filter((u) => u.memberId !== null)),
         [visible, guests],
