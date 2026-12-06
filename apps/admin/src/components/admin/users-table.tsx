@@ -137,7 +137,7 @@ const GUEST_COL_VISIBILITY: typeof COL_VISIBILITY = {
 const teamNames = (u: AdminUserRow) => u.teams.map((t) => t.name).join(', ');
 
 type AdminUsersTableProps = {
-    users: AdminUserRow[];
+    users: readonly AdminUserRow[];
     usage?: Record<string, HomeSizeResponse>;
     searchQuery: string;
     activeUserId?: string;

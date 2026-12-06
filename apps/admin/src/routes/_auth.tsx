@@ -5,7 +5,6 @@
 
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 import { useOrgRole } from '@workspace/lib/admin';
-import { isRefusal } from '@workspace/lib/api-error';
 import { authClient } from '@workspace/lib/auth';
 import { usePublicConfig } from '@workspace/lib/public';
 import { isAdminRole } from '@workspace/lib/types/admin';
@@ -50,9 +49,8 @@ function AuthGuard() {
         return <EmptyState message="No organization found." />;
     }
 
-    // A refusal is the server's no, such as for an account outside the organization. A failed refetch keeps the role
-    // already known.
-    if (roleError && role === undefined && !isRefusal(roleError)) {
+    // A failed background refetch keeps the role already known.
+    if (roleError && role === undefined) {
         return (
             <ErrorState
                 message="Couldn't check your role."

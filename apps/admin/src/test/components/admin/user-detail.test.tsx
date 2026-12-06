@@ -1,14 +1,15 @@
 // The owner's home is the owner's alone: an admin who opens the owner's account sees no Backup section, as they see
 // no Reset password and no Delete, while every other account shows it. The owner sees it on their own account. A
-// delete keeps its question busy until the page has left for the users list. A role change waits for Save, whose
-// button spins while it saves and sends once however often it is pressed, holds a leave until it is saved or cancelled,
-// and Cmd+Enter saves it. A member on a proven SSO domain shows
+// delete keeps its question busy until the page has left for the users list. A role change keeps the page contract:
+// it waits for Save, which spins while it saves and sends once however often it is pressed, Cmd+Enter saves it, and
+// a leave with it unsaved asks first. Cancel puts the saved role back. A member on a proven SSO domain shows
 // whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
 // an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
 // otherwise sends the one role write at once.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -25,17 +26,8 @@ let me = { id: 'admin-1' };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: me }) }));
 const navigate = mock(async (_options: NavigateOptions) => {});
-// The leave guard's question to the router: whether a navigation now would be held.
-let holdsLeave = () => false;
 const realRouter = { ...(await import('@tanstack/react-router')) };
-mock.module('@tanstack/react-router', () => ({
-    ...realRouter,
-    useNavigate: () => navigate,
-    useBlocker: ({ shouldBlockFn }: { shouldBlockFn: (args: unknown) => boolean }) => {
-        holdsLeave = () => shouldBlockFn({ current: { pathname: '/users' }, next: { pathname: '/teams' } });
-        return { status: 'idle' };
-    },
-}));
+mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 const deleteUser = mock(async (_userId: string) => {});
 const setRole = mock(async (_input: { userId: string; role: string; password?: string }) => {});
 const allowSso = mock(async (_userIds: readonly string[]) => {});
@@ -63,6 +55,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const router = await import('@tanstack/react-router');
 const { UserDetail, UserDetailToolbar } = await import('../../../components/admin/user-detail');
 
 let unmount = async () => {};
@@ -79,9 +72,21 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
     promotionNeedsPassword: false,
 });
 
+// In a memory router, since the role's leave guard asks the router.
 async function renderDetail(user: AdminUserRow) {
+    const root = router.createRootRoute({ component: router.Outlet });
+    const page = router.createRoute({
+        getParentRoute: () => root,
+        path: '/',
+        component: () => createElement(UserDetail, { user }),
+    });
+    const memory = router.createRouter({
+        routeTree: root.addChildren([page]),
+        history: router.createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    await memory.load();
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user })));
+    ({ container, unmount } = await renderInDocument(createElement(router.RouterProvider, { router: memory })));
     return container;
 }
 
@@ -241,26 +246,36 @@ test('a member who has a password is made an admin with no question', async () =
     }
 });
 
-test('a changed role holds a leave until it is saved or cancelled, and Cmd+Enter saves it', async () => {
+test('the role keeps the page contract', async () => {
     me = { id: 'admin-1' };
     setRole.mockReset();
     setRole.mockImplementation(async () => {});
-    const detail = await renderDetail(account(USER, 'member'));
-    expect(holdsLeave()).toBe(false);
-    await pick(detail.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
-    expect(holdsLeave()).toBe(true);
-    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
-    expect(holdsLeave()).toBe(false);
-
-    await pick(detail.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
-    const trigger = detail.querySelector('[role="combobox"]');
-    await act(async () => {
-        trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+    await expectFormContract({
+        kind: 'page',
+        render: () => createElement(UserDetail, { user: account(USER, 'member') }),
+        submitLabel: 'Save',
+        firstField: 'Role',
+        onSubmit: setRole,
+        // Radix hands the focus back to the select a task after it closes, as a person's next click comes later.
+        makeChanged: async () => {
+            await pick(document.querySelector('[role="combobox"]'));
+            await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+            await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        },
+        except: { focus: 'the detail opens on the account it shows, not on its role select' },
     });
-    expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
+});
+
+test('Cancel puts the saved role back and saves nothing', async () => {
+    me = { id: 'admin-1' };
+    setRole.mockClear();
+    const detail = await renderDetail(account(USER, 'member'));
+    await pick(detail.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+    expect(detail.querySelector('[role="combobox"]')?.textContent).toBe('Member');
+    expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.endsWith('Save'))).toBe(false);
+    expect(setRole).not.toHaveBeenCalled();
 });
 
 test('Reset password on a member who signs in with SSO says it ends their SSO sign-in', async () => {
