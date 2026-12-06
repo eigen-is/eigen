@@ -1,9 +1,10 @@
 // The admin's dialog for a new user account: name, username on the server's mail domain, password and role.
 // The users table opens it, and its hook creates the account on the server. It suggests a random password the admin
-// may edit or copy. Create with a field missing or wrong, such as a password that is too short, says so under that
-// field and creates nothing.
+// may edit or copy. Create with a field missing or wrong, such as a password that is too short or an address the server
+// already has, says so under that field and creates nothing.
 
 import { useCreateUser } from '@workspace/lib/admin';
+import { AppError } from '@workspace/lib/api-error';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { AssignableRole } from '@workspace/lib/types/admin';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
@@ -33,13 +34,17 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
 }
 
 type NewUser = { name: string; username: string; password: string };
+// The server's word that an address is taken, kept with the username it was about, so another username drops it.
+type Taken = { username: string; message: string };
 
 // Mounted with the dialog, so each opening starts empty and suggests a new password.
 function CreateUserForm({ mailDomain }: { mailDomain: string }) {
     const [suggested] = useState(generatePassword);
     const [user, setUser] = useState<NewUser>({ name: '', username: '', password: suggested });
     const [role, setRole] = useState<AssignableRole>('member');
+    const [taken, setTaken] = useState<Taken>();
     const createUser = useCreateUser();
+    const roleId = useId();
 
     return (
         <FormDialogForm
@@ -49,29 +54,37 @@ function CreateUserForm({ mailDomain }: { mailDomain: string }) {
                 if (!user.name.trim() || usernameProblem(user.username) || user.password.length < MIN_PASSWORD_LENGTH) {
                     return false;
                 }
-                await createUser.mutateAsync({
-                    name: user.name.trim(),
-                    email: `${localPart(user.username)}@${mailDomain}`,
-                    password: user.password,
-                    role,
-                });
+                try {
+                    await createUser.mutateAsync({
+                        name: user.name.trim(),
+                        email: `${localPart(user.username)}@${mailDomain}`,
+                        password: user.password,
+                        role,
+                    });
+                } catch (e) {
+                    // The hook toasted every other failure.
+                    if (!(e instanceof AppError) || e.status !== 409) throw e;
+                    setTaken({ username: user.username, message: e.message });
+                    return false;
+                }
             }}
         >
             <CreateUserFields
                 user={user}
                 onChange={(patch) => setUser((prev) => ({ ...prev, ...patch }))}
                 mailDomain={mailDomain}
+                taken={taken?.username === user.username ? taken.message : undefined}
             />
 
             <Field>
-                <FieldLabel htmlFor="role">Role</FieldLabel>
+                <FieldLabel htmlFor={roleId}>Role</FieldLabel>
                 <FieldContent>
                     <Select
                         value={role}
                         // The two items below are the whole of what this can hand back.
                         onValueChange={(value) => setRole(value === 'admin' ? 'admin' : 'member')}
                     >
-                        <SelectTrigger id="role">
+                        <SelectTrigger id={roleId}>
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -90,13 +103,16 @@ function CreateUserFields({
     user,
     onChange,
     mailDomain,
+    taken,
 }: {
     user: NewUser;
     onChange: (patch: Partial<NewUser>) => void;
     mailDomain: string;
+    taken?: string;
 }) {
     const id = useId();
-    const problem = useFormSubmitted() ? usernameProblem(user.username) : undefined;
+    const submitted = useFormSubmitted();
+    const problem = taken ?? (submitted ? usernameProblem(user.username) : undefined);
 
     return (
         <>

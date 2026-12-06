@@ -186,6 +186,19 @@ test('useCreateUser creates the account with its role in one request, and reads 
     }
 });
 
+test('a taken address is no toast, since the dialog shows it under its field', async () => {
+    createReply = refusal(409, 'An account with this address already exists');
+    const { failure } = await mutate(useCreateUser, {
+        name: 'Ada',
+        email: 'ada@eigen.test',
+        password: 'correct horse',
+        role: 'member' as const,
+    });
+    createReply = { data: { id: 'new-user' }, error: null, status: 200 };
+    expect(failure).toMatchObject({ status: 409, message: 'An account with this address already exists' });
+    expect(wasToasted(failure)).toBe(false);
+});
+
 test('useSetMemberRole sends one role write, with the password when one is given', async () => {
     await mutate(() => useSetMemberRole(), { userId: 'u1', role: 'member' as const });
     expect(authCalls).toEqual([['role', { userId: 'u1', body: { role: 'member' } }]]);

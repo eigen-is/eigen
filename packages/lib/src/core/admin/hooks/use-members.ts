@@ -131,6 +131,10 @@ export function useCreateUser() {
             if (organizationId) invalidateAdminMembers(queryClient, organizationId);
             invalidateAdminUsers(queryClient);
         },
-        onError: onMutationError,
+        // The dialog shows a taken address under its field, so a toast would say it twice.
+        onError: (error) => {
+            if (error instanceof AppError && error.status === 409) return;
+            onMutationError(error);
+        },
     });
 }
