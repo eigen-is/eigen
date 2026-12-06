@@ -50,8 +50,9 @@ function AuthGuard() {
         return <EmptyState message="No organization found." />;
     }
 
-    // A refusal is the server's no, such as for an account outside the organization.
-    if (roleError && !isRefusal(roleError)) {
+    // A refusal is the server's no, such as for an account outside the organization. A failed refetch keeps the role
+    // already known.
+    if (roleError && role === undefined && !isRefusal(roleError)) {
         return (
             <ErrorState
                 message="Couldn't check your role."

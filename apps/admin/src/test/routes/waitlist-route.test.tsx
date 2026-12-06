@@ -34,7 +34,7 @@ const reject = mutation();
 // The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
 // or failed.
 let myRole = 'owner';
-let roleRead: 'done' | 'loading' | 'failed' | 'refused' = 'done';
+let roleRead: 'done' | 'loading' | 'failed' | 'refused' | 'refetchFailed' = 'done';
 const refetchRole = mock(async () => {});
 // Only the owner may read the server settings, so the app shell must not ask for them.
 const readServerSettings = mock(() => ({ data: undefined }));
@@ -53,9 +53,14 @@ mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
     useOrgRole: () => ({
-        data: roleRead === 'done' ? myRole : undefined,
+        data: roleRead === 'done' || roleRead === 'refetchFailed' ? myRole : undefined,
         isLoading: roleRead === 'loading',
-        error: roleRead === 'failed' ? new Error('Network error') : roleRead === 'refused' ? notAMember : null,
+        error:
+            roleRead === 'failed' || roleRead === 'refetchFailed'
+                ? new Error('Network error')
+                : roleRead === 'refused'
+                  ? notAMember
+                  : null,
         refetch: refetchRole,
     }),
     useIsOrgOwner: () => true,
@@ -191,4 +196,11 @@ test('a failed role read says so with a way to try again, not that the page need
     expect(document.body.textContent).not.toContain('You need admin access');
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
     expect(refetchRole).toHaveBeenCalledTimes(1);
+});
+
+test('a failed background read keeps the page of an admin whose role is already known', async () => {
+    roleRead = 'refetchFailed';
+    await open('/waitlist');
+    expect(entryRow()).toBeDefined();
+    expect(document.body.textContent).not.toContain("Couldn't check your role.");
 });
