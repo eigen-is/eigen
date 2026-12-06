@@ -1,21 +1,21 @@
 // The detail of one sign-in provider on the owner's single sign-on page: its issuer and the redirect address the
 // owner registers at the login system, then the DNS step that proves its domain, and a danger zone that deletes it.
-// The step shows the TXT record to set and the guests on the domain, whom the check deletes once the owner confirmed
-// them. The toolbar above it changes the client secret.
+// The step shows the TXT record to set and the guests on the domain, whom the check deletes once the owner confirms
+// it. The toolbar above it changes the client secret.
 
 import { useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } from '@workspace/lib/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { Button } from '@workspace/ui/components/button';
-import { Checkbox } from '@workspace/ui/components/checkbox';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
-import { Label } from '@workspace/ui/components/label';
 import { DetailSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { KeyRound } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
 import { VerifiedBadge } from './sso-providers-table';
 
@@ -100,15 +100,13 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
 function DnsStepSection({ provider }: { provider: SsoProvider }) {
     const { data: step } = useSsoDnsStep(provider);
     const check = useCheckSsoDnsRecord(provider.providerId);
-    // The guest list the owner confirmed, so a list that changed needs a new confirmation.
-    const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
-    const confirmId = useId();
+    // The guests the confirmation shows, so a list that changes under it never deletes one the owner didn't see.
+    const confirm = useDialogValue<readonly AdminUserRow[]>();
+    const confirming = confirm.value;
 
     if (!step) return null;
 
     const guests = step.guests;
-    const guestKey = guests.map((g) => g.id).join(' ');
-    const confirmed = guests.length === 0 || confirmedFor === guestKey;
 
     return (
         <>
@@ -132,28 +130,36 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                                 addresses belong to members, so the check deletes these guests.
                             </p>
                             <GuestList guests={guests} />
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    id={confirmId}
-                                    checked={confirmed}
-                                    onCheckedChange={(checked) => setConfirmedFor(checked === true ? guestKey : null)}
-                                />
-                                <Label htmlFor={confirmId} className="text-sm font-normal">
-                                    Delete {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`}
-                                </Label>
-                            </div>
                         </>
                     )}
                     <Button
                         size="sm"
-                        disabled={!confirmed}
                         pending={check.isPending}
-                        onClick={() => check.mutate(guests.map((g) => g.id))}
+                        onClick={() => (guests.length > 0 ? confirm.openDialog(guests) : check.mutate([]))}
                     >
                         Check record
                     </Button>
                 </div>
             </DetailSection>
+            {confirming && (
+                <ConfirmDialog
+                    open={confirm.open}
+                    onOpenChange={confirm.setOpen}
+                    title={confirming.length === 1 ? 'Delete guest' : 'Delete guests'}
+                    description={
+                        <>
+                            Delete {confirming.length === 1 ? 'this guest' : `these ${confirming.length} guests`},{' '}
+                            <strong>{new Intl.ListFormat('en').format(confirming.map((g) => g.name))}</strong>, and
+                            check the record?
+                        </>
+                    }
+                    confirmText="Delete"
+                    destructive
+                    onConfirm={async () => {
+                        await check.mutateAsync(confirming.map((g) => g.id));
+                    }}
+                />
+            )}
         </>
     );
 }
