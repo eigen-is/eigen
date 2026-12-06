@@ -3,6 +3,7 @@ import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { CREDENTIAL_PROVIDER_ID } from '../../lib/auth/credential-password';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgOwner, getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
@@ -17,6 +18,7 @@ import {
     hasSession,
     signsIn,
 } from '../setup';
+import { setOrgRole } from '../sso-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';
@@ -44,14 +46,10 @@ function signedOut(method: string, path: string, body: object): Promise<Response
     );
 }
 
-function setStoredOrgRole(userId: string, role: string): void {
-    getAuthDrizzleDb().$client.run('UPDATE "member" SET "role" = ? WHERE "user_id" = ?', [role, userId]);
-}
-
 function dropCredential(userId: string): void {
     getAuthDrizzleDb()
         .delete(account)
-        .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+        .where(and(eq(account.userId, userId), eq(account.providerId, CREDENTIAL_PROVIDER_ID)))
         .run();
 }
 
@@ -66,7 +64,7 @@ describe('the member routes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         admin = await createTestUser(address('route-admin'), PASSWORD, 'Route Admin');
-        setStoredOrgRole(admin.id, 'admin');
+        setOrgRole(admin.id, 'admin');
     });
 
     const create = (sessionToken: string, body: object) => send(sessionToken, 'POST', '/settings/users', body);
@@ -303,7 +301,7 @@ describe('the member routes', () => {
 
         test("an org role list such as 'admin,member' is no admin", async () => {
             const vera = await createTestUser(address('vera'), PASSWORD, 'Vera');
-            setStoredOrgRole(vera.id, 'admin,member');
+            setOrgRole(vera.id, 'admin,member');
             expect((await send(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
         });

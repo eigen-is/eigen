@@ -14,7 +14,6 @@
     "src/test/acl/trash-sharing-order.test.ts": 2952,
     "src/test/app.test.ts": 2345,
     "src/test/auth/access.test.ts": 2218,
-    "src/test/auth/admin-plugin-owner.test.ts": 2674,
     "src/test/auth/admin-reset-password.test.ts": 4474,
     "src/test/auth/auth.test.ts": 3333,
     "src/test/auth/default-team.test.ts": 4233,

@@ -4,7 +4,6 @@ import { eq } from 'drizzle-orm';
 import { member, organization, team } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
-import { getOrgOwner } from '../../lib/user';
 import { authedRequest, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
@@ -247,121 +246,6 @@ describe('Organization Infrastructure', () => {
 
         // NOTE: Team deletion tests removed - team deletion not yet implemented in API
         // TODO: Add these tests back when team deletion is properly implemented
-    });
-
-    describe('Organization Role Management', () => {
-        let orgId: string;
-
-        beforeAll(async () => {
-            const ctx = await getTestContext();
-            const config = getServerConfig();
-            orgId = config!.orgId;
-
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-        });
-
-        function setRole(sessionToken: string, userId: string, role: string): Promise<Response> {
-            return authedRequest(sessionToken, `/settings/user/${userId}/role`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ role }),
-            });
-        }
-
-        function roleOf(userId: string): string {
-            return findOrFail(getFullOrganization(orgId).members, (m) => m.userId === userId).role;
-        }
-
-        async function expectAliceStillOwner(): Promise<void> {
-            const ctx = await getTestContext();
-            expect(roleOf(ctx.alice.user.id)).toBe('owner');
-            expect((await getOrgOwner())?.id).toBe(ctx.alice.user.id);
-        }
-
-        test('an admin changes a member to admin and back', async () => {
-            const ctx = await getTestContext();
-            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
-            try {
-                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'admin')).status).toBe(200);
-                expect(roleOf(ctx.charlie.user.id)).toBe('admin');
-                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'member')).status).toBe(200);
-                expect(roleOf(ctx.charlie.user.id)).toBe('member');
-            } finally {
-                await setRole(ctx.alice.user.sessionToken, ctx.charlie.user.id, 'member');
-                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
-            }
-            expect(roleOf(ctx.bob.user.id)).toBe('member');
-        });
-
-        test('nobody sets the owner role, not even the owner on their own row', async () => {
-            const ctx = await getTestContext();
-            const res = await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'owner');
-            expect(res.status).toBe(422);
-            expect(roleOf(ctx.bob.user.id)).toBe('member');
-            await expectAliceStillOwner();
-
-            for (const role of ['owner,admin', 'admin,owner', ' Owner']) {
-                const own = await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, role);
-                expect(own.status).toBeGreaterThanOrEqual(400);
-                await expectAliceStillOwner();
-            }
-
-            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
-            try {
-                expect((await setRole(ctx.bob.user.sessionToken, ctx.charlie.user.id, 'owner')).status).toBe(422);
-                expect(roleOf(ctx.charlie.user.id)).toBe('member');
-                await expectAliceStillOwner();
-            } finally {
-                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
-            }
-        });
-
-        test("nobody changes the owner's row", async () => {
-            const ctx = await getTestContext();
-            expect((await setRole(ctx.alice.user.sessionToken, ctx.alice.user.id, 'admin')).status).toBe(403);
-            await expectAliceStillOwner();
-
-            expect((await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'admin')).status).toBe(200);
-            try {
-                expect((await setRole(ctx.bob.user.sessionToken, ctx.alice.user.id, 'member')).status).toBe(403);
-                await expectAliceStillOwner();
-            } finally {
-                await setRole(ctx.alice.user.sessionToken, ctx.bob.user.id, 'member');
-            }
-        });
-
-        // No screen removes a membership; deleting the account does.
-        test('the remove-member route is closed, for the owner too', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: orgId,
-                    memberIdOrEmail: ctx.alice.user.email,
-                }),
-            });
-            expect(res.status).toBe(404);
-        });
-
-        test('and for a member', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/remove-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: orgId,
-                    memberIdOrEmail: ctx.charlie.user.email,
-                }),
-            });
-            expect(res.status).toBe(404);
-        });
     });
 
     describe('Team Membership Validation Edge Cases', () => {
