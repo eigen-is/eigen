@@ -1,5 +1,6 @@
 // The words a form shows under a field it refuses, shared so the same problem reads the same in every app, such as a
-// blank name, a short password, a mistyped address or a domain that isn't one. A required field says what to add with one verb, "Add".
+// blank name, a short password, a mistyped address or a domain that isn't one. A required field says what to add with
+// one verb, "Add".
 
 import { MIN_PASSWORD_LENGTH } from './password';
 

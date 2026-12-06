@@ -44,6 +44,7 @@ export function RequiredTextField({
 }: RequiredTextFieldProps) {
     const ownId = useId();
     const errorId = useId();
+    const descriptionId = useId();
     const submitted = useFormSubmitted();
     const fieldId = id ?? ownId;
     const shown = error || (submitted && !inputProps.disabled && !value.trim() ? message : undefined);
@@ -54,7 +55,7 @@ export function RequiredTextField({
         value,
         onChange: (event: { target: { value: string } }) => onChange(event.target.value),
         'aria-invalid': !!shown || undefined,
-        'aria-describedby': shown ? errorId : undefined,
+        'aria-describedby': [description && descriptionId, shown && errorId].filter(Boolean).join(' ') || undefined,
     };
     return (
         <Field className={className}>
@@ -69,7 +70,7 @@ export function RequiredTextField({
             ) : (
                 <Input {...props} />
             )}
-            {description && <FieldDescription>{description}</FieldDescription>}
+            {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
             {shown && <FieldError id={errorId}>{shown}</FieldError>}
         </Field>
     );

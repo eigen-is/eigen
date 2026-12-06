@@ -62,8 +62,9 @@ async function fillIn() {
 const addButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add');
 const dialog = () => document.querySelector('[role="dialog"]');
 const messageUnder = (label: string) => {
-    const id = field(label).getAttribute('aria-describedby');
-    return id ? document.getElementById(id)?.textContent : undefined;
+    const ids = field(label).getAttribute('aria-describedby')?.split(' ') ?? [];
+    const error = ids.map((id) => document.getElementById(id)).find((el) => el?.dataset['slot'] === 'field-error');
+    return error?.textContent ?? undefined;
 };
 
 test('Add sign-in provider keeps the dialog contract', async () => {
