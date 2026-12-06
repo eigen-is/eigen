@@ -12,7 +12,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
 
-export function SsoProvidersToolbar() {
+export function SsoProvidersToolbar({ onAdded }: { onAdded: (providerId: string) => void }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
     return (
         <div className="flex items-center justify-end w-full gap-2">
@@ -22,7 +22,7 @@ export function SsoProvidersToolbar() {
                 className="shrink-0"
                 onClick={() => setShowAddDialog(true)}
             />
-            <AddSsoProviderDialog open={showAddDialog} onOpenChange={setShowAddDialog} />
+            <AddSsoProviderDialog open={showAddDialog} onOpenChange={setShowAddDialog} onAdded={onAdded} />
         </div>
     );
 }

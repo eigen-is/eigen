@@ -3,7 +3,6 @@
 // and the new provider opens in the page's detail, where its redirect address and DNS record show. A refusal the
 // owner can fix here, such as an issuer whose settings can't be read, shows in the form.
 
-import { useNavigate } from '@tanstack/react-router';
 import { isRefusedSsoAdd, useAddSsoProvider } from '@workspace/lib/settings';
 import { FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -13,9 +12,10 @@ import { useState } from 'react';
 type AddSsoProviderDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onAdded: (providerId: string) => void;
 };
 
-export function AddSsoProviderDialog({ open, onOpenChange }: AddSsoProviderDialogProps) {
+export function AddSsoProviderDialog({ open, onOpenChange, onAdded }: AddSsoProviderDialogProps) {
     return (
         <FormDialog
             open={open}
@@ -23,13 +23,13 @@ export function AddSsoProviderDialog({ open, onOpenChange }: AddSsoProviderDialo
             title="Add sign-in provider"
             description="The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID, not a username or email address."
         >
-            <AddSsoProviderForm />
+            <AddSsoProviderForm onAdded={onAdded} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, so each opening starts empty.
-function AddSsoProviderForm() {
+function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void }) {
     const [domain, setDomain] = useState('');
     const [issuer, setIssuer] = useState('');
     const [clientId, setClientId] = useState('');
@@ -37,7 +37,6 @@ function AddSsoProviderForm() {
     const [domainError, setDomainError] = useState<string>();
     const [refusal, setRefusal] = useState<string>();
     const addProvider = useAddSsoProvider();
-    const navigate = useNavigate();
 
     return (
         <FormDialogForm
@@ -48,7 +47,7 @@ function AddSsoProviderForm() {
                 setRefusal(undefined);
                 try {
                     const provider = await addProvider.mutateAsync({ domain, issuer, clientId, clientSecret });
-                    await navigate({ to: '/sso', search: { providerId: provider.providerId } });
+                    onAdded(provider.providerId);
                 } catch (error) {
                     if (!isRefusedSsoAdd(error)) throw error;
                     if (error.status === 409) setDomainError(error.message);

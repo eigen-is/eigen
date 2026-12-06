@@ -37,7 +37,7 @@ function SsoRoute() {
 
     return (
         <ListDetailLayout
-            listToolbar={<SsoProvidersToolbar />}
+            listToolbar={<SsoProvidersToolbar onAdded={detail.open} />}
             detail={
                 providerId &&
                 (provider ? (

@@ -47,7 +47,7 @@ test('with no providers the list says so', async () => {
 });
 
 test('the + opens Add sign-in provider', async () => {
-    const toolbar = await render(createElement(SsoProvidersToolbar));
+    const toolbar = await render(createElement(SsoProvidersToolbar, { onAdded: () => {} }));
     await act(async () =>
         toolbar.querySelector<HTMLButtonElement>('button[aria-label="Add sign-in provider"]')?.click(),
     );
