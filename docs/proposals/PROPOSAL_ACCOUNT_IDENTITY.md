@@ -1,6 +1,6 @@
 # Identity: how Eigen names people
 
-**Status:** built on `develop` since 30 November 2026, all but the eigen.is scripts ([5.5](#55-eigenis)). [IDENTITY.md](../IDENTITY.md) now says how identity works, and where the two differ, IDENTITY.md wins. This proposal stays only until the SSO work of [issue #16](https://github.com/eigen-is/eigen/issues/16) is merged, because the issue links to it. Then it is deleted. What builds on top is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md). [Section 9](#9-the-owners-rulings) lists the rulings.
+**Status:** built on `develop` since 30 November 2026, and the eigen.is scripts ([5.5](#55-eigenis)) have run. [IDENTITY.md](../IDENTITY.md) now says how identity works, and where the two differ, IDENTITY.md wins. This proposal stays only until the SSO work of [issue #16](https://github.com/eigen-is/eigen/issues/16) is merged, because the issue links to it. Then it is deleted. What builds on top is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md). [Section 9](#9-the-owners-rulings) lists the rulings.
 
 Part B, what can be built on top later, moved to [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md).
 

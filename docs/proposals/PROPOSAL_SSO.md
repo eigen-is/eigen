@@ -344,6 +344,13 @@ From 4 December 2026, on Tobias's three questions in issue #16:
 - [x] The add route takes the issuer and reads the discovery document with the plugin's `fetchDiscoveryDocument` and better-auth's `isTrustedOrigin`. No pinned connection, proxy rule or size limit, and no ROADMAP row for the plugin's unpinned sign-in fetches: the owner already chooses every address the plugin fetches. (This replaces the pin and the size limit §4.1 asked for.)
 - [x] Making an account on a provider's domain without a password moves to phase 4. Phase 3 is two pull requests: the routes, then the page.
 
+From 6 December 2026, reviewing pull request #30:
+
+- [x] Each provider keeps its own callback, `/auth/sso/callback/<providerId>`: a shared one finds the provider in the state alone, which lets a rogue provider receive an honest provider's code. better-auth's `baseURL` is the public auth address, and the mount puts back the path the proxy strips.
+- [x] The DNS proof stays. Only the owner adds a provider, but a stolen owner session could otherwise add a login system of its own for the organization's real domain and link every member at their next SSO sign-in; with the proof it also needs the organization's DNS.
+- [x] Removing a provider stays a sequence of retryable steps through the plugin's own delete, not one transaction of Eigen's own deletes, so a later plugin version's clean-up still runs.
+- [x] One Eigen route writes a member's role, both role fields and the password a promotion needs, before phase 4: phase 4 makes members without a password, whom a promotion must not leave with no way in.
+
 ## 12. Later
 
 - SAML, with an Admin form and a SAML test login system.
