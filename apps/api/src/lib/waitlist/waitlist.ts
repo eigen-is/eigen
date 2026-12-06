@@ -137,64 +137,65 @@ export async function validateInviteToken(token: string) {
     return entry;
 }
 
-export async function claimInviteToken(token: string): Promise<boolean> {
-    const entry = await validateInviteToken(token);
-    if (!entry) return false;
-
-    const d = await db();
-    // The token-guarded UPDATE is the atomic claim: whether THIS caller cleared the token is how
-    // many rows it matched, not the row's post-state. Under a concurrent race both callers validate
-    // the still-open row, but only the one whose WHERE matched the non-null token gets a RETURNING
-    // row back; the loser matches 0 rows. Re-selecting the row would show `registered/null` to both.
-    const claimed = d
-        .update(schema.waitlist)
-        .set({ status: 'registered', inviteToken: null, registeredAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(schema.waitlist.id, entry.id), eq(schema.waitlist.inviteToken, token)))
-        .returning({ id: schema.waitlist.id })
-        .all();
-
-    return claimed.length === 1;
-}
-
-export async function setRegisteredUser(email: string, userId: string) {
-    const d = await db();
-    await d.update(schema.waitlist).set({ userId }).where(eq(schema.waitlist.email, email));
-}
-
 export async function registerFromInvite(
     token: string,
     name: string,
     username: string,
     password: string,
 ): Promise<Response> {
-    const entry = await validateInviteToken(token);
-    if (!entry) throw new ApiError(400, 'Invalid or expired invite link');
-
     const usernameErr = validateUsername(username.toLowerCase());
     if (usernameErr) throw new ApiError(400, usernameErr);
+
+    const entry = await claimInviteToken(token);
+    if (!entry) throw new ApiError(400, 'Invalid or expired invite link');
 
     const config = getPublicConfig();
     const email = `${username.toLowerCase()}@${config.mailDomain}`;
 
-    // The account first, so a refusal such as a taken username leaves the invitation open.
     const { auth } = await import('../auth/auth');
     const { createMember } = await import('../user/member');
     let userId: string;
     try {
         userId = (await createMember({ name, email, password })).id;
     } catch (err) {
+        // A refusal such as a taken username leaves the invitation open for another try.
+        await reopenInvite(entry.id, token);
         if (err instanceof ApiError) throw err;
         const msg = err instanceof Error ? err.message : 'Failed to create account';
         throw new ApiError(400, msg.includes('already') ? 'Username is already taken' : msg);
     }
 
-    // A lost claim leaves an account that signs in as any other.
-    const claimed = await claimInviteToken(token);
-    if (!claimed) throw new ApiError(409, 'Invite has already been used');
-
     setRegisteredUser(entry.email, userId).catch(() => {});
 
     return auth.api.signInEmail({ body: { email, password }, asResponse: true });
+}
+
+// The update matches only while the token is still set, so of racing registrations only one gets the entry back.
+async function claimInviteToken(token: string): Promise<WaitlistEntry | null> {
+    const entry = await validateInviteToken(token);
+    if (!entry) return null;
+
+    const d = await db();
+    const claimed = d
+        .update(schema.waitlist)
+        .set({ status: 'registered', inviteToken: null, registeredAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(schema.waitlist.id, entry.id), eq(schema.waitlist.inviteToken, token)))
+        .returning({ id: schema.waitlist.id })
+        .get();
+    return claimed ? entry : null;
+}
+
+async function reopenInvite(id: string, token: string): Promise<void> {
+    const d = await db();
+    await d
+        .update(schema.waitlist)
+        .set({ status: 'invited', inviteToken: token, registeredAt: null, updatedAt: new Date() })
+        .where(eq(schema.waitlist.id, id));
+}
+
+async function setRegisteredUser(email: string, userId: string) {
+    const d = await db();
+    await d.update(schema.waitlist).set({ userId }).where(eq(schema.waitlist.email, email));
 }
 
 export async function removeWaitlistEntry(id: string) {
