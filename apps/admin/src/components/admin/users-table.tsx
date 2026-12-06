@@ -74,12 +74,7 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }
                         className="shrink-0"
                         onClick={() => setShowAllowSso(true)}
                     />
-                    <AllowSsoDialog
-                        open={showAllowSso}
-                        onOpenChange={setShowAllowSso}
-                        title="Allow SSO for everyone"
-                        members={eligible}
-                    />
+                    <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={eligible} />
                 </>
             )}
         </div>

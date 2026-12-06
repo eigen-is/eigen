@@ -165,6 +165,7 @@ test('Allow SSO asks first, naming the member, then allows this one member', asy
     await act(async () => [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Allow SSO')?.click());
     expect(allowSso).not.toHaveBeenCalled();
     const question = document.querySelector('[role="dialog"]');
+    expect(question?.querySelector('h2')?.textContent).toBe('Allow SSO for Ada');
     expect(question?.textContent).toContain('Allow Ada to sign in with SSO?');
     await act(async () =>
         [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
