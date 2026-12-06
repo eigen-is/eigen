@@ -5,7 +5,7 @@ type: overview
 tags: [admin, teams, sharing, drive, calendar]
 related: [admin/teams, admin/manage-members]
 order: 40
-updated: 2026-10-28
+updated: 2026-12-06
 ---
 
 A team is a named group of members on your Eigen server. When you share something with a team, every member of that team gets access straight away. Adding someone to the team gives them that access too; removing them takes it away.
@@ -28,7 +28,7 @@ Every member has one of three roles. The role controls what they can do in Admin
 |---|---|---|
 | Member | Yes | No |
 | Admin | Yes | Yes: can manage members, teams, and guests |
-| Owner | Yes | Yes: full access including server settings, onboarding, and guest access |
+| Owner | Yes | Yes: full access including server settings, onboarding, guest access, and single sign-on |
 
 There is exactly one owner (the person who completed first-run setup). Their role cannot be changed or removed through Admin.
 

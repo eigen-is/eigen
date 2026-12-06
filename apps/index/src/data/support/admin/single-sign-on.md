@@ -1,14 +1,14 @@
 ---
 title: "Set up single sign-on"
-description: "Add your organization's login system as a sign-in provider for one domain, prove that you own the domain, and change or delete the provider later."
+description: "Add your organization's login system as a sign-in provider for one domain, verify that you own the domain, and change or delete the provider later."
 type: how-to
 tags: [admin, sso, sign-in, security]
 related: [admin/manage-members, admin/guests]
 order: 55
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
-Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then prove that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in.
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. The login page doesn't have a single sign-on button yet: it comes in a later version.
 
 Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
 
@@ -34,23 +34,23 @@ A domain can have one provider. If it already has one, Eigen says so under **Dom
 
 The issuer and the addresses Eigen uses from the login system's settings must use https. When your login system is on a private network, or one of its addresses doesn't use https, Eigen refuses it and names the setting it needs: whoever runs the server lists the login system's origin, such as `https://auth.home.lan`, in `EIGEN_SSO_PRIVATE_ORIGINS` and runs `./eigen setup` again.
 
-## Prove the domain
+## Verify the domain
 
-A new provider shows **not proven** until you prove the domain.
+A new provider shows **Not verified** until you verify the domain.
 
 1. Open the provider on the [**Single sign-on**](/admin/sso) page.
-2. Under **Prove the domain**, copy the **Name** and the **Value**, and add a TXT record with them in your domain's DNS settings.
+2. Under **Verify the domain**, copy the **Name** and the **Value**, and add a TXT record with them in your domain's DNS settings.
 3. Click **Check record**.
 
 If the record doesn't show yet, Eigen says "The DNS record is not there yet. A change can take a while to show." Wait a little and click **Check record** again.
 
-Once the check passes, the provider shows **proven**. Admins can then allow existing members on that domain to use SSO from the **Users** page: see [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
+Once the check passes, the provider shows **Verified**. Admins can then allow existing members on that domain to use SSO from the **Users** page: see [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
 
 ### Guests on the domain
 
-Once a domain is proven, its addresses belong to members, so nobody on it can be a guest. If guests with an address on the domain exist, the provider lists them under **Prove the domain**, and the check deletes their guest accounts.
+Once a domain is verified, its addresses belong to members, so nobody on it can be a guest. If guests with an address on the domain exist, the provider lists them under **Verify the domain**, and the check deletes their guest accounts.
 
-Tick **Delete this guest** (or **Delete these 3 guests**, with your count) before you click **Check record**. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you tick the box again.
+When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to delete them and check the record. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you click **Check record** again.
 
 ## Change the client secret
 
@@ -60,7 +60,7 @@ When the secret at your login system expires or you make a new one, give Eigen t
 2. Click the key icon (**Change client secret**) in the toolbar.
 3. Paste the new secret into **Client secret** and click **Save**.
 
-Only the secret changes. The proven domain and the members admins allowed stay as they are.
+Only the secret changes. The verified domain and the members admins allowed stay as they are.
 
 ## Delete a provider
 

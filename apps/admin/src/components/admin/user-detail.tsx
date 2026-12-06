@@ -47,13 +47,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         tooltipText="Reset password"
                         onClick={() => setShowResetPassword(true)}
                     />
-                    <ResetPasswordDialog
-                        open={showResetPassword}
-                        onOpenChange={setShowResetPassword}
-                        userId={user.id}
-                        userName={user.name}
-                        sso={user.sso}
-                    />
+                    <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
         </div>
@@ -227,12 +221,7 @@ function SsoState({ user }: { user: AdminUserRow }) {
             <Button variant="outline" size="sm" onClick={() => setShowAllowSso(true)}>
                 Allow SSO
             </Button>
-            <AllowSsoDialog
-                open={showAllowSso}
-                onOpenChange={setShowAllowSso}
-                title={`Allow SSO for ${user.name}`}
-                members={[user]}
-            />
+            <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={[user]} />
         </>
     );
 }

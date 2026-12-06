@@ -1,5 +1,5 @@
-// The single sign-on page's hooks send what the page gives them and refresh what each write changed. An added provider
-// joins the cached list at once, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
+// The single sign-on page's hooks send what the page gives them and refresh what each write changed. An add resolves
+// once the shown list was read again, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
 // and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
 // remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone;
 // a step is dropped once its detail closes.
@@ -23,6 +23,8 @@ const refusal = (status: number, value: string) => ({ data: null, error: { statu
 // Each request the hooks send, and what the next one answers.
 const sent: [string, unknown][] = [];
 let answer: { data: unknown; error: unknown; status: number } = ok(PROVIDER);
+// A list read waits for this, so a test can tell whether a write waited for the read.
+let listDelay = Promise.resolve();
 const reply = (request: string, body?: unknown) => {
     sent.push([request, body]);
     return answer;
@@ -37,7 +39,13 @@ const providers = Object.assign(
             { check: { post: async (body: unknown) => reply(`check ${providerId}`, body) } },
         ),
     }),
-    { get: async () => reply('list'), post: async (body: unknown) => reply('add', body) },
+    {
+        get: async () => {
+            await listDelay;
+            return reply('list');
+        },
+        post: async (body: unknown) => reply('add', body),
+    },
 );
 mock.module('../../../../core/api', () => ({ ...realApiModule, settingsApi: { sso: { providers } } }));
 afterAll(() => {
@@ -48,13 +56,20 @@ const { act } = await import('react');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const { ssoKeys } = await import('../../../../core/settings/hooks/keys');
-const { useAddSsoProvider, useChangeSsoClientSecret, useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } =
-    await import('../../../../core/settings/hooks/use-sso-providers');
+const {
+    useAddSsoProvider,
+    useChangeSsoClientSecret,
+    useCheckSsoDnsRecord,
+    useRemoveSsoProvider,
+    useSsoDnsStep,
+    useSsoProviders,
+} = await import('../../../../core/settings/hooks/use-sso-providers');
 
 beforeEach(() => {
     sent.length = 0;
     toasts.length = 0;
     answer = ok(PROVIDER);
+    listDelay = Promise.resolve();
 });
 
 async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
@@ -71,11 +86,22 @@ async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }
 
 const INPUT = { domain: 'acme.com', issuer: 'https://login.acme.com', clientId: 'eigen', clientSecret: 's3cret' };
 
-test('Add sends what the owner typed, puts the new provider in the list at once and refreshes it', async () => {
-    const { invalidated, failure, providers } = await run(useAddSsoProvider, INPUT);
-    expect(failure).toBeNull();
-    expect(sent).toEqual([['add', INPUT]]);
-    expect(providers).toEqual([OTHER, PROVIDER]);
+test('Add sends what the owner typed and resolves only once the shown list was read again', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    queryClient.setQueryData(ssoKeys.providers(), [OTHER]);
+    listDelay = new Promise((resolve) => setTimeout(resolve, 20));
+    const { latest, unmount } = await renderHook(() => {
+        useSsoProviders();
+        return useAddSsoProvider();
+    }, queryClient);
+    await act(async () => {
+        await latest.mutateAsync(INPUT);
+        expect(sent).toEqual([
+            ['add', INPUT],
+            ['list', undefined],
+        ]);
+    });
+    await unmount();
     expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
 });
 

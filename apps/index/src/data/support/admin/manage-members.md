@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -48,7 +48,7 @@ Only the owner can reset the owner's password here. Whoever runs the server can 
 
 ## Allow single sign-on
 
-Once the owner has [set up single sign-on](/support/admin/single-sign-on) for a domain and proven it, members with an address on that domain who aren't an admin or the owner show a **Single sign-on** row in their detail panel:
+Once the owner has [set up single sign-on](/support/admin/single-sign-on) for a domain and verified it, members with an address on that domain who aren't an admin or the owner show a **Single sign-on** row in their detail panel:
 
 - **Allow SSO**: a button that lets this member use SSO, after you confirm. Their first SSO sign-in then links to the account they already have.
 - **Allowed**: the member may use SSO and hasn't signed in with it yet.

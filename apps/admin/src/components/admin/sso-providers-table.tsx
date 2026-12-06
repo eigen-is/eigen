@@ -1,5 +1,5 @@
 // The list of the owner's sign-in providers on the single sign-on page, one row per domain with a badge that says
-// whether the domain is proven, and the toolbar above it whose + adds a provider. A click on a row opens that
+// whether the domain is verified, and the toolbar above it whose + adds a provider. A click on a row opens that
 // provider's detail, which shows the same badge. A server has a few providers at most, so the list has no search and
 // no sort.
 
@@ -12,7 +12,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
 
-export function SsoProvidersToolbar() {
+export function SsoProvidersToolbar({ onAdded }: { onAdded: (providerId: string) => void }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
     return (
         <div className="flex items-center justify-end w-full gap-2">
@@ -22,7 +22,7 @@ export function SsoProvidersToolbar() {
                 className="shrink-0"
                 onClick={() => setShowAddDialog(true)}
             />
-            <AddSsoProviderDialog open={showAddDialog} onOpenChange={setShowAddDialog} />
+            <AddSsoProviderDialog open={showAddDialog} onOpenChange={setShowAddDialog} onAdded={onAdded} />
         </div>
     );
 }
@@ -51,21 +51,21 @@ export function SsoProvidersTable({ providers, activeProviderId, onRowClick }: S
                     )}
                 >
                     <span className="truncate font-medium text-foreground">{provider.domain}</span>
-                    <ProvenBadge provider={provider} />
+                    <VerifiedBadge provider={provider} />
                 </button>
             ))}
         </div>
     );
 }
 
-export function ProvenBadge({ provider }: { provider: SsoProvider }) {
+export function VerifiedBadge({ provider }: { provider: SsoProvider }) {
     return provider.domainVerified ? (
         <Badge variant="secondary" className="text-xs">
-            proven
+            Verified
         </Badge>
     ) : (
         <Badge variant="outline" className="text-xs text-muted-foreground">
-            not proven
+            Not verified
         </Badge>
     );
 }

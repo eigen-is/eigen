@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
-import { expectFormContract } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -35,21 +35,25 @@ let setOpen = (_open: boolean) => {};
 function Toolbar({ sso }: { sso?: AdminUserRow['sso'] }) {
     const [open, setOpenState] = useState(true);
     setOpen = setOpenState;
-    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, userId: 'u1', userName: 'Ada', sso });
+    const user: AdminUserRow = {
+        id: 'u1',
+        name: 'Ada',
+        email: 'ada@acme.com',
+        memberId: 'm1',
+        role: 'member',
+        createdAt: new Date(0),
+        lastActiveAt: null,
+        teams: [],
+        sso,
+    };
+    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, user });
 }
 
-const field = () => {
-    const tag = [...document.querySelectorAll('label')].find((l) => l.textContent === 'New password');
-    const input = tag && document.getElementById(tag.htmlFor);
-    if (!(input instanceof HTMLInputElement)) throw new Error('no field labelled New password');
-    return input;
+const suggested = () => {
+    const input = field('New password');
+    if (!(input instanceof HTMLInputElement)) throw new Error('no password input');
+    return input.value;
 };
-// React reads the value off its own tracker, so the native setter is what a keystroke looks like.
-const type = (value: string) =>
-    act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), value);
-        field().dispatchEvent(new Event('input', { bubbles: true }));
-    });
 const reset = () =>
     act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Reset password')?.click());
 
@@ -60,8 +64,8 @@ test('Reset password keeps the dialog contract', async () => {
         submitLabel: 'Reset password',
         firstField: 'New password',
         onSubmit: resetPassword,
-        makeChanged: () => type('correct horse'),
-        makeInvalid: () => type('short'),
+        makeChanged: () => type('New password', 'correct horse'),
+        makeInvalid: () => type('New password', 'short'),
         invalidField: 'New password',
     });
 });
@@ -72,12 +76,12 @@ test('it names the user, says they are signed out, and suggests a password of tw
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
         'They are signed out everywhere. Share the new password with them securely.',
     );
-    expect(field().value).toMatch(/^[a-zA-Z2-9]{12}$/);
+    expect(suggested()).toMatch(/^[a-zA-Z2-9]{12}$/);
 });
 
 test('Reset password sets the edited password for the user, and the dialog closes', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
-    await type('correct horse');
+    await type('New password', 'correct horse');
     await reset();
     expect(resetPassword.mock.calls).toEqual([[{ userId: 'u1', password: 'correct horse' }]]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -85,7 +89,7 @@ test('Reset password sets the edited password for the user, and the dialog close
 
 test('a password shorter than the minimum says so under the field and is not sent', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
-    await type('x'.repeat(MIN_PASSWORD_LENGTH - 1));
+    await type('New password', 'x'.repeat(MIN_PASSWORD_LENGTH - 1));
     await reset();
     expect(resetPassword).not.toHaveBeenCalled();
     expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe(
@@ -95,10 +99,10 @@ test('a password shorter than the minimum says so under the field and is not sen
 
 test('every opening suggests a new password', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
-    await type('correct horse');
+    await type('New password', 'correct horse');
     await act(async () => setOpen(false));
     await act(async () => setOpen(true));
-    expect(field().value).toMatch(/^[a-zA-Z2-9]{12}$/);
+    expect(suggested()).toMatch(/^[a-zA-Z2-9]{12}$/);
 });
 
 test('for a member who signs in with SSO or is allowed to, it says the reset ends that', async () => {

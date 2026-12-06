@@ -1,9 +1,8 @@
 // Add sign-in provider keeps the dialog contract. It states the rule that the login system never reuses a person's ID
 // and what the mail domain gives, takes the client secret in a password field, sends the four values and opens the new
-// provider, where its redirect address shows. A taken domain's refusal shows the server's words under Domain, and any
-// other refusal shows them in the form.
+// provider, where its redirect address shows. A taken or malformed domain's refusal shows the server's words under
+// Domain, and any other refusal shows them under Issuer.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import type { NavigateOptions } from '@tanstack/react-router';
 import { AppError } from '@workspace/lib/api-error';
 import type { SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -20,18 +19,15 @@ const PROVIDER: SsoProvider = {
     domainVerified: false,
 };
 const addProvider = mock(async (_input: SsoProviderInput): Promise<SsoProvider> => PROVIDER);
-const navigate = mock(async (_options: NavigateOptions) => {});
+const onAdded = mock((_providerId: string) => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({
     ...realSettings,
     useAddSsoProvider: () => ({ mutateAsync: addProvider, isPending: false }),
 }));
-const realRouter = { ...(await import('@tanstack/react-router')) };
-mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 afterAll(() => {
     mock.module('@workspace/lib/settings', () => realSettings);
-    mock.module('@tanstack/react-router', () => realRouter);
 });
 
 const { act, createElement, useState } = await import('react');
@@ -41,13 +37,13 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     addProvider.mockClear();
-    navigate.mockClear();
+    onAdded.mockClear();
 });
 
 // The dialog under a parent that owns `open`, as the providers toolbar does.
 function Toolbar() {
     const [open, setOpen] = useState(true);
-    return createElement(AddSsoProviderDialog, { open, onOpenChange: setOpen });
+    return createElement(AddSsoProviderDialog, { open, onOpenChange: setOpen, onAdded });
 }
 
 const INPUT: SsoProviderInput = {
@@ -64,6 +60,10 @@ async function fillIn() {
 }
 const addButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add');
 const dialog = () => document.querySelector('[role="dialog"]');
+const messageUnder = (label: string) => {
+    const id = field(label).getAttribute('aria-describedby');
+    return id ? document.getElementById(id)?.textContent : undefined;
+};
 
 test('Add sign-in provider keeps the dialog contract', async () => {
     await expectFormContract({
@@ -83,6 +83,7 @@ test('it says the ID must never be reused and what the mail domain gives, and hi
     expect(dialog()?.textContent).toContain('never gives to anyone else');
     expect(dialog()?.textContent).toContain("server's mail domain");
     expect(field('Client secret').getAttribute('type')).toBe('password');
+    expect(field('Client secret').getAttribute('autocomplete')).toBe('new-password');
 });
 
 test('Add sends the four values and opens the new provider', async () => {
@@ -90,7 +91,7 @@ test('Add sends the four values and opens the new provider', async () => {
     await fillIn();
     await act(async () => addButton()?.click());
     expect(addProvider.mock.calls).toEqual([[INPUT]]);
-    expect(navigate.mock.calls).toEqual([[{ to: '/sso', search: { providerId: 'sso-1' } }]]);
+    expect(onAdded.mock.calls).toEqual([['sso-1']]);
     expect(dialog()).toBeNull();
 });
 
@@ -103,7 +104,7 @@ test("a taken domain shows the server's words under Domain, and editing the doma
     await fillIn();
     await act(async () => addButton()?.click());
     expect(dialog()).not.toBeNull();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
     expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('This domain already has a provider');
     expect(field('Domain').getAttribute('aria-invalid')).toBe('true');
 
@@ -111,7 +112,19 @@ test("a taken domain shows the server's words under Domain, and editing the doma
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
 });
 
-test("any other refusal shows the server's words in the form, and the next Add clears them", async () => {
+test("a malformed domain's refusal shows the server's words under Domain", async () => {
+    addProvider.mockImplementationOnce(async () => {
+        throw new AppError({ status: 400, error: { status: 400, value: 'Enter one domain, such as acme.com' } });
+    });
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await fillIn();
+    await act(async () => addButton()?.click());
+    expect(dialog()).not.toBeNull();
+    expect(messageUnder('Domain')).toBe('Enter one domain, such as acme.com');
+    expect(field('Issuer').getAttribute('aria-invalid')).toBeNull();
+});
+
+test("any other refusal shows the server's words under Issuer, and the next Add clears them", async () => {
     const message =
         'The login system is on a private network. List https://login.acme.com in EIGEN_SSO_PRIVATE_ORIGINS, then run ./eigen setup again.';
     addProvider.mockImplementationOnce(async () => {
@@ -121,11 +134,11 @@ test("any other refusal shows the server's words in the form, and the next Add c
     await fillIn();
     await act(async () => addButton()?.click());
     expect(dialog()).not.toBeNull();
-    expect(navigate).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe(message);
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(messageUnder('Issuer')).toBe(message);
     expect(field('Domain').getAttribute('aria-invalid')).toBeNull();
 
     await act(async () => addButton()?.click());
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
-    expect(navigate.mock.calls).toEqual([[{ to: '/sso', search: { providerId: 'sso-1' } }]]);
+    expect(onAdded.mock.calls).toEqual([['sso-1']]);
 });
