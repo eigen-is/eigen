@@ -1,6 +1,7 @@
 // The waitlist lists its entries alone until one is opened, which then shows beside the list as a detail column. X
 // closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar. A
-// member who is no admin gets no waitlist, only word that the page needs an admin.
+// member who is no admin gets no waitlist, only word that the page needs an admin, and a role read that failed says
+// that instead.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -30,8 +31,11 @@ const mutation = () => ({
     isPending: false,
 });
 const reject = mutation();
-// The signed-in user's role in the organization, which the Admin app's guard reads.
+// The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
+// or failed.
 let myRole = 'owner';
+let roleRead: 'done' | 'loading' | 'failed' | 'refused' = 'done';
+const refetchRole = mock(async () => {});
 // Only the owner may read the server settings, so the app shell must not ask for them.
 const readServerSettings = mock(() => ({ data: undefined }));
 
@@ -48,7 +52,12 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
-    useOrgRole: () => ({ data: myRole, isLoading: false }),
+    useOrgRole: () => ({
+        data: roleRead === 'done' ? myRole : undefined,
+        isLoading: roleRead === 'loading',
+        error: roleRead === 'failed' ? new Error('Network error') : roleRead === 'refused' ? notAMember : null,
+        refetch: refetchRole,
+    }),
     useIsOrgOwner: () => true,
     useWaitlistEntries: () => ({ data: [entry], isLoading: false }),
     useAcceptWaitlistEntry: mutation,
@@ -69,6 +78,9 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const { AppError } = await import('@workspace/lib/api-error');
+// The server's answer to an account outside the organization.
+const notAMember = new AppError({ status: 403, error: { status: 403, value: { message: 'Not a member' } } });
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { routeTree } = await import('../../routeTree.gen');
 
@@ -85,7 +97,9 @@ afterEach(() => unmount());
 beforeEach(() => {
     reject.mutate.mockClear();
     readServerSettings.mockClear();
+    refetchRole.mockClear();
     myRole = 'owner';
+    roleRead = 'done';
 });
 
 async function open(url: string) {
@@ -150,5 +164,31 @@ test('a member who is no admin gets no waitlist, only word that the page needs a
     myRole = 'member';
     await open('/waitlist');
     expect(entryRow()).toBeUndefined();
-    expect(document.body.textContent).toContain('You need admin or owner privileges to access this page.');
+    expect(document.body.textContent).toContain('You need admin access to view this page.');
+    expect(document.querySelector('a[href="/waitlist"]')).toBeNull();
+});
+
+test('a refused role read, as for an account outside the organization, says the page needs an admin', async () => {
+    roleRead = 'refused';
+    await open('/waitlist');
+    expect(document.body.textContent).toContain('You need admin access to view this page.');
+    expect(document.body.textContent).not.toContain("Couldn't check your role.");
+});
+
+test('while the role is read the page shows it loads, and the sidebar stays', async () => {
+    roleRead = 'loading';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+    expect(document.querySelector('a[href="/waitlist"]')).not.toBeNull();
+});
+
+test('a failed role read says so with a way to try again, not that the page needs an admin', async () => {
+    roleRead = 'failed';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.body.textContent).toContain("Couldn't check your role.");
+    expect(document.body.textContent).not.toContain('You need admin access');
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
+    expect(refetchRole).toHaveBeenCalledTimes(1);
 });
