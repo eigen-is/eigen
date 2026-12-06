@@ -10,6 +10,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Not spam in Mail** — in Spam, **Not spam** moves a message back to the Inbox. Moving a message into Spam, with **Report spam** or any other way in Mail, teaches the spam filter it is spam, and moving it from Spam to the Inbox teaches it is not. An invitation the filter held in Spam reaches your calendar once you move it to the Inbox
 - **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
 
+### Changed
+
+- **Making someone an admin in Admin** — **Make admin** asks for a password whenever the person signs in with SSO or has none yet, and signs them out everywhere else, as a password reset does
+- **Admin actions through the API** — `/auth/admin/*` and the organization routes Eigen doesn't use answer 404. Scripts create members with `POST /settings/users` and set roles with `PUT /settings/user/:userId/role`. An old ban keeps nobody out, so delete the account or reset its password
+
 ### Fixed
 
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running
