@@ -34,7 +34,7 @@ import { composeOtpEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
-import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
+import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -184,7 +184,7 @@ export const auth = betterAuth({
     user: {
         validateUserInfo: validateSsoLogin,
         // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
-        additionalFields: { role: { type: 'string', required: false, defaultValue: 'user', input: false } },
+        additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
     },
     emailAndPassword: {
         enabled: true,
