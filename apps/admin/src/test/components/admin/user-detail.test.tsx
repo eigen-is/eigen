@@ -196,7 +196,7 @@ test('Save of admin asks for a password when the row says a promotion needs one,
         setRole.mockClear();
         const detail = await renderDetail({ ...account(USER, 'member'), sso, promotionNeedsPassword: true });
         await saveAsAdmin(detail);
-        expect(prompt()?.textContent).toContain('Ada gets this password');
+        expect(prompt()?.textContent).toContain('From now on they sign in with this password.');
         expect(setRole).not.toHaveBeenCalled();
         await pick(promptButton('Make admin'));
         expect(setRole.mock.calls).toEqual([

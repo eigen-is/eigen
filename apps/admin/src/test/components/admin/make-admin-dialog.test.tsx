@@ -55,7 +55,7 @@ test('it says what the password ends, sends it with the admin role, and the dial
     ({ unmount } = await renderInDocument(createElement(Detail)));
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Make Ada an admin');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-        'Ada gets this password, and every other way in is signed out: their sessions, app passwords and single sign-on. Share the password with them securely.',
+        'Ada is signed out everywhere and their app passwords stop working. From now on they sign in with this password. Share it with them securely.',
     );
     expect(field('Password')).toHaveProperty('value', expect.stringMatching(/^[a-zA-Z2-9]{12}$/));
     await type('Password', 'correct horse');

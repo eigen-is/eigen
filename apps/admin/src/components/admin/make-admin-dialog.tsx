@@ -21,7 +21,7 @@ export function MakeAdminDialog({ open, onOpenChange, userId, userName }: MakeAd
             open={open}
             onOpenChange={onOpenChange}
             title={`Make ${userName} an admin`}
-            description={`${userName} gets this password, and every other way in is signed out: their sessions, app passwords and single sign-on. Share the password with them securely.`}
+            description={`${userName} is signed out everywhere and their app passwords stop working. From now on they sign in with this password. Share it with them securely.`}
         >
             <MakeAdminForm userId={userId} />
         </FormDialog>
