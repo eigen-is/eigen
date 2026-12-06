@@ -251,6 +251,7 @@ Each phase is a small pull request, rebased on `develop`.
 2. **The owner routes.** List, add, remove, the TXT record and its check, with the provider rules, the DNS step's order and the guests to confirm. The add route takes the addresses as typed. The `tokenPrefix`, and the one-owner rule, with the role tests fixed and the rule in [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md). A pull request of its own, because phase 1 grew.
 3. **The owner's screen.** Two pull requests: first the routes (the add route reading the settings page with the plugin's fetch, the client-secret route and the mark route), then the Admin page, the "may use SSO" marks and the promotion prompt.
 4. **Login and apps.** The login page, the Admin app making an account on a provider's domain without a password through `POST /settings/users`, whose password becomes optional for a member, the app passwords and the docs. The SSO rules move into [IDENTITY.md](../IDENTITY.md) and the self-hosting doc, and `PROPOSAL_ACCOUNT_IDENTITY.md` is deleted. Issue #16 links to it until then.
+5. **Two closing audits, before the last merge.** Over every file the program touched: one cold seat briefed with CODE-STANDARDS.md and the file list only, and one that looks only for over-engineering and code kept for a very rare edge case. Their findings get one fix round.
 
 ## 9. Tests
 
