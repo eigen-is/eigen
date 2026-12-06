@@ -486,7 +486,7 @@ describe('the owner routes for sign-in providers', () => {
         );
     });
 
-    test('the check proves the domain, makes it a member domain and deletes every guest on it', async () => {
+    test('the check proves the domain, makes it a member domain and deletes every guest on it, also a later one', async () => {
         const provider = await add(newDomain());
         const { domain } = provider;
         const guests = [
@@ -509,12 +509,14 @@ describe('the owner routes for sign-in providers', () => {
         }
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
         for (const guest of guests) expect(await getUserById(guest.id)).not.toBeNull();
+        const late = await createGuestUser(`lee-${crypto.randomUUID()}@${domain}`);
 
         const proven = await assertJson<SsoProvider>(await check(provider.providerId, token));
         expect(proven.domainVerified).toBe(true);
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(true);
         for (const guest of guests) expect(await getUserById(guest.id)).toBeNull();
         for (const guest of guests) expect(await getEntriesForTarget(guest.email)).toEqual([]);
+        expect(await getUserById(late.id)).toBeNull();
         const otp = await rejectionOf(requestOtp(`new-${crypto.randomUUID()}@${domain}`, crypto.randomUUID()));
         expect(otp.message).toBe('Not a guest address');
     });

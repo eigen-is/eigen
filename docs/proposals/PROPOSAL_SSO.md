@@ -180,7 +180,7 @@ The check runs in this order:
 
 The guests go last, because a record that has not reached the DNS yet fails the check, and the guests must still have their accounts then. Until step 3 is done, a guest on the domain still exists while the plugin already trusts the provider, so the guards refuse a link to a guest ([3.4](#34-the-guards)).
 
-Accepted: a check that fails after `verifyDomain` leaves the provider verified, so the page offers no second check, and any guests left on the domain stay. The guards refuse each of them at an SSO sign-in, and an admin deletes them in Admin → Guests; with the member domain not yet written, the user hook refuses every new account on the domain, so the failure locks people out and lets nobody in. Reopen if such a failure shows up outside a forced test.
+Accepted: a check that fails after `verifyDomain` leaves the provider verified, so the page offers no second check, and any guests left on the domain stay. The guards refuse each of them at an SSO sign-in, and an admin deletes them in Admin → Guests; with the member domain not yet written, the user hook refuses every new account on the domain, so the failure locks people out and lets nobody in. Removing the provider and adding it again repairs it. Reopen if such a failure shows up outside a forced test.
 
 ### 4.3 Removing a provider
 
