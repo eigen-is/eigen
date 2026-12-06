@@ -88,7 +88,9 @@ In the Admin app a member's detail sends one id, and the Users toolbar's **Allow
 
 ## The SSO page shows what the server returns
 
-The owner's Single sign-on page (`apps/admin/src/routes/_auth._owner.sso.tsx`) adds, proves and removes the sign-in providers and changes a client secret. It shows only what the provider routes return: the issuer, the domain, whether it is proven and the redirect address, the same for every provider, which the server builds from the API's public address with the proxy's path (`getPublicApiUrl`), so the address the owner registers at the login system is the one the callback answers. Neither the client ID nor the secret comes back, so the page shows neither, and a wrong client ID means removing the provider, adding it again and proving the domain again.
+The owner's Single sign-on page (`apps/admin/src/routes/_auth._owner.sso.tsx`) adds, proves and removes the sign-in providers and changes a client secret. It shows only what the provider routes return: the issuer, the domain, whether it is proven and the provider's own redirect address, which the server builds from the API's public address with the proxy's path (`AUTH_BASE_URL`), so the address the owner registers at the login system is the one the provider's callback answers. Each provider has its own, so a code one provider issues is never sent to another's token endpoint. Neither the client ID nor the secret comes back, so the page shows neither, and a wrong client ID means removing the provider, adding it again and proving the domain again. The re-add keeps the redirect address because the provider id is a hash of the domain.
+
+Accepted: a failed SSO sign-in, such as a refused address, lands on better-auth's plain error page under the API, such as `/eigen/auth/error`, with the reason in the address. No sign-in passes the plugin an error address of Eigen's own. Reopen when the login page starts SSO sign-ins and can pass its own.
 
 ## The DNS check deletes only the guests the owner saw
 

@@ -21,7 +21,7 @@ import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';
 import { deleteUserCompletely } from '../user/delete-user';
-import { auth, DNS_RECORD_PREFIX, getAuthDrizzleDb, SSO_REDIRECT_URI } from './auth';
+import { AUTH_BASE_URL, auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
 
 const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const NO_EXPIRY = new Date('9999-12-31');
@@ -237,7 +237,7 @@ function toSsoProvider(row: ProviderRow): SsoProvider {
         providerId: row.providerId,
         issuer: row.issuer,
         domain: row.domain,
-        redirectUrl: SSO_REDIRECT_URI,
+        redirectUrl: `${AUTH_BASE_URL}/sso/callback/${row.providerId}`,
         domainVerified:
             (row.domainVerified ?? false) && isMemberDomain(row.domain) && guestsOn(row.domain).length === 0,
     };

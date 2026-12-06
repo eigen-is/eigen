@@ -1,10 +1,10 @@
 // Mounts better-auth's own HTTP routes under /auth and gives every other router the `auth` macro, which turns the
 // session cookie into the signed-in user or answers 401. The few routes a public link opens use `linkAuth`, which
-// goes on without a user. A guard in front of the mount refuses self sign-up, every SSO route under /auth/sso/ but the
-// shared callback, and in demo mode the auth calls a visitor must not make.
+// goes on without a user. A guard in front of the mount refuses self sign-up, every SSO route under /auth/sso/ but a
+// provider's callback, and in demo mode the auth calls a visitor must not make.
 
 import { Elysia } from 'elysia';
-import { auth, SSO_CALLBACK_PATH } from '../lib/auth/auth';
+import { AUTH_BASE_URL, auth } from '../lib/auth/auth';
 import { isDemo } from '../lib/config/env';
 import { ApiError } from '../lib/core';
 
@@ -19,17 +19,24 @@ const DEMO_BLOCKED_AUTH_PATHS = new Set([
     '/auth/revoke-other-sessions',
 ]);
 
+// Of the SSO plugin's routes under /auth/sso/ only a provider's callback stays open over HTTP, so a route a later
+// version adds stays closed too.
+const SSO_CALLBACK = /^\/auth\/sso\/callback\/[a-z0-9-]+$/;
+
+// better-auth routes under its base address's path, which carries the proxy's path, such as `/eigen`. The proxy strips
+// that path from the request, so it goes back on before better-auth reads the request.
+const PROXY_PATH = new URL(AUTH_BASE_URL).pathname.replace(/\/auth$/, '');
+
 // What an answer without a login carries: a public link is no page for a search engine, and a shared computer's cache
 // must not keep what the link showed after it is closed.
 const VISITOR_HEADERS = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' };
 
-// The guard is chained before `.mount(auth.handler)`: Elysia snapshots an instance's lifecycle hooks at route
-// registration, so a hook added after the mount never runs for the mounted handler.
+// The guard is chained before the mount: Elysia snapshots an instance's lifecycle hooks at route registration, so a
+// hook added after the mount never runs for the mounted handler.
 export const betterAuth = new Elysia({ name: 'better-auth' })
     .onBeforeHandle(({ request }) => {
         const path = new URL(request.url).pathname;
-        // Of the SSO plugin's routes only the shared callback stays open, so a route a later version adds stays closed.
-        if (path.startsWith('/auth/sso/') && !(request.method === 'GET' && path === SSO_CALLBACK_PATH)) {
+        if (path.startsWith('/auth/sso/') && !(request.method === 'GET' && SSO_CALLBACK.test(path))) {
             throw new ApiError(404, 'Not found');
         }
         // Self-registration is off: accounts come from invites, the waitlist, admin user creation and an SSO provider.
@@ -37,7 +44,12 @@ export const betterAuth = new Elysia({ name: 'better-auth' })
         if (path === '/auth/sign-up/email') throw new ApiError(403, 'Sign-up is disabled');
         if (isDemo() && DEMO_BLOCKED_AUTH_PATHS.has(path)) throw new ApiError(403, 'Disabled in demo mode');
     })
-    .mount(auth.handler)
+    .mount((request) => {
+        if (!PROXY_PATH) return auth.handler(request);
+        const url = new URL(request.url);
+        url.pathname = `${PROXY_PATH}${url.pathname}`;
+        return auth.handler(new Request(url, request));
+    })
     .macro({
         auth: {
             async resolve({ request: { headers } }) {

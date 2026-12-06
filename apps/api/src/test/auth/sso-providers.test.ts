@@ -141,7 +141,7 @@ describe('the owner routes for sign-in providers', () => {
             providerId: expect.stringMatching(/^sso-[0-9a-f]{16}$/),
             issuer: SSO_STUB_ORIGIN,
             domain,
-            redirectUrl: `${getPublicApiUrl()}/auth/sso/callback`,
+            redirectUrl: `${getPublicApiUrl()}/auth/sso/callback/${added.providerId}`,
             domainVerified: false,
         });
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
