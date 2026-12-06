@@ -50,7 +50,7 @@ Once the check passes, the provider shows **Verified**. Admins can then allow ex
 
 Once a domain is verified, its addresses belong to members, so nobody on it can be a guest. If guests with an address on the domain exist, the provider lists them under **Verify the domain**, and the check deletes their guest accounts.
 
-When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to check the record and delete them. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you click **Check record** again.
+When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to check the record and delete them. A guest who signs in on the domain while you read the list is deleted too.
 
 ## Change the client secret
 

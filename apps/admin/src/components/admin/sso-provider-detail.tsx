@@ -1,7 +1,7 @@
 // The detail of one sign-in provider on the owner's single sign-on page: its issuer and the redirect address the
 // owner registers at the login system, then the DNS step that proves its domain, and a danger zone that deletes it.
-// The step shows the TXT record to set and the guests on the domain, whom the check deletes once the owner confirms
-// it. The toolbar above it changes the client secret.
+// The step shows the TXT record to set and the guests on the domain, and once the owner confirms, the check deletes
+// every guest on the domain at that moment. The toolbar above it changes the client secret.
 
 import { useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } from '@workspace/lib/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -13,7 +13,6 @@ import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
 import { DetailSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
-import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
@@ -100,9 +99,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
 function DnsStepSection({ provider }: { provider: SsoProvider }) {
     const { data: step } = useSsoDnsStep(provider);
     const check = useCheckSsoDnsRecord(provider.providerId);
-    // The guests the confirmation shows, so a list that changes under it never deletes one the owner didn't see.
-    const confirm = useDialogValue<readonly AdminUserRow[]>();
-    const confirming = confirm.value;
+    const [confirming, setConfirming] = useState(false);
 
     if (!step) return null;
 
@@ -135,31 +132,29 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                     <Button
                         size="sm"
                         pending={check.isPending}
-                        onClick={() => (guests.length > 0 ? confirm.openDialog(guests) : check.mutate([]))}
+                        onClick={() => (guests.length > 0 ? setConfirming(true) : check.mutate())}
                     >
                         Check record
                     </Button>
                 </div>
             </DetailSection>
-            {confirming && (
-                <ConfirmDialog
-                    open={confirm.open}
-                    onOpenChange={confirm.setOpen}
-                    title={confirming.length === 1 ? 'Delete guest' : 'Delete guests'}
-                    description={
-                        <>
-                            Check the record and delete{' '}
-                            {confirming.length === 1 ? 'this guest' : `these ${confirming.length} guests`},{' '}
-                            <strong>{new Intl.ListFormat('en').format(confirming.map((g) => g.name))}</strong>?
-                        </>
-                    }
-                    confirmText="Delete"
-                    destructive
-                    onConfirm={async () => {
-                        await check.mutateAsync(confirming.map((g) => g.id));
-                    }}
-                />
-            )}
+            <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title={guests.length === 1 ? 'Delete guest' : 'Delete guests'}
+                description={
+                    <>
+                        Check the record and delete{' '}
+                        {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`},{' '}
+                        <strong>{new Intl.ListFormat('en').format(guests.map((g) => g.name))}</strong>?
+                    </>
+                }
+                confirmText="Delete"
+                destructive
+                onConfirm={async () => {
+                    await check.mutateAsync();
+                }}
+            />
         </>
     );
 }

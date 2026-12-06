@@ -135,15 +135,9 @@ export async function getSsoDnsStep(providerId: string, headers: Headers): Promi
     return { record: { name, value: domainVerificationToken }, guests };
 }
 
-// Every step can run again, so a check that failed halfway finishes on a retry with the same list.
-export async function checkSsoDnsRecord(
-    providerId: string,
-    guestIds: readonly string[],
-    headers: Headers,
-): Promise<SsoProvider> {
+// Every step can run again, so a check that failed halfway finishes on a retry.
+export async function checkSsoDnsRecord(providerId: string, headers: Headers): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
-    const confirmed = new Set(guestIds);
-    confirmedGuestsOn(provider.domain, confirmed);
     if (!provider.domainVerified) {
         await auth.api.verifyDomain({ body: { providerId }, headers }).catch((error: unknown) => {
             if (isAPIError(error) && error.body?.code === 'DOMAIN_VERIFICATION_FAILED' && error.statusCode === 502) {
@@ -153,8 +147,8 @@ export async function checkSsoDnsRecord(
         });
     }
     await updateServerConfig({ memberDomains: { [provider.domain]: true } });
-    // Read again now that no new guest can be made on the domain; a guest made since the first read stops the check.
-    for (const guest of confirmedGuestsOn(provider.domain, confirmed)) {
+    // Read once the domain is a member domain, when no new guest can be made on it.
+    for (const guest of guestsOn(provider.domain)) {
         // Deleting a guest keeps the shares addressed to it, and the address is a member's from now on.
         await removeEntriesForTarget(guest.email);
         await deleteUserCompletely(guest.id);
@@ -219,14 +213,6 @@ function dnsRecordLabel(providerId: string): string {
 
 function guestsOn(domain: string): AdminUserRow[] {
     return getAdminGuestRows().filter((guest) => addressDomain(guest.email) === domain);
-}
-
-function confirmedGuestsOn(domain: string, confirmed: ReadonlySet<string>): AdminUserRow[] {
-    const guests = guestsOn(domain);
-    if (guests.some((guest) => !confirmed.has(guest.id))) {
-        throw new ApiError(409, 'New guests signed in on this domain. Review the list again.');
-    }
-    return guests;
 }
 
 function toSsoProvider(row: ProviderRow): SsoProvider {

@@ -36,7 +36,7 @@ const providers = Object.assign(
         'client-secret': { put: async (body: unknown) => reply(`secret ${providerId}`, body) },
         'dns-record': Object.assign(
             { get: async () => reply(`step ${providerId}`) },
-            { check: { post: async (body: unknown) => reply(`check ${providerId}`, body) } },
+            { check: { post: async () => reply(`check ${providerId}`) } },
         ),
     }),
     {
@@ -121,21 +121,21 @@ test("a taken domain's 409 and a 400 are left to the form, and any other failure
     expect(wasToasted(forbidden.failure)).toBe(true);
 });
 
-test('the check sends exactly the guests it is given, and its success refreshes the providers and the users', async () => {
-    const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), ['g1', 'g2']);
-    expect(sent).toEqual([['check sso-1', { guestIds: ['g1', 'g2'] }]]);
+test('a check that succeeds refreshes the providers and the users', async () => {
+    const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
+    expect(sent).toEqual([['check sso-1', undefined]]);
     expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
 test("a failed check reads the providers, its step and the users again and toasts the server's reason", async () => {
     for (const [status, reason] of [
-        [409, 'New guests signed in on this domain. Review the list again.'],
+        [409, 'The DNS record is not there yet. A change can take a while to show.'],
         [500, 'Internal Server Error'],
     ] as const) {
         toasts.length = 0;
         answer = refusal(status, reason);
-        const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), []);
+        const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
         expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
         expect(toasts).toEqual([`error: ${reason}`]);

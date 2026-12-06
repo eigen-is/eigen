@@ -72,20 +72,20 @@ describe('the owner routes for sign-in providers', () => {
     }
 
     // The TXT lookup answers with the record the owner was shown, or finds nothing.
-    async function check(providerId: string, guestIds: string[], record: string | null): Promise<Response> {
+    async function check(providerId: string, record: string | null): Promise<Response> {
         const lookup = spyOn(dns, 'resolveTxt');
         if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
         else lookup.mockResolvedValue([[record]]);
         try {
-            return await owner('POST', `${PROVIDERS}/${providerId}/dns-record/check`, { guestIds });
+            return await owner('POST', `${PROVIDERS}/${providerId}/dns-record/check`);
         } finally {
             lookup.mockRestore();
         }
     }
 
-    async function prove(provider: SsoProvider, guestIds: string[] = []): Promise<SsoProvider> {
+    async function prove(provider: SsoProvider): Promise<SsoProvider> {
         const step = await dnsStep(provider.providerId);
-        return assertJson<SsoProvider>(await check(provider.providerId, guestIds, step.record?.value ?? null));
+        return assertJson<SsoProvider>(await check(provider.providerId, step.record?.value ?? null));
     }
 
     async function remove(providerId: string): Promise<void> {
@@ -121,7 +121,7 @@ describe('the owner routes for sign-in providers', () => {
                 ['DELETE', `${PROVIDERS}/sso-x-com`, undefined],
                 ['PUT', `${PROVIDERS}/sso-x-com/client-secret`, { clientSecret: 'stolen' }],
                 ['GET', `${PROVIDERS}/sso-x-com/dns-record`, undefined],
-                ['POST', `${PROVIDERS}/sso-x-com/dns-record/check`, { guestIds: [] }],
+                ['POST', `${PROVIDERS}/sso-x-com/dns-record/check`],
             ] as const) {
                 const res = await send(caller.sessionToken, method, path, body);
                 expect({ method, path, status: res.status }).toEqual({ method, path, status: 403 });
@@ -489,12 +489,12 @@ describe('the owner routes for sign-in providers', () => {
             setSystemTime();
         }
         expect((await dnsStep(provider.providerId)).record?.value).toBe(token);
-        expect((await assertJson<SsoProvider>(await check(provider.providerId, [], token ?? ''))).domainVerified).toBe(
+        expect((await assertJson<SsoProvider>(await check(provider.providerId, token ?? ''))).domainVerified).toBe(
             true,
         );
     });
 
-    test('the check proves the domain, makes it a member domain and deletes only the guests the owner confirmed', async () => {
+    test('the check proves the domain, makes it a member domain and deletes every guest on it', async () => {
         const provider = await add(newDomain());
         const { domain } = provider;
         const guests = [
@@ -504,12 +504,11 @@ describe('the owner routes for sign-in providers', () => {
         for (const guest of guests) await addRegistryEntry(ctx.alice.user.id, testRef(guest.email));
         const step = await dnsStep(provider.providerId);
         expect(step.guests.map((guest) => guest.id).sort()).toEqual(guests.map((guest) => guest.id).sort());
-        const guestIds = guests.map((guest) => guest.id);
         const token = step.record?.value ?? '';
 
         const logged = spyOn(console, 'error');
         try {
-            const missing = await check(provider.providerId, guestIds, null);
+            const missing = await check(provider.providerId, null);
             expect(missing.status).toBe(409);
             expect(await missing.text()).toBe('The DNS record is not there yet. A change can take a while to show.');
             expect(logged).not.toHaveBeenCalled();
@@ -519,61 +518,13 @@ describe('the owner routes for sign-in providers', () => {
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
         for (const guest of guests) expect(await getUserById(guest.id)).not.toBeNull();
 
-        const late = await createGuestUser(`lou-${crypto.randomUUID()}@${domain}`);
-        const unconfirmed = await check(provider.providerId, guestIds, token);
-        expect(unconfirmed.status).toBe(409);
-        expect(await unconfirmed.text()).toBe('New guests signed in on this domain. Review the list again.');
-        expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
-        expect(storedRow(provider.providerId)?.domainVerified).toBe(false);
-        for (const guest of [...guests, late]) expect(await getUserById(guest.id)).not.toBeNull();
-
-        const all = [...guestIds, late.id];
-        const proven = await assertJson<SsoProvider>(await check(provider.providerId, all, token));
+        const proven = await assertJson<SsoProvider>(await check(provider.providerId, token));
         expect(proven.domainVerified).toBe(true);
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(true);
-        for (const guest of [...guests, late]) expect(await getUserById(guest.id)).toBeNull();
+        for (const guest of guests) expect(await getUserById(guest.id)).toBeNull();
         for (const guest of guests) expect(await getEntriesForTarget(guest.email)).toEqual([]);
         const otp = await rejectionOf(requestOtp(`new-${crypto.randomUUID()}@${domain}`, crypto.randomUUID()));
         expect(otp.message).toBe('Not a guest address');
-    });
-
-    test('the check deletes the guests it reads after the domain became a member domain, never the ids it was sent', async () => {
-        const provider = await add(newDomain());
-        const guest = await createGuestUser(`gil-${crypto.randomUUID()}@${provider.domain}`);
-        const step = await dnsStep(provider.providerId);
-        const member = await createTestUser(`bea-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Bea');
-        const proven = await check(provider.providerId, [guest.id, member.id], step.record?.value ?? '');
-        expect(proven.status).toBe(200);
-        expect(await getUserById(guest.id)).toBeNull();
-        expect(await getUserById(member.id)).not.toBeNull();
-    });
-
-    test('a guest who signs in while the domain becomes a member domain stops the check before any delete', async () => {
-        const provider = await add(newDomain());
-        const guest = await createGuestUser(`gwen-${crypto.randomUUID()}@${provider.domain}`);
-        const step = await dnsStep(provider.providerId);
-        // The guest is made while the plugin looks the record up, after the check's first read of the guests.
-        let late = '';
-        const lookup = spyOn(dns, 'resolveTxt').mockImplementationOnce(async () => {
-            late = (await createGuestUser(`lars-${crypto.randomUUID()}@${provider.domain}`)).id;
-            return [[step.record?.value ?? '']];
-        });
-        let res: Response;
-        try {
-            res = await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`, { guestIds: [guest.id] });
-        } finally {
-            lookup.mockRestore();
-        }
-        expect(res.status).toBe(409);
-        expect(await getUserById(guest.id)).not.toBeNull();
-        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(true);
-        expect((await listed(provider.providerId))?.domainVerified).toBe(false);
-        expect((await dnsStep(provider.providerId)).record).toBeNull();
-        const finished = await check(provider.providerId, [guest.id, late], step.record?.value ?? '');
-        expect(finished.status).toBe(200);
-        expect((await listed(provider.providerId))?.domainVerified).toBe(true);
-        expect(await getUserById(guest.id)).toBeNull();
-        expect(await getUserById(late)).toBeNull();
     });
 
     test('a check that failed while deleting guests finishes on a retry with the same list', async () => {
@@ -593,14 +544,14 @@ describe('the owner routes for sign-in providers', () => {
             return deleteUser(userId);
         });
         try {
-            expect((await check(provider.providerId, guestIds, token)).status).toBe(500);
+            expect((await check(provider.providerId, token)).status).toBe(500);
         } finally {
             spy.mockRestore();
         }
         expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(true);
         expect((await Promise.all(guestIds.map(getUserById))).filter(Boolean)).toHaveLength(1);
         expect((await listed(provider.providerId))?.domainVerified).toBe(false);
-        expect((await check(provider.providerId, guestIds, token)).status).toBe(200);
+        expect((await check(provider.providerId, token)).status).toBe(200);
         for (const id of guestIds) expect(await getUserById(id)).toBeNull();
     });
 
@@ -673,6 +624,6 @@ describe('the owner routes for sign-in providers', () => {
         expect((await owner('DELETE', `${PROVIDERS}/${unknown}`)).status).toBe(404);
         expect((await owner('PUT', `${PROVIDERS}/${unknown}/client-secret`, { clientSecret: 'x' })).status).toBe(404);
         expect((await owner('GET', `${PROVIDERS}/${unknown}/dns-record`)).status).toBe(404);
-        expect((await owner('POST', `${PROVIDERS}/${unknown}/dns-record/check`, { guestIds: [] })).status).toBe(404);
+        expect((await owner('POST', `${PROVIDERS}/${unknown}/dns-record/check`)).status).toBe(404);
     });
 });

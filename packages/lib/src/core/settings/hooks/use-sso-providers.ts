@@ -64,15 +64,13 @@ export function isRefusedSsoAdd(error: unknown): error is AppError {
 export function useCheckSsoDnsRecord(providerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (guestIds: readonly string[]) => {
-            const res = await settingsApi.sso
-                .providers({ providerId })
-                ['dns-record'].check.post({ guestIds: [...guestIds] });
+        mutationFn: async () => {
+            const res = await settingsApi.sso.providers({ providerId })['dns-record'].check.post();
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        // A failed check may have written part of its work, such as the member domains, or found the step changed under
-        // the page, so every outcome reads the providers, the step and the users again.
+        // A failed check may have written part of its work, such as the member domains, so every outcome reads the
+        // providers, the step and the users again.
         onSettled: () => {
             invalidateSsoProviders(queryClient);
             invalidateAdminUsers(queryClient);

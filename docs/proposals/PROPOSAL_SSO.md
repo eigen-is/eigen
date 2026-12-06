@@ -174,12 +174,11 @@ The record has its own route, a GET that shows the record and the guests on the 
 
 The check runs in this order:
 
-1. It reads the guests on the domain again. When a guest is there that the owner did not confirm, it answers 409 with a message, and the owner's page (phase 3) reads the step again for the new list. A guest can arrive in between, because the guest sign-in refuses a domain only once it is a member domain.
-2. It calls `verifyDomain`, unless the provider row already says `domainVerified`. A record that is not in DNS yet answers 409.
-3. It adds the domain to `memberDomains`.
-4. It reads the guests again, since none can be made on the domain any more, and stops with the same 409 if one arrived. Then it deletes the confirmed guests and the share registry rows addressed to them.
+1. It calls `verifyDomain`, unless the provider row already says `domainVerified`. A record that is not in DNS yet answers 409.
+2. It adds the domain to `memberDomains`.
+3. It deletes every guest on the domain at that moment, and the share registry rows addressed to them. No guest can be made on the domain any more by then. That is the list the page showed, plus any guest who signed in while the owner read it.
 
-The guests go last, because a record that has not reached the DNS yet fails the check, and the guests must still have their accounts then. Each step can run again, so a check that failed halfway is repeated with the same button. Until step 4 is done, a guest on the domain still exists while the plugin already trusts the provider, so the guards refuse a link to a guest ([3.4](#34-the-guards)). A provider as the routes return it says `domainVerified` only when the whole check finished: the domain is proven, a member domain and holds no guest.
+The guests go last, because a record that has not reached the DNS yet fails the check, and the guests must still have their accounts then. Each step can run again, so a check that failed halfway is repeated with the same button. Until step 3 is done, a guest on the domain still exists while the plugin already trusts the provider, so the guards refuse a link to a guest ([3.4](#34-the-guards)). A provider as the routes return it says `domainVerified` only when the whole check finished: the domain is proven, a member domain and holds no guest.
 
 ### 4.3 Removing a provider
 
@@ -264,7 +263,7 @@ The tests run an OIDC stub in the test process (`Bun.serve` with a discovery doc
 - Making an SSO member an admin without a password is refused. With one, it deletes their SSO logins and ends their sessions and app passwords. Their next SSO sign-in is refused.
 - A password sign-in, `createMember` and a guest sign-in pass the hook unchanged.
 - After a first sign-in, a link and a second sign-in, the `account` row holds no access, refresh or ID token.
-- Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and deleted after a check that passes when the owner says yes. A check that fails deletes no guest. A guest who arrived after the list gives a 409, and the step read again lists them. A second check after a failure halfway finishes the job.
+- Adding a provider does not make its domain a member domain. The DNS check does, and the domain stays one after the provider is removed. The guests on it are listed, and every guest on the domain is deleted after a check that passes. A check that fails deletes no guest. A second check after a failure halfway finishes the job.
 - A second provider for a domain that has one is refused, also when two adds run at once: one gets a 409. A provider for `acme.com` refuses an address on `sub.acme.com`. A provider id longer than 56 characters is never made, and the TXT record is named `_eigen-<providerId>`.
 - Nobody sets the `owner` role: the role route takes only `admin` or `member` and refuses the owner's row, and `/organization/update-member-role` answers 404. An admin can change member and admin roles.
 - Changing the client secret keeps the logins, the marks and `domainVerified`.
@@ -316,7 +315,7 @@ From 2 December 2026, on Tobias's change of design in issue #16:
 - [x] The plugin's routes under `/auth/sso/` are closed over HTTP by an allowlist in `routes/auth.ts`, all but the callback. Eigen's owner routes call the plugin through `auth.api` and hold every provider rule. `providersLimit` stays as a second lock.
 - [x] The owner routes' server side moves into the phases before the Admin page, as its own pull request.
 - [x] Two more owner routes for the DNS step: show the TXT record and check it. One more for changing the client secret, with the Admin page.
-- [x] The DNS check: read the guests again, verify, add the member domain, then delete the guests. The guards refuse a link to a guest.
+- [x] The DNS check: read the guests again, verify, add the member domain, then delete the guests. The guards refuse a link to a guest. (On 6 December the check stopped reading the guests first: it deletes every guest on the domain at that moment.)
 - [x] The guard reads both role fields, each as a comma list. (On 6 December the org role became the one role field, and the guard allows exactly `member`.) A promotion deletes the SSO logins and ends the sessions. The invitation routes are closed in `disabledPaths`.
 - [x] Removing a provider: mark it unproven, clear the marks, end the sessions of the accounts that had a login from it, then delete it.
 - [x] A password an admin set on an account that later signs in with SSO is accepted, because an admin can already reset any member's password.
@@ -355,6 +354,10 @@ From 6 December 2026, reviewing pull request #30:
 From 6 December 2026, on the role design:
 
 - [x] The org role is the one admin role, and every reader compares it exactly. better-auth's admin plugin is removed, so `/auth/admin/*` is not mounted, and `user.role` only marks a guest. One `createMember` makes every account, and `POST /settings/users` creates a member with a password and their role in one request. One route, `PUT /settings/user/:userId/role`, changes a role, asking for a password when the account has none or has an SSO login. The organization routes Eigen does not call are closed. Phase 4 builds on `POST /settings/users` and makes its password optional.
+
+From 6 December 2026, by the owner:
+
+- [x] The DNS check deletes every guest on the domain at that moment. The page shows the guests it will delete and the owner confirms them, but the check takes no list of ids and stops for no guest who arrived since.
 
 ## 12. Later
 
