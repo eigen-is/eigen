@@ -853,7 +853,8 @@ function googleApp(ids: Readonly<Record<Workbook, string>>): App {
     };
 }
 
-type Suite = 'onlyoffice' | 'collabora';
+const SUITE_NAMES = ['onlyoffice', 'collabora'] as const;
+type Suite = (typeof SUITE_NAMES)[number];
 const SUITES: Readonly<
     Record<
         Suite,
@@ -966,8 +967,7 @@ function suiteApp(suite: Suite, host: Host, files: Readonly<Record<Workbook, str
 
 // Starts each suite's container unless it runs, and waits until every suite answers. Returns the ones it started.
 async function startSuites(): Promise<Suite[]> {
-    const names = Object.keys(SUITES) as Suite[];
-    const started = names.filter((suite) => {
+    const started = SUITE_NAMES.filter((suite) => {
         const { container, image, run } = SUITES[suite];
         const running = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', container], { encoding: 'utf8' });
         if (running.stdout.trim() === 'true') return false;
@@ -975,7 +975,7 @@ async function startSuites(): Promise<Suite[]> {
         docker(['run', '-d', '--name', container, ...run, image]);
         return true;
     });
-    for (const suite of names) {
+    for (const suite of SUITE_NAMES) {
         const until = Date.now() + LONGEST_MS;
         while (
             !(await fetch(SUITES[suite].ready, { signal: AbortSignal.timeout(5000) }).then(
@@ -1129,7 +1129,16 @@ if (import.meta.main) {
         test: path.resolve(values.test),
         smolskulls: path.resolve(values.smolskulls),
     };
-    const names = (values.apps ?? PRODUCTS.join(',')).split(',') as Product[];
+    const names = (values.apps ?? PRODUCTS.join(',')).split(',').map((name) => {
+        const product = PRODUCTS.find((each) => each === name);
+        if (product === undefined) throw new Error(`--apps: no app called ${name}`);
+        return product;
+    });
+    const workbooks = (values.files ?? 'test,smolskulls,plain100k').split(',').map((name) => {
+        const workbook = WORKBOOKS.find((each) => each === name);
+        if (workbook === undefined) throw new Error(`--files: no workbook called ${name}`);
+        return workbook;
+    });
     const browser = await chromium.connectOverCDP(CHROME);
     const usesSuites = names.some((name) => name === 'onlyoffice' || name === 'collabora');
     const started = usesSuites ? await startSuites() : [];
@@ -1139,27 +1148,20 @@ if (import.meta.main) {
             host = await startHost(new Map(Object.entries(files).map(([file, where]) => [`${file}.xlsx`, where])));
         const [plain100k, test, smolskulls] = (values.google ?? '').split(',');
         for (const name of names) {
-            const app =
-                name === 'eigen'
-                    ? await eigenApp(files, process.env.EIGEN_SESSION ?? '')
-                    : name === 'excel'
-                      ? await excelApp(browser, files, values.excel?.split(' '))
-                      : name === 'google'
-                        ? googleApp({ plain100k, test, smolskulls })
-                        : suiteApp(name, host as Host, files);
+            let app: App;
+            if (name === 'eigen') app = await eigenApp(files, process.env.EIGEN_SESSION ?? '');
+            else if (name === 'excel') app = await excelApp(browser, files, values.excel?.split(' '));
+            else if (name === 'google') app = googleApp({ plain100k, test, smolskulls });
+            else if (host !== undefined) app = suiteApp(name, host, files);
+            else throw new Error(`${name} needs the office host`);
             const steps = { ...app.steps };
             for (const each of values.steps ?? []) {
                 const [file, pair] = each.split('=');
-                steps[file as Scrolled] = pair.split(',').map(Number) as [number, number];
+                if (file !== 'plain100k' && file !== 'smolskulls') throw new Error(`--steps: ${file} is not scrolled`);
+                const [down, across] = pair.split(',').map(Number);
+                steps[file] = [down, across];
             }
-            const figures = await measureApp(
-                browser,
-                name,
-                { ...app, steps },
-                shots,
-                values.parts,
-                (values.files ?? 'test,smolskulls,plain100k').split(',') as Workbook[],
-            );
+            const figures = await measureApp(browser, name, { ...app, steps }, shots, values.parts, workbooks);
             // Each app's figures as soon as it is done, so a later failure keeps them.
             const measured: Measured = {
                 date: new Date().toISOString().slice(0, 10),
