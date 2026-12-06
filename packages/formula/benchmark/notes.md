@@ -79,7 +79,7 @@ The tables above time the engine alone. Here we timed the whole Sheets app as a 
 
 {{app-losses}}
 
-Two of the smooth scrolls hide empty cells. Collabora Online shows the tiles its server has drawn so far, so most of its frames down plain100k showed no values in the cells. Excel for the web drew most of its frames down plain100k with empty cells too. OnlyOffice moves a fixed step per wheel event, so its scroll covered less of the distance than the others'.
+Two of the smooth scrolls hide empty cells. Collabora Online shows the tiles its server has drawn so far, so most of its frames down plain100k showed no values in the cells. Excel for the web drew about half of its frames down plain100k with empty cells. OnlyOffice moves a fixed step per wheel event, so its scroll covered less of the distance than the others'.
 
 ### Setup
 

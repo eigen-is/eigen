@@ -284,16 +284,22 @@ function menuItem(opened: Opened, text: string | RegExp) {
 async function edit(browser: Browser, app: App, row: Edit, shot: string): Promise<number> {
     const context = await contextFor(browser, app);
     const page = await tab(context, app, true);
-    let done: { readonly key: string; readonly at: number; readonly ms: number };
+    let done: { readonly key: string; readonly at: number; readonly ms: number } | undefined;
+    let key: string | undefined;
+    let acted = false;
     try {
         const opened = await openOn(page, app, row.file, true);
+        key = opened.key;
         await settled(opened.editor, 0);
         await app.ready?.(opened, row.file);
         await row.prepare(opened, app);
         const before = (await changes(opened.editor)).length;
         const at = await opened.editor.evaluate(() => performance.timeOrigin + performance.now());
         await row.act(opened, app);
-        const after = await settled(opened.editor, before);
+        acted = true;
+        // A late repaint of the preparation can land between reading the log and the action: only later ones count.
+        const after = (await settled(opened.editor, before)).filter(([time]) => time >= at);
+        if (after.length === 0) throw new Error('the action changed nothing on screen');
         await page.screenshot({ path: shot });
         // The grid's changes after the action, so a late one, such as an app's own overlay, shows in the log.
         const trace = after.map(([time, ink]) => `+${Math.round(time - at)} ms (${ink} ink)`).join(', ');
@@ -303,8 +309,11 @@ async function edit(browser: Browser, app: App, row: Edit, shot: string): Promis
         await page.screenshot({ path: failed(shot) }).catch(() => undefined);
         throw error;
     } finally {
+        const closed = Date.now();
         await page.close();
         if (!app.signedIn) await context.close();
+        // A failed run waits too, so its document's save does not land on the run that retries it.
+        if (done === undefined && key !== undefined) await app.released?.(key, closed, acted).catch(() => undefined);
     }
     await app.released?.(done.key, done.at, true);
     return done.ms;
@@ -327,9 +336,11 @@ async function keystroke(browser: Browser, app: App, shot: string): Promise<numb
     const context = await contextFor(browser, app);
     const page = await tab(context, app, true);
     const times: number[] = [];
-    let done: { readonly key: string; readonly at: number };
+    let done: { readonly key: string; readonly at: number } | undefined;
+    let key: string | undefined;
     try {
         const opened = await openOn(page, app, 'plain100k', true);
+        key = opened.key;
         await settled(opened.editor, 0);
         await app.ready?.(opened, 'plain100k');
         let grid = { x: 0, y: 0, width: 0, height: 0 };
@@ -431,8 +442,11 @@ async function keystroke(browser: Browser, app: App, shot: string): Promise<numb
         await page.screenshot({ path: failed(shot) }).catch(() => undefined);
         throw error;
     } finally {
+        const closed = Date.now();
         await page.close();
         if (!app.signedIn) await context.close();
+        // A failed run may have left a key in a cell, so it waits as for an edited document.
+        if (done === undefined && key !== undefined) await app.released?.(key, closed, true).catch(() => undefined);
     }
     // Escape leaves the document as it was, so a suite lets go of it as of one only opened.
     await app.released?.(done.key, done.at, false);
@@ -471,8 +485,11 @@ async function scroll(browser: Browser, app: App, file: Scrolled, shot: string, 
     const page = await tab(context, app, false);
     let [began, downEnded, ended] = [0, 0, 0];
     let frames: [number, number, number][] = [];
+    let key: string | undefined;
+    let measured = false;
     try {
         const opened = await openOn(page, app, file, false);
+        key = opened.key;
         // Every app gets the same time to finish loading before the scroll.
         await Bun.sleep(8000);
         await app.ready?.(opened, file);
@@ -541,15 +558,23 @@ async function scroll(browser: Browser, app: App, file: Scrolled, shot: string, 
         });
         await Bun.sleep(1500);
         await page.screenshot({ path: shot });
+        measured = true;
     } finally {
+        const closed = Date.now();
         await page.close();
         if (!app.signedIn) await context.close();
+        // OnlyOffice reopens a read under the same key, and an open before it lets go would join this run's document.
+        // A failed run waits too, but its error is the one that counts.
+        const release = key === undefined ? undefined : app.released?.(key, closed, false);
+        await (measured ? release : release?.catch(() => undefined));
     }
     const before = frames.filter(([time]) => time < began).map(([, ink]) => ink);
     const reference = before.sort((a, b) => a - b)[Math.floor(before.length / 2)];
     const going = frames.filter(([time]) => time >= began && time < downEnded + 50);
     const times = frames.map(([time]) => time).filter((time) => time >= began && time <= ended + 50);
     const gaps = times.slice(1).map((time, i) => time - times[i]);
+    if (gaps.length === 0 || going.length === 0 || reference === undefined)
+        throw new Error('the editor drew no frames around the scroll');
     return {
         frame: Math.round(((times[times.length - 1] - times[0]) * 10) / gaps.length) / 10,
         longest: Math.round(Math.max(...gaps)),
@@ -993,8 +1018,9 @@ type Measured = {
 
 const PRODUCTS: readonly Product[] = ['eigen', 'google', 'excel', 'onlyoffice', 'collabora'];
 
-async function versionOf(name: Product): Promise<string | undefined> {
-    if (name === 'eigen') return spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+async function versionOf(name: Product, commit?: string): Promise<string | undefined> {
+    if (name === 'eigen')
+        return commit ?? spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
     if (name === 'onlyoffice')
         return docker(['exec', SUITES.onlyoffice.container, 'dpkg-query', '-W', 'onlyoffice-documentserver']).split(
             '\t',
@@ -1092,6 +1118,8 @@ if (import.meta.main) {
             steps: { type: 'string', multiple: true },
             // A shots folder whose figures go into the results file; nothing is measured.
             save: { type: 'string' },
+            // The commit of the Eigen build served on EIGEN_APP, when it is not this checkout's.
+            commit: { type: 'string' },
         },
     });
     if (values.save !== undefined) {
@@ -1101,7 +1129,7 @@ if (import.meta.main) {
     if (values.test === undefined || values.smolskulls === undefined || values.shots === undefined)
         throw new Error(
             'usage: EIGEN_SESSION=<token> bun app.ts --test <test.xlsx> --smolskulls <smolskulls.xlsx> --shots <folder> ' +
-                '--google <plain100k id>,<test id>,<smolskulls id> [--apps eigen,google,...] [--parts opens,edits,keys,scrolls]\n' +
+                '--google <plain100k id>,<test id>,<smolskulls id> [--apps eigen,google,...] [--parts opens,edits,keys,scrolls] [--commit <served build>]\n' +
                 '       bun app.ts --save <shots folder>',
         );
     const shots = values.shots;
@@ -1157,7 +1185,7 @@ if (import.meta.main) {
             const measured: Measured = {
                 date: new Date().toISOString().slice(0, 10),
                 browser: `Chrome ${browser.version()}`,
-                version: await versionOf(name),
+                version: await versionOf(name, values.commit),
                 figures: Object.fromEntries(figures),
             };
             fs.writeFileSync(path.join(shots, `figures-${name}.json`), `${JSON.stringify(measured, null, 2)}\n`);

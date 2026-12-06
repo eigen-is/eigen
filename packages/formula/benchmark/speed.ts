@@ -279,8 +279,7 @@ export async function measure(workload: Workload, name: EngineName, reps: number
     return { ...timed, values: read() };
 }
 
-// A child process: one workload on one engine, its fastest run and its values as one line of JSON. It checks its
-// arguments itself, so that a Node bundle of this file runs it too.
+// A child process: one workload on one engine, its fastest run and its values as one line of JSON.
 const { values: child } = parseArgs({
     options: {
         workload: { type: 'string' },

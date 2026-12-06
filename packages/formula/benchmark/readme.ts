@@ -565,7 +565,8 @@ export function marks(results: Results): Record<string, string> {
         'summary-speed': speedSummary(results),
         ...correctness(results),
         ...coverage(results),
-        ...app(results),
+        // A quick run of run.ts has no app block.
+        ...(results.app === undefined ? {} : app(results)),
         ours: OURS,
         'run-dates': runDates(results),
         'long-seconds': String(LONG_RUN.ms / 1000),
