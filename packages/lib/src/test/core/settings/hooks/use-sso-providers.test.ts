@@ -2,7 +2,7 @@
 // once the shown list was read again, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
 // and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
 // remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone;
-// a step is dropped once its detail closes.
+// a step is dropped once its detail closes. A guest asks for no list.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -48,8 +48,13 @@ const providers = Object.assign(
     },
 );
 mock.module('../../../../core/api', () => ({ ...realApiModule, settingsApi: { sso: { providers } } }));
+// The signed-in user, whom a test may make a guest.
+let me: { id: string; role: string } = { id: 'u1', role: 'user' };
+const realAuthContextModule = await import('../../../../core/auth/auth-context');
+mock.module('../../../../core/auth/auth-context', () => ({ useAuth: () => ({ user: me }) }));
 afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
+    mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
 });
 
 const { act } = await import('react');
@@ -70,6 +75,7 @@ beforeEach(() => {
     toasts.length = 0;
     answer = ok(PROVIDER);
     listDelay = Promise.resolve();
+    me = { id: 'u1', role: 'user' };
 });
 
 async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
@@ -83,6 +89,14 @@ async function run<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }
     await unmount();
     return { invalidated, failure, providers: queryClient.getQueryData(ssoKeys.providers()) };
 }
+
+test('a guest asks for no provider list', async () => {
+    me = { id: 'u1', role: 'guest' };
+    const { queryClient } = trackingClient();
+    const { unmount } = await renderHook(() => useSsoProviders(), queryClient);
+    await unmount();
+    expect(sent).toEqual([]);
+});
 
 const INPUT = { domain: 'acme.com', issuer: 'https://login.acme.com', clientId: 'eigen', clientSecret: 's3cret' };
 

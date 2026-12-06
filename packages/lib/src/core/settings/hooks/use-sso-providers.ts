@@ -10,9 +10,11 @@ import type { SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { toast } from 'sonner';
 import { invalidateAdminUsers } from '../../admin/hooks/keys';
 import { AppError, onMutationError } from '../../api-error';
+import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { invalidateSsoProviderList, invalidateSsoProviders, ssoKeys } from './keys';
 
 export function useSsoProviders() {
+    const isGuest = useIsGuest();
     return useQuery({
         queryKey: ssoKeys.providers(),
         queryFn: async () => {
@@ -20,6 +22,7 @@ export function useSsoProviders() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
+        enabled: !isGuest,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
