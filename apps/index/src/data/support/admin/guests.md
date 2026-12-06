@@ -5,14 +5,14 @@ type: how-to
 tags: [admin, guests, sharing, access]
 related: [admin/get-started, drive/share-a-file]
 order: 50
-updated: 2026-11-30
+updated: 2026-12-06
 ---
 
 Guest access lets people outside your organization view files you have shared with them. Guests sign in with a one-time code sent to their email address, not a password, so they do not need a full account on your server.
 
 ## How guest access works
 
-When you share a file or folder with an email address that isn't on your mail domain, Eigen adds that email to the share. An address on your mail domain is never a guest: it needs a member account first. The next time that person visits your Eigen server and enters their email address, Eigen sends a six-digit code to their inbox. They enter the code to sign in and see only the content shared with them.
+When you share a file or folder with an email address that isn't on your mail domain, Eigen adds that email to the share. An address on your mail domain is never a guest: it needs a member account first. Neither is an address on a domain verified for [single sign-on](/support/admin/single-sign-on#guests-on-the-domain). The next time that person visits your Eigen server and enters their email address, Eigen sends a six-digit code to their inbox. They enter the code to sign in and see only the content shared with them.
 
 A code works for 15 minutes. If a guest asks for another code, only the newest one works. A mistyped code can be entered again.
 
