@@ -13,7 +13,6 @@ export type AdminUserRow = {
     id: string;
     name: string;
     email: string;
-    memberId: string | null; // member-table row id — the role mutation needs it; null = orphan
     role: OrgRole | null; // null = orphan (no organization)
     createdAt: Date;
     lastActiveAt: Date | null; // max(lastLoginAt, MAX(session.updatedAt)); null = never seen

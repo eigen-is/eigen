@@ -1,11 +1,12 @@
 // The admin app's signed-in area. The shared guard sends a signed-out visitor to /login and hands the user
 // to every child route's context. The page then makes the instance's organization active and shows the admin
-// pages only to its admins and owners, hiding the sidebar from anyone else.
+// pages only to its admins and owners, read from the user's own org role, hiding the sidebar from anyone else.
 
 import { createFileRoute, Outlet } from '@tanstack/react-router';
-import { useMembers } from '@workspace/lib/admin';
+import { useOrgRole } from '@workspace/lib/admin';
 import { authClient } from '@workspace/lib/auth';
 import { usePublicConfig } from '@workspace/lib/public';
+import { isAdminRole } from '@workspace/lib/types/admin';
 import { EmptyState, LoadingState, useLayout } from '@workspace/ui/components/layout/app';
 import { createAuthRouteOptions } from '@workspace/ui/components/layout/pages';
 import { useEffect, useRef } from 'react';
@@ -16,9 +17,8 @@ export const Route = createFileRoute('/_auth')({
 });
 
 function AuthGuard() {
-    const { user } = Route.useRouteContext();
     const { data: config, isLoading: configLoading } = usePublicConfig();
-    const { data: members, isLoading: membersLoading } = useMembers(config?.orgId);
+    const { data: role, isLoading: roleLoading } = useOrgRole();
     const { setSidebarHidden } = useLayout();
     const activatedRef = useRef(false);
 
@@ -29,9 +29,8 @@ function AuthGuard() {
         }
     }, [config]);
 
-    const isLoading = configLoading || membersLoading;
-    const currentMember = members?.find((m) => m.userId === user.id);
-    const isAdmin = currentMember?.role === 'admin' || currentMember?.role === 'owner';
+    const isLoading = configLoading || roleLoading;
+    const isAdmin = isAdminRole(role);
 
     useEffect(() => {
         if (!isLoading) setSidebarHidden(!isAdmin);

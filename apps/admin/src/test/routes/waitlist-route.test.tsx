@@ -1,5 +1,6 @@
 // The waitlist lists its entries alone until one is opened, which then shows beside the list as a detail column. X
-// closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar.
+// closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar. A
+// member who is no admin gets no waitlist, only word that the page needs an admin.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -29,6 +30,8 @@ const mutation = () => ({
     isPending: false,
 });
 const reject = mutation();
+// The signed-in user's role in the organization, which the Admin app's guard reads.
+let myRole = 'owner';
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -43,7 +46,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
-    useMembers: () => ({ data: [{ userId: ME, role: 'owner' }], isLoading: false }),
+    useOrgRole: () => ({ data: myRole, isLoading: false }),
     useIsOrgOwner: () => true,
     useWaitlistEntries: () => ({ data: [entry], isLoading: false }),
     useAcceptWaitlistEntry: mutation,
@@ -77,7 +80,10 @@ const auth = {
 
 let unmount = async () => {};
 afterEach(() => unmount());
-beforeEach(() => reject.mutate.mockClear());
+beforeEach(() => {
+    reject.mutate.mockClear();
+    myRole = 'owner';
+});
 
 async function open(url: string) {
     const history = createMemoryHistory({ initialEntries: [url] });
@@ -129,4 +135,11 @@ test('Reject is its own button, not an X', async () => {
     expect(rejectButton?.querySelector('.lucide-x')).toBeNull();
     await click(rejectButton);
     expect(reject.mutate.mock.calls.map(([id]) => id)).toEqual(['w1']);
+});
+
+test('a member who is no admin gets no waitlist, only word that the page needs an admin', async () => {
+    myRole = 'member';
+    await open('/waitlist');
+    expect(entryRow()).toBeUndefined();
+    expect(document.body.textContent).toContain('You need admin or owner privileges to access this page.');
 });

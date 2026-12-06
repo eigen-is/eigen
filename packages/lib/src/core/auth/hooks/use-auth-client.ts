@@ -4,7 +4,7 @@
 
 import { apiKeyClient } from '@better-auth/api-key/client';
 import { createAuthClient } from 'better-auth/client';
-import { adminClient, organizationClient, twoFactorClient } from 'better-auth/client/plugins';
+import { organizationClient, twoFactorClient } from 'better-auth/client/plugins';
 import { API_HOST, getSpaceLogin2faUrl, safeRedirect } from '../../api';
 
 export const authClient = createAuthClient({
@@ -26,7 +26,6 @@ export const authClient = createAuthClient({
                 window.location.assign(getSpaceLogin2faUrl(search));
             },
         }),
-        adminClient(),
         organizationClient({
             teams: { enabled: true },
         }),

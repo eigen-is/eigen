@@ -4,7 +4,7 @@
 // the owner's account has no delete. The users page shows it beside the list when the URL names an account.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useDeleteUser, useUpdateMemberRole } from '@workspace/lib/admin';
+import { useDeleteUser, useSetMemberRole } from '@workspace/lib/admin';
 import { useAuth } from '@workspace/lib/auth';
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -66,7 +66,7 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
     const { user: me } = useAuth();
     const [draftRole, setDraftRole] = useState(user.role);
     const [showMakeAdmin, setShowMakeAdmin] = useState(false);
-    const updateRole = useUpdateMemberRole(organizationId);
+    const setRole = useSetMemberRole(organizationId);
     const { pending, run } = useDialogPending();
     const deleteUser = useDeleteUser(organizationId);
     const navigate = useNavigate();
@@ -78,14 +78,13 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
     }, [user.id, user.role]);
 
     const handleSave = async () => {
-        // Both are set wherever the select that changes the draft is rendered: a user with no
-        // organization row has no role to pick and no member row to change.
-        if (!user.memberId || !draftRole) return;
-        if (draftRole === 'admin' && user.sso === 'linked') {
+        // The owner, and a user with no organization row, have no select to change the draft with.
+        if (!draftRole || draftRole === 'owner') return;
+        if (draftRole === 'admin' && user.promotionNeedsPassword) {
             setShowMakeAdmin(true);
             return;
         }
-        await updateRole.mutateAsync({ memberId: user.memberId, userId: user.id, role: draftRole });
+        await setRole.mutateAsync({ userId: user.id, role: draftRole });
     };
 
     const handleCancel = () => {
@@ -157,13 +156,12 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                 </div>
             )}
 
-            {/* Not tied to the SSO state, which a failed promotion changes while the dialog stays open. */}
-            {user.memberId && (
+            {/* Not tied to promotionNeedsPassword, which a failed promotion changes while the dialog stays open. */}
+            {user.role !== null && (
                 <MakeAdminDialog
                     open={showMakeAdmin}
                     onOpenChange={setShowMakeAdmin}
                     organizationId={organizationId}
-                    memberId={user.memberId}
                     userId={user.id}
                     userName={user.name}
                 />

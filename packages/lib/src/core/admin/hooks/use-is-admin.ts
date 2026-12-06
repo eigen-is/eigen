@@ -1,20 +1,43 @@
-// Whether the signed-in user may run the server. useIsAdmin reads the account's role, and useIsOrgOwner whether
-// the user owns the organization, a role only the member setup gives. Settings and admin pages use them to show
-// or hide what the server would refuse anyway.
+// Whether the signed-in user may run the server, read from their role in the organization, the one admin role.
+// useOrgRole asks the server for that role once, and useIsAdmin and useIsOrgOwner share its answer, so the top bar,
+// the Admin app's guard and its owner-only pages agree. They show or hide what the server would refuse anyway.
 
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { STALE_TIME } from '@workspace/lib/constants/stale-time';
+import { isAdminRole } from '@workspace/lib/types/admin';
+import { authFailure } from '../../api-error';
 import { useAuth } from '../../auth/auth-context';
+import { authClient } from '../../auth/hooks/use-auth-client';
+import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { usePublicConfig } from '../../public/hooks/use-public';
-import { useMembers } from './use-members';
+import { adminKeys } from './keys';
 
-export function useIsAdmin(): boolean {
+export function useOrgRole() {
     const { user } = useAuth();
-    return user?.role === 'admin';
+    // A guest is no member, so the server would refuse the read.
+    const isGuest = useIsGuest();
+    const { data: config } = usePublicConfig();
+    const organizationId = config?.orgId;
+    return useQuery({
+        queryKey: adminKeys.memberRole(organizationId ?? '', user?.id ?? ''),
+        queryFn:
+            organizationId && user && !isGuest
+                ? async (): Promise<string> => {
+                      const { data, error } = await authClient.organization.getActiveMemberRole({
+                          query: { organizationId },
+                      });
+                      if (error) throw authFailure(error, 'Failed to read your role');
+                      return data.role;
+                  }
+                : skipToken,
+        staleTime: STALE_TIME.TWO_MINUTES,
+    });
 }
 
-// The role in the organization lives on the member, not on user.role.
+export function useIsAdmin(): boolean {
+    return isAdminRole(useOrgRole().data);
+}
+
 export function useIsOrgOwner(): boolean {
-    const { user } = useAuth();
-    const { data: config } = usePublicConfig();
-    const { data: members } = useMembers(config?.orgId);
-    return members?.find((m) => m.userId === user?.id)?.role === 'owner';
+    return useOrgRole().data === 'owner';
 }

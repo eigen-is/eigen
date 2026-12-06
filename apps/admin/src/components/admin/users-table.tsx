@@ -187,10 +187,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
 
     // Only org members can join a team. A guest or an orphan without a member row still shows, but takes no part in
     // the selection or its menu.
-    const selectableUsers = useMemo(
-        () => (guests ? [] : visible.filter((u) => u.memberId !== null)),
-        [visible, guests],
-    );
+    const selectableUsers = useMemo(() => (guests ? [] : visible.filter((u) => u.role !== null)), [visible, guests]);
     const selection = useListSelection({ items: selectableUsers, getId: (u) => u.id, openId: activeUserId });
     const { contextMenu, handleContextMenu, openAt } = useSelectableContextMenu({ selection, getId: (u) => u.id });
     const longPress = useLongPress(openAt);
@@ -263,7 +260,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
             </SortHeaderRow>
 
             {visible.map((u) => {
-                const selectable = !guests && u.memberId !== null;
+                const selectable = !guests && u.role !== null;
                 return (
                     <button
                         key={u.id}
