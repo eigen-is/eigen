@@ -368,7 +368,6 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { body: t.Object({ password: t.String() }), auth: true },
     )
 
-    // An admin may change their own role, never the owner's.
     .put(
         '/settings/user/:userId/role',
         async ({ params, body, user }): Promise<{ success: boolean }> => {

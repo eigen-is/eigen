@@ -1,7 +1,8 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
 // its org role, teams, last activity, whether making it an admin needs a password and, for a plain member on a proven
-// sign-in provider's domain, its SSO state. allowSso marks such members so their first SSO sign-in links them. getAllUsersUsage sizes each home from its
-// folder and databases without booting it, a few at once, and caches the result for a few minutes.
+// sign-in provider's domain, its SSO state. allowSso marks such members so their first SSO sign-in links them.
+// getAllUsersUsage sizes each home from its folder and databases without booting it, a few at once, and caches the
+// result for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -10,12 +11,11 @@ import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { addressDomain, getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
-import { getLogins, promotionNeedsPassword } from './member';
+import { getLogins, isSsoLogin, promotionNeedsPassword } from './member';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CONCURRENCY = 4;
@@ -140,7 +140,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             .all()
             .map((row) => row.domain),
     );
-    const loginsByUser = Map.groupBy(getLogins(undefined), (login) => login.userId);
+    const loginsByUser = Map.groupBy(getLogins(), (login) => login.userId);
     const memberByUser = new Map(members.map((m) => [m.userId, m]));
     const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
     const teamsByUser = Map.groupBy(teamRows, (row) => row.userId);
@@ -150,9 +150,8 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
         const logins = loginsByUser.get(u.id) ?? [];
         let sso: AdminUserRow['sso'];
-        // Exactly 'member', so a role list such as 'admin,member' fails closed.
         if (m?.role === 'member' && provenDomains.has(addressDomain(u.email))) {
-            if (logins.some((login) => login.providerId !== CREDENTIAL_PROVIDER_ID)) sso = 'linked';
+            if (logins.some(isSsoLogin)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }
         return {

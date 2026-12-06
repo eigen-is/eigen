@@ -65,12 +65,11 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints. This one has no path, so only
-// the server reaches it.
+// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
 const eigenMembers = {
     id: 'eigen-members',
     endpoints: {
-        createMember: createAuthEndpoint(
+        createMember: createAuthEndpoint.serverOnly(
             { method: 'POST', body: z.object({ name: z.string(), email: z.string(), password: z.string() }) },
             async (ctx) => {
                 const { internalAdapter, password } = ctx.context;
@@ -78,7 +77,10 @@ const eigenMembers = {
                 if (await internalAdapter.findUserByEmail(email)) {
                     throw new APIError('BAD_REQUEST', { message: 'An account with this address already exists' });
                 }
-                const user = await internalAdapter.createUser({ name: ctx.body.name, email }, { method: 'admin' });
+                // The generic names the columns better-auth's schema adds, which it returns but doesn't type.
+                const user = await internalAdapter.createUser<
+                    Pick<typeof authSchema.user.$inferSelect, 'role' | 'twoFactorEnabled'>
+                >({ name: ctx.body.name, email }, { method: 'admin' });
                 await internalAdapter.linkAccount({
                     providerId: CREDENTIAL_PROVIDER_ID,
                     accountId: user.id,

@@ -36,7 +36,6 @@ export async function validateSsoLogin(data: {
     if (isGuest(await getUserById(incoming.id))) {
         return { error: 'address_not_allowed', errorDescription: 'A guest account signs in with an emailed code' };
     }
-    // Exactly 'member', so a role list such as 'admin,member' fails closed.
     const role = await getOrgRole(incoming.id);
     if (role !== null && role !== 'member') {
         return { error: 'password_required', errorDescription: 'Admins sign in with their password' };

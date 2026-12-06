@@ -408,11 +408,10 @@ describe('the owner routes for sign-in providers', () => {
         expect(guestRows.every((row) => row.sso === undefined)).toBe(true);
     });
 
-    test('the owner and an admin on a proven domain have no SSO state, and the mark refuses them', async () => {
+    test('the owner and an admin, also as a role list, get no SSO state and the mark refuses them', async () => {
         const { domain } = await prove(await add(newDomain()));
         const ada = await createTestUser(`ada-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ada');
         setOrgRole(ada.id, 'admin');
-        // A role list counts as no plain member, so it gets no SSO state either.
         const ali = await createTestUser(`ali-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ali');
         setOrgRole(ali.id, 'admin,member');
         const olly = await createTestUser(`olly-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Olly');
