@@ -3,6 +3,7 @@ import './test-env';
 import { Database } from 'bun:sqlite';
 import { expect } from 'bun:test';
 import { treaty } from '@elysiajs/eden';
+import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DraftUpdateOptions, EmailDraft } from '@workspace/lib/types/mail';
@@ -261,6 +262,12 @@ export async function assertJson<T>(res: Response, expectedStatus = 200): Promis
 export function present<T>(value: T | null | undefined, what: string): T {
     if (value === null || value === undefined) throw new Error(`Expected ${what}`);
     return value;
+}
+
+// assertJson for a body that carries a Date: parsed with the treaty's reviver, so a timestamp is a Date as its type says.
+export async function assertRevivedJson<T>(res: Response, expectedStatus = 200): Promise<T> {
+    expect(res.status).toBe(expectedStatus);
+    return JSON.parse(await res.text(), reviveTimestamp);
 }
 
 export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {

@@ -134,7 +134,7 @@ beforeAll(async () => {
         new Request(`http://localhost/mail/deliver/${user.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+            body: eml,
         }),
     );
     expect(delivered.status).toBe(200);

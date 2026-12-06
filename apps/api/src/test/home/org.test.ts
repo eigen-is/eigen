@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { member, organization, team } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { authedRequest, findOrFail, getTestContext } from '../setup';
+import { assertRevivedJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -83,8 +83,7 @@ describe('Organization Infrastructure', () => {
                     organizationId: orgId,
                 }),
             });
-            const team = (await res.json()) as OrgTeam;
-            expect(team).not.toBeNull();
+            const team = await assertRevivedJson<OrgTeam>(res);
             expect(team.name).toBe('Engineering');
 
             // cleanup
@@ -148,8 +147,7 @@ describe('Organization Infrastructure', () => {
                     organizationId: orgId,
                 }),
             });
-            expect(res.status).toBe(200);
-            const team = (await res.json()) as OrgTeam;
+            const team = await assertRevivedJson<OrgTeam>(res);
             teamId = team.id;
             expect(team.name).toBe('Edge Case Team');
         });
@@ -257,26 +255,8 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            // Create two teams
-            const team1Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Membership Test Team 1',
-                    organizationId: orgId,
-                }),
-            });
-            team1Id = ((await team1Res.json()) as OrgTeam).id;
-
-            const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Membership Test Team 2',
-                    organizationId: orgId,
-                }),
-            });
-            team2Id = ((await team2Res.json()) as OrgTeam).id;
+            team1Id = await createTeam(ctx, orgId, 'Membership Test Team 1');
+            team2Id = await createTeam(ctx, orgId, 'Membership Test Team 2');
         });
 
         test('user can be member of multiple teams', async () => {

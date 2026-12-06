@@ -201,7 +201,7 @@ describe('Server backup job', () => {
             expect(job.state).toBe('done');
             expect(perHomeStateAtCapture).toBe('done');
             expect(refusedWhileHeld).toBeInstanceOf(ApiError);
-            expect((refusedWhileHeld as ApiError).status).toBe(409);
+            expect(refusedWhileHeld).toMatchObject({ status: 409 });
             // Released once captured.
             await withHomeSlot(held, async () => {});
 

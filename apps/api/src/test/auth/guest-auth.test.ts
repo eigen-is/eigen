@@ -7,6 +7,9 @@ import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { getSharedDatabase } from '../../lib/drive/shared';
+import { sharedPaths } from '../../lib/drive/shared-schema';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
@@ -506,11 +509,7 @@ describe('Guest Auth', () => {
 
             // Wipe the guest's shared_paths rows to simulate a first-login that did NOT
             // reconcile (the bug we just fixed). Then assert second login restores it.
-            const { getHome } = await import('../../lib/home/get-home');
-            const home = await getHome(guestId);
-            // biome-ignore lint/suspicious/noExplicitAny: test reaches into private state on purpose
-            const sharedDb = (home.drive as any).sharedDb as ReturnType<typeof getAuthDrizzleDb>;
-            const { sharedPaths } = await import('../../lib/drive/shared-schema');
+            const sharedDb = await getSharedDatabase(await getHome(guestId));
             sharedDb.delete(sharedPaths).run();
 
             // Second login.
@@ -562,7 +561,6 @@ describe('Guest Auth', () => {
             const guestId = (await createGuestUser(guestEmail)).id;
 
             // Initialize GuestHome so the data directory is created
-            const { getHome, evictHome } = await import('../../lib/home/get-home');
             const home = await getHome(guestId);
             expect(home).toBeTruthy();
             await evictHome(guestId);

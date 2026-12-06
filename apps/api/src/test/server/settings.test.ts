@@ -248,13 +248,7 @@ describe('Team Mount Management', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Settings Test Team', organizationId: orgId }),
-        });
-        const team = (await res.json()) as { id: string; name: string };
-        teamId = team.id;
+        teamId = await createTeam(ctx, orgId, 'Settings Test Team');
     });
 
     test('team starts with no mounts', async () => {
@@ -530,19 +524,8 @@ describe('Quota Resolution with Team Overrides', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Quota Test Team', organizationId: orgId }),
-        });
-        const team = (await teamRes.json()) as { id: string; name: string };
-        teamId = team.id;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-        });
+        teamId = await createTeam(ctx, orgId, 'Quota Test Team');
+        await addMember(ctx, teamId, ctx.alice.user.id);
     });
 
     test('team override elevates user quota via home/size', async () => {
@@ -570,25 +553,15 @@ describe('Quota Resolution with Team Overrides', () => {
     });
 
     test('most permissive team override wins', async () => {
-        const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Quota Test Team 2', organizationId: getPublicConfig().orgId }),
-        });
-        const team2 = (await team2Res.json()) as { id: string; name: string };
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: team2.id, userId: ctx.alice.user.id }),
-        });
+        const team2Id = await createTeam(ctx, getPublicConfig().orgId, 'Quota Test Team 2');
+        await addMember(ctx, team2Id, ctx.alice.user.id);
 
         await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: 200 } }),
         });
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2.id)}/settings`, {
+        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2Id)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: 800 } }),
@@ -604,7 +577,7 @@ describe('Quota Resolution with Team Overrides', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: null } }),
         });
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2.id)}/settings`, {
+        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(team2Id)}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ memberOverrides: { defaultMountMaxSizeMB: null } }),
