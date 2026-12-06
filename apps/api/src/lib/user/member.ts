@@ -5,7 +5,7 @@
 
 import type { AssignableRole } from '@workspace/lib/types/admin';
 import { validateEmailAddress } from '@workspace/lib/validation';
-import { and, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
@@ -49,13 +49,10 @@ export async function setMemberRole(target: User, role: AssignableRole, password
     const db = getAuthDrizzleDb();
     // A demotion never brings an old SSO mark back, because an admin never keeps one.
     if (role === 'admin') db.update(userTable).set({ emailVerified: false }).where(eq(userTable.id, target.id)).run();
-    const written = db
-        .update(member)
+    db.update(member)
         .set({ role })
-        .where(and(eq(member.userId, target.id), eq(member.organizationId, orgId), ne(member.role, 'owner')))
-        .returning({ id: member.id })
-        .get();
-    if (!written) throw new ApiError(409, 'This person is no longer a member of the organization');
+        .where(and(eq(member.userId, target.id), eq(member.organizationId, orgId)))
+        .run();
 }
 
 // True when no login is a password, or when any is a sign-in provider's, whose sign-ins only a password reset ends.
