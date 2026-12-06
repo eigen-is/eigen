@@ -32,8 +32,8 @@ export async function authenticateBasic(request: Request): Promise<User> {
     return verifyProtocolAuth(email, password, clientIpKey(request, null));
 }
 
-// RFC 7617 leaves the charset open. Most clients send UTF-8, so a password with accents survives, but some, such as
-// OkHttp, send ISO-8859-1, where `é` is the single byte E9 and is not valid UTF-8. UTF-8 first, Latin-1 as the fallback.
+// RFC 7617 leaves the charset open: most clients send UTF-8, but some, such as OkHttp, send ISO-8859-1, which is
+// rarely valid UTF-8. So UTF-8 first, Latin-1 as the fallback.
 function decodeCredentials(base64: string): string {
     const bytes = Buffer.from(base64, 'base64');
     try {
@@ -43,19 +43,15 @@ function decodeCredentials(base64: string): string {
     }
 }
 
-// `ip` is the client's address, not the caller's. The DAV routes read it from Caddy's X-Real-IP. A mail login
-// arrives from Dovecot's checkpassword script, which forwards Dovecot's `TCPREMOTEIP`: for an SMTP submission
-// login that is the client Postfix reported. Dovecot leaves it unset for its own internal sessions, so `ip` is
-// optional and then only the email bucket fills. Where Docker's port publishing hides the source behind the bridge
-// gateway, all clients of that port share one bucket.
+// `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
+// sessions have none, and then only the email's failure count fills.
 export async function verifyProtocolAuth(email: string, password: string, ip?: string): Promise<User> {
     const found = await getUserByEmail(email);
     // A guest signs in only with an emailed code, so here a guest's address is refused like an unknown one.
     const user = isGuest(found) ? null : found;
 
-    // 1. An app password, checked before the failure limit. It is the credential protocol clients are meant to use,
-    // and the only one a 2FA account has, so a bucket filled by a stale client or a flood must not refuse it. Its
-    // check is a cheap hash lookup, so only the slow account-password check below is limited.
+    // An app password goes before the failure limit: it is the only one a 2FA account has, so a stale client or a
+    // flood must not lock it out, and its check is a cheap lookup.
     if (user && APP_PASSWORD_SHAPE.test(password)) {
         const keyResult = await auth.api.verifyApiKey({ body: { key: password } });
         if (keyResult.valid && keyResult.key?.referenceId === user.id) {
@@ -67,7 +63,6 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
     // Past here every attempt is a guess at the account password, so the limit applies.
     checkProtocolAuthLimit(email, ip);
 
-    // 2. The account password. Every refusal gives the same answer and records the same failure.
     const signedIn = await checkAccountPassword(user, password);
     if (signedIn) {
         clearProtocolAuthFailures(email);
@@ -77,10 +72,8 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
     throw new ApiError(401, 'Unauthorized');
 }
 
-// The user when the password matches the hash on their credential account, else null. A protocol client signs in
-// on every request or poll, so this creates no session and does not count as a sign-in. A 2FA account never uses
-// its account password here, because the protocols have no second factor. Every refusal spends one password hash,
-// the cost of a wrong password, so the time to answer does not tell an unknown address and a 2FA account apart.
+// A protocol client signs in on every poll, so no session is made. Every refusal spends one hash, so the time to
+// answer does not tell an unknown address or a 2FA account, which the protocols can't sign in, from a wrong password.
 async function checkAccountPassword(user: User | null, password: string): Promise<User | null> {
     const context = await auth.$context;
     const usable = user && !user.twoFactorEnabled;

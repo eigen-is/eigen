@@ -671,6 +671,32 @@ describe('configure command', () => {
         );
     });
 
+    test('an address is refused as a web address or a mail domain', async () => {
+        const web = await runConfigure(tempDir(), ['--yes', '--domain', '10.0.0.1']);
+        expect(web.code).toBe(1);
+        expect(web.stderr).toContain('web address, like eigen.example.com');
+        const mail = await runConfigure(tempDir(), [
+            '--yes',
+            '--domain',
+            'eigen.example.org',
+            '--mail-domain',
+            '10.0.0.1',
+        ]);
+        expect(mail.code).toBe(1);
+        expect(mail.stderr).toContain('mail domain with a dot');
+    });
+
+    test('a network list that is not what Docker writes is refused before a subnet is chosen', async () => {
+        const dir = tempDir();
+        const networksFile = join(dir, 'odd.json');
+        writeFileSync(networksFile, JSON.stringify([{ Name: 'bridge', IPAM: {} }]));
+        const flags = ['--yes', '--domain', 'eigen.example.org', '--no-proxy', '--contact-email', 'admin@example.org'];
+        const run = await runConfigure(dir, flags, undefined, { EIGEN_DOCKER_NETWORKS: networksFile });
+        expect(run.code).toBe(1);
+        expect(run.stderr).toContain('Could not read the list of Docker networks.');
+        expect(existsSync(join(dir, '.env.production'))).toBe(false);
+    });
+
     test('a rerun keeps the live network of the Compose project, however the project is named', async () => {
         const live: DockerNetwork[] = [
             {

@@ -17,7 +17,7 @@ import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/t
 import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { and, eq, like } from 'drizzle-orm';
 import { account, ssoProvider, user, verification } from '../../../auth-schema';
-import { addressDomain, isMemberDomain, updateServerConfig } from '../config/server-config';
+import { addressDomain, updateServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';
@@ -38,7 +38,12 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
     // A hash keeps the TXT record's name one DNS label and the id off the plugin's reserved ones, and a re-add of the
     // domain gets the same redirect address.
     const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
-    requireNoProvider(domain);
+    const taken = getAuthDrizzleDb()
+        .select({ id: ssoProvider.id })
+        .from(ssoProvider)
+        .where(eq(ssoProvider.domain, domain))
+        .get();
+    if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
     // An owner may paste the settings page's own address, such as authentik's OpenID Configuration URL.
     const url = computeDiscoveryUrl(input.issuer.trim().replace(/\/\.well-known\/openid-configuration$/, ''));
     const context = await auth.$context;
@@ -73,32 +78,26 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
             `The login system's issuer is a template (${page.issuer}). Use the address for your own tenant, not common or organizations.`,
         );
     }
-    try {
-        await auth.api.registerSSOProvider({
-            body: {
-                providerId,
-                issuer: page.issuer,
-                domain,
-                oidcConfig: {
-                    clientId: input.clientId.trim(),
-                    clientSecret: input.clientSecret.trim(),
-                    authorizationEndpoint: page.authorization_endpoint,
-                    tokenEndpoint: page.token_endpoint,
-                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(page),
-                    jwksEndpoint: page.jwks_uri,
-                    userInfoEndpoint: page.userinfo_endpoint,
-                    // With the addresses stored, no sign-in fetches the settings page again.
-                    skipDiscovery: true,
-                    scopes: ['openid', 'email', 'profile'],
-                },
+    await auth.api.registerSSOProvider({
+        body: {
+            providerId,
+            issuer: page.issuer,
+            domain,
+            oidcConfig: {
+                clientId: input.clientId.trim(),
+                clientSecret: input.clientSecret.trim(),
+                authorizationEndpoint: page.authorization_endpoint,
+                tokenEndpoint: page.token_endpoint,
+                tokenEndpointAuthentication: selectTokenEndpointAuthMethod(page),
+                jwksEndpoint: page.jwks_uri,
+                userInfoEndpoint: page.userinfo_endpoint,
+                // With the addresses stored, no sign-in fetches the settings page again.
+                skipDiscovery: true,
+                scopes: ['openid', 'email', 'profile'],
             },
-            headers,
-        });
-    } catch (error) {
-        // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
-        requireNoProvider(domain);
-        throw error;
-    }
+        },
+        headers,
+    });
     return toSsoProvider(requireProvider(providerId));
 }
 
@@ -135,15 +134,8 @@ export async function getSsoDnsStep(providerId: string, headers: Headers): Promi
     return { record: { name, value: domainVerificationToken }, guests };
 }
 
-// Every step can run again, so a check that failed halfway finishes on a retry with the same list.
-export async function checkSsoDnsRecord(
-    providerId: string,
-    guestIds: readonly string[],
-    headers: Headers,
-): Promise<SsoProvider> {
+export async function checkSsoDnsRecord(providerId: string, headers: Headers): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
-    const confirmed = new Set(guestIds);
-    confirmedGuestsOn(provider.domain, confirmed);
     if (!provider.domainVerified) {
         await auth.api.verifyDomain({ body: { providerId }, headers }).catch((error: unknown) => {
             if (isAPIError(error) && error.body?.code === 'DOMAIN_VERIFICATION_FAILED' && error.statusCode === 502) {
@@ -153,8 +145,8 @@ export async function checkSsoDnsRecord(
         });
     }
     await updateServerConfig({ memberDomains: { [provider.domain]: true } });
-    // Read again now that no new guest can be made on the domain; a guest made since the first read stops the check.
-    for (const guest of confirmedGuestsOn(provider.domain, confirmed)) {
+    // Read once the domain is a member domain, when no new guest can be made on it.
+    for (const guest of guestsOn(provider.domain)) {
         // Deleting a guest keeps the shares addressed to it, and the address is a member's from now on.
         await removeEntriesForTarget(guest.email);
         await deleteUserCompletely(guest.id);
@@ -189,15 +181,6 @@ function requireProvider(providerId: string): ProviderRow {
     return row;
 }
 
-function requireNoProvider(domain: string): void {
-    const taken = getAuthDrizzleDb()
-        .select({ id: ssoProvider.id })
-        .from(ssoProvider)
-        .where(eq(ssoProvider.domain, domain))
-        .get();
-    if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
-}
-
 // Over plain http anyone on the way could answer for the provider and sign in as anyone on its domain, so only an origin
 // the self-hoster listed, such as a login system on a home network, may use it.
 function requireHttps(addresses: readonly (string | undefined)[], trusted: (address: string) => boolean): void {
@@ -221,21 +204,12 @@ function guestsOn(domain: string): AdminUserRow[] {
     return getAdminGuestRows().filter((guest) => addressDomain(guest.email) === domain);
 }
 
-function confirmedGuestsOn(domain: string, confirmed: ReadonlySet<string>): AdminUserRow[] {
-    const guests = guestsOn(domain);
-    if (guests.some((guest) => !confirmed.has(guest.id))) {
-        throw new ApiError(409, 'New guests signed in on this domain. Review the list again.');
-    }
-    return guests;
-}
-
 function toSsoProvider(row: ProviderRow): SsoProvider {
     return {
         providerId: row.providerId,
         issuer: row.issuer,
         domain: row.domain,
         redirectUrl: `${AUTH_BASE_URL}/sso/callback/${row.providerId}`,
-        domainVerified:
-            (row.domainVerified ?? false) && isMemberDomain(row.domain) && guestsOn(row.domain).length === 0,
+        domainVerified: row.domainVerified ?? false,
     };
 }

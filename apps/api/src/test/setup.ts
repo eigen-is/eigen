@@ -1,7 +1,7 @@
 // test-env sets EIGEN_DATA_ROOT before the app/auth imports below open their SQLite files. Keep it first.
 import './test-env';
 import { Database } from 'bun:sqlite';
-import { expect } from 'bun:test';
+import { afterAll, expect } from 'bun:test';
 import { treaty } from '@elysiajs/eden';
 import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
@@ -22,6 +22,13 @@ type App = typeof app;
 
 // ./eigen setup sets DOMAIN; setup and every address here derive from it.
 process.env['DOMAIN'] = 'test.eigen.is';
+
+// app.handle() takes a request off no socket, so it has no peer and the localhost-only routes refuse it. The app gets
+// a server whose requestIP() answers loopback, the way the local MTA's requests arrive.
+export const testServer = Bun.serve({ port: 0, fetch: () => new Response('') });
+testServer.requestIP = () => ({ address: '127.0.0.1', family: 'IPv4', port: 0 });
+app.server = testServer;
+afterAll(() => testServer.stop(true));
 
 // Runs the setup wizard exactly once per worker process. No top-level await: under `bun test --parallel`
 // (which implies `--isolate`), a suspended setup module is observed mid-evaluation by the importing test

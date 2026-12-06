@@ -8,6 +8,7 @@ import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { validateEmailAddress, validateUsername } from '@workspace/lib/validation';
 import { and, desc, eq } from 'drizzle-orm';
 import { createAsyncSingleton } from '../../utils/singleton';
+import { auth } from '../auth/auth';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import { getDomain, getOrgName, getPublicConfig } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
@@ -15,6 +16,7 @@ import { ApiError } from '../core/errors';
 import { ManagedDatabase } from '../core/managed-database';
 import { composeInviteEmail } from '../mailer/mail-composers';
 import type { OutboundMail } from '../mailer/mailer';
+import { createMember } from '../user/member';
 import { WAITLIST_DB_CONFIG } from './db-config';
 import * as schema from './schema';
 
@@ -39,7 +41,7 @@ export async function stageWaitlistDbCopy(destPath: string): Promise<void> {
     (await getManagedDb()).stageCopy(destPath);
 }
 
-export async function submitWaitlist(email: string, notes: string): Promise<boolean> {
+export async function submitWaitlist(email: string, notes: string): Promise<void> {
     email = email.trim().toLowerCase();
     if (!validateEmailAddress(email)) throw new ApiError(400, 'Invalid email address');
 
@@ -52,7 +54,7 @@ export async function submitWaitlist(email: string, notes: string): Promise<bool
                 .update(schema.waitlist)
                 .set({ notes, status: 'pending', updatedAt: new Date() })
                 .where(eq(schema.waitlist.id, existing.id));
-            return true;
+            return;
         }
         if (existing.status === 'invited') throw new ApiError(409, 'You have already been invited');
         throw new ApiError(409, 'This email is already registered');
@@ -66,7 +68,6 @@ export async function submitWaitlist(email: string, notes: string): Promise<bool
         createdAt: new Date(),
         updatedAt: new Date(),
     });
-    return true;
 }
 
 export async function listWaitlist(status?: string): Promise<WaitlistEntry[]> {
@@ -150,8 +151,6 @@ export async function registerFromInvite(
     const config = getPublicConfig();
     const email = `${username.toLowerCase()}@${config.mailDomain}`;
 
-    const { auth } = await import('../auth/auth');
-    const { createMember } = await import('../user/member');
     let userId: string;
     try {
         userId = (await createMember({ name, email, password })).id;
