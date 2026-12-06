@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
-import { member, organization, team } from '../../../auth-schema';
+import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { assertRevivedJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
+import { addMember, assertRevivedJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -259,25 +259,17 @@ describe('Organization Infrastructure', () => {
         test('user can be member of multiple teams', async () => {
             const ctx = await getTestContext();
 
-            // Add bob to both teams
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id }),
-            });
+            await addMember(ctx, team1Id, ctx.bob.user.id);
+            await addMember(ctx, team2Id, ctx.bob.user.id);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team2Id, userId: ctx.bob.user.id }),
-            });
-
-            // Verify bob is in both teams by checking team membership directly
-            const org = getFullOrganization(orgId);
-            expect(org).toBeDefined();
-            // Basic check that org exists and has teams
-            expect(org.teams).toBeDefined();
-            expect(Array.isArray(org.teams)).toBe(true);
+            const bobTeams = getAuthDrizzleDb()
+                .select({ teamId: teamMember.teamId })
+                .from(teamMember)
+                .where(eq(teamMember.userId, ctx.bob.user.id))
+                .all()
+                .map((row) => row.teamId);
+            expect(bobTeams).toContain(team1Id);
+            expect(bobTeams).toContain(team2Id);
         });
 
         test('user cannot join same team twice', async () => {
