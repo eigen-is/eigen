@@ -12,7 +12,7 @@ export const authClient = createAuthClient({
     session: {
         cookieCache: {
             enabled: true,
-            maxAge: 5 * 60, // Cache duration in seconds
+            maxAge: 5 * 60,
         },
     },
     plugins: [

@@ -6,7 +6,7 @@
 
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
-import type { AdminUserRow } from '@workspace/lib/types/admin';
+import type { AdminUserRow, OrgRole } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
@@ -28,7 +28,7 @@ import { AddToTeamDialog } from './add-to-team-dialog';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
 
-const roleBadgeVariant: Record<string, 'default' | 'secondary' | 'outline'> = {
+const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
     owner: 'default',
     admin: 'secondary',
     member: 'outline',
@@ -295,7 +295,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
 
                         <div className={cn('flex-wrap items-center gap-1 pr-2', visibility.role)}>
                             {u.role ? (
-                                <Badge variant={roleBadgeVariant[u.role] ?? 'outline'} className="text-xs">
+                                <Badge variant={roleBadgeVariant[u.role]} className="text-xs">
                                     {u.role}
                                 </Badge>
                             ) : (
