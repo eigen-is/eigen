@@ -14,20 +14,16 @@ import { writeAvatar } from './profile';
 import type { User } from './user';
 import { getUserById } from './user';
 
-// Every better-auth deletion passes the user.delete.before hook while the user row still exists, so the hook runs
-// this. A throw here stops better-auth from deleting the row.
+// A throw here stops better-auth from deleting the row.
 export async function teardownUserData(user: User): Promise<void> {
-    // 1. The home folder, the safety copies a restore left beside it, their bucket objects and the avatar.
     const homePath = isGuest(user) ? getGuestHomePath(user.id) : getUserHomePath(user.id);
     await deleteHomeData(user.id, homePath);
     await writeAvatar(user.id, null);
 
-    // 2. The share registry. Entries from this user go. Entries addressed to a guest stay, so a guest who signs in
-    //    again with a new code gets the same shares back; a member is never an entry's target.
+    // Entries addressed to a guest stay, so a guest who signs in again with a new code gets the same shares back.
     await removeEntriesFromSource(user.id);
 
-    // 3. The auth rows that point at the user, such as memberships, 2FA and app passwords. They go before the user
-    //    row, because a crash that left a member row without its user would break better-auth's listMembers.
+    // Before the user row, because a member row left without its user would break better-auth's listMembers.
     authDeleteUserReferences(user.id);
 }
 
