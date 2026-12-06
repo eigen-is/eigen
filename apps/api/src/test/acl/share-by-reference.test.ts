@@ -34,6 +34,7 @@ import {
     drivePost,
     eventually,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
@@ -46,8 +47,7 @@ const NO_ACCOUNT_YET = 'No account with this address yet. Ask an admin to create
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-    mountId = mounts![0].id;
+    mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
 });
 

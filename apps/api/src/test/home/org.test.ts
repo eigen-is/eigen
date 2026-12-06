@@ -3,7 +3,7 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
 import { member, organization, team } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { authedRequest, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
@@ -24,15 +24,14 @@ describe('Organization Infrastructure', () => {
             await getTestContext();
             const config = getServerConfig();
             expect(config).not.toBeNull();
-            expect(config!.orgName).toBe('Test Organization');
-            expect(config!.orgId).toBeTruthy();
-            expect(typeof config!.orgId).toBe('string');
+            expect(config?.orgName).toBe('Test Organization');
+            expect(config?.orgId).toBeTruthy();
+            expect(typeof config?.orgId).toBe('string');
         });
 
         test('setup made the organization', async () => {
             await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             expect(org).not.toBeNull();
             expect(org.name).toBe('Test Organization');
             expect(org.slug).toBe('test-organization');
@@ -42,8 +41,7 @@ describe('Organization Infrastructure', () => {
     describe('Admin is org owner', () => {
         test('alice (admin) is org owner', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const aliceMember = findOrFail(org.members, (m) => m.userId === ctx.alice.user.id);
             expect(aliceMember.role).toBe('owner');
         });
@@ -52,16 +50,14 @@ describe('Organization Infrastructure', () => {
     describe('Auto-join org on user creation', () => {
         test('bob is auto-joined as member', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
             expect(bobMember.role).toBe('member');
         });
 
         test('charlie is auto-joined as member', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             const charlieMember = findOrFail(org.members, (m) => m.userId === ctx.charlie.user.id);
             expect(charlieMember.role).toBe('member');
         });
@@ -70,13 +66,13 @@ describe('Organization Infrastructure', () => {
     describe('Teams', () => {
         test('can create team via API', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
+            const orgId = getPublicConfig().orgId;
 
             // Set active org first
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: config!.orgId }),
+                body: JSON.stringify({ organizationId: orgId }),
             });
 
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
@@ -84,7 +80,7 @@ describe('Organization Infrastructure', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: 'Engineering',
-                    organizationId: config!.orgId,
+                    organizationId: orgId,
                 }),
             });
             const team = (await res.json()) as OrgTeam;
@@ -103,8 +99,7 @@ describe('Organization Infrastructure', () => {
     describe('Organization member count', () => {
         test('org has at least alice, bob, and charlie', async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            const org = getFullOrganization(config!.orgId);
+            const org = getFullOrganization(getPublicConfig().orgId);
             expect(org.members.length).toBeGreaterThanOrEqual(3);
             expect(org.members.some((m) => m.userId === ctx.alice.user.id)).toBe(true);
             expect(org.members.some((m) => m.userId === ctx.bob.user.id)).toBe(true);
@@ -118,8 +113,7 @@ describe('Organization Infrastructure', () => {
 
         beforeAll(async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            orgId = config!.orgId;
+            orgId = getPublicConfig().orgId;
 
             // Set active org
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -255,8 +249,7 @@ describe('Organization Infrastructure', () => {
 
         beforeAll(async () => {
             const ctx = await getTestContext();
-            const config = getServerConfig();
-            orgId = config!.orgId;
+            orgId = getPublicConfig().orgId;
 
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
                 method: 'POST',

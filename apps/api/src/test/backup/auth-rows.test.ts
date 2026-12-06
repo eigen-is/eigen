@@ -16,7 +16,7 @@ import { packFolder } from '../../lib/backup/archive';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { restoreHome } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
 import type { TestUser } from '../setup';
@@ -76,13 +76,15 @@ describe('Backup restore of the identity an archive carries', () => {
     beforeAll(async () => {
         const ctx = await getTestContext();
         admin = ctx.alice.user.sessionToken;
-        orgId = getServerConfig()!.orgId;
+        orgId = getPublicConfig().orgId;
         owner = await createTestUser('backup-authrows@test.eigen.is', PASSWORD, 'Backup Auth Rows');
         await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`);
-        apiKeyId = (await auth.api.createApiKey({
-            body: { name: 'auth-rows-app-password' },
-            headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
-        }))!.id;
+        apiKeyId = (
+            await auth.api.createApiKey({
+                body: { name: 'auth-rows-app-password' },
+                headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
+            })
+        ).id;
         twoFactorId = `auth-rows-2fa-${Date.now()}`;
         getAuthDrizzleDb()
             .insert(twoFactorScheme)

@@ -10,7 +10,7 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
-import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, present } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
@@ -358,14 +358,7 @@ describe('Guest Auth', () => {
             const match = text.match(/\b(\d{6})\b/);
             if (!match) throw new Error(`OTP not found in email body: ${text}`);
             spy.mockRestore();
-            return match[1]!;
-        }
-
-        function extractSessionTokenFromResponse(res: Response): string {
-            const setCookie = res.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            if (!match) throw new Error(`No session cookie: ${setCookie}`);
-            return match[1]!;
+            return match[1];
         }
 
         async function verifyOtp(email: string, otp: string): Promise<Response> {
@@ -462,7 +455,7 @@ describe('Guest Auth', () => {
             // The sign-in org join must skip guests: a member row would put them in Admin → Users.
             expect(await getOrgRole(guestId)).toBeNull();
 
-            const guestToken = extractSessionTokenFromResponse(verifyRes);
+            const guestToken = extractSessionToken(verifyRes.headers);
 
             // /notifications must not 404 — getHome(guestId) needs parseOwnerId to accept the id.
             const notifRes = await authedRequest(guestToken, `/notifications/${guestId}`);
@@ -509,7 +502,7 @@ describe('Guest Auth', () => {
             const otp1 = await requestOtpAndCapture(email);
             const verify1 = await verifyOtp(email, otp1);
             expect(verify1.status).toBe(200);
-            const guestId = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, email)).get()!.id;
+            const guestId = present(await getUserByEmail(email), 'the guest').id;
 
             // Wipe the guest's shared_paths rows to simulate a first-login that did NOT
             // reconcile (the bug we just fixed). Then assert second login restores it.
@@ -525,7 +518,7 @@ describe('Guest Auth', () => {
             const verify2 = await verifyOtp(email, otp2);
             expect(verify2.status).toBe(200);
 
-            const guestToken = extractSessionTokenFromResponse(verify2);
+            const guestToken = extractSessionToken(verify2.headers);
             const sharedRes = await authedRequest(guestToken, `/drive/${guestId}/shared/with-me`);
             const shared = await assertJson<DrivePath[]>(sharedRes);
             expect(shared.some((p) => p.id === folder2.id)).toBe(true);

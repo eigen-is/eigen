@@ -32,7 +32,9 @@ import {
     createTestUser,
     drivePost,
     driveUpload,
+    findOrFail,
     getTestContext,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -121,8 +123,8 @@ beforeAll(async () => {
         root.id,
         new File([TEST_PNG_BYTES], 'kept.png', { type: 'image/png' }),
     );
-    const keptMount = home.drive.getMounts().find((mount) => mount.id === defaultMountId);
-    await saveThumbnail(keptMount!.thumbsDir, kept.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'kept.png');
+    const keptMount = findOrFail(home.drive.getMounts(), (mount) => mount.id === defaultMountId);
+    await saveThumbnail(keptMount.thumbsDir, kept.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'kept.png');
     await drivePost(user.sessionToken, user.id, defaultMountId, `folder/${root.id}/create/doc`, {
         fileName: 'Modes Doc',
     });
@@ -141,7 +143,9 @@ beforeAll(async () => {
     const settings = await home.settings.set({
         mounts: { [LOCAL_KEY_MOUNT_ID]: { storageType: 'local-key', maxSizeMB: 100, enabled: true, name: 'Flat' } },
     });
-    await home.drive.addMount(createMountConfig(LOCAL_KEY_MOUNT_ID, settings.mounts![LOCAL_KEY_MOUNT_ID]));
+    await home.drive.addMount(
+        createMountConfig(LOCAL_KEY_MOUNT_ID, present(settings.mounts?.[LOCAL_KEY_MOUNT_ID], 'the flat mount')),
+    );
     const flatRoot = await assertJson<DrivePath>(
         await authedRequest(user.sessionToken, `/drive/${user.id}/${LOCAL_KEY_MOUNT_ID}/root`),
     );
@@ -158,7 +162,7 @@ beforeAll(async () => {
     ({ mount: s3Mount, fault: s3Fault } = createHomeFaultMount(home, S3_MOUNT_ID, backingRoot));
     await s3Mount.init();
     registerFaultMount(home.drive, s3Mount);
-    const s3Root = (await s3Mount.getRootFolder())!.id;
+    const s3Root = present(await s3Mount.getRootFolder(), 'the s3 root').id;
     await seedFile(s3Mount, s3Root, 'stored.png', 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
     const storedBytes = new TextEncoder().encode('in the bucket');
     const pending = await seedFile(s3Mount, s3Root, 'pending.txt', 'text/plain', storedBytes.byteLength, storedBytes);
@@ -166,7 +170,7 @@ beforeAll(async () => {
     pendingObjectKey = await s3Mount.getStorageKey(pending);
     // What an outage leaves: newer bytes in staging/ with a pending row, their PUT parked.
     s3Fault.parkWrites = true;
-    const queue = s3Mount.uploadQueue!;
+    const queue = present(s3Mount.uploadQueue, 'the upload queue');
     const stagingPath = queue.newStagingPath();
     await Bun.write(stagingPath, 'not in the bucket yet');
     queue.enqueueStaged(pendingObjectKey, stagingPath, false);
@@ -337,7 +341,7 @@ describe('Backup capture modes', () => {
             root.id,
             new File(['a note'], 'vanishing.txt', { type: 'text/plain' }),
         );
-        const mount = home.drive.getMounts().find((candidate) => candidate.id === defaultMountId)!;
+        const mount = findOrFail(home.drive.getMounts(), (candidate) => candidate.id === defaultMountId);
         const gone = join(mount.thumbsDir, `${note.id}.webp`);
         await Bun.write(gone, TEST_PNG_BYTES);
         const { manifest, folder } = await snapshotWhileVanishing(
@@ -405,7 +409,13 @@ describe('Backup of a disabled team drive switched on while it is captured', () 
         const teamHome = await getTeamHome(ownerId);
         const { id: mountId } = await teamHome.addMount({ name: 'Toggled', storageType: 'local' });
         const root = await teamHome.drive.getRootFolder(mountId);
-        await driveUpload(ctx.alice.user.sessionToken, ownerId, mountId, root!.id, new File(['kept'], 'toggled.txt'));
+        await driveUpload(
+            ctx.alice.user.sessionToken,
+            ownerId,
+            mountId,
+            present(root, 'the team root').id,
+            new File(['kept'], 'toggled.txt'),
+        );
         await teamHome.updateMount(mountId, { enabled: false });
         await getTeamHome(ownerId);
 

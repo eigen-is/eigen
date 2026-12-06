@@ -257,6 +257,12 @@ export async function assertJson<T>(res: Response, expectedStatus = 200): Promis
     return (await res.json()) as T;
 }
 
+// A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
+export function present<T>(value: T | null | undefined, what: string): T {
+    if (value === null || value === undefined) throw new Error(`Expected ${what}`);
+    return value;
+}
+
 export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {
     const result = arr.find(pred);
     if (result === undefined) throw new Error(msg ?? 'Item not found in array');

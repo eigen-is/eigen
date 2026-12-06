@@ -28,7 +28,7 @@ import { startServerBackup } from '../../lib/backup/server-job';
 import * as snapshotModule from '../../lib/backup/snapshot-home';
 import { readServerArchive } from '../../lib/backup/verify-server-archive';
 import { getDataRoot, getServerDataPath, homeDirUnder, PATHS, SERVER_DATABASES } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { ApiError } from '../../lib/core';
 import { clearHomeDeleting, getHome, markHomeDeleting } from '../../lib/home/get-home';
@@ -37,7 +37,7 @@ import * as homeRelay from '../../lib/home/home-relay';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { seedFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
-import { countLoopTurns, createTeam, createTestUser, getTestContext } from '../setup';
+import { countLoopTurns, createTeam, createTestUser, findOrFail, getTestContext, present } from '../setup';
 import type { RealShapeHome } from './backup-test-helpers';
 import {
     alertTitlesTo,
@@ -80,7 +80,7 @@ describe('Server backup job', () => {
         for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
         sleeperId = (await createTestUser(`sleeper-${Date.now()}@test.eigen.is`, 'testpassword123', 'Sleeper')).id;
         await getHome(sleeperId);
-        teamOwner = teamOwnerId(await createTeam(ctx, getServerConfig()!.orgId, `Server Job Team ${Date.now()}`));
+        teamOwner = teamOwnerId(await createTeam(ctx, getPublicConfig().orgId, `Server Job Team ${Date.now()}`));
         await getHome(teamOwner);
         realShape = await realShapeHome();
     });
@@ -124,9 +124,8 @@ describe('Server backup job', () => {
 
             // A member copied into the backups folder is an ordinary artifact of its home.
             for (const ownerId of [sleeperId, teamOwner, realShape.user.id]) {
-                const member = members.find(
-                    (m) => m.name === manifest.homes.find((h) => h.ownerId === ownerId)?.member,
-                )!;
+                const memberName = manifest.homes.find((h) => h.ownerId === ownerId)?.member;
+                const member = findOrFail(members, (m) => m.name === memberName, `the member of ${ownerId}`);
                 const name = basename(member.name);
                 await archive.copyArchiveMember(member, join(getBackupsDir(), name));
                 await restoreHome(name, ownerId, `server-member-restore-${ownerId}`);
@@ -178,7 +177,7 @@ describe('Server backup job', () => {
             );
 
             const server = await startServerBackup({ level: 'full', reason: 'manual' });
-            const archivePath = join(getBackupsDir(), server.artifact!);
+            const archivePath = join(getBackupsDir(), present(server.artifact, 'the archive name'));
             for (
                 let attempt = 0;
                 attempt < 600 && !getBackupJob(server.id)?.progress.step.startsWith('home 1 of');
@@ -257,7 +256,7 @@ describe('Server backup job', () => {
             const damaged = await createTestUser(`warned-${Date.now()}@test.eigen.is`, 'testpassword123', 'Warned');
             const home = await getHome(damaged.id);
             const [mount] = home.drive.getMounts();
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = present(await mount.getRootFolder(), 'the root folder').id;
             const folderId = await mount.createFolder(rootId, 'Salvaged');
             await seedFile(mount, folderId, 'left.txt', 'text/plain', 4, new TextEncoder().encode('left'));
             // What a hand edit leaves: the folder row gone, its child still naming it.
