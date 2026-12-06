@@ -4,7 +4,9 @@
 
 export type OrgRole = 'owner' | 'admin' | 'member';
 
-// Only these two stored values make an admin. A list such as 'admin,member' makes none.
+// The roles an admin can give; the owner's is set once, at setup.
+export type AssignableRole = Exclude<OrgRole, 'owner'>;
+
 export function isAdminRole(role: string | null | undefined): boolean {
     return role === 'admin' || role === 'owner';
 }
