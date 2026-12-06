@@ -8,7 +8,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { SsoProvidersTable, SsoProvidersToolbar } = await import('../../../components/admin/sso-providers-table');
 
 let unmount = async () => {};
@@ -34,7 +34,14 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
 }
 
 async function renderTable(searchQuery = '', onRowClick = (_providerId: string) => {}) {
-    return render(createElement(SsoProvidersTable, { providers: [acmeOrg, zeta, acmeCom], searchQuery, onRowClick }));
+    return render(
+        createElement(SsoProvidersTable, {
+            providers: [acmeOrg, zeta, acmeCom],
+            searchQuery,
+            onRowClick,
+            onAdd: () => {},
+        }),
+    );
 }
 
 // Each row's domain, in the order the list shows them.
@@ -79,21 +86,44 @@ test('a search matches a domain or an issuer host, in any case', async () => {
     expect(domains(await renderTable('auth.acme'))).toEqual(['zeta.test']);
 });
 
-test('with no providers the list says so, and a search with no match says that', async () => {
-    const list = await render(
-        createElement(SsoProvidersTable, { providers: [], searchQuery: '', onRowClick: () => {} }),
+// The toolbar and the list sharing one Add dialog, as the page wires them.
+function Page() {
+    const [addOpen, setAddOpen] = useState(false);
+    return createElement(
+        'div',
+        null,
+        createElement(SsoProvidersToolbar, {
+            searchQuery: '',
+            onSearchChange: () => {},
+            addOpen,
+            onAddOpenChange: setAddOpen,
+            onAdded: () => {},
+        }),
+        createElement(SsoProvidersTable, {
+            providers: [],
+            searchQuery: '',
+            onRowClick: () => {},
+            onAdd: () => setAddOpen(true),
+        }),
     );
-    expect(list.textContent).toContain('No sign-in providers yet');
-    await unmount();
+}
+
+const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
+
+test('with no providers the list says what one is, and its Add provider opens Add sign-in provider', async () => {
+    const page = await render(createElement(Page));
+    expect(page.textContent).toContain('No sign-in providers yet');
+    expect(page.textContent).toContain('such as authentik, Keycloak or Okta.');
+    await act(async () => [...page.querySelectorAll('button')].find((b) => b.textContent === 'Add provider')?.click());
+    expect(dialogTitle()).toBe('Add sign-in provider');
+});
+
+test('a search with no match says so', async () => {
     expect((await renderTable('nothing')).textContent).toContain('No sign-in providers match your search');
 });
 
 test('the + opens Add sign-in provider', async () => {
-    const toolbar = await render(
-        createElement(SsoProvidersToolbar, { searchQuery: '', onSearchChange: () => {}, onAdded: () => {} }),
-    );
-    await act(async () =>
-        toolbar.querySelector<HTMLButtonElement>('button[aria-label="Add sign-in provider"]')?.click(),
-    );
-    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add sign-in provider');
+    const page = await render(createElement(Page));
+    await act(async () => page.querySelector<HTMLButtonElement>('button[aria-label="Add sign-in provider"]')?.click());
+    expect(dialogTitle()).toBe('Add sign-in provider');
 });

@@ -1,10 +1,11 @@
 // The list of the owner's sign-in providers on the single sign-on page, with the toolbar above it that searches the
-// list by domain or issuer and adds a provider. The table follows the teams table: sortable headers, a badge that says
-// whether each domain is verified, and an issuer column that appears as the list grows wider. A click on a row opens
-// that provider's detail, which shows the same badge.
+// list by domain or issuer and adds a provider, as the empty list's button does. The table follows the teams table:
+// sortable headers, a badge that says whether each domain is verified, and an issuer column that appears as the list
+// grows wider. A click on a row opens that provider's detail, which shows the same badge.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { Badge } from '@workspace/ui/components/badge';
+import { Button } from '@workspace/ui/components/button';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
@@ -15,14 +16,22 @@ import { Building2, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
 
+// The page owns whether Add sign-in provider is open, so the empty list's button opens this same dialog.
 type SsoProvidersToolbarProps = {
     searchQuery: string;
     onSearchChange: (query: string) => void;
+    addOpen: boolean;
+    onAddOpenChange: (open: boolean) => void;
     onAdded: (providerId: string) => void;
 };
 
-export function SsoProvidersToolbar({ searchQuery, onSearchChange, onAdded }: SsoProvidersToolbarProps) {
-    const [showAddDialog, setShowAddDialog] = useState(false);
+export function SsoProvidersToolbar({
+    searchQuery,
+    onSearchChange,
+    addOpen,
+    onAddOpenChange,
+    onAdded,
+}: SsoProvidersToolbarProps) {
     return (
         <div className="flex items-center justify-between w-full gap-2">
             <SearchBar
@@ -36,9 +45,9 @@ export function SsoProvidersToolbar({ searchQuery, onSearchChange, onAdded }: Ss
                 icon={Plus}
                 tooltipText="Add sign-in provider"
                 className="shrink-0"
-                onClick={() => setShowAddDialog(true)}
+                onClick={() => onAddOpenChange(true)}
             />
-            <AddSsoProviderDialog open={showAddDialog} onOpenChange={setShowAddDialog} onAdded={onAdded} />
+            <AddSsoProviderDialog open={addOpen} onOpenChange={onAddOpenChange} onAdded={onAdded} />
         </div>
     );
 }
@@ -59,9 +68,16 @@ type SsoProvidersTableProps = {
     searchQuery: string;
     activeProviderId?: string;
     onRowClick: (providerId: string) => void;
+    onAdd: () => void;
 };
 
-export function SsoProvidersTable({ providers, searchQuery, activeProviderId, onRowClick }: SsoProvidersTableProps) {
+export function SsoProvidersTable({
+    providers,
+    searchQuery,
+    activeProviderId,
+    onRowClick,
+    onAdd,
+}: SsoProvidersTableProps) {
     const [sort, setSort] = useState<SortState>({ col: 'domain', dir: 'asc' });
 
     const handleSort = (col: SortCol) => {
@@ -86,9 +102,14 @@ export function SsoProvidersTable({ providers, searchQuery, activeProviderId, on
     }, [providers, searchQuery, sort]);
 
     if (visible.length === 0) {
-        return (
+        return searchQuery ? (
+            <EmptyState message="No sign-in providers match your search." />
+        ) : (
             <EmptyState
-                message={searchQuery ? 'No sign-in providers match your search.' : 'No sign-in providers yet.'}
+                icon={<Building2 className="h-6 w-6" />}
+                message="No sign-in providers yet"
+                hint="Let people on your domain sign in with your organization's login system, such as authentik, Keycloak or Okta."
+                action={<Button onClick={onAdd}>Add provider</Button>}
             />
         );
     }

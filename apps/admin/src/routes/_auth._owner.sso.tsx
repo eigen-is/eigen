@@ -25,6 +25,7 @@ function SsoRoute() {
     const { providerId } = Route.useSearch();
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
+    const [addOpen, setAddOpen] = useState(false);
     const { data: providers = [], isLoading } = useSsoProviders();
 
     const detail = useDetailHistory<string>(providerId !== undefined, (next, { replace, state }) =>
@@ -40,7 +41,13 @@ function SsoRoute() {
     return (
         <ListDetailLayout
             listToolbar={
-                <SsoProvidersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} onAdded={detail.open} />
+                <SsoProvidersToolbar
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    addOpen={addOpen}
+                    onAddOpenChange={setAddOpen}
+                    onAdded={detail.open}
+                />
             }
             detail={
                 providerId &&
@@ -59,6 +66,7 @@ function SsoRoute() {
                 searchQuery={searchQuery}
                 activeProviderId={providerId}
                 onRowClick={detail.open}
+                onAdd={() => setAddOpen(true)}
             />
         </ListDetailLayout>
     );
