@@ -1,6 +1,7 @@
 // The User type and the lookups in the server-wide users database, such as a user by email or id, their org and
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
+import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
@@ -128,7 +129,7 @@ export async function getMemberships(userId: string): Promise<Memberships> {
     };
 }
 
-export async function getOrgRole(userId: string): Promise<string | null> {
+export async function getOrgRole(userId: string): Promise<OrgRole | null> {
     // The role in the default org is the server-wide role that requireAdmin checks. The lookup names the org
     // pinned at setup, because the order of member rows is unspecified if a stray second org exists.
     const orgId = getServerConfig()?.orgId;
