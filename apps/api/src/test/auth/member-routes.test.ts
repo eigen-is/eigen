@@ -125,6 +125,18 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
+        test('a name over 100 characters is 422 and makes nothing', async () => {
+            const email = address('long-name');
+            const res = await create(admin.sessionToken, {
+                name: 'x'.repeat(101),
+                email,
+                password: PASSWORD,
+                role: 'member',
+            });
+            expect(res.status).toBe(422);
+            expect(await getUserByEmail(email)).toBeNull();
+        });
+
         test('an outside, reserved or malformed address and a short password are 400 and make nothing', async () => {
             for (const [email, password] of [
                 [`jan-${crypto.randomUUID()}@other.org`, PASSWORD],

@@ -318,7 +318,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1 }),
+                name: t.String({ minLength: 1, maxLength: 100 }),
                 email: t.String(),
                 password: t.String(),
                 role: t.UnionEnum(['admin', 'member']),
