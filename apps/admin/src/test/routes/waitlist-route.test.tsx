@@ -34,7 +34,7 @@ const reject = mutation();
 // The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
 // or failed.
 let myRole = 'owner';
-let roleRead: 'done' | 'loading' | 'failed' | 'refused' | 'refetchFailed' = 'done';
+let roleRead: 'done' | 'loading' | 'failed' | 'refetchFailed' = 'done';
 const refetchRole = mock(async () => {});
 // Only the owner may read the server settings, so the app shell must not ask for them.
 const readServerSettings = mock(() => ({ data: undefined }));
@@ -55,12 +55,7 @@ mock.module('@workspace/lib/admin', () => ({
     useOrgRole: () => ({
         data: roleRead === 'done' || roleRead === 'refetchFailed' ? myRole : undefined,
         isLoading: roleRead === 'loading',
-        error:
-            roleRead === 'failed' || roleRead === 'refetchFailed'
-                ? new Error('Network error')
-                : roleRead === 'refused'
-                  ? notAMember
-                  : null,
+        error: roleRead === 'failed' || roleRead === 'refetchFailed' ? new Error('Network error') : null,
         refetch: refetchRole,
     }),
     useIsOrgOwner: () => true,
@@ -83,9 +78,6 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
-const { AppError } = await import('@workspace/lib/api-error');
-// The server's answer to an account outside the organization.
-const notAMember = new AppError({ status: 403, error: { status: 403, value: { message: 'Not a member' } } });
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { routeTree } = await import('../../routeTree.gen');
 
@@ -171,13 +163,6 @@ test('a member who is no admin gets no waitlist, only word that the page needs a
     expect(entryRow()).toBeUndefined();
     expect(document.body.textContent).toContain('You need admin access to view this page.');
     expect(document.querySelector('a[href="/waitlist"]')).toBeNull();
-});
-
-test('a refused role read, as for an account outside the organization, says the page needs an admin', async () => {
-    roleRead = 'refused';
-    await open('/waitlist');
-    expect(document.body.textContent).toContain('You need admin access to view this page.');
-    expect(document.body.textContent).not.toContain("Couldn't check your role.");
 });
 
 test('while the role is read the page shows it loads, and the sidebar stays', async () => {

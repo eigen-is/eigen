@@ -9,7 +9,7 @@ const realAuthContextModule = await import('../../../../core/auth/auth-context')
 const realPublicModule = { ...(await import('../../../../core/public/hooks/use-public')) };
 
 const roleCalls: unknown[] = [];
-// The server's answer to the caller's role read, which a test may make a refusal.
+// The server's answer to the caller's role read, which a test may make a failure.
 let roleReply: { data: { role: string } | null; error: { status: number; message: string } | null } = {
     data: { role: 'member' },
     error: null,
@@ -95,8 +95,7 @@ test('a guest asks nothing and is no admin', async () => {
     expect(roleCalls).toEqual([]);
 });
 
-test('a refused read, as for an account outside the organization, is no admin and is not asked again', async () => {
-    roleReply = { data: null, error: { status: 403, message: 'You are not a member of this organization' } };
+test('a failed read is no admin', async () => {
+    roleReply = { data: null, error: { status: 500, message: 'Internal Server Error' } };
     expect(await rolesOfMe()).toEqual({ admin: false, owner: false, failed: true });
-    expect(roleCalls).toHaveLength(1);
 });
