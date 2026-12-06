@@ -47,13 +47,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         tooltipText="Reset password"
                         onClick={() => setShowResetPassword(true)}
                     />
-                    <ResetPasswordDialog
-                        open={showResetPassword}
-                        onOpenChange={setShowResetPassword}
-                        userId={user.id}
-                        userName={user.name}
-                        sso={user.sso}
-                    />
+                    <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
         </div>

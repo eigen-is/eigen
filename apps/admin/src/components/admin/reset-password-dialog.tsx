@@ -12,21 +12,19 @@ import { generatePassword, NewPasswordField } from './new-password-field';
 type ResetPasswordDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    userId: string;
-    userName: string;
-    sso?: AdminUserRow['sso'];
+    user: AdminUserRow;
 };
 
-export function ResetPasswordDialog({ open, onOpenChange, userId, userName, sso }: ResetPasswordDialogProps) {
-    const endsSso = sso === 'linked' || sso === 'allowed';
+export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordDialogProps) {
+    const endsSso = user.sso === 'linked' || user.sso === 'allowed';
     return (
         <FormDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={`Reset password for ${userName}`}
+            title={`Reset password for ${user.name}`}
             description={`They are signed out everywhere.${endsSso ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''} Share the new password with them securely.`}
         >
-            <ResetPasswordForm userId={userId} />
+            <ResetPasswordForm userId={user.id} />
         </FormDialog>
     );
 }

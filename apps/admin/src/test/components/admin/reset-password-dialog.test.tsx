@@ -35,7 +35,18 @@ let setOpen = (_open: boolean) => {};
 function Toolbar({ sso }: { sso?: AdminUserRow['sso'] }) {
     const [open, setOpenState] = useState(true);
     setOpen = setOpenState;
-    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, userId: 'u1', userName: 'Ada', sso });
+    const user: AdminUserRow = {
+        id: 'u1',
+        name: 'Ada',
+        email: 'ada@acme.com',
+        memberId: 'm1',
+        role: 'member',
+        createdAt: new Date(0),
+        lastActiveAt: null,
+        teams: [],
+        sso,
+    };
+    return createElement(ResetPasswordDialog, { open, onOpenChange: setOpenState, user });
 }
 
 const field = () => {
