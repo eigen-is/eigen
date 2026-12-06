@@ -15,9 +15,6 @@ export const user = sqliteTable('user', {
     updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
     twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }),
     role: text('role'),
-    banned: integer('banned', { mode: 'boolean' }),
-    banReason: text('ban_reason'),
-    banExpires: integer('ban_expires', { mode: 'timestamp' }),
     lastLoginAt: integer('last_login_at', { mode: 'timestamp' }),
 });
 
@@ -40,7 +37,6 @@ export const session = sqliteTable('session', {
     userId: text('user_id')
         .notNull()
         .references(() => user.id, { onDelete: 'cascade' }),
-    impersonatedBy: text('impersonated_by'),
     activeOrganizationId: text('active_organization_id'),
     activeTeamId: text('active_team_id'),
 });

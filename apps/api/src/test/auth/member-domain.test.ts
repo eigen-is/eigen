@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getUserByEmail, getUserById } from '../../lib/user';
+import { createMember } from '../../lib/user/member';
 import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
@@ -33,11 +34,11 @@ describe('Member addresses', () => {
 
     test('an admin cannot create a member with an outside address', async () => {
         const email = `jan-${crypto.randomUUID()}@other.org`;
-        const res = await post(ctx.alice.user.sessionToken, '/auth/admin/create-user', {
+        const res = await post(ctx.alice.user.sessionToken, '/settings/users', {
             email,
             password: 'testpassword123',
             name: 'Jan Outside',
-            role: 'user',
+            role: 'member',
         });
         expect(res.status).toBe(400);
         expect(await res.text()).toContain("A member's address must be on this server's domain");
@@ -46,9 +47,7 @@ describe('Member addresses', () => {
 
     test('no server path creates one either', async () => {
         const email = `jan-${crypto.randomUUID()}@other.org`;
-        const error = await rejectionOf(
-            auth.api.createUser({ body: { email, password: 'testpassword123', name: 'Jan', role: 'user' } }),
-        );
+        const error = await rejectionOf(createMember({ email, password: 'testpassword123', name: 'Jan' }));
         expect(error.message).toContain("A member's address must be on this server's domain");
         expect(await getUserByEmail(email)).toBeNull();
     });
@@ -58,18 +57,6 @@ describe('Member addresses', () => {
         const res = await post(guest.sessionToken, '/auth/update-user', { name: 'Jan Renamed' });
         expect(res.status).toBe(200);
         expect((await getUserById(guest.id))?.name).toBe('Jan Renamed');
-    });
-
-    test("an admin cannot change a member's address, nor the owner her own", async () => {
-        for (const userId of [member.id, ctx.alice.user.id]) {
-            const res = await post(ctx.alice.user.sessionToken, '/auth/admin/update-user', {
-                userId,
-                data: { email: `moved-${crypto.randomUUID()}@test.eigen.is` },
-            });
-            expect(res.status).toBe(403);
-        }
-        expect((await getUserById(member.id))?.email).toBe(member.email);
-        expect((await getUserById(ctx.alice.user.id))?.email).toBe(ctx.alice.user.email);
     });
 
     test('no server path changes an address, and an update that repeats it passes', async () => {

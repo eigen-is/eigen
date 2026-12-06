@@ -3,6 +3,7 @@
 // such as the mail containers that call the internal routes directly. clientIpKey is the one way to read
 // the real client IP behind Caddy, which the server's own rate limits key on.
 
+import { isAdminRole } from '@workspace/lib/types/admin';
 import { isMailAppEnabled } from '../config/env';
 import { ApiError } from '../core/errors';
 import type { User } from '../user';
@@ -57,8 +58,7 @@ export function requireMailEnabled(): void {
 }
 
 export async function requireTeamAccess(userId: string, teamId: string): Promise<'admin' | 'member'> {
-    const role = await getOrgRole(userId);
-    if (role === 'admin' || role === 'owner') return 'admin';
+    if (isAdminRole(await getOrgRole(userId))) return 'admin';
     const memberships = await getMemberships(userId);
     if (!memberships.teamIds.includes(teamId)) throw new ApiError(403, 'Not a member of this team');
     return 'member';
@@ -70,8 +70,7 @@ export async function requireTeamAdmin(userId: string, teamId: string): Promise<
 }
 
 export async function requireAdmin(userId: string): Promise<void> {
-    const role = await getOrgRole(userId);
-    if (role !== 'admin' && role !== 'owner') throw new ApiError(403, 'Admin or owner role required');
+    if (!isAdminRole(await getOrgRole(userId))) throw new ApiError(403, 'Admin or owner role required');
 }
 
 export async function requireOwner(userId: string): Promise<void> {

@@ -90,17 +90,6 @@ describe('PUT /settings/user/:userId/password', () => {
         expect(res.status).toBe(404);
     });
 
-    test("better-auth's own set-user-password, which revokes nothing, is closed", async () => {
-        const fern = await createTestUser('fern-admin-reset@test.eigen.is', OLD_PASSWORD, 'Fern Reset');
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/set-user-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: fern.id, newPassword: 'new-password-1' }),
-        });
-        expect(res.status).toBe(404);
-        expect(await signsIn(fern.email, OLD_PASSWORD)).toBe(true);
-    });
-
     test('a non-admin is refused', async () => {
         const erik = await createTestUser('erik-admin-reset@test.eigen.is', OLD_PASSWORD, 'Erik Reset');
         const res = await resetAs(ctx.bob.user.sessionToken, erik.id, 'new-password-1');

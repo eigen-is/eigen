@@ -8,7 +8,7 @@ import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { session as sessionTable, user as userTable } from '../../../auth-schema';
+import { member, session as sessionTable, teamMember, user as userTable } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { getServerConfig } from '../../lib/config/server-config';
@@ -78,6 +78,10 @@ function post(path: string, body: Record<string, unknown>): Promise<Response> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
+}
+
+function deleteUser(userId: string): Promise<Response> {
+    return authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, { method: 'DELETE' });
 }
 
 async function newUser(name: string): Promise<TestUser> {
@@ -206,6 +210,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         await expectStillReceiving(staysSocket, ownerId, mountId, doc.id);
     });
 
+    // No route removes a membership, so the rows go as an orphan's are gone.
     test('removal from the org', async () => {
         const [removed, stays] = await Promise.all([newUser('removed'), newUser('stays')]);
         const owner = ctx.alice.user;
@@ -214,12 +219,9 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
 
-        const res = await post('/auth/organization/remove-member', {
-            memberIdOrEmail: removed.email,
-            organizationId: orgId,
-        });
+        getAuthDrizzleDb().delete(member).where(eq(member.userId, removed.id)).run();
+        getAuthDrizzleDb().delete(teamMember).where(eq(teamMember.userId, removed.id)).run();
 
-        expect(res.status).toBe(200);
         await tick();
         expect(await removedSocket.closed).toEqual(REVOKED);
         await expectStillReceiving(staysSocket, owner.id, mountId, docId);
@@ -249,7 +251,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
 
-        const res = await post('/auth/admin/remove-user', { userId: removed.id });
+        const res = await deleteUser(removed.id);
 
         expect(res.status).toBe(200);
         await tick();
@@ -264,7 +266,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const siblingSocket = await openSocket(sibling, owner.id, mountId, docId);
 
-        const res = await post('/auth/admin/remove-user', { userId: removed.id });
+        const res = await deleteUser(removed.id);
 
         expect(res.status).toBe(200);
         await tick();
@@ -279,7 +281,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
 
-        const res = await post('/auth/admin/remove-user', { userId: removed.id });
+        const res = await deleteUser(removed.id);
 
         expect(res.status).toBe(200);
         await tick();
@@ -628,7 +630,7 @@ describe('an open that is still loading the document', () => {
         syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
 
         await revokeDuringLoad(removed, doc, encoding.toUint8Array(encoder), async () => {
-            const res = await post('/auth/admin/remove-user', { userId: removed.id });
+            const res = await deleteUser(removed.id);
             expect(res.status).toBe(200);
         });
 

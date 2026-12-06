@@ -464,7 +464,7 @@ describe('Backup of an enabled mount the drive could not open', () => {
             await expect(snapshotHome(reopened, target, { level: 'full' })).rejects.toThrow('broken');
         } finally {
             // Every whole-server backup after this file would fail on this home.
-            await deleteUserCompletely(owner.id, null);
+            await deleteUserCompletely(owner.id);
         }
     });
 });

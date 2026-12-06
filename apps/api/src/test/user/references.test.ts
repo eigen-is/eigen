@@ -32,7 +32,7 @@ describe('references', () => {
         ctx = await getTestContext();
         guest = await createTestGuest('Reference Guest');
         leaver = await createTestUser(`ref-leaver-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Leaver');
-        await deleteUserCompletely(leaver.id, null);
+        await deleteUserCompletely(leaver.id);
         lying = await lyingReferences();
         defaultTeam = `team_${getServerConfig()?.defaultTeamId}`;
     });

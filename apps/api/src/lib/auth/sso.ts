@@ -1,17 +1,16 @@
 // Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
-// address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and the
-// owner and admins sign in with a password. An existing account is linked only once an admin marked it. Making someone
-// an admin takes away every way in their SSO login gave them, as an admin's password reset does, and no login keeps
-// the provider's tokens. better-auth's hooks call these, whichever route the sign-in or the role change came through.
+// address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and
+// anyone whose org role is more than a plain member signs in with a password. An existing account is linked only once
+// an admin marked it. revokeSignIns ends every way in but the password, for an admin's password reset, such as the
+// one that makes someone an admin. No login keeps the provider's tokens. better-auth's hooks call the checks.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
 import { validateEmailAddress } from '@workspace/lib/validation';
-import type { SQL } from 'drizzle-orm';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { addressDomain } from '../config/server-config';
-import { getOrgRole, getUserById, isGuest, namesAdminRole } from '../user';
+import { getOrgRole, getUserById, isGuest } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
@@ -37,7 +36,9 @@ export async function validateSsoLogin(data: {
     if (isGuest(await getUserById(incoming.id))) {
         return { error: 'address_not_allowed', errorDescription: 'A guest account signs in with an emailed code' };
     }
-    if (await holdsAdminRole(incoming.id)) {
+    // Exactly 'member', so a role list such as 'admin,member' fails closed.
+    const role = await getOrgRole(incoming.id);
+    if (role !== null && role !== 'member') {
         return { error: 'password_required', errorDescription: 'Admins sign in with their password' };
     }
     if (source.action !== 'link-account') return;
@@ -50,13 +51,6 @@ export async function validateSsoLogin(data: {
     if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
 }
 
-// Only while an SSO login is left, so a later write to an admin's account ends none of their password sessions.
-export async function dropSsoOfAdmin(userId: string): Promise<void> {
-    if (!(await holdsAdminRole(userId))) return;
-    if (!getAuthDrizzleDb().select({ id: account.id }).from(account).where(ssoLoginsOf(userId)).get()) return;
-    await revokeSignIns(userId);
-}
-
 // Ends every way in but the password: the sessions, the app passwords and the SSO logins. The mark goes too, or the
 // provider would link the account again at its next sign-in.
 export async function revokeSignIns(userId: string): Promise<void> {
@@ -64,19 +58,8 @@ export async function revokeSignIns(userId: string): Promise<void> {
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     db.delete(apikey).where(eq(apikey.referenceId, userId)).run();
     db.update(user).set({ emailVerified: false }).where(eq(user.id, userId)).run();
-    // Last, so a step that fails leaves the login for a retry to find, such as a promotion's next account write.
-    db.delete(account).where(ssoLoginsOf(userId)).run();
-}
-
-// The admin role lives in two fields, the admin plugin's user.role and the org member's role.
-async function holdsAdminRole(userId: string): Promise<boolean> {
-    return [(await getUserById(userId))?.role, await getOrgRole(userId)].some(namesAdminRole);
-}
-
-export function isSsoLogin(): SQL {
-    return ne(account.providerId, CREDENTIAL_PROVIDER_ID);
-}
-
-function ssoLoginsOf(userId: string): SQL | undefined {
-    return and(eq(account.userId, userId), isSsoLogin());
+    // Last, so a step that fails leaves the login for a retry to find, such as a second password reset.
+    db.delete(account)
+        .where(and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID)))
+        .run();
 }

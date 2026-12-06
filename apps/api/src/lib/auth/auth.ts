@@ -1,21 +1,22 @@
-// The better-auth instance: password sign-in and sessions, two-factor codes, app passwords, admin actions, sign-in
-// through an identity provider and the organization with its teams, on the server-wide users database. Its hooks keep
-// Eigen in step, for example joining a new account to the default org or tearing down a deleted user's data. The file
-// also holds the helpers that reach that database directly, such as Eigen's own Drizzle handle on it and the copy a
-// backup takes.
+// The better-auth instance: password sign-in and sessions, two-factor codes, app passwords, sign-in through an
+// identity provider and the organization with its teams, on the server-wide users database. Its hooks keep Eigen in
+// step, for example joining a new account to the default org or tearing down a deleted user's data, and its one
+// server-only endpoint makes a member's account. The file also holds the helpers that reach that database directly,
+// such as Eigen's own Drizzle handle on it and the copy a backup takes.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
-import { admin, organization, twoFactor } from 'better-auth/plugins';
-import { defaultAc, userAc } from 'better-auth/plugins/admin/access';
+import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
+import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
 import { getPublicApiUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
@@ -36,7 +37,8 @@ import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { dropSsoOfAdmin, NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
+import { CREDENTIAL_PROVIDER_ID } from './credential-password';
+import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // The columns better-auth needs are added before it first reads the database.
 {
@@ -63,12 +65,31 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// better-auth's admin role without the ban, which leaves app passwords working, and the address change, which would
-// not carry an account's sign-ins over. disabledPaths closes the impersonation and the password set.
-const eigenAdminRole = defaultAc.newRole({
-    user: ['create', 'list', 'set-role', 'delete', 'get', 'update'],
-    session: ['list', 'revoke', 'delete'],
-});
+// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints. This one has no path, so only
+// the server reaches it.
+const eigenMembers = {
+    id: 'eigen-members',
+    endpoints: {
+        createMember: createAuthEndpoint(
+            { method: 'POST', body: z.object({ name: z.string(), email: z.string(), password: z.string() }) },
+            async (ctx) => {
+                const { internalAdapter, password } = ctx.context;
+                const email = ctx.body.email.toLowerCase();
+                if (await internalAdapter.findUserByEmail(email)) {
+                    throw new APIError('BAD_REQUEST', { message: 'An account with this address already exists' });
+                }
+                const user = await internalAdapter.createUser({ name: ctx.body.name, email }, { method: 'admin' });
+                await internalAdapter.linkAccount({
+                    providerId: CREDENTIAL_PROVIDER_ID,
+                    accountId: user.id,
+                    password: await password.hash(ctx.body.password),
+                    userId: user.id,
+                });
+                return ctx.json({ user });
+            },
+        ),
+    },
+} satisfies BetterAuthPlugin;
 
 export const auth = betterAuth({
     database: drizzleAdapter(drizzle(getServerDataPath(SERVER_DATABASES.users)), {
@@ -111,15 +132,12 @@ export const auth = betterAuth({
                     if (isRoleAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
                     }
-                    // A member starts without the SSO mark, which create-user's body could otherwise set.
+                    // A member starts without the SSO mark, whatever a sign-in provider says of the address.
                     return { data: { emailVerified: false } };
                 },
-                after: async (created) => {
-                    // better-auth's hook hands over the user without the plugin fields, such as the role.
-                    const user = await getUserById(created.id);
-                    if (!user || isGuest(user)) return;
-                    // The row is committed, so a failure here must not turn a created account into a 500. No share
-                    // waits for a member's account, so only the default team's shares reach it, through the join.
+                // The row is committed, so a failure here must not turn a created account into a 500. No share waits
+                // for a member's account, so only the default team's shares reach it, through the join.
+                after: async (user) => {
                     try {
                         await ensureDefaultOrgMembership(user.id);
                     } catch (error) {
@@ -134,10 +152,6 @@ export const auth = betterAuth({
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
-                },
-                // The hook's user lacks the org role the check needs, so it reads both roles by id.
-                after: async (user) => {
-                    await dropSsoOfAdmin(user.id);
                 },
             },
             delete: {
@@ -163,34 +177,10 @@ export const auth = betterAuth({
             },
         },
     },
-    hooks: {
-        // Every org admin also holds user.role 'admin', which lets the admin plugin act on the owner past requireOwner.
-        before: createAuthMiddleware(async (ctx) => {
-            const targetId = ctx.body?.userId;
-            if (!ctx.path.startsWith('/admin/') || typeof targetId !== 'string') return;
-            // No session is the plugin's 401, before any lookup that would tell the owner's id apart.
-            const session = await getSessionFromCtx(ctx);
-            if (!session) return;
-            if ((await getOrgRole(targetId)) === 'owner' && session.user.id !== targetId) {
-                throw new APIError('FORBIDDEN', { message: "Only the owner can change the owner's account" });
-            }
-            // A guest's account belongs to the emailed-code sign-in, and nothing turns a guest into a user.
-            if (
-                (ctx.path === '/admin/set-role' || ctx.path === '/admin/update-user') &&
-                isGuest(await getUserById(targetId))
-            ) {
-                throw new APIError('FORBIDDEN', { message: "A guest's account can't be changed" });
-            }
-            // remove-user drops the sessions and the password before user.delete.before can refuse, with no rollback.
-            // Admins only: anyone else gets the plugin's 403, not word of a running job.
-            if (ctx.path === '/admin/remove-user' && session.user['role'] === 'admin') {
-                const { requireHomeSlotFree } = await import('../backup/jobs');
-                await busyHomeAsConflict(() => requireHomeSlotFree(targetId));
-            }
-        }),
-    },
     user: {
         validateUserInfo: validateSsoLogin,
+        // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
+        additionalFields: { role: { type: 'string', required: false, defaultValue: 'user', input: false } },
     },
     emailAndPassword: {
         enabled: true,
@@ -227,8 +217,7 @@ export const auth = betterAuth({
                 },
             },
         }),
-        // Only these two roles may be set. A guest's role is written by the guest sign-in alone.
-        admin({ roles: { admin: eigenAdminRole, user: userAc } }),
+        eigenMembers,
         // For the members, teams and roles only: people arrive through the waitlist or an admin, never its invitations.
         organization({
             // Eigen has one org. A user who could create another would own it and get past requireAdmin.
@@ -243,18 +232,6 @@ export const auth = betterAuth({
                 enabled: true,
             },
             organizationHooks: {
-                // The plugin lets an owner give the owner role, to another member or in a list on their own row.
-                // requireOwner and getOrgOwner read a plain 'owner' on one row, so either way leaves no clear owner.
-                beforeUpdateMemberRole: async ({ newRole }) => {
-                    if (newRole.split(',').includes('owner')) {
-                        throw new APIError('FORBIDDEN', {
-                            message: 'This server has one owner, so nobody can be made owner',
-                        });
-                    }
-                },
-                afterUpdateMemberRole: async ({ member }) => {
-                    await dropSsoOfAdmin(member.userId);
-                },
                 afterAddTeamMember: async ({ teamMember }) => {
                     const user = await getUserById(teamMember.userId);
                     if (user) await reconcileShares(user, teamMember.teamId);
@@ -298,12 +275,22 @@ export const auth = betterAuth({
     appName: 'eigen',
     baseURL: AUTH_BASE_URL,
     // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
-    // reset ends.
+    // reset ends, or is one Eigen does not use.
     disabledPaths: [
-        '/admin/set-user-password',
-        '/admin/impersonate-user',
-        '/admin/ban-user',
-        '/admin/unban-user',
+        '/organization/create',
+        '/organization/update',
+        '/organization/delete',
+        '/organization/get-full-organization',
+        '/organization/get-organization',
+        '/organization/list',
+        '/organization/check-slug',
+        '/organization/has-permission',
+        '/organization/get-active-member',
+        '/organization/update-member-role',
+        '/organization/remove-member',
+        '/organization/set-active-team',
+        '/organization/list-user-teams',
+        '/organization/list-team-members',
         '/organization/leave',
         '/organization/invite-member',
         '/organization/accept-invitation',

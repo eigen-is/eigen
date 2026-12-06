@@ -111,7 +111,7 @@ async function eventsOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
 
 // Anna is deleted, and an admin gives her address to a new account.
 async function replaceAnna(anna: TestUser): Promise<TestUser> {
-    await deleteUserCompletely(anna.id, null);
+    await deleteUserCompletely(anna.id);
     return createTestUser(anna.email, PASSWORD, 'New Anna');
 }
 
@@ -194,7 +194,7 @@ describe('a guest whose account was deleted', () => {
         const watcher = control();
         const watched = await createEvent('Cancelled with Bea', [bea.email, watcher]);
         await controlMailed(watcher);
-        await deleteUserCompletely(bea.id, null);
+        await deleteUserCompletely(bea.id);
         sent.mockClear();
 
         const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${watched.id}`, { method: 'DELETE' });
@@ -319,7 +319,7 @@ describe('an own-domain address', () => {
 
     test('that a phone adds after its member was deleted names the former member, and reaches nobody', async () => {
         const anna = await createTestUser(`former-phoned-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
-        await deleteUserCompletely(anna.id, null);
+        await deleteUserCompletely(anna.id);
         const phoned = await putPhoned('Phoned with Anna', anna.email);
         expect<string | undefined>(phoned.data?.attendees?.[0].ref).toBe(anna.id);
 
@@ -338,7 +338,7 @@ describe('an own-domain address', () => {
     test('that a rehired member holds again is stamped with the live account', async () => {
         const address = `former-rehired-${crypto.randomUUID()}@test.eigen.is`;
         const first = await createTestUser(address, PASSWORD, 'Rita');
-        await deleteUserCompletely(first.id, null);
+        await deleteUserCompletely(first.id);
         const rehired = await createTestUser(address, PASSWORD, 'Rita');
 
         const event = await createEvent('Rita is back', [address]);
@@ -422,7 +422,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
 
     test('refuses a former member a browser picks for an address that was never theirs', async () => {
         const leaver = await createTestUser(`former-leaver-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Leo');
-        await deleteUserCompletely(leaver.id, null);
+        await deleteUserCompletely(leaver.id);
         const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

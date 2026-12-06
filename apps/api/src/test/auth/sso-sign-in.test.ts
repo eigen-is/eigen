@@ -33,14 +33,6 @@ import {
 } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
-function post(sessionToken: string, path: string, body: object): Promise<Response> {
-    return authedRequest(sessionToken, `/auth${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-}
-
 describe('signing in through a login system', () => {
     let ctx: TestContext;
     let stub: ReturnType<typeof Bun.serve>;
@@ -77,13 +69,11 @@ describe('signing in through a login system', () => {
         await prove(providerId, domain);
     });
 
-    function promote(userId: string, how: string): Promise<Response> {
-        if (how === 'user.role') return post(ctx.alice.user.sessionToken, '/admin/set-role', { userId, role: 'admin' });
-        const row = getAuthDrizzleDb().select().from(memberSchema).where(eq(memberSchema.userId, userId)).get();
-        return post(ctx.alice.user.sessionToken, '/organization/update-member-role', {
-            memberId: row?.id,
-            role: 'admin',
-            organizationId: getServerConfig()?.orgId,
+    function promote(userId: string, password?: string): Promise<Response> {
+        return authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}/role`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: 'admin', password }),
         });
     }
 
@@ -184,93 +174,31 @@ describe('signing in through a login system', () => {
         expect(refusal(promoted)).toBe('password_required');
     });
 
-    test('making an SSO member an admin takes their SSO logins, mark, sessions and app passwords, by either role', async () => {
-        for (const how of ['user.role', 'org role']) {
-            const email = `lea-${crypto.randomUUID()}@${domain}`;
-            const sub = crypto.randomUUID();
-            const token = extractSessionToken((await signInAs(providerId, { sub, email, name: 'Lea' })).headers);
-            const leaId = (await getUserByEmail(email))?.id ?? '';
-            mark(leaId);
-            const appPassword = await auth.api.createApiKey({
-                body: { name: 'phone' },
-                headers: { cookie: `better-auth.session_token=${token}` },
-            });
-            expect(await hasSession(token)).toBe(true);
-            const promoted = await promote(leaId, how);
-            expect({ how, status: promoted.status }).toEqual({ how, status: 200 });
-            expect({ how, alive: await hasSession(token) }).toEqual({ how, alive: false });
-            expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
-            const marked = getAuthDrizzleDb()
-                .select()
-                .from(userSchema)
-                .where(eq(userSchema.id, leaId))
-                .get()?.emailVerified;
-            expect({ how, marked }).toEqual({ how, marked: false });
-            await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
-            // Marked, the account would link again, so it is the admin guard that refuses it.
-            mark(leaId);
-            expect(refusal(await signInAs(providerId, { sub, email, name: 'Lea' }))).toBe('password_required');
-        }
-    });
-
-    test("a change to a member's account keeps their SSO login, session and app password", async () => {
-        const email = `pia-${crypto.randomUUID()}@${domain}`;
-        const token = extractSessionToken(
-            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Pia' })).headers,
-        );
-        const piaId = (await getUserByEmail(email))?.id ?? '';
+    test('making an SSO member an admin needs a password, and takes their SSO logins, mark, sessions and app passwords', async () => {
+        const email = `lea-${crypto.randomUUID()}@${domain}`;
+        const sub = crypto.randomUUID();
+        const token = extractSessionToken((await signInAs(providerId, { sub, email, name: 'Lea' })).headers);
+        const leaId = (await getUserByEmail(email))?.id ?? '';
+        mark(leaId);
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${token}` },
         });
-        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
-            userId: piaId,
-            data: { name: 'Pia Renamed' },
-        });
-        expect(renamed.status).toBe(200);
-        expect(await hasSession(token)).toBe(true);
-        expect(loginsOf(piaId).filter((login) => login.providerId === providerId)).toHaveLength(1);
-        expect((await verifyProtocolAuth(email, appPassword.key)).id).toBe(piaId);
-    });
 
-    test('a promotion whose clean-up failed is cleaned up by the next change to the account', async () => {
-        const email = `noa-${crypto.randomUUID()}@${domain}`;
-        const token = extractSessionToken(
-            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Noa' })).headers,
-        );
-        const noaId = (await getUserByEmail(email))?.id ?? '';
-        const sessions = spyOn((await auth.$context).internalAdapter, 'deleteUserSessions');
-        sessions.mockRejectedValueOnce(new Error('database is locked'));
-        try {
-            await promote(noaId, 'user.role');
-        } finally {
-            sessions.mockRestore();
-        }
+        const refused = await promote(leaId);
+        expect(refused.status).toBe(400);
         expect(await hasSession(token)).toBe(true);
-        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
-            userId: noaId,
-            data: { name: 'Noa Renamed' },
-        });
-        expect(renamed.status).toBe(200);
+        expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(1);
+
+        expect((await promote(leaId, 'new-password-1')).status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        expect(loginsOf(noaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
-    });
-
-    test('after a promotion, a later change to the account ends none of its password sessions', async () => {
-        const email = `kim-${crypto.randomUUID()}@${domain}`;
-        const kim = await createTestUser(email, 'testpassword123', 'Kim');
-        mark(kim.id);
-        expect(
-            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kim' })).headers.get('location'),
-        ).toBe('http://localhost/');
-        expect((await promote(kim.id, 'user.role')).status).toBe(200);
-        const password = await createTestUser(email, 'testpassword123', 'Kim');
-        const renamed = await post(ctx.alice.user.sessionToken, '/admin/update-user', {
-            userId: kim.id,
-            data: { name: 'Kim Renamed' },
-        });
-        expect(renamed.status).toBe(200);
-        expect(await hasSession(password.sessionToken)).toBe(true);
+        expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
+        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        expect(await signsIn(email, 'new-password-1')).toBe(true);
+        // Marked, the account would link again, so it is the admin guard that refuses it.
+        mark(leaId);
+        expect(refusal(await signInAs(providerId, { sub, email, name: 'Lea' }))).toBe('password_required');
     });
 
     test("an admin's password reset of an SSO member ends what the login gave, and the provider can't sign them in again", async () => {

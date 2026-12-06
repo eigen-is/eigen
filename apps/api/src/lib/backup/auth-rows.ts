@@ -58,8 +58,8 @@ const AUTH_TABLES: AuthTableSpec[] = [
     },
 ];
 
-// A restore never hands out privilege: an uploaded file carries in no role, no mark that links a provider's login and
-// no provider's login. An admin from before the restore is made one again by hand.
+// A restore never makes a guest or carries a role in: an uploaded file brings no role, no mark that links a provider's
+// login and no provider's login. An admin from before the restore is made one again by hand.
 const RESTORED_USER_ROLE = 'user';
 const RESTORED_MEMBER_ROLE = 'member';
 

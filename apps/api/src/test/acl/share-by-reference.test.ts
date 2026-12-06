@@ -113,7 +113,7 @@ async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () =
     return {
         oldAnna,
         newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id, null);
+            await deleteUserCompletely(oldAnna.id);
             return createTestUser(email, 'testpassword123', 'Anna Bakker');
         },
     };
@@ -421,7 +421,7 @@ describe('A guest who is cleaned up and returns', () => {
         await assertJson(await putAcl(doc.id, { add: [{ id: guest.email, read: true, write: false }] }));
         expect(await getEntriesForTarget(guest.email)).toContain(ctx.alice.user.id);
 
-        await deleteUserCompletely(guest.id, null);
+        await deleteUserCompletely(guest.id);
         const back = await createGuestUser(guest.email);
         await reconcileShares(back);
         await drainHomeDeliveries();

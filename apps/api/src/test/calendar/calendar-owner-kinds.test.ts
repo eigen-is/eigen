@@ -4,12 +4,13 @@ import type { CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getTeamHomePath, getUserHomePath } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { pushToHomes } from '../../lib/home/home-relay';
+import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, createTestUser, findOrFail, getTestContext } from '../setup';
@@ -27,19 +28,16 @@ beforeAll(async () => {
 });
 
 async function createUserWithoutSignIn(role: 'user' | 'guest'): Promise<string> {
-    const created = await auth.api.createUser({
-        body: {
-            email: `owner-kind-${crypto.randomUUID()}@test.eigen.is`,
-            password: 'testpassword123',
-            name: 'Owner',
-            role: 'user',
-        },
+    const created = await createMember({
+        email: `owner-kind-${crypto.randomUUID()}@test.eigen.is`,
+        password: 'testpassword123',
+        name: 'Owner',
     });
-    // The admin plugin only creates users and admins, so a guest gets its role directly.
+    // createMember makes only members, so a guest gets its role directly.
     if (role === 'guest') {
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
+        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.id)).run();
     }
-    return created.user.id;
+    return created.id;
 }
 
 // What bob gets back from the three calendar reads that take another owner's id.

@@ -412,14 +412,14 @@ describe('the owner routes for sign-in providers', () => {
         const { domain } = await prove(await add(newDomain()));
         const ada = await createTestUser(`ada-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ada');
         setOrgRole(ada.id, 'admin');
-        // The admin plugin's role alone, as /admin/set-role writes it, is an admin too.
-        const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');
-        getAuthDrizzleDb().update(userSchema).set({ role: 'user,admin' }).where(eq(userSchema.id, abe.id)).run();
+        // A role list counts as no plain member, so it gets no SSO state either.
+        const ali = await createTestUser(`ali-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Ali');
+        setOrgRole(ali.id, 'admin,member');
         const olly = await createTestUser(`olly-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Olly');
         setOrgRole(olly.id, 'owner');
         try {
             const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
-            for (const id of [ada.id, abe.id, olly.id]) {
+            for (const id of [ada.id, ali.id, olly.id]) {
                 expect({ id, sso: rows.find((row) => row.id === id)?.sso }).toEqual({ id, sso: undefined });
                 expect((await owner('PUT', MARK, { userIds: [id] })).status).toBe(400);
                 expect(marked(id)).toBe(false);
@@ -427,6 +427,16 @@ describe('the owner routes for sign-in providers', () => {
         } finally {
             setOrgRole(olly.id, 'member');
         }
+    });
+
+    test('user.role grants nothing: a member whose user.role names admin has an SSO state and can be marked', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');
+        getAuthDrizzleDb().update(userSchema).set({ role: 'user,admin' }).where(eq(userSchema.id, abe.id)).run();
+        const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+        expect(rows.find((row) => row.id === abe.id)?.sso).toBe('eligible');
+        expect((await owner('PUT', MARK, { userIds: [abe.id] })).status).toBe(200);
+        expect(marked(abe.id)).toBe(true);
     });
 
     test('a domain gets one provider, also when two adds race', async () => {

@@ -145,12 +145,17 @@ describe('the SSO login guards', () => {
         }
     });
 
-    test('the owner and an admin are refused by either role field, also as a list; a member signs in', async () => {
+    test('the owner and an org admin are refused, also as a list; user.role grants nothing', async () => {
         const owner = { id: ctx.alice.user.id, email: `alice@${domain}` };
         expect((await validateSsoLogin({ user: owner, source: sso('sign-in', providerId) }))?.error).toBe(
             'password_required',
         );
-        for (const label of ['org admin', 'org admin,member', 'user admin', 'user user,admin']) {
+        for (const [label, refused] of [
+            ['org admin', true],
+            ['org admin,member', true],
+            ['user admin', false],
+            ['user user,admin', false],
+        ] as const) {
             const person = await createTestUser(`p-${crypto.randomUUID()}@${domain}`, 'testpassword123', label);
             const login = { user: { id: person.id, email: person.email }, source: sso('sign-in', providerId) };
             expect(await validateSsoLogin(login)).toBeUndefined();
@@ -159,7 +164,7 @@ describe('the SSO login guards', () => {
             else getAuthDrizzleDb().update(userSchema).set({ role }).where(eq(userSchema.id, person.id)).run();
             expect({ label, error: (await validateSsoLogin(login))?.error }).toEqual({
                 label,
-                error: 'password_required',
+                error: refused ? 'password_required' : undefined,
             });
         }
     });

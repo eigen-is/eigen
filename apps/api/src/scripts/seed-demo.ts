@@ -266,6 +266,7 @@ async function main(): Promise<void> {
     const { updateServerSettings } = await import('../lib/config/server-settings');
     const { getHome, getTeamHome, shutdownAllHomes } = await import('../lib/home');
     const { getUserByEmail } = await import('../lib/user');
+    const { createMember } = await import('../lib/user/member');
     const { resolveContacts } = await import('../lib/contacts/get-contacts');
     const { commitEigendocImport } = await import('../lib/document/doc');
     const { docSchema } = await import('../lib/document/doc-schema');
@@ -298,13 +299,10 @@ async function main(): Promise<void> {
 
     // --- Personas: the user.create hook auto-joins each to the default org as `member`. ---
     for (const persona of PERSONAS) {
-        await auth.api.createUser({
-            body: {
-                email: emailFor(persona.key, MAIL_DOMAIN),
-                password: PERSONA_PASSWORD,
-                name: persona.name,
-                role: 'user',
-            },
+        await createMember({
+            email: emailFor(persona.key, MAIL_DOMAIN),
+            password: PERSONA_PASSWORD,
+            name: persona.name,
         });
     }
     // The crew had accounts before their oldest mail, as Mail shows a member sender's photo only on mail that arrived

@@ -55,9 +55,8 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
 
     // 1. An app password, checked before the failure limit. It is the credential protocol clients are meant to use,
     // and the only one a 2FA account has, so a bucket filled by a stale client or a flood must not refuse it. Its
-    // check is a cheap hash lookup, so only the slow account-password check below is limited. A banned account skips
-    // it and falls through to the counted refusal below.
-    if (user && !isBanned(user) && APP_PASSWORD_SHAPE.test(password)) {
+    // check is a cheap hash lookup, so only the slow account-password check below is limited.
+    if (user && APP_PASSWORD_SHAPE.test(password)) {
         const keyResult = await auth.api.verifyApiKey({ body: { key: password } });
         if (keyResult.valid && keyResult.key?.referenceId === user.id) {
             clearProtocolAuthFailures(email);
@@ -80,21 +79,15 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
 
 // The user when the password matches the hash on their credential account, else null. A protocol client signs in
 // on every request or poll, so this creates no session and does not count as a sign-in. A 2FA account never uses
-// its account password here, because the protocols have no second factor, and a banned account is refused as the
-// browser sign-in refuses it. Every refusal spends one password hash, the cost of a wrong password, so the time to
-// answer does not tell an unknown address, a 2FA account or a ban apart.
+// its account password here, because the protocols have no second factor. Every refusal spends one password hash,
+// the cost of a wrong password, so the time to answer does not tell an unknown address and a 2FA account apart.
 async function checkAccountPassword(user: User | null, password: string): Promise<User | null> {
     const context = await auth.$context;
-    const usable = user && !user.twoFactorEnabled && !isBanned(user);
+    const usable = user && !user.twoFactorEnabled;
     const account = usable ? await context.internalAdapter.findCredentialAccount(user.id) : null;
     if (!user || !account?.password) {
         await context.password.hash(password);
         return null;
     }
     return (await context.password.verify({ hash: account.password, password })) ? user : null;
-}
-
-// better-auth's rule: a ban whose expiry has passed no longer holds.
-function isBanned(user: User): boolean {
-    return Boolean(user.banned) && !(user.banExpires && user.banExpires < new Date());
 }

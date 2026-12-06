@@ -289,7 +289,7 @@ describe('Server backup job', () => {
                 // A warned Full is no good one: the newest good Full stays where it was.
                 expect(status.newestGoodAt).toEqual(goodBefore);
             } finally {
-                await deleteUserCompletely(damaged.id, null);
+                await deleteUserCompletely(damaged.id);
             }
         },
         JOB_TIMEOUT_MS,
@@ -328,7 +328,7 @@ describe('Server backup job', () => {
             // Just before the job takes the home's slot: during the capture the deletion answers 409.
             spies.push(
                 spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
-                    if (ownerId === deleted) await deleteUserCompletely(deleted, null);
+                    if (ownerId === deleted) await deleteUserCompletely(deleted);
                     return waitForHomeSlot(ownerId, holder);
                 }),
             );
@@ -398,7 +398,7 @@ describe('Server backup job', () => {
                 expect(home?.member).toBeDefined();
                 expect(home?.skipped).toBeUndefined();
             } finally {
-                await deleteUserCompletely(kept.id, null);
+                await deleteUserCompletely(kept.id);
             }
         },
         JOB_TIMEOUT_MS,

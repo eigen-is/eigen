@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { auth } from '../../lib/auth/auth';
-import { getUserById } from '../../lib/user';
+import { createMember } from '../../lib/user/member';
 import { authedRequest, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -11,28 +10,21 @@ beforeAll(async () => {
 });
 
 describe('Reserved mail addresses', () => {
-    test('auth.api.createUser rejects a reserved local part on the mail domain', async () => {
+    test('createMember rejects a reserved local part on the mail domain', async () => {
         await expect(
-            auth.api.createUser({
-                body: {
-                    email: 'postmaster@test.eigen.is',
-                    password: 'testpassword123',
-                    name: 'Fake Postmaster',
-                    role: 'user',
-                },
-            }),
+            createMember({ email: 'postmaster@test.eigen.is', password: 'testpassword123', name: 'Fake Postmaster' }),
         ).rejects.toThrow(/reserved/i);
     });
 
-    test('POST /auth/admin/create-user returns 4xx for a reserved address', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/create-user', {
+    test('POST /settings/users returns 4xx for a reserved address', async () => {
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 email: 'abuse@test.eigen.is',
                 password: 'testpassword123',
                 name: 'Fake Abuse',
-                role: 'user',
+                role: 'member',
             }),
         });
         expect(res.status).toBeGreaterThanOrEqual(400);
@@ -43,15 +35,12 @@ describe('Reserved mail addresses', () => {
     test('a non-role internal address (admin@) is not refused by this rule', async () => {
         // The auth DB is shared across files, so admin@ may already exist — that's still not a "reserved" refusal.
         try {
-            const created = await auth.api.createUser({
-                body: {
-                    email: 'admin@test.eigen.is',
-                    password: 'testpassword123',
-                    name: 'Real Admin',
-                    role: 'user',
-                },
+            const created = await createMember({
+                email: 'admin@test.eigen.is',
+                password: 'testpassword123',
+                name: 'Real Admin',
             });
-            expect(created.user.email).toBe('admin@test.eigen.is');
+            expect(created.email).toBe('admin@test.eigen.is');
         } catch (error) {
             expect(error instanceof Error ? error.message : String(error)).not.toMatch(/reserved/i);
         }
@@ -64,18 +53,5 @@ describe('Reserved mail addresses', () => {
             body: JSON.stringify({ email: 'postmaster@test.eigen.is' }),
         });
         expect(res.status).toBe(400);
-    });
-
-    test('admin update to a reserved address on the mail domain is rejected', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/update-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                userId: ctx.bob.user.id,
-                data: { email: 'postmaster@test.eigen.is' },
-            }),
-        });
-        expect(res.status).toBe(403);
-        expect((await getUserById(ctx.bob.user.id))?.email).toBe(ctx.bob.user.email);
     });
 });

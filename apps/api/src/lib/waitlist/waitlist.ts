@@ -176,28 +176,24 @@ export async function registerFromInvite(
     const config = getPublicConfig();
     const email = `${username.toLowerCase()}@${config.mailDomain}`;
 
-    // Create user first — if it fails (e.g., username taken), the token stays valid
+    // The account first, so a refusal such as a taken username leaves the invitation open.
     const { auth } = await import('../auth/auth');
+    const { createMember } = await import('../user/member');
     let userId: string;
     try {
-        const created = await auth.api.createUser({
-            body: { name, email, password, role: 'user' },
-        });
-        if (!created?.user) throw new ApiError(400, 'Failed to create account');
-        userId = created.user.id;
+        userId = (await createMember({ name, email, password })).id;
     } catch (err) {
         if (err instanceof ApiError) throw err;
         const msg = err instanceof Error ? err.message : 'Failed to create account';
         throw new ApiError(400, msg.includes('already') ? 'Username is already taken' : msg);
     }
 
-    // Claim token atomically — if it fails, user exists but can log in normally
+    // A lost claim leaves an account that signs in as any other.
     const claimed = await claimInviteToken(token);
     if (!claimed) throw new ApiError(409, 'Invite has already been used');
 
     setRegisteredUser(entry.email, userId).catch(() => {});
 
-    // Sign in and return response with session cookie
     return auth.api.signInEmail({ body: { email, password }, asResponse: true });
 }
 
