@@ -5,7 +5,7 @@
 
 import { useCreateUser } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
-import type { OrgRole } from '@workspace/lib/types/admin';
+import type { AssignableRole } from '@workspace/lib/types/admin';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
 import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -27,11 +27,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
 
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="Create user">
-            {config ? (
-                <CreateUserForm organizationId={config.orgId} mailDomain={config.mailDomain} />
-            ) : (
-                <LoadingState />
-            )}
+            {config ? <CreateUserForm mailDomain={config.mailDomain} /> : <LoadingState />}
         </FormDialog>
     );
 }
@@ -39,11 +35,11 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
 type NewUser = { name: string; username: string; password: string };
 
 // Mounted with the dialog, so each opening starts empty and suggests a new password.
-function CreateUserForm({ organizationId, mailDomain }: { organizationId: string; mailDomain: string }) {
+function CreateUserForm({ mailDomain }: { mailDomain: string }) {
     const [suggested] = useState(generatePassword);
     const [user, setUser] = useState<NewUser>({ name: '', username: '', password: suggested });
-    const [role, setRole] = useState<Exclude<OrgRole, 'owner'>>('member');
-    const createUser = useCreateUser(organizationId);
+    const [role, setRole] = useState<AssignableRole>('member');
+    const createUser = useCreateUser();
 
     return (
         <FormDialogForm

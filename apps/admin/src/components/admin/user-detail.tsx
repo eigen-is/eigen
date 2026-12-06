@@ -57,18 +57,17 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
 type UserDetailProps = {
     user: AdminUserRow;
     usage?: HomeSizeResponse;
-    organizationId: string;
     // A guest has no role, teams, storage or backup: it only reaches what others shared with it.
     guest?: boolean;
 };
 
-export function UserDetail({ user, usage, organizationId, guest }: UserDetailProps) {
+export function UserDetail({ user, usage, guest }: UserDetailProps) {
     const { user: me } = useAuth();
     const [draftRole, setDraftRole] = useState(user.role);
     const [showMakeAdmin, setShowMakeAdmin] = useState(false);
-    const setRole = useSetMemberRole(organizationId);
+    const setRole = useSetMemberRole();
     const { pending, run } = useDialogPending();
-    const deleteUser = useDeleteUser(organizationId);
+    const deleteUser = useDeleteUser();
     const navigate = useNavigate();
 
     const hasChanges = draftRole !== user.role;
@@ -161,7 +160,6 @@ export function UserDetail({ user, usage, organizationId, guest }: UserDetailPro
                 <MakeAdminDialog
                     open={showMakeAdmin}
                     onOpenChange={setShowMakeAdmin}
-                    organizationId={organizationId}
                     userId={user.id}
                     userName={user.name}
                 />

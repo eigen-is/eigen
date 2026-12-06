@@ -71,7 +71,7 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
 
 async function renderDetail(user: AdminUserRow) {
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user, organizationId: 'org-1' })));
+    ({ container, unmount } = await renderInDocument(createElement(UserDetail, { user })));
     return container;
 }
 

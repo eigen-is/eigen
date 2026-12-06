@@ -4,18 +4,20 @@
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { OrgMember, OrgRole } from '@workspace/lib/types/admin';
+import type { AssignableRole, OrgMember } from '@workspace/lib/types/admin';
 import { toast } from 'sonner';
 import { settingsApi } from '../../api';
-import { AppError, onMutationError } from '../../api-error';
+import { AppError, authFailure, onMutationError } from '../../api-error';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
+import { usePublicConfig } from '../../public/hooks/use-public';
 import { adminKeys, invalidateAdminMembers, invalidateAdminUsers } from './keys';
 
 const MEMBERS_PAGE_SIZE = 100;
 
-export function useMembers(organizationId?: string) {
+export function useMembers() {
     const isGuest = useIsGuest();
+    const organizationId = usePublicConfig().data?.orgId;
     return useQuery({
         queryKey: adminKeys.members(organizationId ?? ''),
         queryFn:
@@ -24,17 +26,18 @@ export function useMembers(organizationId?: string) {
                       // better-auth serves at most 100 members per call, so page until total is reached
                       const members: OrgMember[] = [];
                       for (let offset = 0; ; offset += MEMBERS_PAGE_SIZE) {
-                          const { data } = await authClient.organization.listMembers({
+                          const { data, error } = await authClient.organization.listMembers({
                               query: { organizationId, limit: MEMBERS_PAGE_SIZE, offset },
                           });
-                          if (!data?.members.length) break;
+                          if (error) throw authFailure(error, 'Failed to load the members');
+                          if (!data.members.length) break;
                           for (const m of data.members) {
                               members.push({
                                   id: m.id,
                                   userId: m.userId,
                                   role: m.role,
-                                  email: m.user?.email ?? '',
-                                  name: m.user?.name ?? '',
+                                  email: m.user.email,
+                                  name: m.user.name,
                                   createdAt: new Date(m.createdAt),
                               });
                           }
@@ -48,31 +51,26 @@ export function useMembers(organizationId?: string) {
 }
 
 // A promotion may set a password before a later step fails, so the members and users are read again however it ends.
-export function useSetMemberRole(organizationId: string) {
+export function useSetMemberRole() {
     const queryClient = useQueryClient();
+    const organizationId = usePublicConfig().data?.orgId;
     return useMutation({
-        mutationFn: async ({
-            userId,
-            ...body
-        }: {
-            userId: string;
-            role: Exclude<OrgRole, 'owner'>;
-            password?: string;
-        }) => {
+        mutationFn: async ({ userId, ...body }: { userId: string; role: AssignableRole; password?: string }) => {
             const response = await settingsApi.user({ userId }).role.put(body);
             if (response.error) throw new AppError(response);
             return response.data;
         },
         onSettled: () => {
-            invalidateAdminMembers(queryClient, organizationId);
+            if (organizationId) invalidateAdminMembers(queryClient, organizationId);
             invalidateAdminUsers(queryClient);
         },
         onError: onMutationError,
     });
 }
 
-export function useDeleteUser(organizationId?: string) {
+export function useDeleteUser() {
     const queryClient = useQueryClient();
+    const organizationId = usePublicConfig().data?.orgId;
     return useMutation({
         mutationFn: async (userId: string) => {
             const response = await settingsApi.user({ userId }).delete();
@@ -81,9 +79,7 @@ export function useDeleteUser(organizationId?: string) {
         },
         onSuccess: () => {
             invalidateAdminUsers(queryClient);
-            if (organizationId) {
-                invalidateAdminMembers(queryClient, organizationId);
-            }
+            if (organizationId) invalidateAdminMembers(queryClient, organizationId);
         },
         onError: onMutationError,
     });
@@ -122,21 +118,17 @@ export function useAllowSso() {
 }
 
 // The account is made before its role is set, so a failure may still leave a new row in the lists.
-export function useCreateUser(organizationId?: string) {
+export function useCreateUser() {
     const queryClient = useQueryClient();
+    const organizationId = usePublicConfig().data?.orgId;
     return useMutation({
-        mutationFn: async (body: {
-            name: string;
-            email: string;
-            password: string;
-            role: Exclude<OrgRole, 'owner'>;
-        }) => {
+        mutationFn: async (body: { name: string; email: string; password: string; role: AssignableRole }) => {
             const response = await settingsApi.users.post(body);
             if (response.error) throw new AppError(response);
             return response.data;
         },
         onSettled: () => {
-            invalidateAdminMembers(queryClient, organizationId ?? '');
+            if (organizationId) invalidateAdminMembers(queryClient, organizationId);
             invalidateAdminUsers(queryClient);
         },
         onError: onMutationError,

@@ -3,7 +3,6 @@
 // rows; this page owns the search text and the navigation between list and detail.
 
 import { useNavigate } from '@tanstack/react-router';
-import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
@@ -23,7 +22,6 @@ type AdminUsersPageProps = {
 export function AdminUsersPage({ users, isLoading, userId, usage, guests }: AdminUsersPageProps) {
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
-    const { data: config } = usePublicConfig();
 
     const to = guests ? '/guests' : '/users';
     const selected = users.find((u) => u.id === userId);
@@ -32,7 +30,7 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
         navigate({ to, search: (prev) => ({ ...prev, userId: next }), replace, state }),
     );
 
-    if (isLoading || !config) {
+    if (isLoading) {
         return <LoadingState />;
     }
 
@@ -48,12 +46,7 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
             detail={
                 userId &&
                 (selected ? (
-                    <UserDetail
-                        user={selected}
-                        usage={usage?.[selected.id]}
-                        organizationId={config.orgId}
-                        guest={guests}
-                    />
+                    <UserDetail user={selected} usage={usage?.[selected.id]} guest={guests} />
                 ) : (
                     <EmptyState message={guests ? 'Guest not found' : 'User not found'} />
                 ))

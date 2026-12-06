@@ -26,7 +26,7 @@ export type AdminUserRow = {
 export type OrgMember = {
     id: string;
     userId: string;
-    role: string;
+    role: OrgRole;
     email: string;
     name: string;
     createdAt: Date;

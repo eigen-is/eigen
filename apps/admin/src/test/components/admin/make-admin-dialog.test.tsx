@@ -9,15 +9,11 @@ installHappyDom();
 
 type MakeAdminInput = { userId: string; role: 'admin' | 'member'; password?: string };
 const makeAdmin = mock(async (_input: MakeAdminInput) => {});
-const organizations: string[] = [];
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useSetMemberRole: (organizationId: string) => {
-        organizations.push(organizationId);
-        return { mutateAsync: makeAdmin, isPending: false };
-    },
+    useSetMemberRole: () => ({ mutateAsync: makeAdmin, isPending: false }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -31,19 +27,12 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     makeAdmin.mockClear();
-    organizations.length = 0;
 });
 
 // The dialog under a parent that owns `open`, as the user's detail does.
 function Detail() {
     const [open, setOpen] = useState(true);
-    return createElement(MakeAdminDialog, {
-        open,
-        onOpenChange: setOpen,
-        organizationId: 'org-1',
-        userId: 'u1',
-        userName: 'Ada',
-    });
+    return createElement(MakeAdminDialog, { open, onOpenChange: setOpen, userId: 'u1', userName: 'Ada' });
 }
 
 const makeAdminButton = () =>
@@ -71,7 +60,6 @@ test('it says what the password ends, sends it with the admin role, and the dial
     expect(field('Password')).toHaveProperty('value', expect.stringMatching(/^[a-zA-Z2-9]{12}$/));
     await type('Password', 'correct horse');
     await makeAdminButton();
-    expect(organizations.at(-1)).toBe('org-1');
     expect(makeAdmin.mock.calls).toEqual([[{ userId: 'u1', role: 'admin', password: 'correct horse' }]]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

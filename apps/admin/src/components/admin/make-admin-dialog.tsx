@@ -8,18 +8,14 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
 
-type MakeAdminFormProps = {
-    organizationId: string;
-    userId: string;
-};
-
-type MakeAdminDialogProps = MakeAdminFormProps & {
+type MakeAdminDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    userId: string;
     userName: string;
 };
 
-export function MakeAdminDialog({ open, onOpenChange, userName, ...member }: MakeAdminDialogProps) {
+export function MakeAdminDialog({ open, onOpenChange, userId, userName }: MakeAdminDialogProps) {
     return (
         <FormDialog
             open={open}
@@ -27,16 +23,16 @@ export function MakeAdminDialog({ open, onOpenChange, userName, ...member }: Mak
             title={`Make ${userName} an admin`}
             description={`${userName} gets this password, and every other way in is signed out: their sessions, app passwords and single sign-on. Share the password with them securely.`}
         >
-            <MakeAdminForm {...member} />
+            <MakeAdminForm userId={userId} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, so each opening suggests a new password, and a retry after a failure sends the same one.
-function MakeAdminForm({ organizationId, userId }: MakeAdminFormProps) {
+function MakeAdminForm({ userId }: { userId: string }) {
     const [suggested] = useState(generatePassword);
     const [password, setPassword] = useState(suggested);
-    const setRole = useSetMemberRole(organizationId);
+    const setRole = useSetMemberRole();
 
     return (
         <FormDialogForm
