@@ -5,7 +5,7 @@
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { isAdminRole } from '@workspace/lib/types/admin';
-import { authFailure } from '../../api-error';
+import { authFailure, isRefusal } from '../../api-error';
 import { useAuth } from '../../auth/auth-context';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
@@ -16,8 +16,7 @@ export function useOrgRole() {
     const { user } = useAuth();
     // A guest is no member, so the server would refuse the read.
     const isGuest = useIsGuest();
-    const { data: config } = usePublicConfig();
-    const organizationId = config?.orgId;
+    const organizationId = usePublicConfig().data?.orgId;
     return useQuery({
         queryKey: adminKeys.memberRole(organizationId ?? '', user?.id ?? ''),
         queryFn:
@@ -30,6 +29,8 @@ export function useOrgRole() {
                       return data.role;
                   }
                 : skipToken,
+        // A refusal, such as the 403 of an account outside the organization, is the answer.
+        retry: (failureCount, error) => failureCount < 1 && !isRefusal(error),
         staleTime: STALE_TIME.TWO_MINUTES,
     });
 }
