@@ -1,12 +1,15 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
+import { renderHook } from '../../../render-hook';
 import { hasKey, trackingClient } from '../../../transfer-harness';
+import { waitUntil } from '../../../wait-until';
 
 // react-dom needs a DOM to render into.
 installHappyDom();
 
-const realAuthClientModule = await import('../../../../core/auth/hooks/use-auth-client');
-const realAuthContextModule = await import('../../../../core/auth/auth-context');
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realAuthClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
+const realAuthContextModule = { ...(await import('../../../../core/auth/auth-context')) };
 const realApiModule = { ...(await import('../../../../core/api')) };
 const realPublicModule = { ...(await import('../../../../core/public/hooks/use-public')) };
 
@@ -91,39 +94,23 @@ afterAll(() => {
     mock.module('../../../../core/public/hooks/use-public', () => realPublicModule);
 });
 
-const { act, createElement } = await import('react');
-const { createRoot } = await import('react-dom/client');
-const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+const { act } = await import('react');
+const { QueryClient } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const { useAllowSso, useCreateUser, useMembers, useResetUserPassword, useSetMemberRole } = await import(
     '../../../../core/admin/hooks/use-members'
 );
 
-type Result = ReturnType<typeof useMembers>;
-
-function Harness({ onRender }: { onRender: (r: Result) => void }) {
-    onRender(useMembers());
-    return null;
-}
-
 // Renders useMembers and waits until its read has settled.
-async function readMembers(): Promise<Result | null> {
-    const seen: { latest: Result | null } = { latest: null };
+async function readMembers(): Promise<ReturnType<typeof useMembers> | null> {
+    const seen: { latest: ReturnType<typeof useMembers> | null } = { latest: null };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => {
-        root.render(
-            createElement(
-                QueryClientProvider,
-                { client: queryClient },
-                createElement(Harness, { onRender: (r) => (seen.latest = r) }),
-            ),
-        );
-    });
-    for (let i = 0; i < 50 && seen.latest?.isPending; i++) await act(() => new Promise((r) => setTimeout(r, 10)));
-    await act(() => root.unmount());
+    const { unmount } = await renderHook(() => {
+        seen.latest = useMembers();
+    }, queryClient);
+    await waitUntil(() => seen.latest?.isPending === false, 'the member list to settle');
+    await unmount();
     return seen.latest;
 }
 
@@ -150,20 +137,12 @@ test('a refused member list read fails, rather than showing no members', async (
 async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown> }, input: T) {
     authCalls.length = 0;
     const { queryClient, invalidated } = trackingClient();
-    const seen: { latest: ReturnType<typeof use> | null } = { latest: null };
-    function MutationHarness() {
-        seen.latest = use();
-        return null;
-    }
-    const root = createRoot(document.createElement('div'));
-    await act(async () => {
-        root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(MutationHarness)));
-    });
+    const { latest, unmount } = await renderHook(use, queryClient);
     let failure: unknown = null;
     await act(async () => {
-        await seen.latest?.mutateAsync(input).catch((error: unknown) => (failure = error));
+        await latest.mutateAsync(input).catch((error: unknown) => (failure = error));
     });
-    await act(() => root.unmount());
+    await unmount();
     return { invalidated, failure };
 }
 
@@ -223,19 +202,11 @@ test("a role write refreshes the caller's own role, as when an admin changes the
     const { queryClient } = trackingClient();
     const myRole = adminKeys.memberRole('org1', 'u0');
     queryClient.setQueryData(myRole, 'admin');
-    const root = createRoot(document.createElement('div'));
-    const seen: { latest: ReturnType<typeof useSetMemberRole> | null } = { latest: null };
-    function MutationHarness() {
-        seen.latest = useSetMemberRole();
-        return null;
-    }
+    const { latest, unmount } = await renderHook(() => useSetMemberRole(), queryClient);
     await act(async () => {
-        root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(MutationHarness)));
+        await latest.mutateAsync({ userId: 'u0', role: 'member' });
     });
-    await act(async () => {
-        await seen.latest?.mutateAsync({ userId: 'u0', role: 'member' });
-    });
-    await act(() => root.unmount());
+    await unmount();
     expect(queryClient.getQueryState(myRole)?.isInvalidated).toBe(true);
 });
 
