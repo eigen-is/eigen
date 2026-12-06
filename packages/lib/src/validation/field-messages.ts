@@ -7,6 +7,7 @@ import { MIN_PASSWORD_LENGTH } from './password';
 export const FIELD_MESSAGES = {
     nameMissing: 'Add a name',
     titleMissing: 'Add a title',
+    usernameMissing: 'Add a username',
     passwordTooShort: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
     passwordsDiffer: "Passwords don't match",
     invalidEmail: 'Enter a valid email address',

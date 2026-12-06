@@ -326,7 +326,7 @@ function problemsOf(fields: SetupFields): Partial<Record<keyof SetupFields, stri
         orgName: fields.orgName ? undefined : FIELD_MESSAGES.nameMissing,
         senderAddress: validateEmailAddress(fields.senderAddress) ? undefined : FIELD_MESSAGES.invalidEmail,
         adminName: fields.adminName.trim() ? undefined : 'Add your name',
-        adminUsername: username ? (validateUsername(username) ?? undefined) : 'Add a username',
+        adminUsername: username ? (validateUsername(username) ?? undefined) : FIELD_MESSAGES.usernameMissing,
         adminPassword: fields.adminPassword.length < MIN_PASSWORD_LENGTH ? FIELD_MESSAGES.passwordTooShort : undefined,
     };
 }

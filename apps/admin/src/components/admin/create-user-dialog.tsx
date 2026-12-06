@@ -156,5 +156,5 @@ function CreateUserFields({
 const localPart = (username: string) => username.toLowerCase().split('@')[0];
 
 function usernameProblem(username: string) {
-    return username ? (validateUsername(localPart(username)) ?? undefined) : 'Add a username';
+    return username ? (validateUsername(localPart(username)) ?? undefined) : FIELD_MESSAGES.usernameMissing;
 }
