@@ -1,7 +1,8 @@
 // The detail of one account on the Admin app's users and guests pages: its role, whether it may sign in with SSO,
 // and its activity, then its teams, storage and backups as sections like a team's detail, and a danger zone that
-// deletes it. The toolbar above it resets a password. The owner's backups and password are the owner's alone, and
-// the owner's account has no delete. The users page shows it beside the list when the URL names an account.
+// deletes it. A role change waits for its own Save, and leaving with one unsaved asks first. The toolbar above it
+// resets a password. The owner's backups and password are the owner's alone, and the owner's account has no delete.
+// The users page shows it beside the list when the URL names an account.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useDeleteUser, useSetMemberRole } from '@workspace/lib/admin';
@@ -13,8 +14,9 @@ import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
+import { FormShell } from '@workspace/ui/components/form-shell';
 import { StorageUsageBars } from '@workspace/ui/components/home';
-import { DetailSection } from '@workspace/ui/components/layout/app';
+import { DetailSection, LeaveGuard } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
@@ -86,10 +88,6 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
         await setRole.mutateAsync({ userId: user.id, role: draftRole });
     };
 
-    const handleCancel = () => {
-        setDraftRole(user.role);
-    };
-
     const handleDelete = async () => {
         await deleteUser.mutateAsync(user.id);
         await navigate({ to: guest ? '/guests' : '/users', search: {} });
@@ -103,57 +101,60 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                 subtitle={user.email}
             />
 
-            <div className="space-y-4">
-                {!guest && (
+            <FormShell className="space-y-6" onSubmit={() => (hasChanges ? run(handleSave) : undefined)}>
+                <div className="space-y-4">
+                    {!guest && (
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">Role</span>
+                            {user.role === null ? (
+                                <span className="text-sm text-muted-foreground">No organization</span>
+                            ) : user.role === 'owner' ? (
+                                <Badge variant="default">owner</Badge>
+                            ) : (
+                                <Select
+                                    value={draftRole ?? undefined}
+                                    // The two items below are the whole of what this can hand back.
+                                    onValueChange={(value) => setDraftRole(value === 'admin' ? 'admin' : 'member')}
+                                >
+                                    <SelectTrigger className="w-32">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="admin">Admin</SelectItem>
+                                        <SelectItem value="member">Member</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </div>
+                    )}
+                    {user.sso && (
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">Single sign-on</span>
+                            <SsoState user={user} />
+                        </div>
+                    )}
                     <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-muted-foreground">Role</span>
-                        {user.role === null ? (
-                            <span className="text-sm text-muted-foreground">No organization</span>
-                        ) : user.role === 'owner' ? (
-                            <Badge variant="default">owner</Badge>
-                        ) : (
-                            <Select
-                                value={draftRole ?? undefined}
-                                // The two items below are the whole of what this can hand back.
-                                onValueChange={(value) => setDraftRole(value === 'admin' ? 'admin' : 'member')}
-                            >
-                                <SelectTrigger className="w-32">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="admin">Admin</SelectItem>
-                                    <SelectItem value="member">Member</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        )}
+                        <span className="text-sm text-muted-foreground">Last active</span>
+                        <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
                     </div>
-                )}
-                {user.sso && (
                     <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-muted-foreground">Single sign-on</span>
-                        <SsoState user={user} />
+                        <span className="text-sm text-muted-foreground">Joined</span>
+                        <span className="text-sm">{formatDate(user.createdAt)}</span>
                     </div>
-                )}
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Last active</span>
-                    <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Joined</span>
-                    <span className="text-sm">{formatDate(user.createdAt)}</span>
-                </div>
-            </div>
 
-            {hasChanges && (
-                <div className="flex items-center justify-end gap-2">
-                    <Button variant="outline" onClick={handleCancel} disabled={pending}>
-                        Cancel
-                    </Button>
-                    <Button onClick={() => run(handleSave)} pending={pending}>
-                        Save
-                    </Button>
-                </div>
-            )}
+                {hasChanges && (
+                    <div className="flex items-center justify-end gap-2">
+                        <Button variant="outline" onClick={() => setDraftRole(user.role)} disabled={pending}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" pending={pending}>
+                            Save
+                        </Button>
+                    </div>
+                )}
+                <LeaveGuard active={hasChanges} />
+            </FormShell>
 
             {/* Not tied to promotionNeedsPassword, which a failed promotion changes while the dialog stays open. */}
             {user.role !== null && (
