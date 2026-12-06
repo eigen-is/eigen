@@ -118,7 +118,8 @@ test('Delete user keeps its question busy until the page has left for the users 
     const confirm = () => button(document.querySelector('[role="dialog"]') ?? document, 'Delete');
     await act(async () => confirm()?.click());
     expect(deleteUser.mock.calls).toEqual([[USER]]);
-    expect(navigate.mock.calls).toEqual([[{ to: '/users', search: {} }]]);
+    // An unsaved role change must not ask about leaving the page of an account that is gone.
+    expect(navigate.mock.calls).toEqual([[{ to: '/users', search: {}, ignoreBlocker: true }]]);
     expect(confirm()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => leave());
     expect(document.querySelector('[role="dialog"]')).toBeNull();

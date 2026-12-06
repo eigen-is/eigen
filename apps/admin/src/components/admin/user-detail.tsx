@@ -90,7 +90,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
 
     const handleDelete = async () => {
         await deleteUser.mutateAsync(user.id);
-        await navigate({ to: guest ? '/guests' : '/users', search: {} });
+        await navigate({ to: guest ? '/guests' : '/users', search: {}, ignoreBlocker: true });
     };
 
     return (
