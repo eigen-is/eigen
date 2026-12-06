@@ -6,6 +6,7 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
@@ -26,7 +27,9 @@ export async function validateSsoLogin(data: {
     if (!source.sso) return;
     const { providerId } = source.sso;
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    if (!provider || addressDomain(incoming.email ?? '') !== provider.domain) {
+    // The plugin takes the domain after the first @ and Eigen after the last, so an address must have only one.
+    const email = incoming.email ?? '';
+    if (!provider || !validateEmailAddress(email) || addressDomain(email) !== provider.domain) {
         return { error: 'address_not_allowed', errorDescription: "This address is not on the provider's domain" };
     }
     if (source.action === 'create-user' || !incoming.id) return;

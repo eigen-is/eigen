@@ -162,6 +162,10 @@ describe('signing in through a login system', () => {
         const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });
         expect(refusal(off)).toBe('address_not_allowed');
         expect(await getUserByEmail(outside)).toBeNull();
+        const twoAts = `max@other.org@${domain}`;
+        const smuggled = await signInAs(providerId, { sub: crypto.randomUUID(), email: twoAts, name: 'Max' });
+        expect(refusal(smuggled)).toBe('address_not_allowed');
+        expect(await getUserByEmail(twoAts)).toBeNull();
 
         const email = `ole-${crypto.randomUUID()}@${domain}`;
         await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Ole' });
