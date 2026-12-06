@@ -12,10 +12,8 @@ import { isIpTrusted } from './trusted-networks';
 
 type RequestServer = { requestIP(req: Request): { address: string } | null } | null;
 
-// The real client IP behind Caddy, the one key every rate limit uses. Caddy overwrites X-Real-IP and
-// X-Forwarded-For on proxied routes, so a client cannot fake them. On those routes the socket peer is only
-// the proxy. A bridge caller, such as Postfix or Dovecot, connects directly, so its socket peer is the key.
-// A request with no server, as app.handle() sends in a test, is 'unknown'.
+// Caddy overwrites X-Real-IP and X-Forwarded-For on the routes it proxies, so a client cannot fake them. A bridge
+// caller, such as Postfix, connects directly, so its socket peer is the key.
 export function clientIpKey(request: Request, server: RequestServer): string {
     return (
         request.headers.get('x-real-ip') ??
@@ -26,15 +24,13 @@ export function clientIpKey(request: Request, server: RequestServer): string {
 }
 
 export function requireLocalhost(request: Request, server: RequestServer): void {
-    // Caddy already answers these routes with a 404 at the edge. This is a second guard behind it. A real
-    // bridge caller, such as Postfix or Dovecot, connects directly and sets no proxy headers. Every request
-    // Caddy proxies carries them, so it is refused, even though Caddy's own address is trusted.
+    // A second guard behind Caddy's 404: every request Caddy proxies carries these headers, and a bridge caller none,
+    // so Caddy's own trusted address can't pass a client through.
     if (request.headers.has('x-real-ip') || request.headers.has('x-forwarded-for')) {
         throw new ApiError(403, 'Access denied: localhost only');
     }
     const ip = server?.requestIP(request)?.address;
-    // No address lets the request through. A test's app.handle() has no server, and requestIP() is null once the
-    // peer's socket is gone.
+    // requestIP() is null once the peer's socket is gone, and a request handled without a server has no peer at all.
     if (!ip) return;
     if (!isIpTrusted(ip)) {
         throw new ApiError(403, 'Access denied: localhost only');
@@ -47,7 +43,7 @@ export function requireSelf(ownerId: string, userId: string): void {
     }
 }
 
-export function requireNonGuest(user: Pick<User, 'role'>): void {
+export function requireNonGuest(user: User): void {
     if (isGuest(user)) {
         throw new ApiError(403, 'Guests cannot access this resource');
     }

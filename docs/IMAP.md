@@ -156,7 +156,7 @@ Dovecot's passdb runs `docker/dovecot/eigen-checkpassword`, which posts to `/int
 
 **A home that is being restored or deleted gets no yes.** After a 200 Dovecot opens the user's Maildir, and creating the inbox creates every missing folder above it. In the middle of a restore's two renames that remakes the home folder, which then blocks the second rename, and after a deletion it brings the deleted user's folder back. So the route asks `refuseShutHome` (`apps/api/src/lib/home/get-home.ts`) once the password is right: a restore answers 503 and a deletion 404, which the script exits 111 on, and the client retries. A wrong password still gets its 401 first, so the client asks for it as it would at any other time.
 
-The script sends the client's address as `ip`, from `TCPREMOTEIP`. Dovecot's `IP` variable is the local address, so using it would key the limiter on the server. For a submission login the client is the SMTP client, which Postfix hands to Dovecot as `rip`. The variable is unset for internal sessions such as `doveadm`, and then the field is left out.
+The script sends the client's address as `ip`, from `TCPREMOTEIP`. Dovecot's `IP` variable is the local address, so using it would key the limiter on the server. For a submission login the client is the SMTP client, which Postfix hands to Dovecot as `rip`. The variable is unset for internal sessions such as `doveadm`, and then the field is left out. Accepted: where Docker's port publishing hides the source behind the bridge gateway, every client of that port shares one IP count, and the count per email address still holds. Reopen if one client on a busy server locks the others out.
 
 ## See also
 

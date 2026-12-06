@@ -1,5 +1,5 @@
 // The API's reads of its process environment, such as whether it runs in production, which docker profiles are on
-// and the build it runs. Each is a function, so a test can change a variable between calls.
+// and the build it runs.
 
 export function isProduction(): boolean {
     return process.env['PRODUCTION'] === '1' || process.env['NODE_ENV'] === 'production';
