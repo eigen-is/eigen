@@ -1,9 +1,9 @@
-// The benchmark run: speed on Bun and on Node, correctness on every recorded row, and coverage, written to the
+// The benchmark run: speed on Bun, which runs Eigen's server, correctness on every recorded row, and coverage, written to the
 // results file the README is rendered from. Every timed run is a fresh child process of one engine and one workload,
 // never two at once, on a quiet machine, and a time counts only when the engine's values match ours. A run can measure
 // some engines again and keep the others' figures from the results file, as after a change to our engine; every run
-// keeps the whole-app figures timed by hand in a browser. A quick run does the same at reduced sizes and prints its
-// tables instead of writing the published results.
+// keeps the whole-app figures, which app.ts times in a browser. A quick run does the same at reduced sizes and prints
+// its tables instead of writing the published results.
 
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -25,14 +25,13 @@ const QUICK = { scale: 10, rounds: 3, reps: 1, every: 100 } as const;
 
 const USAGE = `bun run.ts [options], from packages/formula/benchmark after bun install there
   --quick             a look in a few minutes: sizes divided by ${QUICK.scale}, ${QUICK.rounds} rounds of ${QUICK.reps} run each
-                      (so no warm-up run), Bun only, every ${QUICK.every}th correctness row; prints its tables and
+                      (so no warm-up run), every ${QUICK.every}th correctness row; prints its tables and
                       never touches results.json or the README
   --only <parts>      speed, correctness, coverage, comma-separated (default all); the others keep their results
   --engines <list>    ours, hyperformula, ironcalc, univer (default all); ours always runs, and the others keep their
-                      speed and correctness figures from results.json, which must come from this machine and runtimes
+                      speed and correctness figures from results.json, which must come from this machine and Bun
   --rounds <n>        rounds per speed row, each a fresh process per engine (default 5); an engine whose first run
                       of a workload takes over ${LONG_RUN.ms / 1000} s gets at most ${LONG_RUN.rounds} rounds of it
-  --runtimes <list>   bun, node (default both)
   --filter <regex>    only the speed workloads whose name matches; such a run is a look, like --quick, and writes
                       its results to the temporary folder, never to results.json
   --max-load <n>      wait before each round until the 1-minute load is below this (default 6)`;
@@ -90,25 +89,22 @@ export type EngineVerdicts = {
     readonly byFile: Readonly<Record<string, Readonly<Record<Verdict, number>>>>;
     readonly hung: readonly string[];
 };
-export type Product = 'eigen' | 'google' | 'excel';
-// A product timed off screenshots has, per run, the window its change appeared in: from the last screenshot
-// without it to the first with it, from 0 when the first one after the action showed it already.
-export type AppFigure =
-    | { readonly runs: readonly number[] }
-    | { readonly windows: readonly (readonly [number, number])[] }
-    | { readonly missing: string };
+export type Product = 'eigen' | 'google' | 'excel' | 'onlyoffice' | 'collabora';
+export type AppFigure = { readonly runs: readonly number[] } | { readonly missing: string };
 export type AppMeasure = {
     readonly name: string;
     readonly what: string;
-    readonly how: Readonly<Record<Product, string>>;
+    // How every app was timed, and what was particular to one.
+    readonly how: string;
+    readonly quirks?: Readonly<Partial<Record<Product, string>>>;
     readonly rows: readonly {
         readonly file: string;
         readonly unit: string;
         readonly figures: Readonly<Record<Product, AppFigure>>;
     }[];
 };
-// The whole app in a browser against Google Sheets and Excel for the web, timed by hand: no run measures it, and
-// every run keeps it.
+// The whole app in a browser against Google Sheets, Excel for the web, OnlyOffice and Collabora Online, which app.ts
+// times and writes: no run here measures it, and every run keeps it.
 export type AppResults = {
     readonly date: string;
     readonly head: string;
@@ -116,6 +112,8 @@ export type AppResults = {
     readonly machine: string;
     readonly load: string;
     readonly eigen: string;
+    // The self-hosted suites' versions, from their pinned images.
+    readonly versions: { readonly onlyoffice: string; readonly collabora: string };
     readonly files: readonly { readonly name: string; readonly what: string }[];
     readonly measures: readonly AppMeasure[];
 };
@@ -158,18 +156,6 @@ function waitForQuiet(limit: number): void {
     }
 }
 
-// The bundle goes into a folder of its own with IronCalc's WebAssembly file beside it, where the bundle looks for it.
-function nodeBundle(): string {
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'formula-benchmark-'));
-    const built = spawnSync(
-        process.execPath,
-        ['build', '--target', 'node', path.join(HERE, 'speed.ts'), '--outdir', out, '--entry-naming', '[name].mjs'],
-        { encoding: 'utf8' },
-    );
-    if (built.status !== 0) throw new Error(`bun build failed: ${built.stderr}`);
-    return path.join(out, 'speed.mjs');
-}
-
 type Options = {
     readonly rounds: number;
     readonly reps: number;
@@ -179,16 +165,14 @@ type Options = {
     readonly engines: readonly EngineName[];
 };
 
-// The engines the options leave out keep their cells from the earlier run of this runtime, row by row.
+// The engines the options leave out keep their cells from the earlier run, row by row.
 function speedRun(
-    runtime: 'bun' | 'node',
     { rounds, reps, filter, limit, scale, engines: measured }: Options,
     earlier: SpeedRun | undefined,
 ): SpeedRun {
     const started = Date.now();
     const before = loadText();
-    const command =
-        runtime === 'bun' ? [process.execPath, path.join(HERE, 'speed.ts')] : ['node', '--expose-gc', nodeBundle()];
+    const command = [process.execPath, path.join(HERE, 'speed.ts')];
     let highest = 0;
     let discarded = 0;
     // Every round times each workload on each engine in a fresh child, the engines in a changing order.
@@ -247,7 +231,7 @@ function speedRun(
                         continue;
                     }
                     const measured: Measured = JSON.parse(last);
-                    process.stderr.write(`${runtime} round ${round + 1}: ${key} ${measured.ms.toFixed(1)}\n`);
+                    process.stderr.write(`round ${round + 1}: ${key} ${measured.ms.toFixed(1)}\n`);
                     if (measured.ms > TOO_SLOW_MS && !workload.memory) {
                         const seconds = Math.round(measured.ms / 1000);
                         slow.set(key, { note: `one run took ${seconds} s`, seconds });
@@ -326,7 +310,7 @@ function speedRun(
         }));
     });
     return {
-        runtime,
+        runtime: 'bun',
         scale,
         rounds,
         reps,
@@ -433,7 +417,6 @@ if (import.meta.main) {
             quick: { type: 'boolean', default: false },
             only: { type: 'string', default: 'speed,correctness,coverage' },
             rounds: { type: 'string' },
-            runtimes: { type: 'string' },
             engines: { type: 'string' },
             filter: { type: 'string', default: '' },
             'max-load': { type: 'string', default: '6' },
@@ -465,7 +448,6 @@ if (import.meta.main) {
     };
     const versions: Record<string, string> = {
         bun: process.versions.bun ?? '',
-        node: spawnSync('node', ['--version'], { encoding: 'utf8' }).stdout.trim(),
         hyperformula: packageVersion('hyperformula'),
         ironcalc: packageVersion('@ironcalc/wasm'),
         univer: packageVersion('@univerjs/core'),
@@ -473,10 +455,10 @@ if (import.meta.main) {
     let keptFrom: Partial<Record<EngineName, string>> | undefined;
     if (kept.length > 0) {
         if (look) throw new Error('A quick or filtered run keeps nothing, so it runs every engine');
-        // A ratio across two machines or runtime versions would measure those, not the engines.
-        const sameRuntimes = earlier?.versions.bun === versions.bun && earlier?.versions.node === versions.node;
-        if (earlier === undefined || JSON.stringify(earlier.machine) !== JSON.stringify(machine) || !sameRuntimes)
-            throw new Error(`${file} comes from another machine or runtime version: run every engine`);
+        // A ratio across two machines or Bun versions would measure those, not the engines.
+        const sameBun = earlier?.versions.bun === versions.bun;
+        if (earlier === undefined || JSON.stringify(earlier.machine) !== JSON.stringify(machine) || !sameBun)
+            throw new Error(`${file} comes from another machine or Bun version: run every engine`);
         keptFrom = {};
         for (const engine of kept) {
             keptFrom[engine] = earlier.keptFrom?.[engine] ?? earlier.generated;
@@ -487,7 +469,7 @@ if (import.meta.main) {
             versions[engine] = earlier.versions[engine];
         }
     }
-    const speed: Record<string, SpeedRun> = { ...earlier?.speed };
+    const speed: Record<string, SpeedRun> = earlier?.speed.bun === undefined ? {} : { bun: earlier.speed.bun };
     const run: Options = {
         rounds: Number(options.rounds ?? (quick ? QUICK.rounds : 5)),
         reps: quick ? QUICK.reps : 3,
@@ -498,10 +480,7 @@ if (import.meta.main) {
     };
     const started = Date.now();
     if (parts.has('speed')) {
-        for (const runtime of (options.runtimes ?? (quick ? 'bun' : 'bun,node')).split(',')) {
-            if (runtime !== 'bun' && runtime !== 'node') throw new Error(`No runtime ${runtime}`);
-            speed[runtime] = speedRun(runtime, run, earlier?.speed[runtime]);
-        }
+        speed.bun = speedRun(run, earlier?.speed.bun);
     }
     const every = quick ? QUICK.every : 1;
     const results: Results = {
