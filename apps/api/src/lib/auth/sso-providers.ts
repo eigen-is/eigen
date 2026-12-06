@@ -38,7 +38,12 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
     // A hash keeps the TXT record's name one DNS label and the id off the plugin's reserved ones, and a re-add of the
     // domain gets the same redirect address.
     const providerId = `sso-${new Bun.CryptoHasher('sha256').update(domain).digest('hex').slice(0, 16)}`;
-    requireNoProvider(domain);
+    const taken = getAuthDrizzleDb()
+        .select({ id: ssoProvider.id })
+        .from(ssoProvider)
+        .where(eq(ssoProvider.domain, domain))
+        .get();
+    if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
     // An owner may paste the settings page's own address, such as authentik's OpenID Configuration URL.
     const url = computeDiscoveryUrl(input.issuer.trim().replace(/\/\.well-known\/openid-configuration$/, ''));
     const context = await auth.$context;
@@ -174,15 +179,6 @@ function requireProvider(providerId: string): ProviderRow {
     const row = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
     if (!row) throw new ApiError(404, 'Sign-in provider not found');
     return row;
-}
-
-function requireNoProvider(domain: string): void {
-    const taken = getAuthDrizzleDb()
-        .select({ id: ssoProvider.id })
-        .from(ssoProvider)
-        .where(eq(ssoProvider.domain, domain))
-        .get();
-    if (taken) throw new ApiError(409, 'This domain already has a sign-in provider');
 }
 
 // Over plain http anyone on the way could answer for the provider and sign in as anyone on its domain, so only an origin
