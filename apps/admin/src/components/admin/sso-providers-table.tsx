@@ -4,6 +4,7 @@
 // grows wider. A click on a row opens that provider's detail, which shows the same badge.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
+import { Avatar, AvatarFallback } from '@workspace/ui/components/avatar';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { EmptyState } from '@workspace/ui/components/layout/app';
@@ -152,7 +153,11 @@ export function SsoProvidersTable({
                     )}
                 >
                     <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
-                        <Building2 className="size-6 shrink-0 text-muted-foreground" />
+                        <Avatar className="h-6 w-6">
+                            <AvatarFallback className="text-muted-foreground">
+                                <Building2 className="size-3.5" />
+                            </AvatarFallback>
+                        </Avatar>
                         <div className="truncate font-medium text-foreground">{provider.domain}</div>
                     </div>
                     <div className={cn('min-w-0 items-center text-muted-foreground pr-2', issuerVisibility)}>
