@@ -17,7 +17,7 @@ import { Separator } from '@workspace/ui/components/separator';
 import { KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
-import { ProvenBadge } from './sso-providers-table';
+import { VerifiedBadge } from './sso-providers-table';
 
 export function SsoProviderDetailToolbar({ provider }: { provider: SsoProvider }) {
     const [showChangeSecret, setShowChangeSecret] = useState(false);
@@ -55,7 +55,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
         <div className="space-y-6">
             <div className="flex items-center gap-3">
                 <h2 className="truncate text-lg font-semibold">{domain}</h2>
-                <ProvenBadge provider={provider} />
+                <VerifiedBadge provider={provider} />
             </div>
 
             <div className="space-y-4">
@@ -70,7 +70,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                 <>
                     <Separator />
                     <DetailSection label="Domain">
-                        <p>Domain proven. Admins allow members on {domain} to sign in with SSO in Users.</p>
+                        <p>Domain verified. Admins allow members on {domain} to sign in with SSO in Users.</p>
                     </DetailSection>
                 </>
             ) : (
@@ -86,9 +86,9 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                     <>
                         Delete the sign-in provider for <strong>{domain}</strong>? People who signed in through it are
                         signed out and their SSO logins are deleted. Nobody on {domain} can use SSO until you add the
-                        provider again and prove the domain with a new TXT record, and existing members need an admin to
-                        allow them again. App passwords keep working, and {domain} stays a member domain. Accounts that
-                        SSO created have no password until an admin sets one.
+                        provider again and verify the domain with a new TXT record, and existing members need an admin
+                        to allow them again. App passwords keep working, and {domain} stays a member domain. Accounts
+                        that SSO created have no password until an admin sets one.
                     </>
                 }
                 onConfirm={handleRemove}
@@ -113,7 +113,7 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
     return (
         <>
             <Separator />
-            <DetailSection label="Prove the domain">
+            <DetailSection label="Verify the domain">
                 <div className="space-y-4">
                     {step.record && (
                         <>
@@ -128,7 +128,7 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                     {guests.length > 0 && (
                         <>
                             <p className="text-muted-foreground">
-                                These guests have addresses on {provider.domain}. Once the domain is proven, those
+                                These guests have addresses on {provider.domain}. Once the domain is verified, those
                                 addresses belong to members, so the check deletes these guests.
                             </p>
                             <GuestList guests={guests} />

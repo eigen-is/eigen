@@ -1,5 +1,5 @@
 // The list of the owner's sign-in providers on the single sign-on page, one row per domain with a badge that says
-// whether the domain is proven, and the toolbar above it whose + adds a provider. A click on a row opens that
+// whether the domain is verified, and the toolbar above it whose + adds a provider. A click on a row opens that
 // provider's detail, which shows the same badge. A server has a few providers at most, so the list has no search and
 // no sort.
 
@@ -51,21 +51,21 @@ export function SsoProvidersTable({ providers, activeProviderId, onRowClick }: S
                     )}
                 >
                     <span className="truncate font-medium text-foreground">{provider.domain}</span>
-                    <ProvenBadge provider={provider} />
+                    <VerifiedBadge provider={provider} />
                 </button>
             ))}
         </div>
     );
 }
 
-export function ProvenBadge({ provider }: { provider: SsoProvider }) {
+export function VerifiedBadge({ provider }: { provider: SsoProvider }) {
     return provider.domainVerified ? (
         <Badge variant="secondary" className="text-xs">
-            proven
+            Verified
         </Badge>
     ) : (
         <Badge variant="outline" className="text-xs text-muted-foreground">
-            not proven
+            Not verified
         </Badge>
     );
 }

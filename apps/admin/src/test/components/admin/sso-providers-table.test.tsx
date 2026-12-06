@@ -1,4 +1,4 @@
-// The providers list names each provider by its domain with whether that domain is proven, opens one on a click, and
+// The providers list names each provider by its domain with whether that domain is verified, opens one on a click, and
 // says so when there are none. The + in its toolbar opens Add sign-in provider.
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { SsoProvider } from '@workspace/lib/types/sso';
@@ -27,7 +27,7 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
     return container;
 }
 
-test('each provider shows its domain and whether it is proven, and a click opens it', async () => {
+test('each provider shows its domain and whether it is verified, and a click opens it', async () => {
     const onRowClick = mock((_providerId: string) => {});
     const list = await render(
         createElement(SsoProvidersTable, {
@@ -36,7 +36,7 @@ test('each provider shows its domain and whether it is proven, and a click opens
         }),
     );
     const rows = [...list.querySelectorAll('button')].map((row) => row.textContent);
-    expect(rows).toEqual(['acme.comproven', 'acme.orgnot proven']);
+    expect(rows).toEqual(['acme.comVerified', 'acme.orgNot verified']);
     await act(async () => list.querySelectorAll('button')[1]?.click());
     expect(onRowClick.mock.calls).toEqual([['sso-2']]);
 });

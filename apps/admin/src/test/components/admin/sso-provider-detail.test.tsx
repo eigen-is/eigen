@@ -1,6 +1,6 @@
-// A provider's detail shows its issuer and the redirect address to register. While its domain is unproven it shows the
+// A provider's detail shows its issuer and the redirect address to register. While its domain is unverified it shows the
 // TXT record and the guests on the domain, whose deletion the owner confirms before Check record sends exactly the
-// guests shown; a new list takes the confirmation back. Once DNS passed with guests left it shows only those. A proven
+// guests shown; a new list takes the confirmation back. Once DNS passed with guests left it shows only those. A verified
 // domain points to Users. Delete says what removing the provider does, then closes the detail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -76,7 +76,7 @@ const click = (element: Element | null | undefined) =>
         element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-test('an unproven provider shows its addresses and the TXT record, and checks with no guests', async () => {
+test('an unverified provider shows its addresses and the TXT record, and checks with no guests', async () => {
     const detail = await renderDetail();
     expect(values(detail)).toEqual([PROVIDER.issuer, PROVIDER.redirectUrl, RECORD.name, RECORD.value]);
     expect(checkbox(detail)).toBeNull();
@@ -116,10 +116,10 @@ test('with DNS passed and guests left, only the guests and Check record show', a
     expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1']]);
 });
 
-test('a proven domain says so and points to Users, with no record and no check', async () => {
+test('a verified domain says so and points to Users, with no record and no check', async () => {
     step = undefined;
     const detail = await renderDetail({ ...PROVIDER, domainVerified: true });
-    expect(detail.textContent).toContain('Domain proven');
+    expect(detail.textContent).toContain('Domain verified');
     expect(detail.textContent).toContain('Users');
     expect(values(detail)).toEqual([PROVIDER.issuer, PROVIDER.redirectUrl]);
     expect(button(detail, 'Check record')).toBeUndefined();
