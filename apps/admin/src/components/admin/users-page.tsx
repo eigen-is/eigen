@@ -12,7 +12,7 @@ import { UserDetail, UserDetailToolbar } from './user-detail';
 import { AdminUsersTable, AdminUsersToolbar } from './users-table';
 
 type AdminUsersPageProps = {
-    users: AdminUserRow[];
+    users: readonly AdminUserRow[];
     isLoading: boolean;
     userId?: string;
     usage?: Record<string, HomeSizeResponse>;

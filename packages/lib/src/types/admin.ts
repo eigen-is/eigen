@@ -15,12 +15,12 @@ export type AdminUserRow = {
     id: string;
     name: string;
     email: string;
-    role: OrgRole | null; // null = orphan (no organization)
+    role: OrgRole | null;
     createdAt: Date;
-    lastActiveAt: Date | null; // max(lastLoginAt, MAX(session.updatedAt)); null = never seen
-    teams: Pick<OrgTeam, 'id' | 'name'>[]; // the org's teams the user is a member of
+    lastActiveAt: Date | null;
+    teams: Pick<OrgTeam, 'id' | 'name'>[];
     sso?: 'linked' | 'allowed' | 'eligible'; // only for a plain member on a proven sign-in provider's domain
-    promotionNeedsPassword: boolean; // making them an admin sets a password first
+    promotionNeedsPassword: boolean;
 };
 
 export type OrgMember = {
