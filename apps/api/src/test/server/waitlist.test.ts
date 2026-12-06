@@ -47,8 +47,7 @@ describe('Waitlist', () => {
             }),
         );
         expect(res.status).toBe(200);
-        const ok = await res.json();
-        expect(ok).toBe(true);
+        expect(await res.json()).toEqual({ success: true });
     });
 
     test('submit deduplicates by email', async () => {
