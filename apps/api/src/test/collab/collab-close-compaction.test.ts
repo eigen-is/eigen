@@ -22,6 +22,7 @@ import type { Home } from '../../lib/home/home';
 import { importIntoDocument } from '../../lib/import/import-document';
 import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
+import type { TestContext } from '../setup';
 import { createTestUser, driveGet, getTestContext } from '../setup';
 
 // A workbook's log folds into its snapshot when the close timer fires: the server lands the log's entries in the
@@ -168,7 +169,7 @@ function clockJumpsAt(at: number): () => void {
 }
 
 describe('CollabDocument compacts a workbook at close', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     let mountId: string;
     let rootId: string;

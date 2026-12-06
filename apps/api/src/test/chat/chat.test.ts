@@ -13,7 +13,7 @@ import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
     chatGet,
@@ -23,10 +23,9 @@ import {
     drivePost,
     eventually,
     findOrFail,
+    firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // The chat notifications are delivered after the post answers, so wait until the list has what the test needs.
 async function notificationsWhen(
@@ -57,15 +56,14 @@ function chatPostRaw(
 }
 
 describe('Chat', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
     let aliceMountId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
 
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         aliceRootId = root.id;

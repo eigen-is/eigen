@@ -49,6 +49,7 @@ import {
     driveGetList,
     driveUpload,
     eventually,
+    extractSessionToken,
     firstMountId,
     getTestContext,
     openMountMetadata,
@@ -126,10 +127,8 @@ describe('Backup safety copies of an s3 home', () => {
         const email = 'safety-s3@test.eigen.is';
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety S3' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-        const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        if (!match) throw new Error('no session cookie');
         userId = signUp.user.id;
-        token = match[1];
+        token = extractSessionToken(signIn.headers);
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
@@ -371,10 +370,8 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
         const email = 'safety-rollback@test.eigen.is';
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety Rollback' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-        const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-        if (!match) throw new Error('no session cookie');
         userId = signUp.user.id;
-        token = match[1];
+        token = extractSessionToken(signIn.headers);
         homeDir = (await getHome(userId)).homeDir;
 
         const mounts = await assertJson<{ id: string }[]>(await authedRequest(token, `/drive/${userId}/mounts`));

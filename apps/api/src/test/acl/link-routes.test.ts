@@ -6,7 +6,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { eigenMediaHref } from '@workspace/lib/vector';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import * as home from '../../lib/home';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     app,
     assertJson,
@@ -22,8 +22,6 @@ import {
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // A request with no cookie: a visitor.
 function visit(path: string, method = 'GET'): Promise<Response> {
@@ -81,7 +79,7 @@ async function expectRefused(route: string, res: Response): Promise<void> {
 const OPEN_BY_DESIGN = /^\/(?:$|\*$|health$|p\/|setup\/|guest-auth\/|internal\/|mail\/deliver\/)/;
 
 describe('files and folders without a login', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceId: string;
     let mountId: string;
     let privateParent: DrivePath;

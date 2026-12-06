@@ -24,13 +24,14 @@ import { captureCollabSource } from '../../lib/document/transform/collab-source'
 import { getHome } from '../../lib/home/get-home';
 import { seedBand, seedEigendoc } from '../fixtures/golden-documents';
 import { readPersistedDoc } from '../fixtures/transform-results';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 const extensions = getDocExtensions();
 const schema = getSchema(extensions);
 
 describe('document/doc', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 

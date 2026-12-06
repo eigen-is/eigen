@@ -10,18 +10,18 @@ import type { RetentionPolicy } from '../../lib/versioning/retention';
 import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../../lib/versioning/retention';
 import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { flushContentReindex } from '../mount-test-helpers';
+import type { TestContext } from '../setup';
 import {
     authedRequest,
     chatGet,
     chatPost,
     driveGet,
     drivePost,
+    firstMountId,
     getTestContext,
     listVersions,
     restoreVersion,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 describe('snapshot timestamp', () => {
     test('formats Date to filename-safe ISO with .db extension', () => {
@@ -128,14 +128,13 @@ async function saveVersion(token: string, ownerId: string, mountId: string, path
 }
 
 describe('versions HTTP routes', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let aliceRootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         aliceRootId = root.id;
     });

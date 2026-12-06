@@ -9,10 +9,11 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, collectSSE, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar Invites', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
 
     beforeAll(async () => {
@@ -1017,7 +1018,7 @@ describe('Calendar Invites', () => {
 // ORGANIZER on an event the user wrote themselves; without the guard, deleting it mails a stranger a
 // REPLY saying the user declined a meeting they were never invited to.
 describe('Who hears an answer', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calendarId: string;
 
     beforeAll(async () => {
@@ -1120,7 +1121,7 @@ describe('Who hears an answer', () => {
 });
 
 describe('The invitation mail of one save', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calendarId: string;
 
     beforeAll(async () => {

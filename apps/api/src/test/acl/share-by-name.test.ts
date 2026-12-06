@@ -4,6 +4,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
 import { getServerConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
+import type { TestContext } from '../setup';
 import {
     addMember,
     app,
@@ -17,15 +18,13 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 const READER = { id: 'reader-by-name@example.com', read: true, write: false };
 const OTHER = { id: 'other-by-name@example.com', read: true, write: false };
 
 // Write that comes only from "Anyone signed in can edit" lets a person change the content, never who has access,
 // where the item lives or who hears about it.
 describe('changing sharing, moving and mailing collaborators need write held by name', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let teamId: string;

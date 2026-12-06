@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home';
+import type { TestContext } from '../setup';
 import {
     authedRequest,
     capUserDrive,
@@ -8,20 +9,18 @@ import {
     drivePost,
     driveUpload,
     driveUploadMultiple,
+    firstMountId,
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 describe('Streaming Upload', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let folderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         const folder = await drivePost(
             ctx.alice.user.sessionToken,

@@ -13,6 +13,7 @@ import {
     seedVectorDoc,
 } from '../fixtures/golden-documents';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
@@ -21,7 +22,7 @@ import { authedRequest, driveGet, drivePost, getTestContext, TEST_PNG_BYTES } fr
 // drawing's SVG is the editor's own (packages/ui's canvas image writer), so the route refuses svg.
 
 const mountId = 'default';
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let rootId: string;
 let vectorPath: DrivePath;
 let emptyPath: DrivePath;

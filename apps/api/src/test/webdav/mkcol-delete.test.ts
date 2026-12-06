@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { getHome } from '../../lib/home';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest } from './setup';
 
 describe('WebDAV MKCOL/DELETE', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
 
     beforeAll(async () => {

@@ -6,9 +6,9 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
 import { getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 type WebSocketResponse = Response & { webSocket?: WebSocket };
 
 // A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast/close on.
@@ -52,7 +52,7 @@ function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: numb
 }
 
 describe('Collab', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
     let aliceMountId: string;
     let docId: string;

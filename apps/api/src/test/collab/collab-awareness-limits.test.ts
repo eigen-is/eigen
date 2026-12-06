@@ -3,9 +3,8 @@ import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 
 import { getHome } from '../../lib/home/get-home';
-import { driveGet, drivePost, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
+import type { TestContext } from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
 // A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast on, mirroring collab.test.ts.
 type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: unknown[] };
@@ -41,15 +40,14 @@ function awarenessFrame(entries: { clientId: number; clock: number; state: unkno
 }
 
 describe('Collab awareness limits (audit findings #7, #12)', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceMountId: string;
     let docId: string;
     let clientIdSeq = 100_000;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        aliceMountId = mounts![0].id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
         const doc = await drivePost(
             ctx.alice.user.sessionToken,

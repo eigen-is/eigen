@@ -19,6 +19,7 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
 import { getServerConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -26,12 +27,12 @@ import {
     createTeam,
     driveGetList,
     driveUpload,
+    extractSessionToken,
     getTestContext,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 type TestUser = { id: string; email: string; sessionToken: string };
 type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] };
 
@@ -41,7 +42,7 @@ const PASSWORD = 'testpassword123';
 const TARGET_EMAIL = 'backup-routes-target@test.eigen.is';
 const GUEST_EMAIL = 'backup-routes-guest@test.eigen.is';
 
-let ctx: TestCtx;
+let ctx: TestContext;
 let target: TestUser;
 let guestId: string;
 let mountId: string;
@@ -52,9 +53,7 @@ let finishedJobId: string;
 async function createUser(email: string, name: string): Promise<TestUser> {
     const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name } });
     const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-    const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-    if (!match) throw new Error(`no session cookie for ${email}`);
-    return { id: signUp.user.id, email, sessionToken: match[1] };
+    return { id: signUp.user.id, email, sessionToken: extractSessionToken(signIn.headers) };
 }
 
 function adminRequest(path: string, options?: RequestInit): Promise<Response> {

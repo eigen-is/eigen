@@ -6,6 +6,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
@@ -16,8 +17,6 @@ import {
     drivePut,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const MOUNT = 'default';
 
@@ -30,7 +29,7 @@ async function accessCheck(token: string, ownerId: string, pathId: string, email
 }
 
 describe('Drive access check', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
 
     beforeAll(async () => {

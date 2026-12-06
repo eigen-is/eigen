@@ -13,7 +13,7 @@ import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { foldName } from '../../lib/mount/names';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -28,8 +28,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 function patchAssignee(
     token: string,
@@ -53,7 +51,7 @@ async function notificationsFor(userId: string): Promise<Notification[]> {
 }
 
 describe('Comment assignee', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let docId: string;
     let chatFolderId: string;
@@ -83,8 +81,7 @@ describe('Comment assignee', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         const doc = await drivePost<DrivePath>(
@@ -384,7 +381,7 @@ describe('Comment assignee', () => {
 // An assignee is someone who can read the document, matched by reference or by the address they hold today. Anything
 // else gets one sentence, so a writer who is a guest learns nothing of who has an account.
 describe('Comment assignee, who may be picked', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let docId: string;
     const chatName = 'who-may.eigenchat';
@@ -439,7 +436,7 @@ describe('Comment assignee, who may be picked', () => {
 });
 
 describe('Assignment email', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let guest: TestUser;

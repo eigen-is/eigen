@@ -24,7 +24,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -38,8 +38,7 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 

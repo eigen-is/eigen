@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { getMailDomain } from '../../lib/config/server-config';
 import { domainsAligned, verifyImipSender } from '../../lib/mail/imip-auth';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 
 // `From:` is spoofable, so a spoofed REQUEST could inject an event and a spoofed CANCEL with a known UID
@@ -93,7 +94,7 @@ describe('iMIP sender authentication (unit)', () => {
 });
 
 describe('iMIP inbound authentication (integration)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

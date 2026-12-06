@@ -14,10 +14,10 @@ import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
-    authedRequest,
+    call,
     createTestGuest,
     createTestUser,
     driveGet,
@@ -28,8 +28,7 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
@@ -41,14 +40,6 @@ beforeAll(async () => {
 
 const alice = () => ctx.alice.user;
 const mention = (value: string) => formatMention(testRef(value));
-
-function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body && JSON.stringify(body),
-    });
-}
 
 async function share(pathId: string, people: readonly string[]): Promise<void> {
     const add = people.map((id) => ({ id, read: true, write: true }));

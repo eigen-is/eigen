@@ -5,6 +5,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -20,8 +21,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 async function createChat(
     token: string,
@@ -55,7 +54,7 @@ async function byMembers(token: string, ownerId: string, members: string): Promi
 }
 
 describe('Chat wizard — chats folder', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -151,7 +150,7 @@ describe('Chat wizard — chats folder', () => {
 });
 
 describe('Chat wizard — by-members matching', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let aliceEmail: string;
@@ -382,7 +381,7 @@ describe('Chat wizard — by-members matching', () => {
 });
 
 describe('Chat wizard — create with members', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
     let chatsFolderId: string;
@@ -647,7 +646,7 @@ describe('Chat wizard — create with members', () => {
 });
 
 describe('Chat wizard — team create', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let teamOwner: string;
     let teamMountId: string;
     let teamRootId: string;

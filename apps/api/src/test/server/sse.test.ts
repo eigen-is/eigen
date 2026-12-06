@@ -5,12 +5,11 @@ import { announceRestart, clearRestartNotice } from '../../lib/config/restart-no
 import { createSSEStream, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import type { TestContext } from '../setup';
 import { authedRequest, collectSSE, createTestUser, getTestContext, sessionIdOf } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 describe('SSE', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

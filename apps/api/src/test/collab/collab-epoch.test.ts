@@ -16,6 +16,7 @@ import { SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 import { getDataEpoch, rotateHomeDataEpoch } from '../../lib/home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext, TEST_DATA_DIR } from '../setup';
 
 // A tab that loaded a document before ./eigen restore holds state the restored data lacks, and its sync would merge it
@@ -25,7 +26,7 @@ import { driveGet, drivePost, getTestContext, TEST_DATA_DIR } from '../setup';
 
 type Opened = { epoch: string | null; synced: boolean; close: { code: number; reason: string } | null };
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let ownerId: string;
 let port: number;
 let url: string;

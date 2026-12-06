@@ -4,10 +4,11 @@ import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar Timezone', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let bobCalendarId: string;
 

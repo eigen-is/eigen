@@ -5,6 +5,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { getServerConfig } from '../../lib/config/server-config';
 import { flushContentReindex } from '../mount-test-helpers';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -17,8 +18,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const isWindows = process.platform === 'win32';
 
@@ -49,7 +48,7 @@ function searchFiles(
 }
 
 describe('Search team fan-out', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let team1Owner: string;
     let team2Owner: string;
     let aliceMountId: string;

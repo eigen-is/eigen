@@ -10,6 +10,7 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { receiveMailed } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, getTestContext } from '../setup';
 
 function epoch(iso: string): number {
@@ -17,7 +18,7 @@ function epoch(iso: string): number {
 }
 
 describe('CalDAV client sync on web-created events', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let userId: string;
     let token: string;
     let calendarId: string;

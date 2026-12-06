@@ -58,6 +58,7 @@ import { SERVER_DATABASES } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -71,8 +72,6 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 const DOC_PROBE = 'pack-verify-probe';
 // Snapshot, pack and extract do real SQLite, tar and zstd work, which a loaded full-suite run slows well past bun's 5 s default.
@@ -149,7 +148,7 @@ async function restateManifestEntry(folder: string, relPath: string): Promise<vo
 }
 
 describe('Backup pack and verify', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let ownerId: string;
     let folderName: string;
     let mountId: string;

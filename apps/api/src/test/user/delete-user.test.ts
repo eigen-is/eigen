@@ -13,7 +13,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     assertJson,
@@ -34,7 +34,7 @@ import {
 const EVERY_MEMBER = 100_000;
 
 describe('Delete user', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let deleteTarget: { id: string; email: string; sessionToken: string };
 
     beforeAll(async () => {
@@ -300,7 +300,7 @@ describe('Delete user', () => {
 
 describe("Delete user: the home's bucket objects", () => {
     const backing = join(TEST_DATA_DIR, 'delete-user-s3-backing');
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let fake: FakeS3Server;
     // Users the tests keep: a later whole-server backup would try their homes on a bucket that is gone.
     const kept: { user: TestUser; keys: string[] }[] = [];

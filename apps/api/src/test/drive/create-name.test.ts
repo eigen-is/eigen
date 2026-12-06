@@ -1,16 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home/get-home';
+import type { TestContext } from '../setup';
 import { authedRequest, createTestUserOnStorage, driveGet, drivePost, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const MOUNT = 'default';
 
 // Drive.create appends the type's extension before the mount validates the name, so the stem needs its
 // own gate: an empty stem would otherwise land as a bare `.eigendoc` dotfile that renders nameless and
 // that the rename route refuses to produce. Same rule the chat rooms route already enforces by hand.
 describe('Drive.create stem validation', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let folderId: string;
 
     beforeAll(async () => {

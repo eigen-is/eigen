@@ -12,6 +12,7 @@ import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const SERIES_START = '2027-02-02T09:00:00Z';
@@ -20,7 +21,7 @@ const HOUR = 3600_000;
 const TZ = 'Europe/Amsterdam';
 
 describe('Occurrence edits of an invited series', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let bobCalendarId: string;
 

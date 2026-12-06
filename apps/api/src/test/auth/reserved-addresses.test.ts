@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { createMember } from '../../lib/user/member';
+import type { TestContext } from '../setup';
 import { authedRequest, getTestContext } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-let ctx: TestCtx;
+let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();

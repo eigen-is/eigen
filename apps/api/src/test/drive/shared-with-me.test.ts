@@ -10,6 +10,7 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as user from '../../lib/user';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -22,12 +23,10 @@ import {
     getTestContext,
 } from '../setup';
 
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
-
 const MOUNT = 'default';
 
 describe('Shared with me reads each row from its owner', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let alice: Home;
     let bob: Home;
     let rootId: string;
@@ -228,7 +227,7 @@ describe('Shared with me reads each row from its owner', () => {
 });
 
 describe('Shared with me never lists what the user owns', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {

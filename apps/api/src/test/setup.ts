@@ -244,6 +244,20 @@ export async function authedRequest(sessionToken: string, path: string, options?
     );
 }
 
+// A JSON request as `user`, for a test that drives routes by method and path.
+export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
+    return authedRequest(user.sessionToken, path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body && JSON.stringify(body),
+    });
+}
+
+// A mail domain no other test has used.
+export function newDomain(): string {
+    return `acme-${crypto.randomUUID()}.com`;
+}
+
 // The server-wide upload bound every 413 test drives. Server settings are global, so
 // a test that lowers it must restore 35 (the seeded default) in a finally block.
 export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Promise<void> {

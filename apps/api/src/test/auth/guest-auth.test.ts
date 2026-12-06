@@ -13,9 +13,8 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, present } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // A member made with no login at all, as the tests of the credential account start from.
 async function memberWithoutLogins(email: string, name: string) {
@@ -70,7 +69,7 @@ describe('Guest Auth', () => {
         expect(await (await auth.$context).internalAdapter.findCredentialAccount(created.id)).not.toBeNull();
     });
 
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let aliceRootId: string;
 
     beforeAll(async () => {

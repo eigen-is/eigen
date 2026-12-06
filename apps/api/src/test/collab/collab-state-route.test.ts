@@ -17,7 +17,7 @@ import { BUSY_MESSAGE, documentTransformRunner } from '../../lib/document/transf
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { getHome } from '../../lib/home/get-home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     app,
     authedRequest,
@@ -34,7 +34,7 @@ import {
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
 // a real socket, so the tests need a listening server. A visitor is a request with no cookie.
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 let alice: TestUser;
 let bob: TestUser;
 let charlie: TestUser;

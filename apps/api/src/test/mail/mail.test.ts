@@ -6,12 +6,13 @@ import { MaildirStore } from '../../lib/mail/maildir-store';
 // Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import { mailRootOf, seedMaildirFolder } from '../mail-test-helpers';
+import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
 describe.skipIf(isWindows)('Mail', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let draftMessageId: string;
 
     beforeAll(async () => {

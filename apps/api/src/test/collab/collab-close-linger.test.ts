@@ -4,6 +4,7 @@ import type { ServerWebSocket } from 'elysia/ws/bun';
 import { CLOSE_LINGER_MS, CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // The last unsubscribe schedules the close instead of running it at once. A reconnect right after, such
@@ -27,7 +28,7 @@ function makeSpyConn(): SpyConn {
 }
 
 describe('CollabDocument close linger', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let home: Home;
     let mountId: string;
     let rootId: string;

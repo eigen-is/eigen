@@ -5,9 +5,8 @@ import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
-import { driveGet, drivePost, driveUpload, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
+import type { TestContext } from '../setup';
+import { driveGet, drivePost, driveUpload, firstMountId, getTestContext } from '../setup';
 
 // Every SharedDrive prototype member must appear in the classification map below. The
 // exhaustiveness test fails when a method ships unclassified, forcing every new Drive/
@@ -23,7 +22,7 @@ type Gate =
 type Entry = { gate: Gate; reason: string; call?: (sd: SharedDrive) => Promise<unknown> };
 
 describe('SharedDrive gating enumeration', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let sd: SharedDrive; // alice's drive wrapped for charlie — a stranger with no ACL anywhere
     let charlie: User;
     let mountId: string;
@@ -40,8 +39,7 @@ describe('SharedDrive gating enumeration', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const token = ctx.alice.user.sessionToken;
         const aliceId = ctx.alice.user.id;
         const root = await driveGet(token, aliceId, mountId, 'root');

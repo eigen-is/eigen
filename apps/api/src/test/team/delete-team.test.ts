@@ -18,6 +18,7 @@ import { getTeamExists } from '../../lib/team';
 import { teardownTeamData } from '../../lib/team/delete-team';
 import { FakeS3Server } from '../fake-s3-server';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
@@ -33,7 +34,7 @@ import {
 
 describe('Delete team', () => {
     const backing = join(TEST_DATA_DIR, 'delete-team-s3-backing');
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let orgId: string;
     let fake: FakeS3Server;
 

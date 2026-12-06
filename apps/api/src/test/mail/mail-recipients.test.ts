@@ -8,7 +8,7 @@ import {
     updateServerConfig,
 } from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
-import { ensureServer } from '../setup';
+import { ensureServer, newDomain } from '../setup';
 
 // isInternalAddress reads the configured mail domain, written by the setup wizard.
 beforeAll(async () => {
@@ -39,8 +39,6 @@ describe('isInternalAddress', () => {
 });
 
 describe('member domains', () => {
-    const newDomain = () => `acme-${crypto.randomUUID()}.com`;
-
     test('a member domain matches an address in any case, and not its subdomains', async () => {
         const domain = newDomain();
         expect(isMemberDomainAddress(`jan@${domain}`)).toBe(false);

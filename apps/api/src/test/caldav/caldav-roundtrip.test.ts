@@ -12,6 +12,7 @@ import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import { storedEvents } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const VTZ_NY = [
@@ -70,7 +71,7 @@ function epoch(iso: string): number {
 }
 
 describe('CalDAV round-trip fidelity', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let userId: string;
     let calendarId: string;
 

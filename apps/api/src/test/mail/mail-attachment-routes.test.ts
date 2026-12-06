@@ -7,6 +7,7 @@ import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { getHome } from '../../lib/home';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -41,7 +42,7 @@ const VCARD_BODY = [
 ].join('\r\n');
 
 describe.skipIf(isWindows)('Mail attachment routes', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let messageId: string;
     let guestToken: string;
     let guestId: string;

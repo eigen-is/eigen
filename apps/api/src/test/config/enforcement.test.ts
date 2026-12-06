@@ -8,12 +8,13 @@ import { clearHomeRestoring, getHome, markHomeRestoring } from '../../lib/home/g
 import { getFromHomes } from '../../lib/home/home-relay';
 import * as teamModule from '../../lib/team/team';
 import { getMemberships } from '../../lib/user';
-import { addMember, authedRequest, createTeam, getTestContext } from '../setup';
+import type { TestContext } from '../setup';
+import { addMember, authedRequest, createTeam, firstMountId, getTestContext } from '../setup';
 
 // A mount's cap belongs to the mount: the same mount meets the same cap, WebDAV reports the same quota,
 // whoever writes or looks.
 describe('a mount cap takes the team overrides of the mount owner', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     const teamIds: string[] = [];
 
@@ -34,8 +35,7 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -64,15 +64,14 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
 // A user's drive is stamped with the server default at the first sign-in, and nothing edits the stamp after, so a
 // raised default must still reach it. A team's drive has the cap an admin set on it.
 describe('a raised server default lifts a user drive, never a team drive', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let before: number;
     const MB = 1024 * 1024;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        mountId = mounts![0].id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         before = getServerSettings().quotas.defaultMountMaxSizeMB;
     });
 
@@ -105,7 +104,7 @@ describe('a raised server default lifts a user drive, never a team drive', () =>
 
 // A team that does not answer adds no override, so a write can be refused at the lower limit but never fails whole.
 describe('a team that does not answer adds no override', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let raising: string;
     let restoring: string;
     const MB = 1024 * 1024;
@@ -167,7 +166,7 @@ describe('a team that does not answer adds no override', () => {
 });
 
 describe('a user in two teams that both raise a limit gets the higher', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let higher: string;
     let lower: string;
     const MB = 1024 * 1024;
@@ -238,7 +237,7 @@ describe('a user in two teams that both raise a limit gets the higher', () => {
 // A team deleted while a list of team ids still names it is skipped like any gone owner: it raises nothing and is
 // not an error, so a write is measured against the teams that remain.
 describe('a team that is gone adds no override and fails no write', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let gone: string;
     let remaining: string;
     const MB = 1024 * 1024;

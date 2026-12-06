@@ -19,7 +19,7 @@ import type { TestUser } from '../setup';
 import {
     addMember,
     assertJson,
-    authedRequest,
+    call,
     createTeam,
     createTestGuest,
     createTestUser,
@@ -59,14 +59,6 @@ const mailed: string[] = [];
 let sent: Mock<typeof mailer.sendMail>;
 let mailedBeforeDelete: number;
 let mailedBeforeNewAnna: number;
-
-function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body && JSON.stringify(body),
-    });
-}
 
 const drivePath = (pathId: string, rest = '') => `/drive/${bob.id}/${mountId}/path/${pathId}${rest}`;
 const chatPath = (rest: string) => `/chat/${bob.id}/${mountId}/${chatId}/messages${rest}`;

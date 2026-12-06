@@ -6,6 +6,7 @@ import type { getPublicConfig } from '../../lib/config/server-config';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -19,7 +20,7 @@ import {
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
 describe('Public Routes', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();

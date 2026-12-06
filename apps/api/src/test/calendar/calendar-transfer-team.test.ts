@@ -5,7 +5,7 @@ import { ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { getServerConfig } from '../../lib/config/server-config';
 import { vcal } from '../ics-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 
 // A team calendar is an import and export target on the access team members already have for it: the rule
@@ -21,7 +21,7 @@ const vevent = (uid: string, summary: string) => [
 ];
 
 describe('Calendar transfer into a team calendar', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let owner: string;
     let writable: string;
     let readOnly: string;

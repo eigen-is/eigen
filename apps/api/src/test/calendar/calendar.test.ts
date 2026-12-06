@@ -26,10 +26,11 @@ import {
 } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let aliceEventId: string;
     let aliceRecurringEventId: string;
@@ -1954,7 +1955,7 @@ describe('Calendar', () => {
 });
 
 describe('Calendar invite email to Eigen user', () => {
-    let testCtx: Awaited<ReturnType<typeof getTestContext>>;
+    let testCtx: TestContext;
     let calendarId: string;
 
     beforeAll(async () => {
@@ -2054,7 +2055,7 @@ describe('Calendar invite email to Eigen user', () => {
 // form and keys against a different wall-clock day than the series it belongs to.
 describe('Calendar occurrence timezone consistency (audit #24)', () => {
     const NY = 'America/New_York';
-    let testCtx: Awaited<ReturnType<typeof getTestContext>>;
+    let testCtx: TestContext;
     let aliceCalId: string;
     let bobCalId: string;
     let linkedId: string;
@@ -2157,7 +2158,7 @@ describe('Calendar occurrence timezone consistency (audit #24)', () => {
 // The server owns a move between calendars: a calendarId re-home that preserves every field + the row
 // identity, drags exception children along, and never runs deleteEvent's iMIP path.
 describe('Event move across calendars', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let sourceCalId: string;
     let targetCalId: string;
 
@@ -2478,7 +2479,7 @@ describe('Event move across calendars', () => {
 // (the only UI-reachable case) or a reversed API payload persisted. Enforced once in the domain
 // (createEvent/updateEvent) so REST + CalDAV + iMIP all share it. Zero-duration stays legal (RFC 5545).
 describe('Calendar interval validation (finding #2)', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calId: string;
 
     beforeAll(async () => {
@@ -2579,7 +2580,7 @@ describe('Calendar interval validation (finding #2)', () => {
 // RFC 4791 § 9.9: a time range names the instances of the recurrence set with its overrides applied, so an
 // occurrence someone moved answers in the window it landed in and not in the one it left.
 describe('Occurrence moved to another window', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calId: string;
 
     async function range(fromIso: string, toIso: string) {
@@ -2652,7 +2653,7 @@ describe('Occurrence moved to another window', () => {
 // What the calendar app's edit dialog sends when the user says "all events in series" from an occurrence it
 // already overrode: a PUT to the master carrying the override's own fields, `rrule: null` among them.
 describe('A series-wide edit sent from an already-overridden occurrence', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calId: string;
     let seriesId: string;
 
@@ -2734,7 +2735,7 @@ describe('A series-wide edit sent from an already-overridden occurrence', () => 
 // The edit dialog opens on the occurrence the user clicked, so "all events in series" has to apply what changed
 // in it relative to the series: the master shifts by the dialog's own delta and keeps the date it started on.
 describe('A series-wide edit from a later occurrence', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calId: string;
 
     beforeAll(async () => {
@@ -2962,7 +2963,7 @@ describe('the calendar byte counter', () => {
 
 // The etag names the whole resource, so a stale one refuses any write to it, and a caller who sends none writes as before.
 describe('A stale etag on a delete, a move or a new override', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let calId: string;
     let otherCalId: string;
 

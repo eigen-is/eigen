@@ -13,7 +13,15 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { verifyFolder } from '../../lib/backup/verify';
 import { getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
-import { assertJson, authedRequest, driveUpload, getTestContext, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    driveUpload,
+    extractSessionToken,
+    getTestContext,
+    TEST_DATA_DIR,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // A manifest that spells a mount id as `../../{victim}/mounts/{id}` is no manifest this server reads, and a mount id
 // in settings.json of that shape names no mount, so neither reaches another user's live home.
@@ -25,9 +33,7 @@ type TestUser = { id: string; email: string; sessionToken: string };
 async function createUser(email: string, name: string): Promise<TestUser> {
     const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name } });
     const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-    const match = (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/);
-    if (!match) throw new Error(`no session cookie for ${email}`);
-    return { id: signUp.user.id, email, sessionToken: match[1] };
+    return { id: signUp.user.id, email, sessionToken: extractSessionToken(signIn.headers) };
 }
 
 describe('Backup refuses an archive that names another home', () => {

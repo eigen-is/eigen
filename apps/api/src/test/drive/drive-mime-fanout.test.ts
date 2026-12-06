@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -14,8 +15,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 // A distinctive mime so the aggregate list only ever contains this test's files, regardless of
 // what other suites uploaded. `.replace('-', '/')` in the route swaps the FIRST hyphen only.
@@ -33,7 +32,7 @@ function mimeList(token: string, ownerId: string, withTeams: boolean): Promise<R
 }
 
 describe('Aggregate mime endpoint with team fan-out', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let team1Id: string;
     let team1Owner: string;
     let team1MountId: string;

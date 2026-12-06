@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { clientIpKey, requireLocalhost } from '../../lib/auth/access';
 import { isIpTrusted } from '../../lib/auth/trusted-networks';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 
 // No network here is a subnet a host sits on or holds a host's gateway, so the route table of the machine running
 // the tests excludes none of them.
@@ -14,12 +15,7 @@ function mkServer(address: string) {
 }
 
 describe('isIpTrusted', () => {
-    const originalEnv = process.env['TRUSTED_NETWORKS'];
-
-    afterEach(() => {
-        if (originalEnv === undefined) delete process.env['TRUSTED_NETWORKS'];
-        else process.env['TRUSTED_NETWORKS'] = originalEnv;
-    });
+    restoreEnvAfterEach(['TRUSTED_NETWORKS']);
 
     test('allows localhost IPs by default (no env var)', () => {
         delete process.env['TRUSTED_NETWORKS'];
@@ -82,12 +78,7 @@ describe('clientIpKey', () => {
 });
 
 describe('requireLocalhost', () => {
-    const originalEnv = process.env['TRUSTED_NETWORKS'];
-
-    afterEach(() => {
-        if (originalEnv === undefined) delete process.env['TRUSTED_NETWORKS'];
-        else process.env['TRUSTED_NETWORKS'] = originalEnv;
-    });
+    restoreEnvAfterEach(['TRUSTED_NETWORKS']);
 
     test('allows a bare bridge request from a trusted socket peer', () => {
         process.env['TRUSTED_NETWORKS'] = '127.0.0.0/8,::1,198.16.0.0/12';

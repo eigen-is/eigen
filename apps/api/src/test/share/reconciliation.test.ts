@@ -13,6 +13,7 @@ import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -28,7 +29,7 @@ import {
 } from '../setup';
 
 describe('share reconciliation', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     const spies: { mockRestore(): void }[] = [];
 
     beforeAll(async () => {
@@ -132,8 +133,7 @@ describe('share reconciliation', () => {
         const otp = sent.mock.calls[0]?.[0].text.match(/\b(\d{6})\b/)?.[1];
         if (!otp) throw new Error('no code in the mail');
         const signIn = await verifyOtpAndSignIn(email, otp, '192.0.2.71');
-        const sessionToken = signIn.headers.get('set-cookie')?.match(/better-auth\.session_token=([^;]+)/)?.[1];
-        if (!sessionToken) throw new Error('no session cookie');
+        const sessionToken = extractSessionToken(signIn.headers);
         const guest = await getUserByEmail(email);
         if (!guest) throw new Error('guest missing');
 

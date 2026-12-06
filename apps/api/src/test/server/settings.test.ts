@@ -26,6 +26,7 @@ import { atHome } from '../../lib/home/get-home';
 import { sizeUserHome } from '../../lib/home/home-jobs';
 import type { TeamHome } from '../../lib/home/team-home';
 import * as s3Storage from '../../lib/storage/s3-storage';
+import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
@@ -44,7 +45,7 @@ import {
 type AddedMount = Awaited<ReturnType<TeamHome['addMount']>>;
 
 describe('Server Settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -131,7 +132,7 @@ describe('Server Settings', () => {
 });
 
 describe('landing links', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -180,7 +181,7 @@ describe('landing links', () => {
 });
 
 describe('Quota Enforcement', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceMountId: string;
     let aliceRootId: string;
 
@@ -236,7 +237,7 @@ describe('Quota Enforcement', () => {
 });
 
 describe('Team Mount Management', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {
@@ -512,7 +513,7 @@ describe('Team Mount Management', () => {
 });
 
 describe('Quota Resolution with Team Overrides', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let teamId: string;
 
     beforeAll(async () => {
@@ -624,7 +625,7 @@ describe('Setup Flow', () => {
 });
 
 describe('Email notification toggles', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -669,7 +670,7 @@ describe('Email notification toggles', () => {
 });
 
 describe('User Settings', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -907,7 +908,7 @@ describe('lastLoginAt', () => {
 });
 
 describe('S3 Config Persistence', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -1041,7 +1042,7 @@ describe('S3 Config Persistence', () => {
 });
 
 describe('S3 Bucket Hardening', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     // Every test here spies on the same function; restoring it centrally keeps the bucket untouched
     // even when an assertion throws.
     let spy: ReturnType<typeof spyOn<typeof s3Storage, 'hardenS3Bucket'>>;

@@ -12,7 +12,7 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import { makeCalendar } from '../calendar-test-helpers';
 import { basicAuth } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
 
 // The calendar's VCALENDAR bytes are metered against the Home's one data budget, the same budget mail and
@@ -21,7 +21,7 @@ import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestCont
 
 const MB = 1024 * 1024;
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();

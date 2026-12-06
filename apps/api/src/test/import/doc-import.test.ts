@@ -26,6 +26,7 @@ import {
     nodesOfType,
 } from '../fixtures/golden-docx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
+import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -51,7 +52,7 @@ const REPLACE: DocumentImportOptions = { mode: 'replace' };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-let ctx: Awaited<ReturnType<typeof getTestContext>>;
+let ctx: TestContext;
 const mountId = 'default';
 let rootId: string;
 

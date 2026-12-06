@@ -5,10 +5,11 @@ import type { EditorSaveResult, FileEditorContent } from '@workspace/lib/types/f
 import { MAX_INLINE_EDIT_SIZE } from '../../lib/drive/inline-edit';
 import { getHome } from '../../lib/home';
 import { overwriteFile } from '../mount-test-helpers';
+import type { TestContext } from '../setup';
 import { authedRequest, capUserDrive, driveGet, drivePut, driveUpload, getTestContext } from '../setup';
 
 describe('Editor', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let mountId: string;
     let rootId: string;
 

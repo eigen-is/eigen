@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
+import type { TestContext } from '../setup';
 import {
     addMember,
     addTeamMount,
@@ -14,8 +15,6 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 async function uploadFile(token: string, ownerId: string, mountId: string, name: string): Promise<DrivePath> {
     const root = await driveGet(token, ownerId, mountId, 'root');
@@ -32,7 +31,7 @@ function watchesList(token: string, ownerId: string, all: boolean): Promise<Resp
 }
 
 describe('Watched aggregate with team + shared fan-out', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let team1Owner: string;
     let bobPersonalWatch: DrivePath; // bob watches a file in his own home
     let teamWatch: DrivePath; // bob watches a file in a team he belongs to

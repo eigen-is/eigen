@@ -13,6 +13,7 @@ import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed, storedEvents } from '.
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const SERIES_START = '2028-03-06T09:00:00Z';
@@ -21,7 +22,7 @@ const HOUR = 3600_000;
 const TZ = 'Europe/Amsterdam';
 
 describe('An invitation to one occurrence of a series the guest does not hold', () => {
-    let ctx: Awaited<ReturnType<typeof getTestContext>>;
+    let ctx: TestContext;
     let aliceCalendarId: string;
     let bobCalendarId: string;
 

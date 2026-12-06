@@ -8,16 +8,15 @@ import { getServerConfig, updateServerConfig } from '../../lib/config/server-con
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserByEmail } from '../../lib/user';
-import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
-
-type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
+import type { TestContext } from '../setup';
+import { assertJson, authedRequest, eventually, extractSessionToken, getTestContext } from '../setup';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const PASSWORD = 'testpassword123';
 
 // The new user hook joins the organization and, when setup's team is pinned and still there, that team too.
 describe('a new user joins the default team', () => {
-    let ctx: TestCtx;
+    let ctx: TestContext;
     let orgId: string;
     let setupTeamId: string;
 
@@ -99,7 +98,7 @@ describe('a new user joins the default team', () => {
                 returnHeaders: true,
                 body: { email: user.email, password: PASSWORD },
             });
-            const token = signIn.headers.get('set-cookie')?.match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+            const token = extractSessionToken(signIn.headers);
 
             await eventually(async () => {
                 const paths = await assertJson<DrivePath[]>(
