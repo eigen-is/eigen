@@ -31,7 +31,7 @@ The account is ready immediately. The new member joins the [team](/support/admin
 
 The change takes effect straight away. Owners cannot have their role changed this way.
 
-Admins always sign in with a password. So when the member's **Single sign-on** row says **Signs in with SSO**, **Save** opens **Make [name] an admin** instead, with a new password filled in. Copy it or type your own, click **Make admin**, and share the password with them. Like a password reset, this signs them out everywhere and their app passwords stop working. A member who hasn't signed in with SSO yet is made an admin with no password prompt.
+Admins always sign in with a password. So when the member signs in with SSO or has no password yet, **Save** opens **Make [name] an admin** instead, with a new password filled in. Copy it or type your own, click **Make admin**, and share the password with them securely. Like a password reset, this signs them out everywhere: their app passwords stop working and their SSO sign-in ends. A member who already has a password and doesn't sign in with SSO is made an admin with no password prompt.
 
 ## Reset a member's password
 
