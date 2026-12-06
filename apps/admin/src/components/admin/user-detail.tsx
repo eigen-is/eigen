@@ -23,7 +23,7 @@ import { Separator } from '@workspace/ui/components/separator';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { KeyRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { MakeAdminDialog } from './make-admin-dialog';
@@ -71,6 +71,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
     const { pending, run } = useDialogPending();
     const deleteUser = useDeleteUser();
     const navigate = useNavigate();
+    const roleId = useId();
 
     const hasChanges = draftRole !== user.role;
 
@@ -105,7 +106,9 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                 <div className="space-y-4">
                     {!guest && (
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-sm text-muted-foreground">Role</span>
+                            <label htmlFor={roleId} className="text-sm text-muted-foreground">
+                                Role
+                            </label>
                             {user.role === null ? (
                                 <span className="text-sm text-muted-foreground">No organization</span>
                             ) : user.role === 'owner' ? (
@@ -116,7 +119,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                                     // The two items below are the whole of what this can hand back.
                                     onValueChange={(value) => setDraftRole(value === 'admin' ? 'admin' : 'member')}
                                 >
-                                    <SelectTrigger className="w-32">
+                                    <SelectTrigger id={roleId} className="w-32">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
