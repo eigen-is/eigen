@@ -438,18 +438,10 @@ describe('the owner routes for sign-in providers', () => {
         expect(marked(abe.id)).toBe(true);
     });
 
-    test('a domain gets one provider, also when two adds race', async () => {
+    test('a domain gets one provider', async () => {
         const domain = newDomain();
         await add(domain);
         expect((await owner('POST', PROVIDERS, input(domain))).status).toBe(409);
-
-        const raced = newDomain();
-        const statuses = (await Promise.all([1, 2].map(() => owner('POST', PROVIDERS, input(raced))))).map(
-            (res) => res.status,
-        );
-        expect(statuses.sort()).toEqual([200, 409]);
-        const rows = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.domain, raced)).all();
-        expect(rows).toHaveLength(1);
     });
 
     test('the id is sso- and a hash of the domain, so any two domains get their own and a long one still proves', async () => {

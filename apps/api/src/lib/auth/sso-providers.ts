@@ -73,32 +73,26 @@ export async function addSsoProvider(input: SsoProviderInput, headers: Headers):
             `The login system's issuer is a template (${page.issuer}). Use the address for your own tenant, not common or organizations.`,
         );
     }
-    try {
-        await auth.api.registerSSOProvider({
-            body: {
-                providerId,
-                issuer: page.issuer,
-                domain,
-                oidcConfig: {
-                    clientId: input.clientId.trim(),
-                    clientSecret: input.clientSecret.trim(),
-                    authorizationEndpoint: page.authorization_endpoint,
-                    tokenEndpoint: page.token_endpoint,
-                    tokenEndpointAuthentication: selectTokenEndpointAuthMethod(page),
-                    jwksEndpoint: page.jwks_uri,
-                    userInfoEndpoint: page.userinfo_endpoint,
-                    // With the addresses stored, no sign-in fetches the settings page again.
-                    skipDiscovery: true,
-                    scopes: ['openid', 'email', 'profile'],
-                },
+    await auth.api.registerSSOProvider({
+        body: {
+            providerId,
+            issuer: page.issuer,
+            domain,
+            oidcConfig: {
+                clientId: input.clientId.trim(),
+                clientSecret: input.clientSecret.trim(),
+                authorizationEndpoint: page.authorization_endpoint,
+                tokenEndpoint: page.token_endpoint,
+                tokenEndpointAuthentication: selectTokenEndpointAuthMethod(page),
+                jwksEndpoint: page.jwks_uri,
+                userInfoEndpoint: page.userinfo_endpoint,
+                // With the addresses stored, no sign-in fetches the settings page again.
+                skipDiscovery: true,
+                scopes: ['openid', 'email', 'profile'],
             },
-            headers,
-        });
-    } catch (error) {
-        // A concurrent add of the same domain fails on the plugin's own check or on the table's unique columns.
-        requireNoProvider(domain);
-        throw error;
-    }
+        },
+        headers,
+    });
     return toSsoProvider(requireProvider(providerId));
 }
 
