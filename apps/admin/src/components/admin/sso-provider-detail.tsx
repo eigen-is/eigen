@@ -148,9 +148,9 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                     title={confirming.length === 1 ? 'Delete guest' : 'Delete guests'}
                     description={
                         <>
-                            Delete {confirming.length === 1 ? 'this guest' : `these ${confirming.length} guests`},{' '}
-                            <strong>{new Intl.ListFormat('en').format(confirming.map((g) => g.name))}</strong>, and
-                            check the record?
+                            Check the record and delete{' '}
+                            {confirming.length === 1 ? 'this guest' : `these ${confirming.length} guests`},{' '}
+                            <strong>{new Intl.ListFormat('en').format(confirming.map((g) => g.name))}</strong>?
                         </>
                     }
                     confirmText="Delete"

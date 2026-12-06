@@ -50,7 +50,7 @@ Once the check passes, the provider shows **Verified**. Admins can then allow ex
 
 Once a domain is verified, its addresses belong to members, so nobody on it can be a guest. If guests with an address on the domain exist, the provider lists them under **Verify the domain**, and the check deletes their guest accounts.
 
-When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to delete them and check the record. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you click **Check record** again.
+When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to check the record and delete them. If a new guest signs in on the domain meanwhile, the check stops and shows the new list, and you click **Check record** again.
 
 ## Change the client secret
 
@@ -72,4 +72,4 @@ The domain and the issuer of a provider can't be changed. To change either, dele
 
 Members on the domain keep their accounts, and their app passwords keep working. Anyone signed in through the provider is signed out. Addresses on the domain still belong to members, so nobody on it can be a guest. An account that was made by an SSO sign-in has no password until an admin [resets it](/support/admin/manage-members#reset-a-members-password).
 
-If you add the provider again, its redirect address stays the same, but you prove the domain again with a new TXT record, and admins allow existing members again.
+If you add the provider again, its redirect address stays the same, but you verify the domain again with a new TXT record, and admins allow existing members again.

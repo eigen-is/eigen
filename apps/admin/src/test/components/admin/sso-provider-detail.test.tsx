@@ -91,7 +91,7 @@ test('guests on the domain are asked about by name first, and the check sends ex
     expect(detail.textContent).toContain('cy@acme.com');
     await click(button(detail, 'Check record'));
     expect(check).not.toHaveBeenCalled();
-    expect(confirmation()?.textContent).toContain('Delete these 2 guests, Bea and Cy, and check the record?');
+    expect(confirmation()?.textContent).toContain('Check the record and delete these 2 guests, Bea and Cy?');
     await click(button(confirmation() ?? document, 'Delete'));
     expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1', 'g2']]);
 });
@@ -103,7 +103,7 @@ test('a guest list that changes while the question is open sends only the guests
     await click(button(container, 'Check record'));
     await act(async () => reread({ record: RECORD, guests: [guest('g1', 'Bea'), guest('g3', 'Dan')] }));
     expect(container.textContent).toContain('dan@acme.com');
-    expect(confirmation()?.textContent).toContain('Delete this guest, Bea, and check the record?');
+    expect(confirmation()?.textContent).toContain('Check the record and delete this guest, Bea?');
     await click(button(confirmation() ?? document, 'Delete'));
     expect(check.mock.calls.map(([ids]) => ids)).toEqual([['g1']]);
 });
