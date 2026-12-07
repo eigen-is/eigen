@@ -10,12 +10,12 @@ installHappyDom();
 const { createLoginRouteOptions } = await import('../../../../components/layout/pages/login-route');
 
 const options = createLoginRouteOptions('/box/inbox');
-const search = (redirect?: string) => options.validateSearch.parse({ redirect });
+const search = (redirect?: string, error?: string) => options.validateSearch.parse({ redirect, error });
 
-const signedInRedirect = (redirect?: string) =>
+const signedInRedirect = (redirect?: string, error?: string) =>
     options
-        .beforeLoad({ context: { auth: { isAuthenticated: true } }, search: search(redirect) })
-        .catch((error: unknown) => error);
+        .beforeLoad({ context: { auth: { isAuthenticated: true } }, search: search(redirect, error) })
+        .catch((caught: unknown) => caught);
 
 for (const target of ['javascript:alert(1)', '//evil.example', 'https://evil.example', '/\\evil.example']) {
     test(`a redirect of ${JSON.stringify(target)} becomes the start page`, () => {
@@ -45,4 +45,18 @@ test('a signed-in visitor goes on to a path in the app, or with none to the app 
     expect(isRedirect(start) && start.options.to).toBe('/box/inbox');
     const refused = await signedInRedirect('https://evil.example');
     expect(isRedirect(refused) && refused.options.to).toBe('/');
+});
+
+test("a signed-in visitor goes on without a failed sign-in's code", async () => {
+    const back = await signedInRedirect('http://localhost:3000/space/services?tab=1', 'access_denied');
+    expect(isRedirect(back) && back.options.href).toBe('http://localhost:3000/space/services?tab=1');
+    const inApp = await signedInRedirect('/box/sent', 'access_denied');
+    expect(isRedirect(inApp) && inApp.options).toMatchObject({ to: '/box/sent' });
+    expect(isRedirect(inApp) && inApp.options.search).toBeUndefined();
+});
+
+test("a failed sign-in's code stays in the search, and its free-text description does not", () => {
+    expect(
+        options.validateSearch.parse({ redirect: '/box/sent', error: 'account not linked', error_description: 'x' }),
+    ).toEqual({ redirect: '/box/sent', error: 'account not linked' });
 });
