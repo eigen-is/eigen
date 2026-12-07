@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -277,6 +277,37 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         const inbox = await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50);
         expect(inbox.map((message) => message.subject)).toContain('Old one');
         expect(inbox.map((message) => message.subject)).toContain('Old two');
+    });
+
+    // As an IMAP client that renames a file into another folder leaves it, or a crash between a move's rename and its
+    // row. Both folders sit outside the standard six, so no watcher syncs the folder the file left first.
+    test('a file that moved to another folder before its row did is moved, not new', async () => {
+        const user = await createTestUser(`mailrehome-${Date.now()}@test.eigen.is`, 'testpassword123', 'Rehome');
+        await initHome(user);
+        const mail = (await getHome(user.id)).mail;
+        const [from, to] = [`Left-${Date.now()}`, `Reached-${Date.now()}`];
+        const id = `${Date.now()}.moved`;
+        let filePath = '';
+        for (const box of [from, to]) {
+            seedMaildirFolder(user.id, box);
+            seedMaildirFile(user.id, box, `${Date.now()}.${box}`, makeEml(`Already in ${box}`));
+            if (box === from) filePath = seedMaildirFile(user.id, box, id, makeEml('Moved by hand'));
+            // A folder's first index waits for its sync.
+            await mail.mailboxGet(box);
+        }
+
+        const sse = await collectSSE(user.id);
+        const broadcast = await announcedWhile(user, async () => {
+            renameSync(filePath, join(boxDir(user.id, to), 'cur', basename(filePath)));
+            await mail.mailboxGet(to);
+        });
+        sse.stop();
+
+        expect(broadcast).toEqual([]);
+        expect(sse.events.filter((event) => 'mail' in event && event.mail.messageId === id)).toEqual([
+            { type: SSEventType.MAIL_MOVED, mail: { messageId: id, mailbox: from, toMailbox: to } },
+        ]);
+        expect(mail.messageGetSummary(id)?.mailbox).toBe(to);
     });
 });
 

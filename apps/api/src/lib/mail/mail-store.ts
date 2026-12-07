@@ -14,10 +14,9 @@ export type MailSearchOptions = {
 
 export type MailFlag = 'seen' | 'replied' | 'flagged' | 'draft' | 'trashed' | 'forwarded';
 
-// Change stream surfaced by the store's own discovery (sync + fs.watch for Maildir). The Mail
-// domain turns these into SSE + notifications.
 export type MailStoreEvents = {
     received: (email: Email, isNew: boolean) => void;
     flagsChanged: (messageId: string, mailbox: string) => void;
+    moved: (messageId: string, mailbox: string, toMailbox: string) => void;
     deleted: (messageId: string, mailbox: string) => void;
 };

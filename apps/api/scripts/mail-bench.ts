@@ -41,6 +41,7 @@ const fakeHome = {
 const noopEvents = {
     received: () => {},
     flagsChanged: () => {},
+    moved: () => {},
     deleted: () => {},
 };
 

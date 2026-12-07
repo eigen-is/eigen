@@ -119,18 +119,6 @@ export class MailDB {
         return this.db.select({ size: sql<number>`SUM(size)` }).from(schema.emails).get()?.size || 0;
     }
 
-    // What an upsert chunk is about to replace. The byte counter needs it before insertEmails runs.
-    public sumSizes(ids: string[]): number {
-        if (ids.length === 0) return 0;
-        return (
-            this.db
-                .select({ size: sql<number>`SUM(size)` })
-                .from(schema.emails)
-                .where(inArray(schema.emails.id, ids))
-                .get()?.size || 0
-        );
-    }
-
     public getEmailsCount(mailbox: string): number {
         return this.db.select({ count: count() }).from(schema.emails).where(eq(schema.emails.mailbox, mailbox)).all()[0]
             .count;

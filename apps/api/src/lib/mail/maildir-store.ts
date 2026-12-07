@@ -557,14 +557,17 @@ export class MaildirStore {
                         );
                 }
             }
-            // Upsert, so a chunk can re-home a row that already exists: credit what it replaces.
-            const replaced = this.db.sumSizes(parsed.map((p) => p.id));
+            // An id with a row in another folder moved here, by an IMAP client or a move a crash cut off before its
+            // row. The upsert re-homes that row, so the byte counter credits what it replaces.
+            const movedFrom = new Map(this.db.getFiles(parsed.map((p) => p.id)).map((row) => [row.id, row]));
             this.db.insertEmails(parsed);
-            this.indexBytes += parsed.reduce((sum, p) => sum + p.size, 0) - replaced;
+            this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
             for (const p of parsed) {
                 const delivered = this.deliveries.get(p.id);
                 this.deliveries.delete(p.id);
-                this.events.received(p, delivered ?? indexed);
+                const from = movedFrom.get(p.id);
+                if (from) this.events.moved(p.id, from.mailbox, mailbox);
+                else this.events.received(p, delivered ?? indexed);
             }
         }
 

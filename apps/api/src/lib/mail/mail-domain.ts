@@ -104,6 +104,10 @@ export class Mail {
                 this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
+            moved: (messageId, mailbox, toMailbox) => {
+                this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox, toMailbox });
+                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            },
             deleted: (messageId, mailbox) => {
                 this.emit(SSEventType.MAIL_DELETED, { messageId, mailbox });
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
