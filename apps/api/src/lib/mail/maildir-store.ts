@@ -187,10 +187,11 @@ export class MaildirStore {
         );
     }
 
-    // Behind the lock, so work that already holds or awaits it, such as the Junk expiry, finishes first.
     public async destruct(): Promise<void> {
         // init() can throw before the db opens, and the home destructs regardless.
-        await this.storeLock.run(async () => this.db?.destruct());
+        if (this.db) {
+            await this.db.destruct();
+        }
     }
 
     public async size(): Promise<number> {
@@ -625,19 +626,12 @@ export class MaildirStore {
         await this.recountStaged();
     }
 
-    // Aged by change time, which the move into Junk sets, so an old message reported today keeps its 30 days. The rows
-    // drop in the same lock hold, so a move queued behind it finds the message gone, not a row without a file.
+    // The rows drop in an ordinary sync, as after an IMAP expunge, which a home close already waits for.
     public async expireJunk(): Promise<void> {
-        await this.storeLock.run(async () => {
-            try {
-                for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
-                    const dir = path.join(this.mailboxDir(MAILBOX_JUNK), subdir);
-                    await this.storage.sweepStale(dir, JUNK_MAX_AGE_MS, (name) => !name.startsWith('.'));
-                }
-            } finally {
-                await this.doReconcileMailbox(MAILBOX_JUNK);
-            }
-        });
+        for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
+            await this.storage.sweepStale(path.join(this.mailboxDir(MAILBOX_JUNK), subdir), JUNK_MAX_AGE_MS);
+        }
+        await this.reconcileMailbox(MAILBOX_JUNK);
     }
 
     // -- Maildir filesystem primitives --

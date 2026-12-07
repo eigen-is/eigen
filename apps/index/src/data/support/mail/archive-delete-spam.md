@@ -37,13 +37,13 @@ The **Report spam** button is hidden when you are already in the **Spam** mailbo
 
 A real message can end up in Spam by mistake, either reported by you or caught by the spam filter when it arrived. **Not spam** moves it back to your Inbox.
 
-A message stays in **Spam** for at least 30 days after it lands there, whether the spam filter put it there or you did, and is then deleted for good. To keep it, move it out of Spam before then.
-
 1. Open **Spam** in the sidebar.
 2. Open the message, or right-click it in the list.
 3. Click the **Not spam** button in the toolbar, or choose **Not spam** from the menu.
 
 When your server filters spam, the filter also learns that the message was wanted. If the spam filter put the message in Spam when it arrived, and it holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. Moving the message from Spam to the Inbox with **Move to folder**, or by dragging it, does the same. Moving it from Spam to another folder, such as Trash or Archive, teaches the filter nothing and leaves an invitation out of your calendar.
+
+A message stays in **Spam** for at least 30 days after it lands there, whether the spam filter put it there or you did, and is then deleted for good. To keep it, move it out of Spam before then.
 
 ## Delete a message
 
