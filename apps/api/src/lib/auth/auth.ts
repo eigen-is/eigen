@@ -19,6 +19,7 @@ import {
     createAuthMiddleware,
     freshSessionMiddleware,
     getSessionFromCtx,
+    isAPIError,
 } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, like } from 'drizzle-orm';
@@ -224,6 +225,13 @@ export const auth = betterAuth({
             // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+        }),
+        // better-auth's own disable forgets only the browser it runs in, and a trust left in another would skip the
+        // 2FA the person sets up again. A refused call, such as one with a wrong password, returns its APIError.
+        after: createAuthMiddleware(async (ctx) => {
+            const user = ctx.context.session?.user;
+            if (ctx.path !== '/two-factor/disable' || !user || isAPIError(ctx.context.returned)) return;
+            forgetTrustedDevices(getAuthDrizzleDb(), user.id);
         }),
     },
     user: {
