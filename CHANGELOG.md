@@ -6,9 +6,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and files spam in Spam, without a notification, and Valkey keeps what it learns. It's on by default when you host mail, and the new setup question **Check incoming mail for spam?** turns it off. The two use about 120 MB more memory, and every install about 0.4 GB more disk
-- **Not spam in Mail** — in Spam, **Not spam** moves a message back to the Inbox. Moving a message into Spam, with **Report spam** or any other way in Mail, teaches the spam filter it is spam, and moving it from Spam to the Inbox teaches it is not. An invitation the filter held in Spam reaches your calendar once you move it to the Inbox
-- **Spam empties itself in Mail** — a message is deleted for good once it has been in Spam for at least 30 days, and a line at the top of Spam says so
+- **Spam filter with hosted mail** — rspamd checks mail arriving from other servers and files spam in Spam, without a notification, and Valkey keeps what it learns. It's on by default when you host mail, and the new setup question **Check incoming mail for spam?** turns it off. The two use about 120 MB more memory, and every install about 0.4 GB more disk. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Not spam in Mail** — in Spam, **Not spam** moves a message back to the Inbox. Moving a message into Spam, with **Report spam** or any other way in Mail, teaches the spam filter it is spam, and moving it from Spam to the Inbox teaches it is not. An invitation the filter held in Spam reaches your calendar once you move it to the Inbox. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Spam empties itself in Mail** — a message is deleted for good once it has been in Spam for at least 30 days, and a line at the top of Spam says so. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Single sign-on in Admin** — the server's owner adds your organization's login system, such as authentik or Keycloak, for one email domain, and admins choose which members may sign in through it. The login page gets its button in a later version. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
 
 ### Changed
@@ -18,8 +19,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running
-- **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message
+- **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 
