@@ -18,7 +18,7 @@ import { NOT_A_VCARD_FILE, VCARD_IMPORT_MAX_CARDS } from '../lib/core/transfer';
 import { readImportSourceBytes } from '../lib/drive';
 import { parseVCardLines, unescapeText } from '../lib/vcard';
 import { betterAuth } from './auth';
-import { importFromDriveSchema } from './shared-schemas';
+import { bulkIdsSchema, importFromDriveSchema } from './shared-schemas';
 
 // Field bounds in front of the card ceiling. TEXT is for the ids and keys Eigen mints. Anything a CardDAV PUT
 // may store is capped at the ceiling itself, or a card a device wrote could not be edited here.
@@ -28,7 +28,7 @@ const FREE_TEXT = { maxLength: CARD_MAX_BYTES };
 // bytes.
 const LINES = { maxItems: CARD_MAX_BYTES };
 
-const ContactIdsSchema = t.Array(t.String(TEXT), { minItems: 1, maxItems: MAX_BULK_CONTACT_IDS });
+const ContactIdsSchema = bulkIdsSchema(MAX_BULK_CONTACT_IDS);
 
 // Every ADR component is free text the card spells.
 const AddressSchema = t.Object({

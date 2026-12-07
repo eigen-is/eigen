@@ -4,15 +4,19 @@ import { dirname } from 'node:path';
 import type { DatabaseConfig, SchemaType } from '../lib/core/managed-database';
 
 // The one failure a blob write has left: the transaction carrying it rolls back. The throw goes inside the
-// callback, so SQLite really does undo the statements — a throw before it would prove nothing. Returns the undo.
-export function breakTransaction(domain: { db: unknown }): () => void {
+// callback, so SQLite really does undo the statements — a throw before it would prove nothing. The first `passing`
+// transactions still commit, so a later chunk can fail after an earlier one landed. Returns the undo.
+export function breakTransaction(domain: { db: unknown }, passing = 0): () => void {
     const db = domain.db as { transaction: (cb: (tx: unknown) => unknown) => unknown };
     const original = db.transaction;
+    let calls = 0;
     db.transaction = (cb) =>
-        original.call(db, (tx: unknown) => {
-            cb(tx);
-            throw new Error('transaction boom');
-        });
+        calls++ < passing
+            ? original.call(db, cb)
+            : original.call(db, (tx: unknown) => {
+                  cb(tx);
+                  throw new Error('transaction boom');
+              });
     return () => {
         db.transaction = original;
     };

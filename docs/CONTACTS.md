@@ -28,7 +28,7 @@ The byte delta is read inside the transaction and applied to the counter after i
 
 ## An event goes out after the lock is released
 
-The store emits nothing. `putCard`, `deleteCard` and `deleteContacts` announce once `writeLock.run` returns, naming the row id the store result carries. Reading the id back after the lock could race a delete and lose the event. `addContact` and `updateContact` announce inside the lock, with the id they already hold. The calendar announces from the same place.
+The store emits nothing. `putCard`, `deleteCard` and `deleteContacts` announce once `writeLock.run` returns, naming the row id the store result carries. Reading the id back after the lock could race a delete and lose the event. `addContact` and `updateContact` announce inside the lock, with the id they already hold, and so does `setContactLabel`, like a label rename or delete, through `settleFanOut` after each chunk commits. The calendar announces from the same place.
 
 A whole-file import writes each card through the store, which announces nothing, and sends one `contacts:changed` when it ends, if it wrote a card. That event carries no ids, because every contact event invalidates the owner's whole list anyway. It fires from a `finally`, so the cards committed before a failure still reach open tabs. Another request's card events go out at once meanwhile. A device sync is one request per card, so nothing server-side spans it. There the client collapses the burst: `handleContactsSSEvent` (`packages/lib/src/core/contacts/sse-handlers.ts`) refetches through `invalidateContactsChanged`, which debounces the list by 250 ms per owner and refetches at least every 1.5 s while a burst goes on.
 

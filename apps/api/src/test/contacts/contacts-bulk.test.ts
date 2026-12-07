@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
+import { CARDS_PER_CHUNK } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { ApiError } from '../../lib/core';
@@ -33,6 +35,9 @@ async function addMany(contacts: Contacts, count: number, prefix: string): Promi
 const ctagOf = (contacts: Contacts) => contacts.db.select().from(contactsSchema.book).get()?.ctag ?? -1;
 const uriOf = (contacts: Contacts, id: string) =>
     contacts.db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()?.uri ?? '';
+const cardBytesOf = (contacts: Contacts, id: string) =>
+    contacts.db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()?.vcard
+        .byteLength ?? 0;
 const meId = async (contacts: Contacts) => (await contacts.getMe())?.id ?? '';
 
 async function labelId(contacts: Contacts, name: string): Promise<string> {
@@ -122,6 +127,45 @@ describe('a bulk delete', () => {
         expect(await contacts.size()).toBe(sizeBefore);
     });
 
+    test('a later chunk that fails is reported alone, and the chunk before it stays deleted', async () => {
+        const { instance: contacts } = await makeContacts();
+        const ids = await addMany(contacts, CARDS_PER_CHUNK + 50, 'split');
+        const [first, second] = [ids.slice(0, CARDS_PER_CHUNK), ids.slice(CARDS_PER_CHUNK)];
+        const ctagBefore = ctagOf(contacts);
+        const firstUris = first.map((id) => uriOf(contacts, id));
+        const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+
+        const restore = breakTransaction(contacts, 1);
+        let result: BulkResult;
+        try {
+            result = await contacts.deleteContacts(ids);
+        } finally {
+            restore();
+            errorSpy.mockRestore();
+        }
+
+        expect(result.failed.map((f) => f.id).toSorted()).toEqual(second.toSorted());
+        const left = (await contacts.getContacts()).map((c) => c.id);
+        expect(first.filter((id) => left.includes(id))).toEqual([]);
+        expect(second.every((id) => left.includes(id))).toBe(true);
+        expect(ctagOf(contacts)).toBeGreaterThan(ctagBefore);
+        const tombstoned = (await contacts.getDeletedCardsSince(ctagBefore)).map((t) => t.uri);
+        expect(tombstoned.toSorted()).toEqual(firstUris.toSorted());
+    }, 60_000);
+
+    test('an id named twice is deleted once: one event, its bytes counted once', async () => {
+        const { instance: contacts } = await makeContacts();
+        const [id] = await addMany(contacts, 1, 'twice');
+        const sizeBefore = await contacts.size();
+        const bytes = cardBytesOf(contacts, id);
+        const announced = spyOn(contacts, 'announce');
+
+        expect(await contacts.deleteContacts([id, id])).toEqual({ failed: [] });
+
+        expect(announced.mock.calls).toEqual([[SSEventType.CONTACT_DELETED, id]]);
+        expect(await contacts.size()).toBe(sizeBefore - bytes);
+    });
+
     test('deletes more cards than one chunk holds', async () => {
         const { instance: contacts } = await makeContacts();
         const ids = await addMany(contacts, 600, 'many');
@@ -209,6 +253,70 @@ describe('a bulk label change', () => {
 
         expect(result).toEqual({ failed: [{ id: broken, message: "This contact couldn't be read" }] });
         expect((await contacts.getContactById(fine))?.labels).toEqual([work]);
+    });
+
+    test('a later chunk that fails is reported alone, and the chunk before it stays labeled', async () => {
+        const { instance: contacts } = await makeContacts();
+        const ids = await addMany(contacts, CARDS_PER_CHUNK + 50, 'split');
+        const [first, second] = [ids.slice(0, CARDS_PER_CHUNK), ids.slice(CARDS_PER_CHUNK)];
+        const work = await labelId(contacts, 'Work');
+        const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+
+        const restore = breakTransaction(contacts, 1);
+        let result: BulkResult;
+        try {
+            result = await contacts.setContactLabel(ids, work, true);
+        } finally {
+            restore();
+            errorSpy.mockRestore();
+        }
+
+        expect(result.failed.map((f) => f.id).toSorted()).toEqual(second.toSorted());
+        const labeled = (await contacts.getContacts()).filter((c) => c.labels?.includes(work)).map((c) => c.id);
+        expect(labeled.toSorted()).toEqual(first.toSorted());
+    }, 60_000);
+
+    test('an id named twice is changed once: one event, its bytes counted once', async () => {
+        const { instance: contacts } = await makeContacts();
+        const [id] = await addMany(contacts, 1, 'twice');
+        const work = await labelId(contacts, 'Work');
+        const sizeBefore = await contacts.size();
+        const bytesBefore = cardBytesOf(contacts, id);
+        const announced = spyOn(contacts, 'announce');
+
+        expect(await contacts.setContactLabel([id, id], work, true)).toEqual({ failed: [] });
+
+        expect(announced.mock.calls).toEqual([[SSEventType.CONTACT_UPDATED, id]]);
+        expect(await contacts.size()).toBe(sizeBefore + cardBytesOf(contacts, id) - bytesBefore);
+    });
+
+    test('a card that holds the label in another case keeps one category when added, and loses it when removed', async () => {
+        const { instance: contacts } = await makeContacts();
+        const work = await labelId(contacts, 'Work');
+        const body =
+            'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:lower\r\nFN:Lower Case\r\nN:Case;Lower;;;\r\nCATEGORIES:work\r\nEND:VCARD\r\n';
+        const put = await contacts.putCard('lower.vcf', body, { ifMatch: null, ifNoneMatch: null });
+        if (!put.ok) throw new Error('the card was not stored');
+
+        expect(await contacts.setContactLabel([put.id], work, true)).toEqual({ failed: [] });
+        expect(await cardTextOf(contacts, 'lower.vcf')).toContain('CATEGORIES:work\r\n');
+
+        expect(await contacts.setContactLabel([put.id], work, false)).toEqual({ failed: [] });
+        expect((await cardTextOf(contacts, 'lower.vcf')).toLowerCase()).not.toContain('work');
+        expect((await contacts.getContactById(put.id))?.labels ?? []).toEqual([]);
+    });
+
+    test('labels the own card, which keeps its link to the account', async () => {
+        const { instance: contacts, user } = await makeContacts();
+        const work = await labelId(contacts, 'Work');
+        const self = await meId(contacts);
+
+        expect(await contacts.setContactLabel([self], work, true)).toEqual({ failed: [] });
+
+        const me = await contacts.getMe();
+        expect(me?.id).toBe(self);
+        expect(me?.labels).toEqual([work]);
+        expect(me?.eigenId).toBe(user.id);
     });
 
     test('labels more cards than one chunk holds', async () => {

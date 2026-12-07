@@ -251,7 +251,7 @@ export async function setContactLabel(
             : (names: string[]) => names.filter((name) => !isLabel(name));
 
         const failed: BulkResult['failed'] = [];
-        for await (const chunk of inChunks(contactIds, CARDS_PER_CHUNK)) {
+        for await (const chunk of inChunks([...new Set(contactIds)], CARDS_PER_CHUNK)) {
             let fanout: FanOut;
             try {
                 fanout = contacts.db.transaction((tx) => rewriteCardCategories(contacts, tx, chunk, transform));

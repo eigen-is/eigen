@@ -238,7 +238,8 @@ export class Contacts {
     }
 
     // Callers hold the write lock, have run their own guards, and announce the deletions once they let go of it.
-    // One transaction and one ctag for all the rows, then their avatars go; a failed unlink leaves only a stray webp.
+    // One transaction and one ctag for all the rows, at least one, then their avatars go; a failed unlink leaves only a
+    // stray webp.
     public async purgeCards(rows: readonly PurgedCard[]): Promise<void> {
         const ids = rows.map((row) => row.id);
         const removed = this.db.transaction((tx) => {
@@ -450,7 +451,7 @@ export class Contacts {
         const failed: BulkResult['failed'] = [];
         const deleted: string[] = [];
         await this.writeLock.run(async () => {
-            for await (const chunk of inChunks(ids, CARDS_PER_CHUNK)) {
+            for await (const chunk of inChunks([...new Set(ids)], CARDS_PER_CHUNK)) {
                 const rows = this.db
                     .select(PURGED_CARD)
                     .from(schema.contacts)
