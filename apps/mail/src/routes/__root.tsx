@@ -14,7 +14,7 @@ import { EmailSidebar } from '../components/mail/email-sidebar';
 function MailRoot() {
     const { user } = useAuth();
     const mailEnabled = useMailEnabled();
-    const { data: mailboxes = [], isLoading, error } = useMailboxes();
+    const { data: mailboxes, isLoading } = useMailboxes();
     const moveMails = useMoveEmails();
 
     if (!mailEnabled) {
@@ -36,7 +36,6 @@ function MailRoot() {
                               condensed={condensed}
                               mailboxes={mailboxes}
                               isLoading={isLoading}
-                              error={error}
                               onMoveToFolder={(ids, mailbox) => moveMails.mutate({ ids, mailbox })}
                           />
                       )
