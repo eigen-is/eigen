@@ -414,7 +414,8 @@ export class MaildirStore {
     }
 
     // Renames each message's file to where `destination` says, or skips it when that says nothing. The caller holds the
-    // lock. A file already gone, such as one an IMAP client moved before a sync told the index, is skipped.
+    // lock. An IMAP client that sets a flag renames the file before a sync tells the index, so a file not under its
+    // indexed name is looked up by its id, and only a message with no file left is skipped.
     private async renameFiles(
         messageIds: readonly string[],
         destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
@@ -422,20 +423,43 @@ export class MaildirStore {
         const changes: FileChanges = { changed: [], failed: [] };
         const files: { id: string; mailbox: string; filename: string }[] = [];
         const folders = new Set<string>();
+        const curOf = (mailbox: string) => path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR);
+        // A folder's names by id, read once per batch and only when a file is not where its row says.
+        const onDisk = new Map<string, Map<string, string>>();
+        const nameOnDisk = async (email: MessageFile) => {
+            const cur = curOf(email.mailbox);
+            const names =
+                onDisk.get(cur) ?? new Map((await this.storage.readdir(cur)).map((n) => [getMailIDfromFileName(n), n]));
+            onDisk.set(cur, names);
+            return names.get(email.id);
+        };
         try {
             for (const email of this.db.getFiles(messageIds)) {
-                const to = destination(email);
+                let to = destination(email);
                 if (!to) continue;
-                const fromCur = path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR);
-                const toCur = path.join(this.mailboxDir(to.mailbox), PATHS.MAIL.CUR);
                 try {
-                    await this.storage.rename(path.join(fromCur, email.filename), path.join(toCur, to.filename));
+                    try {
+                        await this.storage.rename(
+                            path.join(curOf(email.mailbox), email.filename),
+                            path.join(curOf(to.mailbox), to.filename),
+                        );
+                    } catch (e: unknown) {
+                        if (!isEnoent(e)) throw e;
+                        const filename = await nameOnDisk(email);
+                        if (filename === undefined) continue;
+                        to = destination({ ...email, filename });
+                        if (!to) continue;
+                        await this.storage.rename(
+                            path.join(curOf(email.mailbox), filename),
+                            path.join(curOf(to.mailbox), to.filename),
+                        );
+                    }
                 } catch (e: unknown) {
-                    if (!isEnoent(e)) changes.failed.push(fileFailure(email.id, e));
+                    changes.failed.push(fileFailure(email.id, e));
                     continue;
                 }
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
-                folders.add(toCur).add(fromCur);
+                folders.add(curOf(to.mailbox)).add(curOf(email.mailbox));
                 changes.changed.push(email);
                 files.push({ id: email.id, ...to });
             }

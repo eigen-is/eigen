@@ -1,14 +1,17 @@
 // A bulk move, delete or flag change acts on every message it names in one request: the lists and the folder counts
 // show all of them changed, an id already gone is skipped, a message whose file can't be changed is answered as a
-// failure while the rest still change, and every message still gets its own event, which other tabs read. A select-all of a thousand rows used to send a request per message, and the
-// rate limit answered the rest, the session check included, with a 429.
+// failure while the rest still change, and every message still gets its own event, which other tabs read. A file an
+// IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
+// message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { readdirSync, renameSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
+import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { deleteMessages, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import { boxDir, deleteMessages, moveMessages, setMessageFlags } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
 
@@ -19,10 +22,10 @@ beforeAll(async () => {
     user = await createTestUser(`bulk-${Date.now()}@test.eigen.is`, 'testpassword123', 'Bulk Mail');
 });
 
-async function deliver(subject: string): Promise<string> {
-    const eml = ['From: sender@external.com', `To: ${user.email}`, `Subject: ${subject}`, '', subject].join('\r\n');
+async function deliver(subject: string, to = user): Promise<string> {
+    const eml = ['From: sender@external.com', `To: ${to.email}`, `Subject: ${subject}`, '', subject].join('\r\n');
     const res = await app.handle(
-        new Request(`http://localhost/mail/deliver/${user.email}`, {
+        new Request(`http://localhost/mail/deliver/${to.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
             body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
@@ -172,5 +175,30 @@ describe('A bulk flag change', () => {
         const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${MAILBOX_INBOX}?limit=500`);
         const rows = (await assertJson<EmailSummary[]>(res)).filter((m) => ids.includes(m.id));
         expect(rows.map((m) => [m.isFlagged, m.isRead])).toEqual(ids.map(() => [true, false]));
+    });
+});
+
+// An IMAP client that sets a flag renames the file, such as `…:2,` to `…:2,S`, and the index learns it only at the
+// next sync. No tab is open for this user, so no watcher syncs between the rename and the request.
+describe('A file an IMAP client renamed before a sync saw it', () => {
+    test('still takes a flag change and a move', async () => {
+        const reader = await createTestUser(`bulk-renamed-${Date.now()}@test.eigen.is`, 'testpassword123', 'Renamed');
+        const id = await deliver('Read in a mail app', reader);
+        const inbox = join(boxDir(reader.id, MAILBOX_INBOX), 'cur');
+        const archive = join(boxDir(reader.id, MAILBOX_ARCHIVE), 'cur');
+        const named = (dir: string) => readdirSync(dir).filter((f) => f.startsWith(id));
+        const base = named(inbox)[0].split(':')[0];
+        const renameTo = (flags: string) => renameSync(join(inbox, named(inbox)[0]), join(inbox, `${base}:2,${flags}`));
+
+        renameTo('S');
+        const flagged = await setMessageFlags(reader.sessionToken, reader.id, [id], { flagged: true });
+        expect(await assertJson<BulkResult>(flagged)).toEqual({ failed: [] });
+        expect(named(inbox)).toEqual([`${base}:2,FS`]);
+
+        renameTo('FRS');
+        const moved = await moveMessages(reader.sessionToken, reader.id, [id], MAILBOX_ARCHIVE);
+        expect(await assertJson<BulkResult>(moved)).toEqual({ failed: [] });
+        expect(named(inbox)).toEqual([]);
+        expect(named(archive)).toEqual([`${base}:2,FRS`]);
     });
 });
