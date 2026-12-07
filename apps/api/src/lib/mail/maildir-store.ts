@@ -4,6 +4,7 @@
 // messages and drafts through it.
 
 import type { FSWatcher } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
 import {
     isStandardMailbox,
@@ -423,9 +424,15 @@ export class MaildirStore {
                 const to = destination({ ...email, filename });
                 if (!to) return undefined;
                 const from = this.curOf(email.mailbox);
-                await this.storage.rename(path.join(from, filename), path.join(this.curOf(to.mailbox), to.filename));
+                const target = this.curOf(to.mailbox);
+                // Not storage.rename, which makes a missing folder: one an IMAP client deleted mid-batch would come back
+                // without new/, tmp/ or its marker. A target that is gone fails the message instead.
+                await fsPromises.rename(
+                    this.storage.absolutePath(path.join(from, filename)),
+                    this.storage.absolutePath(path.join(target, to.filename)),
+                );
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
-                return { folders: [this.curOf(to.mailbox), from], row: { id: email.id, ...to } };
+                return { folders: [target, from], row: { id: email.id, ...to } };
             },
             (renamed) => this.db.updateFiles(renamed),
         );

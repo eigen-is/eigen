@@ -4,7 +4,7 @@
 // IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
 // message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
@@ -323,5 +323,22 @@ describe('A message whose folder is gone', () => {
         for (const res of answers) expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         const mail = (await getHome(user.id)).mail;
         expect(ids.map((id) => mail.messageGetSummary(id))).toEqual([undefined, undefined, undefined]);
+        expect(existsSync(boxDir(user.id, box))).toBe(false);
+    });
+
+    test('a move into a folder deleted between chunks fails the rest, and the folder stays gone', async () => {
+        const { box, ids } = await seededFolder('Before-gone', 300);
+        const target = `Deleted-target-${Date.now()}`;
+        seedMaildirFolder(user.id, target);
+
+        const res = await moveWatchingWrites(ids, target, (write) => {
+            if (write === 1) rmSync(boxDir(user.id, target), { recursive: true });
+        });
+
+        const { failed } = await assertJson<BulkResult>(res);
+        expect(failed.length).toBe(50);
+        expect(existsSync(boxDir(user.id, target))).toBe(false);
+        const mail = (await getHome(user.id)).mail;
+        expect(failed.map((f) => mail.messageGetSummary(f.id)?.mailbox)).toEqual(failed.map(() => box));
     });
 });
