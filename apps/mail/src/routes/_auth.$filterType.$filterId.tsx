@@ -3,7 +3,7 @@
 // list, the reader and the composer, which share one set of mail actions and shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
-import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
 import { useEmail, useEmails, useMailboxes } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
@@ -360,6 +360,11 @@ function MailRoute() {
                         onReply={actions.handleReplyEmail}
                         onReplyAll={actions.handleReplyAllEmail}
                         onForward={actions.handleForwardEmail}
+                        notice={
+                            canonicalMailbox(filterId) === MAILBOX_JUNK && !isSearching
+                                ? 'Messages that have been in Spam for more than 30 days are deleted.'
+                                : undefined
+                        }
                     />
                 </ListDetailLayout>
             </div>

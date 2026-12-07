@@ -86,6 +86,8 @@ type EmailListProps = {
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
     mailboxes?: MaildirMailbox[];
+    // A line above the rows about the open mailbox, such as Spam's expiry.
+    notice?: string;
 };
 
 export function EmailList({
@@ -111,6 +113,7 @@ export function EmailList({
     onDelete,
     onMoveToFolder,
     mailboxes = [],
+    notice,
 }: EmailListProps) {
     const tableRef = useRef<HTMLDivElement>(null);
 
@@ -220,6 +223,7 @@ export function EmailList({
 
     return (
         <div className="w-full h-full flex flex-col overflow-hidden bg-background">
+            {notice && <p className="shrink-0 border-b app-gutter-x py-2 text-xs text-muted-foreground">{notice}</p>}
             <div className="flex-1 overflow-y-auto outline-none" tabIndex={0} onKeyDown={handleKeyDown} ref={tableRef}>
                 {orderedEmails.length > 0 ? (
                     <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>

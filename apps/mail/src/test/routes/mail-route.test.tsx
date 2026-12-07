@@ -4,7 +4,7 @@
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
 // the open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in
-// Spam, Not spam takes its place and moves it to the inbox. A search row in Spam offers Not spam too. With the keyboard
+// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam offers Not spam too. With the keyboard
 // shortcuts on, `!` in Spam and `e` in Archive move nothing, so the open message stays open and the cursor stays put.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -319,6 +319,16 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox', 
     expect(await menuItem(0, 'Report spam')).toBeUndefined();
     await clickMenuItem(await menuItem(0, 'Not spam'));
     expect(moves).toEqual(['INBOX', 'INBOX', 'INBOX']);
+});
+
+test('Spam says how long it keeps a message, and the inbox does not', async () => {
+    const notice = () => document.body.textContent?.includes('in Spam for more than 30 days are deleted');
+    const page = await open('/box/junk');
+    expect(notice()).toBe(true);
+    await settle(() =>
+        page.router.navigate({ to: '/$filterType/$filterId', params: { filterType: 'box', filterId: 'inbox' } }),
+    );
+    expect(notice()).toBe(false);
 });
 
 test('the folder picker moves to Spam', async () => {

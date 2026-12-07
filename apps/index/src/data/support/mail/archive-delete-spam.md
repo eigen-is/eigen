@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, archive, delete, spam]
 related: [mail/move-email-between-folders, mail/work-with-several-emails, mail/get-started]
 order: 40
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 When you are done with a message, you can keep it out of the way without losing it, throw it away, or flag it as junk. This page covers all three: **Archive**, **Delete**, and **Report spam**.
@@ -43,7 +43,7 @@ A real message can end up in Spam by mistake, either reported by you or caught b
 
 When your server filters spam, the filter also learns that the message was wanted. If the spam filter put the message in Spam when it arrived, and it holds a calendar invitation from a sender Eigen can verify, the invitation reaches your calendar now, as it would have on arrival. Moving the message from Spam to the Inbox with **Move to folder**, or by dragging it, does the same. Moving it from Spam to another folder, such as Trash or Archive, teaches the filter nothing and leaves an invitation out of your calendar.
 
-A message stays in **Spam** for at least 30 days after it lands there, whether the spam filter put it there or you did, and is then deleted for good. To keep it, move it out of Spam before then.
+A message stays in **Spam** for at least 30 days after it lands there, whether the spam filter put it there or you did, and is then deleted for good. A line at the top of the Spam list says so. To keep it, move it out of Spam before then.
 
 ## Delete a message
 
