@@ -2,7 +2,7 @@
 // flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
 // and when the server answers, the lists refetch through the same debounce as the stream's events.
 
-import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
+import type { InfiniteData, Query, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -10,8 +10,9 @@ import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
+import { searchKeys } from '../../search';
 import type { EmailPatch } from './keys';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
@@ -29,11 +30,12 @@ export function useEmails(
 
     const query = useInfiniteQuery({
         queryKey: emailKeys.list(ownerId, mailboxPath),
-        queryFn: async ({ pageParam }: { pageParam: PageCursor | undefined }): Promise<EmailSummary[]> => {
+        // The signal also ends a cancelled refetch's walk over the loaded pages.
+        queryFn: async ({ pageParam, signal }: { pageParam: PageCursor | undefined; signal: AbortSignal }) => {
             const q = { limit: MAIL_PAGE_SIZE, ...pageParam };
             // The route segment already spells the mailbox as the server reads it, and lowercasing it would lose a
             // custom folder's case.
-            const response = await mailApi({ ownerId }).mailbox({ mailboxPath }).get({ query: q });
+            const response = await mailApi({ ownerId }).mailbox({ mailboxPath }).get({ query: q, fetch: { signal } });
             if (response.error) throw new AppError(response);
             return response.data;
         },
@@ -51,7 +53,10 @@ export function useEmails(
     });
 
     const emails = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
-    return { ...query, emails };
+    // A refetch reloads every loaded page, and a load-more that cancelled it would leave the older pages stale.
+    const { fetchNextPage } = query;
+    const loadMore = useCallback(() => fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+    return { ...query, emails, fetchNextPage: loadMore };
 }
 
 export function useEmail(messageId: string | undefined) {
@@ -60,13 +65,7 @@ export function useEmail(messageId: string | undefined) {
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId || ''),
-        queryFn: messageId
-            ? async () => {
-                  const response = await mailApi({ ownerId }).message({ id: messageId }).get();
-                  if (response.error) throw new AppError(response);
-                  return response.data;
-              }
-            : skipToken,
+        queryFn: messageId ? () => fetchEmail(ownerId, messageId) : skipToken,
         enabled: !!ownerId,
         staleTime: Infinity,
         retry: 1,
@@ -84,11 +83,7 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
         try {
             return await queryClient.fetchQuery({
                 queryKey: emailKeys.detail(ownerId, messageId),
-                queryFn: async () => {
-                    const response = await mailApi({ ownerId }).message({ id: messageId }).get();
-                    if (response.error) throw new AppError(response);
-                    return response.data;
-                },
+                queryFn: () => fetchEmail(ownerId, messageId),
                 staleTime: Infinity,
             });
         } catch {
@@ -182,6 +177,12 @@ export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) =
     };
 }
 
+async function fetchEmail(ownerId: string, messageId: string): Promise<Email> {
+    const response = await mailApi({ ownerId }).message({ id: messageId }).get();
+    if (response.error) throw new AppError(response);
+    return response.data;
+}
+
 // A request names at most MAX_BULK_MESSAGE_IDS messages, so a larger selection goes in turns, one after another.
 async function inTurns(ids: readonly string[], send: (turn: string[]) => Promise<BulkResult>): Promise<BulkResult> {
     const failed: BulkResult['failed'] = [];
@@ -203,17 +204,18 @@ function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): P
     return { ...(read !== undefined && { isRead: read }), ...(flagged !== undefined && { isFlagged: flagged }) };
 }
 
-// A page that lands after the patch would undo it, so the fetches with data are cancelled first; a list on its first
-// load keeps loading, since a cancelled first load never restarts.
+// A page or search answer that lands after the patch would undo it, so the fetches with data are cancelled first; a
+// list on its first load keeps loading, since a cancelled first load never restarts.
 async function cancelListsAndPatch(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[],
     patch: EmailPatch,
 ): Promise<void> {
-    await queryClient.cancelQueries({
-        queryKey: emailKeys.lists(ownerId),
-        predicate: (query) => query.state.data !== undefined,
-    });
+    const predicate = (query: Query) => query.state.data !== undefined;
+    await Promise.all([
+        queryClient.cancelQueries({ queryKey: emailKeys.lists(ownerId), predicate }),
+        queryClient.cancelQueries({ queryKey: searchKeys.owner(ownerId), predicate }),
+    ]);
     patchEmails(queryClient, ownerId, ids, patch);
 }

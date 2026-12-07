@@ -6,7 +6,9 @@
 // one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
 // does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
 // opens again. Mail that arrives while the list loads shows once it loads, and waits while a change is on its way. A
-// delete for good of the open message never asks for it again, and its copy goes once it closes.
+// delete for good of the open message never asks for it again, and its copy goes once it closes. A load-more while
+// the list refetches joins that refetch, a cancelled refetch asks for no further page, and a search answer on its way
+// when a move patches the results doesn't bring the moved row back.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -223,7 +225,7 @@ async function openInbox() {
         latest.move.mutate({ ids, mailbox });
         await afterTheRefetchWaits();
     };
-    return { queryClient, markRead, move, unmount };
+    return { queryClient, latest, markRead, move, unmount };
 }
 
 describe('a mail read on a list still loading', () => {
@@ -449,6 +451,62 @@ describe('a delete for good of the open message', () => {
 
         await unmount();
         expect(queryClient.getQueryData(emailKeys.detail(OWNER, FIRST.id))).toBeUndefined();
+    });
+});
+
+describe('a list that refetches', () => {
+    test('a load-more on its way joins the refetch, so the list ends as the server has it', async () => {
+        const { queryClient, latest, unmount } = await openInbox();
+        await answerLists();
+        server.inbox = [LATE, FIRST, SECOND];
+
+        void queryClient.invalidateQueries({ queryKey: INBOX });
+        await settle();
+        await act(async () => {
+            void latest.list.fetchNextPage();
+        });
+        await answerAllLists();
+
+        expect(cachedIds(queryClient, INBOX)).toEqual([LATE.id, FIRST.id, SECOND.id]);
+        await unmount();
+    });
+
+    test('asks for no further page once it is cancelled', async () => {
+        const { queryClient, latest, unmount } = await openInbox();
+        await answerLists();
+        await act(async () => {
+            void latest.list.fetchNextPage();
+        });
+        await answerAllLists();
+
+        void queryClient.invalidateQueries({ queryKey: INBOX });
+        await settle();
+        const before = server.listRequests;
+        await act(() => queryClient.cancelQueries({ queryKey: INBOX }));
+        await answerAllLists();
+
+        expect(server.listRequests).toBe(before);
+        await unmount();
+    });
+});
+
+describe('a search answer on its way when a move patches the results', () => {
+    test('does not bring the moved row back', async () => {
+        const { queryClient, latest, unmount } = await openInbox();
+        await answerLists();
+        const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
+        queryClient.setQueryData<SearchResponse>(search, { mail: [FIRST, SECOND], file: [] });
+        let answer = (_: SearchResponse) => {};
+        const queryFn = () => new Promise<SearchResponse>((resolve) => (answer = resolve));
+        queryClient.fetchQuery({ queryKey: search, queryFn, staleTime: 0 }).catch(() => {});
+
+        latest.move.mutate({ ids: [FIRST.id], mailbox: 'Junk' });
+        await settle();
+        answer({ mail: [FIRST, SECOND], file: [] });
+        await settle();
+
+        expect(queryClient.getQueryData<SearchResponse>(search)?.mail.map((e) => e.id)).toEqual([SECOND.id]);
+        await unmount();
     });
 });
 

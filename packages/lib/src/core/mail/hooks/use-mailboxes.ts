@@ -1,3 +1,6 @@
+// The mailbox list beside the mail app's message list: the standard six and any folder a mail client made, each with
+// its counts. Every mail change refetches it through the same debounce as the message lists.
+
 import { useQuery } from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -17,8 +20,8 @@ export function useMailboxes() {
 
     return useQuery({
         queryKey: mailboxKeys.lists(ownerId),
-        queryFn: async () => {
-            const response = await mailApi({ ownerId }).mailboxes.get();
+        queryFn: async ({ signal }) => {
+            const response = await mailApi({ ownerId }).mailboxes.get({ fetch: { signal } });
             if (response.error) throw new AppError(response);
             return response.data;
         },
