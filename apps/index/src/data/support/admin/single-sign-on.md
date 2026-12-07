@@ -5,10 +5,10 @@ type: how-to
 tags: [admin, sso, sign-in, security]
 related: [admin/manage-members, admin/guests]
 order: 55
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
-Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. The login page doesn't have a single sign-on button yet: it comes in a later version.
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. People sign in with **Sign in with your company account** on the login page. Admins and the owner always sign in with a password.
 
 Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
 
@@ -19,6 +19,14 @@ At your login system, create an OpenID Connect client for Eigen that uses a clie
 The login system must give each person an ID that it never gives to anyone else, such as authentik's default hashed user ID. A username or an email address won't do: a new person who is given an old one would sign in to the old person's account.
 
 Everyone your login system lets use this client, with an address on the domain, can sign in to Eigen once an admin allows them, and a new address becomes a new member at its first sign-in, with no admin step. So let only the people who should use Eigen use the client. People must also not be able to choose or change their own email address there: someone who enters a member's address could sign in to that member's account once an admin allows SSO for it.
+
+Check where your login system sends its account recovery mail. If it goes to the member's Eigen mailbox, someone still signed in to Eigen in an old browser window could reset the password at the login system and sign in with it. So send recovery mail to another address, or let only admins reset passwords there.
+
+### Keycloak
+
+- Set `KC_HOSTNAME` to Keycloak's public https address, and use the realm's address on it as the **Issuer**, such as `https://login.acme.com/realms/acme`. A slash at the end makes no difference.
+- Keycloak lets people edit their own email address by default. In the realm's user profile, let only admins edit the `email` attribute.
+- Keep user registration off for the realm, so nobody makes their own account.
 
 ## Add a sign-in provider
 
@@ -52,6 +60,19 @@ Once a domain is verified, its addresses belong to members, so nobody on it can 
 
 When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to check the record and delete them. A guest who signs in on the domain while you read the list is deleted too.
 
+## Add a member who signs in with their company account
+
+An admin can create an account on a verified domain before the person's first sign-in, for example to share files with them on their first day. Admins do this on the [**Users**](/admin/users) page.
+
+1. On the [**Users**](/admin/users) page, click the **+** button in the toolbar.
+2. Fill in **Name**. In **Username**, type the person's whole address on the verified domain, such as `anna@acme.com`.
+3. Leave **Role** at **Member**, and leave **Signs in with their company account only** on.
+4. Click **Create**.
+
+The account has no password. The first sign-in with the company account with that address opens it. Without a password, the part of the address before the @ may only use letters, digits, dots, hyphens and underscores, such as `anna.berg@acme.com`, since single sign-on refuses any other address. So whoever signs in first with that address gets the account: make sure your login system doesn't let people change their own email address.
+
+Admins always sign in with a password, so for the **Admin** role the switch doesn't show and the dialog asks for a password. To give a member a password instead, turn the switch off. They then sign in with that password, and can use their company account once an admin [allows single sign-on](/support/admin/manage-members#allow-single-sign-on) for them.
+
 ## Change the client secret
 
 When the secret at your login system expires or you make a new one, give Eigen the new one.
@@ -70,6 +91,6 @@ The domain and the issuer of a provider can't be changed. To change either, dele
 2. In the **Danger zone**, click **Delete provider**.
 3. Read the confirmation and click **Delete**.
 
-Members on the domain keep their accounts, and their app passwords keep working. Anyone signed in through the provider is signed out. Addresses on the domain still belong to members, so nobody on it can be a guest. An account that was made by an SSO sign-in has no password until an admin [resets it](/support/admin/manage-members#reset-a-members-password).
+Members on the domain keep their accounts, and their app passwords keep working. Anyone signed in through the provider is signed out. Addresses on the domain still belong to members, so nobody on it can be a guest. An account without a password, such as one made at its first SSO sign-in, can't sign in to the web until an admin [resets its password](/support/admin/manage-members#reset-a-members-password).
 
 If you add the provider again, its redirect address stays the same, but you verify the domain again with a new TXT record, and admins allow existing members again.
