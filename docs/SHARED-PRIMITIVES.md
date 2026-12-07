@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2573 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2584 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (339)
+## Hooks (341)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -448,12 +448,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useCreateAppPassword` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-app-passwords.ts |
 | `useDeleteAppPassword` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-app-passwords.ts |
 | `useDisable2FA` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
+| `useHasPassword` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useInitialize2FA` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useInviteRegister` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |
 | `useIsGuest` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-is-guest.ts |
 | `useMyReference` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-my-reference.ts |
 | `usePasswordSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useRequestGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `useSsoSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useValidateInviteToken` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |
 | `useVerifyBackupCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useVerifyGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
@@ -1246,7 +1248,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1363)
+## Utilities & constants (1372)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1419,8 +1421,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isRefusedAddress` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `isRefusedCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `isRefusedCredentials` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `isRefusedSsoAddress` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `isStaleSession` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-app-passwords.ts |
 | `isWrongCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `loadIntoSession` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `SSO_UNAVAILABLE` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `ssoErrorMessage` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `withoutSsoError` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `backgroundCss` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `DEFAULT_FILL_COLOR` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
@@ -2123,6 +2130,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SERVER_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `sharedChainHead` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `SSEventType` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `SSO_REFUSALS` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `stripEigenExtension` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `teamOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `themeOf` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -2153,6 +2161,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `isAttachmentReferenceShape` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `toAttachmentReference` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
+| `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `BACKUP_FORMAT_VERSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `BACKUP_HOME_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
@@ -2170,10 +2179,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
+| `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `MAX_EMAIL_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `MAX_RESTART_MESSAGE_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
+| `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `MIN_PASSWORD_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
 | `NO_CONTROL_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
