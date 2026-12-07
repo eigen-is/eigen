@@ -6,10 +6,9 @@ import type { InfiniteData, Query, QueryClient, UseInfiniteQueryResult } from '@
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { inTurns } from '@workspace/lib/bulk';
+import { inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
@@ -18,6 +17,7 @@ import type { EmailPatch } from './keys';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
 const MAIL_PAGE_SIZE = 200;
+const MESSAGES = { one: 'The message', many: 'messages' };
 
 type PageCursor = { beforeReceivedAt: number; beforeId: string };
 
@@ -111,7 +111,7 @@ export function useMoveEmails() {
                 return response.data;
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
-        onSuccess: reportFailed('moved'),
+        onSuccess: reportFailed(MESSAGES, 'moved'),
         onSettled: (_result, _error, { ids }) => {
             invalidateEmailDetails(queryClient, ownerId, ids);
             invalidateMailChanged(queryClient, ownerId);
@@ -134,7 +134,7 @@ export function useDeleteEmails() {
                 return response.data;
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
-        onSuccess: reportFailed('deleted'),
+        onSuccess: reportFailed(MESSAGES, 'deleted'),
         onSettled: (_result, _error, { ids }) => {
             removeEmailDetails(queryClient, ownerId, ids);
             invalidateMailChanged(queryClient, ownerId);
@@ -159,7 +159,7 @@ export function useSetEmailFlags() {
             }),
         onMutate: (change) => cancelListsAndPatch(queryClient, ownerId, change.ids, flagsPatch(change)),
         onSuccess: (result, change) => {
-            reportFailed('changed')(result, change);
+            reportFailed(MESSAGES, 'changed')(result, change);
             if (result.failed.length > 0) invalidateEmailDetails(queryClient, ownerId, change.ids);
         },
         onSettled: () => invalidateMailChanged(queryClient, ownerId),
@@ -182,14 +182,6 @@ async function fetchEmail(ownerId: string, messageId: string): Promise<Email> {
     const response = await mailApi({ ownerId }).message({ id: messageId }).get();
     if (response.error) throw new AppError(response);
     return response.data;
-}
-
-function reportFailed(done: string) {
-    return ({ failed }: BulkResult, { ids }: { ids: readonly string[] }) => {
-        if (failed.length === 0) return;
-        const what = ids.length === 1 ? 'The message' : `${failed.length} of ${ids.length} messages`;
-        onMutationError(new Error(`${what} couldn't be ${done}`));
-    };
 }
 
 function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): Partial<EmailFlags> {
