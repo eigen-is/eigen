@@ -44,9 +44,6 @@ export function invalidateMailboxes(queryClient: QueryClient, ownerId: string): 
     queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
 }
 
-// The unread counts refetch once per burst of changes, and every 1.5 s while a long sync goes on.
-export const invalidateMailboxesSoon = debouncePerOwner(invalidateMailboxes, 250, 1500);
-
 // Received mail spans mailboxes, so every list of the owner goes stale, which costs nothing extra: only a list on
 // screen refetches. Its bytes count toward the home's size.
 export function invalidateMailReceived(queryClient: QueryClient, ownerId: string): void {
@@ -61,8 +58,8 @@ export function invalidateMailImported(queryClient: QueryClient, ownerId: string
     invalidateMailboxes(queryClient, ownerId);
 }
 
-// A move or delete of this tab's and the stream's events share this debounce, so a thousand-message change refetches
-// each list once. A move or delete still running here holds it, since its own answer comes next.
+// Every change of this tab's and the stream's events share this debounce, so a thousand-message change refetches each
+// list once. A change still running here holds it, since its own answer comes next.
 export const invalidateMailChanged = debouncePerOwner(
     (queryClient, ownerId) => {
         if (queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0) return;

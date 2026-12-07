@@ -1,10 +1,11 @@
 // An optimistic read must survive every order in which the inbox list and the write can land. A fake server holds
 // each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
 // only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
-// cached row says what the server says. A read asks for no list, and sets the search hit and the open message. A move
-// of more messages than a request takes goes in turns. A move
-// of every row is one request, its emptied list fills again from the server, and a refused one puts the rows back
-// with one error, as does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move, opens again.
+// cached row says what the server says. A read sets the search hit and the open message, then asks for the list once
+// and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
+// one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
+// does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
+// opens again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -266,7 +267,7 @@ describe('a mail read on a loaded list', () => {
         await unmount();
     });
 
-    test('marking read sends one flags request and no list GET', async () => {
+    test('marking read sends one flags request and asks for the list once', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         const before = server.listRequests;
@@ -275,13 +276,13 @@ describe('a mail read on a loaded list', () => {
         await storeAndAnswer(nextWrite());
         await answerAllLists();
 
-        expect(server.listRequests).toBe(before);
+        expect(server.listRequests).toBe(before + 1);
         expect(server.requests).toEqual(['PUT /message/flags']);
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
         await unmount();
     });
 
-    test('marking read sets the search hit and the open message too', async () => {
+    test('marking read sets the search hit and the open message too, and fetches neither again', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
@@ -293,7 +294,9 @@ describe('a mail read on a loaded list', () => {
         expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0].isRead).toBe(true);
         expect(queryClient.getQueryData<EmailSummary>(emailKeys.detail(OWNER, FIRST.id))?.isRead).toBe(true);
         await storeAndAnswer(nextWrite());
+        await answerAllLists();
         expect(server.requests).toEqual(['PUT /message/flags']);
+        expect(queryClient.getQueryState(emailKeys.detail(OWNER, FIRST.id))?.isInvalidated).toBe(false);
         await unmount();
     });
 

@@ -1,13 +1,11 @@
 // A mail sync broadcasts one mail:received per message, and a bulk move, delete or flag change one event per message,
 // so during a burst the handler refetches the message lists, the search results and the unread counts once, after
-// the burst. A flag change sets the flags it carries on the cached copies and refetches only the unread counts. A moved
-// message refetches only its own open copy, and a deleted message takes its part previews with it.
+// the burst, flag changes included. A moved message refetches only its own open copy, a flag change none, and a
+// deleted message takes its part previews with it.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
-import type { SearchResponse } from '@workspace/lib/types/search';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { emailKeys, mailboxKeys } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
@@ -95,30 +93,24 @@ describe('handleMailSSEvent — burst', () => {
     });
 });
 
-// A sync that finds a flag changed on disk, such as a message read in another mail app, sends the flags it found. The
-// tab's own change comes back the same way, and sets what its patch already set.
-test('an SSE flags event updates the row, the search hit and the open message without a refetch', async () => {
+// A sync that finds a flag changed on disk, such as a message read in another mail app, sends a flags change. The flag
+// shows on the row, so the open message is not fetched again.
+test('a burst of flag changes refetches the lists once, and no open message', async () => {
     const owner = 'owner-flags';
     const { queryClient, touched } = trackingClient();
-    const unread = summary('msg-1');
-    const list = emailKeys.list(owner, MAILBOX_INBOX);
-    const search = searchKeys.query({ ownerId: owner, q: 'hello' });
-    queryClient.setQueryData<InfiniteData<EmailSummary[]>>(list, { pages: [[unread]], pageParams: [undefined] });
-    queryClient.setQueryData<SearchResponse>(search, { mail: [unread], file: [] });
-    queryClient.setQueryData(emailKeys.detail(owner, unread.id), unread);
-    const flags = { isRead: true, isFlagged: true, isDraft: false, isReplied: false };
+    const open = emailKeys.detail(owner, 'msg-1');
+    queryClient.setQueryData(open, summary('msg-1'));
 
-    handleMailSSEvent(
-        { type: SSEventType.MAIL_FLAGS_CHANGED, mail: { messageId: unread.id, mailbox: MAILBOX_INBOX, flags } },
-        queryClient,
-        owner,
-    );
+    for (let i = 0; i < 100; i++) {
+        const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX };
+        handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
+    }
     await settle();
 
-    expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(list)?.pages[0][0]).toMatchObject(flags);
-    expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0]).toMatchObject(flags);
-    expect(queryClient.getQueryData(emailKeys.detail(owner, unread.id))).toMatchObject(flags);
-    expect(touched).toEqual([[...mailboxKeys.lists(owner)]]);
+    expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
+    expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
+    expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+    expect(queryClient.getQueryState(open)?.isInvalidated).toBe(false);
 });
 
 test('a move elsewhere refetches the moved message, not the previews of another', () => {

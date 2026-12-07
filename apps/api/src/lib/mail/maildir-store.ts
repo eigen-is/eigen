@@ -14,14 +14,7 @@ import {
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type {
-    Attachment,
-    DraftAttachmentUpload,
-    Email,
-    EmailFlags,
-    EmailSummary,
-    MaildirMailbox,
-} from '@workspace/lib/types/mail';
+import type { Attachment, DraftAttachmentUpload, Email, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { isMailAppEnabled } from '../config/env';
@@ -89,9 +82,7 @@ function safeFileId(id: string): string {
 }
 
 // What a batch changed, and the messages whose file it could not change.
-type FileChanges<T = MessageFile> = { changed: T[]; failed: BulkResult['failed'] };
-// A message a batch renamed, where it was, with the flags its new name carries.
-type Renamed = MessageFile & { flags: EmailFlags };
+type FileChanges = { changed: MessageFile[]; failed: BulkResult['failed'] };
 
 // The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
 function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
@@ -399,7 +390,7 @@ export class MaildirStore {
         messageIds: readonly string[],
         targetMailbox: string,
         flags: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<FileChanges<Renamed>> {
+    ): Promise<FileChanges> {
         return this.storeLock.run(async () => {
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
@@ -415,7 +406,7 @@ export class MaildirStore {
     public async setFlags(
         messageIds: readonly string[],
         flags: Partial<Record<MailFlag, boolean>>,
-    ): Promise<FileChanges<Renamed>> {
+    ): Promise<FileChanges> {
         return this.storeLock.run(() =>
             this.renameFiles(messageIds, (email) => {
                 const filename = filenameWithFlags(email.filename, flags);
@@ -430,8 +421,8 @@ export class MaildirStore {
     private async renameFiles(
         messageIds: readonly string[],
         destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
-    ): Promise<FileChanges<Renamed>> {
-        const changes: FileChanges<Renamed> = { changed: [], failed: [] };
+    ): Promise<FileChanges> {
+        const changes: FileChanges = { changed: [], failed: [] };
         const files: { id: string; mailbox: string; filename: string }[] = [];
         const folders = new Set<string>();
         const curOf = (mailbox: string) => path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR);
@@ -471,7 +462,7 @@ export class MaildirStore {
                 }
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
                 folders.add(curOf(to.mailbox)).add(curOf(email.mailbox));
-                changes.changed.push({ ...email, flags: emailFlagsOf(to.filename) });
+                changes.changed.push(email);
                 files.push({ id: email.id, ...to });
             }
         } finally {
@@ -600,7 +591,7 @@ export class MaildirStore {
             return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
         });
         await this.updateRows(renamed);
-        for (const { id, filename } of renamed) this.events.flagsChanged(id, mailbox, emailFlagsOf(filename));
+        for (const { id } of renamed) this.events.flagsChanged(id, mailbox);
 
         // Deleted messages (in DB but not on disk)
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));

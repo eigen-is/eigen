@@ -38,14 +38,7 @@ const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
     [SSEventType.MAIL_DELETED]: mail(SSEventType.MAIL_DELETED),
     [SSEventType.MAIL_MOVED]: mail(SSEventType.MAIL_MOVED),
     [SSEventType.MAIL_DRAFT_UPDATED]: mail(SSEventType.MAIL_DRAFT_UPDATED),
-    [SSEventType.MAIL_FLAGS_CHANGED]: {
-        type: SSEventType.MAIL_FLAGS_CHANGED,
-        mail: {
-            messageId: 'msg-1',
-            mailbox: 'INBOX',
-            flags: { isRead: true, isFlagged: false, isDraft: false, isReplied: false },
-        },
-    },
+    [SSEventType.MAIL_FLAGS_CHANGED]: mail(SSEventType.MAIL_FLAGS_CHANGED),
     [SSEventType.MAIL_SENT]: mail(SSEventType.MAIL_SENT),
     [SSEventType.DRIVE_FOLDER_CREATED]: drive(SSEventType.DRIVE_FOLDER_CREATED),
     [SSEventType.DRIVE_FOLDER_DELETED]: drive(SSEventType.DRIVE_FOLDER_DELETED),

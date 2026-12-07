@@ -1,6 +1,6 @@
 // The mail app's queries and mutations for messages: the paged mailbox list, one message, and the move, delete and
-// flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once.
-// When the server answers a move or delete, the lists refetch through the same debounce as the stream's events.
+// flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
+// and when the server answers, the lists refetch through the same debounce as the stream's events.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail'
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import type { EmailPatch } from './keys';
-import { emailKeys, invalidateEmailDetails, invalidateMailboxesSoon, invalidateMailChanged, patchEmails } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails } from './keys';
 
 const MAIL_PAGE_SIZE = 200;
 
@@ -97,9 +97,9 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 }
 
 // A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
-// cached messages before it sends. Once a move or delete is answered, right or wrong, every list refetches from the
-// server. A flag change refetches only the unread counts, unless the server could not change some messages. The
-// messages it could not change come back with a refetch, and one toast counts them.
+// cached messages before it sends. Once it is answered, right or wrong, every list refetches from the server, and a
+// moved or deleted message's open copy too. The messages it could not change come back with that refetch, and one
+// toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
@@ -140,13 +140,14 @@ export function useDeleteEmails() {
     });
 }
 
-// Without the move's mutation key: a flag change corrects its own rows, so it never holds another change's refetch.
+// A flag shows on the row, so the open message refetches only when the change failed: its patch may be wrong.
 export function useSetEmailFlags() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
 
     return useMutation({
+        mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) =>
             inTurns(ids, async (turn) => {
                 const response = await mailApi({ ownerId }).message.flags.put({ ids: turn, ...flags });
@@ -156,23 +157,12 @@ export function useSetEmailFlags() {
         onMutate: (change) => cancelListsAndPatch(queryClient, ownerId, change.ids, flagsPatch(change)),
         onSuccess: (result, change) => {
             reportFailed('changed')(result, change);
-            if (result.failed.length > 0) {
-                refetchChanged(queryClient, ownerId, change.ids);
-                return;
-            }
-            invalidateMailboxesSoon(queryClient, ownerId);
-            // A list page the server read before the write can land after the patch, so the patch runs again once the
-            // list fetches still running have landed.
-            const running = queryClient
-                .getQueryCache()
-                .findAll({ queryKey: emailKeys.lists(ownerId), fetchStatus: 'fetching' });
-            void Promise.allSettled(running.map((query) => query.promise)).then(() =>
-                patchEmails(queryClient, ownerId, change.ids, flagsPatch(change)),
-            );
+            if (result.failed.length > 0) invalidateEmailDetails(queryClient, ownerId, change.ids);
         },
+        onSettled: () => invalidateMailChanged(queryClient, ownerId),
         onError: (error, { ids }) => {
             onMutationError(error);
-            refetchChanged(queryClient, ownerId, ids);
+            invalidateEmailDetails(queryClient, ownerId, ids);
         },
     });
 }

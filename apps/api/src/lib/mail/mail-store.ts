@@ -2,7 +2,7 @@
 // change events the store surfaces. Only the types live here, so the domain class and the store don't
 // import each other for them.
 
-import type { Email, EmailFlags } from '@workspace/lib/types/mail';
+import type { Email } from '@workspace/lib/types/mail';
 
 export type MailSearchOptions = {
     q: string;
@@ -18,6 +18,6 @@ export type MailFlag = 'seen' | 'replied' | 'flagged' | 'draft' | 'trashed' | 'f
 // domain turns these into SSE + notifications.
 export type MailStoreEvents = {
     received: (email: Email, isNew: boolean) => void;
-    flagsChanged: (messageId: string, mailbox: string, flags: EmailFlags) => void;
+    flagsChanged: (messageId: string, mailbox: string) => void;
     deleted: (messageId: string, mailbox: string) => void;
 };
