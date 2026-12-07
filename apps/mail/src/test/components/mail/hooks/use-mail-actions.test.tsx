@@ -4,7 +4,8 @@
 // dialog once the server answered, even when it could not delete some of the emails, and stays open when the request
 // failed as a whole. Report spam moves to Spam and Not spam to the inbox, and their undo moves the message back; our
 // own Sent and Drafts are never reported. Deleting the open or cursored message can be undone at once, and a move the
-// server fails leaves nothing to undo, while one it does in part leaves the undo of what moved.
+// server fails leaves nothing to undo, while one it does in part leaves the undo of what moved. An undo pressed while
+// its action is still on its way waits for that action's answer.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { NavigateOptions } from '@tanstack/react-router';
@@ -45,7 +46,8 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
 
 // The rows the page shows: a message in the inbox, in Spam, in Trash, in Sent and in Drafts, one whose every move the
-// server fails, one whose file it can't move, and three in Trash to delete for good.
+// server fails, one whose file it can't move, one whose archive the server holds until a test releases it, and three
+// in Trash to delete for good.
 const SHOWN: EmailSummary[] = [
     message('inbox1', 'INBOX'),
     message('junk1', 'Junk'),
@@ -54,6 +56,7 @@ const SHOWN: EmailSummary[] = [
     message('drafts1', 'Drafts'),
     message('broken1', 'INBOX'),
     message('stuck1', 'INBOX'),
+    message('slow1', 'INBOX'),
     message('m1', 'Trash'),
     message('m2', 'Trash'),
     message('m3', 'Trash'),
@@ -62,14 +65,20 @@ const SHOWN: EmailSummary[] = [
 // The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
 // failed, and has no other route: an action asks for no message first.
 const changes: unknown[] = [];
+let releaseSlow = () => {};
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
         const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
         if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
-        const body: { ids: string[] } = JSON.parse(String(init?.body));
+        const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
         changes.push(body);
+        if (body.ids.includes('slow1') && body.mailbox === 'Archive') {
+            await new Promise<void>((resolve) => {
+                releaseSlow = resolve;
+            });
+        }
         if (body.ids.includes('broken1')) return new Response('Boom', { status: 500 });
         const failed = body.ids.filter((id) => id === 'stuck1' || id === 'm2').map((id) => ({ id, message: 'Stuck' }));
         return Response.json({ failed });
@@ -316,5 +325,26 @@ test('the folder picker sends a plain move, into Spam or out of it', async () =>
     ]);
     expect(await changesOf((actions) => actions.handleMoveEmailsToFolderByIds(['junk1'], 'Trash'))).toEqual([
         { ids: ['junk1'], mailbox: 'Trash' },
+    ]);
+});
+
+test('an undo pressed while its action is on its way reaches the server after it', async () => {
+    const actions = await renderActions();
+    changes.length = 0;
+    await act(async () => {
+        actions.handleArchiveEmailsByIds(['slow1']);
+    });
+    await waitUntil(() => changes.length > 0, 'the archive to be sent');
+    await act(async () => {
+        actions.undoLast();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(changes).toEqual([{ ids: ['slow1'], mailbox: 'Archive' }]);
+
+    releaseSlow();
+    await waitUntil(() => changes.length === 2 && client?.isMutating() === 0, 'the undo to settle');
+    expect(changes).toEqual([
+        { ids: ['slow1'], mailbox: 'Archive' },
+        { ids: ['slow1'], mailbox: 'INBOX' },
     ]);
 });

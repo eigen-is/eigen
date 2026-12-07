@@ -33,9 +33,11 @@ import { Route } from '../../../routes/_auth.$filterType.$filterId';
 import { useMailDetail } from './use-mail-detail';
 
 // Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
-// reversed twice, such as by `z` and then its toast's Undo. A flag change keeps the state to go back to.
-type MoveUndo = { done?: boolean; kind: 'move'; items: { emailId: string; from: string }[] };
-type Undoable = MoveUndo | { done?: boolean; kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean };
+// reversed twice, such as by `z` and then its toast's Undo. `answered` settles once the server answered the action. A
+// flag change keeps the state to go back to.
+type Reversible = { done?: boolean; answered: Promise<unknown> };
+type MoveUndo = Reversible & { kind: 'move'; items: { emailId: string; from: string }[] };
+type Undoable = MoveUndo | (Reversible & { kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean });
 
 // The one-click moves, each with where it sends a message and its toast.
 export type OneClickMove = 'archive' | 'spam' | 'notSpam';
@@ -106,17 +108,20 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     // Reverses the passed snapshot with the raw mutations, or the undo would record itself, so an old toast undoes the
-    // action it was shown for. A move goes back in one request per mailbox its emails came from.
+    // action it was shown for. It waits for the action's answer, or an undo pressed at once could reach the server
+    // first. A move goes back in one request per mailbox its emails came from.
     const reverse = (action: Undoable) => {
         if (action.done) return;
         action.done = true;
-        if (action.kind === 'move') {
-            for (const [from, items] of Map.groupBy(action.items, (item) => item.from)) {
-                moveMails.mutate({ ids: items.map((item) => item.emailId), mailbox: from });
+        void action.answered.then(() => {
+            if (action.kind === 'move') {
+                for (const [from, items] of Map.groupBy(action.items, (item) => item.from)) {
+                    moveMails.mutate({ ids: items.map((item) => item.emailId), mailbox: from });
+                }
+            } else {
+                setFlags.mutate({ ids: action.ids, read: action.read, flagged: action.flagged });
             }
-        } else {
-            setFlags.mutate({ ids: action.ids, read: action.read, flagged: action.flagged });
-        }
+        });
         toast.success('Undone');
     };
 
@@ -143,21 +148,27 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     // The slot is taken at once, so `z` undoes the latest action. The toast waits for the answer and counts what moved,
-    // and the undo then covers only that; a move that failed as a whole or for every message gives the slot up.
+    // and the undo then covers only that; a move that failed as a whole or for every message gives the slot up and
+    // leaves an undo already pressed nothing to move.
     const moveWithUndo = (rows: readonly EmailSummary[], mailbox: string, wording: string) => {
         if (rows.length === 0) return;
-        const action: MoveUndo = { kind: 'move', items: rows.map((e) => ({ emailId: e.id, from: e.mailbox })) };
-        lastAction.current = action;
         const giveUp = () => {
+            action.items = [];
             if (lastAction.current === action) lastAction.current = null;
         };
-        void moveMails.mutateAsync({ ids: rows.map((e) => e.id), mailbox }).then(({ failed }) => {
+        const answered = moveMails.mutateAsync({ ids: rows.map((e) => e.id), mailbox }).then(({ failed }) => {
             const stayed = new Set(failed.map((f) => f.id));
             action.items = action.items.filter((item) => !stayed.has(item.emailId));
             const moved = action.items.length;
             if (moved === 0) return giveUp();
             undoToast(moved === 1 ? wording : `${moved} ${wording.charAt(0).toLowerCase()}${wording.slice(1)}`, action);
         }, giveUp);
+        const action: MoveUndo = {
+            kind: 'move',
+            items: rows.map((e) => ({ emailId: e.id, from: e.mailbox })),
+            answered,
+        };
+        lastAction.current = action;
     };
 
     const moveOneClick = (rows: readonly EmailSummary[], move: OneClickMove): EmailSummary[] => {
@@ -228,19 +239,28 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         return deleteRows(rows);
     };
 
-    // Rows already as asked are left out, and one Undoable holds every row the request changes.
+    // Rows already as asked are left out, and one Undoable holds every row the request changes. The hook toasts a failed
+    // change, so its undo only waits for the answer.
     const setReadByIds = (rows: readonly EmailSummary[], isRead: boolean) => {
         const ids = rows.filter((e) => e.isRead !== isRead).map((e) => e.id);
         if (ids.length === 0) return;
-        setFlags.mutate({ ids, read: isRead });
-        lastAction.current = { kind: 'flags', ids, read: !isRead };
+        lastAction.current = {
+            kind: 'flags',
+            ids,
+            read: !isRead,
+            answered: setFlags.mutateAsync({ ids, read: isRead }).catch(() => {}),
+        };
     };
 
     const setFlaggedByIds = (rows: readonly EmailSummary[], flagged: boolean) => {
         const ids = rows.filter((e) => e.isFlagged !== flagged).map((e) => e.id);
         if (ids.length === 0) return;
-        setFlags.mutate({ ids, flagged });
-        lastAction.current = { kind: 'flags', ids, flagged: !flagged };
+        lastAction.current = {
+            kind: 'flags',
+            ids,
+            flagged: !flagged,
+            answered: setFlags.mutateAsync({ ids, flagged }).catch(() => {}),
+        };
     };
 
     // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer as
