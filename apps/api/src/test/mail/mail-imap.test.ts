@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import {
-    applyFlagsFromFilename,
     buildMaildirFilename,
     createUniqueMessageId,
+    emailFlagsOf,
     filenameWithFlags,
     getMailIDfromFileName,
     parseFlagsFromFilename,
@@ -100,13 +100,13 @@ describe('Maildir Utility Functions', () => {
         expect(filenameWithFlags('msg:2,RS', { seen: false })).toBe('msg:2,R');
     });
 
-    test('applyFlagsFromFilename sets email flags', () => {
-        const email = { isRead: false, isFlagged: false, isDraft: false, isReplied: false } as EmailSummary;
-        applyFlagsFromFilename(email, 'msg,S=100:2,DFS');
-        expect(email.isRead).toBe(true);
-        expect(email.isFlagged).toBe(true);
-        expect(email.isDraft).toBe(true);
-        expect(email.isReplied).toBe(false);
+    test('emailFlagsOf reads the flags a filename carries', () => {
+        expect(emailFlagsOf('msg,S=100:2,DFS')).toEqual({
+            isRead: true,
+            isFlagged: true,
+            isDraft: true,
+            isReplied: false,
+        });
     });
 });
 

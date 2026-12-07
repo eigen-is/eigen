@@ -167,6 +167,23 @@ describe('A bulk flag change', () => {
         expect((await counts(MAILBOX_INBOX)).unread).toBe(before.unread - 3);
     });
 
+    test("sends each message's event with the flags it now has, so a tab sets the row", async () => {
+        const ids = await deliverMany('Flag evented', 2);
+        const tab = await collectSSE(user.id);
+        try {
+            expect((await setMessageFlags(user.sessionToken, user.id, ids, { read: true })).status).toBe(200);
+            const changed = tab.events.flatMap((event) =>
+                event.type === SSEventType.MAIL_FLAGS_CHANGED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+            );
+            expect(changed.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
+            for (const mail of changed) {
+                expect(mail.flags).toEqual({ isRead: true, isFlagged: false, isDraft: false, isReplied: false });
+            }
+        } finally {
+            tab.stop();
+        }
+    });
+
     test('flags every message and leaves its read state alone', async () => {
         const ids = await deliverMany('Flag me', 3);
 

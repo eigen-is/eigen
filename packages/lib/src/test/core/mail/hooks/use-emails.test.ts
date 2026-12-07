@@ -1,14 +1,16 @@
 // An optimistic read must survive every order in which the inbox list and the write can land. A fake server holds
 // each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
 // only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
-// cached row says what the server says. The two attempts reverted before this design each fail one of these. A move
+// cached row says what the server says. A read asks for no list, and sets the search hit and the open message. A move
 // of every row is one request, its emptied list fills again from the server, and a refused one puts the rows back
 // with one error, as does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move, opens again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { SearchResponse } from '@workspace/lib/types/search';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
+import { searchKeys } from '../../../../core/search';
 import { renderHook } from '../../../render-hook';
 import { installTransferHarness, OWNER, toasts } from '../../../transfer-harness';
 
@@ -258,7 +260,7 @@ describe('a mail read on a loaded list', () => {
         await unmount();
     });
 
-    test('asks the server for the list once more after the write is answered', async () => {
+    test('marking read sends one flags request and no list GET', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         const before = server.listRequests;
@@ -267,8 +269,25 @@ describe('a mail read on a loaded list', () => {
         await storeAndAnswer(nextWrite());
         await answerAllLists();
 
-        expect(server.listRequests).toBe(before + 1);
+        expect(server.listRequests).toBe(before);
+        expect(server.requests).toEqual(['PUT /message/flags']);
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
+        await unmount();
+    });
+
+    test('marking read sets the search hit and the open message too', async () => {
+        const { queryClient, markRead, unmount } = await openInbox();
+        await answerLists();
+        const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
+        queryClient.setQueryData<SearchResponse>(search, { mail: [FIRST], file: [] });
+        queryClient.setQueryData(emailKeys.detail(OWNER, FIRST.id), FIRST);
+
+        await markRead(FIRST);
+
+        expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0].isRead).toBe(true);
+        expect(queryClient.getQueryData<EmailSummary>(emailKeys.detail(OWNER, FIRST.id))?.isRead).toBe(true);
+        await storeAndAnswer(nextWrite());
+        expect(server.requests).toEqual(['PUT /message/flags']);
         await unmount();
     });
 
@@ -290,7 +309,7 @@ describe('a mail read on a loaded list', () => {
         await unmount();
     });
 
-    test("one write's answer does not refetch the list while another is still on its way", async () => {
+    test('two reads answered one after the other both stay read', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         await markRead(FIRST);
@@ -362,6 +381,27 @@ describe('a move of every row', () => {
 
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved"]);
+        await unmount();
+    });
+});
+
+describe('a move of one row', () => {
+    test('refetches the moved message, and leaves another open message and its previews alone', async () => {
+        const { queryClient, move, unmount } = await openInbox();
+        await answerLists();
+        const moved = emailKeys.detail(OWNER, FIRST.id);
+        const other = emailKeys.detail(OWNER, SECOND.id);
+        const preview = emailKeys.textPreview(OWNER, SECOND.id, 0);
+        queryClient.setQueryData(moved, FIRST);
+        queryClient.setQueryData(other, SECOND);
+        queryClient.setQueryData(preview, { body: '<p>part</p>', mode: 'plaintext' });
+
+        await move([FIRST.id], 'Junk');
+        await answerAllLists();
+
+        expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+        expect(queryClient.getQueryState(preview)?.isInvalidated).toBe(false);
         await unmount();
     });
 });

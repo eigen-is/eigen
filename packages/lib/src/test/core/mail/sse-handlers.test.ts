@@ -1,9 +1,13 @@
 // A mail sync broadcasts one mail:received per message, and a bulk move, delete or flag change one event per message,
 // so during a burst the handler refetches the message lists, the search results and the unread counts once, after
-// the burst. A deleted message takes its part previews with it.
+// the burst. A flag change sets the flags it carries on the cached copies and refetches only the unread counts. A moved
+// message refetches only its own open copy, and a deleted message takes its part previews with it.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
+import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { SearchResponse } from '@workspace/lib/types/search';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { emailKeys, mailboxKeys } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
@@ -67,7 +71,7 @@ describe('handleMailSSEvent — burst', () => {
             const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
             handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
         }
-        expect(touched).toEqual([]);
+        expect(countKey(touched, emailKeys.lists(owner))).toBe(0);
 
         await settle();
         expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
@@ -75,15 +79,10 @@ describe('handleMailSSEvent — burst', () => {
         expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
     });
 
-    test('moves, deletes and flag changes share one refetch', async () => {
+    test('moves and deletes share one refetch', async () => {
         const owner = 'owner-mixed';
         const { queryClient, touched } = trackingClient();
-        const types = [
-            SSEventType.MAIL_MOVED,
-            SSEventType.MAIL_DELETED,
-            SSEventType.MAIL_READ_CHANGED,
-            SSEventType.MAIL_FLAGS_CHANGED,
-        ];
+        const types = [SSEventType.MAIL_MOVED, SSEventType.MAIL_DELETED];
 
         for (const [i, type] of types.entries()) {
             handleMailSSEvent({ type, mail: { messageId: `msg-${i}`, mailbox: 'Archive' } }, queryClient, owner);
@@ -96,17 +95,45 @@ describe('handleMailSSEvent — burst', () => {
     });
 });
 
-// A sync that finds a flag changed on disk, such as a message read in another mail app, sends mail:flags-changed
-// and never mail:read-changed, so the unread counts must follow that event too.
-test('a flags change refetches the mailbox list with its unread counts', async () => {
+// A sync that finds a flag changed on disk, such as a message read in another mail app, sends the flags it found. The
+// tab's own change comes back the same way, and sets what its patch already set.
+test('an SSE flags event updates the row, the search hit and the open message without a refetch', async () => {
     const owner = 'owner-flags';
     const { queryClient, touched } = trackingClient();
+    const unread = summary('msg-1');
+    const list = emailKeys.list(owner, MAILBOX_INBOX);
+    const search = searchKeys.query({ ownerId: owner, q: 'hello' });
+    queryClient.setQueryData<InfiniteData<EmailSummary[]>>(list, { pages: [[unread]], pageParams: [undefined] });
+    queryClient.setQueryData<SearchResponse>(search, { mail: [unread], file: [] });
+    queryClient.setQueryData(emailKeys.detail(owner, unread.id), unread);
+    const flags = { isRead: true, isFlagged: true, isDraft: false, isReplied: false };
 
-    const event = { type: SSEventType.MAIL_FLAGS_CHANGED, mail: { messageId: 'msg-1', mailbox: MAILBOX_INBOX } };
-    handleMailSSEvent(event, queryClient, owner);
-
+    handleMailSSEvent(
+        { type: SSEventType.MAIL_FLAGS_CHANGED, mail: { messageId: unread.id, mailbox: MAILBOX_INBOX, flags } },
+        queryClient,
+        owner,
+    );
     await settle();
-    expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+
+    expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(list)?.pages[0][0]).toMatchObject(flags);
+    expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0]).toMatchObject(flags);
+    expect(queryClient.getQueryData(emailKeys.detail(owner, unread.id))).toMatchObject(flags);
+    expect(touched).toEqual([[...mailboxKeys.lists(owner)]]);
+});
+
+test('a move elsewhere refetches the moved message, not the previews of another', () => {
+    const owner = 'owner-moved-detail';
+    const queryClient = new QueryClient();
+    const moved = emailKeys.detail(owner, 'msg-1');
+    const other = emailKeys.textPreview(owner, 'msg-2', 0);
+    queryClient.setQueryData(moved, summary('msg-1'));
+    queryClient.setQueryData(other, { body: '<p>part</p>', mode: 'plaintext' });
+
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
+    handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
+
+    expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
 });
 
 // A part preview is the message's own cache: a reopened id must not show the part the deleted message had.
@@ -121,3 +148,26 @@ test('a deleted message takes its part previews with it', () => {
 
     expect(queryClient.getQueryData(key)).toBeUndefined();
 });
+
+function summary(id: string): EmailSummary {
+    return {
+        id,
+        filename: `${id}.eml`,
+        subject: 'Hello',
+        fromShort: 'Bob',
+        fromAddress: 'bob@example.com',
+        toShort: 'Me',
+        toAddress: 'me@example.com',
+        recipientsAll: 'me@example.com',
+        textShort: '',
+        date: new Date(0),
+        receivedAt: new Date(0),
+        isRead: false,
+        isFlagged: false,
+        isDraft: false,
+        isReplied: false,
+        hasAttachments: false,
+        mailbox: MAILBOX_INBOX,
+        size: 1,
+    };
+}

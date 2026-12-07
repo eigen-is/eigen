@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import { MAIL_PREVIEW_CHARS } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
 import { and, count, desc, eq, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
@@ -175,12 +175,7 @@ export class MailDB {
     }
 
     // One transaction for a batch, because a commit per row dominates a bulk move or flag change.
-    public updateFiles(
-        rows: readonly Pick<
-            EmailSummary,
-            'id' | 'mailbox' | 'filename' | 'isRead' | 'isFlagged' | 'isDraft' | 'isReplied'
-        >[],
-    ): void {
+    public updateFiles(rows: readonly (Pick<EmailSummary, 'id' | 'mailbox' | 'filename'> & EmailFlags)[]): void {
         if (rows.length === 0) return;
         this.db.transaction((tx) => {
             for (const { id, ...file } of rows) {

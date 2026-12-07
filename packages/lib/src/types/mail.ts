@@ -112,6 +112,9 @@ export type EmailSummary = {
 
 export type RecipientSummary = Pick<EmailSummary, 'toShort' | 'toAddress' | 'recipientsAll'>;
 
+// The flags a message's file name carries, which the list row shows.
+export type EmailFlags = Pick<EmailSummary, 'isRead' | 'isFlagged' | 'isDraft' | 'isReplied'>;
+
 export type Email = ParsedMail &
     EmailSummary & {
         // Only a draft's read fills this. A sent or received message shows them as links in its body.

@@ -14,7 +14,14 @@ import {
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { Attachment, DraftAttachmentUpload, Email, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import type {
+    Attachment,
+    DraftAttachmentUpload,
+    Email,
+    EmailFlags,
+    EmailSummary,
+    MaildirMailbox,
+} from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { isMailAppEnabled } from '../config/env';
@@ -26,13 +33,12 @@ import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store'
 import type { MessageFile } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
-    applyFlagsFromFilename,
     buildMaildirFilename,
     createUniqueMessageId,
+    emailFlagsOf,
     filenameWithFlags,
     getMailIDfromFileName,
     maildirFolder,
-    parseFlagsFromFilename,
 } from './mailutils';
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
@@ -80,7 +86,9 @@ function safeFileId(id: string): string {
 }
 
 // What a batch changed, and the messages whose file it could not change.
-type FileChanges = { changed: MessageFile[]; failed: BulkResult['failed'] };
+type FileChanges<T = MessageFile> = { changed: T[]; failed: BulkResult['failed'] };
+// A message a batch renamed, where it was, with the flags its new name carries.
+type Renamed = MessageFile & { flags: EmailFlags };
 
 // The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
 function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
@@ -339,8 +347,7 @@ export class MaildirStore {
             const receivedAt = new Date();
             await this.deliver(MAILBOX_DRAFTS, PATHS.MAIL.CUR, filename, bytes, receivedAt);
 
-            const saved: Email = { ...parsed, filename, receivedAt };
-            applyFlagsFromFilename(saved, filename);
+            const saved: Email = { ...parsed, filename, receivedAt, ...emailFlagsOf(filename) };
             this.db.insertEmails([saved]);
             this.indexBytes += saved.size - (replaced?.size ?? 0);
             // The old file goes last, so a crash leaves the draft twice and never not at all. A sync keeps the newer.
@@ -388,7 +395,7 @@ export class MaildirStore {
         messageIds: readonly string[],
         targetMailbox: string,
         flags: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<FileChanges> {
+    ): Promise<FileChanges<Renamed>> {
         return this.storeLock.run(async () => {
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
@@ -404,7 +411,7 @@ export class MaildirStore {
     public async setFlags(
         messageIds: readonly string[],
         flags: Partial<Record<MailFlag, boolean>>,
-    ): Promise<FileChanges> {
+    ): Promise<FileChanges<Renamed>> {
         return this.storeLock.run(() =>
             this.renameFiles(messageIds, (email) => {
                 const filename = filenameWithFlags(email.filename, flags);
@@ -419,8 +426,8 @@ export class MaildirStore {
     private async renameFiles(
         messageIds: readonly string[],
         destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
-    ): Promise<FileChanges> {
-        const changes: FileChanges = { changed: [], failed: [] };
+    ): Promise<FileChanges<Renamed>> {
+        const changes: FileChanges<Renamed> = { changed: [], failed: [] };
         const files: { id: string; mailbox: string; filename: string }[] = [];
         const folders = new Set<string>();
         const curOf = (mailbox: string) => path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR);
@@ -460,7 +467,7 @@ export class MaildirStore {
                 }
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
                 folders.add(curOf(to.mailbox)).add(curOf(email.mailbox));
-                changes.changed.push(email);
+                changes.changed.push({ ...email, flags: emailFlagsOf(to.filename) });
                 files.push({ id: email.id, ...to });
             }
         } finally {
@@ -472,20 +479,7 @@ export class MaildirStore {
 
     // The row mirrors the filename's letters, so no flag can be written to one and not the other.
     private updateRows(files: readonly { id: string; mailbox: string; filename: string }[]): void {
-        this.db.updateFiles(
-            files.map(({ id, mailbox, filename }) => {
-                const flags = parseFlagsFromFilename(filename);
-                return {
-                    id,
-                    mailbox,
-                    filename,
-                    isRead: flags.seen,
-                    isFlagged: flags.flagged,
-                    isDraft: flags.draft,
-                    isReplied: flags.replied,
-                };
-            }),
-        );
+        this.db.updateFiles(files.map((file) => ({ ...file, ...emailFlagsOf(file.filename) })));
     }
 
     // -- Sync --
@@ -550,13 +544,12 @@ export class MaildirStore {
                 // One unreadable .eml must not drop the rest of the chunk, and an ENOENT is a benign mid-sync race.
                 try {
                     const file = this.getMessageFile(mailbox, fileName);
-                    const p = {
+                    parsed.push({
                         ...(await parseEml(id, mailbox, file)),
                         filename: fileName,
                         receivedAt: (await file.stat()).mtime,
-                    };
-                    applyFlagsFromFilename(p, fileName);
-                    parsed.push(p);
+                        ...emailFlagsOf(fileName),
+                    });
                 } catch (e: unknown) {
                     this.deliveries.delete(id);
                     if (!isEnoent(e))
@@ -599,7 +592,7 @@ export class MaildirStore {
             return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
         });
         this.updateRows(renamed);
-        for (const { id } of renamed) this.events.flagsChanged(id, mailbox);
+        for (const { id, filename } of renamed) this.events.flagsChanged(id, mailbox, emailFlagsOf(filename));
 
         // Deleted messages (in DB but not on disk)
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));

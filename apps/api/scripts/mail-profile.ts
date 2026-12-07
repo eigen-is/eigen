@@ -18,9 +18,9 @@ import type { Home } from '../src/lib/home/home';
 import { parseEml } from '../src/lib/mail/mail-parse';
 import { MailDB } from '../src/lib/mail/maildb';
 import {
-    applyFlagsFromFilename,
     buildMaildirFilename,
     createUniqueMessageId,
+    emailFlagsOf,
     getMailIDfromFileName,
 } from '../src/lib/mail/mailutils';
 
@@ -56,9 +56,12 @@ const tp0 = performance.now();
 for (const f of files) {
     const id = getMailIDfromFileName(f);
     const file = storage.file(path.join('cur', f));
-    const p = { ...(await parseEml(id, '', file)), filename: f, receivedAt: (await file.stat()).mtime };
-    applyFlagsFromFilename(p, f);
-    parsed.push(p);
+    parsed.push({
+        ...(await parseEml(id, '', file)),
+        filename: f,
+        receivedAt: (await file.stat()).mtime,
+        ...emailFlagsOf(f),
+    });
 }
 const tParse = performance.now() - tp0;
 

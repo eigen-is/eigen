@@ -1,6 +1,6 @@
 // The mail app's queries and mutations for messages: the paged mailbox list, one message, and the move, delete and
-// flag changes, each of which takes a whole selection in one request. A change patches the cached lists at once, and
-// when the server answers, the lists refetch through the same debounce as the stream's events.
+// flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once.
+// When the server answers a move or delete, the lists refetch through the same debounce as the stream's events.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,10 +8,11 @@ import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { Email, EmailSummary } from '@workspace/lib/types/mail';
+import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
-import { emailKeys, invalidateMailChanged } from './keys';
+import type { EmailPatch } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailboxesSoon, invalidateMailChanged, patchEmails } from './keys';
 
 const MAIL_PAGE_SIZE = 200;
 
@@ -94,9 +95,10 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
     };
 }
 
-// A move, a delete for good and a flag change each take any number of messages in one request. Each patches the
-// cached lists before it sends, and once the server answers, right or wrong, every list refetches from it. The
-// messages the server could not change come back with that refetch, and one toast counts them.
+// A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
+// cached messages before it sends. Once a move or delete is answered, right or wrong, every list refetches from the
+// server. A flag change refetches only the unread counts, unless the server could not change some messages. The
+// messages it could not change come back with a refetch, and one toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
@@ -109,9 +111,9 @@ export function useMoveEmails() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: ({ ids }) => patchEmailsInLists(queryClient, ownerId, ids, 'remove'),
+        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('moved'),
-        onSettled: () => invalidateMailChanged(queryClient, ownerId),
+        onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
         onError: onMutationError,
     });
 }
@@ -128,34 +130,46 @@ export function useDeleteEmails() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: ({ ids }) => patchEmailsInLists(queryClient, ownerId, ids, 'remove'),
+        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('deleted'),
-        onSettled: () => invalidateMailChanged(queryClient, ownerId),
+        onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
         onError: onMutationError,
     });
 }
 
+// Without the move's mutation key: a flag change corrects its own rows, so it never holds another change's refetch.
 export function useSetEmailFlags() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
 
     return useMutation({
-        mutationKey: emailKeys.owner(ownerId),
         mutationFn: async ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) => {
             const response = await mailApi({ ownerId }).message.flags.put({ ids: [...ids], ...flags });
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: ({ ids, read, flagged }) =>
-            patchEmailsInLists(queryClient, ownerId, ids, (e) => ({
-                ...e,
-                isRead: read ?? e.isRead,
-                isFlagged: flagged ?? e.isFlagged,
-            })),
-        onSuccess: reportFailed('changed'),
-        onSettled: () => invalidateMailChanged(queryClient, ownerId),
-        onError: onMutationError,
+        onMutate: (change) => cancelListsAndPatch(queryClient, ownerId, change.ids, flagsPatch(change)),
+        onSuccess: (result, change) => {
+            reportFailed('changed')(result, change);
+            if (result.failed.length > 0) {
+                refetchChanged(queryClient, ownerId, change.ids);
+                return;
+            }
+            invalidateMailboxesSoon(queryClient, ownerId);
+            // A list page the server read before the write can land after the patch, so the patch runs again once the
+            // list fetches still running have landed.
+            const running = queryClient
+                .getQueryCache()
+                .findAll({ queryKey: emailKeys.lists(ownerId), fetchStatus: 'fetching' });
+            void Promise.allSettled(running.map((query) => query.promise)).then(() =>
+                patchEmails(queryClient, ownerId, change.ids, flagsPatch(change)),
+            );
+        },
+        onError: (error, { ids }) => {
+            onMutationError(error);
+            refetchChanged(queryClient, ownerId, ids);
+        },
     });
 }
 
@@ -175,30 +189,26 @@ function reportFailed(done: string) {
     };
 }
 
-type EmailListPatch = ((email: EmailSummary) => EmailSummary) | 'remove';
+function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): Partial<EmailFlags> {
+    return { ...(read !== undefined && { isRead: read }), ...(flagged !== undefined && { isFlagged: flagged }) };
+}
 
-// One pass over every loaded page of every list, since a message may sit in any of them. A page that lands after the
-// patch would undo it, so the fetches with data are cancelled first; a list on its first load keeps loading, since a
-// cancelled first load never restarts. A page or list that doesn't change keeps its reference, so nothing renders again.
-async function patchEmailsInLists(
+// A page that lands after the patch would undo it, so the fetches with data are cancelled first; a list on its first
+// load keeps loading, since a cancelled first load never restarts.
+async function cancelListsAndPatch(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[],
-    patch: EmailListPatch,
+    patch: EmailPatch,
 ): Promise<void> {
-    const lists = { queryKey: emailKeys.lists(ownerId) };
-    await queryClient.cancelQueries({ ...lists, predicate: (query) => query.state.data !== undefined });
-    const wanted = new Set(ids);
-    queryClient.setQueriesData<InfiniteData<EmailSummary[]>>(lists, (data) => {
-        if (!data) return undefined;
-        let changed = false;
-        const pages = data.pages.map((page) => {
-            if (!page.some((e) => wanted.has(e.id))) return page;
-            changed = true;
-            return patch === 'remove'
-                ? page.filter((e) => !wanted.has(e.id))
-                : page.map((e) => (wanted.has(e.id) ? patch(e) : e));
-        });
-        return changed ? { ...data, pages } : undefined;
+    await queryClient.cancelQueries({
+        queryKey: emailKeys.lists(ownerId),
+        predicate: (query) => query.state.data !== undefined,
     });
+    patchEmails(queryClient, ownerId, ids, patch);
+}
+
+function refetchChanged(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
+    invalidateEmailDetails(queryClient, ownerId, ids);
+    invalidateMailChanged(queryClient, ownerId);
 }

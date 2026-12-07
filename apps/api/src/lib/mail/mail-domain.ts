@@ -19,6 +19,7 @@ import type {
     DraftUpdateOptions,
     Email,
     EmailDraft,
+    EmailFlags,
     EmailSummary,
     ImportMailResult,
     MaildirMailbox,
@@ -27,7 +28,6 @@ import type {
     SentMailResult,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
-import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
@@ -54,7 +54,7 @@ import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
-import { buildMailEvent } from './sse-events';
+import { buildMailEvent, buildMailFlagsEvent } from './sse-events';
 import { welcomeMail } from './welcome';
 
 // A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
@@ -100,8 +100,8 @@ export class Mail {
                 }
             },
             // Only the inbox's own rows change its unread count.
-            flagsChanged: (messageId, mailbox) => {
-                this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
+            flagsChanged: (messageId, mailbox, flags) => {
+                this.home.broadcast(buildMailFlagsEvent(messageId, mailbox, flags));
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
@@ -121,8 +121,12 @@ export class Mail {
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
     }
 
-    private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
-        this.home.broadcast(buildMailEvent(type, mail));
+    private emit(...event: Parameters<typeof buildMailEvent>): void {
+        this.home.broadcast(buildMailEvent(...event));
+    }
+
+    private emitFlags(changed: readonly { id: string; mailbox: string; flags: EmailFlags }[]): void {
+        for (const { id, mailbox, flags } of changed) this.home.broadcast(buildMailFlagsEvent(id, mailbox, flags));
     }
 
     private readNotificationOnceInboxRead(): void {
@@ -309,8 +313,7 @@ export class Mail {
             ...(flags.read !== undefined && { seen: flags.read }),
             ...(flags.flagged !== undefined && { flagged: flags.flagged }),
         });
-        const type = flags.read !== undefined ? SSEventType.MAIL_READ_CHANGED : SSEventType.MAIL_FLAGS_CHANGED;
-        for (const { id, mailbox } of changed) this.emit(type, { messageId: id, mailbox });
+        this.emitFlags(changed);
         this.readNotificationOnceInboxRead();
         return { failed };
     }
@@ -318,7 +321,7 @@ export class Mail {
     public async messageSetReplied(messageId: string): Promise<void> {
         const { changed, failed } = await this.store.setFlags([messageId], { replied: true });
         if (failed.length > 0) throw new ApiError(500, failed[0].message);
-        for (const { id, mailbox } of changed) this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId: id, mailbox });
+        this.emitFlags(changed);
     }
 
     // -- Draft & Send --

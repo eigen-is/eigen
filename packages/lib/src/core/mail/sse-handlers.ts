@@ -1,6 +1,7 @@
 // Handles the mail events from the stream, which always concern the signed-in user's own mail. A sync or a bulk
-// change sends one event per message, so each kind refetches what it touched once per burst: the message lists, the
-// unread counts, the home size and the search results.
+// change sends one event per message, so a move, delete or arrival refetches what it touched once per burst: the
+// message lists, the unread counts, the home size and the search results. A flag change carries the flags, so it sets
+// them on the cached rows and refetches only the unread counts.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -11,13 +12,12 @@ import { invalidateSearchOwner } from '../search';
 import {
     emailKeys,
     invalidateDraftUpdated,
-    invalidateMailboxes,
+    invalidateEmailDetails,
+    invalidateMailboxesSoon,
     invalidateMailChanged,
     invalidateMailReceived,
+    patchEmails,
 } from './hooks/keys';
-
-// The unread counts refetch once per burst, and every 1.5 s while a long sync goes on.
-const invalidateMailboxesSoon = debouncePerOwner(invalidateMailboxes, 250, 1500);
 
 // So do the message lists, the home size and the search a sync touches.
 const invalidateReceivedSoon = debouncePerOwner(invalidateMailReceived, 250, 1500);
@@ -40,12 +40,15 @@ export function handleMailSSEvent(event: SSEvent, queryClient: QueryClient, user
             invalidateHomeSizeSoon(queryClient, userId);
             break;
 
-        // A sync that finds a flag changed on disk, such as a message read in another mail app, sends a flags change
-        // and never a read change, so the unread counts follow both.
         case SSEventType.MAIL_MOVED:
-        case SSEventType.MAIL_READ_CHANGED:
-        case SSEventType.MAIL_FLAGS_CHANGED:
+            invalidateEmailDetails(queryClient, userId, [messageId]);
             invalidateMailChanged(queryClient, userId);
+            break;
+
+        // This tab's own change comes back too, and sets what its patch already set.
+        case SSEventType.MAIL_FLAGS_CHANGED:
+            patchEmails(queryClient, userId, [messageId], event.mail.flags);
+            invalidateMailboxesSoon(queryClient, userId);
             break;
 
         case SSEventType.MAIL_DRAFT_UPDATED:

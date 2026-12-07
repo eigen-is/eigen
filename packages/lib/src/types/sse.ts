@@ -1,16 +1,16 @@
 // The events the server sends on a tab's event stream, shared by the API that builds them and the
 // handlers in the browser that read them. An event carries the ids a handler needs to know which queries
-// to refetch, and rarely data, such as a notification's display text or the home's data epochs. A new event type
-// gets its name in SSEventType and its shape in the SSEvent union. The restart notice also has the shape a tab keeps
-// it in for its banner.
+// to refetch, and rarely data, such as a notification's display text, a message's flags or the home's data
+// epochs. A new event type gets its name in SSEventType and its shape in the SSEvent union. The restart notice
+// also has the shape a tab keeps it in for its banner.
 
+import type { EmailFlags } from './mail';
 import type { NotificationType } from './notification';
 
 export const SSEventType = {
     MAIL_RECEIVED: 'mail:received',
     MAIL_DELETED: 'mail:deleted',
     MAIL_MOVED: 'mail:moved',
-    MAIL_READ_CHANGED: 'mail:read-changed',
     MAIL_DRAFT_UPDATED: 'mail:draft-updated',
     MAIL_FLAGS_CHANGED: 'mail:flags-changed',
     MAIL_SENT: 'mail:sent',
@@ -74,10 +74,13 @@ export type SSEvent =
     | SSEventHomeDataEpochs
     | SSEventRestartNotice;
 
-export type SSEventMail = {
-    type: SSEventTypeName & `mail:${string}`;
-    mail: { messageId: string; mailbox: string; toMailbox?: string };
-};
+export type SSEventMail =
+    | {
+          type: Exclude<SSEventTypeName & `mail:${string}`, typeof SSEventType.MAIL_FLAGS_CHANGED>;
+          mail: { messageId: string; mailbox: string; toMailbox?: string };
+      }
+    // The flags as they now are, so a tab sets the row it shows instead of fetching its list again.
+    | { type: typeof SSEventType.MAIL_FLAGS_CHANGED; mail: { messageId: string; mailbox: string; flags: EmailFlags } };
 
 export type SSEventDrive = {
     type: SSEventTypeName & `drive:${string}`;
