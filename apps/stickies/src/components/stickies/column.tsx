@@ -23,7 +23,6 @@ type ColumnProps = {
     onEditColumn: (columnId: string) => void;
     onCardOpen?: (cardId: string) => void;
     onCardContextMenu?: (e: React.MouseEvent, card: CommentCard) => void;
-    onCardLongPress?: (card: CommentCard, x: number, y: number) => void;
     isMobile: boolean;
     scrollToTopSignal?: number;
     highlighted?: boolean;
@@ -42,7 +41,6 @@ export const Column = memo(function Column({
     onEditColumn,
     onCardOpen,
     onCardContextMenu,
-    onCardLongPress,
     isMobile,
     scrollToTopSignal,
     highlighted,
@@ -88,7 +86,7 @@ export const Column = memo(function Column({
             <div
                 className={cn(
                     'h-10 pl-3 font-medium text-sm bg-muted flex-shrink-0 flex items-center justify-between',
-                    canWrite && 'cursor-grab touch-none',
+                    canWrite && 'cursor-grab touch-manipulation',
                     highlighted && 'eigen-search-ring',
                 )}
                 {...(canWrite ? { ...attributes, ...listeners } : {})}
@@ -141,7 +139,6 @@ export const Column = memo(function Column({
                                         peer={cardPresence?.get(card.id)}
                                         onOpen={onCardOpen}
                                         onContextMenu={onCardContextMenu}
-                                        onLongPress={onCardLongPress}
                                     />
                                 );
                             })}

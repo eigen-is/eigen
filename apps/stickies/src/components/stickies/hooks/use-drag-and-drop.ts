@@ -48,6 +48,7 @@ export const useDragAndDrop = ({
     dragState: DragState;
     handleDragStart: (event: DragStartEvent) => void;
     handleDragEnd: (event: DragEndEvent) => void;
+    handleDragCancel: () => void;
 } => {
     const [dragState, setDragState] = useState<DragState>({
         activeId: null,
@@ -108,9 +109,8 @@ export const useDragAndDrop = ({
         const columnsMap = getItemMapRoot(yjsDoc, 'columns');
         const columnOrderArray = getIdArrayRoot(yjsDoc, 'columnOrder');
 
-        // An Alt-drop puts a copy of the card at the drop slot and leaves the original. The copy gets a thread of its
-        // own, because a chatName names one card's thread. Its title, description, color and attachments are copied,
-        // and the attachments may share their media files. createCard places the copy in its own transaction.
+        // An Alt-drop leaves the original and puts a copy at the drop slot. The copy goes through createCard, because
+        // a chatName names one card's thread and the copy needs a thread of its own.
         const source = cards[activeId];
         if (altHeldRef.current && dragState.activeType === 'task' && source) {
             const overIsColumn = overId in board.columns;
@@ -150,22 +150,24 @@ export const useDragAndDrop = ({
             resetDragState();
             return;
         }
+        if (activeId === overId) {
+            resetDragState();
+            return;
+        }
 
         undoManager?.stopCapturing();
         const movedToColumnId = yjsDoc.transact(() => {
             let movedTo: string | null = null;
             if (dragState.activeType === 'column') {
-                if (activeId !== overId) {
-                    const currentOrder = columnOrderArray.toArray();
-                    const oldIndex = currentOrder.indexOf(activeId);
-                    const newIndex = currentOrder.indexOf(overId);
-                    if (oldIndex !== -1 && newIndex !== -1) {
-                        columnOrderArray.delete(0, columnOrderArray.length);
-                        const newOrder = [...currentOrder];
-                        newOrder.splice(oldIndex, 1);
-                        newOrder.splice(newIndex, 0, activeId);
-                        columnOrderArray.insert(0, newOrder);
-                    }
+                const currentOrder = columnOrderArray.toArray();
+                const oldIndex = currentOrder.indexOf(activeId);
+                const newIndex = currentOrder.indexOf(overId);
+                if (oldIndex !== -1 && newIndex !== -1) {
+                    columnOrderArray.delete(0, columnOrderArray.length);
+                    const newOrder = [...currentOrder];
+                    newOrder.splice(oldIndex, 1);
+                    newOrder.splice(newIndex, 0, activeId);
+                    columnOrderArray.insert(0, newOrder);
                 }
             } else if (dragState.activeType === 'task') {
                 const overIsColumn = overId in board.columns;
@@ -209,5 +211,6 @@ export const useDragAndDrop = ({
         dragState,
         handleDragStart,
         handleDragEnd,
+        handleDragCancel: resetDragState,
     };
 };

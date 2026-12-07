@@ -1,15 +1,16 @@
 // One card on a Stickies board as a draggable item: the CardTile with its replies, status, assignee and unread
-// dot, wired to dnd-kit so it can be dragged, opened with a click that didn't move, or long-pressed for its menu
-// on touch. A peer working on the card outlines it in their color and shows their name.
+// dot, wired to dnd-kit so it can be dragged, or opened with a click that didn't move. On touch a hold lifts it,
+// and letting it go where it was lifted opens its menu. A peer working on the card outlines it in their color and
+// shows their name.
 
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Reference } from '@workspace/lib/types/owner';
 import { useAttachmentMeta } from '@workspace/ui/components/attachment';
 import { CardTile } from '@workspace/ui/components/cards';
 import { PresenceLabel } from '@workspace/ui/components/collab';
-import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { cn } from '@workspace/ui/lib/utils';
 import { memo, useCallback, useRef } from 'react';
 import type { CardPeer } from './hooks/use-stickies-presence';
@@ -22,11 +23,10 @@ type SortableCardProps = {
     assignee?: Reference | null;
     canWrite?: boolean;
     highlighted?: boolean;
-    // A remote peer working on this card (dialog open or dragging), or undefined.
+    // A remote peer working on this card, its dialog open or dragging it.
     peer?: CardPeer;
     onOpen?: (cardId: string) => void;
     onContextMenu?: (e: React.MouseEvent, card: CommentCard) => void;
-    onLongPress?: (card: CommentCard, x: number, y: number) => void;
 };
 
 export const SortableCard = memo(function SortableCard({
@@ -40,7 +40,6 @@ export const SortableCard = memo(function SortableCard({
     peer,
     onOpen,
     onContextMenu,
-    onLongPress,
 }: SortableCardProps) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
         id: card.id,
@@ -58,28 +57,36 @@ export const SortableCard = memo(function SortableCard({
         [setNodeRef, card.id],
     );
 
-    // The drag sensor's `touch-none` suppresses the native context menu, so touch gets it by long press. A drag
-    // starts at 5 px but the press only cancels at 10 px, so `isDragging` disarms it or the menu opens mid-drag.
-    const longPress = useLongPress<CommentCard>((c, x, y) => onLongPress?.(c, x, y), {
-        disabled: !canWrite || !onLongPress || isDragging,
-    });
-    const bound = longPress.bind(card);
-    const handlePointerDown = (e: React.PointerEvent) => {
-        if (canWrite) listeners?.onPointerDown?.(e);
-        bound.onPointerDown(e);
-    };
-
     const pointerStart = useRef<{ x: number; y: number } | null>(null);
-
-    const handleClick = (e: React.MouseEvent) => {
+    const stayedPut = (e: React.MouseEvent) => {
         const start = pointerStart.current;
-        pointerStart.current = null;
-        if (!start) return;
+        if (!start) return false;
         const dx = e.clientX - start.x;
         const dy = e.clientY - start.y;
-        if (dx * dx + dy * dy > 25) return;
+        return dx * dx + dy * dy <= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX;
+    };
+
+    const handleClick = (e: React.MouseEvent) => {
+        const still = stayedPut(e);
+        pointerStart.current = null;
+        if (!still) return;
         e.stopPropagation();
         onOpen?.(card.id);
+    };
+
+    // A hold by a finger or a pencil is the drag sensor's, so the menu opens on a lifted card let go in place. The
+    // pointerup comes before the touchend that ends the drag, so `isDragging` still holds.
+    const handlePointerUp = (e: React.PointerEvent) => {
+        if (isDragging && e.pointerType !== 'mouse' && stayedPut(e)) onContextMenu?.(e, card);
+    };
+
+    // Android sends its own contextmenu after a longer still press, while the card is already lifted.
+    const handleContextMenu = (e: React.MouseEvent) => {
+        if (isDragging) {
+            e.preventDefault();
+            return;
+        }
+        onContextMenu?.(e, card);
     };
 
     return (
@@ -97,18 +104,14 @@ export const SortableCard = memo(function SortableCard({
                 assignee={assignee}
                 coverThumbnailUrl={coverThumbnailUrl}
                 attachmentCount={attachmentCount}
-                onPointerDownCapture={(e: React.PointerEvent) => {
+                onPointerDownCapture={(e) => {
                     pointerStart.current = { x: e.clientX, y: e.clientY };
                 }}
                 onClick={handleClick}
-                onClickCapture={bound.onClickCapture}
-                onContextMenu={onContextMenu ? (e) => onContextMenu(e, card) : undefined}
-                onPointerDown={handlePointerDown}
-                onPointerMove={bound.onPointerMove}
-                onPointerUp={bound.onPointerUp}
-                onPointerCancel={bound.onPointerCancel}
+                onContextMenu={onContextMenu ? handleContextMenu : undefined}
+                onPointerUp={handlePointerUp}
                 className={cn(
-                    canWrite && 'cursor-grab touch-none',
+                    canWrite && 'cursor-grab touch-manipulation',
                     isDragging && 'opacity-50',
                     highlighted && 'eigen-search-ring',
                     peer && 'eigen-selection-ring eigen-selection-ring-peer',
@@ -119,7 +122,7 @@ export const SortableCard = memo(function SortableCard({
                     zIndex: isDragging ? 10 : 0,
                     ...(peer ? { '--peer-color': peer.color } : undefined),
                 }}
-                {...(canWrite ? attributes : {})}
+                {...(canWrite ? { ...attributes, ...listeners } : {})}
             />
             {peer && (
                 <div className="pointer-events-none absolute bottom-[calc(100%+4px)] -left-[5px]">

@@ -2,7 +2,7 @@
 // delete cards and columns, and the activity column under the toolbar, which the URL names as ?panel=activity. A card
 // opens in the board's dialog, from the board and the activity alike. The board route shows it for one board file.
 
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
@@ -53,6 +53,8 @@ import { useCardPresence, useStickiesPresence } from './hooks/use-stickies-prese
 import { Toolbar } from './toolbar';
 
 const NO_CARDS: ReadonlySet<string> = new Set();
+// A finger that moves before this hold scrolls the board or a column instead of dragging.
+const TOUCH_DRAG_DELAY_MS = 250;
 
 type StickiesBoardProps = {
     path: DrivePath;
@@ -120,7 +122,7 @@ export function StickiesBoard({
     };
 
     const recordHistory = useRecordHistory(ownerId, path.mountId, path.id);
-    const { dragState, handleDragStart, handleDragEnd } = useDragAndDrop({
+    const { dragState, handleDragStart, handleDragEnd, handleDragCancel } = useDragAndDrop({
         board,
         cards,
         yjsDoc,
@@ -209,19 +211,12 @@ export function StickiesBoard({
         setAddOpen(true);
     }, []);
 
-    const { handleContextMenu, openAt: openCardContextMenuAt } = cardContextMenu;
+    const { handleContextMenu } = cardContextMenu;
     const handleCardContextMenu = useCallback(
         (e: React.MouseEvent, card: CommentCard) => {
             handleContextMenu(e, { card, entry: entryOf(card) });
         },
         [handleContextMenu, entryOf],
-    );
-    // A long-press opens the same card menu on touch, because a `touch-none` card gets no native context menu.
-    const handleCardLongPress = useCallback(
-        (card: CommentCard, x: number, y: number) => {
-            openCardContextMenuAt({ card, entry: entryOf(card) }, x, y);
-        },
-        [openCardContextMenuAt, entryOf],
     );
 
     // A column shows the ids it lists that the card read holds. It keeps its array while those cards and the filter
@@ -242,7 +237,10 @@ export function StickiesBoard({
         return next;
     }, [board, cards, isCardVisible]);
 
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_THRESHOLD_PX } }));
+    const sensors = useSensors(
+        useSensor(MouseSensor, { activationConstraint: { distance: DRAG_THRESHOLD_PX } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } }),
+    );
 
     const getActiveComponent = () => {
         if (dragState.activeType === 'task') {
@@ -341,6 +339,7 @@ export function StickiesBoard({
                                             sensors={canWrite ? sensors : []}
                                             onDragStart={handleDragStart}
                                             onDragEnd={handleDragEnd}
+                                            onDragCancel={handleDragCancel}
                                             autoScroll={{
                                                 enabled: true,
                                                 threshold: { x: 0.2, y: 0.2 },
@@ -349,7 +348,7 @@ export function StickiesBoard({
                                                 layoutShiftCompensation: false,
                                             }}
                                         >
-                                            <div className="flex gap-0 h-full bg-muted">
+                                            <div className="flex gap-0 h-full w-max min-w-full bg-muted">
                                                 <SortableContext
                                                     items={board.columnOrder}
                                                     strategy={horizontalListSortingStrategy}
@@ -369,9 +368,6 @@ export function StickiesBoard({
                                                                 onCardOpen={setOpenCardId}
                                                                 onCardContextMenu={
                                                                     canWrite ? handleCardContextMenu : undefined
-                                                                }
-                                                                onCardLongPress={
-                                                                    canWrite ? handleCardLongPress : undefined
                                                                 }
                                                                 highlighted={highlightedColumnIds.has(column.id)}
                                                                 highlightedCardIds={highlightedCardIds}
