@@ -44,7 +44,7 @@ Present mode works without the fullscreen API, which iOS Safari lacks: the overl
 
 ## Long-press opens the same context menu as right-click
 
-WebKit on iOS never turns a long touch into a `contextmenu` event, so `useLongPress` (`packages/ui/src/hooks/use-long-press.ts`) opens the surface's own menu after a still press on a touch pointer. Lists, tiles, cards, the sheet's cells and headers, chat messages and attachment chips all use it. A chat message's floating action bar is `pointer-fine:` only, because a long press opens the same actions. `.eigen-list-item` and `.eigen-tile` set `-webkit-touch-callout: none`, so iOS's link-preview callout doesn't compete with the menu.
+WebKit on iOS never turns a long touch into a `contextmenu` event, so `useLongPress` (`packages/ui/src/hooks/use-long-press.ts`) opens the surface's own menu after a still press on a touch pointer. Lists, tiles, the sheet's cells and headers, chat messages and attachment chips all use it. A Stickies card can't, since its hold lifts it for a drag, so a held card let go where it was lifted opens its menu ([STICKIES.md](STICKIES.md#on-touch-a-hold-drags-and-a-swipe-scrolls)). A chat message's floating action bar is `pointer-fine:` only, because a long press opens the same actions. `.eigen-list-item` and `.eigen-tile` set `-webkit-touch-callout: none`, so iOS's link-preview callout doesn't compete with the menu.
 
 Three menus stay right-click only, because touch has another path:
 

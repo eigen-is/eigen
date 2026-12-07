@@ -64,9 +64,17 @@ The server reads a board for search indexing in `apps/api/src/lib/document/stick
 
 ## A drag writes to Yjs once, on drop
 
-`hooks/use-drag-and-drop.ts` (on @dnd-kit) writes nothing while a card or column is in flight. On drop it commits the move and runs `normalizeBoard` in one transaction, bracketed by `stopCapturing`. So peers see one move, not every hover, and the move is one undo step that can't merge into the previous edit.
+`hooks/use-drag-and-drop.ts` (on @dnd-kit) writes nothing while a card or column is in flight. On drop it commits the move and runs `normalizeBoard` in one transaction, bracketed by `stopCapturing`. So peers see one move, not every hover, and the move is one undo step that can't merge into the previous edit. A card dropped on itself writes nothing, so a lift and release in place adds no undo step.
 
 Holding Alt at the drop duplicates the card instead of moving it. The copy goes through `createCard`, so it gets a fresh `chatName`: a chat room belongs to one card, so a copy never shares the original's thread. dnd-kit reports no modifier keys on drop, so the hook tracks Alt itself and resets it when the window loses focus. Otherwise an Alt+Tab would swallow the keyup and make the next plain drag a duplicate.
+
+## On touch a hold drags and a swipe scrolls
+
+A board on a phone is mostly cards and column headers, so a finger must be able to scroll across them. `board.tsx` gives dnd-kit two sensors: a mouse drags after `DRAG_THRESHOLD_PX`, and a finger after a 250 ms still hold, with the same 5 px tolerance (`TouchSensor`). A finger that moves sooner scrolls the board or the column. Cards and column headers are `touch-action: manipulation`, not `none`, so the browser keeps the swipe.
+
+The hold belongs to the drag, so a card has no long-press of its own: a 500 ms `useLongPress` would never fire under a 250 ms lift. Instead a lifted card let go where it was lifted opens the card menu (`handlePointerUp` in `sortable-card.tsx`), by a finger or a pen, and the drop on itself writes nothing ([§ A drag writes to Yjs once, on drop](#a-drag-writes-to-yjs-once-on-drop)). Chrome on Android sends its own `contextmenu` about 500 ms into a still press, while the card is already lifted, so the card ignores a `contextmenu` during a drag; otherwise the menu would open under the moving card. A drag the browser cancels, such as on a resize when the URL bar slides, clears the drag state (`onDragCancel`), so peers stop seeing the card as worked on.
+
+Accepted: during a touch drag the board's edge autoscroll can carry a card past the next column to the last one. Reopen if phone users can't drop a card in the next column.
 
 ## The board reuses the comment UI
 
@@ -77,7 +85,7 @@ Most of `board.tsx` wires shared comment modules rather than board code:
 - `.eigen-block` (`packages/ui/src/styles/globals.css`) is the shape of every tile and block: square, with one flat shadow, the same for a card on the board, its drag overlay, a comment card in a list or the hover card, and a calendar event, so cards and events look like one app. The hover card's popover keeps its own `shadow-md`, as every floating surface lifts, and the tile inside it is flat: the popover's `overflow-y-auto` clips the tile's shadow. It sets Tailwind's shadow variable, so a ring on a block adds to it, and in dark mode `colorSurface`'s stripe replaces it. The shape is a class and the color a function: a shape is the same for every block, colored or not, while the color is computed per item and its classes must merge through `cn` with state classes such as an event's pending outline. `CardTile` is a plain `div` on it, not shadcn's `Card`, whose rounding and shadow it only overrode.
 - `useCommentFilter({ status: 'all' })` drives column contents, so resolved cards stay on the board. The toolbar adds the filter menu, a color row and a summary chip.
 - The activity is a `small` `DetailColumn` under the toolbar at `?panel=activity`, which the board draws itself rather than through `CommentsColumn`, because a card opens in the board's dialog, not in a column. `useCommentHost` keeps both in the URL on one history entry: a row opens its card at `?chat=` by replace, closing the card goes back to the activity, and a card link's `?card=` becomes its `?chat=` ([COMMENTS.md](COMMENTS.md#the-open-thread-is-the-urls-chat)). On a phone `PhoneDetail` shows it full screen and hides the board, which stays mounted, and while the focus is in it the board's undo keys stand down (`useFocusInDetail`).
-- One `useContextMenu` opens on right-click and on long-press. Cards are `touch-none` for the drag sensor, which suppresses the native context menu on touch.
+- One `useContextMenu` opens on right-click and, on touch, on a held card let go in place ([§ On touch a hold drags and a swipe scrolls](#on-touch-a-hold-drags-and-a-swipe-scrolls)).
 - `DocSearchProvider` with `useStickiesDocSearch` highlights matching cards and columns. The palette's comment search reveals a card by its `chatName`.
 
 ## Ticking the last box of a checklist celebrates now and then
