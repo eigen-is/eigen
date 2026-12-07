@@ -52,6 +52,7 @@ type Reply = { data: unknown; error: unknown; status: number };
 const OK: Reply = { data: { success: true }, error: null, status: 200 };
 // The API's answers to the next write of each kind, which a test may make a refusal.
 let passwordReply = OK;
+let twoFactorReply = OK;
 let markReply = OK;
 let roleReply = OK;
 let createReply: Reply = { data: { id: 'new-user' }, error: null, status: 200 };
@@ -69,6 +70,12 @@ mock.module('../../../../core/api', () => ({
                 put: async (body: unknown) => {
                     authCalls.push(['role', { userId, body }]);
                     return roleReply;
+                },
+            },
+            'two-factor': {
+                delete: async () => {
+                    authCalls.push(['two-factor', { userId }]);
+                    return twoFactorReply;
                 },
             },
         }),
@@ -98,9 +105,8 @@ const { act } = await import('react');
 const { QueryClient } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
-const { useAllowSso, useCreateUser, useMembers, useResetUserPassword, useSetMemberRole } = await import(
-    '../../../../core/admin/hooks/use-members'
-);
+const { useAllowSso, useCreateUser, useMembers, useRemoveTwoFactor, useResetUserPassword, useSetMemberRole } =
+    await import('../../../../core/admin/hooks/use-members');
 
 // Renders useMembers and waits until its read has settled.
 async function readMembers(): Promise<ReturnType<typeof useMembers> | null> {
@@ -233,5 +239,16 @@ test('a password reset reads the users list again however it ends, since it ends
     const failed = await mutate(useResetUserPassword, { userId: 'u1', password: 'correct horse' });
     passwordReply = OK;
     expect(failed.failure).toMatchObject({ status: 500 });
+    for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+});
+
+test("Remove 2FA removes exactly this user's and reads the users list again however it ends", async () => {
+    const done = await mutate(useRemoveTwoFactor, 'u1');
+    expect(authCalls).toEqual([['two-factor', { userId: 'u1' }]]);
+    twoFactorReply = refusal(403, "Only the owner can remove the owner's 2FA");
+    const failed = await mutate(useRemoveTwoFactor, 'u1');
+    twoFactorReply = OK;
+    expect(failed.failure).toMatchObject({ status: 403 });
+    expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
