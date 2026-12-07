@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, statSync, utimesSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
@@ -452,6 +452,74 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
         }
         expect(writes.length).toBeGreaterThan(1);
         expect(writes[1]).toBeGreaterThan(writes[0]);
+    });
+
+    // A list reads the index while the batch yields, so at every yield the rows name the files on disk.
+    test('a bulk move renames and indexes one chunk at a time', async () => {
+        const { rows } = await seededFolder(300);
+        const target = `Loop-target-${Date.now()}`;
+        seedMaildirFolder(user.id, target);
+        const filesInTarget: number[] = [];
+        const updateFiles = MailDB.prototype.updateFiles;
+        const spy = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(function (this: MailDB, files) {
+            filesInTarget.push(readdirSync(join(boxDir(user.id, target), 'cur')).length);
+            updateFiles.call(this, files);
+        });
+        try {
+            await (await getHome(user.id)).mail.messagesMove(
+                rows.map((row) => row.id),
+                target,
+            );
+        } finally {
+            spy.mockRestore();
+        }
+        expect(filesInTarget).toEqual([250, 300]);
+    });
+
+    test('a bulk delete unlinks and unindexes one chunk at a time', async () => {
+        const { box, rows } = await seededFolder(300);
+        const filesLeft: number[] = [];
+        const deleteEmails = MailDB.prototype.deleteEmails;
+        const spy = spyOn(MailDB.prototype, 'deleteEmails').mockImplementation(function (this: MailDB, ids) {
+            filesLeft.push(readdirSync(join(boxDir(user.id, box), 'cur')).length);
+            deleteEmails.call(this, ids);
+        });
+        try {
+            await (await getHome(user.id)).mail.messagesDelete(rows.map((row) => row.id));
+        } finally {
+            spy.mockRestore();
+        }
+        expect(filesLeft).toEqual([50, 0]);
+    });
+
+    test('a sync that finds hundreds of files gone lets the event loop run between its index deletes', async () => {
+        const { box, rows } = await seededFolder(300);
+        const mail = (await getHome(user.id)).mail;
+        const cur = join(boxDir(user.id, box), 'cur');
+        for (const name of readdirSync(cur)) rmSync(join(cur, name));
+        let turns = 0;
+        let turning = true;
+        const turn = () => {
+            turns++;
+            if (turning) setImmediate(turn);
+        };
+        setImmediate(turn);
+        const deletes: number[] = [];
+        const deleteEmails = MailDB.prototype.deleteEmails;
+        const spy = spyOn(MailDB.prototype, 'deleteEmails').mockImplementation(function (this: MailDB, ids) {
+            deletes.push(turns);
+            deleteEmails.call(this, ids);
+        });
+        try {
+            await mail.mailboxGet(box, { limit: 1 });
+            // Queued on the store's lock behind the sync that list started, so it ends after that sync.
+            await mail.messagesSetFlags([rows[0].id], { read: true });
+        } finally {
+            turning = false;
+            spy.mockRestore();
+        }
+        expect(deletes.length).toBeGreaterThan(1);
+        expect(deletes[1]).toBeGreaterThan(deletes[0]);
     });
 });
 

@@ -220,4 +220,20 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         expect(named(inbox)).toEqual([]);
         expect(named(archive)).toEqual([`${base}:2,FRS`]);
     });
+
+    test('is still deleted, and no sync brings it back', async () => {
+        const reader = await createTestUser(`bulk-unlinked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Unlinked');
+        await deliver('Keeps the inbox indexed', reader);
+        const id = await deliver('Read, then deleted', reader);
+        const inbox = join(boxDir(reader.id, MAILBOX_INBOX), 'cur');
+        const named = () => readdirSync(inbox).filter((f) => f.startsWith(id));
+        renameSync(join(inbox, named()[0]), join(inbox, `${named()[0].split(':')[0]}:2,S`));
+
+        const deleted = await deleteMessages(reader.sessionToken, reader.id, [id]);
+
+        expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
+        expect(named()).toEqual([]);
+        const res = await authedRequest(reader.sessionToken, `/mail/${reader.id}/mailbox/${MAILBOX_INBOX}`);
+        expect((await assertJson<EmailSummary[]>(res)).map((m) => m.id)).not.toContain(id);
+    });
 });
