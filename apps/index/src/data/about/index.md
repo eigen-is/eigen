@@ -27,7 +27,7 @@ Write a plan, work out the budget and draw a map of the festival grounds. Turn i
 
 These pages follow one team: the volunteers who organize the Tuimel Festival, a small arts and music festival. The festival is not real, and it is always three weeks away. The files you see are the team's plan, budget and map, and you find the same files in the [demo](https://demo.eigen.is).
 
-All the apps use one login and look alike, so once you know one, you know them all.
+All the apps use one login and look alike, so once you know one, you know them all. A chart you copy from the budget pastes into the plan or onto a slide, and it stays a chart you can edit.
 
 ::: apps
 :::
