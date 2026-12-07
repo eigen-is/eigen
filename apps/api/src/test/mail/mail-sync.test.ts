@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
@@ -9,6 +9,7 @@ import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
+import { MailDB } from '../../lib/mail/maildb';
 import { boxDir, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
@@ -384,5 +385,72 @@ describe.skipIf(isWindows)('A sync that joins a running one', () => {
         } finally {
             home.unsubscribeSSE(listener);
         }
+    });
+});
+
+// A sync of a folder of 100k messages holds the event loop, and so does rewriting thousands of index rows in one
+// piece, so neither runs more often or longer than it must.
+describe.skipIf(isWindows)('The event loop during a large mailbox change', () => {
+    let user: TestUser;
+
+    beforeAll(async () => {
+        user = await createTestUser(`mailloop-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Loop');
+        await initHome(user);
+    });
+
+    // A folder outside the standard six has no watcher, so only the reads here sync it.
+    async function seededFolder(count: number): Promise<{ box: string; rows: EmailSummary[] }> {
+        const box = `Loop-${Date.now()}`;
+        seedMaildirFolder(user.id, box);
+        for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.loop${i}`, makeEml(`Loop ${i}`));
+        return { box, rows: await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 }) };
+    }
+
+    test('a page after the first starts no sync, since the first page started one', async () => {
+        const { box, rows } = await seededFolder(3);
+        const mail = (await getHome(user.id)).mail;
+        const synced = spyOn(MailDB.prototype, 'listReconcileRows');
+        try {
+            const last = rows[0];
+            await mail.mailboxGet(box, { limit: 1, beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id });
+            // Queued on the store's lock behind any sync that page started, so it ends after that sync.
+            await mail.messagesSetFlags([last.id], { read: false });
+            expect(synced.mock.calls.filter(([mailbox]) => mailbox === box)).toEqual([]);
+
+            await mail.mailboxGet(box, { limit: 1 });
+            await mail.messagesSetFlags([last.id], { read: true });
+            expect(synced.mock.calls.filter(([mailbox]) => mailbox === box)).toEqual([[box]]);
+        } finally {
+            synced.mockRestore();
+        }
+    });
+
+    test('a change of hundreds of messages lets the event loop run between its index writes', async () => {
+        const { rows } = await seededFolder(300);
+        const mail = (await getHome(user.id)).mail;
+        let turns = 0;
+        let turning = true;
+        const turn = () => {
+            turns++;
+            if (turning) setImmediate(turn);
+        };
+        setImmediate(turn);
+        const writes: number[] = [];
+        const updateFiles = MailDB.prototype.updateFiles;
+        const spy = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(function (this: MailDB, files) {
+            writes.push(turns);
+            updateFiles.call(this, files);
+        });
+        try {
+            await mail.messagesSetFlags(
+                rows.map((row) => row.id),
+                { flagged: true },
+            );
+        } finally {
+            turning = false;
+            spy.mockRestore();
+        }
+        expect(writes.length).toBeGreaterThan(1);
+        expect(writes[1]).toBeGreaterThan(writes[0]);
     });
 });

@@ -26,7 +26,7 @@ import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { isMailAppEnabled } from '../config/env';
 import { PATHS } from '../config/paths';
-import { ApiError, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
+import { ApiError, eventLoopTurn, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
@@ -50,6 +50,9 @@ const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
 // A file uploaded for a draft is folded into the draft at its next save: one older than this was abandoned.
 const DRAFT_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const JUNK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+// Rows the index writes in one go. A cold index inserts in chunks because one insert per message dominates it, and a
+// batch rewrites in chunks with a turn of the event loop between, so a change of thousands never holds the loop.
+const INDEX_CHUNK = 250;
 
 // Staged attachments are charged to the mail quota, and both surfaces that report it walk them here.
 function readDraftStagingSize(homeFs: LocalFilesystem): Promise<number> {
@@ -255,10 +258,11 @@ export class MaildirStore {
             throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         }
         // Only an open that finds no rows, or a row without a received time, blocks: otherwise the DB answers at once and
-        // the sync's SSE events carry what changed.
+        // the sync's SSE events carry what changed. A page after the first starts no sync, since the first page started
+        // one, and a refetch of fifty pages would otherwise sync a large folder over and over.
         if (this.db.getEmailsCount(mailbox) === 0 || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
-        } else {
+        } else if (!opts.before) {
             this.reconcileMailbox(mailbox).catch((err) =>
                 console.error('maildir: background mailbox sync failed', err),
             );
@@ -472,14 +476,19 @@ export class MaildirStore {
             }
         } finally {
             for (const folder of folders) await this.storage.syncDir(folder);
-            this.updateRows(files);
+            await this.updateRows(files);
         }
         return changes;
     }
 
     // The row mirrors the filename's letters, so no flag can be written to one and not the other.
-    private updateRows(files: readonly { id: string; mailbox: string; filename: string }[]): void {
-        this.db.updateFiles(files.map((file) => ({ ...file, ...emailFlagsOf(file.filename) })));
+    private async updateRows(files: readonly { id: string; mailbox: string; filename: string }[]): Promise<void> {
+        for (let i = 0; i < files.length; i += INDEX_CHUNK) {
+            if (i > 0) await eventLoopTurn();
+            this.db.updateFiles(
+                files.slice(i, i + INDEX_CHUNK).map((file) => ({ ...file, ...emailFlagsOf(file.filename) })),
+            );
+        }
     }
 
     // -- Sync --
@@ -533,11 +542,10 @@ export class MaildirStore {
         // A mailbox with no rows yet is indexed for the first time: what it finds was discovered, not delivered.
         const indexed = dbRecords.length > 0;
 
-        // Inserts are batched because one insert per message dominates a cold index, and `received` waits on the commit.
-        const NEW_CHUNK = 250;
+        // `received` waits on each chunk's commit.
         const newEntries = [...diskFiles].filter(([id]) => !dbById.has(id));
-        for (let i = 0; i < newEntries.length; i += NEW_CHUNK) {
-            const chunk = newEntries.slice(i, i + NEW_CHUNK);
+        for (let i = 0; i < newEntries.length; i += INDEX_CHUNK) {
+            const chunk = newEntries.slice(i, i + INDEX_CHUNK);
             // events.received needs the full parse (`from`) for the notification, while insertEmails reads only the summary.
             const parsed: Email[] = [];
             for (const [id, fileName] of chunk) {
@@ -591,7 +599,7 @@ export class MaildirStore {
             const diskFilename = diskFiles.get(id);
             return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
         });
-        this.updateRows(renamed);
+        await this.updateRows(renamed);
         for (const { id, filename } of renamed) this.events.flagsChanged(id, mailbox, emailFlagsOf(filename));
 
         // Deleted messages (in DB but not on disk)
