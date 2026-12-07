@@ -137,6 +137,13 @@ export class MaildirStore {
         return isNew;
     }
 
+    public async destruct(): Promise<void> {
+        // init() can throw before the db opens, and the home destructs regardless.
+        if (this.db) {
+            await this.db.destruct();
+        }
+    }
+
     public async unwatch(): Promise<void> {
         for (const watcher of this.watchers.values()) watcher.close();
         this.watchers.clear();
@@ -203,13 +210,6 @@ export class MaildirStore {
             (stats) => `${stats.ino}:${stats.birthtimeMs}`,
             () => null,
         );
-    }
-
-    public async destruct(): Promise<void> {
-        // init() can throw before the db opens, and the home destructs regardless.
-        if (this.db) {
-            await this.db.destruct();
-        }
     }
 
     public async size(): Promise<number> {
