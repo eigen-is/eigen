@@ -1,5 +1,5 @@
 import type { Mock } from 'bun:test';
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
@@ -9,6 +9,8 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import * as imip from '../../lib/calendar/imip';
 import { getMailDomain } from '../../lib/config/server-config';
+import { getHome } from '../../lib/home';
+import { evictHome } from '../../lib/home/get-home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { boxDir } from '../mail-test-helpers';
@@ -503,4 +505,47 @@ describe('A move across the Junk boundary teaches rspamd', () => {
             }
         });
     }
+});
+
+describe('Junk empties 30 days after a message landed there', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // The expiry runs as the home opens and reads a file's change time, which no test can set, so the clock moves instead.
+    async function reopenAfter(days: number): Promise<void> {
+        await evictHome(user.id);
+        const expiry = spyOn(MaildirStore.prototype, 'expireJunk');
+        setSystemTime(new Date(Date.now() + days * DAY_MS));
+        try {
+            await getHome(user.id);
+            expect(expiry).toHaveBeenCalledTimes(1);
+            await expiry.mock.results[0]?.value;
+        } finally {
+            setSystemTime();
+            expiry.mockRestore();
+        }
+        // The home stamped its last request under the moved clock, so it is closed before the clock's return reaches it.
+        await evictHome(user.id);
+    }
+
+    test('spam leaves Junk 30 days after it landed there, while the inbox keeps its mail', async () => {
+        await deliver(message('Month-old spam', { spam: true }));
+        await deliver(message('Month-old letter'));
+        await reopenAfter(29);
+        expect(await subjectsIn('junk')).toContain('Month-old spam');
+        await reopenAfter(31);
+        expect(await subjectsIn('junk')).not.toContain('Month-old spam');
+        expect(await subjectsIn('inbox')).toContain('Month-old letter');
+    });
+
+    test('an old message reported as spam today is not aged by when it arrived', async () => {
+        const summer = new Date(Date.now() - 60 * DAY_MS);
+        const old = message('Last summer', { headers: [`Date: ${summer.toUTCString()}`] });
+        const { id } = await (await getHome(user.id)).mail.messageImport(Buffer.from(old, 'utf-8'));
+        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
+
+        await reopenAfter(29);
+        expect(await subjectsIn('junk')).toContain('Last summer');
+        await reopenAfter(31);
+        expect(await subjectsIn('junk')).not.toContain('Last summer');
+    });
 });

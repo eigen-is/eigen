@@ -6,7 +6,7 @@ Every user has one mailbox, and no team or guest has one. Mail exists only on a 
 
 A Maildir is a tree of plain files, one per message, at `eigen.mail/Maildir/` in the user's home folder, with `mail.db` beside it ([STORAGE.md § Every owner's data lives under one folder](STORAGE.md#every-owners-data-lives-under-one-folder)). Mail reaches the rest of Eigen at a few points. A draft can link Drive documents, and a send can share them with its recipients, guests included ([ACL.md](ACL.md), [GUEST-ACCESS.md](GUEST-ACCESS.md)). An invitation in an arriving mail updates the calendar ([CALENDAR.md](CALENDAR.md)). Mail counts toward the user's home-data budget together with contacts and calendar ([QUOTA.md](QUOTA.md)). And every change reaches the open app as an SSE event ([SSE.md](SSE.md)).
 
-The sections run from the store through reading, the mailbox names and the list, to drafts, sending and arrival, and end with the spam filter on port 25, which files spam in Junk and learns from the user's moves into and out of it.
+The sections run from the store through reading, the mailbox names and the list, to drafts, sending and arrival, and end with the spam filter on port 25, which files spam in Junk and learns from the user's moves into and out of it. Junk empties itself after 30 days.
 
 ## Mail is personal and sits behind a swappable store
 
@@ -199,6 +199,14 @@ The verdict is `X-Eigen-Spam: Yes`, which rspamd adds at its `add_header` score.
 ## Delivery files marked mail in Junk while the filter runs
 
 `Mail.mailboxDeliver` files a message marked `X-Eigen-Spam: Yes` in Junk, and every other message in the INBOX. It reads the mark only when `COMPOSE_PROFILES`, which the API reads from `.env.production`, holds `spam` (`isSpamFilterEnabled`, `lib/config/env.ts`). Without the filter nothing writes the mark, so a marked message lands in the INBOX, and a forged one is ignored even where Postfix's strip would miss it. Delivery parses the message once, and reads the mark from its own headers and hands the same parse to the invitation step. A message the parse refuses, such as one with a header block past 1 MiB or more than 1000 parts, goes to the INBOX with a log line, filter or not: a good mail lost in Junk is worse than spam let through, and the app indexes such a message in neither mailbox. A marked header inside an attached message routes nothing. Mail filed in Junk raises no notification, though the store's new-mail event still updates the open app, and no invitation in it reaches the calendar, so spam never writes a stranger's event there. `mail-spam-filter.test.ts` pins each case.
+
+## Junk deletes a message 30 days after its file last changed
+
+With the filter filing mail there, Junk grows on its own, and its mail counts toward the home-data budget ([QUOTA.md](QUOTA.md)). So each time a home opens, `expireJunk` (`maildir-store.ts`) deletes every Junk file whose change time is more than 30 days ago, and drops its row in the same lock hold. A rename moves a file's change time and keeps its received time, so an old message reported today gets its full 30 days, where its received time would delete it at once; Dovecot moves a message by a hardlink, or by a copy where it cannot link, and both set the change time. A held invitation goes with its message. It runs with the filter off as well, since a user or an IMAP client files mail in Junk too, and `mail-spam-filter.test.ts` pins it.
+
+Accepted: the pass runs when a home opens, as [Drive's trash purge](SOFT-DELETE.md#expired-trash-is-purged-only-when-a-home-loads) does. An IMAP login opens none, but a delivery opens a closed one, so a mailbox that receives spam is checked as it arrives, and only a home a tab keeps open for weeks waits for its next open. Reopen if Junk grows on servers whose users never close a tab.
+
+Accepted: the age is only as good as the file's change time. A file system that skips it on a rename (POSIX leaves that open; ext4, XFS, btrfs and tmpfs set it), a folder renamed into Junk over IMAP, a server clock that jumps forward, or a file-system snapshot rolled back can each delete mail in Junk before its 30 days there. Each takes the operator's or the user's own act. Reopen if one shows up in practice, with a time Eigen stores itself.
 
 ## A move across the Junk boundary teaches rspamd
 
