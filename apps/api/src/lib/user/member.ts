@@ -21,7 +21,8 @@ import { getOrgRole } from './user';
 type Login = { userId: string; providerId: string; hasPassword: boolean };
 
 // A member without a password signs in only by SSO, which takes a plain address alone, and the mark lets their first
-// sign-in open the account. A provider removed meanwhile fails the create and leaves an account an admin deletes.
+// sign-in open the account. The address is checked before lower-casing, which turns a Kelvin sign into a plain k. A
+// provider removed meanwhile fails the create and leaves an account an admin deletes.
 export async function createMember({
     name,
     email,
@@ -33,18 +34,20 @@ export async function createMember({
     password?: string;
     role?: AssignableRole;
 }): Promise<User> {
-    if (!validateEmailAddress(email)) throw new ApiError(400, `${email} is not a valid email address`);
+    const typed = email.trim();
+    const address = typed.toLowerCase();
+    if (!validateEmailAddress(address)) throw new ApiError(400, `${address} is not a valid email address`);
     if (password !== undefined) await checkPasswordLength(password);
     else if (role === 'admin') throw new ApiError(400, 'An admin signs in with a password, so set one');
-    else if (!provenSsoDomains().includes(addressDomain(email))) {
+    else if (!provenSsoDomains().includes(addressDomain(address))) {
         throw new ApiError(400, 'Without a password, the address must be on a single sign-on domain');
-    } else if (!isSsoAddress(email)) {
+    } else if (!isSsoAddress(typed)) {
         throw new ApiError(
             400,
             'Without a password, the address may only use letters, digits, dots, hyphens and underscores',
         );
     }
-    const { user } = await auth.api.createMember({ body: { name, email, password } });
+    const { user } = await auth.api.createMember({ body: { name, email: address, password } });
     if (password === undefined) allowSso([user.id]);
     if (role === 'admin') await setMemberRole(user, 'admin');
     return user;

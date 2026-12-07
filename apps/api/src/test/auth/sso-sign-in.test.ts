@@ -227,6 +227,16 @@ describe('signing in through a login system', () => {
         expect(loginsOf(id).map((login) => login.providerId)).toEqual([providerId]);
     });
 
+    test('an address typed with spaces and capitals is stored trimmed and lower-cased, and the first sign-in opens it', async () => {
+        const email = `lea-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Lea', email: ` ${email.toUpperCase()} `, role: 'member' };
+        const { id } = await assertJson<{ id: string }>(await createMember(body));
+        expect((await getUserByEmail(email))?.id).toBe(id);
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Lea' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual([providerId]);
+    });
+
     // The login system's own address must be plain to sign in, so a passwordless account with any other could never.
     test("without a password, an admin, an unproven provider's address and one that isn't plain are 400 and make nothing", async () => {
         const NOT_PLAIN = 'Without a password, the address may only use letters, digits, dots, hyphens and underscores';

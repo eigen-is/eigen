@@ -101,7 +101,7 @@ const eigenMembers = {
             },
             async (ctx) => {
                 const { internalAdapter, password } = ctx.context;
-                const email = ctx.body.email.toLowerCase();
+                const { email } = ctx.body;
                 if (await internalAdapter.findUserByEmail(email)) {
                     throw new APIError('CONFLICT', { message: 'An account with this address already exists' });
                 }

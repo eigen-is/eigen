@@ -158,6 +158,15 @@ test('with the switch on, an address that is not plain is refused under the fiel
     ]);
 });
 
+test('an address typed with spaces around it is checked and sent trimmed', async () => {
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    await type('Name', 'Kai');
+    await type('Username', ' Kai@Acme.com ');
+    expect(companySwitch()).not.toBeNull();
+    await create();
+    expect(createUser.mock.calls).toEqual([[{ name: 'Kai', email: 'kai@acme.com', role: 'member' }]]);
+});
+
 test('with the switch off, its description goes and the password field is back below it, and is sent', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
     await type('Name', 'Kai');
