@@ -1,7 +1,8 @@
 // An optimistic read must survive every order in which the inbox list and the write can land. A fake server holds
 // each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
 // only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
-// cached row says what the server says. The two attempts reverted before this design each fail one of these.
+// cached row says what the server says. The two attempts reverted before this design each fail one of these. A move
+// into Spam shows there when Spam, loaded before the move, opens again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -13,7 +14,7 @@ import { installTransferHarness, OWNER } from '../../../transfer-harness';
 installTransferHarness();
 
 const { act } = await import('react');
-const { useEmails, useToggleReadEmail } = await import('../../../../core/mail/hooks/use-emails');
+const { useEmails, useMoveEmail, useToggleReadEmail } = await import('../../../../core/mail/hooks/use-emails');
 
 function summary(id: string): EmailSummary {
     return {
@@ -41,12 +42,14 @@ function summary(id: string): EmailSummary {
 const FIRST = summary('msg-1');
 const SECOND = summary('msg-2');
 const INBOX = emailKeys.list(OWNER, 'inbox');
+const JUNK = emailKeys.list(OWNER, 'junk');
 
 type Write = { id: string; commit: () => void; ack: () => void; fail: () => void };
 
-// The server's flags, the list requests waiting for an answer and the reads waiting to be stored or answered.
+// The server's flags and moves, the list requests waiting for an answer and the reads waiting to be stored or answered.
 const server = {
     read: new Map<string, boolean>(),
+    inJunk: new Set<string>(),
     waitingLists: [] as (() => void)[],
     listRequests: 0,
     writes: [] as Write[],
@@ -56,6 +59,7 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
     globalThis.fetch = realFetch;
     server.read.clear();
+    server.inJunk.clear();
     server.waitingLists.length = 0;
     server.listRequests = 0;
     server.writes.length = 0;
@@ -66,10 +70,17 @@ function installServer(): void {
         async (input: RequestInfo | URL, init?: RequestInit) => {
             const url = input instanceof Request ? input.url : String(input);
             const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-            if (method === 'GET' && url.includes('/mailbox/inbox')) {
+            const list = url.match(/\/mailbox\/(inbox|junk)/)?.[1];
+            if (method === 'GET' && list) {
                 server.listRequests++;
-                const rows = [FIRST, SECOND].map((e) => ({ ...e, isRead: server.read.get(e.id) ?? false }));
+                const rows = [FIRST, SECOND]
+                    .filter((e) => server.inJunk.has(e.id) === (list === 'junk'))
+                    .map((e) => ({ ...e, isRead: server.read.get(e.id) ?? false }));
                 return new Promise<Response>((resolve) => server.waitingLists.push(() => resolve(Response.json(rows))));
+            }
+            if (method === 'PUT' && url.includes('/message/move')) {
+                server.inJunk.add(JSON.parse(String(init?.body)).messageId);
+                return Response.json(null);
             }
             const readRoute = url.match(/\/message\/([^/?]+)\/read/);
             if (method === 'PUT' && readRoute) {
@@ -120,6 +131,13 @@ async function storeAndAnswer(write: Write): Promise<void> {
     write.commit();
     write.ack();
     await settle();
+}
+
+function cachedIds(queryClient: QueryClient, key: readonly unknown[]): string[] | undefined {
+    return queryClient
+        .getQueryData<InfiniteData<EmailSummary[]>>(key)
+        ?.pages.flat()
+        .map((e) => e.id);
 }
 
 function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined {
@@ -254,5 +272,30 @@ describe('a mail read on a loaded list', () => {
 
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(false);
         await unmount();
+    });
+});
+
+describe('a move into Spam', () => {
+    test('shows in Spam when Spam, loaded before the move, opens again', async () => {
+        installServer();
+        const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+        const spamBefore = await renderHook(() => useEmails('junk'), queryClient);
+        await answerAllLists();
+        await spamBefore.unmount();
+
+        const inbox = await renderHook(() => useMoveEmail(), queryClient);
+        await act(async () => {
+            await inbox.latest.mutateAsync({
+                email: { ...FIRST, attachments: [], html: null, text: '' },
+                mailbox: 'Junk',
+            });
+        });
+        await settle();
+        await inbox.unmount();
+
+        const spam = await renderHook(() => useEmails('junk'), queryClient);
+        await answerAllLists();
+        expect(cachedIds(queryClient, JUNK)).toEqual([FIRST.id]);
+        await spam.unmount();
     });
 });

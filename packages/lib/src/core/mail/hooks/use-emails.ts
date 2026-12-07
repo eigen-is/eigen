@@ -297,10 +297,11 @@ function rollbackMailMutation(queryClient: QueryClient, context: MailMutationCon
 }
 
 // A message may sit in the cached list of any mailbox, so every loaded page of every list is patched. A page that
-// doesn't change keeps its reference, so its rows don't render again.
+// doesn't change keeps its reference, so its rows don't render again. A list that doesn't change isn't set at all:
+// setting it, even to the same data, marks it fresh and drops its invalidation, such as a move's target list waiting.
 function patchEmailInLists(queryClient: QueryClient, ownerId: string, messageId: string, patch: EmailListPatch): void {
     queryClient.setQueriesData<InfiniteData<EmailSummary[]>>({ queryKey: emailKeys.lists(ownerId) }, (data) => {
-        if (!data) return data;
+        if (!data) return undefined;
         let changed = false;
         const pages = data.pages.map((page) => {
             if (patch === 'remove') {
@@ -317,7 +318,7 @@ function patchEmailInLists(queryClient: QueryClient, ownerId: string, messageId:
             });
             return pageChanged ? next : page;
         });
-        return changed ? { ...data, pages } : data;
+        return changed ? { ...data, pages } : undefined;
     });
 }
 
