@@ -36,6 +36,14 @@ The backlog for the canvas apps: Slides, Vector, Stickies and the canvas engine 
 
 - **Slide and Arrange menus in Slides** (M): The Slides bar has File, Edit and Insert (`packages/ui/src/components/vector/canvas-toolbar.tsx`). The slide rows live only on a thumbnail's menu and the order rows only on an object's right-click menu. As Google Slides: a Slide menu for new, duplicate and delete, and an Arrange menu for order and align, both after Insert.
 
+- **Resize a selection of several elements** (M): `showTransform` in `CanvasEditor` (`packages/ui/src/components/vector/canvas-editor.tsx`) needs a single element, so a multiple selection gets only a dashed ring (`unionBox`) and no handles, in Slides and Vector alike. Draw `ObjectTransform` around `unionBox` and scale every element's box in one undo step. Rotated elements, bound arrows and text need care. Asked on the feedback board.
+
+- **Paste in place in Slides and Vector** (S): A paste on another slide lands where the copy was, a paste on the same slide one step down and right (`pasteAnchorOffset`, `packages/lib/src/vector/clipboard.ts`), and Vector pastes at the middle of the view. ⇧⌘V pastes at the copy's own position, through an option on `pasteAnchorOffset` that forces no offset. Sheets keeps ⇧⌘V for paste values. Asked on the feedback board.
+
+- **A comment on the canvas background** (S): The canvas already has document-level comments, a card no element anchors ([COMMENTS.md](COMMENTS.md)), but the background's right-click menu (`backgroundContextMenu` in `CanvasEditor`) has no Comment row, so in Slides and Vector they come only from Insert › Comment. Add the row. Binding the comment to the slide is a stored-format change (a frame has no `commentCardIds`) and waits. Asked on the feedback board.
+
+- **An opened sticky says which column it is in** (S): The card dialog (`CardDetail`, `packages/ui/src/components/cards/card-detail.tsx`) shows Resolve or Reopen but not the card's column, so an opened card doesn't say where its work stands. Show the column name in the meta line, client-side. A per-card move history from the `card-moved` events needs a `cardId` filter on the file-history route, since `useFileHistory` asks for the newest events of the whole file only: owner's yes first. Asked on the feedback board.
+
 ## Bugs and small fixes
 
 Verified, bounded, cheap to fix on the next touch.

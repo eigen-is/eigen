@@ -40,6 +40,8 @@ The backlog for the Docs app: the editor, its docx and PDF round trip, and the p
 
 - **A View menu** (S): Docs has no View menu, so Show outline sits in Tools (`apps/docs/src/components/docs/tools-menu.tsx`). As Google ([LAYOUT.md](LAYOUT.md#the-bars-menus-come-in-googles-order)), View holds Show outline. The shared Help menu with keyboard shortcuts is a [ROADMAP.md](ROADMAP.md) row.
 
+- **Crop a picture** (M–L): A figure (`packages/lib/src/docs/eigendoc/nodes/figure.ts`) has no crop, so cutting a picture means editing it outside Eigen and uploading again. As in Google Docs, a double-click opens a crop mode, and the figure stores a crop rectangle as a new optional attribute while the picture itself stays whole. Every renderer draws it: the editor in CSS, the PDF and HTML exports, and docx as `a:srcRect`, which import reads back. An additive change to the stored doc: owner's yes first. Asked on the feedback board.
+
 ## Bugs and small fixes
 
 Verified, bounded, cheap to fix on the next touch.
