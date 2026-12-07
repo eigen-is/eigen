@@ -53,13 +53,19 @@ You can tick **Trust this device** to skip the code check on that device for 30 
 
 If you do not have your authenticator app to hand, click **Use a backup code instead** on the sign-in screen. Enter one of your saved recovery codes in the **Backup code** field and click **Verify with backup code**.
 
+## If you lose your authenticator and your recovery codes
+
+Ask an admin of your Eigen server to remove 2FA from your account. An admin can't remove their own in Admin, so as an admin, ask another admin. You then sign in with your password alone, and Eigen sends you an email that says who removed it and when. Set up 2FA again as described above, so your account is protected again.
+
+If you are the owner of the server, no admin can do this for you. Whoever runs the server removes it with a command: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
+
 ## Turn off two-factor authentication
 
 1. Open [**Two-factor authentication**](/space/security/2fa) in Space.
 2. Click **Disable two-factor authentication**.
 3. Enter your password in the **Confirm your password** field and click **Disable**.
 
-Two-factor authentication is removed from your account straight away.
+Two-factor authentication is removed from your account straight away. Eigen also forgets every device you ticked **Trust this device** on, so once you set 2FA up again, each of them asks for the code at its next sign-in.
 
 ## App passwords for external clients
 

@@ -1,10 +1,10 @@
 ---
 title: "Reset a password from the server"
-description: "Set a new password for any account, the owner's included, with ./eigen reset-password when nobody can sign in to Admin."
+description: "Set a new password, or turn off two-factor authentication, for any account, the owner's included, when nobody can sign in to Admin."
 type: how-to
 category: Maintenance
-tags: [self-hosting, password, admin, owner, account]
-related: [admin/manage-members, account/change-password]
+tags: [self-hosting, password, admin, owner, account, two-factor]
+related: [admin/manage-members, account/change-password, account/two-factor]
 order: 120
 updated: 2026-12-08
 ---
@@ -33,3 +33,15 @@ If the account signs in with SSO, the reset ends that too, until an admin allows
 ## From Admin instead
 
 An admin who can still sign in can reset anyone's password on the [**Users**](/admin/users) page, except the owner's. Only the owner resets the owner's password there. See [Add and manage members](/support/admin/manage-members).
+
+## Remove two-factor authentication
+
+Lost the authenticator app and the recovery codes of the owner's account? Turn off its two-factor authentication (2FA) from the install folder:
+
+```bash
+./eigen reset-2fa jane@example.com
+```
+
+The account then signs in with its password alone, and its address gets an email that says 2FA was removed from the server's command line. It stays signed in where it is, and its app passwords keep working. Until 2FA is set up again, its mail, calendar, and file apps also accept the account password. Set up 2FA again after you sign in: see [Set up two-factor authentication](/support/account/two-factor).
+
+An admin can remove 2FA for anyone else in Admin: see [Remove two-factor authentication](/support/admin/manage-members#remove-two-factor-authentication).
