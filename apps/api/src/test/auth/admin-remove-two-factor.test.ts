@@ -1,11 +1,12 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
-import { twoFactor, user as userSchema } from '../../../auth-schema';
+import { account, twoFactor, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, getTestContext, hasSession } from '../setup';
+import { assertJson, authedRequest, createTestUser, getTestContext, hasSession } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
 import { trustDevice, trustedDevices, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
@@ -180,5 +181,24 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     test('an unknown user is a 404', async () => {
         const res = await removeAs(admin.sessionToken, '00000000000000000000000000000000');
         expect(res.status).toBe(404);
+    });
+});
+
+describe('the 2FA of each row on the users page', () => {
+    test('is on, off, or sso for an account without a password', async () => {
+        const ctx = await getTestContext();
+        const on = await createTestUser(address('jo'), PASSWORD, 'Jo');
+        turnOnTwoFactor(on.id);
+        const off = await createTestUser(address('kim'), PASSWORD, 'Kim');
+        const passwordless = await createTestUser(address('lea'), PASSWORD, 'Lea');
+        getAuthDrizzleDb().delete(account).where(eq(account.userId, passwordless.id)).run();
+
+        const rows = await assertJson<AdminUserRow[]>(
+            await authedRequest(ctx.alice.user.sessionToken, '/settings/users'),
+        );
+        const twoFactorOf = (id: string) => rows.find((row) => row.id === id)?.twoFactor;
+        expect(twoFactorOf(on.id)).toBe('on');
+        expect(twoFactorOf(off.id)).toBe('off');
+        expect(twoFactorOf(passwordless.id)).toBe('sso');
     });
 });

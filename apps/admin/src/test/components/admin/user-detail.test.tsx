@@ -70,6 +70,7 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
     lastActiveAt: null,
     teams: [],
     promotionNeedsPassword: false,
+    twoFactor: 'off',
 });
 
 // In a memory router, since the role's leave guard asks the router.

@@ -44,6 +44,7 @@ const user = (teams: AdminUserRow['teams']): AdminUserRow => ({
     name: 'Ada',
     email: 'ada@test.eigen.is',
     promotionNeedsPassword: false,
+    twoFactor: 'off',
     role: 'member',
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,

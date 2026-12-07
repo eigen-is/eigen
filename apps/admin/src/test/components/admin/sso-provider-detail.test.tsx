@@ -21,6 +21,7 @@ const guest = (id: string, name: string): AdminUserRow => ({
     name,
     email: `${name.toLowerCase()}@acme.com`,
     promotionNeedsPassword: false,
+    twoFactor: 'off',
     role: null,
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,

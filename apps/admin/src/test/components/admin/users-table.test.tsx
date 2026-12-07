@@ -3,7 +3,9 @@
 // account outside the organization says so, and an empty list says whether the search or the server
 // left it empty. Only a member of the organization joins the selection. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
 // for everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account
-// that may not be its member's, then allows exactly those.
+// that may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and
+// SSO for an account without a password, says in its tooltip that it covers password sign-in, sorts those without
+// 2FA first, and the guests page leaves it out.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -29,6 +31,7 @@ const { AdminUsersTable, AdminUsersToolbar } = await import('../../../components
 
 const user = (p: Partial<AdminUserRow> & { id: string; name: string; email: string }): AdminUserRow => ({
     promotionNeedsPassword: false,
+    twoFactor: 'off',
     role: 'member',
     createdAt: new Date('2026-10-01'),
     lastActiveAt: null,
@@ -141,6 +144,45 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
         [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
     );
     expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
+});
+
+// Each row's 2FA cell, the third: a check, or its text.
+const twoFactorCells = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.eigen-list-item')].map((row) => {
+        const cell = row.children[2];
+        return cell?.querySelector('svg') ? 'check' : cell?.textContent;
+    });
+const twoFactorHeader = (container: HTMLElement) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === '2FA');
+const withTwoFactor = [grace, { ...ada, twoFactor: 'on' as const }, { ...linus, twoFactor: 'sso' as const }];
+
+test('2FA shows a check for on, a dash for off, and SSO for an account without a password', async () => {
+    const table = await renderTable({ users: withTwoFactor });
+    expect(twoFactorCells(table)).toEqual(['check', '—', 'SSO']);
+});
+
+test('the 2FA header says it covers password sign-in', async () => {
+    const table = await renderTable({ users: withTwoFactor });
+    // The tooltip opens a task after the pointer moves onto its header.
+    await act(async () => {
+        twoFactorHeader(table)?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('2FA for password sign-in');
+});
+
+test('2FA sorts everyone without it first, and a second click those with it', async () => {
+    const table = await renderTable({ users: withTwoFactor });
+    await sortBy(table, '2FA');
+    expect(names(table)).toEqual(['Grace Hopper', 'Linus', 'Ada Lovelace']);
+    await sortBy(table, '2FA');
+    expect(names(table)).toEqual(['Ada Lovelace', 'Linus', 'Grace Hopper']);
+});
+
+test('the guests page has no 2FA column', async () => {
+    const table = await renderTable({ users: [linus], guests: true });
+    expect(twoFactorHeader(table)?.classList.contains('hidden')).toBe(true);
+    expect([...(twoFactorHeader(table)?.classList ?? [])].some((name) => name.endsWith(':flex'))).toBe(false);
 });
 
 async function renderToolbar(users: AdminUserRow[]) {
