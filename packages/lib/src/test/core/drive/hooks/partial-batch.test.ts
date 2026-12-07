@@ -1,7 +1,9 @@
-// A batch move, delete or permanent delete sends one request per item. When the server refuses some, the rest
-// still go through, the error names the ones that failed and why, and a retry with those sends only them. When
-// every item fails, the server's own error comes back.
+// A batch move, delete or permanent delete sends one request per drive, in turns of the route's cap. When the
+// server refuses some, the rest still go through, the error names the ones that failed and why, and a retry with
+// those sends only them. A drive whose request fails fails its own items. When every item fails, the server's own
+// error comes back.
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { MAX_BULK_PATH_IDS } from '../../../../constants/mount';
 import type { DrivePath } from '../../../../types/drive';
 import { renderHook } from '../../../render-hook';
 import { installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
@@ -35,17 +37,21 @@ const A = path('a');
 const B = path('b');
 const BAD = path('bad');
 
-// The path ids each request named, in order. The server refuses `bad`.
-const sent: string[] = [];
+// Each request the server got: its drive's route and the ids it named. It refuses `bad`, and the mount `down`
+// answers every request with an error.
+const sent: { route: string; ids: string[] }[] = [];
+const sentIds = () => sent.flatMap((request) => request.ids);
 
 beforeEach(() => {
     toasts.length = 0;
     sent.length = 0;
-    g.fetch = async (url: string) => {
-        const id = /\/(?:path|trash)\/([^/]+)/.exec(url)?.[1] ?? '';
-        sent.push(id);
-        if (id === 'bad') return new Response('No access', { status: 403 });
-        return Response.json(path(id));
+    g.fetch = async (url: string, init?: RequestInit) => {
+        const route = new URL(url).pathname;
+        const ids: string[] = JSON.parse(String(init?.body)).ids;
+        sent.push({ route, ids });
+        if (route.includes('/down/')) return new Response('Drive is down', { status: 500 });
+        const failed = ids.filter((id) => id === 'bad').map((id) => ({ id, message: 'No access' }));
+        return Response.json({ failed });
     };
 });
 
@@ -93,7 +99,7 @@ describe.each([
     test('a refused item does not stop the others, and the error names it', async () => {
         const { PartialBatchError } = await import('../../../../core/drive/hooks/writes');
         const { error } = await run(hook, [A, BAD, B]);
-        expect(sent).toEqual(['a', 'bad', 'b']);
+        expect(sentIds()).toEqual(['a', 'bad', 'b']);
         expect(error).toBeInstanceOf(PartialBatchError);
         if (!(error instanceof PartialBatchError)) return;
         expect(error.succeeded.map((p) => p.id)).toEqual(['a', 'b']);
@@ -107,13 +113,12 @@ describe.each([
         if (!(first.error instanceof PartialBatchError)) throw first.error;
         sent.length = 0;
         await run(hook, first.error.failed);
-        expect(sent).toEqual(['bad']);
+        expect(sentIds()).toEqual(['bad']);
     });
 
     test('a batch where every item failed rejects with the server error', async () => {
-        const { AppError } = await import('../../../../core/api-error');
         const { error } = await run(hook, [BAD]);
-        expect(error).toBeInstanceOf(AppError);
+        expect(error).toBeInstanceOf(Error);
         expect(toasts).toEqual(['error: No access']);
     });
 
@@ -121,5 +126,30 @@ describe.each([
         const { result } = await run(hook, [A, B]);
         expect(Array.isArray(result) && result.map((p: DrivePath) => p.id)).toEqual(['a', 'b']);
         expect(toasts).toEqual([]);
+    });
+
+    test('one request per drive, however many items it holds', async () => {
+        const other = { ...path('c'), ownerId: 'team-1', mountId: 'shared' };
+        await run(hook, [A, other, B]);
+        expect(sent.map((request) => request.ids)).toEqual([['a', 'b'], ['c']]);
+        expect(new Set(sent.map((request) => request.route.split('/').slice(2, 4).join('/')))).toEqual(
+            new Set([`${OWNER}/m1`, 'team-1/shared']),
+        );
+    });
+
+    test('a selection over the cap goes in turns', async () => {
+        const many = Array.from({ length: MAX_BULK_PATH_IDS + 1 }, (_, i) => path(`p${i}`));
+        await run(hook, many);
+        expect(sent.map((request) => request.ids.length)).toEqual([MAX_BULK_PATH_IDS, 1]);
+    });
+
+    test('a drive whose request fails fails its own items with its error, and the others go through', async () => {
+        const { PartialBatchError } = await import('../../../../core/drive/hooks/writes');
+        const down = { ...path('d'), mountId: 'down' };
+        const { error } = await run(hook, [A, down, B]);
+        if (!(error instanceof PartialBatchError)) throw error;
+        expect(error.succeeded.map((p) => p.id)).toEqual(['a', 'b']);
+        expect(error.failed).toEqual([down]);
+        expect(toasts).toEqual([`error: Failed to ${verb} 1 of 3 items: Drive is down`]);
     });
 });

@@ -54,6 +54,8 @@ const invalidateListingsSoon = debouncePerOwner(
 
 // Keyed by the viewer, whose lists these are, where the listings above are keyed by the path's owner.
 const invalidateViewerListsSoon = debouncePerOwner(invalidateViewerLists, 250, BURST_MAX_WAIT_MS);
+const invalidateChatMatchesSoon = debouncePerOwner(invalidateChatMatches, 250, BURST_MAX_WAIT_MS);
+const invalidateFileHistorySoon = debouncePerOwner(invalidateFileHistory, 250, BURST_MAX_WAIT_MS);
 
 // The sidebar keeps every drive's trash list open, so only the events that change a trash refetch it.
 const invalidateTrashSoon = debouncePerOwner(
@@ -69,7 +71,7 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
     const { path } = event;
 
     if (path.mimeType === DRIVE_MIME_CHAT || CHAT_MATCH_EVENTS.has(event.type)) {
-        invalidateChatMatches(queryClient, userId);
+        invalidateChatMatchesSoon(queryClient, userId);
     }
 
     switch (event.type) {
@@ -79,12 +81,12 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
             invalidateViewerListsSoon(queryClient, userId);
             invalidateAclUpdated(queryClient, path);
             invalidateEffectiveMembers(queryClient, path.ownerId);
-            invalidateFileHistory(queryClient, path.ownerId);
+            invalidateFileHistorySoon(queryClient, path.ownerId);
             return;
 
         // A restore and Delete history record a file event too, so the document's version list refetches with it.
         case SSEventType.DRIVE_FILE_HISTORY_UPDATED:
-            invalidateFileHistory(queryClient, path.ownerId);
+            invalidateFileHistorySoon(queryClient, path.ownerId);
             invalidateVersions(queryClient, path.ownerId, path.mountId, path.id);
             return;
 

@@ -31,10 +31,10 @@ const g = globalThis as any;
 const deleted: string[] = [];
 g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    const id = /\/path\/([^/]+)$/.exec(url)?.[1];
-    if (!id || init?.method !== 'DELETE') return Response.json([]);
-    deleted.push(id);
-    return id === 'bad' ? new Response('No access', { status: 403 }) : Response.json({ success: true });
+    if (!url.endsWith('/path/delete')) return Response.json([]);
+    const ids: string[] = JSON.parse(String(init?.body)).ids;
+    deleted.push(...ids);
+    return Response.json({ failed: ids.filter((id) => id === 'bad').map((id) => ({ id, message: 'No access' })) });
 };
 
 const { act, createElement } = await import('react');

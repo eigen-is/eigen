@@ -25,8 +25,8 @@ afterAll(() => mock.module('../../../components/drive/drive-location-field', () 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
 
-// The source ids the copy route was asked for, in order, and the drive each copy went to. The source `bad` always
-// fails. A root read answers null outside the viewer's own drive and team, as the server does for a sharee.
+// The source ids the copy route was asked for, in order, and the drive each request copied to. The server refuses
+// the source `bad`. A root read answers null outside the viewer's own drive and team, as the server does for a sharee.
 const posted: string[] = [];
 const targets: string[] = [];
 const root = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
@@ -36,15 +36,20 @@ beforeEach(() => {
     targets.length = 0;
     g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
-        const sourceId = /\/path\/([^/]+)\/copy$/.exec(url)?.[1];
         if (url.endsWith('/my-teams')) return Response.json([{ id: TEAM_ID, name: 'Team', mounts: [] }]);
         if (url.endsWith('/root')) return Response.json(readable.some((owner) => url.includes(owner)) ? root : null);
         // The runner's other hooks read too.
-        if (!sourceId) return Response.json([]);
-        posted.push(sourceId);
-        targets.push(JSON.parse(String(init?.body)).targetOwnerId);
-        if (sourceId === 'bad') return new Response('Server error', { status: 500 });
-        return Response.json(drivePath({ id: `copy-of-${sourceId}`, name: 'copy.png', mimeType: 'image/png' }));
+        if (!url.endsWith('/path/copy')) return Response.json([]);
+        const body = JSON.parse(String(init?.body));
+        const ids: string[] = body.ids;
+        posted.push(...ids);
+        targets.push(body.targetOwnerId);
+        return Response.json({
+            failed: ids.filter((id) => id === 'bad').map((id) => ({ id, message: 'Server error' })),
+            copies: ids
+                .filter((id) => id !== 'bad')
+                .map((id) => drivePath({ id: `copy-of-${id}`, name: 'copy.png', mimeType: 'image/png' })),
+        });
     };
 });
 
@@ -113,11 +118,11 @@ test('opening the picker again saves the full list again', async () => {
 test("a file on another owner's drive saves to the viewer's own drive", async () => {
     await openSaveToDrive(subjectsOf('owner-2'));
     await save();
-    expect(targets).toEqual(['owner-1', 'owner-1']);
+    expect(targets).toEqual(['owner-1']);
 });
 
 test("a file on one of the viewer's teams saves to that team's drive", async () => {
     await openSaveToDrive(subjectsOf(`team_${TEAM_ID}`));
     await save();
-    expect(targets).toEqual([`team_${TEAM_ID}`, `team_${TEAM_ID}`]);
+    expect(targets).toEqual([`team_${TEAM_ID}`]);
 });

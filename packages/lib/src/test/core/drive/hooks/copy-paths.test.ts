@@ -1,8 +1,10 @@
-// A batch copy keeps what copied when part of it fails, and says which sources failed and why, so a retry sends
-// only those and nothing lands twice. Copy to… and Save to Drive also say how many items copied, and a media
-// insert uses what copied. Make a copy lands beside its original as "Copy of" its name and says so.
+// A batch copy sends one request per drive and target folder, keeps what copied when part of it fails, and says
+// which sources failed and why, so a retry sends only those and nothing lands twice. The copies come back in the
+// order of their sources. Copy to… and Save to Drive also say how many items copied, and a media insert uses what
+// copied. Make a copy lands beside its original, named by the server, and says so.
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '../../../../types/drive';
+import type { DriveCopyDestination } from '../../../../types/drive-convert';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
 
@@ -35,21 +37,24 @@ const TARGET = { targetOwnerId: OWNER, targetMountId: 'm1', targetParentId: 'med
 const GOOD = path('good');
 const BAD = path('bad');
 
-// The source ids the copy route was asked for, in order, and the bodies. The source `bad` always fails.
+// The source ids the copy route was asked for, in order, and the body of each request. The server refuses the
+// source `bad`, and answers the copies of the others in the order of their ids.
 const posted: string[] = [];
-const bodies: unknown[] = [];
+const bodies: ({ ids: string[] } & DriveCopyDestination)[] = [];
 
 beforeEach(() => {
     toasts.length = 0;
     posted.length = 0;
     bodies.length = 0;
-    g.fetch = async (url: string, init?: RequestInit) => {
-        const sourceId = /\/path\/([^/]+)\/copy$/.exec(url)?.[1] ?? '';
-        posted.push(sourceId);
-        if (sourceId === 'bad') return new Response('Server error', { status: 500 });
+    g.fetch = async (_url: string, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body));
         bodies.push(body);
-        return Response.json(path(`copy-of-${sourceId}`, body.targetParentId));
+        posted.push(...body.ids);
+        const ids: string[] = body.ids;
+        return Response.json({
+            failed: ids.filter((id) => id === 'bad').map((id) => ({ id, message: 'Server error' })),
+            copies: ids.filter((id) => id !== 'bad').map((id) => path(`copy-of-${id}`, body.targetParentId)),
+        });
     };
 });
 
@@ -105,6 +110,14 @@ describe('useDuplicatePaths', () => {
         expect(hasKey(invalidated, ['drive', OWNER, 'mime'])).toBe(true);
     });
 
+    test('one request per folder, since one copy has one target', async () => {
+        await copy('duplicate', [path('a', 'left'), path('b', 'right'), path('c', 'left')]);
+        expect(bodies.map(({ ids, targetParentId }) => [targetParentId, ids])).toEqual([
+            ['left', ['a', 'c']],
+            ['right', ['b']],
+        ]);
+    });
+
     test('a duplicate refreshes the folder of each copy', async () => {
         const sources = [path('a', 'left'), path('b', 'right')];
         const { invalidated } = await copy('duplicate', sources);
@@ -131,9 +144,8 @@ describe('useDuplicatePaths', () => {
     });
 
     test('a batch where nothing copied rejects with the server error', async () => {
-        const { AppError } = await import('../../../../core/api-error');
         const { error } = await copy('duplicate', [BAD]);
-        expect(error).toBeInstanceOf(AppError);
+        expect(error).toBeInstanceOf(Error);
         expect(toasts).toEqual(['error: Server error']);
     });
 });
@@ -143,6 +155,13 @@ describe('useCopyToFolder', () => {
         const { result } = await copy('folder', [GOOD, path('other')]);
         expect(result?.length).toBe(2);
         expect(toasts).toEqual(['success: 2 items copied']);
+    });
+
+    test('the sources of several drives copy in one request per drive, and the copies keep their order', async () => {
+        const team = { ...path('team'), ownerId: 'team-1', mountId: 'shared' };
+        const { result } = await copy('folder', [path('x'), team, path('y')]);
+        expect(bodies.map(({ ids }) => ids)).toEqual([['x', 'y'], ['team']]);
+        expect(result?.map((p) => p.id)).toEqual(['copy-of-x', 'copy-of-team', 'copy-of-y']);
     });
 
     test('a single copy says so in the singular', async () => {
@@ -168,9 +187,8 @@ describe('useCopyToMediaFolder', () => {
 
     // A card's Save stops when its attachment did not copy.
     test('a total failure rejects with the server error', async () => {
-        const { AppError } = await import('../../../../core/api-error');
         const { error } = await copy('media', [BAD]);
-        expect(error).toBeInstanceOf(AppError);
+        expect(error).toBeInstanceOf(Error);
         expect(toasts).toEqual(['error: Server error']);
     });
 });
@@ -196,10 +214,10 @@ describe('useMakeCopy', () => {
         return outcome;
     }
 
-    test('the copy lands in the folder of its original, named "Copy of" it, and a toast says so', async () => {
+    test('the copy lands in the folder of its original, named by the server, and a toast says so', async () => {
         const { result } = await makeCopy(path('plan', 'projects'));
         expect(bodies).toEqual([
-            { targetOwnerId: OWNER, targetMountId: 'm1', targetParentId: 'projects', name: 'Copy of plan.png' },
+            { ids: ['plan'], targetOwnerId: OWNER, targetMountId: 'm1', targetParentId: 'projects' },
         ]);
         expect(result?.id).toBe('copy-of-plan');
         expect(toasts).toEqual(['success: Copy made']);

@@ -17,17 +17,19 @@ installHappyDom();
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
 
-// What the copy route was asked for: the source id and the body.
-const copies: { sourceId: string; body: unknown }[] = [];
+// The bodies the copy route was asked for.
+const copies: unknown[] = [];
 // What the recent route answers, newest first.
 let recent: DrivePath[] = [];
 g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (/\/recent(\?|$)/.test(url)) return Response.json(recent);
-    const sourceId = /\/path\/([^/]+)\/copy$/.exec(url)?.[1];
-    if (!sourceId) return Response.json([]);
-    copies.push({ sourceId, body: JSON.parse(String(init?.body)) });
-    return Response.json(drivePath({ id: `copy-of-${sourceId}`, name: 'Copy of Plan', mimeType: DRIVE_MIME_DOC }));
+    if (!url.endsWith('/path/copy')) return Response.json([]);
+    copies.push(JSON.parse(String(init?.body)));
+    return Response.json({
+        failed: [],
+        copies: [drivePath({ id: 'copy', name: 'Plan (2)', mimeType: DRIVE_MIME_DOC })],
+    });
 };
 
 let isGuest = false;
@@ -188,7 +190,7 @@ test('Make a copy shows greyed out for a reader and for an item shared with the 
     }
 });
 
-test('Make a copy copies the file beside itself as "Copy of" its name', async () => {
+test('Make a copy copies the file beside itself and leaves its name to the server', async () => {
     isGuest = false;
     copies.length = 0;
     await openFileMenu(plan);
@@ -197,10 +199,7 @@ test('Make a copy copies the file beside itself as "Copy of" its name', async ()
     );
     await act(async () => row?.click());
     expect(copies).toEqual([
-        {
-            sourceId: plan.id,
-            body: { targetOwnerId: EDITOR.id, targetMountId: 'default', targetParentId: 'root', name: 'Copy of Plan' },
-        },
+        { ids: [plan.id], targetOwnerId: EDITOR.id, targetMountId: 'default', targetParentId: 'root' },
     ]);
 });
 

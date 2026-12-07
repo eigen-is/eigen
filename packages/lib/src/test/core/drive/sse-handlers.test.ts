@@ -325,9 +325,9 @@ test('a drive event on a path someone else owns raises no toast and no notificat
 
 describe('handleDriveSSEvent — DRIVE_FILE_HISTORY_UPDATED', () => {
     test('invalidates the owner-broad file-history queries so open Activity panels refresh live', () => {
-        const { queryClient, invalidated } = trackingClient();
-
-        handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED), queryClient, VIEWER);
+        const invalidated = invalidatedBy((queryClient) =>
+            handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED), queryClient, VIEWER),
+        );
         expect(hasKey(invalidated, driveKeys.history(OWNER))).toBe(true);
     });
 
@@ -373,4 +373,20 @@ test.each([
             driveKeys.watchesAll(),
         ].map((key) => hasKey(invalidated, key)),
     ).toEqual([true, true, true, true]);
+});
+
+// A bulk move, trash or restore of 10,000 items sends one event per item, and the owner-wide lookups they touch refetch
+// once for the whole burst.
+test.each([
+    [SSEventType.DRIVE_PATH_MOVED, chatKeys.byMembersAll(VIEWER)],
+    [SSEventType.DRIVE_PATH_TRASHED, chatKeys.byMembersAll(VIEWER)],
+    [SSEventType.DRIVE_FILE_HISTORY_UPDATED, driveKeys.history(OWNER)],
+] as const)('a burst of %s events invalidates %p once', async (type, key) => {
+    const { queryClient, invalidated } = trackingClient();
+    for (let i = 0; i < 20; i++) {
+        const event = driveEvent(type);
+        handleDriveSSEvent({ ...event, path: { ...event.path, id: `item-${i}` } }, queryClient, VIEWER);
+    }
+    await Bun.sleep(400);
+    expect(invalidated.filter((seen) => JSON.stringify(seen) === JSON.stringify(key))).toHaveLength(1);
 });
