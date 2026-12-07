@@ -6,6 +6,7 @@ import type { InfiniteData, Query, QueryClient, UseInfiniteQueryResult } from '@
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
+import { inTurns } from '@workspace/lib/bulk';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -104,7 +105,7 @@ export function useMoveEmails() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids, mailbox }: { ids: readonly string[]; mailbox: string }) =>
-            inTurns(ids, async (turn) => {
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
                 const response = await mailApi({ ownerId }).message.move.put({ ids: turn, mailbox });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -127,7 +128,7 @@ export function useDeleteEmails() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids }: { ids: readonly string[] }) =>
-            inTurns(ids, async (turn) => {
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
                 const response = await mailApi({ ownerId }).message.delete.post({ ids: turn });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -151,7 +152,7 @@ export function useSetEmailFlags() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) =>
-            inTurns(ids, async (turn) => {
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
                 const response = await mailApi({ ownerId }).message.flags.put({ ids: turn, ...flags });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -181,15 +182,6 @@ async function fetchEmail(ownerId: string, messageId: string): Promise<Email> {
     const response = await mailApi({ ownerId }).message({ id: messageId }).get();
     if (response.error) throw new AppError(response);
     return response.data;
-}
-
-// A request names at most MAX_BULK_MESSAGE_IDS messages, so a larger selection goes in turns, one after another.
-async function inTurns(ids: readonly string[], send: (turn: string[]) => Promise<BulkResult>): Promise<BulkResult> {
-    const failed: BulkResult['failed'] = [];
-    for (let i = 0; i < ids.length; i += MAX_BULK_MESSAGE_IDS) {
-        failed.push(...(await send(ids.slice(i, i + MAX_BULK_MESSAGE_IDS))).failed);
-    }
-    return { failed };
 }
 
 function reportFailed(done: string) {
