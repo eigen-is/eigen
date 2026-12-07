@@ -529,15 +529,17 @@ export class Mail {
             }
         }
 
-        const filed = await this.store.move([mail.id], MAILBOX_SENT, { draft: false });
-        if (filed.failed.length > 0) throw new ApiError(500, filed.failed[0].message);
+        // From here the mail is out, and an error would make the user send it twice. So a failure to file it in Sent or
+        // to mark the message it answers is only logged.
+        const filed = await this.store.move([mail.id], MAILBOX_SENT, { draft: false }).catch((err: unknown) => {
+            console.error('mail: filing a sent message in Sent failed', err);
+            return undefined;
+        });
         // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
-        if (filed.changed.length > 0) {
+        if (filed && filed.changed.length > 0) {
             this.emit(SSEventType.MAIL_MOVED, { messageId: mail.id, mailbox: MAILBOX_DRAFTS, toMailbox: MAILBOX_SENT });
             this.emit(SSEventType.MAIL_SENT, { messageId: mail.id, mailbox: MAILBOX_SENT });
         }
-
-        // The mail is out: a reply mark that fails to stick must not fail the send, or a retry sends it twice.
         if (mail.repliedToId) {
             await this.messageSetReplied(mail.repliedToId).catch((err) =>
                 console.error('mail: marking the answered message failed', err),
