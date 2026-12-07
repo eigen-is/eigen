@@ -1,7 +1,7 @@
-// What Mail, Drive and Contacts share for a change of a whole selection: inTurns sends it to a bulk route that takes at
-// most `cap` ids per request, one turn after another, and gathers what failed into one answer, which reportFailed then
-// counts in one toast. cancelLoaded clears the way for the patch a change writes into the cache first, and
-// debounceBulkRefetch builds the refetch that the change's answer and the stream's events share.
+// Helpers a domain's change of a whole selection can share on the client: inTurns sends it to a bulk route that
+// takes at most `cap` ids per request, one turn after another, and gathers what failed into one answer, which
+// reportFailed counts in one toast. cancelLoaded clears the way for the patch a change writes into the cache first,
+// and debounceBulkRefetch builds the refetch that the change's answer and the stream's events share.
 
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { BulkResult } from '@workspace/lib/types/bulk';
