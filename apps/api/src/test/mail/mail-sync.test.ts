@@ -8,11 +8,21 @@ import type { Notification } from '@workspace/lib/types/notification';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { LocalFilesystem } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
 import { boxDir, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
+import {
+    app,
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    ensureServer,
+    eventually,
+    findOrFail,
+} from '../setup';
 
 // createTestUser hits the auth DB directly, so the setup wizard (which creates the auth schema and
 // configures the org) must have run first. Under --parallel each file boots its own server; gate on it.
@@ -213,9 +223,6 @@ describe.skipIf(isWindows)('Mail sync (Step 3: non-blocking sync + batched cold-
         test('a burst of new mail within the coalesce window upserts the mail:new row but broadcasts once', async () => {
             const sse = await collectSSE(coalesceUserId);
 
-            // The still-unindexed welcome mail (delivered with skipReconcile at home-init) surfaces as
-            // its own "new mail" discovery on the first sync below, alongside the burst — both
-            // count toward the same coalesce window.
             for (let i = 0; i < 4; i++) {
                 await deliverEmail(coalesceEmail, `Coalesce ${i}`, `body ${i}`);
             }
@@ -279,9 +286,7 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         expect(inbox.map((message) => message.subject)).toContain('Old two');
     });
 
-    // An IMAP client files a read message, or a Sent copy, into cur/, and so does a crash's repair. Only a delivery
-    // lands in new/.
-    test('a file that appears in cur/ announces no new mail, and one that lands in new/ does', async () => {
+    test('a file another program puts in cur/ or new/ announces no new mail, and a delivery does', async () => {
         const userEmail = `mailcur-${Date.now()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Cur Test');
         await initHome(user);
@@ -291,17 +296,83 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
 
         const broadcast = await announcedWhile(user, async () => {
             seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.cur`, makeEml('Filed into cur'), { flags: '' });
-            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.new`, makeEml('Delivered into new'), {
-                dir: 'new',
-            });
+            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.new`, makeEml('Dropped into new'), { dir: 'new' });
             // An import syncs the inbox and is no arrival itself.
+            await mail.messageImport(Buffer.from(makeEml('Imported')));
+            await deliverEmail(userEmail, 'Delivered', 'b');
+        });
+
+        expect(broadcast).toEqual(['Delivered']);
+        expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Delivered']);
+        const inbox = await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50);
+        expect(inbox.map((message) => message.subject)).toEqual(
+            expect.arrayContaining(['Filed into cur', 'Dropped into new', 'Imported']),
+        );
+    });
+
+    // Dovecot files an unread message an IMAP client moves in the target's new/, under its name or a new one, and the
+    // folder it left can sync first and drop its row, so the inbox finds a file it has no row for anywhere.
+    test('an unread message an IMAP client moves into the inbox announces no new mail', async () => {
+        const userEmail = `mailimapmove-${Date.now()}@test.eigen.is`;
+        const user = await createTestUser(userEmail, 'testpassword123', 'Mail IMAP Move');
+        await initHome(user);
+        await deliverEmail(userEmail, 'Indexes the inbox', 'a');
+        await dismissMailNotifications(user);
+        const mail = (await getHome(user.id)).mail;
+        // Outside the standard six, so only the read below syncs it.
+        const from = `Left-${Date.now()}`;
+        seedMaildirFolder(user.id, from);
+        const sameName = seedMaildirFile(user.id, from, `${Date.now()}.same`, makeEml('Moved under its name'), {
+            flags: '',
+        });
+        const newName = seedMaildirFile(user.id, from, `${Date.now()}.old`, makeEml('Moved under a new name'), {
+            flags: '',
+        });
+        await mail.mailboxGet(from);
+
+        const inboxNew = join(boxDir(user.id, MAILBOX_INBOX), 'new');
+        renameSync(sameName, join(inboxNew, basename(sameName).split(':')[0]));
+        renameSync(newName, join(inboxNew, basename(newName).split(':')[0].replace('.old', '.renamed')));
+        await eventually(
+            async () => ((await mail.mailboxGet(from)).length === 0 ? true : undefined),
+            'the rows dropped from the folder the files left',
+        );
+
+        // The tab's watchers and the import both sync the inbox.
+        const broadcast = await announcedWhile(user, async () => {
             await mail.messageImport(Buffer.from(makeEml('Imported')));
         });
 
-        expect(broadcast).toEqual(['Delivered into new']);
-        expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Delivered into new']);
+        expect(broadcast).toEqual([]);
+        expect(await mailNewRows(user)).toEqual([]);
         const inbox = await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50);
-        expect(inbox.map((message) => message.subject)).toContain('Filed into cur');
+        expect(inbox.map((message) => message.subject)).toEqual(
+            expect.arrayContaining(['Moved under its name', 'Moved under a new name']),
+        );
+    });
+
+    test('a delivery that a sync started by someone else indexes first still announces new mail', async () => {
+        const userEmail = `mailwatcherfirst-${Date.now()}@test.eigen.is`;
+        const user = await createTestUser(userEmail, 'testpassword123', 'Mail Watcher First');
+        await initHome(user);
+        const mail = (await getHome(user.id)).mail;
+        const renameDurable = LocalFilesystem.prototype.renameDurable.bind(new LocalFilesystem(mailRootOf(user.id)));
+        let opened: Promise<EmailSummary[]> | undefined;
+        // An open of the still unindexed inbox waits for a sync, which queues behind the delivery's write and so
+        // runs before the delivery's own.
+        const rename = spyOn(LocalFilesystem.prototype, 'renameDurable').mockImplementation((from, to) => {
+            if (to.includes(`${join('Maildir', 'new')}/`)) opened ??= mail.mailboxGet(MAILBOX_INBOX);
+            return renameDurable(from, to);
+        });
+        try {
+            await deliverEmail(userEmail, 'Indexed by another sync', 'a');
+        } finally {
+            rename.mockRestore();
+        }
+
+        expect(opened).toBeDefined();
+        expect((await opened)?.map((message) => message.subject)).toContain('Indexed by another sync');
+        expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Indexed by another sync']);
     });
 
     // As Dovecot files an unread message an IMAP client moves: into the target's new/, under the same name. Both

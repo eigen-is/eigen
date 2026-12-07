@@ -118,8 +118,7 @@ export class Mail {
         if (!isMailAppEnabled()) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
-            // Seeded, not delivered: the first sync indexes it without announcing new mail.
-            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true, arrival: false });
+            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
@@ -162,7 +161,10 @@ export class Mail {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
-        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
+        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, {
+            arrival: true,
+            receivedAt,
+        });
         // An invitation held in Junk waits for a rescue. Awaited, so the event exists before the app asks for it.
         if (parsed && !spam) {
             await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
@@ -189,7 +191,7 @@ export class Mail {
         const receivedAt = [headers.receivedDate, headers.date].find(
             (date) => date && date.getTime() >= 0 && date.getTime() <= Date.now(),
         );
-        const id = await this.store.append(MAILBOX_INBOX, bytes, { arrival: false, receivedAt });
+        const id = await this.store.append(MAILBOX_INBOX, bytes, { receivedAt });
         return { id };
     }
 

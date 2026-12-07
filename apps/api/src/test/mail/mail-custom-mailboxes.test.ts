@@ -403,7 +403,7 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
         }
     });
 
-    test('opening the folder reconciles it regardless, and that message announces new mail', async () => {
+    test('opening the folder reconciles it regardless, and a file an IMAP client filed announces no new mail', async () => {
         let messages: EmailSummary[] = [];
         for (let attempt = 0; attempt < 100; attempt++) {
             messages = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
@@ -411,7 +411,7 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
             await Bun.sleep(20);
         }
         expect(messages.map((message) => message.id)).toContain(filedId);
-        expect(await mailNotificationCount(token, userId)).toBe(1);
+        expect(await mailNotificationCount(token, userId)).toBe(0);
     });
 
     test('a folder opened again picks up what was filed while it was closed', async () => {
