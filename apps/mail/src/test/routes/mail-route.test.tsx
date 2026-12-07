@@ -7,7 +7,7 @@
 // Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in
 // Spam offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the
 // keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
-// and the cursor stays put.
+// and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -128,6 +128,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { routeTree } = await import('../../routeTree.gen');
@@ -399,6 +400,29 @@ test('a search keeps its rows on screen while it refetches', async () => {
     await open('/box/inbox');
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
+});
+
+// Mod+Z, the platform's undo key, works without the opt-in, like Delete, and never in a text field, whose own undo wins.
+const pressUndo = (target: Element | null) => {
+    const mod = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
+    return settle(() => target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ...mod, bubbles: true })));
+};
+
+test('Mod+Z in the list undoes the last move', async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    await clickMenuItem(await menuItem(0, 'Report spam'));
+    await pressUndo(row(0));
+    await waitUntil(() => moves.length === 2, 'the undo to move the message back');
+    expect(moves).toEqual(['Junk', 'INBOX']);
+});
+
+test('Mod+Z in the search field leaves the last move alone', async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    await clickMenuItem(await menuItem(0, 'Report spam'));
+    await pressUndo(document.querySelector('input[placeholder="Search emails..."]'));
+    expect(moves).toEqual(['Junk']);
 });
 
 const press = (key: string, shiftKey = false) =>

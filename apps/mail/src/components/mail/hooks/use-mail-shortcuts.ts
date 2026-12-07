@@ -1,8 +1,10 @@
 // Mail's Gmail-style keyboard shortcuts, such as `j`/`k`, `e` to archive and `g i` for Inbox. The mail route calls
 // it, so every key acts on the rows, cursor and selection the list shows. The set is off unless the user turned it
-// on, and while composing or with a dialog open. Delete and Backspace work without the opt-in.
+// on, and while composing or with a dialog open. Delete, Backspace and the platform's undo key work without the
+// opt-in.
 
 import { useHotkey, useHotkeySequence } from '@tanstack/react-hotkeys';
+import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
@@ -261,9 +263,9 @@ export function useMailShortcuts({
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             // An open email missing from the list goes back to the list, not to the top row.
-            const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
+            const neighborId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
             moveEmailByIdOnly(openEmailId, 'archive');
-            if (neighbourId) onRowClick(neighbourId);
+            if (neighborId) onRowClick(neighborId);
             else closeDetail();
             return;
         }
@@ -323,6 +325,9 @@ export function useMailShortcuts({
     useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });
 
     useHotkey('Z', () => undoLast(), { enabled });
+    // The platform's undo key works without the opt-in, as Delete does. A text field keeps its own undo, which the
+    // library would otherwise take for a Mod key.
+    useHotkey(UNDO_HOTKEY, () => undoLast(), { enabled: deleteKeysEnabled, target: surfaceRef, ignoreInputs: true });
 
     const reply = (handler: (emailId: string) => void) => {
         const id = open && openEmailId ? openEmailId : cursorId;
