@@ -7,6 +7,7 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
+import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { addressDomain, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
@@ -39,16 +40,22 @@ export async function validateSsoLogin(data: {
     // The plugin takes the domain after the first @ and Eigen after the last, so an address must have only one.
     const email = incoming.email ?? '';
     if (!provider || !validateEmailAddress(email) || addressDomain(email) !== provider.domain) {
-        return { error: 'address_not_allowed', errorDescription: "This address is not on the provider's domain" };
+        return {
+            error: SSO_REFUSALS.addressNotAllowed,
+            errorDescription: "This address is not on the provider's domain",
+        };
     }
     if (source.action === 'create-user' || !incoming.id) return;
     // A guest's account counts as marked, so once the domain is proven the plugin would link it.
     if (isGuest(await getUserById(incoming.id))) {
-        return { error: 'address_not_allowed', errorDescription: 'A guest account signs in with an emailed code' };
+        return {
+            error: SSO_REFUSALS.addressNotAllowed,
+            errorDescription: 'A guest account signs in with an emailed code',
+        };
     }
     const role = await getOrgRole(incoming.id);
     if (role !== null && role !== 'member') {
-        return { error: 'password_required', errorDescription: 'Admins sign in with their password' };
+        return { error: SSO_REFUSALS.passwordRequired, errorDescription: 'Admins sign in with their password' };
     }
     if (source.action !== 'link-account') return;
     // An unknown sub with the address of an account that already has this provider's login is another person.
@@ -57,7 +64,7 @@ export async function validateSsoLogin(data: {
         .from(account)
         .where(and(eq(account.userId, incoming.id), eq(account.providerId, providerId)))
         .get();
-    if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
+    if (login) return { error: SSO_REFUSALS.accountTaken, errorDescription: 'This account is linked to another login' };
 }
 
 // Ends every way in but the password: the sessions, the app passwords and the SSO logins. The mark goes too, or the

@@ -8,6 +8,7 @@ import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
@@ -18,7 +19,7 @@ import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
-import { getPublicApiUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -142,16 +143,20 @@ export const auth = betterAuth({
         },
         user: {
             create: {
-                // A guest is made past this hook, so every account it sees is a member. A role address, such as
-                // postmaster, is for mail alone.
+                // A guest is made past this hook, so every account here is a member's. A refusal's code sends a first
+                // SSO sign-in back to the login page; without a code the plugin answers JSON.
                 before: async (user) => {
                     if (!isMemberDomainAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
                             message: "A member's address must be on this server's domain",
+                            code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
                     if (isRoleAddress(user.email)) {
-                        throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
+                        throw new APIError('BAD_REQUEST', {
+                            message: 'This address is reserved',
+                            code: SSO_REFUSALS.addressReserved,
+                        });
                     }
                     // A member starts without the SSO mark, whatever a sign-in provider says of the address.
                     return { data: { emailVerified: false } };
@@ -302,6 +307,9 @@ export const auth = betterAuth({
     trustedOrigins: [...getTrustedOrigins(), ...getSsoPrivateOrigins()],
     appName: 'eigen',
     baseURL: AUTH_BASE_URL,
+    // Where an SSO failure goes when the sign-in names no page of its own, such as a callback whose state is lost. Its
+    // default, the API's own error page, sends a browser to the public site.
+    onAPIError: { errorURL: `${getPublicAppUrl('VITE_APP_SPACE_URL', 'http://localhost:3004/space')}/login` },
     // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
     // reset ends, or is one Eigen does not use.
     disabledPaths: [

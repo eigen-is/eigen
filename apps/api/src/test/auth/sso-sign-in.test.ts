@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
 import { and, eq } from 'drizzle-orm';
-import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
+import { account, member as memberSchema, ssoProvider, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
@@ -48,6 +48,11 @@ describe('signing in through a login system', () => {
 
     // The DNS step of the owner routes: the plugin proves the domain, then the domain becomes a member domain.
     async function prove(id: string, onDomain: string): Promise<void> {
+        await proveWithPlugin(id);
+        await updateServerConfig({ memberDomains: { [onDomain]: true } });
+    }
+
+    async function proveWithPlugin(id: string): Promise<void> {
         const { domainVerificationToken } = await auth.api.requestDomainVerification({
             body: { providerId: id },
             headers: ownerHeaders(),
@@ -58,7 +63,6 @@ describe('signing in through a login system', () => {
         } finally {
             lookup.mockRestore();
         }
-        await updateServerConfig({ memberDomains: { [onDomain]: true } });
     }
 
     beforeAll(async () => {
@@ -248,6 +252,45 @@ describe('signing in through a login system', () => {
                 .getSetCookie()
                 .some((cookie) => cookie.startsWith('better-auth.session_token=')),
         }).toEqual({ sentTo: [], attackerSignedIn: false });
+    });
+
+    test('a refusal and a state that cannot be read land on the login page with a code', async () => {
+        const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: 'max@other.org', name: 'Max' });
+        expect(off.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        const signIn = await beginSignIn(providerId);
+        const code = codeFor({ sub: crypto.randomUUID(), email: `kim-${crypto.randomUUID()}@${domain}`, name: 'Kim' });
+        const lost = await returnWith({ ...signIn, state: 'not-a-state' }, code);
+        expect(lost.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        expect(refusal(lost)).toBe('state_mismatch');
+    });
+
+    // A role address is reserved on the mail domain only, so this provider signs people in for the mail domain.
+    test('a first sign-in as a role address lands on the login page as reserved', async () => {
+        const mailProviderId = crypto.randomUUID();
+        await register(mailProviderId, getMailDomain());
+        await prove(mailProviderId, getMailDomain());
+        try {
+            const email = `postmaster@${getMailDomain()}`;
+            const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Post Master' });
+            expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+            expect(refusal(res)).toBe('address_reserved');
+            expect(await getUserByEmail(email)).toBeNull();
+        } finally {
+            getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, mailProviderId)).run();
+        }
+    });
+
+    // As when the DNS step stopped after the plugin's proof.
+    test('a first sign-in on a proven domain that is no member domain yet lands on the login page as not allowed', async () => {
+        const halfwayId = crypto.randomUUID();
+        const halfway = `stub-${crypto.randomUUID()}.com`;
+        await register(halfwayId, halfway);
+        await proveWithPlugin(halfwayId);
+        const email = `ivo-${crypto.randomUUID()}@${halfway}`;
+        const res = await signInAs(halfwayId, { sub: crypto.randomUUID(), email, name: 'Ivo' });
+        expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        expect(refusal(res)).toBe('address_not_allowed');
+        expect(await getUserByEmail(email)).toBeNull();
     });
 
     test('a provider whose domain is not proven signs nobody in', async () => {
