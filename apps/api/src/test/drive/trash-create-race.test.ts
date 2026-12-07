@@ -87,7 +87,6 @@ describe('a write into a folder that goes to the trash', () => {
                         mount.id,
                         doc.id,
                         { drive: home.drive, mountId: mount.id, parentId: folder.id },
-                        'copy',
                         home.user,
                     )
                     .catch((e: unknown) => e),

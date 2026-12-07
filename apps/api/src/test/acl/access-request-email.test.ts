@@ -11,9 +11,9 @@ import {
     assertJson,
     authedRequest,
     createTestGuest,
-    driveDelete,
     driveGet,
     drivePost,
+    driveTrash,
     eventually,
     firstMountId,
     getTestContext,
@@ -159,7 +159,7 @@ describe('Access-request email', () => {
     test('a missing or trashed path answers 200 and notifies and mails nobody', async () => {
         const { spy, toAlice } = await catchMail();
         const doc = await createDoc('access-request-trashed');
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}`);
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [doc.id]);
 
         expect((await requestAccess('no-such-path')).status).toBe(200);
         expect((await requestAccess(doc.id)).status).toBe(200);

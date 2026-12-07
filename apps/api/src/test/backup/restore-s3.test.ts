@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { packFolder } from '../../lib/backup/archive';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
@@ -19,6 +20,7 @@ import {
     assertJson,
     authedRequest,
     createTestUser,
+    driveTrash,
     driveUpload,
     getTestContext,
     openMountMetadata,
@@ -136,9 +138,9 @@ describe('Backup restore of an s3 mount', () => {
             root.id,
             new File([TEXT_BYTES], 'binned.txt', { type: 'text/plain' }),
         );
-        expect(
-            (await authedRequest(token, `/drive/${userId}/${MOUNT_ID}/path/${binned.id}`, { method: 'DELETE' })).status,
-        ).toBe(200);
+        expect(await assertJson<BulkResult>(await driveTrash(token, userId, MOUNT_ID, [binned.id]))).toEqual({
+            failed: [],
+        });
         const savedVersion = await assertJson<DrivePath>(
             await authedRequest(token, `/drive/${userId}/${MOUNT_ID}/file/${doc.id}/versions/save`, {
                 method: 'POST',

@@ -47,7 +47,6 @@ describe('opening a document copy before its data.db lands', () => {
                 mountId,
                 source.id,
                 { drive: home.drive, mountId, parentId: rootId },
-                'copy-source copy',
                 home.user,
             );
         } finally {

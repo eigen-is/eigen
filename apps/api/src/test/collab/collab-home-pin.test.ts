@@ -10,7 +10,7 @@ import * as decoding from 'lib0/decoding';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveDelete, driveGet, drivePost, getTestContext } from '../setup';
+import { createTestUser, driveGet, drivePost, driveTrash, getTestContext } from '../setup';
 
 // An open collab socket holds the Home of the document's owner, so the Home never goes idle under an editor. A Home
 // that closes anyway, such as for a restore or a deletion, closes the socket with the retry close, and the tab
@@ -140,7 +140,7 @@ describe('a collab socket holds its Home', () => {
         const socket = openSocket(user.sessionToken, `${socketBase}/${doc.id}`);
         await waitFor(socket.synced, 10_000);
 
-        await driveDelete(user.sessionToken, user.id, 'default', `path/${doc.id}`);
+        await driveTrash(user.sessionToken, user.id, 'default', [doc.id]);
 
         const { code } = await socket.closed;
         expect(code).not.toBe(COLLAB_STORAGE_UNAVAILABLE_CLOSE);

@@ -19,9 +19,13 @@ import {
     chatPost,
     collectSSE,
     createTestGuest,
+    driveDeleteForever,
     driveGet,
+    driveMove,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     driveUpload,
     driveUploadMultiple,
     eventually,
@@ -196,9 +200,7 @@ describe('File watch + fan-out', () => {
         await watch(bobToken, folder.id);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'doomed.txt'));
 
-        const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}`, {
-            method: 'DELETE',
-        });
+        const res = await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
         expect(res.status).toBe(200);
 
         const notifications = await notificationsWhen(
@@ -217,10 +219,8 @@ describe('File watch + fan-out', () => {
         await watch(bobToken, folder.id);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'phoenix.txt'));
 
-        await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}`, { method: 'DELETE' });
-        const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/trash/${file.id}/restore`, {
-            method: 'POST',
-        });
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
+        const res = await driveRestore(aliceToken, aliceOwnerId, mountId, [file.id]);
         expect(res.status).toBe(200);
 
         // Same tag as the trash notification — the upsert leaves the latest verb
@@ -243,7 +243,7 @@ describe('File watch + fan-out', () => {
         await watch(ctx.charlie.user.sessionToken, newParent.id);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, oldParent.id, new File(['x'], 'mover.txt'));
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${file.id}/move`, { targetParentId: newParent.id });
+        await driveMove(aliceToken, aliceOwnerId, mountId, [file.id], newParent.id);
 
         const tag = fileEventTag(aliceOwnerId, mountId, file.id);
         const bobMoved = (
@@ -269,10 +269,8 @@ describe('File watch + fan-out', () => {
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'gone.txt'));
         await watch(bobToken, file.id);
 
-        await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}`, { method: 'DELETE' });
-        const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/trash/${file.id}`, {
-            method: 'DELETE',
-        });
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
+        const res = await driveDeleteForever(aliceToken, aliceOwnerId, mountId, [file.id]);
         expect(res.status).toBe(200);
 
         const deleteTag = fileEventTag(aliceOwnerId, mountId, file.id);
@@ -298,16 +296,14 @@ describe('File watch + fan-out', () => {
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'orphan.txt'));
         await watch(bobToken, file.id);
 
-        await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}`, { method: 'DELETE' });
-        await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${folder.id}`, { method: 'DELETE' });
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [folder.id]);
         const alice = await getHome(aliceOwnerId);
         const emit = spyOn(alice.drive, 'emit');
         let res: Response;
         let emitted: string[];
         try {
-            res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/trash/${folder.id}`, {
-                method: 'DELETE',
-            });
+            res = await driveDeleteForever(aliceToken, aliceOwnerId, mountId, [folder.id]);
         } finally {
             emitted = emit.mock.calls.map(([type, path]) => `${type} ${path.id}`);
             emit.mockRestore();
@@ -329,7 +325,7 @@ describe('File watch + fan-out', () => {
         await watch(bobToken, folder.id);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'silent.txt'));
 
-        await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}`, { method: 'DELETE' });
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
 
         // A trashed item takes no ACL change, so no acl-changed event can follow the trash.
         const acl = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}/acl`, {

@@ -16,11 +16,13 @@ import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
+    bulkFailures,
     chatGet,
     chatPost,
     createTestGuest,
     driveGet,
     drivePost,
+    driveTrash,
     eventually,
     findOrFail,
     firstMountId,
@@ -1340,13 +1342,8 @@ describe('Chat', () => {
                 { fileName: 'Deletable Chat' },
             );
 
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chat.id}`,
-                { method: 'DELETE' },
-            );
-            const data = (await res.json()) as { success: boolean };
-            expect(data.success).toBe(true);
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [chat.id]);
+            expect(await bulkFailures(res)).toEqual([]);
 
             const contents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,

@@ -31,9 +31,9 @@ import {
     authedRequest,
     createTeam,
     createTestUser,
-    driveDelete,
     driveGetList,
     drivePost,
+    driveTrash,
     driveUpload,
     findOrFail,
     getTestContext,
@@ -158,7 +158,7 @@ describe('Backup snapshotHome', () => {
             root.id,
             new File([TEST_PNG_BYTES], 'trashed.png', { type: 'image/png' }),
         );
-        await driveDelete(alice.sessionToken, alice.id, defaultMountId, `path/${trashed.id}`);
+        await driveTrash(alice.sessionToken, alice.id, defaultMountId, [trashed.id]);
         const kept = await driveUpload<DrivePath>(
             alice.sessionToken,
             alice.id,

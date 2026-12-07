@@ -3,6 +3,7 @@ import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupJob, BackupLevel, BackupManifest, BackupReason } from '@workspace/lib/types/backup';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { SERVER_ARCHIVE_PREFIX } from '@workspace/lib/validation';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -18,7 +19,16 @@ import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import type * as homeRelay from '../../lib/home/home-relay';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUserOnStorage, drivePost, driveUpload, TEST_DATA_DIR } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestUserOnStorage,
+    drivePost,
+    driveRestore,
+    driveTrash,
+    driveUpload,
+    TEST_DATA_DIR,
+} from '../setup';
 
 export async function waitForJob(id: string): Promise<BackupJob> {
     for (let attempt = 0; attempt < 2400; attempt++) {
@@ -175,10 +185,9 @@ const MOUNT_ID = 'default';
 const mountData = (homeDir: string) => join(homeDir, PATHS.DRIVE.ROOT, MOUNT_ID, PATHS.DRIVE.DATA_DIR);
 
 async function trash(user: TestUser, pathId: string): Promise<void> {
-    const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${MOUNT_ID}/path/${pathId}`, {
-        method: 'DELETE',
+    expect(await assertJson<BulkResult>(await driveTrash(user.sessionToken, user.id, MOUNT_ID, [pathId]))).toEqual({
+        failed: [],
     });
-    expect(res.status).toBe(200);
 }
 
 export async function realShapeHome(): Promise<RealShapeHome> {
@@ -250,7 +259,8 @@ export async function expectRealShapeServed({ user, ids }: RealShapeHome): Promi
     const trash = await assertJson<DrivePath[]>(await drive('trash'));
     expect(trash.map((item) => item.name).sort()).toEqual(['Old', 'Trashed Doc.eigendoc', 'trashed.txt']);
     expect(await (await drive(`file/${ids.renamed}/download`)).text()).toBe('renamed bytes');
-    expect((await drive(`trash/${ids.trashed}/restore`, { method: 'POST' })).status).toBe(200);
+    const restored = await driveRestore(user.sessionToken, user.id, MOUNT_ID, [ids.trashed]);
+    expect(await assertJson<BulkResult>(restored)).toEqual({ failed: [] });
     expect(await (await drive(`file/${ids.trashed}/download`)).text()).toBe('trashed bytes');
     expect(await assertJson<unknown[]>(await drive(`file/${ids.versioned}/versions`))).toHaveLength(1);
 }

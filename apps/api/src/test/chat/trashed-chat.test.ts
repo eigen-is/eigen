@@ -1,7 +1,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, chatPost, driveGet, drivePost, drivePut, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    chatPost,
+    driveGet,
+    drivePost,
+    drivePut,
+    driveRestore,
+    driveTrash,
+    getTestContext,
+} from '../setup';
 
 const MOUNT = 'default';
 
@@ -26,7 +36,7 @@ describe('A trashed chat', () => {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
         await chatPost(token, aliceId, MOUNT, `${chat.id}/messages`, { content: 'keep me' });
-        await authedRequest(token, `/drive/${aliceId}/${MOUNT}/path/${chat.id}`, { method: 'DELETE' });
+        await driveTrash(token, aliceId, MOUNT, [chat.id]);
     });
 
     test('refuses the owner', async () => {
@@ -39,7 +49,7 @@ describe('A trashed chat', () => {
 
     test('restores with its history', async () => {
         const token = ctx.alice.user.sessionToken;
-        await drivePost(token, ctx.alice.user.id, MOUNT, `trash/${chat.id}/restore`, {});
+        await driveRestore(token, ctx.alice.user.id, MOUNT, [chat.id]);
         const messages = await assertJson<ChatMessage[]>(await getMessages(token));
         expect(messages.map((m) => m.content)).toContain('keep me');
     });

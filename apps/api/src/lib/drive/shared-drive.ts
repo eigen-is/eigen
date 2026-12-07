@@ -3,7 +3,8 @@
 // and checks the caller's access before it passes the call on. It does not extend Drive, on purpose:
 // getSharedDrive returns Drive | SharedDrive, so a route can only call a method that has a wrapper here.
 
-import type { DrivePath, DrivePathDetails, EigenDocType } from '@workspace/lib/types/drive';
+import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { DriveCopyResult, DrivePath, DrivePathDetails, EigenDocType } from '@workspace/lib/types/drive';
 import type {
     DriveACLDelta,
     DriveAccessCheckResult,
@@ -30,6 +31,7 @@ import { referenceOfUser } from '../user/references';
 import type { ReaderAccess } from './acl';
 import { callerOf, canReadFromAncestors, isRawDatabase, readerAccess } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
+import { eachPath } from './bulk';
 import type { ContentWriteOptions, ContentWriteResult, CopyTarget, Drive } from './drive';
 import type { LockManager } from './lock-manager';
 
@@ -282,9 +284,11 @@ export class SharedDrive {
         return this.drive.updatePathDetails(mountId, pathId, details);
     }
 
-    public async movePath(mountId: string, pathId: string, targetParentId: string): Promise<DrivePath> {
-        await this.requireMove(mountId, pathId, targetParentId);
-        return this.drive.movePath(mountId, pathId, targetParentId, this.user);
+    public async movePaths(mountId: string, ids: readonly string[], targetParentId: string): Promise<BulkResult> {
+        return eachPath(this.drive, mountId, ids, false, async (id) => {
+            await this.requireMove(mountId, id, targetParentId);
+            await this.drive.movePath(mountId, id, targetParentId, this.user);
+        });
     }
 
     // Write on the folder covers the path the move replaces, as access only widens down a chain of folders. A MOVE
@@ -321,14 +325,13 @@ export class SharedDrive {
     }
 
     // Access to the target folder is the target's to check, as it can be another owner's drive.
-    public async copyPath(
-        mountId: string,
-        srcPathId: string,
-        to: CopyTarget,
-        desiredName: string | undefined,
-    ): Promise<DrivePath> {
-        const check = await this.requireCopy(mountId, srcPathId);
-        return this.drive.copyPath(mountId, srcPathId, to, desiredName, this.user, check);
+    public async copyPaths(mountId: string, ids: readonly string[], to: CopyTarget): Promise<DriveCopyResult> {
+        const copies: DrivePath[] = [];
+        const { failed } = await eachPath(this.drive, mountId, ids, false, async (id) => {
+            const check = await this.requireCopy(mountId, id);
+            copies.push(await this.drive.copyPath(mountId, id, to, this.user, check));
+        });
+        return { failed, copies };
     }
 
     // The copy trashes or writes over what holds the name, which write on the folder covers, as for movePathOver.
@@ -364,14 +367,13 @@ export class SharedDrive {
         destParentId: string,
         source: Mount,
         src: DrivePath,
-        desiredName: string | undefined,
         _user: User,
         check: CheckCopy | undefined,
     ): Promise<DrivePath> {
         const memberships = await getMemberships(this.user.id);
         await this.requireRead(mountId, destParentId, memberships);
         await this.requireWrite(mountId, destParentId, memberships, 'No write permission on target folder');
-        return this.drive.receiveCopy(mountId, destParentId, source, src, desiredName, this.user, check);
+        return this.drive.receiveCopy(mountId, destParentId, source, src, this.user, check);
     }
 
     public async flushContainerDb(mountId: string, containerId: string): Promise<void> {
@@ -399,9 +401,13 @@ export class SharedDrive {
         return this.drive.deletePath(mountId, pathId, this.user);
     }
 
-    public async restorePath(mountId: string, pathId: string): Promise<void> {
+    public async deletePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
+        return eachPath(this.drive, mountId, ids, false, (id) => this.deletePath(mountId, id));
+    }
+
+    public async restorePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
         await this.requireDriveOwner('Only the drive owner can restore from trash');
-        return this.drive.restorePath(mountId, pathId, this.user);
+        return this.drive.restorePaths(mountId, ids, this.user);
     }
 
     public async listTrash(mountId: string): Promise<DrivePath[]> {
@@ -412,6 +418,11 @@ export class SharedDrive {
     public async permanentlyDelete(mountId: string, pathId: string): Promise<void> {
         await this.requireDriveOwner('Only the drive owner can permanently delete from trash');
         return this.drive.permanentlyDelete(mountId, pathId, this.user);
+    }
+
+    public async permanentlyDeletePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
+        await this.requireDriveOwner('Only the drive owner can permanently delete from trash');
+        return this.drive.permanentlyDeletePaths(mountId, ids, this.user);
     }
 
     public async emptyTrash(mountId: string): Promise<void> {

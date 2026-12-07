@@ -14,10 +14,10 @@ import {
     chatPost,
     createTestGuest,
     createTestUser,
-    driveDelete,
     driveGet,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     firstMountId,
     getTestContext,
@@ -96,7 +96,6 @@ describe('Drive content-index', () => {
             mountId,
             src.id,
             { drive: home.drive, mountId, parentId: rootId },
-            'rt-copydst',
             home.user,
         );
         await flushContentReindex(home.drive);
@@ -266,8 +265,8 @@ describe('Drive content-index', () => {
         const up = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, file);
         await flushContentReindex(home.drive);
         expect((await searchFile('zappotoken')).file.some((h) => h.id === up.id)).toBe(true);
-        // driveDelete trashes the path; search filters on trashedAt IS NULL so it disappears.
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${up.id}`);
+        // The trash keeps the row; search filters on trashedAt IS NULL so it disappears.
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [up.id]);
         expect((await searchFile('zappotoken')).file.some((h) => h.id === up.id)).toBe(false);
     });
 

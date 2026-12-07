@@ -15,10 +15,12 @@ import {
     collectSSE,
     createTeam,
     createTestUser,
-    driveDelete,
     driveGet,
+    driveMove,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     driveUpload,
     firstMountId,
     getTestContext,
@@ -200,10 +202,8 @@ describe('a drive change inside a shared folder', () => {
         const moved = await createFolder(token, ctx.alice.user.id, aliceMountId, sharedFolder.id, 'sse-moved');
         const trashed = await createFolder(token, ctx.alice.user.id, aliceMountId, sharedFolder.id, 'sse-trashed');
         const bobSSE = await collectSSE(ctx.bob.user.id);
-        await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${moved.id}/move`, {
-            targetParentId: privateFolder.id,
-        });
-        await driveDelete(token, ctx.alice.user.id, aliceMountId, `path/${trashed.id}`);
+        await driveMove(token, ctx.alice.user.id, aliceMountId, [moved.id], privateFolder.id);
+        await driveTrash(token, ctx.alice.user.id, aliceMountId, [trashed.id]);
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id));
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_TRASHED, trashed.id));
         bobSSE.stop();
@@ -264,11 +264,11 @@ describe('a change to a folder above a shared path', () => {
         const bobSSE = await collectSSE(ctx.bob.user.id);
         const charlieSSE = await collectSSE(ctx.charlie.user.id);
 
-        await driveDelete(token, ownerId, aliceMountId, `path/${folder.id}`);
+        await driveTrash(token, ownerId, aliceMountId, [folder.id]);
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_TRASHED, folder.id));
-        await authedRequest(token, `/drive/${ownerId}/${aliceMountId}/trash/${folder.id}/restore`, { method: 'POST' });
+        await driveRestore(token, ownerId, aliceMountId, [folder.id]);
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_RESTORED, folder.id));
-        await drivePut(token, ownerId, aliceMountId, `path/${folder.id}/move`, { targetParentId: target.id });
+        await driveMove(token, ownerId, aliceMountId, [folder.id], target.id);
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_MOVED, folder.id));
         await settle();
         bobSSE.stop();
@@ -286,7 +286,7 @@ describe('a change to a folder above a shared path', () => {
         await share(inner.id, ctx.bob.user, true);
         const bobSSE = await collectSSE(ctx.bob.user.id);
 
-        await driveDelete(token, ownerId, aliceMountId, `path/${folder.id}`);
+        await driveTrash(token, ownerId, aliceMountId, [folder.id]);
         const isTrashed = driveEvent(SSEventType.DRIVE_PATH_TRASHED, folder.id);
         await bobSSE.next(isTrashed);
         await settle();

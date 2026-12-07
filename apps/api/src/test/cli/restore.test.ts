@@ -19,6 +19,7 @@ import {
 import { basename, dirname, join, relative } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupLevel, ServerArchiveManifest } from '@workspace/lib/types/backup';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { CANNOT_OPEN, DECLINED } from '../../cli/install';
@@ -68,6 +69,7 @@ import {
     authedRequest,
     createTeam,
     createTestUser,
+    driveTrash,
     driveUpload,
     getTestContext,
     openMountMetadata,
@@ -438,10 +440,8 @@ beforeAll(async () => {
         new File(['trashed bytes'], 'trashed.txt'),
     );
     trashedId = trashed.id;
-    const deleted = await authedRequest(alice.sessionToken, `/drive/${alice.id}/${aliceMountId}/path/${trashedId}`, {
-        method: 'DELETE',
-    });
-    expect(deleted.status).toBe(200);
+    const deleted = await driveTrash(alice.sessionToken, alice.id, aliceMountId, [trashedId]);
+    expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
     // Trashed long ago, so a purge at the next boot would take it: the restore has to start its clock over.
     const live = openMountMetadata(join((await getHome(alice.id)).homeDir, 'mounts', aliceMountId, 'metadata.db'));
     try {

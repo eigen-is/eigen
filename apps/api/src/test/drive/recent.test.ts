@@ -22,10 +22,12 @@ import {
     createTeam,
     createTestGuest,
     createTestUser,
-    driveDelete,
+    driveDeleteForever,
     driveGet,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     driveUpload,
     eventually,
     findOrFail,
@@ -297,7 +299,7 @@ describe('Recent records an open', () => {
     test("and none of a trashed document's socket", async () => {
         const viewer = await newViewer();
         const doc = await create(viewer, 'doc');
-        await driveDelete(viewer.sessionToken, viewer.id, doc.mountId, `path/${doc.id}`);
+        await driveTrash(viewer.sessionToken, viewer.id, doc.mountId, [doc.id]);
         await expect(openSocket(viewer, doc)).rejects.toThrow();
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(doc.id);
@@ -607,16 +609,10 @@ describe('Recent lists', () => {
         await openInEditor(viewer, file);
         await waitForRow(viewer, file);
 
-        await driveDelete(viewer.sessionToken, viewer.id, file.mountId, `path/${file.id}`);
+        await driveTrash(viewer.sessionToken, viewer.id, file.mountId, [file.id]);
         expect(await listedIds(viewer)).not.toContain(file.id);
 
-        const res = await authedRequest(
-            viewer.sessionToken,
-            `/drive/${viewer.id}/${file.mountId}/trash/${file.id}/restore`,
-            {
-                method: 'POST',
-            },
-        );
+        const res = await driveRestore(viewer.sessionToken, viewer.id, file.mountId, [file.id]);
         expect(res.status).toBe(200);
         expect(await listedIds(viewer)).toContain(file.id);
     });
@@ -627,8 +623,8 @@ describe('Recent lists', () => {
         await openInEditor(viewer, file);
         await waitForRow(viewer, file);
 
-        await driveDelete(viewer.sessionToken, viewer.id, file.mountId, `path/${file.id}`);
-        await driveDelete(viewer.sessionToken, viewer.id, file.mountId, `trash/${file.id}`);
+        await driveTrash(viewer.sessionToken, viewer.id, file.mountId, [file.id]);
+        await driveDeleteForever(viewer.sessionToken, viewer.id, file.mountId, [file.id]);
         expect(await listedIds(viewer)).not.toContain(file.id);
         expect(await storedIds(viewer)).toContain(file.id);
     });

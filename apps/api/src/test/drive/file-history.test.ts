@@ -23,10 +23,12 @@ import {
     assertJson,
     authedRequest,
     collectSSE,
-    driveDelete,
     driveGet,
+    driveMove,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     driveUpload,
     eventually,
     getTestContext,
@@ -515,9 +517,7 @@ describe('Drive history recording', () => {
         const file = new File(['content'], 'moveme.txt', { type: 'text/plain' });
         const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, folder1.id, file);
 
-        await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${uploaded.id}/move`, {
-            targetParentId: folder2.id,
-        });
+        await driveMove(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id], folder2.id);
         const res = await authedRequest(
             aliceToken,
             `/drive/${aliceOwnerId}/${aliceMountId}/path/${uploaded.id}/history`,
@@ -547,13 +547,9 @@ describe('Drive history recording', () => {
         const file = new File(['content'], 'trashme.txt', { type: 'text/plain' });
         const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, aliceRootId, file);
 
-        await driveDelete(aliceToken, aliceOwnerId, aliceMountId, `path/${uploaded.id}`);
+        await driveTrash(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id]);
 
-        const restoreRes = await authedRequest(
-            aliceToken,
-            `/drive/${aliceOwnerId}/${aliceMountId}/trash/${uploaded.id}/restore`,
-            { method: 'POST' },
-        );
+        const restoreRes = await driveRestore(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id]);
         expect(restoreRes.status).toBe(200);
 
         const res = await authedRequest(
@@ -584,7 +580,6 @@ describe('Drive history recording', () => {
             aliceMountId,
             folder.id,
             { drive: home.drive, mountId: aliceMountId, parentId: destFolder.id },
-            'CopiedFolder',
             actor!,
         );
 
@@ -735,9 +730,7 @@ describe('Drive history recording', () => {
         const aliceSse = await collectSSE(aliceOwnerId);
         const bobSse = await collectSSE(ctx.bob.user.id);
 
-        await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${uploaded.id}/move`, {
-            targetParentId: dest.id,
-        });
+        await driveMove(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id], dest.id);
 
         const isHistoryEvent = (e: SSEvent): boolean => e.type === SSEventType.DRIVE_FILE_HISTORY_UPDATED;
         await waitFor(() => aliceSse.events.some(isHistoryEvent) && bobSse.events.some(isHistoryEvent));

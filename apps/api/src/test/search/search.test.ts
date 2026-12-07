@@ -8,10 +8,10 @@ import {
     app,
     assertJson,
     authedRequest,
-    driveDelete,
     driveGet,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     findOrFail,
     firstMountId,
@@ -697,7 +697,7 @@ describe('Drive search', () => {
         const id = await createFolder('crinklepuff trash candidate');
         expect(home.drive.search({ q: 'crinklepuff', limit: 20 }).some((h) => h.id === id)).toBe(true);
 
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${id}`);
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [id]);
 
         expect(home.drive.search({ q: 'crinklepuff', limit: 20 })).toEqual([]);
     });

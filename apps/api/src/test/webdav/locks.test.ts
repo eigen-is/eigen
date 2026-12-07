@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { parseXml, xmlChild } from '../../lib/core/xml';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { drivePut, getTestContext } from '../setup';
+import { driveMove, drivePut, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV LOCK/UNLOCK', () => {
@@ -425,9 +425,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
             const root = await drive.getRootFolder(mountId);
             if (!file || !root) throw new Error('expected the file and the root');
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(1);
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${file.id}/move`, {
-                targetParentId: root.id,
-            });
+            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [file.id], root.id);
             expect((await drive.getPath(mountId, file.id))?.parentId).toBe(root.id);
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(0);
 

@@ -1,15 +1,20 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { DrivePath } from '@workspace/lib/types/drive';
+import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import { ApiError } from '../../lib/core';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import {
+    assertJson,
     authedRequest,
+    bulkFailures,
+    driveCopy,
     driveGet,
     driveGetList,
+    driveMove,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     findOrFail,
     getTestContext,
@@ -20,6 +25,17 @@ import {
 // Inside a document a person only adds a file to its media/ or a thread to its chat/. Every other add there is
 // refused, and so is every change to something inside it, the owner's included, all with one 423.
 const REFUSED = '423 Cannot change the inside of a document';
+
+async function outcome(res: Response): Promise<string> {
+    return `${res.status} ${await res.text()}`;
+}
+
+// A bulk route answers 200 and names each path it refused, so a refusal of one path reads as the 423 of one write.
+async function bulkOutcome(res: Response): Promise<string> {
+    if (res.status !== 200) return outcome(res);
+    const failures = await bulkFailures(res);
+    return failures.length === 0 ? '200 done' : `423 ${failures.join(', ')}`;
+}
 
 describe('Container write guard', () => {
     let ctx: TestContext;
@@ -194,7 +210,7 @@ describe('Container write guard', () => {
             const refusals: string[] = [];
             for (const token of [ctx.bob.user.sessionToken, alice()]) {
                 const into = [doc, media, chat, versions, thread, threadMedia];
-                const writes: Record<string, Response> = {};
+                const writes: Record<string, Response | string> = {};
                 for (const target of into) {
                     writes[`folder in ${target.name}`] = await request(
                         token,
@@ -212,43 +228,29 @@ describe('Container write guard', () => {
                         `folder/${target.id}/create/doc`,
                         { fileName: 'nested' },
                     );
-                    writes[`folder copy into ${target.name}`] = await request(
-                        token,
-                        aliceId(),
-                        'POST',
-                        `path/${plainFolder.id}/copy`,
-                        { targetOwnerId: aliceId(), targetMountId: mountId, targetParentId: target.id },
+                    const to = { targetOwnerId: aliceId(), targetMountId: mountId, targetParentId: target.id };
+                    writes[`folder copy into ${target.name}`] = await bulkOutcome(
+                        await driveCopy(token, aliceId(), mountId, [plainFolder.id], to),
                     );
-                    writes[`folder move into ${target.name}`] = await request(
-                        token,
-                        aliceId(),
-                        'PUT',
-                        `path/${plainFolder.id}/move`,
-                        { targetParentId: target.id },
+                    writes[`folder move into ${target.name}`] = await bulkOutcome(
+                        await driveMove(token, aliceId(), mountId, [plainFolder.id], target.id),
                     );
                 }
                 for (const target of [doc, chat, versions, thread]) {
                     writes[`upload into ${target.name}`] = await upload(token, aliceId(), target.id);
-                    writes[`file copy into ${target.name}`] = await request(
-                        token,
-                        aliceId(),
-                        'POST',
-                        `path/${plainFile.id}/copy`,
-                        { targetOwnerId: aliceId(), targetMountId: mountId, targetParentId: target.id },
+                    const to = { targetOwnerId: aliceId(), targetMountId: mountId, targetParentId: target.id };
+                    writes[`file copy into ${target.name}`] = await bulkOutcome(
+                        await driveCopy(token, aliceId(), mountId, [plainFile.id], to),
                     );
-                    writes[`file move into ${target.name}`] = await request(
-                        token,
-                        aliceId(),
-                        'PUT',
-                        `path/${plainFile.id}/move`,
-                        { targetParentId: target.id },
+                    writes[`file move into ${target.name}`] = await bulkOutcome(
+                        await driveMove(token, aliceId(), mountId, [plainFile.id], target.id),
                     );
                 }
                 writes['chat in media'] = await request(token, aliceId(), 'POST', `folder/${media.id}/create/chat`, {
                     fileName: 'misplaced',
                 });
                 for (const [write, res] of Object.entries(writes))
-                    refusals.push(`${write}: ${res.status} ${await res.text()}`);
+                    refusals.push(`${write}: ${typeof res === 'string' ? res : await outcome(res)}`);
             }
             expect(refusals.filter((refusal) => !refusal.endsWith(`: ${REFUSED}`))).toEqual([]);
             const after = await driveGet<DrivePath>(alice(), aliceId(), mountId, `path/${plainFile.id}`);
@@ -274,10 +276,8 @@ describe('Container write guard', () => {
             const refusals: string[] = [];
             for (const token of [ctx.bob.user.sessionToken, alice()]) {
                 for (const [move, path, target] of moves) {
-                    const res = await request(token, aliceId(), 'PUT', `path/${path.id}/move`, {
-                        targetParentId: target.id,
-                    });
-                    refusals.push(`${move}: ${res.status} ${await res.text()}`);
+                    const res = await driveMove(token, aliceId(), mountId, [path.id], target.id);
+                    refusals.push(`${move}: ${await bulkOutcome(res)}`);
                 }
             }
             expect(refusals.filter((refusal) => !refusal.endsWith(`: ${REFUSED}`))).toEqual([]);
@@ -290,13 +290,10 @@ describe('Container write guard', () => {
         test('nothing inside the document is renamed, moved, trashed or overwritten, with the same 423', async () => {
             const refusals: string[] = [];
             for (const visitor of [ctx.bob.user, ctx.alice.user]) {
-                const writes: Record<string, Response> = {};
+                const writes: Record<string, Response | string> = {};
                 for (const part of parts) {
-                    writes[`trash ${part.name}`] = await request(
-                        visitor.sessionToken,
-                        aliceId(),
-                        'DELETE',
-                        `path/${part.id}`,
+                    writes[`trash ${part.name}`] = await bulkOutcome(
+                        await driveTrash(visitor.sessionToken, aliceId(), mountId, [part.id]),
                     );
                     writes[`rename ${part.name}`] = await request(
                         visitor.sessionToken,
@@ -305,16 +302,12 @@ describe('Container write guard', () => {
                         `path/${part.id}/rename`,
                         { newName: `renamed-${part.name}` },
                     );
-                    writes[`move ${part.name}`] = await request(
-                        visitor.sessionToken,
-                        aliceId(),
-                        'PUT',
-                        `path/${part.id}/move`,
-                        { targetParentId: folder.id },
+                    writes[`move ${part.name}`] = await bulkOutcome(
+                        await driveMove(visitor.sessionToken, aliceId(), mountId, [part.id], folder.id),
                     );
                 }
                 for (const [write, res] of Object.entries(writes))
-                    refusals.push(`${write}: ${res.status} ${await res.text()}`);
+                    refusals.push(`${write}: ${typeof res === 'string' ? res : await outcome(res)}`);
 
                 const { user } = await getHome(visitor.id);
                 const drive = await getSharedDrive(aliceId(), user);
@@ -346,12 +339,10 @@ describe('Container write guard', () => {
                 newName: 'whole.eigendoc',
             });
             expect(renamed.status).toBe(200);
-            const moved = await request(bob, aliceId(), 'PUT', `path/${other.id}/move`, {
-                targetParentId: plainFolder.id,
-            });
-            expect(moved.status).toBe(200);
-            const trashed = await request(alice(), aliceId(), 'DELETE', `path/${other.id}`);
-            expect(trashed.status).toBe(200);
+            const moved = await driveMove(bob, aliceId(), mountId, [other.id], plainFolder.id);
+            expect(await bulkFailures(moved)).toEqual([]);
+            const trashed = await driveTrash(alice(), aliceId(), mountId, [other.id]);
+            expect(await bulkFailures(trashed)).toEqual([]);
             const trash = await driveGetList(alice(), aliceId(), mountId, 'trash');
             expect(trash.map((item) => item.id)).toContain(other.id);
         });
@@ -377,13 +368,10 @@ describe('Container write guard', () => {
             const [image]: DrivePath[] = await res.json();
             const outcomes: string[] = [];
             for (let i = 0; i < 2; i++) {
-                const copy = await request(ctx.alice.user.sessionToken, aliceId(), 'POST', `path/${image.id}/copy`, {
-                    targetOwnerId: target.ownerId,
-                    targetMountId: mountId,
-                    targetParentId: target.id,
-                });
-                const copied: DrivePath = await copy.json();
-                outcomes.push(`${copy.status} ${copied.name} in ${copied.parentId}`);
+                const to = { targetOwnerId: target.ownerId, targetMountId: mountId, targetParentId: target.id };
+                const res = await driveCopy(ctx.alice.user.sessionToken, aliceId(), mountId, [image.id], to);
+                const { failed, copies } = await assertJson<DriveCopyResult>(res);
+                outcomes.push(`${failed.length} failed, ${copies.map((copy) => `${copy.name} in ${copy.parentId}`)}`);
             }
             return outcomes;
         }
@@ -391,8 +379,8 @@ describe('Container write guard', () => {
         test('lands in a document of the same mount, the second copy under a free name', async () => {
             const target = await docAndMedia(ctx.alice.user, rootId, 'media-copy-to');
             expect(await copyTwiceInto(target, 'media-copy-from')).toEqual([
-                `200 img.png in ${target.id}`,
-                `200 img (2).png in ${target.id}`,
+                `0 failed, img.png in ${target.id}`,
+                `0 failed, img (2).png in ${target.id}`,
             ]);
         });
 
@@ -401,8 +389,8 @@ describe('Container write guard', () => {
             const bobsFolder = await sharedFolder('media-copy-shared', bob, ctx.alice.user);
             const target = await docAndMedia(bob, bobsFolder.id, 'media-copy-shared');
             expect(await copyTwiceInto(target, 'media-copy-across')).toEqual([
-                `200 img.png in ${target.id}`,
-                `200 img (2).png in ${target.id}`,
+                `0 failed, img.png in ${target.id}`,
+                `0 failed, img (2).png in ${target.id}`,
             ]);
             const names = (await children(bob.sessionToken, bob.id, target.id)).map((c) => c.name).sort();
             expect(names).toEqual(['img (2).png', 'img.png']);
@@ -433,13 +421,11 @@ describe('Container write guard', () => {
             const doc = await docWithMedia(ctx.alice.user, folder.id, 'copy-across-own');
             const bob = ctx.bob.user;
             const bobRoot = await driveGet<DrivePath>(bob.sessionToken, bob.id, mountId, 'root');
-            const res = await request(bob.sessionToken, aliceId(), 'POST', `path/${doc.id}/copy`, {
-                targetOwnerId: bob.id,
-                targetMountId: mountId,
-                targetParentId: bobRoot.id,
-            });
-            expect(res.status).toBe(200);
-            const copy: DrivePath = await res.json();
+            const to = { targetOwnerId: bob.id, targetMountId: mountId, targetParentId: bobRoot.id };
+            const res = await driveCopy(bob.sessionToken, aliceId(), mountId, [doc.id], to);
+            const {
+                copies: [copy],
+            } = await assertJson<DriveCopyResult>(res);
             const names = (await children(bob.sessionToken, bob.id, copy.id)).map((c) => c.name).sort();
             expect(names).toEqual(parts);
         });
@@ -448,13 +434,11 @@ describe('Container write guard', () => {
             const bob = ctx.bob.user;
             const doc = await docWithMedia(ctx.alice.user, rootId, 'copy-across-shared');
             const bobsFolder = await sharedFolder('copy-across-target', bob, ctx.alice.user);
-            const res = await request(ctx.alice.user.sessionToken, aliceId(), 'POST', `path/${doc.id}/copy`, {
-                targetOwnerId: bob.id,
-                targetMountId: mountId,
-                targetParentId: bobsFolder.id,
-            });
-            expect(res.status).toBe(200);
-            const copy: DrivePath = await res.json();
+            const to = { targetOwnerId: bob.id, targetMountId: mountId, targetParentId: bobsFolder.id };
+            const res = await driveCopy(ctx.alice.user.sessionToken, aliceId(), mountId, [doc.id], to);
+            const {
+                copies: [copy],
+            } = await assertJson<DriveCopyResult>(res);
             expect(copy.parentId).toBe(bobsFolder.id);
             const names = (await children(bob.sessionToken, bob.id, copy.id)).map((c) => c.name).sort();
             expect(names).toEqual(parts);
@@ -479,12 +463,9 @@ describe('Container write guard', () => {
                 rootId,
                 new File(['x'], 'into-doc.txt', { type: 'text/plain' }),
             );
-            const res = await request(ctx.alice.user.sessionToken, aliceId(), 'POST', `path/${file.id}/copy`, {
-                targetOwnerId: bob.id,
-                targetMountId: mountId,
-                targetParentId: bobsDoc.id,
-            });
-            expect(`${res.status} ${await res.text()}`).toBe(REFUSED);
+            const to = { targetOwnerId: bob.id, targetMountId: mountId, targetParentId: bobsDoc.id };
+            const res = await driveCopy(ctx.alice.user.sessionToken, aliceId(), mountId, [file.id], to);
+            expect(await bulkOutcome(res)).toBe(REFUSED);
             const names = (await children(bob.sessionToken, bob.id, bobsDoc.id)).map((c) => c.name).sort();
             expect(names).toEqual(parts);
         });

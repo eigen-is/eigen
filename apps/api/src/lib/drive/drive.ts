@@ -5,7 +5,9 @@
 // public methods serve server code, such as chat, collab and the home relay.
 
 import { SWEEP_GRACE_MS } from '@workspace/lib/constants/sweep';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type {
+    DriveCopyResult,
     DrivePath,
     DrivePathDetails,
     DrivePathRef,
@@ -79,6 +81,7 @@ import {
 } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
 import { diffACLPrincipals, propagateSharedPathChange } from './acl-propagation';
+import { eachPath } from './bulk';
 import { assignComment, ensureChatsFolder, seedCommentRow, setCommentStatus } from './chats';
 import { CollabRegistry } from './collab-registry';
 import type { DriveLike } from './get-drive';
@@ -546,6 +549,15 @@ export class Drive {
         return this.changePlace(mount, path, { parentId: targetParentId }, user);
     }
 
+    public async movePaths(
+        mountId: string,
+        ids: readonly string[],
+        targetParentId: string,
+        user: User,
+    ): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, false, (id) => this.movePath(mountId, id, targetParentId, user));
+    }
+
     public async renamePath(mountId: string, pathId: string, newName: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
         await this.changePlace(mount, await this.personPath(mount, pathId), { name: newName }, user);
@@ -648,15 +660,25 @@ export class Drive {
         mountId: string,
         srcPathId: string,
         to: CopyTarget,
-        desiredName: string | undefined,
         user: User,
         check?: CheckCopy,
     ): Promise<DrivePath> {
         const source = this.getMount(mountId);
         const src = await source.getActivePath(srcPathId);
-        return this.withHomeHeld(() =>
-            to.drive.receiveCopy(to.mountId, to.parentId, source, src, desiredName, user, check),
-        );
+        return this.withHomeHeld(() => to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check));
+    }
+
+    public async copyPaths(
+        mountId: string,
+        ids: readonly string[],
+        to: CopyTarget,
+        user: User,
+    ): Promise<DriveCopyResult> {
+        const copies: DrivePath[] = [];
+        const { failed } = await eachPath(this, mountId, ids, false, async (id) => {
+            copies.push(await this.copyPath(mountId, id, to, user));
+        });
+        return { failed, copies };
     }
 
     // A WebDAV COPY with Overwrite: T, into this mount under exactly this name. What holds the name is replaced only
@@ -684,14 +706,13 @@ export class Drive {
         destParentId: string,
         source: Mount,
         src: DrivePath,
-        desiredName: string | undefined,
         user: User,
         check: CheckCopy | undefined,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
         return this.withHomeHeld(async () => {
             const tree = await this.checkedCopyTree(source, src, mount, destParentId, check);
-            return withFreeName(folderIn(mount, destParentId), cleanName(desiredName ?? src.name), (freeName) =>
+            return withFreeName(folderIn(mount, destParentId), cleanName(src.name), (freeName) =>
                 this.writeCopy(mount, destParentId, freeName, tree, source, user),
             );
         });
@@ -794,6 +815,10 @@ export class Drive {
         return this.removePath(mountId, pathId, (mount, item) => deletePath(this, mount, item, user));
     }
 
+    public async deletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, false, (id) => this.deletePath(mountId, id, user));
+    }
+
     // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
     private async removePath(
         mountId: string,
@@ -822,6 +847,10 @@ export class Drive {
         await restorePath(this, mount, pathId, user);
     }
 
+    public async restorePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, true, (id) => this.restorePath(mountId, id, user));
+    }
+
     public async listTrash(mountId: string): Promise<DrivePath[]> {
         return this.getMount(mountId).listTrash();
     }
@@ -832,6 +861,10 @@ export class Drive {
         if (!item?.trashedAt || !(await permanentlyDelete(this, mount, item, user))) {
             throw new ApiError(404, 'Trashed item not found');
         }
+    }
+
+    public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, true, (id) => this.permanentlyDelete(mountId, id, user));
     }
 
     // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's

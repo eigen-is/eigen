@@ -1,7 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, driveGet, drivePost, drivePut, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    bulkFailures,
+    driveGet,
+    drivePost,
+    drivePut,
+    driveTrash,
+    getTestContext,
+} from '../setup';
 
 const MOUNT = 'default';
 const BOB_EMAIL = 'bob@test.eigen.is';
@@ -34,7 +43,7 @@ describe('Delete of a direct share leaves it', () => {
     });
 
     function del(token: string): Promise<Response> {
-        return authedRequest(token, `/drive/${ctx.alice.user.id}/${MOUNT}/path/${folderId}`, { method: 'DELETE' });
+        return driveTrash(token, ctx.alice.user.id, MOUNT, [folderId]);
     }
 
     test('a write recipient deleting a direct share leaves it instead of trashing it', async () => {
@@ -76,7 +85,7 @@ describe('Delete of a direct share leaves it', () => {
         expect(folder.acl ?? []).toEqual([]);
     });
 
-    test('deleting after leaving is a 403, like any stranger', async () => {
-        expect((await del(ctx.bob.user.sessionToken)).status).toBe(403);
+    test('deleting after leaving is refused, like any stranger', async () => {
+        expect(await bulkFailures(await del(ctx.bob.user.sessionToken))).toEqual(['No write permission']);
     });
 });

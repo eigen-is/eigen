@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import { LOCK_DEFAULT_TTL_MS } from '../../lib/drive/lock-manager';
 import { getHome } from '../../lib/home';
 import { DAV_PASSWORD } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTestUser, getTestContext } from '../setup';
+import { assertJson, createTestUser, driveTrash, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest } from './setup';
 
 const USER_IDLE_MS = 5 * 60_000;
@@ -114,10 +115,8 @@ describe('a WebDAV lock holds its Home', () => {
                 const mountId = await getDefaultMountId(user.sessionToken, user.id);
                 const folder = await (await getHome(user.id)).drive.resolvePath(mountId, `/${folderName}`);
                 if (!folder) throw new Error('folder not found');
-                const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${folder.id}`, {
-                    method: 'DELETE',
-                });
-                expect(res.status).toBe(200);
+                const res = await driveTrash(user.sessionToken, user.id, mountId, [folder.id]);
+                expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
             },
         ],
     ];
