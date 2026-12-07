@@ -12,6 +12,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Single sign-on** — the owner adds a login system, such as authentik or Keycloak, for one email domain in Admin, and members sign in with **Sign in with SSO**. Admins allow existing members, and can add new ones without a password. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **App passwords with single sign-on** — a member without a password clicks **Confirm with SSO** before making an app password, unless they signed in within the last day
 - **Mail for members on another domain** — a member whose address isn't on the server's mail domain, such as one who signs in by SSO on their organization's domain, has no Mail and no mail app logins. Calendar, Contacts, Drive and the other apps work
+- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself. An email tells them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
 - **Undo in Mail with Ctrl+Z** — Ctrl+Z, or ⌘Z on a Mac, undoes your last change to mail, as **z** does. In the search box or a message you are writing it undoes your typing
 
@@ -26,6 +27,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Importing contacts again** — a file from macOS Contacts, imported a second time, skips the contacts you already have, those without an email address too, instead of adding them again
+- **Turning 2FA off in Space** — every device you ticked **Trust this device** on asks for the code at its next sign-in once you set 2FA up again, not only the browser you turned it off in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Invitations in Apple Mail** — an invitation, update, cancellation or reply from Calendar shows once in Apple Mail on a Mac, iPhone or iPad, not twice
