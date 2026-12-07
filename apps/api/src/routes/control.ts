@@ -25,6 +25,8 @@ import { ApiError, handleApiError } from '../lib/core';
 import type { SetupLink } from '../lib/setup/setup-token';
 import { createSetupLink } from '../lib/setup/setup-token';
 import { getUserByEmail } from '../lib/user';
+import type { RemoveTwoFactorResult } from '../lib/user/remove-two-factor';
+import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import type { ResetPasswordResult } from '../lib/user/reset-password';
 import { resetUserPassword } from '../lib/user/reset-password';
 
@@ -41,6 +43,15 @@ export const controlRouter = new Elysia({ name: 'control' })
             return { email: user.email };
         },
         { body: t.Object({ email: t.String({ minLength: 1 }), password: t.String() }) },
+    )
+    .post(
+        '/reset-two-factor',
+        async ({ body }): Promise<RemoveTwoFactorResult> => {
+            const user = await getUserByEmail(body.email.trim());
+            if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
+            return { email: user.email, removed: removeTwoFactor(user, null) };
+        },
+        { body: t.Object({ email: t.String({ minLength: 1 }) }) },
     )
     // `wait` is the pre-update backup's: it waits out a server backup that runs instead of taking its 409.
     .post(

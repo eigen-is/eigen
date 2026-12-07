@@ -11,6 +11,8 @@ import { composeTwoFactorRemovedEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import type { User } from './user';
 
+export type RemoveTwoFactorResult = { email: string; removed: boolean };
+
 export function removeTwoFactor(target: User, removedBy: User | null): boolean {
     const removed = getAuthDrizzleDb().transaction((tx) => {
         tx.delete(twoFactor).where(eq(twoFactor.userId, target.id)).run();
