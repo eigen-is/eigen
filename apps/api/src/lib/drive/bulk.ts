@@ -8,13 +8,15 @@ import type { Drive } from './drive';
 
 const CHANGE_FAILED = 'The item could not be changed';
 
-// `fromTrash` says where the act finds a path, so a 404 for a path already in the other place, or no longer there at
-// all, is skipped: what was asked holds. Any other 404, such as a target folder trashed meanwhile, fails.
+// A 404 for a path that is no longer where the act finds it is skipped, as what was asked holds. A copy never skips,
+// so each id answers a copy or a failure and the client can pair them.
+type Skip = 'not live' | 'not in trash' | 'never';
+
 export function eachPath(
     drive: Drive,
     mountId: string,
     ids: readonly string[],
-    fromTrash: boolean,
+    skip: Skip,
     change: (id: string) => Promise<unknown>,
 ): Promise<BulkResult> {
     return drive.withHomeHeld(async () => {
@@ -23,12 +25,8 @@ export function eachPath(
             try {
                 await change(id);
             } catch (error) {
-                if (!(error instanceof ApiError)) {
-                    console.error(`drive: changing path ${id} failed`, error);
-                    failed.push({ id, message: CHANGE_FAILED });
-                } else if (error.status !== 404 || !(await isGone(drive, mountId, id, fromTrash))) {
-                    failed.push({ id, message: error.message });
-                }
+                const message = await failure(drive, mountId, id, skip, error);
+                if (message !== null) failed.push({ id, message });
             }
             await eventLoopTurn();
         }
@@ -36,7 +34,17 @@ export function eachPath(
     });
 }
 
-async function isGone(drive: Drive, mountId: string, id: string, fromTrash: boolean): Promise<boolean> {
-    const path = await drive.getPath(mountId, id);
-    return !path || (path.trashedAt !== null) !== fromTrash;
+// The reason a path failed, or null when it is skipped. A 404 for a path still where the act finds it, such as one
+// whose target folder was trashed meanwhile, fails, and so does a path whose lookup throws too.
+async function failure(drive: Drive, mountId: string, id: string, skip: Skip, error: unknown): Promise<string | null> {
+    try {
+        if (!(error instanceof ApiError)) throw error;
+        if (error.status !== 404 || skip === 'never') return error.message;
+        const path = await drive.getPath(mountId, id);
+        const gone = !path || (path.trashedAt !== null) === (skip === 'not live');
+        return gone ? null : error.message;
+    } catch (unexpected) {
+        console.error(`drive: changing path ${id} failed`, unexpected);
+        return CHANGE_FAILED;
+    }
 }

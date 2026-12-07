@@ -148,13 +148,16 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             expect(await bulkFailures(res)).toEqual(['No read permission']);
         });
 
-        test('returns 404 for a missing source', async () => {
+        test('a missing source fails with the 404 message', async () => {
             const res = await copyFile(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'nonexistent-id', {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
                 targetParentId: aliceRootId,
             });
-            expect(await assertJson<DriveCopyResult>(res)).toEqual({ failed: [], copies: [] });
+            expect(await assertJson<DriveCopyResult>(res)).toEqual({
+                failed: [{ id: 'nonexistent-id', message: 'Path not found' }],
+                copies: [],
+            });
         });
 
         test('returns 413 when the source file exceeds the per-file upload cap', async () => {

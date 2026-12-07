@@ -555,7 +555,7 @@ export class Drive {
         targetParentId: string,
         user: User,
     ): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, false, (id) => this.movePath(mountId, id, targetParentId, user));
+        return eachPath(this, mountId, ids, 'not live', (id) => this.movePath(mountId, id, targetParentId, user));
     }
 
     public async renamePath(mountId: string, pathId: string, newName: string, user: User): Promise<void> {
@@ -675,7 +675,7 @@ export class Drive {
         user: User,
     ): Promise<DriveCopyResult> {
         const copies: DrivePath[] = [];
-        const { failed } = await eachPath(this, mountId, ids, false, async (id) => {
+        const { failed } = await eachPath(this, mountId, ids, 'never', async (id) => {
             copies.push(await this.copyPath(mountId, id, to, user));
         });
         return { failed, copies };
@@ -816,7 +816,7 @@ export class Drive {
     }
 
     public async deletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, false, (id) => this.deletePath(mountId, id, user));
+        return eachPath(this, mountId, ids, 'not live', (id) => this.deletePath(mountId, id, user));
     }
 
     // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
@@ -848,7 +848,7 @@ export class Drive {
     }
 
     public async restorePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, true, (id) => this.restorePath(mountId, id, user));
+        return eachPath(this, mountId, ids, 'not in trash', (id) => this.restorePath(mountId, id, user));
     }
 
     public async listTrash(mountId: string): Promise<DrivePath[]> {
@@ -864,7 +864,7 @@ export class Drive {
     }
 
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, true, (id) => this.permanentlyDelete(mountId, id, user));
+        return eachPath(this, mountId, ids, 'not in trash', (id) => this.permanentlyDelete(mountId, id, user));
     }
 
     // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's

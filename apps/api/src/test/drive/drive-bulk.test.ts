@@ -1,14 +1,21 @@
 // A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
-// skipped, one the caller may not change fails alone with its reason, and the rest still goes through. A select-all
-// used to send a request per path, and the rate limit refused the rest.
+// skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
+// through. A select-all used to send a request per path, and the rate limit refused the rest.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import type { TestContext, TestUser } from '../setup';
 import {
+    addMember,
+    addTeamMount,
     assertJson,
+    authedRequest,
+    bulkFailures,
+    createTeam,
     createTestUser,
     driveCopy,
     driveDeleteForever,
@@ -20,6 +27,7 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
+    firstMountId,
     getTestContext,
     longestLoopGap,
 } from '../setup';
@@ -110,6 +118,17 @@ describe('A bulk move', () => {
         expect((await path(a.id)).parentId).toBe(rootId);
     });
 
+    test('a path whose lookup fails too fails alone with a fixed message', async () => {
+        const res = await driveMove(alice.sessionToken, alice.id, 'no-such-mount', ['a', 'b'], rootId);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({
+            failed: [
+                { id: 'a', message: 'The item could not be changed' },
+                { id: 'b', message: 'The item could not be changed' },
+            ],
+        });
+    });
+
     test('naming no path, more than the cap, or an id longer than a file name is refused', async () => {
         const tooMany = Array.from({ length: MAX_BULK_PATH_IDS + 1 }, (_, i) => `id-${i}`);
         const move = (ids: string[]) => driveMove(alice.sessionToken, alice.id, MOUNT, ids, rootId);
@@ -151,6 +170,47 @@ describe('A bulk copy', () => {
         const { failed, copies } = await assertJson<DriveCopyResult>(res);
         expect(failed).toEqual([{ id: hidden.id, message: 'No read permission on source' }]);
         expect(copies.map((copy) => copy.name)).toEqual(['readable (2).txt']);
+    });
+
+    test('a source gone meanwhile fails, so every id is a copy or a failure', async () => {
+        const source = await folder('copy-gone');
+        const a = await file(source.id, 'a.txt');
+        const trashed = await file(source.id, 'trashed.txt');
+        await driveTrash(alice.sessionToken, alice.id, MOUNT, [trashed.id]);
+        const to = { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: source.id };
+
+        const res = await driveCopy(alice.sessionToken, alice.id, MOUNT, [trashed.id, 'never-made', a.id], to);
+
+        const { failed, copies } = await assertJson<DriveCopyResult>(res);
+        expect(failed).toEqual([
+            { id: trashed.id, message: 'File is in trash' },
+            { id: 'never-made', message: 'Path not found' },
+        ]);
+        expect(copies.map((copy) => copy.name)).toEqual(['a (2).txt']);
+    });
+
+    test('into a folder the caller can read but not write, every id fails and nothing is copied', async () => {
+        const bob = ctx.bob.user;
+        const target = await folder('copy-read-only');
+        await drivePut(alice.sessionToken, alice.id, MOUNT, `path/${target.id}/acl`, {
+            add: [{ id: bob.email, read: true, write: false }],
+        });
+        const bobRoot = (await driveGet<DrivePath>(bob.sessionToken, bob.id, MOUNT, 'root')).id;
+        const a = await driveUpload(bob.sessionToken, bob.id, MOUNT, bobRoot, new File(['a'], 'ro.txt'));
+        const before = await driveGetList(bob.sessionToken, bob.id, MOUNT, `folder/${bobRoot}`);
+        const to = { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: target.id };
+
+        const res = await driveCopy(bob.sessionToken, bob.id, MOUNT, [a.id, a.id], to);
+
+        expect(await assertJson<DriveCopyResult>(res)).toEqual({
+            failed: [
+                { id: a.id, message: 'No write permission on target folder' },
+                { id: a.id, message: 'No write permission on target folder' },
+            ],
+            copies: [],
+        });
+        expect(await driveGetList(bob.sessionToken, bob.id, MOUNT, `folder/${bobRoot}`)).toEqual(before);
+        expect(await driveGetList(alice.sessionToken, alice.id, MOUNT, `folder/${target.id}`)).toEqual([]);
     });
 });
 
@@ -263,5 +323,31 @@ describe('A bulk restore and delete forever', () => {
         expect((await driveRestore(bob, alice.id, MOUNT, [a.id])).status).toBe(403);
         expect((await driveDeleteForever(bob, alice.id, MOUNT, [a.id])).status).toBe(403);
         expect((await path(a.id)).trashedAt).not.toBeNull();
+    });
+
+    test('a member of a team restores and deletes forever in its drive', async () => {
+        const bob = ctx.bob.user;
+        const { orgId } = getPublicConfig();
+        await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ organizationId: orgId }),
+        });
+        const teamId = await createTeam(ctx, orgId, `Bulk ${crypto.randomUUID()}`);
+        await addMember(ctx, teamId, bob.id);
+        await addTeamMount(ctx, teamId, 'Bulk');
+        const team = teamOwnerId(teamId);
+        const mount = await firstMountId(bob.sessionToken, team);
+        const root = (await driveGet<DrivePath>(bob.sessionToken, team, mount, 'root')).id;
+        const upload = (name: string) => driveUpload(bob.sessionToken, team, mount, root, new File([name], name));
+        const kept = await upload('kept.txt');
+        const erased = await upload('erased.txt');
+        await driveTrash(bob.sessionToken, team, mount, [kept.id, erased.id]);
+
+        expect(await bulkFailures(await driveRestore(bob.sessionToken, team, mount, [kept.id]))).toEqual([]);
+        expect(await bulkFailures(await driveDeleteForever(bob.sessionToken, team, mount, [erased.id]))).toEqual([]);
+
+        expect((await driveGet<DrivePath>(bob.sessionToken, team, mount, `path/${kept.id}`)).trashedAt).toBeNull();
+        expect(await driveGetList(bob.sessionToken, team, mount, 'trash')).toEqual([]);
     });
 });

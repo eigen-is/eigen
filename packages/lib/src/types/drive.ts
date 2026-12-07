@@ -275,7 +275,7 @@ export type DrivePath = {
     updatedAt: Date;
 };
 
-// What a bulk copy answers: the copies it made, in the order of the ids it was sent.
+// What a bulk copy answers: a copy for each id not in `failed`, in the order of the ids.
 export type DriveCopyResult = BulkResult & { copies: DrivePath[] };
 
 // A path on the Recent page, with the last time its user opened it or was notified about it.

@@ -3351,7 +3351,7 @@ describe('Drive', () => {
             expect(trashList.find((item) => item.id === permanentFileId)).toBeUndefined();
         });
 
-        test('DELETE /trash empties all trashed items', async () => {
+        test('POST /trash/empty empties all trashed items', async () => {
             // Trash the folder
             await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashMgmtFolderId]);
 
@@ -3361,8 +3361,8 @@ describe('Drive', () => {
             // Empty trash
             const emptyRes = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
-                { method: 'DELETE' },
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/empty`,
+                { method: 'POST' },
             );
             expect(emptyRes.status).toBe(200);
             const emptyData = (await emptyRes.json()) as { success: boolean };
@@ -3413,8 +3413,8 @@ describe('Drive', () => {
         test('non-owner cannot empty trash', async () => {
             const res = await authedRequest(
                 ctx.bob.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
-                { method: 'DELETE' },
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/empty`,
+                { method: 'POST' },
             );
             expect(res.status).toBe(403);
         });

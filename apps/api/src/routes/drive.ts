@@ -242,8 +242,8 @@ export const driveRouter = new Elysia({ name: 'drive' })
         },
         { body: t.Object({ ids: PathIdsSchema }), auth: true },
     )
-    .delete(
-        '/drive/:ownerId/:mountId/trash',
+    .post(
+        '/drive/:ownerId/:mountId/trash/empty',
         async ({ params, user }): Promise<{ success: boolean }> => {
             const drive = await getSharedDrive(params.ownerId, user);
             await drive.emptyTrash(params.mountId, user);
