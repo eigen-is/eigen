@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SearchResponse } from '@workspace/lib/types/search';
@@ -452,5 +452,37 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
         }
         expect(writes.length).toBeGreaterThan(1);
         expect(writes[1]).toBeGreaterThan(writes[0]);
+    });
+});
+
+// A watched folder syncs from its watcher, so its list starts no second pass over the whole folder.
+describe.skipIf(isWindows)('A list of a standard folder', () => {
+    test('syncs the folder only while no watcher watches it', async () => {
+        const user = await createTestUser(`mailwatched-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Watched');
+        await initHome(user);
+        const mail = (await getHome(user.id)).mail;
+        // Outside the standard six, so changing its flag touches no watched folder.
+        seedMaildirFolder(user.id, 'Filed');
+        seedMaildirFile(user.id, 'Filed', `${Date.now()}.barrier`, makeEml('Barrier'));
+        const [barrier] = await mail.mailboxGet('Filed', { limit: 1 });
+        seedMaildirFile(user.id, MAILBOX_ARCHIVE, `${Date.now()}.archived`, makeEml('Archived'));
+        await mail.mailboxGet(MAILBOX_ARCHIVE, { limit: 1 });
+
+        // The flag change queues on the store's lock behind any sync the list started, so it ends after that sync.
+        const archiveSyncsOfList = async (): Promise<number> => {
+            const synced = spyOn(MailDB.prototype, 'listReconcileRows');
+            try {
+                await mail.mailboxGet(MAILBOX_ARCHIVE, { limit: 1 });
+                await mail.messagesSetFlags([barrier.id], { read: true });
+                return synced.mock.calls.filter(([mailbox]) => mailbox === MAILBOX_ARCHIVE).length;
+            } finally {
+                synced.mockRestore();
+            }
+        };
+
+        expect(await archiveSyncsOfList()).toBe(1);
+        await mail.watchFolders();
+        await mail.messagesSetFlags([barrier.id], { read: true });
+        expect(await archiveSyncsOfList()).toBe(0);
     });
 });

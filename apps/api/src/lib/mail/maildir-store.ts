@@ -103,7 +103,7 @@ export class MaildirStore {
     private deliveries = new Map<string, boolean>();
     // Reconciliation (doReconcileMailbox) must not straddle a mutation's fs+db pair, or its delete phase drops just-moved rows.
     private storeLock = new Semaphore(1);
-    // Keyed by watched directory, so a listing can tell which standard folder lost its watcher.
+    // Keyed by watched directory, so a list can tell whether its folder still has both watchers.
     private watchers = new Map<string, FSWatcher>();
     // size() answers from memory: the quota gate calls it on every metered write, and a walk per call makes an N-card sync O(N²).
     private indexBytes = 0;
@@ -187,6 +187,11 @@ export class MaildirStore {
         return attached;
     }
 
+    private isWatched(mailbox: string): boolean {
+        const dir = this.mailboxDir(mailbox);
+        return this.watchers.has(path.join(dir, PATHS.MAIL.CUR)) && this.watchers.has(path.join(dir, PATHS.MAIL.NEW));
+    }
+
     private dropWatcher(dir: string, watcher: FSWatcher): void {
         watcher.close();
         if (this.watchers.get(dir) === watcher) this.watchers.delete(dir);
@@ -249,11 +254,11 @@ export class MaildirStore {
             throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         }
         // Only an open that finds no rows, or a row without a received time, blocks: otherwise the DB answers at once and
-        // the sync's SSE events carry what changed. A page after the first starts no sync, since the first page started
-        // one, and a refetch of fifty pages would otherwise sync a large folder over and over.
+        // the sync's SSE events carry what changed. A watched folder syncs from its watcher, and a page after the first
+        // starts no sync, since the first page started one.
         if (this.db.getEmailsCount(mailbox) === 0 || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
-        } else if (!opts.before) {
+        } else if (!opts.before && !this.isWatched(mailbox)) {
             this.reconcileMailbox(mailbox).catch((err) =>
                 console.error('maildir: background mailbox sync failed', err),
             );
@@ -585,7 +590,6 @@ export class MaildirStore {
         }
         this.db.setReceivedAt(received);
 
-        // Flag changes (on disk with different filename)
         const renamed = dbRecords.flatMap(({ id, filename }) => {
             const diskFilename = diskFiles.get(id);
             return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
@@ -593,7 +597,6 @@ export class MaildirStore {
         await this.updateRows(renamed);
         for (const { id } of renamed) this.events.flagsChanged(id, mailbox);
 
-        // Deleted messages (in DB but not on disk)
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
         this.db.deleteEmails(gone.map((record) => record.id));
         this.indexBytes -= gone.reduce((sum, record) => sum + record.size, 0);
@@ -712,7 +715,7 @@ export class MaildirStore {
         await this.storage.writeAtomic(path.join(this.basePath, 'subscriptions'), subscriptions);
     }
 
-    public async mailboxExists(mailbox: string): Promise<boolean> {
+    private async mailboxExists(mailbox: string): Promise<boolean> {
         return this.storage.dirExists(this.mailboxDir(mailbox));
     }
 
