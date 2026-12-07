@@ -1,9 +1,9 @@
 // A mail sync broadcasts one mail:received per message, and a bulk move, delete or flag change one event per message,
 // so during a burst the handler refetches the message lists, the search results and the unread counts once, after
-// the burst, flag changes included. A moved message refetches only its own open copy, a flag change none, and a
-// deleted message takes its part previews with it.
+// the burst, flag changes included. A moved message refetches only its own open copy, a flag change marks only its
+// own closed copy stale, and a deleted message takes its part previews with it.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -93,13 +93,10 @@ describe('handleMailSSEvent — burst', () => {
     });
 });
 
-// A sync that finds a flag changed on disk, such as a message read in another mail app, sends a flags change. The flag
-// shows on the row, so the open message is not fetched again.
-test('a burst of flag changes refetches the lists once, and no open message', async () => {
+// A sync that finds a flag changed on disk, such as a message read in another mail app, sends a flags change.
+test('a burst of flag changes refetches the lists once', async () => {
     const owner = 'owner-flags';
     const { queryClient, touched } = trackingClient();
-    const open = emailKeys.detail(owner, 'msg-1');
-    queryClient.setQueryData(open, summary('msg-1'));
 
     for (let i = 0; i < 100; i++) {
         const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX };
@@ -110,7 +107,67 @@ test('a burst of flag changes refetches the lists once, and no open message', as
     expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
     expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
     expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
-    expect(queryClient.getQueryState(open)?.isInvalidated).toBe(false);
+});
+
+// Opening a message marks it read only when it says unread, so one read here and marked unread on a phone must say
+// unread when it opens again.
+test('a flag change elsewhere makes the message fetch its flags when it opens next, and no other message', async () => {
+    const owner = 'owner-flags-detail';
+    const queryClient = new QueryClient();
+    const server = { isRead: true, fetches: 0 };
+    const changed = emailKeys.detail(owner, 'msg-1');
+    const open = () =>
+        new QueryObserver(queryClient, {
+            queryKey: changed,
+            queryFn: async () => {
+                server.fetches++;
+                return { ...summary('msg-1'), isRead: server.isRead };
+            },
+            staleTime: Infinity,
+        });
+    const other = emailKeys.detail(owner, 'msg-2');
+    const preview = emailKeys.textPreview(owner, 'msg-1', 0);
+    queryClient.setQueryData(other, summary('msg-2'));
+    queryClient.setQueryData(preview, { body: '<p>part</p>', mode: 'plaintext' });
+    const close = open().subscribe(() => {});
+    await settle();
+    close();
+
+    server.isRead = false;
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
+    handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
+    const reopened = open();
+    const closeAgain = reopened.subscribe(() => {});
+    await settle();
+
+    expect(server.fetches).toBe(2);
+    expect(reopened.getCurrentResult().data?.isRead).toBe(false);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(preview)?.isInvalidated).toBe(false);
+    closeAgain();
+});
+
+test('a flag change elsewhere does not fetch the open message again', async () => {
+    const owner = 'owner-flags-open';
+    const queryClient = new QueryClient();
+    let fetches = 0;
+    const observer = new QueryObserver(queryClient, {
+        queryKey: emailKeys.detail(owner, 'msg-1'),
+        queryFn: async () => {
+            fetches++;
+            return summary('msg-1');
+        },
+        staleTime: Infinity,
+    });
+    const close = observer.subscribe(() => {});
+    await settle();
+
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
+    handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
+    await settle();
+
+    expect(fetches).toBe(1);
+    close();
 });
 
 test('a move elsewhere refetches the moved message, not the previews of another', () => {

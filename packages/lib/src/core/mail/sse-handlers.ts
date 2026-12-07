@@ -1,6 +1,6 @@
 // Handles the mail events from the stream, which always concern the signed-in user's own mail. A sync or a bulk
 // change sends one event per message, so each kind refetches what it touched once per burst: the message lists, the
-// unread counts, the home size and the search results. Only a moved or deleted message's own open copy goes too.
+// unread counts, the home size and the search results. Of the open messages, an event touches only the one it names.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -46,8 +46,14 @@ export function handleMailSSEvent(event: SSEvent, queryClient: QueryClient, user
             invalidateMailChanged(queryClient, userId);
             break;
 
-        // A flag shows on the row, so the open message is left alone; this tab's own change patched it already.
+        // Opening a message marks it read only when its copy says unread, so a closed copy must not keep a read that
+        // was undone elsewhere. The open copy isn't fetched again for a flag, and neither are the previews.
         case SSEventType.MAIL_FLAGS_CHANGED:
+            queryClient.invalidateQueries({
+                queryKey: emailKeys.detail(userId, messageId),
+                exact: true,
+                refetchType: 'none',
+            });
             invalidateMailChanged(queryClient, userId);
             break;
 
