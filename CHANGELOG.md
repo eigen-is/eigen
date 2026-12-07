@@ -20,6 +20,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
+- **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 
 ## [0.5.0] - 2026-12-03
 

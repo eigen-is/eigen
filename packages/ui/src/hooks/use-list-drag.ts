@@ -1,5 +1,11 @@
+// Makes the rows of a list draggable, such as messages in Mail or people in a member list. A drag carries the ids of
+// the whole selection when it starts on a selected row, and of that row alone otherwise, under one payload type that
+// useListDropTarget reads. Dragging several shows a count badge in place of the row.
+
 import { useCallback, useState } from 'react';
 import type { UseListSelectionReturn } from './use-list-selection';
+
+export const EIGEN_DRAG_TYPE = 'application/eigen-drag';
 
 type UseListDragOptions<T> = {
     selection: UseListSelectionReturn<T>;
@@ -23,7 +29,7 @@ export function useListDrag<T>({ selection, getId, dragType }: UseListDragOption
                 setIsDragging(true);
 
                 e.dataTransfer.setData(
-                    'application/eigen-drag',
+                    EIGEN_DRAG_TYPE,
                     JSON.stringify({
                         type: dragType,
                         ids: items.map(getId),
