@@ -6,7 +6,7 @@ import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
 import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import { debouncePerOwner } from '../../debounce-per-owner';
+import { debounceBulkRefetch } from '../../bulk';
 import { invalidateSearchOwner, searchKeys } from '../../search';
 
 export const emailKeys = {
@@ -39,20 +39,13 @@ export const mailboxKeys = {
     lists: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'list'] as const,
 };
 
-// Every change of this tab's and the stream's events share this debounce, so a thousand-message change refetches each
-// list once. A change still running here holds it, since its own answer comes next.
-export const invalidateMailChanged = debouncePerOwner(
-    (queryClient, ownerId) => {
-        if (queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0) return;
-        queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
-        invalidateSearchOwner(queryClient, ownerId);
-        // A refetch of a list on its first load would join that load, which may have read before the change.
-        const lists = { queryKey: emailKeys.lists(ownerId) };
-        void queryClient.cancelQueries(lists).then(() => queryClient.invalidateQueries(lists));
-    },
-    250,
-    1500,
-);
+// Every change of this tab and the stream's events share this debounce, so a thousand-message change refetches each
+// list once.
+export const invalidateMailChanged = debounceBulkRefetch(emailKeys.owner, emailKeys.lists, (queryClient, ownerId) => {
+    queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
+    invalidateSearchOwner(queryClient, ownerId);
+    queryClient.invalidateQueries({ queryKey: emailKeys.lists(ownerId) });
+});
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {

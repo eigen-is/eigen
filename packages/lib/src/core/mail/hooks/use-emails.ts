@@ -2,11 +2,11 @@
 // flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
 // and when the server answers, the lists refetch through the same debounce as the stream's events.
 
-import type { InfiniteData, Query, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { inTurns, reportFailed } from '@workspace/lib/bulk';
+import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
@@ -27,7 +27,7 @@ export function useEmails(
     mailboxPath: string,
 ): UseInfiniteQueryResult<InfiniteData<EmailSummary[]>> & { emails: EmailSummary[] } {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     const query = useInfiniteQuery({
         queryKey: emailKeys.list(ownerId, mailboxPath),
@@ -62,7 +62,7 @@ export function useEmails(
 
 export function useEmail(messageId: string | undefined) {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId || ''),
@@ -77,7 +77,7 @@ export function useEmail(messageId: string | undefined) {
 export function useEmailById(): (messageId: string) => Promise<Email | null> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return async (messageId: string): Promise<Email | null> => {
         if (!ownerId) return null;
@@ -100,7 +100,7 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -123,7 +123,7 @@ export function useMoveEmails() {
 export function useDeleteEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -147,7 +147,7 @@ export function useDeleteEmails() {
 export function useSetEmailFlags() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -188,18 +188,13 @@ function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): P
     return { ...(read !== undefined && { isRead: read }), ...(flagged !== undefined && { isFlagged: flagged }) };
 }
 
-// A page or search answer that lands after the patch would undo it, so the fetches with data are cancelled first; a
-// list on its first load keeps loading, since a cancelled first load never restarts.
+// A page or search answer may hold any message, so both are cleared before the patch.
 async function cancelListsAndPatch(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[],
     patch: EmailPatch,
 ): Promise<void> {
-    const predicate = (query: Query) => query.state.data !== undefined;
-    await Promise.all([
-        queryClient.cancelQueries({ queryKey: emailKeys.lists(ownerId), predicate }),
-        queryClient.cancelQueries({ queryKey: searchKeys.owner(ownerId), predicate }),
-    ]);
+    await cancelLoaded(queryClient, [emailKeys.lists(ownerId), searchKeys.owner(ownerId)]);
     patchEmails(queryClient, ownerId, ids, patch);
 }
