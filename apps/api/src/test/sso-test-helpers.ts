@@ -112,12 +112,15 @@ export function startLoginSystem(): ReturnType<typeof Bun.serve> {
     return Bun.serve({ hostname: '127.0.0.1', port, fetch: answerAsLoginSystem });
 }
 
+// An app's login page, the one way back the sign-in start takes, as a dev checkout serves Space's.
+export const LOGIN_PAGE = 'http://localhost:3004/space/login';
+
 export function startSignIn(providerId: string): Promise<Response> {
     return app.handle(
         new Request('http://localhost/auth/sign-in/sso', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ providerId, callbackURL: 'http://localhost/' }),
+            body: JSON.stringify({ providerId, callbackURL: LOGIN_PAGE, errorCallbackURL: LOGIN_PAGE }),
         }),
     );
 }
@@ -156,7 +159,7 @@ export async function signInAs(providerId: string, profile: Profile): Promise<Re
     return returnWith(await beginSignIn(providerId), codeFor(profile));
 }
 
-// A refused sign-in is sent to better-auth's error page with the reason in the address.
+// A refused sign-in is sent to the login page with the reason in the address.
 export function refusal(res: Response): string | null {
     return new URL(res.headers.get('location') ?? '', 'http://localhost').searchParams.get('error');
 }

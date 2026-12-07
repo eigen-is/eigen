@@ -21,6 +21,7 @@ import {
     beginSignIn,
     codeFor,
     codesSent,
+    LOGIN_PAGE,
     loginsOf,
     mark,
     refusal,
@@ -83,7 +84,7 @@ describe('signing in through a login system', () => {
         const email = `jan-${crypto.randomUUID()}@${domain}`;
         const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Stub' });
         expect(res.status).toBe(302);
-        expect(res.headers.get('location')).toBe('http://localhost/');
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
         const created = await getUserByEmail(email);
         expect(created?.name).toBe('Jan Stub');
         // An account SSO made signs in by its login, so it needs no mark and gets none.
@@ -102,7 +103,7 @@ describe('signing in through a login system', () => {
         const profile = { sub: crypto.randomUUID(), email: `eva-${crypto.randomUUID()}@${domain}`, name: 'Eva Stub' };
         await signInAs(providerId, profile);
         const res = await signInAs(providerId, profile);
-        expect(res.headers.get('location')).toBe('http://localhost/');
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
         const users = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, profile.email)).all();
         expect(users).toHaveLength(1);
         expect(loginsOf(users[0].id)).toHaveLength(1);
@@ -130,7 +131,7 @@ describe('signing in through a login system', () => {
         expect(tokensOf(ute.email)).toEqual(none);
         const max = { sub: crypto.randomUUID(), email: `max-${crypto.randomUUID()}@${domain}`, name: 'Max' };
         mark((await createTestUser(max.email, 'testpassword123', 'Max')).id);
-        expect((await signInAs(providerId, max)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, max)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(tokensOf(max.email)).toEqual(none);
         await signInAs(providerId, ute);
         expect(tokensOf(ute.email)).toEqual(none);
@@ -143,7 +144,7 @@ describe('signing in through a login system', () => {
         expect(refusal(await signInAs(providerId, profile))).not.toBeNull();
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
         mark(ida.id);
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
     });
 

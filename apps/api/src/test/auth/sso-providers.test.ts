@@ -22,7 +22,16 @@ import {
     hasSession,
     rejectionOf,
 } from '../setup';
-import { loginsOf, mark, refusal, setOrgRole, signInAs, startLoginSystem, startSignIn } from '../sso-test-helpers';
+import {
+    LOGIN_PAGE,
+    loginsOf,
+    mark,
+    refusal,
+    setOrgRole,
+    signInAs,
+    startLoginSystem,
+    startSignIn,
+} from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
 const SECRET = `secret-${crypto.randomUUID()}`;
@@ -307,7 +316,7 @@ describe('the owner routes for sign-in providers', () => {
     test('a new client secret is stored, and the logins, the marks and the proven domain stay', async () => {
         const { domain, providerId } = await prove(await add(newDomain()));
         const profile = { sub: crypto.randomUUID(), email: `sid-${crypto.randomUUID()}@${domain}`, name: 'Sid' };
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         const sid = await getUserByEmail(profile.email);
         const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
         mark(pia.id);
@@ -323,7 +332,7 @@ describe('the owner routes for sign-in providers', () => {
         expect(storedRow(providerId)?.domainVerified).toBe(true);
         expect(loginsOf(sid?.id ?? '').map((login) => login.providerId)).toContain(providerId);
         expect(marked(pia.id)).toBe(true);
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
 
         const unknown = `${PROVIDERS}/sso-${crypto.randomUUID()}/client-secret`;
         expect((await owner('PUT', unknown, { clientSecret: fresh })).status).toBe(404);
@@ -341,7 +350,7 @@ describe('the owner routes for sign-in providers', () => {
 
         expect((await send(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
         expect([marked(pia.id), marked(pim.id)]).toEqual([true, true]);
-        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(pia.id).map((login) => login.providerId)).toContain(providerId);
 
         const pat = await createTestUser(`pat-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pat');
@@ -551,7 +560,7 @@ describe('the owner routes for sign-in providers', () => {
         const { domain, providerId } = provider;
         const ssoEmail = `sam-${crypto.randomUUID()}@${domain}`;
         const signedIn = await signInAs(providerId, { sub: crypto.randomUUID(), email: ssoEmail, name: 'Sam' });
-        expect(signedIn.headers.get('location')).toBe('http://localhost/');
+        expect(signedIn.headers.get('location')).toBe(LOGIN_PAGE);
         const samToken = extractSessionToken(signedIn.headers);
         const sam = await getUserByEmail(ssoEmail);
         const samId = sam?.id ?? '';
@@ -590,7 +599,7 @@ describe('the owner routes for sign-in providers', () => {
         const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
         expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
         mark(pia.id);
-        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
     });
 
     test('a remove that failed halfway finishes on a retry, and nobody signs in through the provider meanwhile', async () => {

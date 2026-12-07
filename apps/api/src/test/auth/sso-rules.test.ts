@@ -9,7 +9,7 @@ import { validateSsoLogin } from '../../lib/auth/sso';
 import { updateServerConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestUser, getTestContext, newDomain } from '../setup';
-import { registerProvider, setOrgRole } from '../sso-test-helpers';
+import { LOGIN_PAGE, registerProvider, setOrgRole, startSignIn } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
 function sso(action: ValidateUserInfoSource['action'], providerId: string): ValidateUserInfoSource {
@@ -60,14 +60,68 @@ describe('the closed plugin routes', () => {
     test("a provider's callback and the sign-in start stay open", async () => {
         const callback = await app.handle(new Request(`http://localhost/auth/sso/callback/${crypto.randomUUID()}`));
         expect(callback.status).not.toBe(404);
-        const start = await app.handle(
+        const start = await startSignIn(crypto.randomUUID());
+        expect(await start.text()).toContain('No provider found');
+    });
+
+    const start = (type: string, body: string) =>
+        app.handle(
             new Request('http://localhost/auth/sign-in/sso', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ providerId: crypto.randomUUID(), callbackURL: 'http://localhost/' }),
+                headers: { 'Content-Type': type },
+                body,
             }),
         );
-        expect(await start.text()).toContain('No provider found');
+    const refusal = 'Sign-in must return to a page of this server';
+
+    test("the sign-in start returns only to a page on this server's own addresses", async () => {
+        const providerId = crypto.randomUUID();
+        const asJson = (body: object) => start('application/json', JSON.stringify({ providerId, ...body }));
+        const pages = { callbackURL: LOGIN_PAGE, errorCallbackURL: LOGIN_PAGE };
+        // As long as a way back may be; one character more is refused.
+        const longest = 'http://localhost:3004/space/services?q='.padEnd(8192, 'x');
+        // A browser's address is in canonical form. The state would store anything else escaped, longer than it is.
+        const withCharacter = (code: number) => `${LOGIN_PAGE}?redirect=/space/${String.fromCharCode(code)}`;
+        const encoded = `${LOGIN_PAGE}?redirect=${encodeURIComponent(String.fromCharCode(0x4e00).repeat(900))}`;
+        for (const [what, body] of [
+            ['no way back for a failure', { callbackURL: LOGIN_PAGE }],
+            ['another site', { ...pages, callbackURL: 'https://evil.example/space/login' }],
+            ['another site for a failure', { ...pages, errorCallbackURL: 'https://evil.example/space/login' }],
+            ['another site for a new member', { ...pages, newUserCallbackURL: 'https://evil.example/login' }],
+            ["the login system's own site", { ...pages, callbackURL: `${SSO_STUB_ORIGIN}/space/login` }],
+            ['a path', { ...pages, callbackURL: '/space/login' }],
+            ['a way back past the cap', { ...pages, errorCallbackURL: `${longest}x` }],
+            ['a way back that is no text', { ...pages, callbackURL: 42 }],
+            ['a control character', { ...pages, callbackURL: withCharacter(0x1) }],
+            ['a lone surrogate', { ...pages, errorCallbackURL: withCharacter(0xd800) }],
+            ['a character past ASCII', { ...pages, newUserCallbackURL: withCharacter(0x4e00) }],
+            ['a quote', { ...pages, callbackURL: withCharacter(0x22) }],
+            ['a backslash, which canonical form keeps in a query', { ...pages, errorCallbackURL: withCharacter(0x5c) }],
+            ['a space', { ...pages, callbackURL: withCharacter(0x20) }],
+            ['a host in capitals', { ...pages, callbackURL: 'http://LOCALHOST:3004/space/login' }],
+        ] as const) {
+            const res = await asJson(body);
+            const refused = (await res.text()).includes(refusal);
+            expect({ what, status: res.status, refused }).toEqual({ what, status: 400, refused: true });
+        }
+        for (const body of [
+            pages,
+            { callbackURL: 'http://localhost:3004/space/services?error=access_denied', errorCallbackURL: longest },
+            { ...pages, newUserCallbackURL: 'http://localhost:3001/mail/box/inbox' },
+            { ...pages, callbackURL: encoded },
+        ]) {
+            expect(await (await asJson(body)).text()).toContain('No provider found');
+        }
+    });
+
+    // better-call reads a type that names both a form and JSON as a form, so the hook sees what the plugin will use.
+    test('a form body is held to the same rule', async () => {
+        const providerId = crypto.randomUUID();
+        const type = 'application/x-www-form-urlencoded, application/json';
+        const form = (callbackURL: string) =>
+            start(type, new URLSearchParams({ providerId, callbackURL, errorCallbackURL: LOGIN_PAGE }).toString());
+        expect(await (await form('https://evil.example/space/login')).text()).toContain(refusal);
+        expect(await (await form(LOGIN_PAGE)).text()).toContain('No provider found');
     });
 
     // A promotion ends the sessions of an account that has an SSO login, so unlinking it first would keep them.

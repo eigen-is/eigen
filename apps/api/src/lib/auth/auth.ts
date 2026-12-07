@@ -12,7 +12,7 @@ import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -64,6 +64,23 @@ const DEV_ORIGINS = [
     'https://localhost',
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
+
+// Where an SSO sign-in may send the person back: a page on one of this server's own origins, never the login system's.
+// The sign-in's state stores each as JSON, so each is bounded loosely enough for a deep link, and in a browser's
+// canonical form with no backslash, the one character JSON escapes that canonical form keeps in a query or a fragment.
+const SSO_RETURN_MAX_LENGTH = 8192;
+const ssoReturn = z
+    .string()
+    .max(SSO_RETURN_MAX_LENGTH)
+    .refine((address) => {
+        const page = URL.parse(address);
+        return page?.href === address && !address.includes('\\') && getTrustedOrigins().includes(page.origin);
+    });
+const ssoStartBody = z.object({
+    callbackURL: ssoReturn,
+    errorCallbackURL: ssoReturn,
+    newUserCallbackURL: ssoReturn.optional(),
+});
 
 // better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
 const eigenMembers = {
@@ -180,6 +197,13 @@ export const auth = betterAuth({
                 },
             },
         },
+    },
+    hooks: {
+        before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
+                throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
+            }
+        }),
     },
     user: {
         validateUserInfo: validateSsoLogin,
