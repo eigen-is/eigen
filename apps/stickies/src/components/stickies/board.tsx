@@ -48,6 +48,7 @@ import { Column } from './column';
 import { ColumnSettingsDialog } from './column-settings-dialog';
 import { useBoard } from './hooks/use-board';
 import { useDragAndDrop } from './hooks/use-drag-and-drop';
+import { useEdgePaging } from './hooks/use-edge-paging';
 import { useStickiesDocSearch } from './hooks/use-stickies-doc-search';
 import { useCardPresence, useStickiesPresence } from './hooks/use-stickies-presence';
 import { Toolbar } from './toolbar';
@@ -168,6 +169,8 @@ export function StickiesBoard({
     const cardContextMenu = useContextMenu<CommentContextMenuItem>();
 
     const boardScrollRef = useRef<HTMLDivElement>(null);
+    // On a phone a drag pages the board a column at a time, so dnd-kit's edge scroll keeps to the columns' own lists.
+    useEdgePaging(boardScrollRef, isMobile && dragState.activeId !== null);
     const {
         controller: docSearchController,
         highlightedCardIds,
@@ -342,6 +345,7 @@ export function StickiesBoard({
                                             onDragCancel={handleDragCancel}
                                             autoScroll={{
                                                 enabled: true,
+                                                canScroll: (element) => !isMobile || element !== boardScrollRef.current,
                                                 threshold: { x: 0.2, y: 0.2 },
                                                 acceleration: 10,
                                                 interval: 10,

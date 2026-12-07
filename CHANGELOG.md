@@ -25,7 +25,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 - **Report spam in Mail** — Sent and Drafts don't offer **Report spam**, and reporting a selection leaves their messages where they are
-- **Stickies on a phone** — a swipe scrolls the board and its columns. Press and hold a card or a column title to drag it, and hold a card and let go without moving to open its menu
+- **Stickies on a phone** — a swipe scrolls the board and its columns. Press and hold a card or a column title to drag it, and hold it at the screen's edge to move it to the next column. Hold a card and let go without moving to open its menu
 - **Password managers on name and title fields** — 1Password, LastPass and Bitwarden stay out of plain name and title fields, such as a card's **Title**
 
 ## [0.5.0] - 2026-12-03

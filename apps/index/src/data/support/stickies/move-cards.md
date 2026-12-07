@@ -44,4 +44,6 @@ Columns are almost as wide as the screen on a phone. Swipe left or right to move
 
 To move a card, press and hold it until it lifts, then drag it with your finger. A column moves the same way: hold its title bar, then drag.
 
+To take a card to another column, drag it to the left or right edge of the screen and hold it there. The board slides one column. Keep holding to slide one more, then let go where you want the card.
+
 To open a card's menu, press and hold the card until it lifts, then let go without moving it. You get the same menu as with a right-click.

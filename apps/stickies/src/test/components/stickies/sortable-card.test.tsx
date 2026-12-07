@@ -90,6 +90,26 @@ test('a lifted card let go elsewhere opens no menu', async () => {
     expect(onContextMenu).not.toHaveBeenCalled();
 });
 
+// The board pages under a finger held at its edge, so the finger comes back to where it lifted the card while the
+// card is in another column.
+test('a lifted card that went away and came back opens no menu', async () => {
+    await press(
+        HOLD_MS * 3,
+        { x: 10, y: 10 },
+        {
+            whileHeld: (tile) => {
+                tile.dispatchEvent(
+                    new PointerEvent('pointermove', { clientX: 380, clientY: 10, pointerType: 'touch', bubbles: true }),
+                );
+                tile.dispatchEvent(
+                    new PointerEvent('pointermove', { clientX: 10, clientY: 10, pointerType: 'touch', bubbles: true }),
+                );
+            },
+        },
+    );
+    expect(onContextMenu).not.toHaveBeenCalled();
+});
+
 test('a tap opens no menu', async () => {
     await press(0, { x: 10, y: 10 });
     expect(onContextMenu).not.toHaveBeenCalled();

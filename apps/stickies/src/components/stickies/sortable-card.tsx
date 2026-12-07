@@ -66,6 +66,12 @@ export const SortableCard = memo(function SortableCard({
         return dx * dx + dy * dy <= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX;
     };
 
+    // A card let go in place never left it: under a finger held at the board's edge the board pages, and the finger
+    // comes back to where it lifted the card while the card is in another column.
+    const handlePointerMove = (e: React.PointerEvent) => {
+        if (!stayedPut(e)) pointerStart.current = null;
+    };
+
     const handleClick = (e: React.MouseEvent) => {
         const still = stayedPut(e);
         pointerStart.current = null;
@@ -109,6 +115,7 @@ export const SortableCard = memo(function SortableCard({
                 }}
                 onClick={handleClick}
                 onContextMenu={onContextMenu ? handleContextMenu : undefined}
+                onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 className={cn(
                     canWrite && 'cursor-grab touch-manipulation',
