@@ -13,7 +13,7 @@ import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail'
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import type { EmailPatch } from './keys';
-import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
 const MAIL_PAGE_SIZE = 200;
 
@@ -98,8 +98,8 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 
 // A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
 // cached messages before it sends. Once it is answered, right or wrong, every list refetches from the server, and a
-// moved or deleted message's open copy too. The messages it could not change come back with that refetch, and one
-// toast counts them.
+// moved message's open copy too, while a deleted one's is dropped. The messages it could not change come back with
+// that refetch, and one toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
@@ -135,7 +135,10 @@ export function useDeleteEmails() {
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('deleted'),
-        onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
+        onSettled: (_result, _error, { ids }) => {
+            removeEmailDetails(queryClient, ownerId, ids);
+            invalidateMailChanged(queryClient, ownerId);
+        },
         onError: onMutationError,
     });
 }

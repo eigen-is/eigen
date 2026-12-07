@@ -15,6 +15,7 @@ import {
     invalidateMailboxes,
     invalidateMailChanged,
     invalidateMailReceived,
+    removeEmailDetails,
 } from './hooks/keys';
 
 // The unread counts refetch once per burst, and every 1.5 s while a long sync goes on.
@@ -34,9 +35,8 @@ export function handleMailSSEvent(event: SSEvent, queryClient: QueryClient, user
             invalidateMailboxesSoon(queryClient, userId);
             break;
 
-        // The message's previews go with it, or an id seen again would show the parts it had.
         case SSEventType.MAIL_DELETED:
-            queryClient.removeQueries({ queryKey: emailKeys.detail(userId, messageId) });
+            removeEmailDetails(queryClient, userId, [messageId]);
             invalidateMailChanged(queryClient, userId);
             invalidateHomeSizeSoon(queryClient, userId);
             break;

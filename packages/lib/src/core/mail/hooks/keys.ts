@@ -1,5 +1,5 @@
-// The query keys of mail's messages and mailboxes, the invalidations that name what each change makes stale, and the
-// patch that writes a change into every cached copy of a message. The mail hooks call them for a change of this tab,
+// The query keys of mail's messages and mailboxes, the invalidations that name what each change makes stale or drops,
+// and the patch that writes a change into every cached copy of a message. The mail hooks call them for a change of this tab,
 // and the event stream when another tab, a mail app or a sync changed mail.
 
 import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
@@ -84,6 +84,18 @@ export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string
     const named = new Set<unknown>(ids);
     queryClient.invalidateQueries({
         queryKey: emailKeys.details(ownerId),
+        predicate: (query) => named.has(query.queryKey[at]),
+    });
+}
+
+// A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen stays
+// until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
+export function removeEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
+    const at = emailKeys.details(ownerId).length;
+    const named = new Set<unknown>(ids);
+    queryClient.removeQueries({
+        queryKey: emailKeys.details(ownerId),
+        type: 'inactive',
         predicate: (query) => named.has(query.queryKey[at]),
     });
 }

@@ -5,13 +5,14 @@
 // and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
 // one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
 // does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
-// opens again.
+// opens again. A delete for good of the open message never asks for it again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { searchKeys } from '../../../../core/search';
 import { renderHook } from '../../../render-hook';
@@ -20,7 +21,10 @@ import { installTransferHarness, OWNER, toasts } from '../../../transfer-harness
 installTransferHarness();
 
 const { act } = await import('react');
-const { useEmails, useMoveEmails, useSetEmailFlags } = await import('../../../../core/mail/hooks/use-emails');
+const { useDeleteEmails, useEmail, useEmails, useMoveEmails, useSetEmailFlags } = await import(
+    '../../../../core/mail/hooks/use-emails'
+);
+const { handleMailSSEvent } = await import('../../../../core/mail/sse-handlers');
 
 function summary(id: string): EmailSummary {
     return {
@@ -108,6 +112,13 @@ function installServer(): void {
                 const failed = ids.filter((id) => server.stuck.has(id)).map((id) => ({ id, message: 'stuck' }));
                 return Response.json({ failed });
             }
+            if (method === 'POST' && url.endsWith('/message/delete')) {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
+                server.inbox = server.inbox.filter((e) => !ids.includes(e.id));
+                return Response.json({ failed: [] });
+            }
+            const opened = server.inbox.find((e) => url.endsWith(`/message/${e.id}`));
+            if (method === 'GET' && opened) return Response.json(opened);
             if (method === 'PUT' && url.endsWith('/message/flags')) {
                 const { ids, read }: { ids: string[]; read: boolean } = JSON.parse(String(init?.body));
                 return new Promise<Response>((resolve) =>
@@ -177,6 +188,17 @@ function cachedIds(queryClient: QueryClient, key: readonly unknown[]): string[] 
 function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined {
     const data = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX);
     return data?.pages.flat().find((e) => e.id === id)?.isRead;
+}
+
+async function openMessage() {
+    installServer();
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const { latest, unmount } = await renderHook(
+        () => ({ open: useEmail(FIRST.id), remove: useDeleteEmails() }),
+        queryClient,
+    );
+    await settle();
+    return { queryClient, latest, unmount };
 }
 
 async function openInbox() {
@@ -348,6 +370,35 @@ describe('a mail read on a loaded list', () => {
         await answerAllLists();
 
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(false);
+        await unmount();
+    });
+});
+
+describe('a delete for good of the open message', () => {
+    test('never asks the server for the message again', async () => {
+        const { latest, unmount } = await openMessage();
+
+        await act(async () => {
+            await latest.remove.mutateAsync({ ids: [FIRST.id] });
+        });
+        await afterTheRefetchWaits();
+
+        expect(server.requests).toEqual([`GET /message/${FIRST.id}`, 'POST /message/delete']);
+        await unmount();
+    });
+
+    test('never asks for it again when its event comes before the answer', async () => {
+        const { queryClient, latest, unmount } = await openMessage();
+
+        await act(async () => {
+            const answered = latest.remove.mutateAsync({ ids: [FIRST.id] });
+            const mail = { messageId: FIRST.id, mailbox: FIRST.mailbox };
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+            await answered;
+        });
+        await afterTheRefetchWaits();
+
+        expect(server.requests).toEqual([`GET /message/${FIRST.id}`, 'POST /message/delete']);
         await unmount();
     });
 });
