@@ -3,6 +3,7 @@
 // keys and drops reach the same Drive action runner the menu does.
 
 import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
+import { movesAcrossDrives } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DragEvent, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -130,6 +131,7 @@ export function useDriveItemController({
         !!actions?.onMove &&
         targetItem.type === 'folder' &&
         !drag.draggedItems.some((dragged) => dragged.id === targetItem.id) &&
+        !movesAcrossDrives(drag.draggedItems, targetItem) &&
         actions.actionsFor(drag.draggedItems).some(({ id }) => id === 'move-to');
 
     // The drop handlers a folder row or tile spreads on its root, next to getDragProps.

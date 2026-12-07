@@ -154,3 +154,11 @@ export function driveActionsFor(subject: DriveActionSubject): DriveAction[] {
 export function labelFor({ label, pluralLabel }: Pick<DriveAction, 'label' | 'pluralLabel'>, count: number): string {
     return count > 1 && pluralLabel ? pluralLabel.replace('{n}', String(count)) : label;
 }
+
+// A drive is one owner's mount, and a move never leaves it.
+export function movesAcrossDrives(
+    items: readonly DrivePath[],
+    target: Pick<DrivePath, 'ownerId' | 'mountId'>,
+): boolean {
+    return items.some((item) => item.ownerId !== target.ownerId || item.mountId !== target.mountId);
+}
