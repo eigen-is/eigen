@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Making someone an admin in Admin** — **Make admin** asks for a password whenever the person signs in with SSO or has none yet, and signs them out everywhere else, as a password reset does
+- **Duplicate and Make a copy** — a copy gets the original's name with a number, such as "Report (2)", instead of "Copy of Report"
 - **Admin actions through the API** — `/auth/admin/*` and the organization routes Eigen doesn't use answer 404. Scripts create members with `POST /settings/users` and set roles with `PUT /settings/user/:userId/role`. An old ban keeps nobody out, so delete the account or reset its password
 - **Mail actions through the API** — moves, deletes and read or flag changes take a list of ids, even for one message: `PUT /mail/:ownerId/message/move` with `{ ids, mailbox }`, `POST …/message/delete` and `PUT …/message/flags`. The old routes for one message answer 404. A mailbox's list, `GET /mail/:ownerId/mailbox/:mailboxPath`, answers `{ emails, nextCursor }`, and `nextCursor` holds the `beforeReceivedAt` and `beforeId` of the next page, or null on the last
 
@@ -30,6 +31,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **After a lost connection** — a page that lost its connection to the server shows what changed meanwhile once it reconnects, in every app
 - **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed. A contact changed on another device meanwhile is deleted instead of refused. Deleting a selection that holds your own card deletes the others and says your own card stays. Exporting a selection of every contact works at any size
 - **Large address books in Contacts** — a book of thousands of contacts opens and scrolls fast, and loads only the photos near the view
+- **Large selections in Drive** — moving, copying, trashing, restoring or deleting forever thousands of selected items goes through in one go, instead of changing only some of them
+- **Dragging between drives** — a folder in another drive, such as a team's, no longer lights up as a drop target, since a move stays in its drive. Use **Copy to…** instead
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 - **Accented subjects in Mail** — a subject that ends in a letter such as à, Š or Р shows that letter, instead of a broken character

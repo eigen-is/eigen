@@ -7,14 +7,13 @@
 import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi, getDriveAppUrl, openDocument } from '@workspace/lib/api';
-import { inTurns } from '@workspace/lib/bulk';
 import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
-import { AppError, getErrorMessage, onMutationError } from '../../api-error';
+import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
@@ -120,32 +119,26 @@ export async function sendByDrive(
     refresh: (succeeded: readonly DrivePath[]) => void,
     groupOf: (item: DrivePath) => string = (item) => `${item.ownerId}/${item.mountId}`,
 ): Promise<DrivePath[]> {
+    const succeeded: DrivePath[] = [];
     const errors = new Map<DrivePath, unknown>();
-    const copies = new Map<string, DrivePath[]>();
     await Promise.all(
-        [...Map.groupBy(items, groupOf)].map(async ([key, group]) => {
-            const byId = new Map(group.map((item) => [item.id, item]));
-            const fail = (id: string, error: unknown) => {
-                const item = byId.get(id);
-                if (item) errors.set(item, error);
-            };
-            const { failed } = await inTurns([...byId.keys()], MAX_BULK_PATH_IDS, async (ids) => {
+        [...Map.groupBy(items, groupOf).values()].map(async (group) => {
+            for (let i = 0; i < group.length; i += MAX_BULK_PATH_IDS) {
+                const turn = group.slice(i, i + MAX_BULK_PATH_IDS);
                 try {
-                    const answer = await send(ids, group[0]);
-                    if (answer.copies) copies.set(key, [...(copies.get(key) ?? []), ...answer.copies]);
-                    return answer;
+                    const { failed, copies } = await send(
+                        turn.map(({ id }) => id),
+                        turn[0],
+                    );
+                    const refusals = new Map(failed.map(({ id, message }) => [id, new BulkRefusalError(message)]));
+                    for (const item of turn) if (refusals.has(item.id)) errors.set(item, refusals.get(item.id));
+                    succeeded.push(...(copies ?? turn.filter((item) => !refusals.has(item.id))));
                 } catch (error) {
-                    for (const id of ids) fail(id, error);
-                    return { failed: [] };
+                    for (const item of turn) errors.set(item, error);
                 }
-            });
-            for (const { id, message } of failed) fail(id, new Error(message));
+            }
         }),
     );
-    // A copy answers its copies in the order of its ids, so each source that went through takes the next of its group.
-    const succeeded = items
-        .filter((item) => !errors.has(item))
-        .flatMap((item) => copies.get(groupOf(item))?.splice(0, 1) ?? [item]);
     refresh(succeeded);
     const failed = items.filter((item) => errors.has(item));
     if (failed.length === 0) return succeeded;

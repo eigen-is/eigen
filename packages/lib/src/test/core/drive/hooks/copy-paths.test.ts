@@ -1,7 +1,7 @@
 // A batch copy sends one request per drive and target folder, keeps what copied when part of it fails, and says
-// which sources failed and why, so a retry sends only those and nothing lands twice. The copies come back in the
-// order of their sources. Copy to… and Save to Drive also say how many items copied, and a media insert uses what
-// copied. Make a copy lands beside its original, named by the server, and says so.
+// which sources failed and why, so a retry sends only those and nothing lands twice. Copy to… and Save to Drive also
+// say how many items copied, and a media insert uses what copied. Make a copy lands beside its original, named by the
+// server, and says so.
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '../../../../types/drive';
 import type { DriveCopyDestination } from '../../../../types/drive-convert';
@@ -157,11 +157,11 @@ describe('useCopyToFolder', () => {
         expect(toasts).toEqual(['success: 2 items copied']);
     });
 
-    test('the sources of several drives copy in one request per drive, and the copies keep their order', async () => {
+    test('the sources of several drives copy in one request per drive, and every copy comes back', async () => {
         const team = { ...path('team'), ownerId: 'team-1', mountId: 'shared' };
         const { result } = await copy('folder', [path('x'), team, path('y')]);
         expect(bodies.map(({ ids }) => ids)).toEqual([['x', 'y'], ['team']]);
-        expect(result?.map((p) => p.id)).toEqual(['copy-of-x', 'copy-of-team', 'copy-of-y']);
+        expect(new Set(result?.map((p) => p.id))).toEqual(new Set(['copy-of-x', 'copy-of-y', 'copy-of-team']));
     });
 
     test('a single copy says so in the singular', async () => {

@@ -41,30 +41,26 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
 // tab of every member one event per item. Each invalidation restarts the open listing's fetch, and 500
 // fetches per tab trip the server's per-IP rate limit, which the tabs of one office share. So the listings
 // refetch once, after the burst, and every few seconds while a long upload goes on.
-const invalidateListingsSoon = debouncePerOwner(
-    (queryClient, ownerId) => {
-        invalidateListings(queryClient, ownerId);
-        invalidateBreadcrumbs(queryClient, ownerId);
-        invalidateSearchOwner(queryClient, ownerId);
-        invalidateFileHistory(queryClient, ownerId);
-    },
-    250,
-    BURST_MAX_WAIT_MS,
-);
+const oncePerBurst = (invalidate: (queryClient: QueryClient, ownerId: string) => void) =>
+    debouncePerOwner(invalidate, 250, BURST_MAX_WAIT_MS);
 
-// Keyed by the viewer, whose lists these are, where the listings above are keyed by the path's owner.
-const invalidateViewerListsSoon = debouncePerOwner(invalidateViewerLists, 250, BURST_MAX_WAIT_MS);
-const invalidateChatMatchesSoon = debouncePerOwner(invalidateChatMatches, 250, BURST_MAX_WAIT_MS);
-const invalidateFileHistorySoon = debouncePerOwner(invalidateFileHistory, 250, BURST_MAX_WAIT_MS);
+const invalidateListingsSoon = oncePerBurst((queryClient, ownerId) => {
+    invalidateListings(queryClient, ownerId);
+    invalidateBreadcrumbs(queryClient, ownerId);
+    invalidateSearchOwner(queryClient, ownerId);
+    invalidateFileHistory(queryClient, ownerId);
+});
+const invalidateFileHistorySoon = oncePerBurst(invalidateFileHistory);
+const invalidateEffectiveMembersSoon = oncePerBurst(invalidateEffectiveMembers);
 
 // The sidebar keeps every drive's trash list open, so only the events that change a trash refetch it.
-const invalidateTrashSoon = debouncePerOwner(
-    (queryClient, ownerId) => {
-        queryClient.invalidateQueries({ queryKey: driveKeys.trash(ownerId) });
-    },
-    250,
-    BURST_MAX_WAIT_MS,
-);
+const invalidateTrashSoon = oncePerBurst((queryClient, ownerId) => {
+    queryClient.invalidateQueries({ queryKey: driveKeys.trash(ownerId) });
+});
+
+// Keyed by the viewer, whose lists these are, where the ones above are keyed by the path's owner.
+const invalidateViewerListsSoon = oncePerBurst(invalidateViewerLists);
+const invalidateChatMatchesSoon = oncePerBurst(invalidateChatMatches);
 
 export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     if (!('path' in event)) return;
@@ -80,7 +76,7 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
         case SSEventType.DRIVE_ACL_UPDATED:
             invalidateViewerListsSoon(queryClient, userId);
             invalidateAclUpdated(queryClient, path);
-            invalidateEffectiveMembers(queryClient, path.ownerId);
+            invalidateEffectiveMembersSoon(queryClient, path.ownerId);
             invalidateFileHistorySoon(queryClient, path.ownerId);
             return;
 

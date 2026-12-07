@@ -1,7 +1,7 @@
 // A batch move, delete or permanent delete sends one request per drive, in turns of the route's cap. When the
 // server refuses some, the rest still go through, the error names the ones that failed and why, and a retry with
 // those sends only them. A drive whose request fails fails its own items. When every item fails, the server's own
-// error comes back.
+// error comes back, and one it refused item by item counts as a refusal.
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { MAX_BULK_PATH_IDS } from '../../../../constants/mount';
 import type { DrivePath } from '../../../../types/drive';
@@ -116,10 +116,18 @@ describe.each([
         expect(sentIds()).toEqual(['bad']);
     });
 
-    test('a batch where every item failed rejects with the server error', async () => {
+    test('a batch where every item was refused rejects with a refusal, so a confirm closes', async () => {
+        const { isRefusal } = await import('../../../../core/api-error');
         const { error } = await run(hook, [BAD]);
-        expect(error).toBeInstanceOf(Error);
+        expect(isRefusal(error)).toBe(true);
         expect(toasts).toEqual(['error: No access']);
+    });
+
+    test('a batch whose request failed rejects with the error, which is no refusal', async () => {
+        const { isRefusal } = await import('../../../../core/api-error');
+        const { error } = await run(hook, [{ ...path('d'), mountId: 'down' }]);
+        expect(isRefusal(error)).toBe(false);
+        expect(toasts).toEqual(['error: Drive is down']);
     });
 
     test('a batch that went through resolves with its items', async () => {

@@ -26,7 +26,7 @@ Drag the item onto a folder to move it there. The folder highlights as you drag 
 
 <div class="eigen-callout">
 
-You can only drop items onto folders, not onto other files. If a folder does not highlight when you drag over it, the drag is not on a valid target. Folders also don't accept drops in a view where you can't move items, such as a type filter, **Shared with me**, **Watched**, a folder shared with you for viewing only, or a folder you can edit only through **Anyone signed in with the link**. Use **Copy to…** there.
+You can only drop items onto folders, not onto other files. If a folder does not highlight when you drag over it, the drag is not on a valid target. Folders also don't accept drops in a view where you can't move items, such as a type filter, **Shared with me**, **Watched**, a folder shared with you for viewing only, or a folder you can edit only through **Anyone signed in with the link**. A folder in another drive, such as a team's, doesn't take a drop either. Use **Copy to…** there.
 
 </div>
 
