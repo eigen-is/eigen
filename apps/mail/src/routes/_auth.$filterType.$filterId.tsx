@@ -57,10 +57,10 @@ function MailRoute() {
     // The composer applies its Drive attachments once, so the list waits until every ?attach= item has resolved.
     const attachRefs = useMemo(() => parseAttachRefs(attach), [attach]);
     const pathQueries = usePathInfos(attachRefs);
-    const allSettled = attachRefs.length > 0 && pathQueries.every((q) => !q.isPending);
+    const allSettled = attachRefs.length > 0 && pathQueries.every((query) => !query.isPending);
     const initialDriveAttachments = useMemo<DrivePath[] | undefined>(() => {
         if (!allSettled) return undefined;
-        const paths = pathQueries.map((q) => q.data).filter((p): p is DrivePath => !!p);
+        const paths = pathQueries.map((query) => query.data).filter((path): path is DrivePath => !!path);
         return paths.length > 0 ? paths : undefined;
     }, [allSettled, pathQueries]);
 
@@ -96,7 +96,7 @@ function MailRoute() {
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
     const isSearching = searchQuery.trim().length > 0;
-    const { data: searchData, isFetching: isSearchFetching } = useSearchQuery({
+    const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
         ownerId: user.id,
         q: searchQuery,
         sources: ['mail'],
@@ -105,7 +105,7 @@ function MailRoute() {
         enabled: isSearching,
     });
     const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
-    const isListLoading = isSearching ? isSearchFetching : isEmailsLoading;
+    const isListLoading = isSearching ? isSearchLoading : isEmailsLoading;
 
     // Memoized, or the isRead remap makes a new array each render and useMailList sorts a large mailbox again.
     const displayEmails = useMemo(() => {
