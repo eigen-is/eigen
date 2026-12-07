@@ -12,8 +12,13 @@ import { authedRequest, createTestUser, getTestContext, newDomain } from '../set
 import { LOGIN_PAGE, registerProvider, setOrgRole, startSignIn } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
-function sso(action: ValidateUserInfoSource['action'], providerId: string): ValidateUserInfoSource {
-    return { method: 'sso-oidc', action, sso: { providerId } };
+// A login as better-auth hands it to the guards: the address lower-cased, and the login system's claims as they came.
+function login(
+    action: ValidateUserInfoSource['action'],
+    providerId: string,
+    user: { id?: string; email: string },
+): Parameters<typeof validateSsoLogin>[0] {
+    return { user, source: { method: 'sso-oidc', action, sso: { providerId, profile: { email: user.email } } } };
 }
 
 // Eigen's own code reaches the plugin through auth.api; over HTTP only a provider's callback is open.
@@ -181,25 +186,19 @@ describe('the SSO login guards', () => {
     });
 
     test('an address on the provider domain may create an account', async () => {
-        const result = await validateSsoLogin({
-            user: { email: `new@${domain}` },
-            source: sso('create-user', providerId),
-        });
-        expect(result).toBeUndefined();
+        expect(await validateSsoLogin(login('create-user', providerId, { email: `new@${domain}` }))).toBeUndefined();
     });
 
     test('an address off the provider domain, on a subdomain of it, or with a second @ is refused', async () => {
         for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is', `jan@other.org@${domain}`]) {
-            const result = await validateSsoLogin({ user: { email }, source: sso('create-user', providerId) });
+            const result = await validateSsoLogin(login('create-user', providerId, { email }));
             expect(result?.error).toBe('address_not_allowed');
         }
     });
 
     test('the owner and an org admin are refused, also as a list; user.role grants nothing', async () => {
         const owner = { id: ctx.alice.user.id, email: `alice@${domain}` };
-        expect((await validateSsoLogin({ user: owner, source: sso('sign-in', providerId) }))?.error).toBe(
-            'password_required',
-        );
+        expect((await validateSsoLogin(login('sign-in', providerId, owner)))?.error).toBe('password_required');
         for (const [label, refused] of [
             ['org admin', true],
             ['org admin,member', true],
@@ -207,12 +206,12 @@ describe('the SSO login guards', () => {
             ['user user,admin', false],
         ] as const) {
             const person = await createTestUser(`p-${crypto.randomUUID()}@${domain}`, 'testpassword123', label);
-            const login = { user: { id: person.id, email: person.email }, source: sso('sign-in', providerId) };
-            expect(await validateSsoLogin(login)).toBeUndefined();
+            const signIn = login('sign-in', providerId, { id: person.id, email: person.email });
+            expect(await validateSsoLogin(signIn)).toBeUndefined();
             const [field, role] = label.split(' ');
             if (field === 'org') setOrgRole(person.id, role ?? '');
             else getAuthDrizzleDb().update(userSchema).set({ role }).where(eq(userSchema.id, person.id)).run();
-            expect({ label, error: (await validateSsoLogin(login))?.error }).toEqual({
+            expect({ label, error: (await validateSsoLogin(signIn))?.error }).toEqual({
                 label,
                 error: refused ? 'password_required' : undefined,
             });
@@ -221,10 +220,7 @@ describe('the SSO login guards', () => {
 
     test('a guest is never linked', async () => {
         for (const action of ['sign-in', 'link-account'] as const) {
-            const result = await validateSsoLogin({
-                user: { id: guest.id, email: guest.email },
-                source: sso(action, providerId),
-            });
+            const result = await validateSsoLogin(login(action, providerId, { id: guest.id, email: guest.email }));
             expect(result?.error).toBe('address_not_allowed');
         }
     });

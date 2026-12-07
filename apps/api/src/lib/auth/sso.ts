@@ -1,14 +1,12 @@
 // Eigen's rules around the SSO plugin's sign-in. Only a proven provider signs anyone in, and provenSsoDomains names
-// their domains. Every SSO login is checked before better-auth writes anything: the address is on the provider's own
-// domain, an account takes one login per provider, a guest is never linked, and anyone whose org role is more than a
-// plain member signs in with a password. An existing account is linked only once an admin marked it. revokeSignIns
-// ends every way in but the password, for an admin's password reset, such as the one that makes someone an admin. No
-// login keeps the provider's tokens. better-auth's hooks call the checks.
+// their domains. validateSsoLogin checks every SSO login before better-auth writes anything, such as that the login
+// system's own address is a plain one on its domain, and an existing account is linked only once an admin marked it.
+// revokeSignIns ends every way in but the password, such as for an admin's password reset. No provider tokens are kept.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressDomain, validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { getOrgRole, getUserById, isGuest } from '../user';
@@ -35,11 +33,20 @@ export async function validateSsoLogin(data: {
 }): Promise<ValidateUserInfoResult | undefined> {
     const { user: incoming, source } = data;
     if (!source.sso) return;
-    const { providerId } = source.sso;
+    const { providerId, profile } = source.sso;
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    // The plugin takes the domain after the first @ and Eigen after the last, so an address must have only one.
+    // Eigen sets no claim mapping, so the plugin reads the email claim, taking the first text in a list.
+    const claimed = [profile?.['email']]
+        .flat()
+        .find((value): value is string => typeof value === 'string' && value !== '');
     const email = incoming.email ?? '';
-    if (!provider || !validateEmailAddress(email) || addressDomain(email) !== provider.domain) {
+    if (
+        !provider ||
+        // better-auth lower-cases the address and a Kelvin sign becomes k, so the claim is checked as it was sent.
+        !isSsoAddress(claimed ?? '') ||
+        claimed?.toLowerCase() !== email ||
+        addressDomain(email) !== provider.domain
+    ) {
         return {
             error: SSO_REFUSALS.addressNotAllowed,
             errorDescription: "This address is not on the provider's domain",

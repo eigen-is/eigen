@@ -439,6 +439,19 @@ describe('the owner routes for sign-in providers', () => {
         }
     });
 
+    // SSO refuses such an address at every sign-in, so a mark would only promise a way in that never works.
+    test('a member whose address SSO refuses gets no SSO state and the mark refuses them', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const email = `j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Jurgen', email, password: 'testpassword123', role: 'member' };
+        const jurgen = await assertJson<{ id: string }>(await owner('POST', '/settings/users', body));
+        const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+        const row = rows.find(({ id }) => id === jurgen.id);
+        expect({ email: row?.email, sso: row?.sso }).toEqual({ email, sso: undefined });
+        expect((await owner('PUT', MARK, { userIds: [jurgen.id] })).status).toBe(400);
+        expect(marked(jurgen.id)).toBe(false);
+    });
+
     test('user.role grants nothing: a member whose user.role names admin has an SSO state and can be marked', async () => {
         const { domain } = await prove(await add(newDomain()));
         const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');

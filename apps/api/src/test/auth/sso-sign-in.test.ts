@@ -152,6 +152,55 @@ describe('signing in through a login system', () => {
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
     });
 
+    // better-auth lower-cases an address before the guards see it, and the Kelvin sign lower-cases to a plain k.
+    test('a look-alike address from the login system links no account and makes none', async () => {
+        const kelvin = String.fromCharCode(0x212a);
+        const nbsp = String.fromCharCode(0xa0);
+        const kim = await createTestUser(`kim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Kim');
+        mark(kim.id);
+        const kai = `kai-${crypto.randomUUID()}@${domain}`;
+        const lia = `lia-${crypto.randomUUID()}@${domain}`;
+        for (const email of [
+            `${kelvin}${kim.email.slice(1)}`,
+            `${kelvin}${kai.slice(1)}`,
+            ` ${lia}`,
+            `${nbsp}${lia}`,
+        ]) {
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kim' });
+            expect({ email, page: res.headers.get('location')?.split('?')[0], error: refusal(res) }).toEqual({
+                email,
+                page: LOGIN_PAGE,
+                error: 'address_not_allowed',
+            });
+            if (email.toLowerCase() !== kim.email) expect(await getUserByEmail(email)).toBeNull();
+        }
+        expect(loginsOf(kim.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
+        expect(await getUserByEmail(kai)).toBeNull();
+        expect(await getUserByEmail(lia)).toBeNull();
+    });
+
+    // A quoted, tagged or dotted local part names the same mailbox as a plain one at many mail servers.
+    test('an address with a local part SSO does not take is refused and makes no account', async () => {
+        for (const email of [`"postmaster"@${domain}`, `postmaster+x@${domain}`, `.jan@${domain}`]) {
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Odd' });
+            expect({ email, error: refusal(res) }).toEqual({ email, error: 'address_not_allowed' });
+            expect(await getUserByEmail(email)).toBeNull();
+        }
+        const email = `Jan.Doe-1@${domain}`;
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Doe' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(await getUserByEmail(email.toLowerCase())).not.toBeNull();
+    });
+
+    test('an address in capitals from the login system signs in and links the marked account', async () => {
+        const kim = await createTestUser(`kim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Kim');
+        mark(kim.id);
+        const email = `K${kim.email.slice(1)}`;
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kim' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(kim.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
+    });
+
     test('an address off the domain, a second sub and an admin are refused at the callback', async () => {
         const outside = `max-${crypto.randomUUID()}@other.org`;
         const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });
