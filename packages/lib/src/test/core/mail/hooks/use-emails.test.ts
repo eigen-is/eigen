@@ -2,11 +2,13 @@
 // each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
 // only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
 // cached row says what the server says. A read asks for no list, and sets the search hit and the open message. A move
+// of more messages than a request takes goes in turns. A move
 // of every row is one request, its emptied list fills again from the server, and a refused one puts the rows back
 // with one error, as does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move, opens again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
+import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
@@ -63,6 +65,8 @@ const server = {
     listRequests: 0,
     writes: [] as Write[],
     requests: [] as string[],
+    // How many ids each move named.
+    moveSizes: [] as number[],
 };
 
 const realFetch = globalThis.fetch;
@@ -77,6 +81,7 @@ afterEach(() => {
     server.listRequests = 0;
     server.writes.length = 0;
     server.requests.length = 0;
+    server.moveSizes.length = 0;
     toasts.length = 0;
 });
 
@@ -97,6 +102,7 @@ function installServer(): void {
             if (method === 'PUT' && url.endsWith('/message/move')) {
                 if (server.refuseMoves) return Response.json({ message: 'refused' }, { status: 500 });
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
+                server.moveSizes.push(ids.length);
                 for (const id of ids) if (!server.stuck.has(id)) server.inJunk.add(id);
                 const failed = ids.filter((id) => server.stuck.has(id)).map((id) => ({ id, message: 'stuck' }));
                 return Response.json({ failed });
@@ -381,6 +387,23 @@ describe('a move of every row', () => {
 
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved"]);
+        await unmount();
+    });
+});
+
+describe('a move of more messages than one request takes', () => {
+    test('goes in turns of the cap, with one patch and one refetch', async () => {
+        const { queryClient, move, unmount } = await openInbox();
+        await answerLists();
+        const before = server.listRequests;
+        const ids = [FIRST.id, ...Array.from({ length: MAX_BULK_MESSAGE_IDS }, (_, i) => `gone-${i}`)];
+
+        await move(ids, 'Junk');
+        await answerAllLists();
+
+        expect(server.moveSizes).toEqual([MAX_BULK_MESSAGE_IDS, 1]);
+        expect(server.listRequests).toBe(before + 1);
+        expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         await unmount();
     });
 });

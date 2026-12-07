@@ -2,7 +2,7 @@
 // also include the local delivery route that the mail server calls for each incoming message. A server without
 // hosted mail refuses all of them.
 
-import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
+import { EML_MAX_BYTES, MAX_BULK_MESSAGE_IDS, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile } from '@workspace/lib/types/file-kinds';
@@ -92,9 +92,10 @@ const AttachmentParamsSchema = t.Object({
 // The preview routes address the same part, without that decoration.
 const AttachmentPreviewParamsSchema = t.Omit(AttachmentParamsSchema, ['fileName']);
 
-// The messages a move, delete or flag change acts on, always a list, even of one: a select-all of every loaded page
-// stays far below the limit.
-const MessageIdsSchema = t.Array(t.String(), { minItems: 1, maxItems: 10_000 });
+// The messages a move, delete or flag change acts on, always a list, even of one. An id and a mailbox each name a file or
+// a folder, whose name a file system caps at 255 bytes.
+const NAME = { maxLength: 255 };
+const MessageIdsSchema = t.Array(t.String(NAME), { minItems: 1, maxItems: MAX_BULK_MESSAGE_IDS });
 
 export const mailRouter = new Elysia({ name: 'mail' })
     .use(betterAuth)
@@ -167,7 +168,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         {
             auth: true,
-            body: t.Object({ ids: MessageIdsSchema, mailbox: t.String() }),
+            body: t.Object({ ids: MessageIdsSchema, mailbox: t.String(NAME) }),
         },
     )
     // For good: a delete into Trash is a move.

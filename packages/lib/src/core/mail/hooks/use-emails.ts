@@ -6,6 +6,7 @@ import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstac
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
+import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
@@ -106,11 +107,12 @@ export function useMoveEmails() {
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
-        mutationFn: async ({ ids, mailbox }: { ids: readonly string[]; mailbox: string }) => {
-            const response = await mailApi({ ownerId }).message.move.put({ ids: [...ids], mailbox });
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
+        mutationFn: ({ ids, mailbox }: { ids: readonly string[]; mailbox: string }) =>
+            inTurns(ids, async (turn) => {
+                const response = await mailApi({ ownerId }).message.move.put({ ids: turn, mailbox });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('moved'),
         onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
@@ -125,11 +127,12 @@ export function useDeleteEmails() {
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
-        mutationFn: async ({ ids }: { ids: readonly string[] }) => {
-            const response = await mailApi({ ownerId }).message.delete.post({ ids: [...ids] });
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
+        mutationFn: ({ ids }: { ids: readonly string[] }) =>
+            inTurns(ids, async (turn) => {
+                const response = await mailApi({ ownerId }).message.delete.post({ ids: turn });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('deleted'),
         onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
@@ -144,11 +147,12 @@ export function useSetEmailFlags() {
     const ownerId = user?.id || '';
 
     return useMutation({
-        mutationFn: async ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) => {
-            const response = await mailApi({ ownerId }).message.flags.put({ ids: [...ids], ...flags });
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
+        mutationFn: ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) =>
+            inTurns(ids, async (turn) => {
+                const response = await mailApi({ ownerId }).message.flags.put({ ids: turn, ...flags });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
         onMutate: (change) => cancelListsAndPatch(queryClient, ownerId, change.ids, flagsPatch(change)),
         onSuccess: (result, change) => {
             reportFailed('changed')(result, change);
@@ -179,6 +183,15 @@ export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) =
         const to = typeof addresses === 'string' ? addresses : addresses.join(', ');
         window.location.href = getMailComposeUrl(to);
     };
+}
+
+// A request names at most MAX_BULK_MESSAGE_IDS messages, so a larger selection goes in turns, one after another.
+async function inTurns(ids: readonly string[], send: (turn: string[]) => Promise<BulkResult>): Promise<BulkResult> {
+    const failed: BulkResult['failed'] = [];
+    for (let i = 0; i < ids.length; i += MAX_BULK_MESSAGE_IDS) {
+        failed.push(...(await send(ids.slice(i, i + MAX_BULK_MESSAGE_IDS))).failed);
+    }
+    return { failed };
 }
 
 function reportFailed(done: string) {
