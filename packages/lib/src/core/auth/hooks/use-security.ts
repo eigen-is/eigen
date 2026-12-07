@@ -1,11 +1,14 @@
-// The user's own security settings, through better-auth's client: changing the password, and turning two-factor
-// authentication on, checking its codes and turning it off. Space's security pages and its two-factor sign-in step
-// call them. A refusal carries better-auth's status and words, and a wrong code is left to the form to show under
-// its field, so its hooks raise no toast for one. A sign-in step that expired is a toast that says so.
+// The user's own security settings, through better-auth's client: whether the account has a password at all, changing
+// it, and turning two-factor authentication on, checking its codes and turning it off. Space's security pages and its
+// two-factor sign-in step call them. A refusal carries better-auth's status and words. A wrong code is the form's to
+// show under its field, so no toast; a sign-in step that expired is a toast that says so.
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
+import { useAuth } from '../auth-context';
+import { loginKeys } from './keys';
 import { authClient } from './use-auth-client';
 
 // better-auth refuses a code that isn't the current one, or a backup code already used, with a 401.
@@ -21,6 +24,24 @@ export function isExpiredSignIn(error: unknown): boolean {
 function onCodeError(error: unknown): void {
     if (isExpiredSignIn(error)) toast.error('Your sign-in expired. Sign in again.');
     else if (!isWrongCode(error)) onMutationError(error);
+}
+
+// better-auth names a password login `credential`. A member who signs in only by SSO has none, so the pages that ask
+// for the current password are no use to them.
+export function useHasPassword() {
+    const { user } = useAuth();
+    const userId = user?.id ?? '';
+    return useQuery({
+        queryKey: loginKeys.list(userId),
+        queryFn: async () => {
+            const result = await authClient.listAccounts();
+            if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
+            return result.data;
+        },
+        select: (logins) => logins.some((login) => login.providerId === 'credential'),
+        enabled: !!userId,
+        staleTime: STALE_TIME.FIVE_MINUTES,
+    });
 }
 
 export function useChangePassword() {

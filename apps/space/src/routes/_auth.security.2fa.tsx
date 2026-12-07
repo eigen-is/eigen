@@ -1,8 +1,9 @@
 // Space's two-factor authentication page. With it off, it walks through the setup steps; with it on, it shows the
-// state and the form that turns it off again. It reads which from the session as it opens.
+// state and the form that turns it off again. It reads which from the session as it opens. Either way asks for the
+// password, so an account without one goes to Integrations.
 
-import { createFileRoute } from '@tanstack/react-router';
-import { authClient } from '@workspace/lib/auth';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
+import { authClient, useHasPassword } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { ShieldCheck } from 'lucide-react';
@@ -23,6 +24,7 @@ export const Route = createFileRoute('/_auth/security/2fa')({
 type SetupStep = 'qrcode' | 'verification' | 'recoverycodes';
 
 function TwoFaComponent() {
+    const { data: hasPassword } = useHasPassword();
     const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
     // The secret the password step turned on, and the step after it that shows.
     const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
@@ -38,6 +40,7 @@ function TwoFaComponent() {
             });
     }, []);
 
+    if (hasPassword === false) return <Navigate to="/services" replace />;
     if (twoFactorEnabled === null) return null;
 
     if (twoFactorEnabled) {
