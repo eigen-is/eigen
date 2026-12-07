@@ -1,12 +1,14 @@
 // The contacts page lists the book, or a label's cards alone, sorted by first or last name, and a label that is gone
 // goes back to the book. A contact URL opens that contact beside the list; one whose contact is gone, deleted or never
-// there, says so in the detail, as Admin's users and teams do. The detail's Delete confirms first, keeps naming the card while its
-// dialog closes and sends the card's etag, and your own card offers no Delete at all. A delete of other cards leaves
-// the open one open.
+// there, says so in the detail, as Admin's users and teams do. The detail's Delete confirms first and keeps naming the
+// card while its dialog closes, and your own card offers no Delete at all. A delete of several cards is one request and
+// leaves the open one open, and a label toggled on several cards is one request too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
+import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -45,7 +47,14 @@ const teams = {
     ],
     isLoading: false,
 };
-const deleteContact = { mutateAsync: mock(async (_input: { id: string; etag: string }) => {}), isPending: false };
+const deleteContacts = {
+    mutateAsync: mock(async (_input: { ids: readonly string[] }) => ({ failed: [] })),
+    isPending: false,
+};
+const setContactLabel = {
+    mutate: mock((_input: { ids: readonly string[]; labelId: string; labeled: boolean }) => {}),
+    isPending: false,
+};
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
@@ -55,7 +64,8 @@ mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
     useContacts: () => contacts,
     useLabels: () => labels,
-    useDeleteContact: () => deleteContact,
+    useDeleteContacts: () => deleteContacts,
+    useSetContactLabel: () => setContactLabel,
 }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams }));
 afterAll(() => {
@@ -82,7 +92,8 @@ beforeEach(() => {
     contacts.data = [grace, ada, me];
     contacts.isLoading = false;
     contacts.error = null;
-    deleteContact.mutateAsync.mockClear();
+    deleteContacts.mutateAsync.mockClear();
+    setContactLabel.mutate.mockClear();
 });
 
 // More than one URL starts the history at the last, as a link opened after the others.
@@ -196,12 +207,12 @@ test('a team member who is gone says so too', async () => {
     expect(page.text()).toContain('Member not found');
 });
 
-test('Delete asks first, then deletes the card with the etag it was read with and closes the detail', async () => {
+test('Delete asks first, then deletes the card and closes the detail', async () => {
     const release = holdClosingDialogs();
     try {
         const page = await open('/book/all?contactId=c1');
         await click(document.querySelector('button[aria-label="Delete"]'));
-        expect(deleteContact.mutateAsync).not.toHaveBeenCalled();
+        expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
         const dialog = document.querySelector('[role="dialog"]');
         const sentence = 'Are you sure you want to delete <strong>Ada Lovelace</strong>?';
         expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
@@ -209,7 +220,7 @@ test('Delete asks first, then deletes the card with the etag it was read with an
         const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
         expect(confirm?.getAttribute('data-variant')).toBe('destructive');
         await click(confirm);
-        expect(deleteContact.mutateAsync.mock.calls).toEqual([[{ id: 'c1', etag: 'e1' }]]);
+        expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1'] }]]);
         expect(page.search()).toEqual({});
         expect(closingDialog()?.querySelector('p')?.innerHTML).toBe(sentence);
     } finally {
@@ -217,7 +228,7 @@ test('Delete asks first, then deletes the card with the etag it was read with an
     }
 });
 
-test('deleting other cards from the list leaves the open contact open', async () => {
+test('deleting other cards from the list is one request and leaves the open contact open', async () => {
     const linus: Contact = { id: 'c4', firstName: 'Linus', lastName: 'Pauling', email: [], phone: [], etag: 'e4' };
     contacts.data = [grace, ada, me, linus];
     const page = await open('/book/all');
@@ -240,9 +251,26 @@ test('deleting other cards from the list leaves the open contact open', async ()
     const dialog = document.querySelector('[role="dialog"]');
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
-    expect(deleteContact.mutateAsync.mock.calls).toEqual([[{ id: 'c2', etag: 'e2' }], [{ id: 'c4', etag: 'e4' }]]);
+    expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c2', 'c4'] }]]);
     expect(page.search()).toEqual({ contactId: 'c1' });
     expect(page.index()).toBe(1);
+});
+
+test('a label toggled on several cards is one request, which sets it when some lack it', async () => {
+    await open('/book/all');
+    const row = (name: string) =>
+        [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
+    for (const name of ['Ada Lovelace', 'Grace Hopper']) {
+        await act(async () => {
+            row(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }));
+        });
+    }
+    await act(async () => {
+        row('Grace Hopper')?.dispatchEvent(contextMenuEvent('right-click'));
+    });
+    await openSubmenu('Assign label');
+    await clickRow('Navy');
+    expect(setContactLabel.mutate.mock.calls).toEqual([[{ ids: ['c1', 'c2'], labelId: 'l1', labeled: true }]]);
 });
 
 test('your own card offers no Delete', async () => {
