@@ -15,6 +15,7 @@ import {
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
+import { getPublicAppUrl } from '../config/env';
 import { getPublicOrigin, isMemberDomainAddress } from '../config/server-config';
 
 export const EMAIL_BORDER = '#e0e0e0';
@@ -43,37 +44,28 @@ type EmailShellInput = {
     footerLine?: string;
 };
 
-// A frontend app's URL is relative in production, such as "/docs", and a recipient clicks the link from their inbox. So
-// it resolves against API_URL, the public origin setup writes.
-function appUrl(name: string, fallback: string): string {
-    const value = process.env[name] || fallback;
-    if (/^https?:\/\//.test(value)) return value;
-    const base = process.env['API_URL'] || 'http://localhost:8000';
-    return `${base}${value.startsWith('/') ? value : `/${value}`}`;
-}
-
 // The admin app, where setup finishes and the admins sign in.
 export function adminUrl(): string {
-    return appUrl('VITE_APP_ADMIN_URL', 'http://localhost:3009/admin');
+    return getPublicAppUrl('VITE_APP_ADMIN_URL', 'http://localhost:3009/admin');
 }
 
 function buildReferenceUrl(ref: AttachmentReference): string {
     const path = `${ref.ownerId}/${ref.mountId}/${ref.id}`;
     switch (ref.driveType) {
         case DRIVE_TYPE_DOC:
-            return `${appUrl('VITE_APP_DOCS_URL', 'http://localhost:3006/docs')}/doc/${path}`;
+            return `${getPublicAppUrl('VITE_APP_DOCS_URL', 'http://localhost:3006/docs')}/doc/${path}`;
         case DRIVE_TYPE_STICKIES:
-            return `${appUrl('VITE_APP_STICKIES_URL', 'http://localhost:3007/stickies')}/board/${path}`;
+            return `${getPublicAppUrl('VITE_APP_STICKIES_URL', 'http://localhost:3007/stickies')}/board/${path}`;
         case DRIVE_TYPE_SLIDES:
-            return `${appUrl('VITE_APP_SLIDES_URL', 'http://localhost:3012/slides')}/slide/${path}`;
+            return `${getPublicAppUrl('VITE_APP_SLIDES_URL', 'http://localhost:3012/slides')}/slide/${path}`;
         case DRIVE_TYPE_SHEETS:
-            return `${appUrl('VITE_APP_SHEETS_URL', 'http://localhost:3013/sheets')}/sheet/${path}`;
+            return `${getPublicAppUrl('VITE_APP_SHEETS_URL', 'http://localhost:3013/sheets')}/sheet/${path}`;
         case DRIVE_TYPE_VECTOR:
-            return `${appUrl('VITE_APP_VECTOR_URL', 'http://localhost:3014/vector')}/vector/${path}`;
+            return `${getPublicAppUrl('VITE_APP_VECTOR_URL', 'http://localhost:3014/vector')}/vector/${path}`;
         case DRIVE_TYPE_CHAT:
-            return `${appUrl('VITE_APP_CHAT_URL', 'http://localhost:3008/chat')}/${path}`;
+            return `${getPublicAppUrl('VITE_APP_CHAT_URL', 'http://localhost:3008/chat')}/${path}`;
     }
-    const driveBase = appUrl('VITE_APP_DRIVE_URL', 'http://localhost:3002/drive');
+    const driveBase = getPublicAppUrl('VITE_APP_DRIVE_URL', 'http://localhost:3002/drive');
     if (isFolderType(ref.driveType)) {
         return `${driveBase}/fs/${path}`;
     }
