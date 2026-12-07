@@ -92,9 +92,11 @@ function safeFileId(id: string): string {
 type FileChanges = { changed: MessageFile[]; failed: BulkResult['failed'] };
 
 // The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
+const CHANGE_FAILED = "The message's file could not be changed";
+
 function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
     console.error(`maildir: changing the file of message ${id} failed`, error);
-    return { id, message: "The message's file could not be changed" };
+    return { id, message: CHANGE_FAILED };
 }
 
 export class MaildirStore {
@@ -455,29 +457,42 @@ export class MaildirStore {
             onDisk.set(cur, names);
             return names.get(email.id);
         };
-        for await (const chunk of inChunks(this.db.getFiles(messageIds))) {
+        const files = this.db.getFiles(messageIds);
+        let started = 0;
+        for await (const chunk of inChunks(files)) {
+            started += chunk.length;
             const folders = new Set<string>();
             const rows: Row[] = [];
+            const changed: MessageFile[] = [];
             for (const email of chunk) {
-                let changed: { folders: string[]; row: Row } | undefined;
+                let result: { folders: string[]; row: Row } | undefined;
                 try {
                     try {
-                        changed = await change(email, email.filename);
+                        result = await change(email, email.filename);
                     } catch (e: unknown) {
                         if (!isEnoent(e)) throw e;
-                        changed = await change(email, await nameOnDisk(email));
+                        result = await change(email, await nameOnDisk(email));
                     }
                 } catch (e: unknown) {
                     changes.failed.push(fileFailure(email.id, e));
                     continue;
                 }
-                if (!changed) continue;
-                for (const folder of changed.folders) folders.add(folder);
-                changes.changed.push(email);
-                rows.push(changed.row);
+                if (!result) continue;
+                for (const folder of result.folders) folders.add(folder);
+                changed.push(email);
+                rows.push(result.row);
             }
-            for (const folder of folders) await this.storage.syncDir(folder);
-            index(rows);
+            // The chunks before still count. This one and those not started fail, and the next sync repairs the rows.
+            try {
+                for (const folder of folders) await this.storage.syncDir(folder);
+                index(rows);
+            } catch (e: unknown) {
+                console.error('maildir: writing the index rows of a batch failed', e);
+                for (const { id } of [...changed, ...files.slice(started)])
+                    changes.failed.push({ id, message: CHANGE_FAILED });
+                break;
+            }
+            changes.changed.push(...changed);
         }
         return changes;
     }

@@ -12,7 +12,17 @@ import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/co
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { boxDir, deleteMessages, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import { getHome } from '../../lib/home';
+import { MailDB } from '../../lib/mail/maildb';
+import {
+    boxDir,
+    deleteMessages,
+    makeEml,
+    moveMessages,
+    seedMaildirFile,
+    seedMaildirFolder,
+    setMessageFlags,
+} from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
 
@@ -40,6 +50,34 @@ async function deliverMany(prefix: string, count: number): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) ids.push(await deliver(`${prefix} ${i}`));
     return ids;
+}
+
+// A folder outside the standard six, so no watcher syncs it while a test changes its files.
+async function seededFolder(name: string, count: number): Promise<{ box: string; ids: string[] }> {
+    const box = `${name}-${Date.now()}`;
+    seedMaildirFolder(user.id, box);
+    for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.${name}${i}`, makeEml(`${name} ${i}`));
+    const rows = await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 });
+    return { box, ids: rows.map((row) => row.id) };
+}
+
+// Runs a move that calls `beforeWrite` before each of its index writes, numbered from 1.
+async function moveWatchingWrites(
+    ids: string[],
+    target: string,
+    beforeWrite: (write: number) => void,
+): Promise<Response> {
+    const updateFiles = MailDB.prototype.updateFiles;
+    let writes = 0;
+    const spy = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(function (this: MailDB, files) {
+        beforeWrite(++writes);
+        updateFiles.call(this, files);
+    });
+    try {
+        return await moveMessages(user.sessionToken, user.id, ids, target);
+    } finally {
+        spy.mockRestore();
+    }
 }
 
 async function idsIn(mailbox: string): Promise<string[]> {
@@ -235,5 +273,34 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         expect(named()).toEqual([]);
         const res = await authedRequest(reader.sessionToken, `/mail/${reader.id}/mailbox/${MAILBOX_INBOX}`);
         expect((await assertJson<EmailSummary[]>(res)).map((m) => m.id)).not.toContain(id);
+    });
+});
+
+describe('A batch whose index write fails partway', () => {
+    test('still counts the chunks it finished, and answers the rest as failed', async () => {
+        const { ids } = await seededFolder('Half-written', 300);
+        const target = `Half-target-${Date.now()}`;
+        seedMaildirFolder(user.id, target);
+        const tab = await collectSSE(user.id);
+        let res: Response;
+        try {
+            res = await moveWatchingWrites(ids, target, (write) => {
+                if (write === 2) throw new Error('SQLITE_IOERR');
+            });
+        } finally {
+            tab.stop();
+        }
+
+        const { failed } = await assertJson<BulkResult>(res);
+        const moved = tab.events.flatMap((event) =>
+            event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail.messageId] : [],
+        );
+        expect(moved.length).toBe(250);
+        expect(failed.length).toBe(50);
+        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
+        expect(failed.filter((f) => f.message.includes('/'))).toEqual([]);
+        expect(moved.filter((id) => !ids.includes(id))).toEqual([]);
+        const inTarget = await idsIn(target);
+        expect(moved.filter((id) => !inTarget.includes(id))).toEqual([]);
     });
 });
