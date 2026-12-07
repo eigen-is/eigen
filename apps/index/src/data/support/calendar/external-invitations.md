@@ -32,6 +32,8 @@ External guests receive a plain invitation email with the event title, date and 
 
 Their response comes back to you as a reply email. When that email arrives in Eigen Mail, Eigen reads the reply and updates the attendee's status on your event. If your Eigen doesn't host your email, the reply lands in your usual mailbox instead, and your event doesn't show the answer.
 
+Eigen only trusts a reply whose email domain signs its own mail, so nobody can answer for someone else. Some organizations on Microsoft 365 haven't set that up. Their reply then stays in your inbox as a plain email, and your event doesn't show the answer. Their IT admin can fix it by turning on DKIM for their domain. The same happens when you invite someone at a second address of theirs, an alias: Outlook answers from their main address, which isn't on your guest list.
+
 ## What happens when someone outside Eigen invites me?
 
 When an invitation email arrives in your Eigen mailbox, Mail shows a calendar card inside the message instead of a bare attachment. This needs an Eigen that hosts your email: otherwise the invitation arrives in your usual mail app. The card displays the event title, date and time, location, and the organizer's name. Click **View in Calendar** to open Calendar on that event.
