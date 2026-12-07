@@ -5,7 +5,8 @@
 // and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
 // one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
 // does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
-// opens again. A delete for good of the open message never asks for it again.
+// opens again. Mail that arrives while the list loads shows once it loads, and waits while a change is on its way. A
+// delete for good of the open message never asks for it again.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -190,6 +191,11 @@ function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined
     return data?.pages.flat().find((e) => e.id === id)?.isRead;
 }
 
+function arrive(queryClient: QueryClient, email: EmailSummary): void {
+    const mail = { messageId: email.id, mailbox: email.mailbox };
+    handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, mail }, queryClient, OWNER);
+}
+
 async function openMessage() {
     installServer();
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -370,6 +376,36 @@ describe('a mail read on a loaded list', () => {
         await answerAllLists();
 
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(false);
+        await unmount();
+    });
+});
+
+describe('mail that arrives', () => {
+    test('while the list loads its first page shows once that load is done', async () => {
+        const { queryClient, unmount } = await openInbox();
+        server.inbox = [LATE, FIRST, SECOND];
+
+        arrive(queryClient, LATE);
+        await afterTheRefetchWaits();
+        await answerAllLists();
+
+        expect(cachedIds(queryClient, INBOX)).toEqual([LATE.id, FIRST.id, SECOND.id]);
+        await unmount();
+    });
+
+    test('while a change of this tab is on its way waits for its answer', async () => {
+        const { queryClient, markRead, unmount } = await openInbox();
+        await answerLists();
+        await markRead(FIRST);
+        const before = server.listRequests;
+
+        arrive(queryClient, LATE);
+        await afterTheRefetchWaits();
+        expect(server.listRequests).toBe(before);
+
+        await storeAndAnswer(nextWrite());
+        await answerAllLists();
+        expect(server.listRequests).toBe(before + 1);
         await unmount();
     });
 });

@@ -1,3 +1,6 @@
+// The mail import hook: an .eml file lands in the inbox as a new message, such as one the user picks from Drive or a
+// message attached to another mail. The lists refetch through the debounce every mail change shares.
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getMailImportUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -6,8 +9,9 @@ import type { FileImportSource } from '@workspace/lib/types/file-subject';
 import type { ImportMailResult } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
+import { invalidateHomeSize } from '../../home';
 import { fetchImportBlob, postImportBytes } from '../../transfer';
-import { invalidateMailImported } from './keys';
+import { invalidateMailChanged } from './keys';
 
 // One import, whichever identity the file has: a Drive path the server copies out, or the download URL a
 // file with no Drive path behind it (a mail part, a chat attachment) is read from in the browser.
@@ -25,7 +29,8 @@ export function useImportMail() {
             return response.data;
         },
         onSuccess: () => {
-            invalidateMailImported(queryClient, ownerId);
+            invalidateMailChanged(queryClient, ownerId);
+            invalidateHomeSize(queryClient, ownerId);
             toast.success('Imported to your inbox');
         },
         onError: onMutationError,

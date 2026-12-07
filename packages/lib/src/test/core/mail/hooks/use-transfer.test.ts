@@ -33,6 +33,11 @@ afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
 });
 
+// The lists refetch through the debounce every mail change shares.
+function afterTheRefetchWaits(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 300));
+}
+
 describe('useImportMail', () => {
     beforeEach(() => {
         toasts.length = 0;
@@ -48,6 +53,7 @@ describe('useImportMail', () => {
 
         await act(async () => {
             await latest.mutateAsync({ drive: { sourceOwnerId: OWNER, sourceMountId: 'm1', sourcePathId: 'p1' } });
+            await afterTheRefetchWaits();
         });
         await unmount();
 
@@ -64,6 +70,7 @@ describe('useImportMail', () => {
 
         await act(async () => {
             await latest.mutateAsync({ url: '/mail/owner/message/m1/attachment/0' });
+            await afterTheRefetchWaits();
         });
         await unmount();
 

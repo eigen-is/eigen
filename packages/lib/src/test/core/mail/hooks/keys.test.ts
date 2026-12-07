@@ -3,24 +3,10 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import { homeKeys } from '../../../../core/home/hooks/keys';
-import { emailKeys, invalidateMailImported, mailboxKeys, patchEmails } from '../../../../core/mail/hooks/keys';
+import { emailKeys, patchEmails } from '../../../../core/mail/hooks/keys';
 import { searchKeys } from '../../../../core/search';
-import { invalidatedBy } from '../../../invalidation';
 
 const OWNER = 'owner-1';
-// An imported message is bytes the home is charged for, the way a saved draft is — Home.size() counts
-// the maildir. Nothing else on this branch changes what the counter sees.
-describe('invalidateMailImported', () => {
-    test('refreshes the lists, the unread counts, the home size and the search', () => {
-        const keys = invalidatedBy((queryClient) => invalidateMailImported(queryClient, OWNER));
-
-        expect(keys).toContainEqual([...emailKeys.lists(OWNER)]);
-        expect(keys).toContainEqual([...mailboxKeys.lists(OWNER)]);
-        expect(keys).toContainEqual([...homeKeys.size(OWNER)]);
-        expect(keys).toContainEqual([...searchKeys.owner(OWNER)]);
-    });
-});
 
 describe('patchEmails', () => {
     test('a move or delete takes the messages out of the lists and the search results', () => {

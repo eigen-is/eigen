@@ -2,7 +2,9 @@
 // download route and uploads it to the draft's upload route, so it lands as a staged upload exactly like a
 // file the user picked, under the part's own name and type.
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import type { DraftAttachmentUpload } from '@workspace/lib/types/mail';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { getMailAttachmentUrl, getMailDraftAttachmentUploadUrl } from '../../../../core/api';
 import { subjectFromMailAttachment } from '../../../../core/file-subject';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
@@ -19,14 +21,19 @@ import {
 
 installTransferHarness();
 
-// A copy, because mock.module rewrites a loaded module in place. The draft route answers as a server that refuses the save.
+// A copy, because mock.module rewrites a loaded module in place. The draft route answers as a server that refuses the
+// save, unless a test lets it store one.
 const realApiModule = { ...(await import('../../../../core/api')) };
+const draftRoute = { stores: false };
 mock.module('../../../../core/api', () => ({
     ...realApiModule,
     mailApi: () => ({
         message: {
             draft: {
-                put: async () => ({ data: null, error: { status: 409, value: 'No longer a draft' }, status: 409 }),
+                put: async () =>
+                    draftRoute.stores
+                        ? { data: { id: 'm1' }, error: null, status: 200 }
+                        : { data: null, error: { status: 409, value: 'No longer a draft' }, status: 409 },
             },
         },
     }),
@@ -129,11 +136,33 @@ describe('useAttachMailPart', () => {
 });
 
 describe('useUpdateDraft', () => {
+    test('a save refetches the lists once, together with the event it sends', async () => {
+        draftRoute.stores = true;
+        const { act } = await import('react');
+        const { useUpdateDraft } = await import('../../../../core/mail/hooks/use-draft');
+        const { handleMailSSEvent } = await import('../../../../core/mail/sse-handlers');
+        const { queryClient, invalidated } = trackingClient();
+        const { latest, unmount } = await renderHook(() => useUpdateDraft(), queryClient);
+
+        await act(async () => {
+            await latest.mutateAsync({ draft: { id: 'm1', text: 'hello' } });
+            const mail = { messageId: 'm1', mailbox: MAILBOX_DRAFTS };
+            handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, mail }, queryClient, OWNER);
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        await unmount();
+        draftRoute.stores = false;
+
+        const lists = invalidated.filter((key) => hasKey([key], emailKeys.lists(OWNER)));
+        expect(lists).toHaveLength(1);
+        expect(hasKey(invalidated, emailKeys.list(OWNER, MAILBOX_DRAFTS))).toBe(false);
+    });
+
     test('a save the server refuses leaves the detail cache to refetch, so no unsaved text stays in it', async () => {
         toasts.length = 0;
         const { act } = await import('react');
         const { useUpdateDraft } = await import('../../../../core/mail/hooks/use-draft');
-        const { queryClient, invalidated } = trackingClient();
+        const { queryClient } = trackingClient();
         const detail = emailKeys.detail(OWNER, 'm1');
         queryClient.setQueryData(detail, { id: 'm1', subject: 'Went out', text: 'as sent', html: '<p>as sent</p>' });
         const { latest, unmount } = await renderHook(() => useUpdateDraft(), queryClient);
@@ -143,7 +172,7 @@ describe('useUpdateDraft', () => {
         });
         await unmount();
 
-        expect(hasKey(invalidated, detail)).toBe(true);
+        expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(true);
         expect(toasts).toEqual(['error: No longer a draft']);
     });
 });

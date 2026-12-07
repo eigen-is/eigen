@@ -3,11 +3,10 @@
 // and the event stream when another tab, a mail app or a sync changed mail.
 
 import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
-import { MAILBOX_DRAFTS, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
+import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { debouncePerOwner } from '../../debounce-per-owner';
-import { invalidateHomeSize } from '../../home';
 import { invalidateSearchOwner, searchKeys } from '../../search';
 
 export const emailKeys = {
@@ -40,30 +39,12 @@ export const mailboxKeys = {
     lists: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'list'] as const,
 };
 
-export function invalidateMailboxes(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
-}
-
-// Received mail spans mailboxes, so every list of the owner goes stale, which costs nothing extra: only a list on
-// screen refetches. Its bytes count toward the home's size.
-export function invalidateMailReceived(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: emailKeys.lists(ownerId) });
-    invalidateHomeSize(queryClient, ownerId);
-    invalidateSearchOwner(queryClient, ownerId);
-}
-
-// An imported message lands unread, so the unread counts refresh too.
-export function invalidateMailImported(queryClient: QueryClient, ownerId: string): void {
-    invalidateMailReceived(queryClient, ownerId);
-    invalidateMailboxes(queryClient, ownerId);
-}
-
 // Every change of this tab's and the stream's events share this debounce, so a thousand-message change refetches each
 // list once. A change still running here holds it, since its own answer comes next.
 export const invalidateMailChanged = debouncePerOwner(
     (queryClient, ownerId) => {
         if (queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0) return;
-        invalidateMailboxes(queryClient, ownerId);
+        queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
         invalidateSearchOwner(queryClient, ownerId);
         // A refetch of a list on its first load would join that load, which may have read before the change.
         const lists = { queryKey: emailKeys.lists(ownerId) };
@@ -72,11 +53,6 @@ export const invalidateMailChanged = debouncePerOwner(
     250,
     1500,
 );
-
-export function invalidateDraftUpdated(queryClient: QueryClient, ownerId: string, messageId: string): void {
-    queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });
-    queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, messageId) });
-}
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {

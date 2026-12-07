@@ -6,7 +6,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveAppUrl, getMailDraftAttachmentUploadUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type {
     DraftAttachmentUpload,
@@ -22,7 +21,7 @@ import { invalidateItemCreated } from '../../drive/hooks/keys';
 import { subjectInfo } from '../../file-subject';
 import { invalidateHomeSize } from '../../home';
 import { fetchImportBlob } from '../../transfer';
-import { emailKeys, invalidateDraftUpdated, invalidateMailboxes } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailChanged } from './keys';
 
 export function createDraftEmail(input: DraftInput): NewDraft {
     return {
@@ -102,13 +101,12 @@ export function useUpdateDraft() {
         onSuccess: (data) => {
             // The list still refetches, because a row's date and attachment count may have changed.
             queryClient.setQueryData(emailKeys.detail(ownerId, data.id), data);
-            queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });
-            invalidateMailboxes(queryClient, ownerId);
+            invalidateMailChanged(queryClient, ownerId);
             invalidateHomeSize(queryClient, ownerId);
         },
         // onMutate wrote what the server refused into the cache, where staleTime: Infinity would keep it.
         onError: (error, { draft }) => {
-            if (draft.id) invalidateDraftUpdated(queryClient, ownerId, draft.id);
+            if (draft.id) invalidateEmailDetails(queryClient, ownerId, [draft.id]);
             onMutationError(error);
         },
     });
@@ -123,8 +121,7 @@ export function useSendDraft() {
         mutationFn: ({ draft, grantAccessRefIds }: { draft: NewDraft; grantAccessRefIds?: string[] }) =>
             sendDraftEmail(draft, ownerId, grantAccessRefIds),
         onSuccess: (data) => {
-            invalidateMailboxes(queryClient, ownerId);
-            queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });
+            invalidateMailChanged(queryClient, ownerId);
             invalidateHomeSize(queryClient, ownerId);
             if (data.failedRecipients?.length) {
                 toast.error(`Delivery to ${data.failedRecipients.join(', ')} failed`);
