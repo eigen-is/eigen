@@ -9,12 +9,15 @@ import { isDemo } from '../lib/config/env';
 import { ApiError } from '../lib/core';
 
 // The auth calls a demo visitor must not make. An app password is a live mail and DAV credential, turning on 2FA
-// takes a persona out of the pool, and revoking sessions signs out the other visitors on that persona.
+// takes a persona out of the pool, and the other visitors on that persona share its sessions: listing them shows
+// their IP addresses, and revoking them signs those visitors out.
 const DEMO_BLOCKED_AUTH_PATHS = new Set([
     '/auth/api-key/create',
     '/auth/api-key/update',
     '/auth/api-key/delete',
     '/auth/two-factor/enable',
+    '/auth/list-sessions',
+    '/auth/revoke-session',
     '/auth/revoke-sessions',
     '/auth/revoke-other-sessions',
 ]);

@@ -200,6 +200,16 @@ describe('Demo mode', () => {
             });
             expect(twoFactor.status).toBe(403);
 
+            const list = await authedRequest(token, '/auth/list-sessions');
+            expect(list.status).toBe(403);
+
+            const revokeOne = await authedRequest(token, '/auth/revoke-session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token }),
+            });
+            expect(revokeOne.status).toBe(403);
+
             const revoke = await authedRequest(token, '/auth/revoke-sessions', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
