@@ -4,7 +4,7 @@
 // IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
 // message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, renameSync } from 'node:fs';
+import { readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
@@ -54,10 +54,12 @@ async function deliverMany(prefix: string, count: number): Promise<string[]> {
 
 // A folder outside the standard six, so no watcher syncs it while a test changes its files.
 async function seededFolder(name: string, count: number): Promise<{ box: string; ids: string[] }> {
+    // Loaded first: a home whose Maildir already exists makes none of the standard folders.
+    const mail = (await getHome(user.id)).mail;
     const box = `${name}-${Date.now()}`;
     seedMaildirFolder(user.id, box);
     for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.${name}${i}`, makeEml(`${name} ${i}`));
-    const rows = await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 });
+    const rows = await mail.mailboxGet(box, { limit: 500 });
     return { box, ids: rows.map((row) => row.id) };
 }
 
@@ -302,5 +304,24 @@ describe('A batch whose index write fails partway', () => {
         expect(moved.filter((id) => !ids.includes(id))).toEqual([]);
         const inTarget = await idsIn(target);
         expect(moved.filter((id) => !inTarget.includes(id))).toEqual([]);
+    });
+});
+
+// As an IMAP client leaves a folder it deleted: the index still names its messages.
+describe('A message whose folder is gone', () => {
+    test('is deleted, and a move or a flag change skips it and drops its row', async () => {
+        const { box, ids } = await seededFolder('Gone', 3);
+        rmSync(boxDir(user.id, box), { recursive: true });
+        const [deleted, moved, flagged] = ids;
+
+        const answers = [
+            await deleteMessages(user.sessionToken, user.id, [deleted]),
+            await moveMessages(user.sessionToken, user.id, [moved], MAILBOX_ARCHIVE),
+            await setMessageFlags(user.sessionToken, user.id, [flagged], { flagged: true }),
+        ];
+
+        for (const res of answers) expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        const mail = (await getHome(user.id)).mail;
+        expect(ids.map((id) => mail.messageGetSummary(id))).toEqual([undefined, undefined, undefined]);
     });
 });

@@ -537,7 +537,7 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
         const filesLeft: number[] = [];
         const deleteEmails = MailDB.prototype.deleteEmails;
         const spy = spyOn(MailDB.prototype, 'deleteEmails').mockImplementation(function (this: MailDB, ids) {
-            filesLeft.push(readdirSync(join(boxDir(user.id, box), 'cur')).length);
+            if (ids.length > 0) filesLeft.push(readdirSync(join(boxDir(user.id, box), 'cur')).length);
             deleteEmails.call(this, ids);
         });
         try {

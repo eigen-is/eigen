@@ -367,20 +367,16 @@ export class MaildirStore {
         });
     }
 
-    // A message with no row is skipped, and one whose file is gone under every name loses its row.
     public async delete(messageIds: readonly string[]): Promise<FileChanges> {
         return this.storeLock.run(() =>
             this.changeFiles(
                 messageIds,
                 async (email, filename) => {
                     const cur = this.curOf(email.mailbox);
-                    if (filename !== undefined) await this.storage.unlink(path.join(cur, filename));
+                    await this.storage.unlink(path.join(cur, filename));
                     return { folders: [cur], row: email };
                 },
-                (deleted) => {
-                    this.db.deleteEmails(deleted.map((e) => e.id));
-                    this.indexBytes -= deleted.reduce((sum, e) => sum + e.size, 0);
-                },
+                (deleted) => this.dropRows(deleted),
             ),
         );
     }
@@ -416,8 +412,7 @@ export class MaildirStore {
         );
     }
 
-    // Renames each message's file to where `destination` says, or skips it when that says nothing, as does a message
-    // with no file left.
+    // Renames each message's file to where `destination` says, or skips it when that says nothing.
     private renameFiles(
         messageIds: readonly string[],
         destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
@@ -425,7 +420,6 @@ export class MaildirStore {
         return this.changeFiles(
             messageIds,
             async (email, filename) => {
-                if (filename === undefined) return undefined;
                 const to = destination({ ...email, filename });
                 if (!to) return undefined;
                 const from = this.curOf(email.mailbox);
@@ -438,13 +432,11 @@ export class MaildirStore {
     }
 
     // The caller holds the lock. Each chunk changes its files, fsyncs their folders and only then writes its rows, so at
-    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id; none left is undefined.
+    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. A message whose
+    // file is gone under every name, its folder included, is skipped and loses its row, as the folder's next sync would.
     private async changeFiles<Row>(
         messageIds: readonly string[],
-        change: (
-            email: MessageFile,
-            filename: string | undefined,
-        ) => Promise<{ folders: string[]; row: Row } | undefined>,
+        change: (email: MessageFile, filename: string) => Promise<{ folders: string[]; row: Row } | undefined>,
         index: (rows: Row[]) => void,
     ): Promise<FileChanges> {
         const changes: FileChanges = { changed: [], failed: [] };
@@ -452,9 +444,15 @@ export class MaildirStore {
         const onDisk = new Map<string, Map<string, string>>();
         const nameOnDisk = async (email: MessageFile) => {
             const cur = this.curOf(email.mailbox);
-            const names =
-                onDisk.get(cur) ?? new Map((await this.storage.readdir(cur)).map((n) => [getMailIDfromFileName(n), n]));
-            onDisk.set(cur, names);
+            let names = onDisk.get(cur);
+            if (!names) {
+                const found = await this.storage.readdir(cur).catch((e: unknown) => {
+                    if (isEnoent(e)) return [];
+                    throw e;
+                });
+                names = new Map(found.map((name) => [getMailIDfromFileName(name), name]));
+                onDisk.set(cur, names);
+            }
             return names.get(email.id);
         };
         const files = this.db.getFiles(messageIds);
@@ -464,6 +462,7 @@ export class MaildirStore {
             const folders = new Set<string>();
             const rows: Row[] = [];
             const changed: MessageFile[] = [];
+            const gone: MessageFile[] = [];
             for (const email of chunk) {
                 let result: { folders: string[]; row: Row } | undefined;
                 try {
@@ -471,7 +470,12 @@ export class MaildirStore {
                         result = await change(email, email.filename);
                     } catch (e: unknown) {
                         if (!isEnoent(e)) throw e;
-                        result = await change(email, await nameOnDisk(email));
+                        const filename = await nameOnDisk(email);
+                        if (filename === undefined) {
+                            gone.push(email);
+                            continue;
+                        }
+                        result = await change(email, filename);
                     }
                 } catch (e: unknown) {
                     changes.failed.push(fileFailure(email.id, e));
@@ -486,15 +490,22 @@ export class MaildirStore {
             try {
                 for (const folder of folders) await this.storage.syncDir(folder);
                 index(rows);
+                this.dropRows(gone);
             } catch (e: unknown) {
                 console.error('maildir: writing the index rows of a batch failed', e);
-                for (const { id } of [...changed, ...files.slice(started)])
+                for (const { id } of [...changed, ...gone, ...files.slice(started)])
                     changes.failed.push({ id, message: CHANGE_FAILED });
                 break;
             }
             changes.changed.push(...changed);
+            for (const { id, mailbox } of gone) this.events.deleted(id, mailbox);
         }
         return changes;
+    }
+
+    private dropRows(rows: readonly Pick<MessageFile, 'id' | 'size'>[]): void {
+        this.db.deleteEmails(rows.map((row) => row.id));
+        this.indexBytes -= rows.reduce((sum, row) => sum + row.size, 0);
     }
 
     // -- Sync --
@@ -613,8 +624,7 @@ export class MaildirStore {
 
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
         for await (const chunk of inChunks(gone)) {
-            this.db.deleteEmails(chunk.map((record) => record.id));
-            this.indexBytes -= chunk.reduce((sum, record) => sum + record.size, 0);
+            this.dropRows(chunk);
             for (const { id } of chunk) this.events.deleted(id, mailbox);
         }
     }
