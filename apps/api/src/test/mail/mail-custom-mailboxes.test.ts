@@ -16,6 +16,7 @@ import {
     fileUntilIndexed,
     maildirOf,
     makeEml,
+    moveMessages,
     seedMaildirFile,
     seedMaildirFolder,
     WATCHER_TEST_TIMEOUT_MS,
@@ -151,11 +152,7 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
         const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Filed under a slash');
 
-        const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: moved.id, targetMailbox: 'Clients/Acme' }),
-        });
+        const res = await moveMessages(token, userId, [moved.id], 'Clients/Acme');
         expect(res.status).toBe(200);
 
         // Before anything opens the folder — a listing never syncs, so it reports the row exactly as the
@@ -274,11 +271,7 @@ describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits',
         const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Moved by hand');
 
-        const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: moved.id, targetMailbox: "O'Brien" }),
-        });
+        const res = await moveMessages(token, userId, [moved.id], "O'Brien");
         expect(res.status).toBe(200);
         expect((await openBox("O'Brien")).map((message) => message.id)).toContain(moved.id);
     });
@@ -324,11 +317,7 @@ describe.skipIf(isWindows)('A folder name that cannot address a directory', () =
 
     test('moving a message into one is refused and leaves the message where it was', async () => {
         for (const targetMailbox of REFUSED) {
-            const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId, targetMailbox }),
-            });
+            const res = await moveMessages(token, userId, [messageId], targetMailbox);
             expect([targetMailbox, res.status]).toEqual([targetMailbox, 400]);
         }
 

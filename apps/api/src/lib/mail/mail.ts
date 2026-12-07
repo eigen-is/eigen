@@ -2,7 +2,6 @@
 // or reach into Drive. Examples are handing a message that arrived from Postfix to its recipient, and
 // moving an attachment between Drive and a draft or a message. The work inside one mailbox stays in Mail.
 
-import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
@@ -49,11 +48,6 @@ export async function messageGet(user: User, messageId: string): Promise<Email> 
     const member = address ? await getUserByEmail(address) : null;
     const isMember = member && !isGuest(member) && message.receivedAt >= member.createdAt;
     return { ...message, senderRef: isMember ? referenceOfUser(member) : undefined };
-}
-
-export async function messageMoveToTrash(user: User, messageId: string): Promise<void> {
-    const mail = await getMailClient(user);
-    return await mail.messageMove(messageId, MAILBOX_TRASH);
 }
 
 export async function uploadDraftAttachment(user: User, request: Request): Promise<DraftAttachmentUpload> {

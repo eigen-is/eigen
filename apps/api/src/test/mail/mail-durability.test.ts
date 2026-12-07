@@ -164,7 +164,7 @@ describe('Maildir write durability', () => {
     test('a flag change keeps the name a save gave, and the id stays', async () => {
         const home = await getHome(userId);
         const saved = await saveDraft('Flagged', 'words');
-        await home.mail.messageSetFlagged(saved.id, true);
+        await home.mail.messagesSetFlags([saved.id], { flagged: true });
 
         const [file] = draftFiles(saved.id);
         expect(file.split(':')[0]).toBe(saved.filename.split(':')[0]);
@@ -249,7 +249,7 @@ describe('Maildir write durability', () => {
                 await home.mail.mailboxGet(MAILBOX_DRAFTS);
                 return draftFiles(draft.id).length === 1 || undefined;
             }, 'one file left');
-            await home.mail.messageDelete(draft.id);
+            await home.mail.messagesDelete([draft.id]);
             await home.mail.mailboxGet(MAILBOX_DRAFTS);
 
             expect(draftFiles(draft.id)).toEqual([]);
@@ -263,7 +263,7 @@ describe('Maildir write durability', () => {
         const dirs = { cur: inbox('cur') };
 
         const events = await record(dirs, async () => {
-            await home.mail.messageSetRead(messageId, true);
+            await home.mail.messagesSetFlags([messageId], { read: true });
         });
 
         expect(events).toEqual(['rename', 'cur']);
@@ -275,10 +275,23 @@ describe('Maildir write durability', () => {
         const dirs = { inbox: inbox('cur'), trash: join(box(MAILBOX_TRASH), 'cur') };
 
         const events = await record(dirs, async () => {
-            await home.mail.messageMove(messageId, MAILBOX_TRASH);
+            await home.mail.messagesMove([messageId], MAILBOX_TRASH);
         });
 
         expect(events).toEqual(['rename', 'trash', 'inbox']);
+    });
+
+    test('a bulk move renames every message first, then fsyncs the target and the folder they left once', async () => {
+        const home = await getHome(userId);
+        const ids: string[] = [];
+        for (const subject of ['Bulk 1', 'Bulk 2', 'Bulk 3']) ids.push(await home.mail.mailboxDeliver(eml(subject)));
+        const dirs = { inbox: inbox('cur'), trash: join(box(MAILBOX_TRASH), 'cur') };
+
+        const events = await record(dirs, async () => {
+            await home.mail.messagesMove(ids, MAILBOX_TRASH);
+        });
+
+        expect(events).toEqual(['rename', 'rename', 'rename', 'trash', 'inbox']);
     });
 
     test('a delete fsyncs the directory after the unlink it made durable', async () => {
@@ -287,7 +300,7 @@ describe('Maildir write durability', () => {
         const dirs = { cur: inbox('cur') };
 
         const events = await record(dirs, async () => {
-            await home.mail.messageDelete(messageId);
+            await home.mail.messagesDelete([messageId]);
         });
 
         expect(events).toEqual(['unlink', 'cur']);

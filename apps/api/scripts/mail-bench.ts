@@ -208,12 +208,20 @@ const flagTimes: number[] = [];
 for (let i = 0; i < 3; i++) {
     const victims = wholeInbox();
     const id = victims[victims.length - 1 - i].id;
-    moveTimes.push(await ms(() => store.move(id, 'Archive')));
+    moveTimes.push(
+        await ms(async () => {
+            await store.move([id], 'Archive');
+        }),
+    );
 }
 for (let i = 0; i < 3; i++) {
     const rows = wholeInbox();
     const row = rows[i];
-    flagTimes.push(await ms(() => store.setFlags(row.id, { seen: !row.isRead })));
+    flagTimes.push(
+        await ms(async () => {
+            await store.setFlags([row.id], { seen: !row.isRead });
+        }),
+    );
 }
 results['single move (archive) @full'] =
     `${median(moveTimes).toFixed(1)} ms  (runs: ${moveTimes.map((x) => x.toFixed(1)).join('/')})`;

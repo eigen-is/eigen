@@ -7,6 +7,7 @@ import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { getHome } from '../../lib/home';
+import { setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -274,15 +275,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
     });
 
     const setFlagged = async (flagged: boolean): Promise<void> => {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/mail/${ctx.alice.user.id}/message/${messageId}/flagged`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ flagged }),
-            },
-        );
+        const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [messageId], { flagged });
         expect(res.status).toBe(200);
     };
 

@@ -13,6 +13,7 @@ import {
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Attachment, DraftAttachmentUpload, Email, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
@@ -22,6 +23,7 @@ import { ApiError, isEnoent, isSafePathSegment, LocalFilesystem } from '../core'
 import type { Home } from '../home';
 import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
+import type { MessageFile } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
     applyFlagsFromFilename,
@@ -75,6 +77,15 @@ function safeFileId(id: string): string {
     const name = id.normalize('NFC');
     if (!isSafePathSegment(name)) throw new ApiError(400, `Invalid mail id: ${id}`);
     return name;
+}
+
+// What a batch changed, and the messages whose file it could not change.
+type FileChanges = { changed: MessageFile[]; failed: BulkResult['failed'] };
+
+// The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
+function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
+    console.error(`maildir: changing the file of message ${id} failed`, error);
+    return { id, message: "The message's file could not be changed" };
 }
 
 export class MaildirStore {
@@ -349,65 +360,114 @@ export class MaildirStore {
         });
     }
 
-    public async delete(messageId: string): Promise<void> {
+    // A batch takes the lock once and fsyncs each folder once, and the index changes only after the fsync, so it never
+    // names a file a crash brought back. A message with no row, or whose file is already gone, is skipped.
+    public async delete(messageIds: readonly string[]): Promise<FileChanges> {
         return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-            await this.storage.unlinkDurable(path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR, email.filename));
-            this.db.deleteEmail(messageId);
-            this.indexBytes -= email.size;
+            const changes: FileChanges = { changed: [], failed: [] };
+            const folders = new Set<string>();
+            try {
+                for (const email of this.db.getFiles(messageIds)) {
+                    const cur = path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR);
+                    try {
+                        await this.storage.unlink(path.join(cur, email.filename));
+                    } catch (e: unknown) {
+                        if (!isEnoent(e)) {
+                            changes.failed.push(fileFailure(email.id, e));
+                            continue;
+                        }
+                    }
+                    folders.add(cur);
+                    changes.changed.push(email);
+                }
+            } finally {
+                for (const folder of folders) await this.storage.syncDir(folder);
+                this.db.deleteEmails(changes.changed.map((e) => e.id));
+                this.indexBytes -= changes.changed.reduce((sum, e) => sum + e.size, 0);
+            }
+            return changes;
         });
     }
 
-    // Flags change in the same rename, so a save queued on the lock never finds a sent message that is still a draft.
+    // Flags change in the same rename, so a save queued on the lock never finds a sent message that is still a draft. A
+    // message already in the target stays where it is.
     public async move(
-        messageId: string,
+        messageIds: readonly string[],
         targetMailbox: string,
-        changes: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<void> {
+        flags: Partial<Record<MailFlag, boolean>> = {},
+    ): Promise<FileChanges> {
         return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
             }
-
-            // Both ends are indexed here: the old name must not come back after the index says it moved.
-            const filename = filenameWithFlags(email.filename, changes);
-            await this.storage.moveDurable(
-                path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR, email.filename),
-                path.join(this.mailboxDir(targetMailbox), PATHS.MAIL.CUR, filename),
+            return this.renameFiles(messageIds, (email) =>
+                email.mailbox === targetMailbox
+                    ? undefined
+                    : { mailbox: targetMailbox, filename: filenameWithFlags(email.filename, flags) },
             );
-            this.db.moveEmail(messageId, targetMailbox);
-            this.updateRowFlags(messageId, filename);
         });
     }
 
-    public async setFlags(messageId: string, changes: Partial<Record<MailFlag, boolean>>): Promise<void> {
-        return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
+    public async setFlags(
+        messageIds: readonly string[],
+        flags: Partial<Record<MailFlag, boolean>>,
+    ): Promise<FileChanges> {
+        return this.storeLock.run(() =>
+            this.renameFiles(messageIds, (email) => {
+                const filename = filenameWithFlags(email.filename, flags);
+                return filename === email.filename ? undefined : { mailbox: email.mailbox, filename };
+            }),
+        );
+    }
 
-            const newFilename = filenameWithFlags(email.filename, changes);
-
-            if (newFilename !== email.filename) {
-                const cur = path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR);
-                await this.storage.renameDurable(path.join(cur, email.filename), path.join(cur, newFilename));
+    // Renames each message's file to where `destination` says, or skips it when that says nothing. The caller holds the
+    // lock. A file already gone, such as one an IMAP client moved before a sync told the index, is skipped.
+    private async renameFiles(
+        messageIds: readonly string[],
+        destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
+    ): Promise<FileChanges> {
+        const changes: FileChanges = { changed: [], failed: [] };
+        const files: { id: string; mailbox: string; filename: string }[] = [];
+        const folders = new Set<string>();
+        try {
+            for (const email of this.db.getFiles(messageIds)) {
+                const to = destination(email);
+                if (!to) continue;
+                const fromCur = path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR);
+                const toCur = path.join(this.mailboxDir(to.mailbox), PATHS.MAIL.CUR);
+                try {
+                    await this.storage.rename(path.join(fromCur, email.filename), path.join(toCur, to.filename));
+                } catch (e: unknown) {
+                    if (!isEnoent(e)) changes.failed.push(fileFailure(email.id, e));
+                    continue;
+                }
+                // The destination is fsynced before the folder the file left, or a crash could lose it from both.
+                folders.add(toCur).add(fromCur);
+                changes.changed.push(email);
+                files.push({ id: email.id, ...to });
             }
-
-            this.updateRowFlags(messageId, newFilename);
-        });
+        } finally {
+            for (const folder of folders) await this.storage.syncDir(folder);
+            this.updateRows(files);
+        }
+        return changes;
     }
 
     // The row mirrors the filename's letters, so no flag can be written to one and not the other.
-    private updateRowFlags(messageId: string, filename: string): void {
-        const flags = parseFlagsFromFilename(filename);
-        this.db.updateFlags(
-            messageId,
-            { isRead: flags.seen, isFlagged: flags.flagged, isDraft: flags.draft, isReplied: flags.replied },
-            filename,
+    private updateRows(files: readonly { id: string; mailbox: string; filename: string }[]): void {
+        this.db.updateFiles(
+            files.map(({ id, mailbox, filename }) => {
+                const flags = parseFlagsFromFilename(filename);
+                return {
+                    id,
+                    mailbox,
+                    filename,
+                    isRead: flags.seen,
+                    isFlagged: flags.flagged,
+                    isDraft: flags.draft,
+                    isReplied: flags.replied,
+                };
+            }),
         );
     }
 
@@ -517,22 +577,18 @@ export class MaildirStore {
         this.db.setReceivedAt(received);
 
         // Flag changes (on disk with different filename)
-        for (const [id, record] of dbById) {
+        const renamed = dbRecords.flatMap(({ id, filename }) => {
             const diskFilename = diskFiles.get(id);
-            if (diskFilename && diskFilename !== record.filename) {
-                this.updateRowFlags(id, diskFilename);
-                this.events.flagsChanged(id, mailbox);
-            }
-        }
+            return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
+        });
+        this.updateRows(renamed);
+        for (const { id } of renamed) this.events.flagsChanged(id, mailbox);
 
         // Deleted messages (in DB but not on disk)
-        for (const [id, record] of dbById) {
-            if (!diskFiles.has(id)) {
-                this.db.deleteEmail(id);
-                this.indexBytes -= record.size;
-                this.events.deleted(id, mailbox);
-            }
-        }
+        const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
+        this.db.deleteEmails(gone.map((record) => record.id));
+        this.indexBytes -= gone.reduce((sum, record) => sum + record.size, 0);
+        for (const { id } of gone) this.events.deleted(id, mailbox);
     }
 
     // Left behind, the older file could win a later pass over every save after it, and come back after a send or a

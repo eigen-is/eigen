@@ -1,0 +1,176 @@
+// A bulk move, delete or flag change acts on every message it names in one request: the lists and the folder counts
+// show all of them changed, an id already gone is skipped, a message whose file can't be changed is answered as a
+// failure while the rest still change, and every message still gets its own event, which other tabs read. A select-all of a thousand rows used to send a request per message, and the
+// rate limit answered the rest, the session check included, with a 429.
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import * as fsPromises from 'node:fs/promises';
+import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import { SSEventType } from '@workspace/lib/types/sse';
+import { deleteMessages, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import type { TestUser } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
+
+let user: TestUser;
+
+beforeAll(async () => {
+    await ensureServer();
+    user = await createTestUser(`bulk-${Date.now()}@test.eigen.is`, 'testpassword123', 'Bulk Mail');
+});
+
+async function deliver(subject: string): Promise<string> {
+    const eml = ['From: sender@external.com', `To: ${user.email}`, `Subject: ${subject}`, '', subject].join('\r\n');
+    const res = await app.handle(
+        new Request(`http://localhost/mail/deliver/${user.email}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'message/rfc822' },
+            body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+        }),
+    );
+    expect(res.status).toBe(200);
+    return res.text();
+}
+
+async function deliverMany(prefix: string, count: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) ids.push(await deliver(`${prefix} ${i}`));
+    return ids;
+}
+
+async function idsIn(mailbox: string): Promise<string[]> {
+    const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`);
+    return (await assertJson<EmailSummary[]>(res)).map((m) => m.id);
+}
+
+async function counts(mailbox: string): Promise<{ total: number; unread: number }> {
+    const boxes = await assertJson<MaildirMailbox[]>(
+        await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`),
+    );
+    const box = boxes.find((b) => b.path === mailbox);
+    if (!box) throw new Error(`no ${mailbox}`);
+    return { total: box.total, unread: box.unread };
+}
+
+describe('A bulk move', () => {
+    test('moves every message it names, and the lists and counts show all of them', async () => {
+        const ids = await deliverMany('Archive me', 30);
+        const inboxBefore = await counts(MAILBOX_INBOX);
+        const archiveBefore = await counts(MAILBOX_ARCHIVE);
+
+        const res = await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        const inbox = await idsIn(MAILBOX_INBOX);
+        expect(ids.filter((id) => inbox.includes(id))).toEqual([]);
+        const archive = await idsIn(MAILBOX_ARCHIVE);
+        expect(ids.filter((id) => !archive.includes(id))).toEqual([]);
+        expect(await counts(MAILBOX_INBOX)).toEqual({
+            total: inboxBefore.total - 30,
+            unread: inboxBefore.unread - 30,
+        });
+        expect(await counts(MAILBOX_ARCHIVE)).toEqual({
+            total: archiveBefore.total + 30,
+            unread: archiveBefore.unread + 30,
+        });
+    });
+
+    test('skips an id already gone and one already in the target', async () => {
+        const [moving, staying] = await deliverMany('Partly moved', 2);
+        expect((await moveMessages(user.sessionToken, user.id, [staying], MAILBOX_ARCHIVE)).status).toBe(200);
+
+        const res = await moveMessages(
+            user.sessionToken,
+            user.id,
+            [moving, 'no-such-message', staying],
+            MAILBOX_ARCHIVE,
+        );
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        expect(await idsIn(MAILBOX_ARCHIVE)).toEqual(expect.arrayContaining([moving, staying]));
+    });
+
+    test('answers a message whose file cannot be moved as a failure, and moves the rest', async () => {
+        const [stuck, ...rest] = await deliverMany('Stuck', 3);
+        const realRename = fsPromises.rename;
+        const renameSpy = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
+            if (String(from).includes(stuck)) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+            return realRename(from, to);
+        });
+        let res: Response;
+        try {
+            res = await moveMessages(user.sessionToken, user.id, [stuck, ...rest], MAILBOX_ARCHIVE);
+        } finally {
+            renameSpy.mockRestore();
+        }
+
+        const { failed } = await assertJson<BulkResult>(res);
+        expect(failed.map((f) => f.id)).toEqual([stuck]);
+        expect(failed[0].message).not.toContain('/');
+        expect(await idsIn(MAILBOX_INBOX)).toContain(stuck);
+        expect(await idsIn(MAILBOX_ARCHIVE)).toEqual(expect.arrayContaining(rest));
+    });
+
+    test('sends each moved message its own event, as a single move did', async () => {
+        const ids = await deliverMany('Evented', 3);
+        const tab = await collectSSE(user.id);
+        try {
+            expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE)).status).toBe(200);
+            const moved = tab.events.flatMap((event) =>
+                event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+            );
+            expect(moved.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
+            for (const mail of moved) {
+                expect(mail.mailbox).toBe(MAILBOX_INBOX);
+                expect(mail.toMailbox).toBe(MAILBOX_ARCHIVE);
+            }
+        } finally {
+            tab.stop();
+        }
+    });
+
+    test('naming no message is refused', async () => {
+        expect((await moveMessages(user.sessionToken, user.id, [], MAILBOX_ARCHIVE)).status).toBe(422);
+    });
+});
+
+describe('A bulk delete', () => {
+    test('deletes every message it names for good, skips one already gone, and the counts follow', async () => {
+        const ids = await deliverMany('Delete me', 5);
+        expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_TRASH)).status).toBe(200);
+        const trashBefore = await counts(MAILBOX_TRASH);
+
+        const res = await deleteMessages(user.sessionToken, user.id, [...ids, 'no-such-message']);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        const trash = await idsIn(MAILBOX_TRASH);
+        expect(ids.filter((id) => trash.includes(id))).toEqual([]);
+        expect((await counts(MAILBOX_TRASH)).total).toBe(trashBefore.total - 5);
+        expect(await assertJson<BulkResult>(await deleteMessages(user.sessionToken, user.id, ids))).toEqual({
+            failed: [],
+        });
+    });
+});
+
+describe('A bulk flag change', () => {
+    test('marks every message read, and the unread count follows', async () => {
+        const ids = await deliverMany('Read me', 4);
+        expect((await setMessageFlags(user.sessionToken, user.id, [ids[0]], { read: true })).status).toBe(200);
+        const before = await counts(MAILBOX_INBOX);
+
+        const res = await setMessageFlags(user.sessionToken, user.id, [...ids, 'no-such-message'], { read: true });
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        expect((await counts(MAILBOX_INBOX)).unread).toBe(before.unread - 3);
+    });
+
+    test('flags every message and leaves its read state alone', async () => {
+        const ids = await deliverMany('Flag me', 3);
+
+        expect((await setMessageFlags(user.sessionToken, user.id, ids, { flagged: true })).status).toBe(200);
+
+        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${MAILBOX_INBOX}?limit=500`);
+        const rows = (await assertJson<EmailSummary[]>(res)).filter((m) => ids.includes(m.id));
+        expect(rows.map((m) => [m.isFlagged, m.isRead])).toEqual(ids.map(() => [true, false]));
+    });
+});

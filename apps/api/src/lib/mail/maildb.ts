@@ -51,6 +51,9 @@ function cutPreview(row: typeof schema.emails.$inferSelect): EmailSummary {
         : row;
 }
 
+// Where a message's file is, and the bytes it counts.
+export type MessageFile = Pick<EmailSummary, 'id' | 'mailbox' | 'filename' | 'size'>;
+
 export class MailDB {
     private home: Home;
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -147,24 +150,43 @@ export class MailDB {
         return this.db.select().from(schema.emails).where(eq(schema.emails.id, id)).get();
     }
 
-    public deleteEmail(id: string) {
-        this.db.delete(schema.emails).where(eq(schema.emails.id, id)).run();
+    // An id with no row is left out. Only the columns a move, delete or flag change reads, since a row keeps the whole
+    // body for full-text search.
+    public getFiles(ids: readonly string[]): MessageFile[] {
+        if (ids.length === 0) return [];
+        return this.db
+            .select({
+                id: schema.emails.id,
+                mailbox: schema.emails.mailbox,
+                filename: schema.emails.filename,
+                size: schema.emails.size,
+            })
+            .from(schema.emails)
+            .where(inArray(schema.emails.id, [...ids]))
+            .all();
     }
 
-    public moveEmail(id: string, mailbox: string) {
-        this.db.update(schema.emails).set({ mailbox }).where(eq(schema.emails.id, id)).run();
-    }
-
-    public updateFlags(
-        id: string,
-        flags: { isRead: boolean; isFlagged: boolean; isDraft: boolean; isReplied: boolean },
-        filename: string,
-    ) {
+    public deleteEmails(ids: readonly string[]): void {
+        if (ids.length === 0) return;
         this.db
-            .update(schema.emails)
-            .set({ ...flags, filename })
-            .where(eq(schema.emails.id, id))
+            .delete(schema.emails)
+            .where(inArray(schema.emails.id, [...ids]))
             .run();
+    }
+
+    // One transaction for a batch, because a commit per row dominates a bulk move or flag change.
+    public updateFiles(
+        rows: readonly Pick<
+            EmailSummary,
+            'id' | 'mailbox' | 'filename' | 'isRead' | 'isFlagged' | 'isDraft' | 'isReplied'
+        >[],
+    ): void {
+        if (rows.length === 0) return;
+        this.db.transaction((tx) => {
+            for (const { id, ...file } of rows) {
+                tx.update(schema.emails).set(file).where(eq(schema.emails.id, id)).run();
+            }
+        });
     }
 
     // A `SELECT *` would carry every row's `textShort`, the whole body kept for FTS, just to compare filenames.

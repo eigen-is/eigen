@@ -398,7 +398,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
         test('a draft moved to Trash still saves, and lands back in Drafts', async () => {
             const home = await getHome(user.id);
             const draft = await save({ subject: 'Trashed', to, text: 'x', html: '<p>x</p>' });
-            await home.mail.messageMove(draft.id, MAILBOX_TRASH);
+            await home.mail.messagesMove([draft.id], MAILBOX_TRASH);
 
             const res = await putRaw({ id: draft.id, subject: 'Rescued', to, text: 'y', html: '<p>y</p>' });
 

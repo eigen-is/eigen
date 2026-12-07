@@ -3,6 +3,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import { MAILBOX_DRAFTS, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
+import { debouncePerOwner } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
 import { invalidateSearchOwner } from '../../search';
 
@@ -54,40 +55,21 @@ export function invalidateMailImported(queryClient: QueryClient, ownerId: string
     invalidateMailboxes(queryClient, ownerId);
 }
 
-export function invalidateMailDeleted(
-    queryClient: QueryClient,
-    ownerId: string,
-    messageId: string,
-    mailbox: string,
-): void {
-    queryClient.removeQueries({ queryKey: emailKeys.detail(ownerId, messageId) });
-    queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, mailbox) });
-}
-
-export function invalidateMailMoved(
-    queryClient: QueryClient,
-    ownerId: string,
-    messageId: string,
-    fromMailbox: string,
-    toMailbox: string | null | undefined,
-): void {
-    queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, messageId) });
-    queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, fromMailbox) });
-    if (toMailbox) {
-        queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, toMailbox) });
-    }
-}
-
-// Read and flag changes touch the same two keys: the message and the list it sits in.
-export function invalidateMailMessageChanged(
-    queryClient: QueryClient,
-    ownerId: string,
-    messageId: string,
-    mailbox: string,
-): void {
-    queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, messageId) });
-    queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, mailbox) });
-}
+// A move, delete or flag change of this tab's and the stream's events share this debounce, so a thousand-message
+// change refetches each list once. A change still running here holds it, since its own answer comes next.
+export const invalidateMailChanged = debouncePerOwner(
+    (queryClient, ownerId) => {
+        if (queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0) return;
+        queryClient.invalidateQueries({ queryKey: emailKeys.details(ownerId) });
+        invalidateMailboxes(queryClient, ownerId);
+        invalidateSearchOwner(queryClient, ownerId);
+        // A refetch of a list on its first load would join that load, which may have read before the change.
+        const lists = { queryKey: emailKeys.lists(ownerId) };
+        void queryClient.cancelQueries(lists).then(() => queryClient.invalidateQueries(lists));
+    },
+    250,
+    1500,
+);
 
 export function invalidateDraftUpdated(queryClient: QueryClient, ownerId: string, messageId: string): void {
     queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });

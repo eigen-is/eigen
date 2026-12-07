@@ -11,7 +11,7 @@ import {
     getMailIDfromFileName,
     parseFlagsFromFilename,
 } from '../../lib/mail/mailutils';
-import { boxDir, maildirOf, makeEml } from '../mail-test-helpers';
+import { boxDir, maildirOf, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -218,7 +218,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     // -- Flag operations --
 
-    test('messageSetRead renames file with S flag', async () => {
+    test('marking a message unread renames its file without the S flag', async () => {
         const draftRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/draft`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -227,11 +227,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         const draft = await assertJson<EmailSummary>(draftRes);
 
         // Mark as unread (remove S flag)
-        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/${draft.id}/read`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ read: false }),
-        });
+        await setMessageFlags(ctx.charlie.user.sessionToken, charlieId, [draft.id], { read: false });
 
         // Verify file on disk
         const files = readdirSync(curDir(charlieId, 'Drafts'));
@@ -241,7 +237,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         expect(flags.draft).toBe(true);
     });
 
-    test('messageSetFlagged renames file with F flag', async () => {
+    test('flagging a message renames its file with the F flag', async () => {
         const draftRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/draft`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -250,15 +246,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         const draft = await assertJson<EmailSummary>(draftRes);
 
         // Set flagged
-        const res = await authedRequest(
-            ctx.charlie.user.sessionToken,
-            `/mail/${charlieId}/message/${draft.id}/flagged`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ flagged: true }),
-            },
-        );
+        const res = await setMessageFlags(ctx.charlie.user.sessionToken, charlieId, [draft.id], { flagged: true });
         expect(res.status).toBe(200);
 
         // Verify file on disk has F flag
@@ -271,19 +259,6 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         const getRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/${draft.id}`);
         const msg = await assertJson<EmailSummary>(getRes);
         expect(msg.isFlagged).toBe(true);
-    });
-
-    test('set flagged on unknown message returns 404', async () => {
-        const res = await authedRequest(
-            ctx.charlie.user.sessionToken,
-            `/mail/${charlieId}/message/nonexistent/flagged`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ flagged: true }),
-            },
-        );
-        expect(res.status).toBe(404);
     });
 
     // -- Simulated Dovecot: external file changes --
@@ -428,11 +403,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         expect(found.isRead).toBe(true);
 
         // Now toggle read off via API — should produce :2,ab (preserving keywords)
-        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/${uniqueId}/read`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ read: false }),
-        });
+        await setMessageFlags(ctx.charlie.user.sessionToken, charlieId, [uniqueId], { read: false });
 
         const files = readdirSync(curDir(charlieId, MAILBOX_INBOX));
         const renamedFile = findOrFail(files, (f) => f.startsWith(uniqueId));
@@ -464,18 +435,10 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         });
         const draft = await assertJson<EmailSummary>(draftRes);
 
-        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/${draft.id}/flagged`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ flagged: true }),
-        });
+        await setMessageFlags(ctx.charlie.user.sessionToken, charlieId, [draft.id], { flagged: true });
 
         // Move to Archive
-        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: draft.id, targetMailbox: 'Archive' }),
-        });
+        await moveMessages(ctx.charlie.user.sessionToken, charlieId, [draft.id], 'Archive');
 
         // Check file in Archive cur/
         const files = readdirSync(curDir(charlieId, 'Archive'));

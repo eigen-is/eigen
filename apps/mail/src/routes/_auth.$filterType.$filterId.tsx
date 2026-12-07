@@ -9,7 +9,7 @@ import { useEmail, useEmails, useMailboxes } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { Email } from '@workspace/lib/types/mail';
+import type { EmailSummary } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
-import type { OneClickMove } from '../components/mail/hooks/use-mail-actions';
+import type { DeleteResult, OneClickMove } from '../components/mail/hooks/use-mail-actions';
 import { useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
@@ -78,7 +78,7 @@ function MailRoute() {
 
     const { user } = Route.useRouteContext();
     const [searchQuery, setSearchQuery] = useState('');
-    const deleteDialog = useDialogValue<Email[]>();
+    const deleteDialog = useDialogValue<EmailSummary[]>();
     const pendingDeleteEmails = deleteDialog.value;
     const {
         emails,
@@ -107,14 +107,15 @@ function MailRoute() {
     const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
     const isListLoading = isSearching ? isSearchFetching : isEmailsLoading;
 
-    const actions = useMailActions();
-
     // Memoized, or the isRead remap makes a new array each render and useMailList sorts a large mailbox again.
     const displayEmails = useMemo(() => {
         const openId = selectedEmail?.id;
         if (!openId || !listEmails.some((m) => m.id === openId)) return listEmails;
         return listEmails.map((m) => (m.id === openId ? { ...m, isRead: true } : m));
     }, [listEmails, selectedEmail?.id]);
+
+    // The open message may be missing from the list, such as one opened from a notification.
+    const actions = useMailActions(selectedEmail ? [selectedEmail, ...displayEmails] : displayEmails);
 
     // The ordered rows, selection and cursor live here, not in EmailList, so the shortcuts act on the list shown.
     const { orderedEmails, selection, cursorIndex, setCursorIndex, setCursorById } = useMailList({
@@ -137,18 +138,8 @@ function MailRoute() {
     const mailSurfaceRef = useRef<HTMLDivElement>(null);
     const [helpOpen, setHelpOpen] = useState(false);
 
-    const handleDeleteEmail = async (mail: Email) => {
-        const result = await actions.handleDeleteEmail(mail);
-        if (result.needsConfirmation) {
-            deleteDialog.openDialog(result.emails);
-        }
-    };
-
-    const handleDeleteEmailsByIds = async (emailIds: string[]) => {
-        const result = await actions.handleDeleteEmailsByIds(emailIds);
-        if (result.needsConfirmation) {
-            deleteDialog.openDialog(result.emails);
-        }
+    const confirmIfNeeded = (result: DeleteResult) => {
+        if (result.needsConfirmation) deleteDialog.openDialog(result.emails);
     };
 
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
@@ -169,22 +160,19 @@ function MailRoute() {
                 deleteDialog.openDialog([selectedEmail]);
                 return;
             }
-            void actions.deleteEmailByIdOnly(id);
+            actions.deleteEmailByIdOnly(id);
         } else {
-            void actions.moveEmailByIdOnly(id, action);
+            actions.moveEmailByIdOnly(id, action);
         }
         if (landId) openEmail(landId);
         else actions.closeDetail();
     };
 
     // False when the Trash confirm opened instead, so the cursor moves on only after a real delete.
-    const requestDeleteById = async (emailId: string) => {
-        const res = await actions.deleteEmailByIdOnly(emailId);
-        if (res.needsConfirmation) {
-            deleteDialog.openDialog(res.emails);
-            return false;
-        }
-        return true;
+    const requestDeleteById = (emailId: string) => {
+        const result = actions.deleteEmailByIdOnly(emailId);
+        confirmIfNeeded(result);
+        return !result.needsConfirmation;
     };
 
     useMailShortcuts({
@@ -208,13 +196,11 @@ function MailRoute() {
         actOnOpenEmail,
         requestDeleteById,
         moveEmailByIdOnly: actions.moveEmailByIdOnly,
-        setReadById: actions.setReadById,
-        setFlaggedById: actions.setFlaggedById,
         setReadByIds: actions.setReadByIds,
         setFlaggedByIds: actions.setFlaggedByIds,
         archiveEmailsByIds: actions.handleArchiveEmailsByIds,
         reportSpamByIds: actions.handleReportSpamByIds,
-        deleteEmailsByIds: handleDeleteEmailsByIds,
+        deleteEmailsByIds: (emailIds) => confirmIfNeeded(actions.handleDeleteEmailsByIds(emailIds)),
         onReply: actions.handleReplyEmail,
         onReplyAll: actions.handleReplyAllEmail,
         onForward: actions.handleForwardEmail,
@@ -239,7 +225,9 @@ function MailRoute() {
 
     const detailToolbar = isComposing ? (
         <EmailDraftToolbar
-            onDelete={() => isEmailDraft(selectedEmail) && handleDeleteEmail(selectedEmail)}
+            onDelete={() =>
+                isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
+            }
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
             hasId={!!selectedEmail?.id}
@@ -251,7 +239,7 @@ function MailRoute() {
             onArchive={() => actOnOpenEmail('archive')}
             onReportSpam={() => actOnOpenEmail('spam')}
             onNotSpam={() => actOnOpenEmail('notSpam')}
-            onMoveToFolder={actions.handleMoveEmailToFolderById}
+            onMoveToFolder={(emailId, folderId) => actions.handleMoveEmailsToFolderByIds([emailId], folderId)}
             onReply={actions.handleReplyEmail}
             onReplyAll={actions.handleReplyAllEmail}
             onForward={actions.handleForwardEmail}
@@ -318,7 +306,7 @@ function MailRoute() {
                             'Are you sure you want to permanently delete this email?'
                         )
                     }
-                    onConfirm={() => actions.confirmDeleteEmails(pendingDeleteEmails, deleteDialog.openDialog)}
+                    onConfirm={() => actions.confirmDeleteEmails(pendingDeleteEmails)}
                     confirmText="Delete"
                     destructive
                 />
@@ -352,7 +340,7 @@ function MailRoute() {
                         // typing, the list must not grab or reclaim focus.
                         isComposing={isComposing}
                         mailboxes={mailboxes}
-                        onDelete={handleDeleteEmailsByIds}
+                        onDelete={(emailIds) => confirmIfNeeded(actions.handleDeleteEmailsByIds(emailIds))}
                         onArchive={actions.handleArchiveEmailsByIds}
                         onReportSpam={actions.handleReportSpamByIds}
                         onNotSpam={actions.handleNotSpamByIds}

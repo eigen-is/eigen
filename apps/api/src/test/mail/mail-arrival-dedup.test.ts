@@ -6,7 +6,14 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome } from '../../lib/home/get-home';
-import { boxDir, fileUntilIndexed, WATCHER_TEST_TIMEOUT_MS } from '../mail-test-helpers';
+import {
+    boxDir,
+    deleteMessages,
+    fileUntilIndexed,
+    moveMessages,
+    setMessageFlags,
+    WATCHER_TEST_TIMEOUT_MS,
+} from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, collectSSE, createTestUser, eventually, getTestContext } from '../setup';
 
@@ -66,11 +73,7 @@ describe('Mail-arrival notification read state', () => {
     }
 
     async function markRead(id: string): Promise<void> {
-        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}/read`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ read: true }),
-        });
+        const res = await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
         expect(res.status).toBe(200);
     }
 
@@ -98,13 +101,8 @@ describe('Mail-arrival notification read state', () => {
 
     test('moving or deleting the last unread inbox message unread reads the notification', async () => {
         for (const remove of [
-            (id: string) =>
-                authedRequest(user.sessionToken, `/mail/${user.id}/message/move-to-trash`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messageId: id }),
-                }),
-            (id: string) => authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}`, { method: 'DELETE' }),
+            (id: string) => moveMessages(user.sessionToken, user.id, [id], 'Trash'),
+            (id: string) => deleteMessages(user.sessionToken, user.id, [id]),
         ]) {
             await deliverEmail(user.email, 'three@external.com', 'Third', 'three');
             const [mail] = await unreadInbox();

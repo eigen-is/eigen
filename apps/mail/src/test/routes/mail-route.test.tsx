@@ -60,14 +60,21 @@ const MAILBOXES: MaildirMailbox[] = [
     { path: 'INBOX', flags: [], total: 2, unread: 0 },
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
 ];
-const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
+const mutation = { mutate: () => {}, mutateAsync: async () => ({ failed: [] }), isPending: false };
 // Each mailbox the route asks a move to.
 type Move = { mailbox: string };
 const moves: string[] = [];
 const recordMove = ({ mailbox }: Move) => {
     moves.push(mailbox);
 };
-const moveMutation = { ...mutation, mutate: recordMove, mutateAsync: async (move: Move) => recordMove(move) };
+const moveMutation = {
+    ...mutation,
+    mutate: recordMove,
+    mutateAsync: async (move: Move) => {
+        recordMove(move);
+        return { failed: [] };
+    },
+};
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -88,10 +95,10 @@ mock.module('@workspace/lib/mail', () => ({
         error: null,
     }),
     useEmail: (id: string | undefined) => ({ data: ALL.find((e) => e.id === id), isPending: false }),
-    useEmailById: () => async (id: string) => ALL.find((e) => e.id === id) ?? null,
     useMailboxes: () => ({ data: MAILBOXES, isLoading: false, error: null }),
-    useMoveEmail: () => moveMutation,
-    useDeleteEmail: () => mutation,
+    useMoveEmails: () => moveMutation,
+    useDeleteEmails: () => mutation,
+    useSetEmailFlags: () => mutation,
 }));
 mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => true }));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.

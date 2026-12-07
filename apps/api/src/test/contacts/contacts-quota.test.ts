@@ -62,7 +62,7 @@ describe('CardDAV quota gate', () => {
             expect(await contacts.getCard(over.uri)).toBeNull();
         } finally {
             await updateServerSettings({ quotas: { homeDataMaxMB: originalMaxMB } });
-            if (deliveredId) await home.mail.messageDelete(deliveredId);
+            if (deliveredId) await home.mail.messagesDelete([deliveredId]);
             for (const uri of created) await contacts.deleteCard(uri, { ifMatch: null });
         }
     });

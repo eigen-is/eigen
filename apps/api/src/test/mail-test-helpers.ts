@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
-import { TEST_DATA_DIR } from './setup';
+import { authedRequest, TEST_DATA_DIR } from './setup';
 
 // One spelling of the mail layout for every mail test that reaches past the API and touches the files
 // (the precedent is contacts-test-helpers.ts and its cardsDirOf/avatarsDirOf).
@@ -16,6 +16,33 @@ export const boxDir = (userId: string, mailbox: string) => maildirFolder(maildir
 export const WATCHER_TEST_TIMEOUT_MS = 30_000;
 // How often fileUntilIndexed files another message while it waits. The test's own timeout bounds the wait.
 const REFILE_INTERVAL_MS = 500;
+
+// The message routes that take a list of ids, for a test that changes one message or a few. Each answers the ids it
+// changed.
+export function moveMessages(token: string, ownerId: string, ids: string[], mailbox: string) {
+    return sendMessageIds(token, `/mail/${ownerId}/message/move`, 'PUT', { ids, mailbox });
+}
+
+export function deleteMessages(token: string, ownerId: string, ids: string[]) {
+    return sendMessageIds(token, `/mail/${ownerId}/message/delete`, 'POST', { ids });
+}
+
+export function setMessageFlags(
+    token: string,
+    ownerId: string,
+    ids: string[],
+    flags: { read?: boolean; flagged?: boolean },
+) {
+    return sendMessageIds(token, `/mail/${ownerId}/message/flags`, 'PUT', { ids, ...flags });
+}
+
+function sendMessageIds(token: string, path: string, method: string, body: object): Promise<Response> {
+    return authedRequest(token, path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
 
 // Fabricates a Maildir++ folder the way Dovecot does: a dot-prefixed directory with cur/new/tmp and
 // the `maildirfolder` marker. Eigen itself makes no folder but the standard six.

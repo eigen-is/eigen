@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2573 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2572 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (339)
+## Hooks (338)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -603,7 +603,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMyTeams` | `@workspace/lib/home` | packages/lib/src/core/home/hooks/use-home.ts |
 | `useAttachFromDrive` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useAttachMailPart` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
-| `useDeleteEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useDeleteEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmailById` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
@@ -613,12 +613,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMailIcsPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailTextPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailVCardPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
-| `useMoveEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useMoveEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useOpenWriteEmailTo` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useSaveMailAttachmentsToDrive` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useSendDraft` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
-| `useToggleFlaggedEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
-| `useToggleReadEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useSetEmailFlags` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useUpdateDraft` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useUploadDraftAttachment` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useIsCoarsePointer` | `@workspace/lib/media` | packages/lib/src/core/media/hooks/use-media-query.ts |
@@ -741,7 +740,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (500)
+## Types (501)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -854,6 +853,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Attendee` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `AuthContextType` | `@workspace/lib/types` | packages/lib/src/types/auth.ts |
 | `AuthUser` | `@workspace/lib/types` | packages/lib/src/types/auth.ts |
+| `BulkResult` | `@workspace/lib/types` | packages/lib/src/types/bulk.ts |
 | `CalendarEvent` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `CalendarEventOccurrence` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `CalendarInvite` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1246,7 +1246,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1363)
+## Utilities & constants (1362)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1916,7 +1916,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sanitizeCommentCardHtml` | `@workspace/lib/html-dom` | packages/lib/src/core/html-dom.ts |
 | `sanitizeToLightEditorHtml` | `@workspace/lib/html-dom` | packages/lib/src/core/html-dom.ts |
 | `canonicalRecipients` | `@workspace/lib/mail` | packages/lib/src/core/mail/addresses.ts |
-| `consumeRecentMailMutation` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `createDraftEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `CSS_FETCH_FUNCTIONS` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `cssStatements` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |

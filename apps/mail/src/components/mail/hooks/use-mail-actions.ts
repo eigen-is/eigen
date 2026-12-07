@@ -1,9 +1,9 @@
 // The actions the mail route offers on messages: open and close through useMailDetail, move, delete, flag and read,
-// with a one-step undo, plus reply, reply all and forward, which open the composer prefilled through history state.
-// The route and its keyboard shortcuts both call them, so a button and a key do the same thing.
+// each one request for the whole selection, with a one-step undo, plus reply, reply all and forward, which open the
+// composer prefilled through history state. The route and its keyboard shortcuts both call them, so a button and a key
+// do the same thing.
 
 import { useNavigate } from '@tanstack/react-router';
-import { isRefusal } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import {
     canReportSpam,
@@ -18,12 +18,11 @@ import {
     createDraftEmail,
     flattenAddresses,
     formatReplyQuote,
-    useDeleteEmail,
+    useDeleteEmails,
     useEmailById,
-    useMoveEmail,
+    useMoveEmails,
     useSendDraft,
-    useToggleFlaggedEmail,
-    useToggleReadEmail,
+    useSetEmailFlags,
     useUpdateDraft,
 } from '@workspace/lib/mail';
 import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } from '@workspace/lib/types/mail';
@@ -34,12 +33,9 @@ import { Route } from '../../../routes/_auth.$filterType.$filterId';
 import { useMailDetail } from './use-mail-detail';
 
 // Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
-// reversed twice, such as by `z` and then its toast's Undo.
-type Undoable = { done?: boolean } & (
-    | { kind: 'move'; items: { emailId: string; from: string }[] }
-    | { kind: 'read'; items: { emailId: string; prevIsRead: boolean }[] }
-    | { kind: 'flag'; items: { emailId: string; prevIsFlagged: boolean }[] }
-);
+// reversed twice, such as by `z` and then its toast's Undo. A flag change keeps the state to go back to.
+type MoveUndo = { done?: boolean; kind: 'move'; items: { emailId: string; from: string }[] };
+type Undoable = MoveUndo | { done?: boolean; kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean };
 
 // The one-click moves, each with where it sends a message and its toast.
 export type OneClickMove = 'archive' | 'spam' | 'notSpam';
@@ -55,27 +51,24 @@ export function canMoveOneClick(mailbox: string, move: OneClickMove): boolean {
 }
 
 // A delete from Trash is for good, so it asks first, with the emails it would remove.
-type DeleteResult = { needsConfirmation: true; emails: Email[] } | { needsConfirmation: false };
+export type DeleteResult = { needsConfirmation: true; emails: EmailSummary[] } | { needsConfirmation: false };
 
 type MailActions = {
     closeDetail: () => void;
     handleRowClick: (emailId: string) => void;
     openCompose: () => void;
     handleDeleteEmail: (mail: Email) => Promise<DeleteResult>;
-    confirmDeleteEmails: (pendingEmails: Email[], keepFailed: (failed: Email[]) => void) => Promise<void>;
-    handleDeleteEmailsByIds: (emailIds: string[]) => Promise<DeleteResult>;
-    handleMoveEmailToFolderById: (emailId: string, folderId: string) => Promise<void>;
-    handleMoveEmailsToFolderByIds: (emailIds: string[], folderId: string) => Promise<void>;
-    handleArchiveEmailsByIds: (emailIds: string[]) => Promise<void>;
-    handleReportSpamByIds: (emailIds: string[]) => Promise<void>;
-    handleNotSpamByIds: (emailIds: string[]) => Promise<void>;
-    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => Promise<void>;
-    deleteEmailByIdOnly: (emailId: string) => Promise<DeleteResult>;
-    setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => Promise<void>;
-    setFlaggedById: (emailId: string, flagged: boolean, currentFlagged: boolean) => Promise<void>;
-    setReadByIds: (rows: EmailSummary[], isRead: boolean) => void;
-    setFlaggedByIds: (rows: EmailSummary[], flagged: boolean) => void;
-    undoLast: () => Promise<void>;
+    confirmDeleteEmails: (pendingEmails: readonly EmailSummary[]) => Promise<void>;
+    handleDeleteEmailsByIds: (emailIds: readonly string[]) => DeleteResult;
+    handleMoveEmailsToFolderByIds: (emailIds: readonly string[], folderId: string) => void;
+    handleArchiveEmailsByIds: (emailIds: readonly string[]) => void;
+    handleReportSpamByIds: (emailIds: readonly string[]) => void;
+    handleNotSpamByIds: (emailIds: readonly string[]) => void;
+    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => void;
+    deleteEmailByIdOnly: (emailId: string) => DeleteResult;
+    setReadByIds: (rows: readonly EmailSummary[], isRead: boolean) => void;
+    setFlaggedByIds: (rows: readonly EmailSummary[], flagged: boolean) => void;
+    undoLast: () => void;
     handleReplyEmail: (emailId: string) => Promise<void>;
     handleReplyAllEmail: (emailId: string) => Promise<void>;
     handleForwardEmail: (emailId: string) => Promise<void>;
@@ -89,15 +82,16 @@ type MailActions = {
     loadRemoteImages: (emailId: string | null) => void;
 };
 
-export function useMailActions(): MailActions {
+// `shown` is every row the page shows and the open message: an action finds its emails there, so it sends one request
+// and asks the server for no message first.
+export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { filterType, filterId } = Route.useParams();
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
     const { user } = useAuth();
-    const deleteMail = useDeleteEmail();
-    const moveMail = useMoveEmail();
-    const toggleMailRead = useToggleReadEmail();
-    const toggleMailFlagged = useToggleFlaggedEmail();
+    const moveMails = useMoveEmails();
+    const deleteMails = useDeleteEmails();
+    const setFlags = useSetEmailFlags();
     const updateDraft = useUpdateDraft();
     const sendDraftMutation = useSendDraft();
     const getEmailById = useEmailById();
@@ -106,35 +100,32 @@ export function useMailActions(): MailActions {
     // The one message whose remote images the reader shows, until another is loaded.
     const [imagesLoadedFor, setImagesLoadedFor] = useState<string | null>(null);
 
-    const emailsByIds = async (emailIds: readonly string[]) =>
-        (await Promise.all(emailIds.map((id) => getEmailById(id)))).filter((e): e is Email => !!e);
+    const rowsOf = (ids: readonly string[]): EmailSummary[] => {
+        const byId = new Map(shown.map((e) => [e.id, e]));
+        return ids.flatMap((id) => byId.get(id) ?? []);
+    };
 
     // Reverses the passed snapshot with the raw mutations, or the undo would record itself, so an old toast undoes the
-    // action it was shown for. The {...email, isRead/isFlagged: !prev} spread defeats each mutation's own no-op guard.
-    const reverse = async (action: Undoable) => {
+    // action it was shown for. A move goes back in one request per mailbox its emails came from.
+    const reverse = (action: Undoable) => {
         if (action.done) return;
         action.done = true;
-        for (const item of action.items) {
-            const email = await getEmailById(item.emailId);
-            if (!email) continue;
-            if ('from' in item) moveMail.mutate({ email, mailbox: item.from });
-            else if ('prevIsRead' in item)
-                toggleMailRead.mutate({ email: { ...email, isRead: !item.prevIsRead }, isRead: item.prevIsRead });
-            else
-                toggleMailFlagged.mutate({
-                    email: { ...email, isFlagged: !item.prevIsFlagged },
-                    isFlagged: item.prevIsFlagged,
-                });
+        if (action.kind === 'move') {
+            for (const [from, items] of Map.groupBy(action.items, (item) => item.from)) {
+                moveMails.mutate({ ids: items.map((item) => item.emailId), mailbox: from });
+            }
+        } else {
+            setFlags.mutate({ ids: action.ids, read: action.read, flagged: action.flagged });
         }
         toast.success('Undone');
     };
 
     // The `z` key empties the slot before it reverses what was in it.
-    const undoLast = async () => {
+    const undoLast = () => {
         const action = lastAction.current;
         if (!action) return;
         lastAction.current = null;
-        await reverse(action);
+        reverse(action);
     };
 
     // For the destructive moves. The button reverses this snapshot, and the slot clears only when it still holds this
@@ -145,16 +136,53 @@ export function useMailActions(): MailActions {
                 label: 'Undo',
                 onClick: () => {
                     if (lastAction.current === action) lastAction.current = null;
-                    void reverse(action);
+                    reverse(action);
                 },
             },
         });
     };
 
+    // The slot is taken at once, so `z` undoes the latest action. The toast waits for the answer and counts what moved,
+    // and the undo then covers only that; a move that failed as a whole or for every message gives the slot up.
+    const moveWithUndo = (rows: readonly EmailSummary[], mailbox: string, wording: string) => {
+        if (rows.length === 0) return;
+        const action: MoveUndo = { kind: 'move', items: rows.map((e) => ({ emailId: e.id, from: e.mailbox })) };
+        lastAction.current = action;
+        const giveUp = () => {
+            if (lastAction.current === action) lastAction.current = null;
+        };
+        void moveMails.mutateAsync({ ids: rows.map((e) => e.id), mailbox }).then(({ failed }) => {
+            const stayed = new Set(failed.map((f) => f.id));
+            action.items = action.items.filter((item) => !stayed.has(item.emailId));
+            const moved = action.items.length;
+            if (moved === 0) return giveUp();
+            undoToast(moved === 1 ? wording : `${moved} ${wording.charAt(0).toLowerCase()}${wording.slice(1)}`, action);
+        }, giveUp);
+    };
+
+    const moveOneClick = (rows: readonly EmailSummary[], move: OneClickMove): EmailSummary[] => {
+        const { mailbox, wording } = ONE_CLICK_MOVES[move];
+        const moving = rows.filter((e) => canMoveOneClick(e.mailbox, move));
+        moveWithUndo(moving, mailbox, wording);
+        return moving;
+    };
+
+    // Emails in Trash go for good, so they wait for the confirm; the rest move to Trash at once.
+    const deleteRows = (rows: readonly EmailSummary[]): DeleteResult => {
+        const inTrash = rows.filter((e) => e.mailbox === MAILBOX_TRASH);
+        moveWithUndo(
+            rows.filter((e) => e.mailbox !== MAILBOX_TRASH),
+            MAILBOX_TRASH,
+            'Moved to Trash',
+        );
+        return inTrash.length > 0 ? { needsConfirmation: true, emails: inTrash } : { needsConfirmation: false };
+    };
+
     const detail = useMailDetail();
-    // A batch closes the open message only when it is among the emails that went.
-    const closeIfAmong = (emails: readonly Email[]) => {
-        if (emails.some((e) => e.id === mailId)) detail.close();
+    // A batch closes the open message at once when it is among the emails that go. A single message's key moves on to
+    // the next message itself.
+    const closeIfAmong = (ids: readonly string[]) => {
+        if (mailId && ids.includes(mailId)) detail.close();
     };
 
     const handleSendEmail = async (mail: NewDraft, grantAccessRefIds?: string[]) => {
@@ -189,153 +217,30 @@ export function useMailActions(): MailActions {
         if (mail.mailbox === MAILBOX_TRASH) {
             return { needsConfirmation: true, emails: [mail] };
         }
-        await deleteMail.mutateAsync(mail);
+        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH });
         detail.close();
         return { needsConfirmation: false };
     };
 
-    // On a failure, `keepFailed` narrows the dialog to the emails worth another try and the first failure is rethrown.
-    // Its mutation already toasted it, so the dialog shows no second message.
-    const confirmDeleteEmails = async (pendingEmails: Email[], keepFailed: (failed: Email[]) => void) => {
-        const results = await Promise.allSettled(pendingEmails.map((mail) => deleteMail.mutateAsync(mail)));
-        closeIfAmong(pendingEmails.filter((_, i) => results[i].status === 'fulfilled'));
-        const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-        if (failures.length === 0) return;
-        // A refused email, such as one already gone, gets the same no again, so only the others stay for a retry. A
-        // refusal closes the dialog, so it is thrown only when no failure is worth another try.
-        const retry = pendingEmails.filter((_, i) => {
-            const result = results[i];
-            return result.status === 'rejected' && !isRefusal(result.reason);
-        });
-        if (retry.length > 0) keepFailed(retry);
-        throw (failures.find((f) => !isRefusal(f.reason)) ?? failures[0]).reason;
+    const handleDeleteEmailsByIds = (emailIds: readonly string[]): DeleteResult => {
+        const rows = rowsOf(emailIds);
+        closeIfAmong(rows.filter((e) => e.mailbox !== MAILBOX_TRASH).map((e) => e.id));
+        return deleteRows(rows);
     };
 
-    // Built from the fulfilled results only: each mutation reports its own failure, so a partial failure must not claim
-    // the full count nor offer to undo what never moved.
-    const handleDeleteEmailsByIds = async (emailIds: string[]): Promise<DeleteResult> => {
-        const emails = await emailsByIds(emailIds);
-        const trashEmails = emails.filter((e) => e.mailbox === MAILBOX_TRASH);
-        const nonTrashEmails = emails.filter((e) => e.mailbox !== MAILBOX_TRASH);
-
-        let moved: Email[] = [];
-        if (nonTrashEmails.length > 0) {
-            const results = await Promise.allSettled(nonTrashEmails.map((mail) => deleteMail.mutateAsync(mail)));
-            moved = nonTrashEmails.filter((_, i) => results[i].status === 'fulfilled');
-            if (moved.length > 0) {
-                const action: Undoable = {
-                    kind: 'move',
-                    items: moved.map((e) => ({ emailId: e.id, from: e.mailbox })),
-                };
-                lastAction.current = action;
-                undoToast(`${moved.length} moved to Trash`, action);
-            }
-        }
-        if (trashEmails.length > 0) {
-            return { needsConfirmation: true, emails: trashEmails };
-        }
-        closeIfAmong(moved);
-        return { needsConfirmation: false };
+    // Rows already as asked are left out, and one Undoable holds every row the request changes.
+    const setReadByIds = (rows: readonly EmailSummary[], isRead: boolean) => {
+        const ids = rows.filter((e) => e.isRead !== isRead).map((e) => e.id);
+        if (ids.length === 0) return;
+        setFlags.mutate({ ids, read: isRead });
+        lastAction.current = { kind: 'flags', ids, read: !isRead };
     };
 
-    const handleMoveEmailToFolderById = async (emailId: string, folderId: string) => {
-        const email = await getEmailById(emailId);
-        if (!email) return;
-        await moveMail.mutateAsync({ email, mailbox: folderId });
-        detail.close();
-    };
-
-    const handleMoveEmailsToFolderByIds = async (emailIds: string[], folderId: string) => {
-        const emails = await emailsByIds(emailIds);
-        const results = await Promise.allSettled(
-            emails.map((mail) => moveMail.mutateAsync({ email: mail, mailbox: folderId })),
-        );
-        closeIfAmong(emails.filter((_, i) => results[i].status === 'fulfilled'));
-    };
-
-    // One toast and one Undoable for every message that moved.
-    const moveEmailsByIdsWithUndo = async (emailIds: string[], move: OneClickMove) => {
-        const { mailbox, wording } = ONE_CLICK_MOVES[move];
-        const emails = (await emailsByIds(emailIds)).filter((e) => canMoveOneClick(e.mailbox, move));
-        const results = await Promise.allSettled(emails.map((mail) => moveMail.mutateAsync({ email: mail, mailbox })));
-        const moved = emails.filter((_, i) => results[i].status === 'fulfilled');
-        if (moved.length > 0) {
-            const action: Undoable = { kind: 'move', items: moved.map((e) => ({ emailId: e.id, from: e.mailbox })) };
-            lastAction.current = action;
-            undoToast(`${moved.length} ${wording.toLowerCase()}`, action);
-        }
-        closeIfAmong(moved);
-    };
-
-    // The one-message move and delete take the undo slot at once, so `z` undoes the latest action. The toast waits
-    // for the change, and a failed one gives the slot up.
-    const moveEmailByIdOnly = async (emailId: string, move: OneClickMove) => {
-        const { mailbox, wording } = ONE_CLICK_MOVES[move];
-        const email = await getEmailById(emailId);
-        if (!email || !canMoveOneClick(email.mailbox, move)) return;
-        const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
-        lastAction.current = action;
-        void moveMail.mutateAsync({ email, mailbox }).then(
-            () => undoToast(wording, action),
-            () => {
-                if (lastAction.current === action) lastAction.current = null;
-            },
-        );
-    };
-
-    const deleteEmailByIdOnly = async (emailId: string): Promise<DeleteResult> => {
-        const email = await getEmailById(emailId);
-        if (!email) return { needsConfirmation: false };
-        if (email.mailbox === MAILBOX_TRASH) return { needsConfirmation: true, emails: [email] };
-        const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
-        lastAction.current = action;
-        void deleteMail.mutateAsync(email).then(
-            () => undoToast('Moved to Trash', action),
-            () => {
-                if (lastAction.current === action) lastAction.current = null;
-            },
-        );
-        return { needsConfirmation: false };
-    };
-
-    // The detail can carry a stale flag (staleTime: Infinity), which would make the mutation's own no-op guard skip a
-    // real change. So this pre-guards on the fresh value and overwrites the detail's field with it.
-    const setReadById = async (emailId: string, isRead: boolean, currentIsRead: boolean) => {
-        if (currentIsRead === isRead) return;
-        const email = await getEmailById(emailId);
-        if (!email) return;
-        toggleMailRead.mutate({ email: { ...email, isRead: currentIsRead }, isRead });
-        lastAction.current = { kind: 'read', items: [{ emailId, prevIsRead: currentIsRead }] };
-    };
-
-    const setFlaggedById = async (emailId: string, flagged: boolean, currentFlagged: boolean) => {
-        if (currentFlagged === flagged) return;
-        const email = await getEmailById(emailId);
-        if (!email) return;
-        toggleMailFlagged.mutate({ email: { ...email, isFlagged: currentFlagged }, isFlagged: flagged });
-        lastAction.current = { kind: 'flag', items: [{ emailId, prevIsFlagged: currentFlagged }] };
-    };
-
-    // Records one Undoable holding every changed item, so `z` reverts all of them. The rows are what the mutation
-    // wants, so a select-all fetches nothing.
-    const setReadByIds = (rows: EmailSummary[], isRead: boolean) => {
-        const undoItems: { emailId: string; prevIsRead: boolean }[] = [];
-        for (const row of rows) {
-            if (row.isRead === isRead) continue;
-            toggleMailRead.mutate({ email: row, isRead });
-            undoItems.push({ emailId: row.id, prevIsRead: row.isRead });
-        }
-        if (undoItems.length > 0) lastAction.current = { kind: 'read', items: undoItems };
-    };
-
-    const setFlaggedByIds = (rows: EmailSummary[], flagged: boolean) => {
-        const undoItems: { emailId: string; prevIsFlagged: boolean }[] = [];
-        for (const row of rows) {
-            if (row.isFlagged === flagged) continue;
-            toggleMailFlagged.mutate({ email: row, isFlagged: flagged });
-            undoItems.push({ emailId: row.id, prevIsFlagged: row.isFlagged });
-        }
-        if (undoItems.length > 0) lastAction.current = { kind: 'flag', items: undoItems };
+    const setFlaggedByIds = (rows: readonly EmailSummary[], flagged: boolean) => {
+        const ids = rows.filter((e) => e.isFlagged !== flagged).map((e) => e.id);
+        if (ids.length === 0) return;
+        setFlags.mutate({ ids, flagged });
+        lastAction.current = { kind: 'flags', ids, flagged: !flagged };
     };
 
     // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer as
@@ -378,7 +283,7 @@ export function useMailActions(): MailActions {
     };
 
     const handleToggleMailRead = (email: Email, isRead: boolean) => {
-        toggleMailRead.mutate({ email, isRead });
+        setFlags.mutate({ ids: [email.id], read: isRead });
     };
 
     return {
@@ -386,17 +291,25 @@ export function useMailActions(): MailActions {
         handleRowClick: detail.open,
         openCompose: () => detail.open({}),
         handleDeleteEmail,
-        confirmDeleteEmails,
+        confirmDeleteEmails: async (pendingEmails) => {
+            const ids = pendingEmails.map((e) => e.id);
+            const { failed } = await deleteMails.mutateAsync({ ids });
+            const kept = new Set(failed.map((f) => f.id));
+            closeIfAmong(ids.filter((id) => !kept.has(id)));
+        },
         handleDeleteEmailsByIds,
-        handleMoveEmailToFolderById,
-        handleMoveEmailsToFolderByIds,
-        handleArchiveEmailsByIds: (emailIds: string[]) => moveEmailsByIdsWithUndo(emailIds, 'archive'),
-        handleReportSpamByIds: (emailIds: string[]) => moveEmailsByIdsWithUndo(emailIds, 'spam'),
-        handleNotSpamByIds: (emailIds: string[]) => moveEmailsByIdsWithUndo(emailIds, 'notSpam'),
-        moveEmailByIdOnly,
-        deleteEmailByIdOnly,
-        setReadById,
-        setFlaggedById,
+        handleMoveEmailsToFolderByIds: (emailIds, folderId) => {
+            closeIfAmong(emailIds);
+            moveMails.mutate({ ids: emailIds, mailbox: folderId });
+        },
+        handleArchiveEmailsByIds: (emailIds) =>
+            closeIfAmong(moveOneClick(rowsOf(emailIds), 'archive').map((e) => e.id)),
+        handleReportSpamByIds: (emailIds) => closeIfAmong(moveOneClick(rowsOf(emailIds), 'spam').map((e) => e.id)),
+        handleNotSpamByIds: (emailIds) => closeIfAmong(moveOneClick(rowsOf(emailIds), 'notSpam').map((e) => e.id)),
+        moveEmailByIdOnly: (emailId, move) => {
+            moveOneClick(rowsOf([emailId]), move);
+        },
+        deleteEmailByIdOnly: (emailId) => deleteRows(rowsOf([emailId])),
         setReadByIds,
         setFlaggedByIds,
         undoLast,

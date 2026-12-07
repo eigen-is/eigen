@@ -48,20 +48,18 @@ type UseMailShortcutsOptions = {
     focusSearch: () => void;
     openHelp: () => void;
     actOnOpenEmail: (action: OneClickMove | 'delete') => void;
-    // Resolves false when it opened the Trash confirm instead of deleting.
-    requestDeleteById: (emailId: string) => Promise<boolean>;
-    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => Promise<void>;
-    setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => void | Promise<void>;
-    setFlaggedById: (emailId: string, flagged: boolean, currentFlagged: boolean) => void | Promise<void>;
-    setReadByIds: (rows: EmailSummary[], isRead: boolean) => void;
-    setFlaggedByIds: (rows: EmailSummary[], flagged: boolean) => void;
-    archiveEmailsByIds: (emailIds: string[]) => void | Promise<void>;
-    reportSpamByIds: (emailIds: string[]) => void | Promise<void>;
-    deleteEmailsByIds: (emailIds: string[]) => void | Promise<void>;
+    // False when it opened the Trash confirm instead of deleting.
+    requestDeleteById: (emailId: string) => boolean;
+    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => void;
+    setReadByIds: (rows: readonly EmailSummary[], isRead: boolean) => void;
+    setFlaggedByIds: (rows: readonly EmailSummary[], flagged: boolean) => void;
+    archiveEmailsByIds: (emailIds: readonly string[]) => void;
+    reportSpamByIds: (emailIds: readonly string[]) => void;
+    deleteEmailsByIds: (emailIds: readonly string[]) => void;
     onReply: (emailId: string) => void;
     onReplyAll: (emailId: string) => void;
     onForward: (emailId: string) => void;
-    undoLast: () => void | Promise<void>;
+    undoLast: () => void;
 };
 
 // A key acts on the open message first, then the selection, then the cursor, except a key with a batch form, such
@@ -86,8 +84,6 @@ export function useMailShortcuts({
     actOnOpenEmail,
     requestDeleteById,
     moveEmailByIdOnly,
-    setReadById,
-    setFlaggedById,
     setReadByIds,
     setFlaggedByIds,
     archiveEmailsByIds,
@@ -240,12 +236,10 @@ export function useMailShortcuts({
             // The neighbor is picked before the row goes.
             const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
             if (action === 'delete') {
-                void requestDeleteById(cursorId).then((deleted) => {
-                    if (deleted) setCursorById(nextId);
-                });
+                if (requestDeleteById(cursorId)) setCursorById(nextId);
             } else {
                 setCursorById(nextId);
-                void moveEmailByIdOnly(cursorId, action);
+                moveEmailByIdOnly(cursorId, action);
             }
         }
     };
@@ -268,7 +262,7 @@ export function useMailShortcuts({
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             // An open email missing from the list goes back to the list, not to the top row.
             const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
-            void moveEmailByIdOnly(openEmailId, 'archive');
+            moveEmailByIdOnly(openEmailId, 'archive');
             if (neighbourId) onRowClick(neighbourId);
             else closeDetail();
             return;
@@ -276,17 +270,17 @@ export function useMailShortcuts({
         if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
             const id = orderedEmails[cursorIndex].id;
             setCursorById(orderedEmails[cursorIndex + delta]?.id);
-            void moveEmailByIdOnly(id, 'archive');
+            moveEmailByIdOnly(id, 'archive');
         }
     };
     useHotkey(']', () => archiveAndAdvance('newer'), { enabled });
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
-    // It passes the list row's isFlagged, since the open message's can be stale.
+    // It acts on the list's row, since the open message's flags can be stale.
     const toggleFlag = () => {
         if (openWins && openEmailId) {
-            const s = orderedEmails.find((e) => e.id === openEmailId);
-            if (s) setFlaggedById(openEmailId, !s.isFlagged, s.isFlagged);
+            const row = orderedEmails.find((e) => e.id === openEmailId);
+            if (row) setFlaggedByIds([row], !row.isFlagged);
             return;
         }
         if (selectedRows.length > 0) {
@@ -296,8 +290,8 @@ export function useMailShortcuts({
             return;
         }
         if (cursorId) {
-            const s = orderedEmails.find((e) => e.id === cursorId);
-            if (s) setFlaggedById(cursorId, !s.isFlagged, s.isFlagged);
+            const row = orderedEmails.find((e) => e.id === cursorId);
+            if (row) setFlaggedByIds([row], !row.isFlagged);
         }
     };
     useHotkey(
@@ -309,11 +303,11 @@ export function useMailShortcuts({
         { enabled },
     );
 
-    // It passes the list row's isRead, since the open message's can be stale.
+    // It acts on the list's row, since the open message's flags can be stale.
     const setRead = (isRead: boolean) => {
         if (openWins && openEmailId) {
-            const s = orderedEmails.find((e) => e.id === openEmailId);
-            if (s) void setReadById(openEmailId, isRead, s.isRead);
+            const row = orderedEmails.find((e) => e.id === openEmailId);
+            if (row) setReadByIds([row], isRead);
             return;
         }
         if (selectedRows.length > 0) {
@@ -321,14 +315,14 @@ export function useMailShortcuts({
             return;
         }
         if (cursorId) {
-            const s = orderedEmails.find((e) => e.id === cursorId);
-            if (s) void setReadById(cursorId, isRead, s.isRead);
+            const row = orderedEmails.find((e) => e.id === cursorId);
+            if (row) setReadByIds([row], isRead);
         }
     };
     useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });
     useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });
 
-    useHotkey('Z', () => void undoLast(), { enabled });
+    useHotkey('Z', () => undoLast(), { enabled });
 
     const reply = (handler: (emailId: string) => void) => {
         const id = open && openEmailId ? openEmailId : cursorId;

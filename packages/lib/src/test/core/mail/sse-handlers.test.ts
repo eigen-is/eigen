@@ -1,5 +1,6 @@
-// A mail sync broadcasts one mail:received per message, so during a burst the handler refetches the message
-// lists, the search results and the unread counts once, after the burst.
+// A mail sync broadcasts one mail:received per message, and a bulk move, delete or flag change one event per message,
+// so during a burst the handler refetches the message lists, the search results and the unread counts once, after
+// the burst. A deleted message takes its part previews with it.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
@@ -25,9 +26,12 @@ function countKey(touched: readonly unknown[][], expected: readonly unknown[]): 
     return touched.filter((key) => JSON.stringify(key) === wanted).length;
 }
 
-// The debounce is a trailing timer; the refetch lands after one window, not before it.
-function settle(): void {
+// The debounce is a trailing timer; the refetch lands after one window, not before it. The lists wait for the cancel
+// of any fetch on its way, a promise.
+async function settle(): Promise<void> {
     jest.advanceTimersByTime(400);
+    await Promise.resolve();
+    await Promise.resolve();
 }
 
 beforeEach(() => {
@@ -38,7 +42,7 @@ afterEach(() => {
 });
 
 describe('handleMailSSEvent — burst', () => {
-    test('50 received messages refetch the message lists, the search and the unread counts once', () => {
+    test('50 received messages refetch the message lists, the search and the unread counts once', async () => {
         const owner = 'owner-burst';
         const { queryClient, touched } = trackingClient();
 
@@ -49,22 +53,36 @@ describe('handleMailSSEvent — burst', () => {
 
         expect(touched).toEqual([]);
 
-        settle();
+        await settle();
         expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
         expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
         expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
     });
 
-    test('mixed mail events share the one debounced mailbox refetch', () => {
+    test('1000 moved messages refetch the message lists, the search and the unread counts once', async () => {
+        const owner = 'owner-moved';
+        const { queryClient, touched } = trackingClient();
+
+        for (let i = 0; i < 1000; i++) {
+            const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
+            handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
+        }
+        expect(touched).toEqual([]);
+
+        await settle();
+        expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
+        expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
+        expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+    });
+
+    test('moves, deletes and flag changes share one refetch', async () => {
         const owner = 'owner-mixed';
         const { queryClient, touched } = trackingClient();
         const types = [
-            SSEventType.MAIL_RECEIVED,
             SSEventType.MAIL_MOVED,
             SSEventType.MAIL_DELETED,
             SSEventType.MAIL_READ_CHANGED,
-            SSEventType.MAIL_DRAFT_UPDATED,
-            SSEventType.MAIL_SENT,
+            SSEventType.MAIL_FLAGS_CHANGED,
         ];
 
         for (const [i, type] of types.entries()) {
@@ -72,20 +90,34 @@ describe('handleMailSSEvent — burst', () => {
         }
         expect(countKey(touched, mailboxKeys.lists(owner))).toBe(0);
 
-        settle();
+        await settle();
+        expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
         expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
     });
 });
 
 // A sync that finds a flag changed on disk, such as a message read in another mail app, sends mail:flags-changed
 // and never mail:read-changed, so the unread counts must follow that event too.
-test('a flags change refetches the mailbox list with its unread counts', () => {
+test('a flags change refetches the mailbox list with its unread counts', async () => {
     const owner = 'owner-flags';
     const { queryClient, touched } = trackingClient();
 
     const event = { type: SSEventType.MAIL_FLAGS_CHANGED, mail: { messageId: 'msg-1', mailbox: MAILBOX_INBOX } };
     handleMailSSEvent(event, queryClient, owner);
 
-    settle();
+    await settle();
     expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+});
+
+// A part preview is the message's own cache: a reopened id must not show the part the deleted message had.
+test('a deleted message takes its part previews with it', () => {
+    const owner = 'owner-deleted';
+    const queryClient = new QueryClient();
+    const key = emailKeys.textPreview(owner, 'msg-1', 0);
+    queryClient.setQueryData(key, { body: '<p>old</p>', mode: 'plaintext' });
+
+    const event = { type: SSEventType.MAIL_DELETED, mail: { messageId: 'msg-1', mailbox: MAILBOX_INBOX } };
+    handleMailSSEvent(event, queryClient, owner);
+
+    expect(queryClient.getQueryData(key)).toBeUndefined();
 });

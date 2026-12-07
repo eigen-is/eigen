@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailDraft, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 // Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
-import { mailRootOf, seedMaildirFolder } from '../mail-test-helpers';
+import { deleteMessages, mailRootOf, moveMessages, seedMaildirFolder, setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
@@ -56,18 +57,11 @@ describe.skipIf(isWindows)('Mail', () => {
         expect(await res.text()).toContain('not found');
     });
 
-    test('set read on unknown message returns 404', async () => {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/mail/${ctx.alice.user.id}/message/non-existent-message/read`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ read: true }),
-            },
-        );
-        expect(res.status).toBe(404);
-        expect(await res.text()).toContain('not found');
+    test('marking an unknown message read changes nothing', async () => {
+        const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, ['non-existent-message'], {
+            read: true,
+        });
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
     });
 
     test('draft creation returns draft with id', async () => {
@@ -142,28 +136,16 @@ describe.skipIf(isWindows)('Mail', () => {
         });
 
         test('mark message as read', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/mail/${ctx.alice.user.id}/message/${operationDraftId}/read`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ read: true }),
-                },
-            );
+            const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [operationDraftId], {
+                read: true,
+            });
             expect(res.status).toBe(200);
         });
 
         test('mark message as unread', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/mail/${ctx.alice.user.id}/message/${operationDraftId}/read`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ read: false }),
-                },
-            );
+            const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [operationDraftId], {
+                read: false,
+            });
             expect(res.status).toBe(200);
         });
 
@@ -171,11 +153,12 @@ describe.skipIf(isWindows)('Mail', () => {
             const targetMailbox = `MoveTarget-${Date.now()}`;
             seedMaildirFolder(ctx.alice.user.id, targetMailbox);
 
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId: operationDraftId, targetMailbox }),
-            });
+            const res = await moveMessages(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                [operationDraftId],
+                targetMailbox,
+            );
             expect(res.status).toBe(200);
 
             const targetBoxRes = await authedRequest(
@@ -198,12 +181,8 @@ describe.skipIf(isWindows)('Mail', () => {
             );
             const newDraft = await assertJson<EmailSummary>(newDraftRes);
 
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/mail/${ctx.alice.user.id}/message/${newDraft.id}`,
-                { method: 'DELETE' },
-            );
-            expect([200, 204]).toContain(deleteRes.status);
+            const deleteRes = await deleteMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [newDraft.id]);
+            expect(await assertJson<BulkResult>(deleteRes)).toEqual({ failed: [] });
         });
 
         test('update draft message', async () => {
@@ -241,11 +220,7 @@ describe.skipIf(isWindows)('Mail', () => {
             const data = await assertJson<EmailSummary>(res);
             messageId = data.id;
 
-            await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId, targetMailbox: sourceMailbox }),
-            });
+            await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [messageId], sourceMailbox);
         });
 
         test('message exists in source mailbox', async () => {
@@ -258,11 +233,7 @@ describe.skipIf(isWindows)('Mail', () => {
         });
 
         test('move message removes from source and adds to target', async () => {
-            await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId, targetMailbox }),
-            });
+            await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [messageId], targetMailbox);
 
             const sourceRes = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -279,16 +250,8 @@ describe.skipIf(isWindows)('Mail', () => {
             expect(targetMessages.some((m) => m.id === messageId)).toBe(true);
         });
 
-        test('move-to-trash files the message in Trash', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/mail/${ctx.alice.user.id}/message/move-to-trash`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messageId }),
-                },
-            );
+        test('a move to Trash files the message in Trash', async () => {
+            const res = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [messageId], 'Trash');
             expect(res.status).toBe(200);
 
             const trashRes = await authedRequest(
@@ -320,11 +283,12 @@ describe.skipIf(isWindows)('Mail', () => {
             );
             const draft = await assertJson<EmailSummary>(draftRes);
 
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId: draft.id, targetMailbox: 'NonExistentBox12345' }),
-            });
+            const res = await moveMessages(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                [draft.id],
+                'NonExistentBox12345',
+            );
             expect(res.status).toBe(404);
         });
     });
