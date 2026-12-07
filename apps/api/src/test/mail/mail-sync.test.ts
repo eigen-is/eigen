@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SearchResponse } from '@workspace/lib/types/search';
@@ -277,31 +277,6 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         expect(inbox.map((message) => message.subject)).toContain('Old one');
         expect(inbox.map((message) => message.subject)).toContain('Old two');
     });
-
-    test('a copy is not an arrival', async () => {
-        const userEmail = `mailcopy-${Date.now()}@test.eigen.is`;
-        const user = await createTestUser(userEmail, 'testpassword123', 'Mail Copy Test');
-        await initHome(user);
-
-        await deliverEmail(userEmail, 'The original', 'body');
-        const inbox = await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50);
-        const original = findOrFail(inbox, (message) => message.subject === 'The original');
-        await dismissMailNotifications(user);
-
-        const broadcast = await announcedWhile(user, async () => {
-            const res = await authedRequest(user.sessionToken, `/mail/${user.id}/message/copy`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId: original.id, targetMailbox: MAILBOX_ARCHIVE }),
-            });
-            expect(res.status).toBe(200);
-        });
-
-        expect(broadcast).toEqual([]);
-        expect(await mailNewRows(user)).toEqual([]);
-        const archive = await listBox(user.sessionToken, user.id, MAILBOX_ARCHIVE, 50);
-        expect(archive.map((row) => row.subject)).toEqual(['The original']);
-    });
 });
 
 // The received time is the file's mtime, which the index keeps to the second.
@@ -357,23 +332,6 @@ describe.skipIf(isWindows)('Received time', () => {
         expect(rows.map((row) => row.receivedAt)).toEqual([new Date('2025-06-01T12:00:00Z')]);
     });
 
-    test('a copy keeps the received time of its source', async () => {
-        const box = `CopySource-${Date.now()}`;
-        seedMaildirFolder(user.id, box);
-        const id = `${Date.now()}.copied`;
-        fileAt(box, id, makeEml('Copied along'), new Date('2024-02-02T08:00:00Z'));
-        const home = await getHome(user.id);
-        await home.mail.mailboxGet(box);
-
-        await home.mail.messageCopy(id, MAILBOX_ARCHIVE);
-
-        const archived = findOrFail(
-            await home.mail.mailboxGet(MAILBOX_ARCHIVE),
-            (row) => row.subject === 'Copied along',
-        );
-        expect(archived.receivedAt).toEqual(new Date('2024-02-02T08:00:00Z'));
-    });
-
     // 0 means "not read from the file yet", so a file stamped at the epoch must store as something else.
     test('a file stamped in the first second of 1970 still gets a received time', async () => {
         const box = `Epoch-${Date.now()}`;
@@ -385,24 +343,6 @@ describe.skipIf(isWindows)('Received time', () => {
 
         clearReceivedAt(id);
         expect((await home.mail.mailboxGet(box)).map((row) => row.receivedAt)).toEqual([new Date(1000)]);
-    });
-
-    test('a copy reads the received time from its source file, not from a row still without one', async () => {
-        const box = `CopyLegacy-${Date.now()}`;
-        seedMaildirFolder(user.id, box);
-        const id = `${Date.now()}.copiedlegacy`;
-        fileAt(box, id, makeEml('Copied before its backfill'), new Date('2023-03-03T09:00:00Z'));
-        const home = await getHome(user.id);
-        await home.mail.mailboxGet(box);
-        clearReceivedAt(id);
-
-        await home.mail.messageCopy(id, MAILBOX_ARCHIVE);
-
-        const archived = findOrFail(
-            await home.mail.mailboxGet(MAILBOX_ARCHIVE),
-            (row) => row.subject === 'Copied before its backfill',
-        );
-        expect(archived.receivedAt).toEqual(new Date('2023-03-03T09:00:00Z'));
     });
 
     test('a saved draft is received when its file was written', async () => {

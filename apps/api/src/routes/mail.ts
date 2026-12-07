@@ -199,18 +199,6 @@ export const mailRouter = new Elysia({ name: 'mail' })
             }),
         },
     )
-    .post(
-        '/mail/:ownerId/message/copy',
-        async ({ params, body, user }): Promise<void> => {
-            requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageCopy(body.messageId, body.targetMailbox);
-        },
-        {
-            auth: true,
-            body: t.Object({ messageId: t.String(), targetMailbox: t.String() }),
-        },
-    )
     .put(
         '/mail/:ownerId/message/draft',
         async ({ params, body, user }): Promise<EmailDraft> => {

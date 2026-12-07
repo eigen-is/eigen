@@ -449,35 +449,6 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         expect(flags.seen).toBe(true);
     });
 
-    // -- Copy creates new message --
-
-    test('messageCopy creates independent copy in target mailbox', async () => {
-        const draftRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/draft`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mail: { subject: 'Copy Source', text: 'body' } }),
-        });
-        const draft = await assertJson<EmailSummary>(draftRes);
-
-        // Copy to Archive
-        const copyRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/copy`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: draft.id, targetMailbox: 'Archive' }),
-        });
-        expect(copyRes.status).toBe(200);
-
-        // Original still in Drafts
-        const draftsRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/Drafts`);
-        const drafts = await assertJson<EmailSummary[]>(draftsRes);
-        expect(drafts.some((m) => m.id === draft.id)).toBe(true);
-
-        // Copy in Archive (different message ID)
-        const archiveRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/Archive`);
-        const archive = await assertJson<EmailSummary[]>(archiveRes);
-        findOrFail(archive, (m) => m.subject === 'Copy Source' && m.id !== draft.id);
-    });
-
     // -- Atomic delivery --
 
     test('a delivery goes through tmp then new', async () => {
@@ -529,32 +500,5 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         // Size hint reflects the real byte count, not a mangled string length.
         const size = Number(deliveredFile.match(/,S=(\d+)/)?.[1]);
         expect(size).toBe(rawEml.byteLength);
-    });
-
-    test('messageCopy preserves non-UTF-8 bytes verbatim', async () => {
-        // Place a raw non-UTF-8 message directly in cur/ (as Dovecot would) so the copy path is tested
-        // independently of delivery.
-        const marker = `copy-latin1-${crypto.randomUUID()}`;
-        const rawEml = makeRawNonUtf8Eml('Copy Latin-1', ctx.charlie.user.email, marker);
-        const uniqueId = createUniqueMessageId();
-        writeFileSync(join(curDir(charlieId, MAILBOX_INBOX), `${uniqueId},S=${rawEml.byteLength}:2,S`), rawEml);
-
-        // Poll until the background sync learns of it, then copy to Archive.
-        await pollList('inbox', (rows) => rows.some((m) => m.id === uniqueId));
-        const copyRes = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/message/copy`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: uniqueId, targetMailbox: 'Archive' }),
-        });
-        expect(copyRes.status).toBe(200);
-
-        const archiveDir = curDir(charlieId, 'Archive');
-        const copiedFile = findOrFail(readdirSync(archiveDir), (f) =>
-            readFileSync(join(archiveDir, f)).includes(marker),
-        );
-        const copied = readFileSync(join(archiveDir, copiedFile));
-
-        expect(Buffer.compare(copied, rawEml)).toBe(0);
-        expect(copied.includes(0xe9)).toBe(true);
     });
 });

@@ -86,7 +86,6 @@ describe('Mail usage', () => {
         }
         await home.mail.messagesDelete([delivered[0]]);
         await home.mail.messagesMove([delivered[1]], MAILBOX_ARCHIVE);
-        await home.mail.messageCopy(delivered[2], MAILBOX_ARCHIVE);
 
         const draft = await home.mail.messageHandleDraft({
             subject: 'Run draft',

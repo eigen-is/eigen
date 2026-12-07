@@ -85,7 +85,7 @@ For each folder outside the six, a listing starts a background reconcile, at mos
 
 Dovecot serves a Maildir file's mtime as the message's IMAP INTERNALDATE, the arrival time a mail client sorts by. So the index stores that mtime as `receivedAt`, and the web list sorts by it too ([MAIL.md § The list sorts by when a message arrived](MAIL.md#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)). The file stays the truth: a rename, which is every flag change, move and `new/` to `cur/`, keeps the mtime, a rebuilt index reads it back with its stat, and a backup's tar and its restore keep it (`lib/backup/archive.ts`, `lib/backup/snapshot-home.ts`).
 
-`append` can backdate a file: `deliver` sets the mtime on the file in `tmp/`, before the rename into `new/`, so no sync ever sees it at the time of the write. A copy, an import and the demo seeder use it ([MAIL.md § The list sorts by when a message arrived](MAIL.md#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)).
+`append` can backdate a file: `deliver` sets the mtime on the file in `tmp/`, before the rename into `new/`, so no sync ever sees it at the time of the write. An import and the demo seeder use it ([MAIL.md § The list sorts by when a message arrived](MAIL.md#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)).
 
 A row from before mail.db v7 has `receivedAt` 0. The next sync of its mailbox stats its file and fills it in, with no re-parse (`MailDB.setReceivedAt`). v7 also recreates the `emails_au` trigger as `AFTER UPDATE OF` the indexed text columns, so that backfill and every flag change re-tokenise nothing in the full-text index.
 
@@ -107,7 +107,7 @@ A sync runs on a watcher event, after the store's own `append`, and on reads. A 
 
 ## Only a delivered message is new mail
 
-`append` records the id it is about to write, and whether it is an arrival, before the file lands, because a watcher's sync can reach the file first. Whichever sync reaches it answers for that id. An import, a copy and the welcome mail pass `arrival: false` and notify no one, since the user or Eigen put them there.
+`append` records the id it is about to write, and whether it is an arrival, before the file lands, because a watcher's sync can reach the file first. Whichever sync reaches it answers for that id. An import and the welcome mail pass `arrival: false` and notify no one, since the user or Eigen put them there.
 
 Every other file follows its mailbox. A mailbox with no rows yet is a first index: its files were already there, so they reach `received` as not new. An old IMAP folder, an unindexed welcome mail or a home whose `mail.db` was lost announces no new mail. In a mailbox the index already knows, a file that appears is an arrival, which is how a message an IMAP client files into a folder still notifies. `mail-sync.test.ts` and `mail-custom-mailboxes.test.ts` pin both sides.
 

@@ -75,13 +75,6 @@ export class LocalFilesystem {
         await this.syncDir(path.dirname(newPath));
     }
 
-    // Both ends, because an index over the source directory must not get the old name back after it says the file moved.
-    public async moveDurable(from: string, to: string): Promise<void> {
-        await this.renameDurable(from, to);
-        const fromDir = path.dirname(from);
-        if (fromDir !== path.dirname(to)) await this.syncDir(fromDir);
-    }
-
     // A file that is already gone is the outcome the caller wanted. The fsync stops a power loss from bringing the name
     // back.
     public async unlinkDurable(filePath: string): Promise<void> {

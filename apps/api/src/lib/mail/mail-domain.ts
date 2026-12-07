@@ -301,21 +301,6 @@ export class Mail {
         await processInboundImip(this.home, parsed, verdict);
     }
 
-    public async messageCopy(messageId: string, targetMailbox: string): Promise<void> {
-        targetMailbox = canonicalMailbox(targetMailbox);
-        if (!this.store.getSummary(messageId)) throw new ApiError(404, `Message '${messageId}' not found`);
-        if (!(await this.store.mailboxExists(targetMailbox))) {
-            throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
-        }
-
-        // Raw bytes, not a `.text()` round-trip: decoding corrupts non-UTF-8 mail, and a copy is not mail arriving.
-        const [bytes, receivedAt] = await Promise.all([
-            this.store.getRawMessage(messageId),
-            this.store.getReceivedAt(messageId),
-        ]);
-        await this.store.append(targetMailbox, Buffer.from(bytes), { arrival: false, receivedAt });
-    }
-
     public async messagesSetFlags(
         messageIds: readonly string[],
         flags: { read?: boolean; flagged?: boolean },

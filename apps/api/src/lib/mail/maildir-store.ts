@@ -282,13 +282,6 @@ export class MaildirStore {
         return { ...parsed, ...cached };
     }
 
-    // From the file, the truth, because a row may not have read it yet.
-    public async getReceivedAt(messageId: string): Promise<Date> {
-        const email = this.db.getEmail(messageId);
-        if (!email) throw new ApiError(404, `Email '${messageId}' not found`);
-        return (await this.getMessageFile(email.mailbox, email.filename).stat()).mtime;
-    }
-
     public async getRawMessage(messageId: string): Promise<ArrayBuffer> {
         const email = this.db.getEmail(messageId);
         if (!email) throw new ApiError(404, `Email '${messageId}' not found`);
