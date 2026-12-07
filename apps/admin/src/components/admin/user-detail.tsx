@@ -84,7 +84,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
 
     useEffect(() => {
         setDraftRole(user.role);
-    }, [user.id, user.role]);
+    }, [user.role]);
 
     const handleSave = async () => {
         // The owner, and a user with no organization row, have no select to change the draft with.
