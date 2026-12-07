@@ -1,8 +1,9 @@
-// Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
-// address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and
-// anyone whose org role is more than a plain member signs in with a password. An existing account is linked only once
-// an admin marked it. revokeSignIns ends every way in but the password, for an admin's password reset, such as the
-// one that makes someone an admin. No login keeps the provider's tokens. better-auth's hooks call the checks.
+// Eigen's rules around the SSO plugin's sign-in. Only a proven provider signs anyone in, and provenSsoDomains names
+// their domains. Every SSO login is checked before better-auth writes anything: the address is on the provider's own
+// domain, an account takes one login per provider, a guest is never linked, and anyone whose org role is more than a
+// plain member signs in with a password. An existing account is linked only once an admin marked it. revokeSignIns
+// ends every way in but the password, for an admin's password reset, such as the one that makes someone an admin. No
+// login keeps the provider's tokens. better-auth's hooks call the checks.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
@@ -16,6 +17,16 @@ import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 // The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so better-auth's account hooks write
 // these over whatever a login brings.
 export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
+
+export function provenSsoDomains(): string[] {
+    return getAuthDrizzleDb()
+        .select({ domain: ssoProvider.domain })
+        .from(ssoProvider)
+        .where(eq(ssoProvider.domainVerified, true))
+        .orderBy(ssoProvider.domain)
+        .all()
+        .map((row) => row.domain);
+}
 
 export async function validateSsoLogin(data: {
     user: Partial<AuthUser>;
