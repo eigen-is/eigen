@@ -20,7 +20,7 @@ import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { isMailAppEnabled } from '../config/env';
 import { PATHS } from '../config/paths';
-import { ApiError, eventLoopTurn, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
+import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
@@ -47,13 +47,6 @@ const JUNK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // Messages a batch or a sync changes in one go, with a turn of the event loop between: one transaction per message
 // dominates a cold index, and a change of thousands in one piece would hold the loop.
 const INDEX_CHUNK = 250;
-
-async function* inChunks<T>(items: readonly T[]): AsyncGenerator<T[]> {
-    for (let i = 0; i < items.length; i += INDEX_CHUNK) {
-        if (i > 0) await eventLoopTurn();
-        yield items.slice(i, i + INDEX_CHUNK);
-    }
-}
 
 // Staged attachments are charged to the mail quota, and both surfaces that report it walk them here.
 function readDraftStagingSize(homeFs: LocalFilesystem): Promise<number> {
@@ -464,7 +457,7 @@ export class MaildirStore {
         };
         const files = this.db.getFiles(messageIds);
         let started = 0;
-        for await (const chunk of inChunks(files)) {
+        for await (const chunk of inChunks(files, INDEX_CHUNK)) {
             started += chunk.length;
             const folders = new Set<string>();
             const rows: Row[] = [];
@@ -568,7 +561,7 @@ export class MaildirStore {
 
         // `received` waits on each chunk's commit.
         const newEntries = [...diskFiles].filter(([id]) => !dbById.has(id));
-        for await (const chunk of inChunks(newEntries)) {
+        for await (const chunk of inChunks(newEntries, INDEX_CHUNK)) {
             // events.received needs the full parse (`from`) for the notification, while insertEmails reads only the summary.
             const parsed: Email[] = [];
             for (const [id, fileName] of chunk) {
@@ -624,13 +617,13 @@ export class MaildirStore {
             const diskFilename = diskFiles.get(id);
             return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
         });
-        for await (const chunk of inChunks(renamed)) {
+        for await (const chunk of inChunks(renamed, INDEX_CHUNK)) {
             this.db.updateFiles(chunk);
             for (const { id } of chunk) this.events.flagsChanged(id, mailbox);
         }
 
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
-        for await (const chunk of inChunks(gone)) {
+        for await (const chunk of inChunks(gone, INDEX_CHUNK)) {
             this.dropRows(chunk);
             for (const { id } of chunk) this.events.deleted(id, mailbox);
         }
