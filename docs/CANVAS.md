@@ -160,7 +160,7 @@ A canvas measures a character in the fallback until the `unicode-range` slice th
 
 ## The live viewport is a ref
 
-A pan or zoom writes `viewportRef` and one animation frame sets the transform of three nodes: the scene layer, the overlay group and the screen-space chrome. A gesture costs no React render, where a render per pointer event costs about 150 ms of JS. React state holds the last committed viewport, published once input stops, and layout reads that. The chrome is laid out at that viewport, and mid-gesture `chromeTransform` moves and scales the whole chrome layer to the live one.
+A pan or zoom writes `viewportRef` and one animation frame sets the transform of three nodes: the scene layer, the overlay group and the screen-space chrome. A gesture costs no React render, where a render per pointer event costs about 150 ms of JS. React state holds the last committed viewport, published once input stops, and layout reads that. The chrome is laid out at that viewport, and mid-gesture `chromeTransform` moves and scales the whole chrome layer to the live one. While a pan holds the committed zoom, the scene layer gets `will-change: transform`, so the browser moves one cached bitmap instead of painting the scene again each frame. A zoom or the commit takes the hint off, because the browser would scale that bitmap and blur the scene, and the next paint draws it sharp at the new zoom.
 
 Anything that must be exact mid-gesture reads the ref: scene conversion, hit-test thresholds, the drawing tools' screen-px radii. React's `zoom` lags behind a gesture, so only chrome layout may use it.
 

@@ -15,11 +15,12 @@ type Viewport = ReturnType<typeof useViewport>;
 type Options = NonNullable<Parameters<typeof useViewport>[0]>;
 type WheelInput = { deltaX?: number; deltaY?: number; ctrlKey?: boolean; clientX?: number; clientY?: number };
 const FRAME = { width: 1920, height: 1080 };
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 function Harness({ options, onRender }: { options: Options; onRender: (v: Viewport) => void }) {
     const viewport = useViewport(options);
     onRender(viewport);
-    return createElement('div', { ref: viewport.containerRef });
+    return createElement('div', { ref: viewport.containerRef }, createElement('div', { ref: viewport.sceneRef }));
 }
 
 function mount(options: Options, size: { width: number; height: number }) {
@@ -56,6 +57,11 @@ function mount(options: Options, size: { width: number; height: number }) {
                 clientY: { value: clientY },
             });
             act(() => void el.dispatchEvent(event));
+        },
+        scene: () => {
+            const scene = el.firstElementChild;
+            if (!(scene instanceof HTMLElement)) throw new Error('harness did not render its scene');
+            return scene;
         },
         unmount: () => act(() => root.unmount()),
     };
@@ -167,6 +173,29 @@ describe('useViewport on the infinite canvas', () => {
         const { zoom } = h.state.viewportRef.current;
         act(() => h.state.centerOn(300, -200, 64));
         expect(h.state.viewportRef.current).toEqual({ zoom, scrollX: 768 / zoom - 300, scrollY: 500 / zoom + 200 });
+        h.unmount();
+    });
+
+    // A pan moves one cached bitmap, but a zoom must paint the scene again or it blurs.
+    test('the scene is a composited layer only while a pan holds the zoom', async () => {
+        const h = mount({ mode: 'infinite' }, { width: 1600, height: 1000 });
+        expect(h.scene().style.willChange).toBe('');
+
+        h.wheel({ deltaY: 200 });
+        await nextFrame();
+        expect(h.scene().style.willChange).toBe('transform');
+
+        h.wheel({ deltaY: -200, ctrlKey: true, clientX: 800, clientY: 500 });
+        await nextFrame();
+        expect(h.scene().style.willChange).toBe('');
+
+        await act(() => Bun.sleep(200));
+        h.wheel({ deltaY: 200 });
+        await nextFrame();
+        expect(h.scene().style.willChange).toBe('transform');
+
+        await act(() => Bun.sleep(200));
+        expect(h.scene().style.willChange).toBe('');
         h.unmount();
     });
 });

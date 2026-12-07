@@ -97,10 +97,16 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         [containerExtent],
     );
 
-    // The chrome layer takes only the correction from the viewport its children were laid out at.
+    // The chrome layer takes only the correction from the viewport its children were laid out at. The scene is its own
+    // composited layer only while a pan holds the zoom, because the browser scales that layer's bitmap, so a zoom blurs.
     const paint = useCallback(() => {
         const live = viewportRef.current;
-        if (sceneRef.current) sceneRef.current.style.transform = sceneTransform(live);
+        const committed = committedRef.current;
+        if (sceneRef.current) {
+            sceneRef.current.style.transform = sceneTransform(live);
+            sceneRef.current.style.willChange =
+                live.zoom === committed.zoom && !same(live, committed) ? 'transform' : '';
+        }
         overlayRef.current?.setAttribute('transform', groupTransform(live));
         if (chromeRef.current) chromeRef.current.style.transform = chromeTransform(committedRef.current, live);
     }, []);
