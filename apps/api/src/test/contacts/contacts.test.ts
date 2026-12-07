@@ -89,18 +89,16 @@ describe('Contacts', () => {
         });
 
         test('delete contact', async () => {
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const before = await assertJson<Contact>(beforeRes);
-
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}?etag=${encodeURIComponent(before.etag)}`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [contactId] }),
+                },
             );
-            expect(res.status).toBe(200);
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
 
             const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
             const contacts = await assertJson<Contact[]>(listRes);
@@ -108,13 +106,16 @@ describe('Contacts', () => {
         });
 
         test('delete contact is idempotent for non-existing contact', async () => {
-            // The row is already gone, so the delete is a 200 no-op.
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}?etag=x`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [contactId] }),
+                },
             );
-            expect(res.status).toBe(200);
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         });
     });
 
@@ -552,9 +553,10 @@ describe('Contacts', () => {
                 expect(shrink.status).toBe(200);
             } finally {
                 await updateServerSettings({ quotas: { homeDataMaxMB: originalMaxMB } });
-                const left = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
-                await authedRequest(token, `${url}/${fatId}?etag=${encodeURIComponent(left.etag)}`, {
-                    method: 'DELETE',
+                await authedRequest(token, `${url}/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [fatId] }),
                 });
             }
         });

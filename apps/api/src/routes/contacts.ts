@@ -141,15 +141,6 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             auth: true,
         },
     )
-    .delete(
-        '/contacts/:ownerId/contacts/:id',
-        async ({ params, user }): Promise<BulkResult> => {
-            requireNonGuest(user);
-            const contacts = await resolveContacts(user, params.ownerId);
-            return await contacts.deleteContacts([params.id]);
-        },
-        { auth: true },
-    )
     .get(
         '/contacts/:ownerId/labels',
         async ({ params, user }): Promise<Label[]> => {
