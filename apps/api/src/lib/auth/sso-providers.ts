@@ -3,6 +3,7 @@
 // settings page for its addresses. The provider itself is written through the SSO plugin with the owner's request
 // headers, and every answer is read from the provider rows, so none carries the client secret.
 
+import { Resolver } from 'node:dns/promises';
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import type { OIDCDiscoveryDocument } from '@better-auth/sso';
 import {
@@ -25,6 +26,7 @@ import { deleteUserCompletely } from '../user/delete-user';
 import { AUTH_BASE_URL, auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth';
 
 const NO_EXPIRY = new Date('9999-12-31');
+const RECORD_NOT_THERE = 'The DNS record is not there yet. A change can take a while to show.';
 
 type ProviderRow = typeof ssoProvider.$inferSelect;
 
@@ -137,9 +139,18 @@ export async function getSsoDnsStep(providerId: string, headers: Headers): Promi
 export async function checkSsoDnsRecord(providerId: string, headers: Headers): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
     if (!provider.domainVerified) {
+        // Bun's node:dns lookup, which the plugin uses, caches what it found, a miss or a mistyped value, so a fresh
+        // resolver checks the value first, as the plugin does, and the plugin asks only once the right record is there.
+        const label = dnsRecordLabel(providerId);
+        const token = (await (await auth.$context).internalAdapter.findVerificationValue(label))?.value;
+        const records = await new Resolver().resolveTxt(`${label}.${provider.domain}`).catch(() => []);
+        const expected = [`${label}=${token}`, token];
+        if (token && !records.some((chunks) => expected.includes(chunks.join('').trim()))) {
+            throw new ApiError(409, RECORD_NOT_THERE);
+        }
         await auth.api.verifyDomain({ body: { providerId }, headers }).catch((error: unknown) => {
             if (isAPIError(error) && error.body?.code === 'DOMAIN_VERIFICATION_FAILED' && error.statusCode === 502) {
-                throw new ApiError(409, 'The DNS record is not there yet. A change can take a while to show.');
+                throw new ApiError(409, RECORD_NOT_THERE);
             }
             throw error;
         });
