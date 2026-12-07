@@ -210,6 +210,55 @@ describe('signing in through a login system', () => {
         expect(loginsOf(kim.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
     });
 
+    const createMember = (body: object) =>
+        authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+
+    test('a member an admin made without a password has none, is marked, and their first sign-in opens the account', async () => {
+        const email = `kai-${crypto.randomUUID()}@${domain}`;
+        const { id } = await assertJson<{ id: string }>(await createMember({ name: 'Kai', email, role: 'member' }));
+        expect(loginsOf(id)).toEqual([]);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(true);
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kai' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual([providerId]);
+    });
+
+    // The login system's own address must be plain to sign in, so a passwordless account with any other could never.
+    test("without a password, an admin, an unproven provider's address and one that isn't plain are 400 and make nothing", async () => {
+        const NOT_PLAIN = 'Without a password, the address may only use letters, digits, dots, hyphens and underscores';
+        const unproven = `stub-${crypto.randomUUID()}.com`;
+        await register(crypto.randomUUID(), unproven);
+        for (const [email, role, reason] of [
+            [`ada-${crypto.randomUUID()}@${domain}`, 'admin', 'An admin signs in with a password, so set one'],
+            [
+                `ivo-${crypto.randomUUID()}@${unproven}`,
+                'member',
+                'Without a password, the address must be on a single sign-on domain',
+            ],
+            [`j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
+            // A Kelvin sign would lower-case to a plain k, so the address is checked as it was typed.
+            [`${String.fromCharCode(0x212a)}ai-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
+            [`kai+x-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
+        ]) {
+            const res = await createMember({ name: 'Refused', email, role });
+            expect({ email, status: res.status, reason: await res.text() }).toEqual({ email, status: 400, reason });
+            expect(await getUserByEmail(email)).toBeNull();
+        }
+    });
+
+    test("a member made with a password on a provider's domain keeps it and is not marked", async () => {
+        const email = `mia-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Mia', email, password: 'testpassword123', role: 'member' };
+        const { id } = await assertJson<{ id: string }>(await createMember(body));
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual(['credential']);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
+        expect(await signsIn(email, 'testpassword123')).toBe(true);
+    });
+
     test('an address off the domain, a second sub and an admin are refused at the callback', async () => {
         const outside = `max-${crypto.randomUUID()}@other.org`;
         const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });

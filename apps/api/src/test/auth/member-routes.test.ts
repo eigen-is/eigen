@@ -104,10 +104,11 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('without a password is 422 and makes nothing', async () => {
+        test('without a password, an address off every sign-on domain is 400 and makes nothing', async () => {
             const email = address('no-password');
             const res = await create(admin.sessionToken, { name: 'No Password', email, role: 'member' });
-            expect(res.status).toBe(422);
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe('Without a password, the address must be on a single sign-on domain');
             expect(await getUserByEmail(email)).toBeNull();
         });
 

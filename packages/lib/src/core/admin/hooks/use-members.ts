@@ -122,7 +122,7 @@ export function useCreateUser() {
     const queryClient = useQueryClient();
     const organizationId = usePublicConfig().data?.orgId;
     return useMutation({
-        mutationFn: async (body: { name: string; email: string; password: string; role: AssignableRole }) => {
+        mutationFn: async (body: { name: string; email: string; password?: string; role: AssignableRole }) => {
             const response = await settingsApi.users.post(body);
             if (response.error) throw new AppError(response);
             return response.data;

@@ -1,34 +1,52 @@
 // A member's account and their role in the default org. createMember makes every member account, such as setup's
 // first admin, a waitlist registration or one an admin adds in Admin, through better-auth so its user hooks join the
-// org. setMemberRole is the one write of a member's role, used by the role route and by an admin's create. An admin
-// signs in with a password alone, so promotionNeedsPassword says when making someone an admin must set one first.
+// org. One an admin adds on a sign-on domain may have no password and sign in by SSO alone. setMemberRole is the one
+// write of a member's role. An admin signs in with a password alone, so promotionNeedsPassword says when making
+// someone an admin must set one first.
 
 import type { AssignableRole } from '@workspace/lib/types/admin';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
+import { provenSsoDomains } from '../auth/sso';
 import { getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
+import { allowSso } from './admin-users';
 import { checkPasswordLength, resetUserPassword } from './reset-password';
 import type { User } from './user';
 import { getOrgRole } from './user';
 
 type Login = { userId: string; providerId: string; hasPassword: boolean };
 
+// A member without a password signs in only by SSO, which takes a plain address alone, and the mark lets their first
+// sign-in open the account. A provider removed meanwhile fails the create and leaves an account an admin deletes.
 export async function createMember({
     name,
     email,
     password,
+    role = 'member',
 }: {
     name: string;
     email: string;
-    password: string;
+    password?: string;
+    role?: AssignableRole;
 }): Promise<User> {
     if (!validateEmailAddress(email)) throw new ApiError(400, `${email} is not a valid email address`);
-    await checkPasswordLength(password);
+    if (password !== undefined) await checkPasswordLength(password);
+    else if (role === 'admin') throw new ApiError(400, 'An admin signs in with a password, so set one');
+    else if (!provenSsoDomains().includes(addressDomain(email))) {
+        throw new ApiError(400, 'Without a password, the address must be on a single sign-on domain');
+    } else if (!isSsoAddress(email)) {
+        throw new ApiError(
+            400,
+            'Without a password, the address may only use letters, digits, dots, hyphens and underscores',
+        );
+    }
     const { user } = await auth.api.createMember({ body: { name, email, password } });
+    if (password === undefined) allowSso([user.id]);
+    if (role === 'admin') await setMemberRole(user, 'admin');
     return user;
 }
 

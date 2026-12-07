@@ -1,7 +1,7 @@
 // The owner's hooks for the sign-in providers people on another domain sign in through, such as a company's
 // authentik: list and add them, read and check the DNS record that proves a provider's domain, change a client secret
-// and remove one. Admin's single sign-on page calls them. A check or a remove also changes who is a guest and which
-// members may use SSO, so it refreshes the users list too.
+// and remove one. Admin's single sign-on page calls them. A check or a remove also changes who is a guest, which
+// members may use SSO and which sign-on domains the public config lists, so it refreshes the users and the config too.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { settingsApi } from '@workspace/lib/api';
@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { invalidateAdminUsers } from '../../admin/hooks/keys';
 import { AppError, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
+import { invalidatePublicConfig } from '../../public/hooks/keys';
 import { invalidateSsoProviderList, invalidateSsoProviders, ssoKeys } from './keys';
 
 export function useSsoProviders() {
@@ -73,10 +74,11 @@ export function useCheckSsoDnsRecord(providerId: string) {
             return res.data;
         },
         // A failed check may have written part of its work, such as the member domains, so every outcome reads the
-        // providers, the step and the users again.
+        // providers, the step, the users and the public config's sign-on domains again.
         onSettled: () => {
             invalidateSsoProviders(queryClient);
             invalidateAdminUsers(queryClient);
+            invalidatePublicConfig(queryClient);
         },
         onError: onMutationError,
     });
@@ -109,6 +111,7 @@ export function useRemoveSsoProvider() {
         onSettled: () => {
             invalidateSsoProviderList(queryClient);
             invalidateAdminUsers(queryClient);
+            invalidatePublicConfig(queryClient);
         },
         onError: onMutationError,
     });
