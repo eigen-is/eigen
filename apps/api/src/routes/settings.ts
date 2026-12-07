@@ -53,6 +53,9 @@ import {
     toS3Config,
 } from './shared-schemas';
 
+// A UnionEnum fills an omitted field with its first value by default, which here would make an admin.
+const roleSchema = t.UnionEnum(['admin', 'member'], { default: undefined });
+
 // t.Integer is a union with a numeric string, whose default 422 dumps both branches; `error` replaces it.
 const backupKeepSchema = t.Integer({
     minimum: 1,
@@ -321,7 +324,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 name: t.String({ minLength: 1, maxLength: 100 }),
                 email: t.String(),
                 password: t.String(),
-                role: t.UnionEnum(['admin', 'member']),
+                role: roleSchema,
             }),
             auth: true,
         },
@@ -378,7 +381,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return { success: true };
         },
         {
-            body: t.Object({ role: t.UnionEnum(['admin', 'member']), password: t.Optional(t.String()) }),
+            body: t.Object({ role: roleSchema, password: t.Optional(t.String()) }),
             auth: true,
         },
     )
