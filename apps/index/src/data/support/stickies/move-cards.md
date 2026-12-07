@@ -5,7 +5,7 @@ type: how-to
 tags: [stickies, kanban, drag, cards, columns]
 related: [stickies/add-and-edit-cards, stickies/column-settings]
 order: 40
-updated: 2026-09-13
+updated: 2026-12-07
 ---
 
 You can rearrange cards on a board by dragging them. Drag within a column to change their order, or drag to a different column to move them there. You can reorder columns themselves the same way.
@@ -40,4 +40,8 @@ If you drag something to the wrong place, press **Cmd+Z** (Mac) or **Ctrl+Z** (W
 
 ## On mobile
 
-Columns fill the screen width on a phone. Swipe left or right to move between them. Drag-to-move still works by touch: drag a card, or a column title bar, with your finger.
+Columns are almost as wide as the screen on a phone. Swipe left or right to move between them, and up or down to scroll a column. A swipe that starts on a card scrolls too.
+
+To move a card, press and hold it until it lifts, then drag it with your finger. A column moves the same way: hold its title bar, then drag.
+
+To open a card's menu, press and hold the card until it lifts, then let go without moving it. You get the same menu as with a right-click.

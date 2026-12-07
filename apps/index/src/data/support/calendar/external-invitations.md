@@ -5,7 +5,7 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-11-30
+updated: 2026-12-07
 ---
 
 Eigen can exchange calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar, or Outlook. This works through standard invitation emails: when you invite an external guest, they receive an email they can accept or decline in their own app. When someone outside Eigen invites you, the invitation arrives in Mail and the event is added to your calendar automatically, as long as your Eigen hosts your email.
@@ -14,7 +14,7 @@ Eigen can exchange calendar invitations with people who use other calendar apps,
 
 When creating or editing an event, type the person's email address into the **Add guests** field and press **+**. You can add any email address, whether or not the person has an Eigen account.
 
-When you save the event, Eigen sends a calendar invitation email to your external guests. The email includes the event details and a standard `.ics` attachment their calendar app can read. They can accept, decline, or mark themselves as maybe directly from their own calendar app or email client.
+When you save the event, Eigen sends a calendar invitation email to your external guests. The email includes the event details and a standard calendar invitation their calendar app can read. They can accept, decline, or mark themselves as maybe directly from their own calendar app or email client.
 
 If you later update the event, Eigen sends an updated invitation email automatically. If you delete the event, Eigen sends a cancellation email.
 

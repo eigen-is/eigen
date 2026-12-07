@@ -31,7 +31,7 @@ If a message is junk, report it. **Report spam** moves it to your **Spam** mailb
 1. Open the message, or right-click it in the list.
 2. Click the **Report spam** button in the toolbar, or choose **Report spam** from the menu.
 
-The **Report spam** button is hidden when you are already in the **Spam** mailbox.
+The **Report spam** button is hidden when you are already in the **Spam** mailbox. It is hidden in **Sent** and **Drafts** too, because the mail there is your own.
 
 ## Get a message back from Spam
 

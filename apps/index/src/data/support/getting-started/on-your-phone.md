@@ -6,7 +6,7 @@ category: Basics
 tags: [mobile, phone, getting-started, layout]
 related: [getting-started/your-first-steps, getting-started/search-and-command-palette]
 order: 6
-updated: 2026-11-26
+updated: 2026-12-07
 ---
 
 Eigen runs in the browser on your phone, with the same account and the same files as on your computer. The apps rearrange themselves for the smaller screen rather than shrinking. This page covers what moves where, and the few things a phone cannot do.
@@ -43,7 +43,7 @@ A selected image or chart opens no panel on a phone. You can still drag it, and 
 
 ## Boards on a phone
 
-A board's columns are as wide as the screen, so you see one at a time and swipe sideways to reach the next. **Activity**, in the **⋮** menu, fills the screen, and **‹ Activity** at the top left takes you back to the board.
+A board's columns are as wide as the screen, so you see one at a time and swipe sideways to reach the next. To move a card, press and hold it until it lifts, then drag it. Hold a card and let go without moving it to open its menu. See [Move and reorder cards](/support/stickies/move-cards). **Activity**, in the **⋮** menu, fills the screen, and **‹ Activity** at the top left takes you back to the board.
 
 ## Controls fold into menus
 
