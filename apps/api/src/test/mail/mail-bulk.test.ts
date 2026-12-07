@@ -4,7 +4,7 @@
 // IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
 // message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
@@ -12,7 +12,17 @@ import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/co
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { boxDir, deleteMessages, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import { getHome } from '../../lib/home';
+import { MailDB } from '../../lib/mail/maildb';
+import {
+    boxDir,
+    deleteMessages,
+    makeEml,
+    moveMessages,
+    seedMaildirFile,
+    seedMaildirFolder,
+    setMessageFlags,
+} from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
 
@@ -40,6 +50,36 @@ async function deliverMany(prefix: string, count: number): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) ids.push(await deliver(`${prefix} ${i}`));
     return ids;
+}
+
+// A folder outside the standard six, so no watcher syncs it while a test changes its files.
+async function seededFolder(name: string, count: number): Promise<{ box: string; ids: string[] }> {
+    // Loaded first: a home whose Maildir already exists makes none of the standard folders.
+    const mail = (await getHome(user.id)).mail;
+    const box = `${name}-${Date.now()}`;
+    seedMaildirFolder(user.id, box);
+    for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.${name}${i}`, makeEml(`${name} ${i}`));
+    const rows = await mail.mailboxGet(box, { limit: 500 });
+    return { box, ids: rows.map((row) => row.id) };
+}
+
+// Runs a move that calls `beforeWrite` before each of its index writes, numbered from 1.
+async function moveWatchingWrites(
+    ids: string[],
+    target: string,
+    beforeWrite: (write: number) => void,
+): Promise<Response> {
+    const updateFiles = MailDB.prototype.updateFiles;
+    let writes = 0;
+    const spy = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(function (this: MailDB, files) {
+        beforeWrite(++writes);
+        updateFiles.call(this, files);
+    });
+    try {
+        return await moveMessages(user.sessionToken, user.id, ids, target);
+    } finally {
+        spy.mockRestore();
+    }
 }
 
 async function idsIn(mailbox: string): Promise<string[]> {
@@ -235,5 +275,70 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         expect(named()).toEqual([]);
         const res = await authedRequest(reader.sessionToken, `/mail/${reader.id}/mailbox/${MAILBOX_INBOX}`);
         expect((await assertJson<EmailSummary[]>(res)).map((m) => m.id)).not.toContain(id);
+    });
+});
+
+describe('A batch whose index write fails partway', () => {
+    test('still counts the chunks it finished, and answers the rest as failed', async () => {
+        const { ids } = await seededFolder('Half-written', 300);
+        const target = `Half-target-${Date.now()}`;
+        seedMaildirFolder(user.id, target);
+        const tab = await collectSSE(user.id);
+        let res: Response;
+        try {
+            res = await moveWatchingWrites(ids, target, (write) => {
+                if (write === 2) throw new Error('SQLITE_IOERR');
+            });
+        } finally {
+            tab.stop();
+        }
+
+        const { failed } = await assertJson<BulkResult>(res);
+        const moved = tab.events.flatMap((event) =>
+            event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail.messageId] : [],
+        );
+        expect(moved.length).toBe(250);
+        expect(failed.length).toBe(50);
+        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
+        expect(failed.filter((f) => f.message.includes('/'))).toEqual([]);
+        expect(moved.filter((id) => !ids.includes(id))).toEqual([]);
+        const inTarget = await idsIn(target);
+        expect(moved.filter((id) => !inTarget.includes(id))).toEqual([]);
+    });
+});
+
+// As an IMAP client leaves a folder it deleted: the index still names its messages.
+describe('A message whose folder is gone', () => {
+    test('is deleted, and a move or a flag change skips it and drops its row', async () => {
+        const { box, ids } = await seededFolder('Gone', 3);
+        rmSync(boxDir(user.id, box), { recursive: true });
+        const [deleted, moved, flagged] = ids;
+
+        const answers = [
+            await deleteMessages(user.sessionToken, user.id, [deleted]),
+            await moveMessages(user.sessionToken, user.id, [moved], MAILBOX_ARCHIVE),
+            await setMessageFlags(user.sessionToken, user.id, [flagged], { flagged: true }),
+        ];
+
+        for (const res of answers) expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        const mail = (await getHome(user.id)).mail;
+        expect(ids.map((id) => mail.messageGetSummary(id))).toEqual([undefined, undefined, undefined]);
+        expect(existsSync(boxDir(user.id, box))).toBe(false);
+    });
+
+    test('a move into a folder deleted between chunks fails the rest, and the folder stays gone', async () => {
+        const { box, ids } = await seededFolder('Before-gone', 300);
+        const target = `Deleted-target-${Date.now()}`;
+        seedMaildirFolder(user.id, target);
+
+        const res = await moveWatchingWrites(ids, target, (write) => {
+            if (write === 1) rmSync(boxDir(user.id, target), { recursive: true });
+        });
+
+        const { failed } = await assertJson<BulkResult>(res);
+        expect(failed.length).toBe(50);
+        expect(existsSync(boxDir(user.id, target))).toBe(false);
+        const mail = (await getHome(user.id)).mail;
+        expect(failed.map((f) => mail.messageGetSummary(f.id)?.mailbox)).toEqual(failed.map(() => box));
     });
 });

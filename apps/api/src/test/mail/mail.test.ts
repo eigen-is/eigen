@@ -5,6 +5,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailDraft, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
+import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 // Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
@@ -439,6 +440,33 @@ describe.skipIf(isWindows)('Mail', () => {
         } finally {
             tab.stop();
             spy.mockRestore();
+        }
+    });
+
+    // An error would make the user send again, and the recipients would get the mail twice.
+    test('a send whose filing into Sent fails still answers success', async () => {
+        const mailer = await import('../../lib/mailer/mailer');
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const filing = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(() => {
+            throw new Error('SQLITE_IOERR');
+        });
+        try {
+            const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/send`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    mail: {
+                        subject: 'Filing fails',
+                        text: 'body',
+                        to: { value: [{ address: 'target@example.com', name: '' }], text: 'target@example.com' },
+                    },
+                }),
+            });
+            expect(res.status).toBe(200);
+            expect(sent).toHaveBeenCalledTimes(1);
+        } finally {
+            sent.mockRestore();
+            filing.mockRestore();
         }
     });
 

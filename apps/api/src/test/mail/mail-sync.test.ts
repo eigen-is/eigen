@@ -279,8 +279,33 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         expect(inbox.map((message) => message.subject)).toContain('Old two');
     });
 
-    // As an IMAP client that renames a file into another folder leaves it, or a crash between a move's rename and its
-    // row. Both folders sit outside the standard six, so no watcher syncs the folder the file left first.
+    // An IMAP client files a read message, or a Sent copy, into cur/, and so does a crash's repair. Only a delivery
+    // lands in new/.
+    test('a file that appears in cur/ announces no new mail, and one that lands in new/ does', async () => {
+        const userEmail = `mailcur-${Date.now()}@test.eigen.is`;
+        const user = await createTestUser(userEmail, 'testpassword123', 'Mail Cur Test');
+        await initHome(user);
+        await deliverEmail(userEmail, 'Indexes the inbox', 'a');
+        await dismissMailNotifications(user);
+        const mail = (await getHome(user.id)).mail;
+
+        const broadcast = await announcedWhile(user, async () => {
+            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.cur`, makeEml('Filed into cur'), { flags: '' });
+            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.new`, makeEml('Delivered into new'), {
+                dir: 'new',
+            });
+            // An import syncs the inbox and is no arrival itself.
+            await mail.messageImport(Buffer.from(makeEml('Imported')));
+        });
+
+        expect(broadcast).toEqual(['Delivered into new']);
+        expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Delivered into new']);
+        const inbox = await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50);
+        expect(inbox.map((message) => message.subject)).toContain('Filed into cur');
+    });
+
+    // As Dovecot files an unread message an IMAP client moves: into the target's new/, under the same name. Both
+    // folders sit outside the standard six, so no watcher syncs the folder the file left first.
     test('a file that moved to another folder before its row did is moved, not new', async () => {
         const user = await createTestUser(`mailrehome-${Date.now()}@test.eigen.is`, 'testpassword123', 'Rehome');
         await initHome(user);
@@ -291,14 +316,14 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         for (const box of [from, to]) {
             seedMaildirFolder(user.id, box);
             seedMaildirFile(user.id, box, `${Date.now()}.${box}`, makeEml(`Already in ${box}`));
-            if (box === from) filePath = seedMaildirFile(user.id, box, id, makeEml('Moved by hand'));
+            if (box === from) filePath = seedMaildirFile(user.id, box, id, makeEml('Moved by hand'), { flags: '' });
             // A folder's first index waits for its sync.
             await mail.mailboxGet(box);
         }
 
         const sse = await collectSSE(user.id);
         const broadcast = await announcedWhile(user, async () => {
-            renameSync(filePath, join(boxDir(user.id, to), 'cur', basename(filePath)));
+            renameSync(filePath, join(boxDir(user.id, to), 'new', basename(filePath).split(':')[0]));
             await mail.mailboxGet(to);
         });
         sse.stop();
@@ -512,7 +537,7 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
         const filesLeft: number[] = [];
         const deleteEmails = MailDB.prototype.deleteEmails;
         const spy = spyOn(MailDB.prototype, 'deleteEmails').mockImplementation(function (this: MailDB, ids) {
-            filesLeft.push(readdirSync(join(boxDir(user.id, box), 'cur')).length);
+            if (ids.length > 0) filesLeft.push(readdirSync(join(boxDir(user.id, box), 'cur')).length);
             deleteEmails.call(this, ids);
         });
         try {
