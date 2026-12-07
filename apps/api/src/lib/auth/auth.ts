@@ -13,7 +13,13 @@ import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api';
+import {
+    APIError,
+    createAuthEndpoint,
+    createAuthMiddleware,
+    freshSessionMiddleware,
+    getSessionFromCtx,
+} from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -36,6 +42,7 @@ import { sendMail } from '../mailer/mailer';
 import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
+import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -208,6 +215,11 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
+            if (ctx.path !== '/api-key/create') return;
+            // An app password never expires, so an account without a password needs a session that signed in lately.
+            // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
+            const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
+            if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
         }),
     },
     user: {

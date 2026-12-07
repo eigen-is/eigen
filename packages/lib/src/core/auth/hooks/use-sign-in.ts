@@ -1,8 +1,8 @@
-// Sign-in: a member with a password through useAuth's login or through their company's login system, or a guest who
-// asks for a one-time code by email and sends it back, which sets the guest's session cookie through the public guest
-// sign-in routes. A refusal of what was typed is the form's to show under its field, so these hooks raise no toast for
-// one; any other failure, such as a rate limit or no connection, is a toast. After a sign-in, loadIntoSession loads the
-// next page.
+// Sign-in: a member with a password through useAuth's login or through their company's login system, which a signed-in
+// page can also send them through again, or a guest who asks for a one-time code by email and sends it back, which sets
+// the guest's session cookie through the public guest sign-in routes. A refusal of what was typed is the form's to show
+// under its field, so these hooks raise no toast for one; any other failure, such as a rate limit or no connection, is
+// a toast. After a sign-in, loadIntoSession loads the next page.
 
 import { useMutation } from '@tanstack/react-query';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
@@ -37,6 +37,10 @@ const SSO_START_REFUSALS = new Map([
 export function isRefusedSsoAddress(error: unknown): boolean {
     return error instanceof AppError && SSO_START_REFUSALS.has(error.status);
 }
+
+// Either refusal of the person's own address, which they can't type differently.
+export const SSO_UNAVAILABLE =
+    "Signing in with your company account isn't available right now. Ask your administrator.";
 
 // What the login page says for the code a failed SSO sign-in came back with. The words are fixed, since anyone can
 // write a login link with any code and description in it.
@@ -100,13 +104,16 @@ export function usePasswordSignIn() {
     });
 }
 
-export function useSsoSignIn() {
+// `next` is a signed-in page that confirms with the company account, and the sign-in comes back to it.
+export function useSsoSignIn(next?: string) {
     return useMutation({
         mutationFn: async (start: { domain: string } | { email: string }) => {
-            const page = withoutSsoError(window.location.href).href;
+            const page = withoutSsoError(next ?? window.location.href).href;
+            // A login system that still has a session would confirm without asking anything.
+            const confirm = next === undefined ? {} : { additionalParams: { prompt: 'login' } };
             const { data, error } = await authClient.$fetch<{ url: string }>('/sign-in/sso', {
                 method: 'POST',
-                body: { ...start, callbackURL: page, errorCallbackURL: page },
+                body: { ...start, callbackURL: page, errorCallbackURL: page, ...confirm },
             });
             if (error) {
                 const message = SSO_START_REFUSALS.get(error.status) ?? error.message;

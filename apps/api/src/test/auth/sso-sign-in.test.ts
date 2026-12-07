@@ -1,13 +1,22 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
 import { and, eq } from 'drizzle-orm';
-import { account, member as memberSchema, ssoProvider, teamMember, user as userSchema } from '../../../auth-schema';
+import {
+    account,
+    member as memberSchema,
+    session,
+    ssoProvider,
+    teamMember,
+    user as userSchema,
+} from '../../../auth-schema';
+import { app } from '../../app';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
+    assertJson,
     authedRequest,
     createTestUser,
     extractSessionToken,
@@ -277,6 +286,70 @@ describe('signing in through a login system', () => {
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
         expect(await signsIn(email, 'new-password-1')).toBe(true);
+    });
+
+    // Older than better-auth's fresh-session age, as a session left open in a browser for days is.
+    async function age(token: string): Promise<void> {
+        const { freshAge } = (await auth.$context).sessionConfig;
+        const signedIn = await auth.api.getSession({
+            headers: new Headers({ cookie: `better-auth.session_token=${token}` }),
+        });
+        getAuthDrizzleDb()
+            .update(session)
+            .set({ createdAt: new Date(Date.now() - (freshAge + 60) * 1000) })
+            .where(eq(session.id, signedIn?.session.id ?? ''))
+            .run();
+    }
+
+    const createAppPassword = (token: string) =>
+        authedRequest(token, '/auth/api-key/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: 'phone' }),
+        });
+
+    test('a member without a password makes an app password only from a fresh session', async () => {
+        const email = `pia-${crypto.randomUUID()}@${domain}`;
+        const token = extractSessionToken(
+            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Pia' })).headers,
+        );
+        expect((await createAppPassword(token)).status).toBe(200);
+
+        await age(token);
+        const refused = await createAppPassword(token);
+        expect(refused.status).toBe(403);
+        expect(((await refused.json()) as { code: string }).code).toBe('SESSION_NOT_FRESH');
+    });
+
+    test('a confirm asks the login system to sign the person in again', async () => {
+        const start = await app.handle(
+            new Request('http://localhost/auth/sign-in/sso', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    providerId,
+                    callbackURL: LOGIN_PAGE,
+                    errorCallbackURL: LOGIN_PAGE,
+                    additionalParams: { prompt: 'login' },
+                }),
+            }),
+        );
+        const { url } = await assertJson<{ url: string }>(start);
+        expect(new URL(url).searchParams.get('prompt')).toBe('login');
+    });
+
+    test('a password member and a call on the server make an app password from any session', async () => {
+        const member = await createTestUser(`rob-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Rob');
+        await age(member.sessionToken);
+        expect((await createAppPassword(member.sessionToken)).status).toBe(200);
+
+        const email = `uwe-${crypto.randomUUID()}@${domain}`;
+        await age(
+            extractSessionToken((await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Uwe' })).headers),
+        );
+        const userId = (await getUserByEmail(email))?.id ?? '';
+        const created = await auth.api.createApiKey({ body: { name: 'phone', userId } });
+        expect(created.referenceId).toBe(userId);
     });
 
     // A rogue login system sends the person on to the honest one, which returns them to its own redirect address with

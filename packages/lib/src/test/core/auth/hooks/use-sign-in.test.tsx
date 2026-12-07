@@ -108,6 +108,7 @@ test('no connection is a toast', async () => {
 async function startSso(
     start: { domain: string } | { email: string },
     at = 'http://localhost:3000/space/login',
+    next?: string,
 ): Promise<{ error: unknown; loaded: string }> {
     let href = at;
     Object.defineProperty(window.location, 'href', {
@@ -117,7 +118,7 @@ async function startSso(
             href = value;
         },
     });
-    const { latest, unmount } = await renderHook(() => useSsoSignIn(), new QueryClient());
+    const { latest, unmount } = await renderHook(() => useSsoSignIn(next), new QueryClient());
     const error = await Promise.race([
         latest.mutateAsync(start).catch((caught: unknown) => caught),
         new Promise((resolve) => setTimeout(resolve, 20)),
@@ -151,6 +152,27 @@ test('an SSO start sends its way back in canonical form, a backslash in the quer
     expect(ssoSent).toEqual([
         { path: '/sign-in/sso', body: { domain: 'acme.example', callbackURL: page, errorCallbackURL: page } },
     ]);
+});
+
+test('a confirm from a signed-in page asks for a new login, and returns to that page without an old error', async () => {
+    const services = 'http://localhost:3000/space/services';
+    const withOldError = `${services}?error=access_denied&error_description=Evil#keys`;
+    ssoAnswer = async () => ({ data: { url: 'https://login.acme.example/authorize?state=1' }, error: null });
+
+    const { loaded } = await startSso({ email: 'anouk@acme.example' }, withOldError, withOldError);
+
+    expect(ssoSent).toEqual([
+        {
+            path: '/sign-in/sso',
+            body: {
+                email: 'anouk@acme.example',
+                callbackURL: services,
+                errorCallbackURL: services,
+                additionalParams: { prompt: 'login' },
+            },
+        },
+    ]);
+    expect(loaded).toBe('https://login.acme.example/authorize?state=1');
 });
 
 test("a typed address the start refuses is the field's, in plain words; by domain it is a toast", async () => {

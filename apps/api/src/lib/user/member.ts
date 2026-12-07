@@ -57,7 +57,11 @@ export async function setMemberRole(target: User, role: AssignableRole, password
 
 // True when no login is a password, or when any is a sign-in provider's, whose sign-ins only a password reset ends.
 export function promotionNeedsPassword(logins: readonly Login[]): boolean {
-    return logins.some(isSsoLogin) || !logins.some((login) => login.hasPassword);
+    return logins.some(isSsoLogin) || !hasPassword(logins);
+}
+
+export function hasPassword(logins: readonly Login[]): boolean {
+    return logins.some((login) => login.hasPassword);
 }
 
 export function isSsoLogin(login: Login): boolean {
