@@ -531,8 +531,11 @@ export class Mail {
 
         const filed = await this.store.move([mail.id], MAILBOX_SENT, { draft: false });
         if (filed.failed.length > 0) throw new ApiError(500, filed.failed[0].message);
-        this.emit(SSEventType.MAIL_MOVED, { messageId: mail.id, mailbox: MAILBOX_DRAFTS, toMailbox: MAILBOX_SENT });
-        this.emit(SSEventType.MAIL_SENT, { messageId: mail.id, mailbox: MAILBOX_SENT });
+        // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
+        if (filed.changed.length > 0) {
+            this.emit(SSEventType.MAIL_MOVED, { messageId: mail.id, mailbox: MAILBOX_DRAFTS, toMailbox: MAILBOX_SENT });
+            this.emit(SSEventType.MAIL_SENT, { messageId: mail.id, mailbox: MAILBOX_SENT });
+        }
 
         // The mail is out: a reply mark that fails to stick must not fail the send, or a retry sends it twice.
         if (mail.repliedToId) {

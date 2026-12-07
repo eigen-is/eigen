@@ -3,12 +3,14 @@ import { readdirSync } from 'node:fs';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailDraft, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import { SSEventType } from '@workspace/lib/types/sse';
+import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 // Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import { deleteMessages, mailRootOf, moveMessages, seedMaildirFolder, setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { app, assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
@@ -395,6 +397,47 @@ describe.skipIf(isWindows)('Mail', () => {
             const drafts = await assertJson<EmailSummary[]>(draftsRes);
             expect(drafts.some((d) => d.id === draft.id)).toBe(true);
         } finally {
+            spy.mockRestore();
+        }
+    });
+
+    // As when another tab or an IMAP client deletes the draft while the send is on the wire.
+    test('a send whose draft is gone before it is filed tells no tab it reached Sent', async () => {
+        const mail = {
+            subject: 'Draft gone mid-send',
+            text: 'body',
+            to: { value: [{ address: 'target@example.com', name: '' }], text: 'target@example.com' },
+        };
+        const draftRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mail }),
+        });
+        const draft = await assertJson<EmailSummary>(draftRes);
+        const home = await getHome(ctx.alice.user.id);
+        const mailer = await import('../../lib/mailer/mailer');
+        const spy = spyOn(mailer, 'sendMail').mockImplementation(async () => {
+            await home.mail.messagesDelete([draft.id]);
+            return true;
+        });
+        const tab = await collectSSE(ctx.alice.user.id);
+        try {
+            const sendRes = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/mail/${ctx.alice.user.id}/message/send`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mail: { ...mail, id: draft.id } }),
+                },
+            );
+            expect(sendRes.status).toBe(200);
+            const told = tab.events.flatMap((event) =>
+                'mail' in event && event.mail.messageId === draft.id ? [event.type] : [],
+            );
+            expect(told).toEqual([SSEventType.MAIL_DRAFT_UPDATED, SSEventType.MAIL_DELETED]);
+        } finally {
+            tab.stop();
             spy.mockRestore();
         }
     });
