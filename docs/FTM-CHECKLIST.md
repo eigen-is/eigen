@@ -61,9 +61,9 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | 2FA status, enforcement and removal, forgot password by mail, passkeys and hardware keys, a log of sign-ins and admin actions, password rules, malware scanning | 2, 8, 10, 28 to 37 |
+| [Security pack](ROADMAP.md#security-pack) | In build order: 2FA status and removal, sign out everywhere, requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 27 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, team addresses and personal aliases, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 18 to 20, 59 to 65, 67, 70, 74, 75, 217, 218 |
-| [Admin pack](ROADMAP.md#admin-pack) | Sign out everywhere, deactivate a user, bulk import, a quota per user, handing a leaver's files to someone else | 16, 22, 25, 27, 39, 113, 114, 219 |
+| [Admin pack](ROADMAP.md#admin-pack) | Deactivate a user, bulk import, a quota per user, handing a leaver's files to someone else | 16, 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
@@ -98,7 +98,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 5 | Encryption at rest | No | Eigen encrypts nothing it stores: files are plain on disk, S3 gets no server-side encryption setting, and backup archives are not encrypted. Disk or bucket encryption is left to the operator | None |
 | 6 | End-to-end encryption | No | None in mail, files or chat; no S/MIME or PGP | None |
 | 7 | SPF, DKIM and DMARC for the mail domains | Yes | Outgoing mail is DKIM-signed by OpenDKIM, and the help center lists the SPF, DKIM and DMARC records. With the spam filter on, which setup adds with mail unless the operator answers no, rspamd checks SPF, DKIM and DMARC on mail that arrives and scores a failure; nothing is rejected for one. Behind Docker Desktop's or rootless Docker's gateway the SPF check is off ([MAIL.md](MAIL.md#the-docker-gateway-is-scored-without-its-address)) | |
-| 8 | A process for account recovery | Partly | Backup codes for 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack) |
+| 8 | A process for account recovery | Partly | Backup codes for 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address ([PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#the-recovery-address-the-first-use)) |
 | 9 | Spam filtering of incoming mail | Yes | With the spam filter on, rspamd scores mail from other servers and delivery files spam in Junk; Report spam and Not spam in the web app teach it ([MAIL.md](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Nothing is rejected at the door, and a move to Junk in a mail client over IMAP teaches nothing | [PROPOSAL_RSPAMD.md](proposals/PROPOSAL_RSPAMD.md) phase 3 |
 | 10 | Malware scanning of mail and stored files | No | No ClamAV or similar | [Security pack](ROADMAP.md#security-pack) |
 | 11 | Backups in more than one physically separate place | Operator | One server backup per day, with retention, which can go to an S3 bucket of its own ([BACKUP.md](BACKUP.md)). Where that bucket lives is up to the operator | |
@@ -122,7 +122,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 24 | Storage use per user | Yes | A disk column in the users table and usage bars per user | |
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
-| 27 | End a user's sessions remotely | Partly | A new password or a deleted account ends every session and app password. The Admin app has no button for it alone | [Admin pack](ROADMAP.md#admin-pack) |
+| 27 | End a user's sessions remotely | Partly | A new password or a deleted account ends every session and app password. The Admin app has no button for it alone, and a user ends their other sessions only while changing their password | [Security pack](ROADMAP.md#security-pack) |
 | 28 | Help a user back in who lost their sign-in | Partly | An admin can set a new password, but 2FA stays on, and nothing removes 2FA for a user who lost both authenticator and backup codes | [Security pack](ROADMAP.md#security-pack) |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
