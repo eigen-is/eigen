@@ -91,8 +91,8 @@ export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string
 // A move or delete takes the messages out of every list; a flag change sets them on each copy.
 export type EmailPatch = 'remove' | Partial<EmailFlags>;
 
-// One pass over every loaded page of every list, since a message may sit in any of them, and for a flag change over
-// the search results and the open messages too. What doesn't change keeps its reference, so nothing renders again, and
+// One pass over every loaded page of every list and the search results, since a message may sit in any of them, and
+// for a flag change over the open messages too. What doesn't change keeps its reference, so nothing renders again, and
 // a query that doesn't change isn't set: TanStack marks set data fresh, which would drop a reload that was due.
 export function patchEmails(
     queryClient: QueryClient,
@@ -112,13 +112,13 @@ export function patchEmails(
         const pages = data.pages.map(patchRows);
         return pages.some((page, i) => page !== data.pages[i]) ? { ...data, pages } : undefined;
     });
-    if (patch === 'remove') return;
-
     queryClient.setQueriesData<SearchResponse>({ queryKey: searchKeys.owner(ownerId) }, (data) => {
         if (!data) return undefined;
         const mail = patchRows(data.mail);
         return mail === data.mail ? undefined : { ...data, mail };
     });
+    if (patch === 'remove') return;
+
     const at = emailKeys.details(ownerId).length;
     const isDetail = (query: Query) => query.queryKey.length === at + 1 && named.has(query.queryKey[at]);
     queryClient.setQueriesData<Email | null>({ queryKey: emailKeys.details(ownerId), predicate: isDetail }, (email) => {
