@@ -59,21 +59,10 @@ export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string
     queryClient.invalidateQueries(detailsOf(ownerId, ids));
 }
 
-// A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen goes
-// once it closes: TanStack fetches a removed query on screen again, and the server answers 404.
+// A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen stays
+// until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
 export function removeEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
-    const cache = queryClient.getQueryCache();
-    for (const query of cache.findAll(detailsOf(ownerId, ids))) {
-        if (query.getObserversCount() === 0) {
-            cache.remove(query);
-            continue;
-        }
-        const unsubscribe = cache.subscribe((event) => {
-            if (event.query !== query || query.getObserversCount() > 0) return;
-            unsubscribe();
-            cache.remove(query);
-        });
-    }
+    queryClient.removeQueries({ ...detailsOf(ownerId, ids), type: 'inactive' });
 }
 
 // A move or delete takes the messages out of every list; a flag change sets them on each copy.

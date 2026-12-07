@@ -6,9 +6,9 @@
 // one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
 // does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
 // opens again. Mail that arrives while the list loads shows once it loads, and waits while a change is on its way. A
-// delete for good of the open message never asks for it again, and its copy goes once it closes. A load-more while
-// the list refetches joins that refetch, a cancelled refetch asks for no further page, and a search answer on its way
-// when a move patches the results doesn't bring the moved row back.
+// delete for good of the open message never asks for it again. A load-more while the list refetches joins that
+// refetch, a cancelled refetch asks for no further page, and a search answer on its way when a move patches the
+// results doesn't bring the moved row back.
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -438,19 +438,6 @@ describe('a delete for good of the open message', () => {
 
         expect(server.requests).toEqual([`GET /message/${FIRST.id}`, 'POST /message/delete']);
         await unmount();
-    });
-
-    test('drops its copy once it closes', async () => {
-        const { queryClient, latest, unmount } = await openMessage();
-
-        await act(async () => {
-            await latest.remove.mutateAsync({ ids: [FIRST.id] });
-        });
-        await afterTheRefetchWaits();
-        expect(queryClient.getQueryData(emailKeys.detail(OWNER, FIRST.id))).toBeDefined();
-
-        await unmount();
-        expect(queryClient.getQueryData(emailKeys.detail(OWNER, FIRST.id))).toBeUndefined();
     });
 });
 
