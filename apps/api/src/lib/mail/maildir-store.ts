@@ -513,7 +513,7 @@ export class MaildirStore {
     }
 
     private async doReconcileMailbox(mailbox: string): Promise<void> {
-        await this.moveNewToCur(mailbox);
+        const delivered = await this.moveNewToCur(mailbox);
 
         const diskFiles = new Map<string, string>();
         const curPath = this.curOf(mailbox);
@@ -557,17 +557,17 @@ export class MaildirStore {
                         );
                 }
             }
-            // An id with a row in another folder moved here, by an IMAP client or a move a crash cut off before its
-            // row. The upsert re-homes that row, so the byte counter credits what it replaces.
+            // An id with a row in another folder moved here, by a move a crash cut off before its row or by an IMAP
+            // client, whose server files an unread message in new/. The upsert re-homes the row and credits its bytes.
             const movedFrom = new Map(this.db.getFiles(parsed.map((p) => p.id)).map((row) => [row.id, row]));
             this.db.insertEmails(parsed);
             this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
             for (const p of parsed) {
-                const delivered = this.deliveries.get(p.id);
+                const arrival = this.deliveries.get(p.id);
                 this.deliveries.delete(p.id);
                 const from = movedFrom.get(p.id);
                 if (from) this.events.moved(p.id, from.mailbox, mailbox);
-                else this.events.received(p, delivered ?? indexed);
+                else this.events.received(p, arrival ?? (indexed && delivered.has(p.id)));
             }
         }
 
@@ -767,27 +767,30 @@ export class MaildirStore {
         await this.storage.renameDurable(tmpPath, path.join(mailboxPath, subdir, filename));
     }
 
-    private async moveNewToCur(mailbox: string): Promise<void> {
+    // The ids it moved: only a delivery lands in new/, as Eigen's own writes and an IMAP client's filing of a read
+    // message land in cur/.
+    private async moveNewToCur(mailbox: string): Promise<Set<string>> {
+        const moved = new Set<string>();
         const mailboxPath = this.mailboxDir(mailbox);
         const newPath = path.join(mailboxPath, PATHS.MAIL.NEW);
-        if (!(await this.storage.dirExists(newPath))) return;
+        if (!(await this.storage.dirExists(newPath))) return moved;
 
         const curPath = path.join(mailboxPath, PATHS.MAIL.CUR);
-        let moved = 0;
         for (const fileName of await this.storage.readdir(newPath)) {
             if (fileName.startsWith('.')) continue;
             const src = path.join(newPath, fileName);
             const curName = fileName.includes(':') ? fileName : `${fileName}:2,`;
             try {
                 await this.storage.rename(src, path.join(curPath, curName));
-                moved++;
+                moved.add(getMailIDfromFileName(fileName));
             } catch (e: unknown) {
                 // A message another sync already moved is gone, not a failure; anything else fails the pass.
                 if (!isEnoent(e)) throw e;
             }
         }
         // The guarantee is per directory, not per rename, so a cold sync of a large new/ pays one fsync.
-        if (moved > 0) await this.storage.syncDir(curPath);
+        if (moved.size > 0) await this.storage.syncDir(curPath);
+        return moved;
     }
 
     public getMessageFile(mailbox: string, filename: string): BunFile {
