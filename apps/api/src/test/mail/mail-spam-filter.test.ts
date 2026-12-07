@@ -31,6 +31,11 @@ type Learn = { url: string; password: string | null; body: Buffer };
 
 let user: TestUser;
 let learns: Learn[];
+
+// A learn the previous test started can land after the reset, so a test reads only the learns of its own message.
+function learnsOf(subject: string): Learn[] {
+    return learns.filter((learn) => learn.body.toString().includes(`\r\nSubject: ${subject}\r\n`));
+}
 let fetchSpy: Mock<typeof fetch>;
 // What the fake controller answers; a test swaps it for a status, a throw or a hang.
 let controller: () => Promise<Response>;
@@ -329,7 +334,10 @@ describe('An invitation in Junk waits', () => {
         }
         expect(await subjectsIn('inbox')).toContain('Invitation: Failed meeting');
         expect(await eventTitles()).not.toContain('Failed meeting');
-        await eventually(async () => learns.find((l) => l.url === `${RSPAMD}/learnham`), 'the ham learn');
+        await eventually(
+            async () => learnsOf('Invitation: Failed meeting').find((l) => l.url === `${RSPAMD}/learnham`),
+            'the ham learn',
+        );
     });
 
     test('Report spam and its undo on an invitation delivered to the inbox bring no cancelled meeting back', async () => {
@@ -397,12 +405,12 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         return { id: found.id, raw };
     }
 
-    const learned = () => eventually(async () => learns.at(0), 'a learn request');
+    const learned = (subject: string) => eventually(async () => learnsOf(subject).at(0), 'a learn request');
 
     test('a move into Junk posts the raw message to learnspam with the password', async () => {
         const { id, raw } = await deliverToInbox('Report me');
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        const learn = await learned();
+        const learn = await learned('Report me');
         expect(learn.url).toBe(`${RSPAMD}/learnspam`);
         expect(learn.password).toBe(PASSWORD);
         expect(learn.body.toString()).toBe(raw);
@@ -412,7 +420,7 @@ describe('A move across the Junk boundary teaches rspamd', () => {
     test('a move from Junk to the inbox posts to learnham', async () => {
         const id = await deliverToJunk('Rescue me');
         expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
-        expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
+        expect((await learned('Rescue me')).url).toBe(`${RSPAMD}/learnham`);
     });
 
     test('with the filter off a move into Junk posts nothing', async () => {
@@ -420,7 +428,7 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         const { id } = await deliverToInbox('No filter here');
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
         await Bun.sleep(50);
-        expect(learns).toEqual([]);
+        expect(learnsOf('No filter here')).toEqual([]);
     });
 
     async function deliverToJunk(subject: string): Promise<string> {
@@ -457,10 +465,10 @@ describe('A move across the Junk boundary teaches rspamd', () => {
             expect((await move(id, to)).status).toBe(200);
             expect(await subjectsIn(to)).toContain(subject);
             if (learnedAs) {
-                expect((await learned()).url).toBe(`${RSPAMD}/learn${learnedAs}`);
+                expect((await learned(subject)).url).toBe(`${RSPAMD}/learn${learnedAs}`);
             } else {
                 await Bun.sleep(50);
-                expect(learns).toEqual([]);
+                expect(learnsOf(subject)).toEqual([]);
             }
         });
     }
@@ -480,9 +488,9 @@ describe('A move across the Junk boundary teaches rspamd', () => {
             error.mockRestore();
         }
         expect(await subjectsIn('junk')).toContain('Unreadable');
-        expect(learns).toEqual([]);
+        expect(learnsOf('Unreadable')).toEqual([]);
         expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
-        expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
+        expect((await learned('Unreadable')).url).toBe(`${RSPAMD}/learnham`);
     });
 
     test('the move answers before rspamd does', async () => {
@@ -490,7 +498,7 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         controller = () => new Promise((resolve) => (answer = resolve));
         const { id } = await deliverToInbox('Slow controller');
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        await learned();
+        await learned('Slow controller');
         answer(new Response(null, { status: 200 }));
     });
 
@@ -506,7 +514,7 @@ describe('A move across the Junk boundary teaches rspamd', () => {
             try {
                 const { id } = await deliverToInbox(`Answer ${name}`);
                 expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-                await learned();
+                await learned(`Answer ${name}`);
                 await Bun.sleep(20);
                 expect(await subjectsIn('junk')).toContain(`Answer ${name}`);
                 const failures = error.mock.calls.filter((call) => String(call[0]).startsWith('rspamd'));
