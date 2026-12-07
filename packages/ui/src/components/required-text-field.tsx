@@ -1,8 +1,8 @@
 // A labelled text field a form can't do without, such as a name, a title or a secret. Once its form's Save was
 // pressed, a blank value shows the field's message under it and marks the field invalid, so the shell focuses it,
-// unless the user may not change it; a reason from elsewhere, such as a name the server says is taken, shows the same
-// way. An addon, such as a color swatch, sits inside the field before the text, and a description, such as a hint on
-// what to enter, under it.
+// unless the user may not change it; a reason from elsewhere, such as a taken name, shows the same way. An addon, such
+// as a color swatch, sits before the text and a description under it. Password managers stay out, unless the caller
+// names its autocomplete, as a secret's new-password does.
 
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
@@ -28,6 +28,9 @@ type RequiredTextFieldProps = {
     'ref' | 'id' | 'type' | 'autoComplete' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'
 >;
 
+// The ignore attributes of 1Password, LastPass and Bitwarden; browsers' own autofill reads autocomplete.
+const NO_AUTOFILL = { autoComplete: 'off', 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true };
+
 export function RequiredTextField({
     label,
     value,
@@ -49,6 +52,7 @@ export function RequiredTextField({
     const fieldId = id ?? ownId;
     const shown = error || (submitted && !inputProps.disabled && !value.trim() ? message : undefined);
     const props = {
+        ...(inputProps.autoComplete ? {} : NO_AUTOFILL),
         ...inputProps,
         id: fieldId,
         className: inputClassName,

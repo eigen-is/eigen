@@ -1,7 +1,7 @@
 // The card form tells its host whether it changed, so the host's Esc knows when to ask, and a value typed back to what
 // it was counts as no change. It compares with what it opened with, so a value the host learns late, such as the
 // card's assignee, is no change and Save leaves it alone. Its Description is a named field that shows its placeholder,
-// and a missing title's message describes the Title field.
+// a missing title's message describes the Title field, and a password manager leaves the Title alone.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { type } from '../../form-contract';
@@ -112,4 +112,12 @@ test('Save with no title says so under the field, and the message describes it',
     const message = document.querySelector('[data-slot="field-error"]');
     expect(message?.textContent).toBe('Add a title');
     expect(titleField().getAttribute('aria-describedby')).toBe(message?.id ?? 'no message');
+});
+
+test('a password manager leaves the Title alone', async () => {
+    await renderInDocument(
+        createElement(CardForm, { onSave: () => {}, pending: false, onCancel: () => {}, onChangedChange: () => {} }),
+    );
+    expect(titleField().getAttribute('autocomplete')).toBe('off');
+    expect(titleField().hasAttribute('data-1p-ignore')).toBe(true);
 });

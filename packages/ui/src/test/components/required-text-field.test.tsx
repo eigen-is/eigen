@@ -1,5 +1,6 @@
 // A required field says nothing while the form is fresh, shows its message under it once Save was pressed with it
 // blank, and shows a reason from elsewhere, such as a taken name, the same way. A description shows inside the field.
+// Password managers stay out of it unless the caller names its autocomplete.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -70,4 +71,26 @@ test('a description shows inside the field', async () => {
     expect(
         field('Name').closest('[data-slot="field"]')?.querySelector('[data-slot="field-description"]')?.textContent,
     ).toBe("Use your team's name");
+});
+
+test('a plain field keeps password managers out, and a secret that names its autocomplete keeps them in', async () => {
+    ({ unmount } = await renderInDocument(
+        <FormShell onSubmit={() => {}}>
+            <RequiredTextField label="Name" value="" onChange={() => {}} message="Add a name" />
+            <RequiredTextField
+                label="Client secret"
+                type="password"
+                autoComplete="new-password"
+                value=""
+                onChange={() => {}}
+                message="Add the client secret"
+            />
+        </FormShell>,
+    ));
+    expect(field('Name').getAttribute('autocomplete')).toBe('off');
+    for (const ignore of ['data-1p-ignore', 'data-lpignore', 'data-bwignore']) {
+        expect(field('Name').hasAttribute(ignore)).toBe(true);
+        expect(field('Client secret').hasAttribute(ignore)).toBe(false);
+    }
+    expect(field('Client secret').getAttribute('autocomplete')).toBe('new-password');
 });
