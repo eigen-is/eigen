@@ -3,7 +3,7 @@
 // and when the server answers, the lists refetch through the same debounce as the stream's events.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
@@ -60,13 +60,14 @@ export function useEmail(messageId: string | undefined) {
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId || ''),
-        queryFn: async () => {
-            if (!messageId) return null;
-            const response = await mailApi({ ownerId }).message({ id: messageId }).get();
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
-        enabled: !!messageId && !!ownerId,
+        queryFn: messageId
+            ? async () => {
+                  const response = await mailApi({ ownerId }).message({ id: messageId }).get();
+                  if (response.error) throw new AppError(response);
+                  return response.data;
+              }
+            : skipToken,
+        enabled: !!ownerId,
         staleTime: Infinity,
         retry: 1,
     });
@@ -115,7 +116,10 @@ export function useMoveEmails() {
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed('moved'),
-        onSettled: (_result, _error, { ids }) => refetchChanged(queryClient, ownerId, ids),
+        onSettled: (_result, _error, { ids }) => {
+            invalidateEmailDetails(queryClient, ownerId, ids);
+            invalidateMailChanged(queryClient, ownerId);
+        },
         onError: onMutationError,
     });
 }
@@ -212,9 +216,4 @@ async function cancelListsAndPatch(
         predicate: (query) => query.state.data !== undefined,
     });
     patchEmails(queryClient, ownerId, ids, patch);
-}
-
-function refetchChanged(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
-    invalidateEmailDetails(queryClient, ownerId, ids);
-    invalidateMailChanged(queryClient, ownerId);
 }

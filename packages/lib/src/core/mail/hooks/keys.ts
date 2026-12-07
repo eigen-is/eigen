@@ -56,24 +56,13 @@ export const invalidateMailChanged = debouncePerOwner(
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
-    const at = emailKeys.details(ownerId).length;
-    const named = new Set<unknown>(ids);
-    queryClient.invalidateQueries({
-        queryKey: emailKeys.details(ownerId),
-        predicate: (query) => named.has(query.queryKey[at]),
-    });
+    queryClient.invalidateQueries(detailsOf(ownerId, ids));
 }
 
 // A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen stays
 // until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
 export function removeEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
-    const at = emailKeys.details(ownerId).length;
-    const named = new Set<unknown>(ids);
-    queryClient.removeQueries({
-        queryKey: emailKeys.details(ownerId),
-        type: 'inactive',
-        predicate: (query) => named.has(query.queryKey[at]),
-    });
+    queryClient.removeQueries({ ...detailsOf(ownerId, ids), type: 'inactive' });
 }
 
 // A move or delete takes the messages out of every list; a flag change sets them on each copy.
@@ -109,11 +98,17 @@ export function patchEmails(
 
     const at = emailKeys.details(ownerId).length;
     const isDetail = (query: Query) => query.queryKey.length === at + 1 && named.has(query.queryKey[at]);
-    queryClient.setQueriesData<Email | null>({ queryKey: emailKeys.details(ownerId), predicate: isDetail }, (email) => {
+    queryClient.setQueriesData<Email>({ queryKey: emailKeys.details(ownerId), predicate: isDetail }, (email) => {
         if (!email) return undefined;
         const next = withFlags(email, patch);
         return next === email ? undefined : next;
     });
+}
+
+function detailsOf(ownerId: string, ids: readonly string[]) {
+    const at = emailKeys.details(ownerId).length;
+    const named = new Set<unknown>(ids);
+    return { queryKey: emailKeys.details(ownerId), predicate: (query: Query) => named.has(query.queryKey[at]) };
 }
 
 function withFlags<T extends EmailSummary>(email: T, flags: Partial<EmailFlags>): T {
