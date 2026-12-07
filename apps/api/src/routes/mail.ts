@@ -46,7 +46,7 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, importFromDriveSchema } from './shared-schemas';
+import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema } from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -92,10 +92,10 @@ const AttachmentParamsSchema = t.Object({
 // The preview routes address the same part, without that decoration.
 const AttachmentPreviewParamsSchema = t.Omit(AttachmentParamsSchema, ['fileName']);
 
-// The messages a move, delete or flag change acts on, always a list, even of one. An id and a mailbox each name a file or
-// a folder, whose name a file system caps at 255 bytes.
-const NAME = { maxLength: 255 };
-const MessageIdsSchema = t.Array(t.String(NAME), { minItems: 1, maxItems: MAX_BULK_MESSAGE_IDS });
+// The messages a move, delete or flag change acts on. A mailbox names a folder, whose name a file system caps at 255
+// bytes.
+const MessageIdsSchema = bulkIdsSchema(MAX_BULK_MESSAGE_IDS);
+const MailboxNameSchema = t.String({ maxLength: 255 });
 
 export const mailRouter = new Elysia({ name: 'mail' })
     .use(betterAuth)
@@ -168,7 +168,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         {
             auth: true,
-            body: t.Object({ ids: MessageIdsSchema, mailbox: t.String(NAME) }),
+            body: t.Object({ ids: MessageIdsSchema, mailbox: MailboxNameSchema }),
         },
     )
     // For good: a delete into Trash is a move.
