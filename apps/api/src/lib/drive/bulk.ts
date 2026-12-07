@@ -3,30 +3,41 @@
 // fails alone with the reason, and the rest still goes. Drive's bulk methods and SharedDrive's checked ones loop here.
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import { ApiError, eventLoopTurn } from '../core';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { ApiError, eventLoopTurn, inChunks } from '../core';
 import type { Drive } from './drive';
 
 const CHANGE_FAILED = 'The item could not be changed';
+const ORDER_CHUNK = 250;
 
-// A 404 for a path that is no longer where the act finds it is skipped, as what was asked holds. A copy never skips,
-// so each id answers a copy or a failure and the client can pair them.
-type Skip = 'not live' | 'not in trash' | 'never';
+// Where the act finds its paths: a 404 for a path no longer there is skipped, as what was asked holds. A copy never
+// skips, so a source trashed meanwhile shows as a failure and each id answers a copy or a failure.
+type From = 'drive' | 'trash' | 'none';
 
 export function eachPath(
     drive: Drive,
     mountId: string,
     ids: readonly string[],
-    skip: Skip,
+    from: From,
     change: (id: string) => Promise<unknown>,
 ): Promise<BulkResult> {
     return drive.withHomeHeld(async () => {
         const failed: BulkResult['failed'] = [];
-        for (const id of ids) {
+        for (const id of await inActOrder(drive, mountId, ids, from)) {
             try {
                 await change(id);
             } catch (error) {
-                const message = await failure(drive, mountId, id, skip, error);
-                if (message !== null) failed.push({ id, message });
+                if (!(error instanceof ApiError)) {
+                    console.error(`drive: changing path ${id} failed`, error);
+                    failed.push({ id, message: CHANGE_FAILED });
+                } else if (error.status !== 404 || from === 'none') {
+                    failed.push({ id, message: error.message });
+                } else {
+                    // A 404 for a path still there, such as one whose target folder was trashed meanwhile, fails.
+                    const path = await drive.getPath(mountId, id);
+                    const there = path !== null && (path.trashedAt === null) === (from === 'drive');
+                    if (there) failed.push({ id, message: error.message });
+                }
             }
             await eventLoopTurn();
         }
@@ -34,17 +45,16 @@ export function eachPath(
     });
 }
 
-// The reason a path failed, or null when it is skipped. A 404 for a path still where the act finds it, such as one
-// whose target folder was trashed meanwhile, fails, and so does a path whose lookup throws too.
-async function failure(drive: Drive, mountId: string, id: string, skip: Skip, error: unknown): Promise<string | null> {
-    try {
-        if (!(error instanceof ApiError)) throw error;
-        if (error.status !== 404 || skip === 'never') return error.message;
-        const path = await drive.getPath(mountId, id);
-        const gone = !path || (path.trashedAt !== null) === (skip === 'not live');
-        return gone ? null : error.message;
-    } catch (unexpected) {
-        console.error(`drive: changing path ${id} failed`, unexpected);
-        return CHANGE_FAILED;
-    }
+// Each id once, and a folder before what is in it, so a path its folder's act took along is skipped as gone: a trash
+// takes the outer path first, a restore the newest trashed. Chunks keep a list of thousands off the event loop.
+async function inActOrder(drive: Drive, mountId: string, ids: readonly string[], from: From): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    const chains: DrivePath[][] = [];
+    for await (const chunk of inChunks(unique, ORDER_CHUNK)) chains.push(...(await drive.breadCrumbs(mountId, chunk)));
+    if (from === 'none') return unique;
+    const keyed = chains.map((chain, i) => ({
+        id: unique[i],
+        key: from === 'drive' ? chain.length : -(chain.at(-1)?.trashedAt?.getTime() ?? 0),
+    }));
+    return keyed.sort((a, b) => a.key - b.key).map(({ id }) => id);
 }

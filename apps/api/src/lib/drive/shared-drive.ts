@@ -285,7 +285,7 @@ export class SharedDrive {
     }
 
     public async movePaths(mountId: string, ids: readonly string[], targetParentId: string): Promise<BulkResult> {
-        return eachPath(this.drive, mountId, ids, 'not live', async (id) => {
+        return eachPath(this.drive, mountId, ids, 'drive', async (id) => {
             await this.requireMove(mountId, id, targetParentId);
             await this.drive.movePath(mountId, id, targetParentId, this.user);
         });
@@ -326,12 +326,7 @@ export class SharedDrive {
 
     // Access to the target folder is the target's to check, as it can be another owner's drive.
     public async copyPaths(mountId: string, ids: readonly string[], to: CopyTarget): Promise<DriveCopyResult> {
-        const copies: DrivePath[] = [];
-        const { failed } = await eachPath(this.drive, mountId, ids, 'never', async (id) => {
-            const check = await this.requireCopy(mountId, id);
-            copies.push(await this.drive.copyPath(mountId, id, to, this.user, check));
-        });
-        return { failed, copies };
+        return this.drive.copyPaths(mountId, ids, to, this.user, (id) => this.requireCopy(mountId, id));
     }
 
     // The copy trashes or writes over what holds the name, which write on the folder covers, as for movePathOver.
@@ -402,7 +397,7 @@ export class SharedDrive {
     }
 
     public async deletePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
-        return eachPath(this.drive, mountId, ids, 'not live', (id) => this.deletePath(mountId, id));
+        return eachPath(this.drive, mountId, ids, 'drive', (id) => this.deletePath(mountId, id));
     }
 
     public async restorePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {

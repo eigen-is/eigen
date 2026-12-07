@@ -118,15 +118,11 @@ describe('A bulk move', () => {
         expect((await path(a.id)).parentId).toBe(rootId);
     });
 
-    test('a path whose lookup fails too fails alone with a fixed message', async () => {
-        const res = await driveMove(alice.sessionToken, alice.id, 'no-such-mount', ['a', 'b'], rootId);
-
-        expect(await assertJson<BulkResult>(res)).toEqual({
-            failed: [
-                { id: 'a', message: 'The item could not be changed' },
-                { id: 'b', message: 'The item could not be changed' },
-            ],
-        });
+    test('on a mount that does not exist, the whole request is a 404', async () => {
+        const to = { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: rootId };
+        expect((await driveMove(alice.sessionToken, alice.id, 'no-such-mount', ['a', 'b'], rootId)).status).toBe(404);
+        expect((await driveCopy(alice.sessionToken, alice.id, 'no-such-mount', ['a'], to)).status).toBe(404);
+        expect((await driveRestore(alice.sessionToken, alice.id, 'no-such-mount', ['a'])).status).toBe(404);
     });
 
     test('naming no path, more than the cap, or an id longer than a file name is refused', async () => {
@@ -156,6 +152,16 @@ describe('A bulk copy', () => {
             ['b (2).txt', target.id],
             ['a.txt', target.id],
         ]);
+    });
+
+    test('an id named twice is copied once', async () => {
+        const target = await folder('copy-twice');
+        const a = await file(rootId, `twice-${crypto.randomUUID()}.txt`);
+        const to = { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: target.id };
+
+        const res = await driveCopy(alice.sessionToken, alice.id, MOUNT, [a.id, a.id], to);
+
+        expect((await assertJson<DriveCopyResult>(res)).copies.map((copy) => copy.name)).toEqual([a.name]);
     });
 
     test('a source the caller may not read fails alone, and the rest is copied', async () => {
@@ -203,10 +209,7 @@ describe('A bulk copy', () => {
         const res = await driveCopy(bob.sessionToken, bob.id, MOUNT, [a.id, a.id], to);
 
         expect(await assertJson<DriveCopyResult>(res)).toEqual({
-            failed: [
-                { id: a.id, message: 'No write permission on target folder' },
-                { id: a.id, message: 'No write permission on target folder' },
-            ],
+            failed: [{ id: a.id, message: 'No write permission on target folder' }],
             copies: [],
         });
         expect(await driveGetList(bob.sessionToken, bob.id, MOUNT, `folder/${bobRoot}`)).toEqual(before);
@@ -231,15 +234,21 @@ describe('A bulk trash', () => {
         expect(left.acl ?? []).toEqual([]);
     });
 
-    test('trashes a folder and its child named together', async () => {
+    test.each([
+        ['folder', 'child'],
+        ['child', 'folder'],
+    ])('trashes a folder and its child named %s first as one, so the folder restores whole', async (first) => {
         const parent = await folder('trash-parent');
         const child = await file(parent.id, 'child.txt');
+        const ids = first === 'folder' ? [parent.id, child.id] : [child.id, parent.id];
 
-        const res = await driveTrash(alice.sessionToken, alice.id, MOUNT, [parent.id, child.id]);
+        const res = await driveTrash(alice.sessionToken, alice.id, MOUNT, ids);
 
         expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
-        expect((await path(parent.id)).trashedAt).not.toBeNull();
         expect((await path(child.id)).trashedAt).not.toBeNull();
+        expect(await bulkFailures(await driveRestore(alice.sessionToken, alice.id, MOUNT, [parent.id]))).toEqual([]);
+        expect((await path(child.id)).trashedAt).toBeNull();
+        expect((await path(child.id)).parentId).toBe(parent.id);
     });
 
     test('a path the caller may not trash fails alone', async () => {
@@ -296,6 +305,43 @@ describe('A bulk restore and delete forever', () => {
         expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         expect((await path(a.id)).trashedAt).toBeNull();
         expect((await path(b.id)).trashedAt).toBeNull();
+    });
+
+    test('restores a folder before a child trashed on its own before it, whichever comes first', async () => {
+        const pairs = await Promise.all(
+            [0, 1].map(async () => {
+                const parent = await folder('restore-parent');
+                return { parent, child: await file(parent.id, 'child.txt') };
+            }),
+        );
+        await driveTrash(
+            alice.sessionToken,
+            alice.id,
+            MOUNT,
+            pairs.map((pair) => pair.child.id),
+        );
+        // trashedAt counts whole seconds, and the folder has to be the newer one.
+        await Bun.sleep(1100);
+        await driveTrash(
+            alice.sessionToken,
+            alice.id,
+            MOUNT,
+            pairs.map((pair) => pair.parent.id),
+        );
+        const [childFirst, folderFirst] = pairs;
+
+        const res = await driveRestore(alice.sessionToken, alice.id, MOUNT, [
+            childFirst.child.id,
+            childFirst.parent.id,
+            folderFirst.parent.id,
+            folderFirst.child.id,
+        ]);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        for (const { parent, child } of pairs) {
+            expect((await path(parent.id)).parentId).toBe(rootId);
+            expect((await path(child.id)).parentId).toBe(parent.id);
+        }
     });
 
     test('delete forever removes every path it names, a folder with its child, and skips one not in the trash', async () => {

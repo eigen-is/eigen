@@ -17,8 +17,9 @@ import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
 import { bulkIdsSchema, eigenDocTypeSchema } from './shared-schemas';
 
-// A move, copy, trash, restore or delete forever names its paths in one list. A deep copy or a long list sends nothing
-// for longer than the idle timeout, so each of these routes lifts it: the client would retry and act twice.
+// A move, copy, trash, restore or delete forever names its paths in one list. A deep copy, a long list or an empty
+// trash sends nothing for longer than the idle timeout, so each of these routes lifts it: the client would retry and
+// act twice.
 const PathIdsSchema = bulkIdsSchema(MAX_BULK_PATH_IDS);
 
 export const driveRouter = new Elysia({ name: 'drive' })
@@ -244,7 +245,8 @@ export const driveRouter = new Elysia({ name: 'drive' })
     )
     .post(
         '/drive/:ownerId/:mountId/trash/empty',
-        async ({ params, user }): Promise<{ success: boolean }> => {
+        async ({ params, request, user, server }): Promise<{ success: boolean }> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
             await drive.emptyTrash(params.mountId, user);
             return { success: true };
