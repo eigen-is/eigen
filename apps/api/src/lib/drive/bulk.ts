@@ -1,6 +1,7 @@
 // Drive's bulk actions, such as a move or a trash of a whole selection, run one path at a time through the code a
-// single path takes, with the owner's home held and a turn of the event loop between paths. A path the act refuses
-// fails alone with the reason, and the rest still goes. Drive's bulk methods and SharedDrive's checked ones loop here.
+// single path takes, with the owner's home held and a turn of the event loop between paths. Each id goes once, a folder
+// before what is in it, and a path the act refuses fails alone while the rest still goes. Drive's bulk methods and
+// SharedDrive's checked ones loop here.
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
