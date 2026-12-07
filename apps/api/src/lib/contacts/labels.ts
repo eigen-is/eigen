@@ -1,23 +1,24 @@
-// Labels group contacts, like "Family" or "Work". A label is a row with a name and a colour, but
-// the card itself holds the truth: each member card lists its labels in CATEGORIES. So a rename
-// or a delete rewrites every member card, in one transaction. The Contacts facade and the label
-// routes call these functions.
+// Labels group contacts, like "Family" or "Work". A label is a row with a name and a color, but the card itself
+// holds the truth: each member card lists its labels in CATEGORIES. So a rename or a delete rewrites every member
+// card in one transaction, and labeling a selection rewrites the chosen cards a chunk at a time. The Contacts
+// facade calls these functions for routes such as the label routes.
 
 import { LABEL_NAME_MAX_LENGTH } from '@workspace/lib/constants/contact';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Label } from '@workspace/lib/types/label';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { ApiError, computeResourceEtag } from '../core';
+import { ApiError, computeResourceEtag, inChunks } from '../core';
 import { mergeVCard, parseVCard } from '../vcard';
 import type { ParsedCard } from '../vcard/types';
 import type { CardRowInput, Tx } from './card-store';
-import { indexCard, normalizeLabelName } from './card-store';
+import { CARDS_PER_CHUNK, indexCard, normalizeLabelName } from './card-store';
 import type { Contacts } from './contacts';
 import * as schema from './schema';
 
-// Membership truth lives in each card's CATEGORIES, so a rename or delete rewrites every member card. See docs/CONTACTS.md § Label membership lives in the card's CATEGORIES.
-
 const LABEL_NAME_TOO_LONG = `A label name takes at most ${LABEL_NAME_MAX_LENGTH} characters`;
+const UNREADABLE = "This contact couldn't be read";
+const CHANGE_FAILED = "This contact couldn't be changed";
 
 // bun:sqlite names the column in the violation ("UNIQUE constraint failed: labels.nameKey"), so an id collision still surfaces as a real error.
 function rethrowDuplicateLabelName(e: unknown): never {
@@ -57,19 +58,21 @@ function labelMemberIds(contacts: Contacts, labelIds: string[]): string[] {
     return [...new Set(rows.map((r) => r.contactId))];
 }
 
-// What the caller settles once the transaction it lent has committed: the byte delta and the events.
-type FanOut = { bytes: number; contactIds: string[]; createdLabelIds: string[] };
-const NO_FAN_OUT: FanOut = { bytes: 0, contactIds: [], createdLabelIds: [] };
+// What the caller settles once the transaction it lent has committed: the byte delta and the events. The cards
+// that could not be read stayed as they were.
+type FanOut = { bytes: number; contactIds: string[]; createdLabelIds: string[]; unreadableIds: string[] };
+const NO_FAN_OUT: FanOut = { bytes: 0, contactIds: [], createdLabelIds: [], unreadableIds: [] };
 
 // Rewrites every member card's CATEGORIES inside the caller's transaction, so the label row and its members
 // move together. One ctag for the whole fan-out: a rename is one change to the book.
 function rewriteCardCategories(
     contacts: Contacts,
     tx: Tx,
-    contactIds: string[],
+    contactIds: readonly string[],
     transform: (names: string[]) => string[],
 ): FanOut {
     const rewrites: { row: CardRowInput; was: number; categories: string[] }[] = [];
+    const unreadableIds: string[] = [];
     for (const contactId of contactIds) {
         const row = tx
             .select({
@@ -94,6 +97,7 @@ function rewriteCardCategories(
             card = parseVCard(new TextDecoder().decode(row.vcard));
         } catch (e) {
             console.warn(`contacts: skipping unreadable card ${row.uri} in the label fan-out: ${e}`);
+            unreadableIds.push(row.id);
             continue;
         }
         const categories = transform(card.categories);
@@ -110,7 +114,7 @@ function rewriteCardCategories(
             categories,
         });
     }
-    if (rewrites.length === 0) return NO_FAN_OUT;
+    if (rewrites.length === 0) return { ...NO_FAN_OUT, unreadableIds };
 
     const createdLabelIds: string[] = [];
     const ctag = contacts.bumpCtag(tx);
@@ -119,7 +123,7 @@ function rewriteCardCategories(
         bytes += row.vcard.byteLength - was;
         createdLabelIds.push(...indexCard(tx, row, categories, ctag));
     }
-    return { bytes, contactIds: rewrites.map((r) => r.row.id), createdLabelIds };
+    return { bytes, contactIds: rewrites.map((r) => r.row.id), createdLabelIds, unreadableIds };
 }
 
 // Everything a fan-out owes the world once its transaction has committed.
@@ -223,5 +227,42 @@ export async function deleteLabel(contacts: Contacts, id: string): Promise<void>
         });
         settleFanOut(contacts, fanout);
         contacts.emitLabel(SSEventType.LABEL_DELETED, id);
+    });
+}
+
+// Adds the label to the cards that lack it, or strips it from those that carry it, matched by normalized name. A card
+// already so keeps its bytes and etag. A chunk that can't commit fails its cards, and the chunks before it stay changed.
+export async function setContactLabel(
+    contacts: Contacts,
+    contactIds: readonly string[],
+    labelId: string,
+    labeled: boolean,
+): Promise<BulkResult> {
+    return contacts.writeLock.run(async () => {
+        const label = contacts.db
+            .select({ name: schema.labels.name, nameKey: schema.labels.nameKey })
+            .from(schema.labels)
+            .where(eq(schema.labels.id, labelId))
+            .get();
+        if (!label) throw new ApiError(404, 'Label not found');
+        const isLabel = (name: string) => normalizeLabelName(name) === label.nameKey;
+        const transform = labeled
+            ? (names: string[]) => (names.some(isLabel) ? names : [...names, label.name])
+            : (names: string[]) => names.filter((name) => !isLabel(name));
+
+        const failed: BulkResult['failed'] = [];
+        for await (const chunk of inChunks(contactIds, CARDS_PER_CHUNK)) {
+            let fanout: FanOut;
+            try {
+                fanout = contacts.db.transaction((tx) => rewriteCardCategories(contacts, tx, chunk, transform));
+            } catch (e) {
+                console.error('contacts: labeling a chunk of cards failed', e);
+                failed.push(...chunk.map((id) => ({ id, message: CHANGE_FAILED })));
+                continue;
+            }
+            settleFanOut(contacts, fanout);
+            failed.push(...fanout.unreadableIds.map((id) => ({ id, message: UNREADABLE })));
+        }
+        return { failed };
     });
 }

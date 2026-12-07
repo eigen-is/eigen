@@ -1676,6 +1676,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `mailboxRouteSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MATH_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MATH_FONT_STACK` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `MAX_BULK_CONTACT_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `MAX_BULK_MESSAGE_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAX_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MAX_PUBLIC_USERS_PER_BATCH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |

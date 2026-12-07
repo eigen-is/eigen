@@ -16,6 +16,9 @@ export type Tx = DatabaseTx<typeof schema>;
 const CARD_SUFFIX = '.vcf';
 export const CARD_MAX_BYTES = 5_242_880;
 
+// Cards a bulk delete or label change commits in one transaction, with a turn of the event loop between two.
+export const CARDS_PER_CHUNK = 100;
+
 // A card's stored size is the length of its bytes; no column beside them can drift from them.
 export const cardBytes = sql<number>`length(${schema.contacts.vcard})`;
 
@@ -30,7 +33,7 @@ export const CONTACT_ROW = {
 };
 export type ContactRow = { [K in keyof typeof CONTACT_ROW]: (typeof schema.contacts.$inferSelect)[K] };
 
-// What purgeCard needs of the row it removes: its name for the tombstone, its photo for the cache sweep.
+// What purgeCards needs of the row it removes: its name for the tombstone, its photo for the cache sweep.
 export const PURGED_CARD = {
     id: schema.contacts.id,
     uri: schema.contacts.uri,

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
@@ -107,7 +108,7 @@ describe('Contacts', () => {
         });
 
         test('delete contact is idempotent for non-existing contact', async () => {
-            // The row is already gone, so the etag is never evaluated — any value still yields a 200 no-op.
+            // The row is already gone, so the delete is a 200 no-op.
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/contacts/${ctx.alice.user.id}/contacts/${contactId}?etag=x`,
@@ -246,32 +247,6 @@ describe('Contacts', () => {
             const stored = await assertJson<Contact>(await authedRequest(token, `${url}/${id}`));
             expect(stored.lastName).toBe(first.status === 200 ? 'First' : 'Second');
             expect(stored.etag).not.toBe(loaded.etag);
-        });
-
-        test('deleting an existing contact with a wrong etag is rejected with 412', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Wrong',
-                    lastName: 'Etag',
-                    email: ['wrong-etag@test.eigen.is'],
-                    phone: [],
-                }),
-            });
-            const id = (await createRes.text()).replace(/^"|"$/g, '');
-
-            const del = await authedRequest(
-                token,
-                `/contacts/${ctx.alice.user.id}/contacts/${id}?etag=not-the-real-etag`,
-                { method: 'DELETE' },
-            );
-            expect(del.status).toBe(412);
-
-            // A precondition failure must leave the contact intact.
-            const stillThere = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`);
-            expect((await assertJson<Contact>(stillThere)).id).toBe(id);
         });
     });
 
@@ -603,12 +578,24 @@ describe('Contacts', () => {
 
             const deleteRes = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${me.id}?etag=${encodeURIComponent(me.etag)}`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [me.id] }),
+                },
             );
 
-            expect(deleteRes.status).toBe(400);
-            expect(await deleteRes.text()).toContain('You cannot delete yourself');
+            expect(await assertJson<BulkResult>(deleteRes)).toEqual({
+                failed: [{ id: me.id, message: "You can't delete your own card" }],
+            });
+            expect(
+                (
+                    await assertJson<Contact>(
+                        await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`),
+                    )
+                ).id,
+            ).toBe(me.id);
         });
 
         test('editing her own card renames Alice across the org', async () => {

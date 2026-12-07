@@ -25,7 +25,7 @@ export async function handlePutCard(
     return davPutResponse(result, 'CARD', bookHref(ownerId), uri);
 }
 
-// DELETE /dav/addressbooks/:ownerId/contacts/:uri — your own card is a 403, mirroring deleteContact.
+// DELETE /dav/addressbooks/:ownerId/contacts/:uri — your own card is a 403, as the REST delete refuses it.
 export async function handleDeleteCard(contacts: Contacts, uri: string, ifMatch: string | null): Promise<Response> {
     const result = await contacts.deleteCard(uri, { ifMatch });
     if (!result.ok && result.error === 'self-delete') return new Response('Forbidden', { status: 403 });
