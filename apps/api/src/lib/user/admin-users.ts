@@ -6,12 +6,13 @@
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
+import { addressDomain } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
 import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { addressDomain, getServerConfig } from '../config/server-config';
+import { getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';

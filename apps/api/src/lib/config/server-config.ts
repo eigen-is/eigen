@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import type { PublicConfig } from '@workspace/lib/types/public';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
+import { addressDomain, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
@@ -123,11 +123,6 @@ export function isMemberDomainAddress(address: string): boolean {
 // Whether a proven sign-in provider's domain made this one a member domain, in lower case as stored.
 export function isMemberDomain(domain: string): boolean {
     return Object.hasOwn(store.get().memberDomains, domain);
-}
-
-// The part after the last @, in lower case, as member domains and a provider's domain are stored.
-export function addressDomain(address: string): string {
-    return address.slice(address.lastIndexOf('@') + 1).toLowerCase();
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.

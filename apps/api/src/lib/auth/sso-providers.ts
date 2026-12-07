@@ -14,10 +14,10 @@ import {
 } from '@better-auth/sso';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
-import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
+import { addressDomain, FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { and, eq, like } from 'drizzle-orm';
 import { account, ssoProvider, user, verification } from '../../../auth-schema';
-import { addressDomain, updateServerConfig } from '../config/server-config';
+import { updateServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { removeEntriesForTarget } from '../share/registry';
 import { getAdminGuestRows } from '../user/admin-users';

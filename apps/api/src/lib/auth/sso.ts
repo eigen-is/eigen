@@ -6,10 +6,9 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
-import { addressDomain } from '../config/server-config';
 import { getOrgRole, getUserById, isGuest } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
