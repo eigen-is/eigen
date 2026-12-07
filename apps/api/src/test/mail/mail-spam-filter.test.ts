@@ -2,7 +2,14 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import {
+    MAILBOX_ARCHIVE,
+    MAILBOX_DRAFTS,
+    MAILBOX_INBOX,
+    MAILBOX_JUNK,
+    MAILBOX_SENT,
+    MAILBOX_TRASH,
+} from '@workspace/lib/constants/mailboxes';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -434,6 +441,10 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         [MAILBOX_ARCHIVE, MAILBOX_JUNK, 'spam'],
         [MAILBOX_TRASH, MAILBOX_JUNK, 'spam'],
         [MAILBOX_JUNK, MAILBOX_INBOX, 'ham'],
+        [MAILBOX_SENT, MAILBOX_JUNK, undefined],
+        [MAILBOX_DRAFTS, MAILBOX_JUNK, undefined],
+        [MAILBOX_JUNK, MAILBOX_SENT, undefined],
+        [MAILBOX_JUNK, MAILBOX_DRAFTS, undefined],
         [MAILBOX_JUNK, MAILBOX_TRASH, undefined],
         [MAILBOX_JUNK, MAILBOX_ARCHIVE, undefined],
         [MAILBOX_INBOX, MAILBOX_ARCHIVE, undefined],

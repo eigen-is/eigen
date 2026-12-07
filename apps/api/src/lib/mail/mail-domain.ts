@@ -5,6 +5,7 @@
 
 import {
     canonicalMailbox,
+    canReportSpam,
     MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
@@ -248,10 +249,11 @@ export class Mail {
         const email = this.store.getSummary(messageId);
         if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
 
-        // Into Junk is a report and Junk to the inbox a rescue; any other move, such as Junk to Trash, may be tidying.
-        const fromJunk = email.mailbox === MAILBOX_JUNK;
-        const rescue = fromJunk && targetMailbox === MAILBOX_INBOX;
-        const learnAs = !fromJunk && targetMailbox === MAILBOX_JUNK ? 'spam' : rescue ? 'ham' : undefined;
+        // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk to
+        // Trash, may be tidying.
+        const rescue = email.mailbox === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
+        const report = canReportSpam(email.mailbox) && targetMailbox === MAILBOX_JUNK;
+        const learnAs = report ? 'spam' : rescue ? 'ham' : undefined;
 
         // A rescue lets through the invitation delivery held back, which rspamd's mark on the file shows. The
         // user's move never depends on it: a failure is logged.

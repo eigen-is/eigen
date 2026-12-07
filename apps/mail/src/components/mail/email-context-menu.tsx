@@ -4,6 +4,7 @@
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import {
+    canReportSpam,
     MAILBOX_ARCHIVE,
     MAILBOX_JUNK,
     mailboxDisplayName,
@@ -50,7 +51,7 @@ type EmailContextMenuProps = {
 export function EmailContextMenu({
     messageIds,
     isSingleSelect,
-    mailboxes = [],
+    mailboxes,
     currentMailboxId,
     onReply,
     onReplyAll,
@@ -99,12 +100,13 @@ export function EmailContextMenu({
                             {isSingleSelect ? 'Archive' : `Archive ${messageIds.length} emails`}
                         </DropdownMenuItem>
                     )}
-                    {currentMailboxId === MAILBOX_JUNK ? (
+                    {currentMailboxId === MAILBOX_JUNK && (
                         <DropdownMenuItem onClick={run(() => onNotSpam?.(messageIds))}>
                             <Inbox />
                             Not spam
                         </DropdownMenuItem>
-                    ) : (
+                    )}
+                    {canReportSpam(currentMailboxId) && (
                         <DropdownMenuItem onClick={run(() => onReportSpam?.(messageIds))}>
                             <AlertTriangle />
                             Report spam

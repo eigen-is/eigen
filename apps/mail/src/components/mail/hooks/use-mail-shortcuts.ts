@@ -1,6 +1,6 @@
 // Mail's Gmail-style keyboard shortcuts, such as `j`/`k`, `e` to archive and `g i` for Inbox. The mail route calls
 // it, so every key acts on the rows, cursor and selection the list shows. The set is off unless the user turned it
-// on, and while composing or with the help open, except Delete and Backspace, which always delete.
+// on, and while composing or with a dialog open. Delete and Backspace work without the opt-in.
 
 import { useHotkey, useHotkeySequence } from '@tanstack/react-hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
@@ -10,7 +10,7 @@ import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-select
 import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { OneClickMove } from './use-mail-actions';
-import { isAlreadyIn } from './use-mail-actions';
+import { canMoveOneClick } from './use-mail-actions';
 
 // The `*`-select chords skip useHotkeySequence, which the Shift keydown before a '*' trips up, and run in one
 // capture-phase listener instead.
@@ -18,7 +18,6 @@ type MailSequence = Parameters<typeof useHotkeySequence>[0];
 const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
 const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
 const SEQ_JUMP_DRAFTS: MailSequence = ['G', 'D'];
-// The window in which a '*' arms the next key as a select-chord tail.
 const CHORD_TIMEOUT_MS = 1000;
 
 // The hotkey library's own input check, for the chords: unlike single keys, sequences have none.
@@ -37,8 +36,6 @@ type UseMailShortcutsOptions = {
     setCursorIndex: (index: number) => void;
     setCursorById: (id: string | undefined) => void;
     selection: UseListSelectionReturn<EmailSummary>;
-    // Wraps the mail columns. Delete/Backspace register on it instead of the document, so a
-    // portalled dialog (drive location picker, a confirm) can never trash the message behind it.
     surfaceRef: RefObject<HTMLElement | null>;
     isComposing: boolean;
     helpOpen: boolean;
@@ -50,10 +47,8 @@ type UseMailShortcutsOptions = {
     onCompose: () => void;
     focusSearch: () => void;
     openHelp: () => void;
-    // Open-conversation landing (auto-advance), owned by the route so the toolbar shares it.
     actOnOpenEmail: (action: OneClickMove | 'delete') => void;
-    // Delete-with-confirm for the cursored row: resolves true once actually deleted, false if the
-    // Trash confirm dialog was opened instead (so the cursor only slides on a real delete).
+    // Resolves false when it opened the Trash confirm instead of deleting.
     requestDeleteById: (emailId: string) => Promise<boolean>;
     moveEmailByIdOnly: (emailId: string, move: OneClickMove) => Promise<void>;
     setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => void | Promise<void>;
@@ -103,8 +98,8 @@ export function useMailShortcuts({
     onForward,
     undoLast,
 }: UseMailShortcutsOptions): void {
-    // Every key here listens on the document, so the set stands down while a dialog is open (a drive
-    // location picker, a confirm, the quick-look preview) or it would act on the message behind it.
+    // Every key here listens on the document, so the set stands down while a dialog is open, or it would act on the
+    // message behind it.
     const dialogOpen = useDialogOpen();
     const enabled = shortcutsEnabled && !isComposing && !helpOpen && !dialogOpen;
 
@@ -179,7 +174,6 @@ export function useMailShortcuts({
 
     // Letters register uppercase, and the matcher ignores case, so 'J' fires on j.
 
-    // j — older/next row, cursor only (no open). The EmailList scroll effect reacts to cursorIndex.
     useHotkey(
         'J',
         () => {
@@ -189,7 +183,6 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    // k — newer/prev row, cursor only.
     useHotkey(
         'K',
         () => {
@@ -197,7 +190,6 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    // o — open the cursored row.
     useHotkey(
         'O',
         () => {
@@ -205,7 +197,6 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    // u — back to the list from an open conversation. Bows out when it's a `* u` chord tail.
     useHotkey(
         'U',
         () => {
@@ -214,7 +205,6 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    // x — toggle the cursored row's checkbox selection.
     useHotkey(
         'X',
         () => {
@@ -222,21 +212,18 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    // c — compose a new message.
     useHotkey('C', () => onCompose(), { enabled });
-    // / — focus the list search input (the lib preventDefaults, so the slash isn't typed).
     useHotkey('/', () => focusSearch(), { enabled });
-    // ? — toggle the help overlay, a RawHotkey since '?' depends on the layout. It stays on while the overlay, itself
-    // a dialog, is open, so a second `?` closes it.
+    // A RawHotkey, since '?' sits on another key per layout. It stays on while the help, itself a dialog, is open, so
+    // a second `?` closes it.
     useHotkey({ key: '?', shift: true }, () => openHelp(), {
         enabled: shortcutsEnabled && !isComposing && (helpOpen || !dialogOpen),
     });
 
-    // e archives, ! reports spam and # deletes. A selection skips the messages already in the target itself.
     const runDestructive = (action: 'archive' | 'spam' | 'delete') => {
         const targetId = openWins ? openEmailId : selectedRows.length > 0 ? undefined : cursorId;
         const target = orderedEmails.find((e) => e.id === targetId);
-        if (action !== 'delete' && target && isAlreadyIn(target.mailbox, action)) return;
+        if (action !== 'delete' && target && !canMoveOneClick(target.mailbox, action)) return;
         if (openWins) {
             actOnOpenEmail(action);
             return;
@@ -262,14 +249,12 @@ export function useMailShortcuts({
             }
         }
     };
-    // e — archive.
     useHotkey('E', () => runDestructive('archive'), { enabled });
-    // # — delete (Trash mail routes through the confirm dialog). RawHotkey: '#' is Shift+3.
+    // RawHotkeys: '#' is Shift+3 and '!' is Shift+1.
     useHotkey({ key: '#', shift: true }, () => runDestructive('delete'), { enabled });
-    // ! — report spam. RawHotkey: '!' is Shift+1.
     useHotkey({ key: '!', shift: true }, () => runDestructive('spam'), { enabled });
-    // Delete and Backspace, the macOS delete keys, work outside the opt-in set, and only on surfaceRef, since every
-    // dialog portals to the body.
+    // Delete and Backspace listen only on surfaceRef: every dialog portals to the body, so a key there never deletes
+    // the message behind it.
     const deleteKeysEnabled = !isComposing && !helpOpen;
     useHotkey('Delete', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
     useHotkey('Backspace', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
@@ -278,7 +263,7 @@ export function useMailShortcuts({
     const archiveAndAdvance = (direction: 'newer' | 'older') => {
         const delta = direction === 'newer' ? -1 : 1;
         const target = orderedEmails.find((e) => e.id === (open ? openEmailId : cursorId));
-        if (target && isAlreadyIn(target.mailbox, 'archive')) return;
+        if (target && !canMoveOneClick(target.mailbox, 'archive')) return;
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             // An open email missing from the list goes back to the list, not to the top row.
@@ -294,12 +279,10 @@ export function useMailShortcuts({
             void moveEmailByIdOnly(id, 'archive');
         }
     };
-    // ] — archive and go to the newer neighbor.
     useHotkey(']', () => archiveAndAdvance('newer'), { enabled });
-    // [ — archive and go to the older neighbor.
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
-    // s — toggle the flag. It passes the list row's isFlagged, since the open message's can be stale.
+    // It passes the list row's isFlagged, since the open message's can be stale.
     const toggleFlag = () => {
         if (openWins && openEmailId) {
             const s = orderedEmails.find((e) => e.id === openEmailId);
@@ -317,7 +300,6 @@ export function useMailShortcuts({
             if (s) setFlaggedById(cursorId, !s.isFlagged, s.isFlagged);
         }
     };
-    // Bows out when it's a `* s` chord tail (select starred).
     useHotkey(
         'S',
         () => {
@@ -327,7 +309,7 @@ export function useMailShortcuts({
         { enabled },
     );
 
-    // Shift+i marks read and Shift+u unread. It passes the list row's isRead, since the open message's can be stale.
+    // It passes the list row's isRead, since the open message's can be stale.
     const setRead = (isRead: boolean) => {
         if (openWins && openEmailId) {
             const s = orderedEmails.find((e) => e.id === openEmailId);
@@ -346,15 +328,12 @@ export function useMailShortcuts({
     useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });
     useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });
 
-    // z — undo the last reversible action (move/read/flag). No-op when nothing is recorded.
     useHotkey('Z', () => void undoLast(), { enabled });
 
-    // r reply / a reply-all / f forward — target the open email, else the cursored row. No batch.
     const reply = (handler: (emailId: string) => void) => {
         const id = open && openEmailId ? openEmailId : cursorId;
         if (id) handler(id);
     };
-    // r and a bow out when they're a `* r`/`* a` chord tail; f has no chord so it never conflicts.
     useHotkey(
         'R',
         () => {
@@ -373,7 +352,6 @@ export function useMailShortcuts({
     );
     useHotkey('F', () => reply(onForward), { enabled });
 
-    // Jump chords — `g` then i/t/d navigate to a mailbox (no single-key i/t/d, so no tail conflict).
     useHotkeySequence(SEQ_JUMP_INBOX, () => navigateToMailbox(mailboxRouteSegment(MAILBOX_INBOX)), {
         enabled: chordsEnabled,
         timeout: CHORD_TIMEOUT_MS,

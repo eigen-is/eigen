@@ -2,7 +2,7 @@
 // still uploads, so its URL rewrite keeps them, and a reload before the next save attaches them again. A permanent
 // delete that fails for some emails keeps the dialog open on exactly those, beside the toasts their failures showed,
 // and one the server refuses for every email closes on the emails it showed. Report spam moves to Spam and Not spam
-// to the inbox, and their undo moves the message back. Deleting the open
+// to the inbox, and their undo moves the message back; our own Sent and Drafts are never reported. Deleting the open
 // or cursored message can be undone at once, and a move or delete the server fails leaves nothing to undo.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
@@ -41,12 +41,14 @@ mock.module('../../../../routes/_auth.$filterType.$filterId', () => ({
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
 
-// The server holds a message in the inbox, in Spam and in Trash, records each plain move's body and fails every move
+// The server holds a message in the inbox, in Spam, in Trash, in Sent and in Drafts, records each plain move's body and fails every move
 // of broken1, and deletes every message but m2, which fails, and m3, which is already gone.
 const STORED: Record<string, Email> = {
     inbox1: message('inbox1', 'INBOX'),
     junk1: message('junk1', 'Junk'),
     trash1: message('trash1', 'Trash'),
+    sent1: message('sent1', 'Sent'),
+    drafts1: message('drafts1', 'Drafts'),
     broken1: message('broken1', 'INBOX'),
 };
 const moves: unknown[] = [];
@@ -257,6 +259,10 @@ test('Not spam on the open message moves to the inbox, and its undo moves it bac
 
 test('Report spam on a selection leaves out a message already in Spam', async () => {
     expect(await movesOf((actions) => actions.handleReportSpamByIds(['junk1']))).toEqual([]);
+});
+
+test('Report spam on a selection leaves out our own mail in Sent and Drafts', async () => {
+    expect(await movesOf((actions) => actions.handleReportSpamByIds(['sent1', 'drafts1']))).toEqual([]);
 });
 
 test('Report spam from Trash moves to Junk, and its undo moves it back to Trash', async () => {

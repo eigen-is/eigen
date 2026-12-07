@@ -1,5 +1,5 @@
 // The special mailboxes every Maildir carries: wire name (the DB column, SSE payloads), IMAP special-use
-// flag and UI label. React-free so the API imports it; icons live in `core/mailbox-icons.ts`.
+// flag and UI label, and which of them mail can be reported as spam from. React-free so the API imports it.
 
 export const MAILBOX_INBOX = 'INBOX';
 export const MAILBOX_SENT = 'Sent';
@@ -43,8 +43,7 @@ export const STANDARD_MAILBOXES: readonly StandardMailbox[] = [
     MAILBOX_ARCHIVE,
 ];
 
-// Sidebar order, which reads differently from the creation order above (drafts before sent, trash before
-// archive). It also orders the fallback list the sidebar shows while the mailboxes are still loading.
+// The sidebar's order, which differs from the creation order above: drafts before sent, trash before archive.
 export const SIDEBAR_MAILBOXES: readonly SpecialMailbox[] = (
     [MAILBOX_INBOX, MAILBOX_DRAFTS, MAILBOX_SENT, MAILBOX_JUNK, MAILBOX_TRASH, MAILBOX_ARCHIVE] as const
 ).map((path) => SPECIAL_MAILBOXES[path]);
@@ -57,10 +56,8 @@ const BY_FLAG = new Map<string, SpecialMailbox>(Object.values(SPECIAL_MAILBOXES)
 
 const STANDARD_BY_NAME = new Set<string>(STANDARD_MAILBOXES);
 
-// The one name a mailbox answers to: the standard six case-fold onto their canonical spelling (INBOX is
-// case-insensitive, RFC 3501), while a folder the user (or their IMAP client) made keeps its own spelling.
-// Both hierarchy delimiters address one directory, so `/` folds onto Maildir++'s `.` here — or the DB
-// `mailbox` column, the SSE payloads and the query keys would hold a second spelling of the same folder.
+// The standard six fold case (INBOX is case-insensitive) and `/` folds onto Maildir++'s `.`, or the DB, SSE
+// payloads and query keys would hold a second spelling of one folder. A custom folder keeps its own case.
 export function canonicalMailbox(mailbox: string): string {
     const dotted = mailbox.replaceAll('/', '.');
     return STANDARD_MAILBOXES.find((m) => m.toLowerCase() === dotted.toLowerCase()) ?? dotted;
@@ -72,15 +69,19 @@ export function isStandardMailbox(mailbox: string): boolean {
     return STANDARD_BY_NAME.has(canonicalMailbox(mailbox));
 }
 
+// The spam filter is shared by every member, so the user's own outgoing mail must never teach it.
+export function canReportSpam(mailbox: string): boolean {
+    return mailbox !== MAILBOX_JUNK && mailbox !== MAILBOX_SENT && mailbox !== MAILBOX_DRAFTS;
+}
+
 // The `/box/:filterId` segment and the mailbox part of a list query key. A custom folder travels verbatim:
 // the server case-folds only the standard names, so `Projects` lowercased would address no mailbox at all.
 export function mailboxRouteSegment(mailbox: string): string {
     return isStandardMailbox(mailbox) ? mailbox.toLowerCase() : mailbox;
 }
 
-// IMAP modified UTF-7 (RFC 3501 §5.1.3), which is how Dovecot spells a folder name holding `&` or anything
-// outside printable ASCII: `&` opens a base64 run that `-` closes, `&-` is a literal `&`, and the base64
-// alphabet spells UTF-16BE code units with `,` where base64 has `/`.
+// IMAP modified UTF-7 (RFC 3501 §5.1.3), Dovecot's spelling of a name with `&` or non-ASCII: `&…-` wraps base64
+// of UTF-16BE with `,` for `/`, and `&-` is a literal `&`.
 const MODIFIED_BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,';
 const MODIFIED_UTF7_RUN = /&([A-Za-z0-9+,]*)-/g;
 

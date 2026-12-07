@@ -4,8 +4,9 @@
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
 // the open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in
-// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam offers Not spam too. With the keyboard
-// shortcuts on, `!` in Spam and `e` in Archive move nothing, so the open message stays open and the cursor stays put.
+// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam offers Not spam too. Sent and
+// Drafts offer neither. With the keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so
+// the open message stays open and the cursor stays put.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -51,8 +52,10 @@ const EMAILS = [
 ];
 const SPAM = [email('s1', 'Prize', new Date('2026-01-05T13:00:00Z'), 'Junk')];
 const ARCHIVED = [email('a1', 'Old', new Date('2026-01-05T12:00:00Z'), 'Archive')];
-const ALL = [...EMAILS, ...SPAM, ...ARCHIVED];
-const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED };
+const SENT = [email('t1', 'Reply', new Date('2026-01-05T11:00:00Z'), 'Sent')];
+const DRAFTS = [email('d1', 'Unsent', new Date('2026-01-05T10:00:00Z'), 'Drafts')];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS];
+const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED, sent: SENT, drafts: DRAFTS };
 const MAILBOXES: MaildirMailbox[] = [
     { path: 'INBOX', flags: [], total: 2, unread: 0 },
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
@@ -321,6 +324,25 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox', 
     expect(moves).toEqual(['INBOX', 'INBOX', 'INBOX']);
 });
 
+const offeredItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
+
+test.each(['sent', 'drafts'])("in %s, the toolbar and the open message's menu offer no Report spam", async (box) => {
+    await open(`/box/${box}`);
+    await clickRow(0);
+    expect(button('Report spam')).toBeUndefined();
+    expect(button('Not spam')).toBeUndefined();
+    expect(await kebabItem('Archive')).toBeDefined();
+    expect(offeredItems()).not.toContain('Report spam');
+    expect(offeredItems()).not.toContain('Not spam');
+});
+
+test.each(['sent', 'drafts'])("in %s, the list's menu offers no Report spam", async (box) => {
+    await open(`/box/${box}`);
+    expect(await menuItem(0, 'Archive')).toBeDefined();
+    expect(offeredItems()).not.toContain('Report spam');
+    expect(offeredItems()).not.toContain('Not spam');
+});
+
 test('Spam says how long it keeps a message, and the inbox does not', async () => {
     const notice = () => document.body.textContent?.includes('in Spam for more than 30 days are deleted');
     const page = await open('/box/junk');
@@ -364,6 +386,8 @@ const cursorRow = () => document.querySelector('.eigen-list-item-cursor');
 
 test.each([
     ['!', true, 'junk', 's1'],
+    ['!', true, 'sent', 't1'],
+    ['!', true, 'drafts', 'd1'],
     ['e', false, 'archive', 'a1'],
     [']', false, 'archive', 'a1'],
     ['[', false, 'archive', 'a1'],

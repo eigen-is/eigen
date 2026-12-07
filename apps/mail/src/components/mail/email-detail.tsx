@@ -1,7 +1,7 @@
 // One open message: its toolbar of actions, the headers, the body and its attachments. The mail route shows it
 // beside the list.
 
-import { MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
+import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
@@ -25,7 +25,7 @@ type EmailDetailToolbarProps = {
     onNotSpam: (emailId: string) => void;
     onDelete: (emailId: string) => void;
     onMoveToFolder: (emailId: string, folderId: string) => void;
-    mailboxes?: MaildirMailbox[];
+    mailboxes: MaildirMailbox[];
 };
 
 export function EmailDetailToolbar({
@@ -38,7 +38,7 @@ export function EmailDetailToolbar({
     onNotSpam,
     onDelete,
     onMoveToFolder,
-    mailboxes = [],
+    mailboxes,
 }: EmailDetailToolbarProps) {
     return (
         <Toolbar>
@@ -46,9 +46,10 @@ export function EmailDetailToolbar({
                 {email.mailbox !== MAILBOX_ARCHIVE && (
                     <TooltipButton icon={Archive} tooltipText="Archive" onClick={() => onArchive(email.id)} />
                 )}
-                {email.mailbox === MAILBOX_JUNK ? (
+                {email.mailbox === MAILBOX_JUNK && (
                     <TooltipButton icon={Inbox} tooltipText="Not spam" onClick={() => onNotSpam(email.id)} />
-                ) : (
+                )}
+                {canReportSpam(email.mailbox) && (
                     <TooltipButton
                         icon={AlertTriangle}
                         tooltipText="Report spam"

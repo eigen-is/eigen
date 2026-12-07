@@ -5,7 +5,13 @@
 import { useNavigate } from '@tanstack/react-router';
 import { isRefusal } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
-import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import {
+    canReportSpam,
+    MAILBOX_ARCHIVE,
+    MAILBOX_INBOX,
+    MAILBOX_JUNK,
+    MAILBOX_TRASH,
+} from '@workspace/lib/constants/mailboxes';
 import { subjectFromMailAttachment } from '@workspace/lib/file-subject';
 import { escapeHtml } from '@workspace/lib/html';
 import {
@@ -43,9 +49,9 @@ const ONE_CLICK_MOVES: Record<OneClickMove, { mailbox: string; wording: string }
     notSpam: { mailbox: MAILBOX_INBOX, wording: 'Marked as not spam' },
 };
 
-// A one-click key on a message already in its target does nothing, so the view stays where it is.
-export function isAlreadyIn(mailbox: string, move: OneClickMove): boolean {
-    return ONE_CLICK_MOVES[move].mailbox === mailbox;
+// A one-click key on a message already in its target, or on our own mail as spam, does nothing, so the view stays.
+export function canMoveOneClick(mailbox: string, move: OneClickMove): boolean {
+    return move === 'spam' ? canReportSpam(mailbox) : ONE_CLICK_MOVES[move].mailbox !== mailbox;
 }
 
 // A delete from Trash is for good, so it asks first, with the emails it would remove.
@@ -250,7 +256,7 @@ export function useMailActions(): MailActions {
     // One toast and one Undoable for every message that moved.
     const moveEmailsByIdsWithUndo = async (emailIds: string[], move: OneClickMove) => {
         const { mailbox, wording } = ONE_CLICK_MOVES[move];
-        const emails = (await emailsByIds(emailIds)).filter((e) => !isAlreadyIn(e.mailbox, move));
+        const emails = (await emailsByIds(emailIds)).filter((e) => canMoveOneClick(e.mailbox, move));
         const results = await Promise.allSettled(emails.map((mail) => moveMail.mutateAsync({ email: mail, mailbox })));
         const moved = emails.filter((_, i) => results[i].status === 'fulfilled');
         if (moved.length > 0) {
@@ -266,7 +272,7 @@ export function useMailActions(): MailActions {
     const moveEmailByIdOnly = async (emailId: string, move: OneClickMove) => {
         const { mailbox, wording } = ONE_CLICK_MOVES[move];
         const email = await getEmailById(emailId);
-        if (!email) return;
+        if (!email || !canMoveOneClick(email.mailbox, move)) return;
         const action: Undoable = { kind: 'move', items: [{ emailId, from: email.mailbox }] };
         lastAction.current = action;
         void moveMail.mutateAsync({ email, mailbox }).then(
