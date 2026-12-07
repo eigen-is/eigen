@@ -1,5 +1,6 @@
 // The shapes the mail app and its API share: an address, a parsed message and its list row, a draft and what a save and
-// a send answer. The routes return them and the mail hooks read them.
+// a send answer. The routes return them and the mail hooks read them. A few rules on them live here too, such as
+// the name a part goes by, so the server and the reader agree.
 
 import type { ImipMethod } from './calendar';
 import type { AttachmentReference } from './drive-reference';
@@ -41,19 +42,19 @@ export type Attachment = {
     // The charset the part declares, kept for text parts: the bytes are not UTF-8 unless they say so.
     charset?: string;
     calendarMethod?: ImipMethod;
-    // The invitation sent as the body, which a calendar file in the same message repeats. The invite card draws it.
+    // The invitation sent as the body, which a calendar file in the same message repeats.
     invitationBody?: boolean;
     // Set on text/calendar attachments in the message-detail payload; null = unparseable or too large.
     calendarInvite?: CalendarInvite | null;
 };
 
 // The one name for a part (chip, Content-Disposition, saved file); sender-written, so basename only.
-export function mailAttachmentName(att: Pick<Attachment, 'filename'>, index: number): string {
+export function mailAttachmentName(att: Pick<Attachment, 'filename' | 'contentType'>, index: number): string {
     const name = (att.filename ?? '').replace(/\p{Cc}/gu, '').replace(/^.*[/\\]/, '');
-    return name || `attachment-${index + 1}`;
+    return name || `attachment-${index + 1}${isCalendarPart(att) ? '.ics' : ''}`;
 }
 
-// The one test for "this part is an invitation", such as for the invite widget and the iMIP scan.
+// The one test for "this part is an invitation".
 export function isCalendarPart(att: Pick<Attachment, 'contentType'>): boolean {
     return isIcsMime(att.contentType);
 }
@@ -132,14 +133,12 @@ export type EmailDraft = Omit<Email, 'to' | 'cc' | 'bcc'> & {
     bcc?: AddressObject;
 };
 
-// Drafts are produced by our own serializer, so to/cc/bcc are always a single AddressObject
-// (never an array). TS can't infer this from isDraft alone — this guard asserts the invariant.
+// Our own serializer writes a draft's to, cc and bcc as one AddressObject each, which TS can't infer from isDraft.
 export function isEmailDraft(email: Email | null | undefined): email is EmailDraft {
     return !!email?.isDraft;
 }
 
-// Result of a send: the finalized draft plus the addresses whose per-recipient copy failed
-// delivery. `failedRecipients` is present only when a partial failure occurred.
+// A send's draft, plus the addresses whose own copy failed when only some did.
 export type SentMailResult = EmailDraft & { failedRecipients?: string[] };
 
 // What importing one `.eml` yields: the message it became, by the id every other mail route addresses.

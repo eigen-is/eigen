@@ -148,18 +148,13 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
     if (message.envelope) options.envelope = { from: from.address, to: message.envelope.to };
     if (message.attachments?.length) options.attachments = message.attachments;
     if (message.icalEvent) {
-        // Build iMIP MIME: text/calendar in multipart/alternative + application/ics attachment.
-        // Use raw alternative with base64 to avoid quoted-printable mangling iCal = signs.
-        const icsBuffer = Buffer.from(message.icalEvent.content, 'utf-8');
-        const icsBase64 = icsBuffer.toString('base64');
+        // Apple Mail shows each calendar part as an invitation, so the event goes once, as the body (RFC 6047).
         options.alternatives = [
             {
-                raw: `Content-Type: ${ICS_MIME}; charset=utf-8; method=${message.icalEvent.method}\r\nContent-Transfer-Encoding: base64\r\n\r\n${icsBase64}`,
+                content: message.icalEvent.content,
+                contentType: `${ICS_MIME}; charset=utf-8; method=${message.icalEvent.method}`,
+                contentTransferEncoding: 'base64',
             },
-        ];
-        options.attachments = [
-            ...(options.attachments ?? []),
-            { filename: 'invite.ics', content: icsBuffer, contentType: 'application/ics' },
         ];
     }
     return options;
@@ -171,8 +166,7 @@ export async function sendMailOrThrow(message: OutboundMail): Promise<void> {
 }
 
 export async function sendMail(message: OutboundMail): Promise<boolean> {
-    // Skip outbound delivery in dev/test unless an SMTP host is explicitly configured, and always
-    // in demo mode (a demo box has no MTA — a real send would throw on every share/invite/iMIP).
+    // A demo box has no MTA, nor has dev without a mail host, and a real send would throw on every share or invite.
     if ((!isProduction() && !smtpHost()) || isDemo()) {
         const { from } = buildMailOptions(message);
         console.log('[DEV] Skipping email:', { from, to: message.to, subject: message.subject });
@@ -189,9 +183,6 @@ export async function sendMail(message: OutboundMail): Promise<boolean> {
     }
 }
 
-// Builds the RFC822 bytes for `message` without sending. Used for local maildir delivery
-// (welcome mail) where we want nodemailer's header encoding (RFC 2047), correct multipart
-// boundaries, and per-part Content-Transfer-Encoding but don't need to go over SMTP.
 export async function composeRfc822(message: OutboundMail): Promise<Buffer> {
     return new MailComposer(buildMailOptions(message)).compile().build();
 }

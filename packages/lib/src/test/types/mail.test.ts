@@ -3,32 +3,42 @@ import { isIcsMime } from '../../types/file-kinds';
 import { isCalendarPart, mailAttachmentName } from '../../types/mail';
 
 describe('mailAttachmentName', () => {
+    const named = (filename: string | undefined, index: number) =>
+        mailAttachmentName({ filename, contentType: 'application/pdf' }, index);
+
     test('returns the part filename when it has one', () => {
-        expect(mailAttachmentName({ filename: 'invoice.pdf' }, 0)).toBe('invoice.pdf');
+        expect(named('invoice.pdf', 0)).toBe('invoice.pdf');
     });
 
     test('falls back to a 1-based hyphenated name when the part carries no filename', () => {
-        expect(mailAttachmentName({ filename: undefined }, 0)).toBe('attachment-1');
-        expect(mailAttachmentName({ filename: undefined }, 1)).toBe('attachment-2');
+        expect(named(undefined, 0)).toBe('attachment-1');
+        expect(named(undefined, 1)).toBe('attachment-2');
+    });
+
+    test('gives a filename-less calendar part the .ics extension, so a download or forward opens as an invitation', () => {
+        expect(
+            mailAttachmentName({ filename: undefined, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }, 2),
+        ).toBe('attachment-3.ics');
+        expect(mailAttachmentName({ filename: 'talk.ics', contentType: 'text/calendar' }, 0)).toBe('talk.ics');
     });
 
     test('treats an empty filename as missing', () => {
-        expect(mailAttachmentName({ filename: '' }, 2)).toBe('attachment-3');
+        expect(named('', 2)).toBe('attachment-3');
     });
 
     test('keeps only the basename of a sender-supplied path', () => {
-        expect(mailAttachmentName({ filename: '../../../etc/evil.txt' }, 0)).toBe('evil.txt');
-        expect(mailAttachmentName({ filename: 'C:\\Windows\\System32\\evil.dll' }, 0)).toBe('evil.dll');
+        expect(named('../../../etc/evil.txt', 0)).toBe('evil.txt');
+        expect(named('C:\\Windows\\System32\\evil.dll', 0)).toBe('evil.dll');
     });
 
     test('falls back when the name is nothing but separators', () => {
-        expect(mailAttachmentName({ filename: '///' }, 3)).toBe('attachment-4');
-        expect(mailAttachmentName({ filename: '../../' }, 0)).toBe('attachment-1');
+        expect(named('///', 3)).toBe('attachment-4');
+        expect(named('../../', 0)).toBe('attachment-1');
     });
 
     test('strips control characters that would forge a header line', () => {
-        expect(mailAttachmentName({ filename: 'in\r\nvoice.pdf' }, 0)).toBe('invoice.pdf');
-        expect(mailAttachmentName({ filename: '\u007f' }, 0)).toBe('attachment-1');
+        expect(named('in\r\nvoice.pdf', 0)).toBe('invoice.pdf');
+        expect(named('\u007f', 0)).toBe('attachment-1');
     });
 });
 

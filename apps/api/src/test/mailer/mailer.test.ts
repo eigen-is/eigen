@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { getOrgName } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { buildMailOptions, createTransport } from '../../lib/mailer/mailer';
+import { buildMailOptions, composeRfc822, createTransport } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 
 // nodemailer's Transporter type does not surface the resolved options the factory built, so the
@@ -188,5 +188,63 @@ describe('mail from a person', () => {
         const raw = (await node.build()).toString();
         expect(raw).toContain(`From: Alice via ${getOrgName()} <eigen@acme.nl>`);
         expect(raw).toContain('Reply-To: Alice <alice@gmail.com>');
+    });
+});
+
+describe('an invitation', () => {
+    const ics = [
+        'BEGIN:VCALENDAR',
+        'METHOD:CANCEL',
+        'BEGIN:VEVENT',
+        'UID:talk@example.com',
+        'END:VEVENT',
+        'END:VCALENDAR',
+    ];
+
+    // Apple Mail shows each calendar part as its own invitation, so a second copy as a file reads as two.
+    test('carries its calendar once, as the text/calendar alternative beside the text and the HTML', async () => {
+        const raw = (
+            await composeRfc822({
+                to: [{ name: '', address: 'bob@example.com' }],
+                subject: 'Canceled: Talk',
+                text: 't',
+                html: '<p>t</p>',
+                icalEvent: { method: 'CANCEL', content: ics.join('\r\n') },
+            })
+        ).toString();
+        const boundary = raw.match(/^Content-Type: multipart\/alternative;\s+boundary="([^"]+)"/m)?.[1];
+        const alternatives = raw.split(`--${boundary}`).map((part) => part.match(/^Content-Type: ([^\r\n]+)/m)?.[1]);
+
+        expect(raw.match(/^Content-Type: (text\/calendar|application\/ics)/gim)).toEqual([
+            'Content-Type: text/calendar',
+        ]);
+        expect(alternatives).toContain('text/calendar; charset=utf-8; method=CANCEL');
+        expect(alternatives).toContain('text/plain; charset=utf-8');
+    });
+
+    // A line over 998 characters gets folded by Postfix after OpenDKIM signed it, so the receiver sees dkim=fail.
+    test('wraps a long calendar at 76 characters a line, and it decodes back to the event', async () => {
+        const description = `DESCRIPTION:${'Agenda: budget, hiring and the roadmap. '.repeat(40)}`;
+        const event = [...ics.slice(0, 4), description, ...ics.slice(4)].join('\r\n');
+        const raw = (
+            await composeRfc822({
+                to: [{ name: '', address: 'bob@example.com' }],
+                subject: 'Invitation: Talk',
+                text: 't',
+                html: '<p>t</p>',
+                icalEvent: { method: 'REQUEST', content: event },
+            })
+        ).toString();
+        const boundary = raw.match(/^Content-Type: multipart\/alternative;\s+boundary="([^"]+)"/m)?.[1];
+        const parts = raw.split(`--${boundary}`);
+        const calendar = parts.find((part) => /^Content-Type: text\/calendar/m.test(part)) ?? '';
+        const [headers = '', body = ''] = calendar.split('\r\n\r\n');
+
+        expect(event.length).toBeGreaterThan(1000);
+        expect(parts.at(-2)).toBe(calendar);
+        expect(headers).toMatch(/^Content-Type: text\/calendar; charset=utf-8; method=REQUEST$/m);
+        expect(headers).toMatch(/^Content-Transfer-Encoding: base64$/m);
+        expect(body.split('\r\n').filter((line) => line.length > 76)).toEqual([]);
+        expect(Buffer.from(body, 'base64').toString('utf-8')).toBe(event);
     });
 });

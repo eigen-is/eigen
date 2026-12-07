@@ -48,15 +48,17 @@ async function filesOf(mail: OutboundMail) {
     };
 }
 
-test('an invitation built the way Eigen sends one lists only its invite.ics', async () => {
-    const { parsed, preview } = await filesOf({ ...base, icalEvent: { method: 'REQUEST', content: ICS } });
+test('an invitation built the way Eigen sends one is the body alone, and keeps it as its file', async () => {
+    const { parsed, preview, hasAttachments } = await filesOf({
+        ...base,
+        icalEvent: { method: 'REQUEST', content: ICS },
+    });
 
-    expect(preview).toEqual(['invite.ics']);
-    // The invite card and the calendar still read the body part, which the reader's chips and a forward skip.
     expect(parsed.attachments.map(({ contentType, invitationBody }) => ({ contentType, invitationBody }))).toEqual([
-        { contentType: 'text/calendar', invitationBody: true },
-        { contentType: 'application/ics', invitationBody: undefined },
+        { contentType: 'text/calendar', invitationBody: undefined },
     ]);
+    expect(preview).toHaveLength(1);
+    expect(hasAttachments).toBe(true);
 });
 
 test('an invitation that is only the body, as Outlook sends it, keeps the calendar part as its file', () => {
