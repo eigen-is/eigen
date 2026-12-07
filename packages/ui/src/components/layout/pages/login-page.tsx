@@ -60,7 +60,15 @@ const guestCodeSchema = z.object({
     otp: z.string().min(6, 'Code must be 6 digits'),
 });
 
-export function LoginPage({ email: initialEmail, error }: { email?: string; error?: string } = {}) {
+export function LoginPage({
+    email: initialEmail,
+    error,
+    sso = true,
+}: {
+    email?: string;
+    error?: string;
+    sso?: boolean;
+} = {}) {
     const { appName } = useApp();
     const { data: config, isPending: isConfigPending } = usePublicConfig();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
@@ -102,7 +110,7 @@ export function LoginPage({ email: initialEmail, error }: { email?: string; erro
                         </TabsTrigger>
                     </TabsList>
                     <TabsContent value="signin">
-                        <MemberSignIn ssoDomains={config?.ssoDomains ?? []} />
+                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} />
                     </TabsContent>
                     <TabsContent value="guest">
                         <GuestLoginForm initialEmail={initialEmail} />
