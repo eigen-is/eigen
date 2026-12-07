@@ -2,6 +2,7 @@
 // or a sign-in code. Each returns an OutboundMail for sendMail: the HTML in the shared email shell, and a
 // plain-text version of the same message.
 
+import { formatDayMonth, formatTime } from '@workspace/lib/date';
 import { escapeHtml, stripTagsServer } from '@workspace/lib/html';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from '@workspace/lib/types/drive';
@@ -176,6 +177,36 @@ export function composeOtpEmail(
         to: [{ name: recipient.name, address: recipient.email }],
         subject,
         text: lines.join('\n'),
+        html,
+    };
+}
+
+// No link, so a phishing mail dressed as this one stands out: the admin is named by address, since their name could
+// hold one. No admin means the server's command line removed it.
+export function composeTwoFactorRemovedEmail(
+    recipient: { name: string; email: string },
+    admin: { email: string } | null,
+    at: Date,
+    orgName: string,
+): OutboundMail {
+    const subject = '2FA was removed from your account';
+    const who = admin?.email ?? 'Whoever runs this server, from its command line,';
+    const when = `${formatDayMonth(at, { year: true, timeZone: 'UTC' })} at ${formatTime(at, 'UTC')} UTC`;
+    const paragraphs = [
+        `${who} removed two-factor authentication (2FA) from your ${orgName} account on ${when}.`,
+        'You now sign in with your password alone, and your mail, calendar and file apps accept your account password. To turn 2FA back on, open Two-factor authentication in Space.',
+        "If you didn't expect this, tell an admin.",
+    ];
+    const html = renderEigenEmail({
+        title: subject,
+        bodyHtml: paragraphs
+            .map((paragraph) => `<p style="font-size:14px;line-height:1.5">${escapeHtml(paragraph)}</p>`)
+            .join(''),
+    });
+    return {
+        to: [{ name: recipient.name, address: recipient.email }],
+        subject,
+        text: paragraphs.join('\n\n'),
         html,
     };
 }

@@ -21,8 +21,9 @@ import {
     getSessionFromCtx,
 } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
 import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
@@ -378,6 +379,19 @@ export function authDeleteUserReferences(userId: string): void {
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+}
+
+// Every browser the user ticked Trust this device in, which better-auth keeps as verification rows. It takes the
+// handle so a caller can run it inside its own transaction.
+export function forgetTrustedDevices(
+    db: BaseSQLiteDatabase<'sync', void, Record<string, unknown>>,
+    userId: string,
+): void {
+    db.delete(authSchema.verification)
+        .where(
+            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
+        )
+        .run();
 }
 
 // The server backup's copy, through the handle the server writes with.
