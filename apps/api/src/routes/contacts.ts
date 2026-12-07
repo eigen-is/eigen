@@ -83,15 +83,6 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
         },
         { auth: true },
     )
-    .get(
-        '/contacts/:ownerId/contacts/:id',
-        async ({ params, user }): Promise<Contact | null> => {
-            requireNonGuest(user);
-            const contacts = await resolveContacts(user, params.ownerId);
-            return await contacts.getContactById(params.id);
-        },
-        { auth: true },
-    )
     .post(
         '/contacts/:ownerId/contacts',
         async ({ params, body, user }): Promise<string> => {

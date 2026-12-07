@@ -8,6 +8,12 @@ import { getUserById, updateUser } from '../../lib/user';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
+// A card reads back through the list, the one read of a card the web app makes.
+async function readContact(token: string, ownerId: string, id: string): Promise<Contact> {
+    const list = await assertJson<Contact[]>(await authedRequest(token, `/contacts/${ownerId}/contacts`));
+    return findOrFail(list, (c) => c.id === id);
+}
+
 describe('Contacts', () => {
     let ctx: TestContext;
     let contactId: string;
@@ -47,21 +53,8 @@ describe('Contacts', () => {
             contactId = charlie.id;
         });
 
-        test('get contact by id', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const data = await assertJson<Contact>(res);
-            expect(data.firstName).toBe('Charlie');
-        });
-
         test('update contact', async () => {
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const before = await assertJson<Contact>(beforeRes);
+            const before = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
 
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -80,11 +73,7 @@ describe('Contacts', () => {
             );
             expect(res.status).toBe(200);
 
-            const getRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const updated = await assertJson<Contact>(getRes);
+            const updated = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
             expect(updated.lastName).toBe('Updated');
         });
 
@@ -132,8 +121,7 @@ describe('Contacts', () => {
                 body: JSON.stringify({ firstName: 'C0', lastName: 'Notes', email: ['c0@test.eigen.is'], phone: [] }),
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
-            const beforeRes = await authedRequest(token, `${base}/${id}`);
-            const etag = (await assertJson<Contact>(beforeRes)).etag;
+            const { etag } = await readContact(token, ctx.alice.user.id, id);
 
             const putRes = await authedRequest(token, `${base}/${id}`, {
                 method: 'PUT',
@@ -181,8 +169,7 @@ describe('Contacts', () => {
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
 
-            const beforeRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`);
-            const staleEtag = (await assertJson<Contact>(beforeRes)).etag;
+            const staleEtag = (await readContact(token, ctx.alice.user.id, id)).etag;
 
             const first = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`, {
                 method: 'PUT',
@@ -228,7 +215,7 @@ describe('Contacts', () => {
                 }),
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
-            const loaded = await assertJson<Contact>(await authedRequest(token, `${url}/${id}`));
+            const loaded = await readContact(token, ctx.alice.user.id, id);
 
             const save = (lastName: string) =>
                 authedRequest(token, `${url}/${id}`, {
@@ -245,7 +232,7 @@ describe('Contacts', () => {
             const [first, second] = await Promise.all([save('First'), save('Second')]);
 
             expect([first.status, second.status].sort()).toEqual([200, 412]);
-            const stored = await assertJson<Contact>(await authedRequest(token, `${url}/${id}`));
+            const stored = await readContact(token, ctx.alice.user.id, id);
             expect(stored.lastName).toBe(first.status === 200 ? 'First' : 'Second');
             expect(stored.etag).not.toBe(loaded.etag);
         });
@@ -455,9 +442,6 @@ describe('Contacts', () => {
             const listRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`);
             const all = await assertJson<Contact[]>(listRes);
             expect(findOrFail(all, (c) => c.id === roundTripContactId).labels).toEqual([roundTripLabelId]);
-
-            const byIdRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${roundTripContactId}`);
-            expect((await assertJson<Contact>(byIdRes)).labels).toEqual([roundTripLabelId]);
         });
     });
 
@@ -525,7 +509,7 @@ describe('Contacts', () => {
                 });
                 expect(create.status).toBe(507);
 
-                const fat = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
+                const fat = await readContact(token, ctx.alice.user.id, fatId);
                 const grow = await authedRequest(token, `${url}/${fatId}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
@@ -544,7 +528,7 @@ describe('Contacts', () => {
                 });
                 expect(edit.status).toBe(200);
 
-                const edited = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
+                const edited = await readContact(token, ctx.alice.user.id, fatId);
                 const shrink = await authedRequest(token, `${url}/${fatId}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },

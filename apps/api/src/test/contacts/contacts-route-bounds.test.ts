@@ -63,8 +63,9 @@ describe('the REST contact bounds against what a CardDAV PUT stores', () => {
         });
         expect(res.status).toBe(200);
 
-        const saved = await assertJson<Contact>(
-            await authedRequest(user.sessionToken, `/contacts/${user.id}/contacts/${stored.id}`),
+        const saved = findOrFail(
+            await assertJson<Contact[]>(await authedRequest(user.sessionToken, `/contacts/${user.id}/contacts`)),
+            (c) => c.id === stored.id,
         );
         expect(saved.notes).toBe('Edited in the web app');
         expect(saved.firstName).toBe(stored.firstName);
