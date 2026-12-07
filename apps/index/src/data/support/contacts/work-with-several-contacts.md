@@ -5,7 +5,7 @@ type: how-to
 tags: [contacts, select, delete, labels, organize]
 related: [contacts/labels-and-groups, contacts/edit-or-delete, contacts/email-or-chat-a-contact]
 order: 80
-updated: 2026-11-26
+updated: 2026-12-07
 ---
 
 You can act on more than one contact at a time. Pick a group in the list, then delete them or change their labels in a single step.
@@ -35,6 +35,8 @@ If you right-click a row that is not selected, that row becomes the selection an
 
 Pressing **Delete** or **Backspace** with the list in focus opens the same dialog on the whole selection.
 
+The contacts leave the list straight away, however many you selected. If some of them can't be deleted, they come back and one message counts them, such as "3 of 200 contacts couldn't be deleted".
+
 Deleting is permanent, as it is for a single contact. See [Edit or delete a contact](/support/contacts/edit-or-delete).
 
 **Delete** is not offered when your own contact card is part of the selection, because that card cannot be deleted. Cmd-click it to drop it from the selection, and the option comes back.
@@ -48,6 +50,8 @@ Deleting is permanent, as it is for a single contact. See [Edit or delete a cont
    - A dash means only some of them have it.
    - No mark means none of them has it.
 4. Click a label name. A label with a dash or no mark is added to everyone in the selection. A label with a tick is removed from everyone.
+
+The change shows straight away. If some contacts can't be changed, one message counts them.
 
 Labels have to exist before you can assign them, and you can also drag a selection onto a label in the sidebar. See [Organize contacts with labels](/support/contacts/labels-and-groups).
 
