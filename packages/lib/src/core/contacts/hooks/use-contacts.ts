@@ -7,7 +7,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { contactsApi, getContactsAvatarUploadUrl } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { inTurns, reportFailed } from '@workspace/lib/bulk';
+import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Contact, CreateContactInput, UpdateContactInput } from '@workspace/lib/types/contact';
@@ -181,9 +181,8 @@ function onStaleUpdate(queryClient: QueryClient, ownerId: string) {
         );
 }
 
-// A list answer that lands after the patch would undo it, so a fetch with data is cancelled first; a first load keeps
-// loading, since a cancelled first load never restarts. A card the patch returns undefined for leaves the list, and a
-// list that doesn't change isn't set, since set data counts as fresh and would drop a refetch that was due.
+// A card the patch returns undefined for leaves the list, and a list that doesn't change isn't set, since set data
+// counts as fresh and would drop a refetch that was due.
 async function cancelListAndPatch(
     queryClient: QueryClient,
     ownerId: string,
@@ -191,7 +190,7 @@ async function cancelListAndPatch(
     patch: (contact: Contact) => Contact | undefined,
 ): Promise<void> {
     const queryKey = contactKeys.lists(ownerId);
-    await queryClient.cancelQueries({ queryKey, predicate: (query) => query.state.data !== undefined });
+    await cancelLoaded(queryClient, [queryKey]);
     const named = new Set(ids);
     queryClient.setQueryData<Contact[]>(queryKey, (contacts) => {
         if (!contacts) return undefined;
