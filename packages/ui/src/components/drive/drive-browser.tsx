@@ -136,6 +136,7 @@ export function DriveBrowser({
                     hideActions
                     hideHeader={hideHeader}
                     onSelectionChange={onSelectionChange}
+                    ancestorBreadcrumb={breadcrumbPaths}
                     sort={sort}
                 />
             </div>

@@ -63,7 +63,7 @@ async function renderTable(hideHeader: boolean) {
     function Table() {
         const [, setVersion] = useState(0);
         table.redraw = () => setVersion((v) => v + 1);
-        return createElement(DriveTable, { items: FILES, hideHeader });
+        return createElement(DriveTable, { items: FILES, hideHeader, ancestorBreadcrumb: [] });
     }
     ({ unmount } = await renderInDocument(createElement(Table)));
     await act(async () => table.redraw());

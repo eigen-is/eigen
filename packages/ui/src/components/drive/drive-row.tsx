@@ -37,7 +37,7 @@ type DriveRowProps = {
     hideModified?: boolean;
     hideActions?: boolean;
     getItemDate?: (item: DrivePath) => Date | null;
-    ancestorBreadcrumb?: readonly DrivePath[];
+    ancestorBreadcrumb: readonly DrivePath[];
     unreadPathIds?: ReadonlySet<string>;
 };
 

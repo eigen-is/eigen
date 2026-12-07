@@ -78,7 +78,9 @@ export type DriveTableProps = DriveViewProps & {
     // whose rows have no actions.
     hideActions?: boolean;
     date?: DriveListDate;
-    ancestorBreadcrumb?: readonly DrivePath[];
+    // The listed folder's chain, which each row's share summary reads for what the folders above grant, so no
+    // row fetches a chain of its own.
+    ancestorBreadcrumb: readonly DrivePath[];
     sort?: DriveSortControl;
 };
 

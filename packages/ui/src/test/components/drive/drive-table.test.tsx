@@ -35,7 +35,11 @@ const ITEMS = ['a', 'b', 'c'].map((id) =>
 
 async function renderTable(activeItemId?: string) {
     ({ unmount } = await renderInDocument(
-        createElement(AuthProvider, null, createElement(DriveTable, { items: ITEMS, activeItemId })),
+        createElement(
+            AuthProvider,
+            null,
+            createElement(DriveTable, { items: ITEMS, activeItemId, ancestorBreadcrumb: [] }),
+        ),
     ));
     const list = document.querySelector('[role="grid"]');
     if (!(list instanceof HTMLElement)) throw new Error('no table');
