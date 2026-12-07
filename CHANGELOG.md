@@ -11,6 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Spam empties itself in Mail** — a message is deleted for good once it has been in Spam for at least 30 days, and a line at the top of Spam says so. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Single sign-on in Admin** — the server's owner adds your organization's login system, such as authentik or Keycloak, for one email domain, and admins choose which members may sign in through it. The login page gets its button in a later version. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A public demo server** — `./eigen setup --demo` sets up a demo anyone can enter without an account, with the festival crew's files, mail and calendars, and prints how to turn on its hourly reset. A demo hosts and sends no mail
+- **Undo in Mail with Ctrl+Z** — Ctrl+Z, or ⌘Z on a Mac, undoes your last change to mail, as **z** does. In the search box or a message you are writing it undoes your typing
 
 ### Changed
 
@@ -22,6 +23,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Invitations in Apple Mail** — an invitation, update, cancellation or reply from Calendar shows once in Apple Mail on a Mac, iPhone or iPad, not twice
+- **Large selections in Mail** — archiving, deleting, moving or marking thousands of selected messages takes effect at once, instead of changing only some of them or showing the login page. One message counts any that couldn't be changed
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 - **Report spam in Mail** — Sent and Drafts don't offer **Report spam**, and reporting a selection leaves their messages where they are
