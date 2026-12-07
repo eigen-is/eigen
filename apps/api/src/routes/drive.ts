@@ -15,11 +15,11 @@ import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
-import { eigenDocTypeSchema } from './shared-schemas';
+import { bulkIdsSchema, eigenDocTypeSchema } from './shared-schemas';
 
-// The paths a move, copy, trash, restore or delete forever acts on, always a list, even of one. A deep copy or a large
-// list sends nothing for longer than the idle timeout, so each route lifts it: the client would retry and act twice.
-const PathIdsSchema = t.Array(t.String({ maxLength: 255 }), { minItems: 1, maxItems: MAX_BULK_PATH_IDS });
+// A move, copy, trash, restore or delete forever names its paths in one list. A deep copy or a long list sends nothing
+// for longer than the idle timeout, so each of these routes lifts it: the client would retry and act twice.
+const PathIdsSchema = bulkIdsSchema(MAX_BULK_PATH_IDS);
 
 export const driveRouter = new Elysia({ name: 'drive' })
     .use(betterAuth)
