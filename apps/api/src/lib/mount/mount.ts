@@ -663,92 +663,51 @@ export class Mount {
         >,
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
-        if (updates.name !== undefined) {
-            updates.name = validateName(updates.name);
-        }
-        const values: Partial<typeof paths.$inferInsert> = { ...updates };
+        if (updates.name !== undefined) updates.name = validateName(updates.name);
+        // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
+        const set: Partial<typeof paths.$inferInsert> = { updatedAt: new Date(), ...updates };
 
-        // The name the unique index may refuse the UPDATE on. It stays empty only when neither the name nor the
-        // parent changes, and then the index can't fire.
-        let targetName = updates.name ?? '';
-
-        // Both branches below write the row this way. On `local` it runs once the bytes have moved, so
-        // a refused disk rename writes nothing.
-        const writeRow = async (): Promise<void> => {
-            // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
-            const set = { updatedAt: new Date(), ...values };
-            const targetParentId = updates.parentId;
-            try {
-                if (updates.name === undefined && targetParentId === undefined) {
-                    // An ACL goes only onto a live row, so a trash that landed after the caller's check never
-                    // reaches a new sharee.
-                    const live = updates.acl !== undefined ? isNull(paths.trashedAt) : undefined;
-                    const written = await this.db
-                        .update(paths)
-                        .set(set)
-                        .where(and(eq(paths.id, pathId), live))
-                        .returning({ id: paths.id })
-                        .get();
-                    if (live && !written) throw new ApiError(404, 'File is in trash');
-                } else {
-                    // One synchronous transaction, so no trash or opposite move lands between the checks
-                    // and the UPDATE.
-                    this.db.transaction((tx) => {
-                        this.assertMovableInTx(tx, pathId, targetParentId);
-                        sizes.shiftSizesAround(tx, pathId, () =>
-                            tx.update(paths).set(set).where(eq(paths.id, pathId)).run(),
-                        );
-                    });
-                }
-            } catch (e) {
-                rethrowPathWriteError(e, targetName);
-            }
-        };
-
-        let wroteUnderLock = false;
-        if (updates.name !== undefined || updates.parentId !== undefined) {
+        if (updates.name === undefined && updates.parentId === undefined) {
+            // An ACL goes only onto a live row, so a trash that landed after the caller's check never reaches a new
+            // sharee.
+            const live = updates.acl !== undefined ? isNull(paths.trashedAt) : undefined;
+            const written = this.db
+                .update(paths)
+                .set(set)
+                .where(and(eq(paths.id, pathId), live))
+                .returning({ id: paths.id })
+                .get();
+            if (live && !written) throw new ApiError(404, 'File is in trash');
+        } else if (this.isPathBased && this.storage.rename) {
+            const rename = this.storage.rename.bind(this.storage);
+            await this.withPathLock(pathId, () =>
+                this.withTreeExclusive(async () => {
+                    // Read under the locks, so a move of this item that took them first counts.
+                    const current = await this.getActivePath(pathId);
+                    // A rename or move of the root writes nothing.
+                    if (current.parentId === null) return;
+                    const oldKey = await this.getStorageKey(pathId);
+                    const name = updates.name ?? path.posix.basename(oldKey);
+                    const parentId = updates.parentId ?? current.parentId;
+                    const newKey = await this.resolveWriteKey(parentId, name);
+                    const writeRow = async () => this.writePlace(pathId, { ...set, file: name }, name);
+                    if (oldKey === newKey) return writeRow();
+                    // Checked before the bytes move. A disk rename would replace a sibling that raced in at the
+                    // target, and a rename into its own subtree throws a bare EINVAL.
+                    this.assertUniqueName(parentId, name, pathId);
+                    this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
+                    await claimDiskKey(this, rename, pathId, parentId, newKey, oldKey);
+                    await renameThenWriteRow(rename, oldKey, newKey, writeRow);
+                }),
+            );
+        } else {
             const current = await this.getPath(pathId);
-            if (current) {
-                const targetParent = updates.parentId ?? current.parentId;
-                targetName = updates.name ?? current.name;
-                const renameFn = this.storage.rename;
-                if (this.isPathBased && renameFn) {
-                    wroteUnderLock = true;
-                    await this.withPathLock(pathId, () =>
-                        this.withTreeExclusive(async () => {
-                            const oldPath = await this.getStorageKey(pathId);
-                            // Only the root has the empty key. A rename or move of the root writes nothing.
-                            if (!oldPath) return;
-                            if (updates.name !== undefined) {
-                                values.file = targetName;
-                            }
-                            const parentKey = updates.parentId
-                                ? await this.getStorageKey(updates.parentId)
-                                : path.posix.dirname(oldPath);
-                            const newPath = path.posix.join(parentKey, values.file ?? path.posix.basename(oldPath));
-                            if (oldPath === newPath) {
-                                await writeRow();
-                                return;
-                            }
-                            // Checked before the bytes move. A disk rename would replace a sibling that raced
-                            // in at the target, and a rename into its own subtree throws a bare EINVAL.
-                            const parentId = updates.parentId ?? (await this.getPath(pathId))?.parentId;
-                            const newName = path.posix.basename(newPath);
-                            if (parentId) this.assertUniqueName(parentId, newName, pathId);
-                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
-                            const rename = renameFn.bind(this.storage);
-                            if (parentId) await claimDiskKey(this, rename, pathId, parentId, newPath, oldPath);
-                            await renameThenWriteRow(rename, oldPath, newPath, writeRow);
-                        }),
-                    );
-                } else if (targetParent) {
-                    // On `local` the name is checked under the tree lock instead, so a rename queued ahead counts.
-                    this.assertUniqueName(targetParent, targetName, pathId);
-                }
-            }
+            if (!current) throw new ApiError(404, 'Path not found');
+            const name = updates.name ?? current.name;
+            const parentId = updates.parentId ?? current.parentId;
+            if (parentId) this.assertUniqueName(parentId, name, pathId);
+            this.writePlace(pathId, set, name);
         }
-
-        if (!wroteUnderLock) await writeRow();
 
         // getPath, not getActivePath, because collab still updates a trashed document's row while it closes.
         const updated = await this.getPath(pathId);
@@ -790,6 +749,19 @@ export class Mount {
             // for a single file.
             const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
             for (const { id, file } of files) await this.removeObject(id, file);
+        }
+    }
+
+    // One synchronous transaction, so no trash or opposite move lands between the checks and the UPDATE. `name` is the
+    // one the unique index may refuse.
+    private writePlace(pathId: string, set: Partial<typeof paths.$inferInsert>, name: string): void {
+        try {
+            this.db.transaction((tx) => {
+                this.assertMovableInTx(tx, pathId, set.parentId);
+                sizes.shiftSizesAround(tx, pathId, () => tx.update(paths).set(set).where(eq(paths.id, pathId)).run());
+            });
+        } catch (e) {
+            rethrowPathWriteError(e, name);
         }
     }
 

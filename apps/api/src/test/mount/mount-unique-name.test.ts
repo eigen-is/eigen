@@ -311,9 +311,10 @@ describe('concurrent same-name create → exactly one 409', () => {
         const tempId = crypto.randomUUID();
         const { size, hash } = await writeTempWithHash(mount.getTempPath(tempId), Buffer.from('upload'));
 
-        const [rename, upload] = await Promise.allSettled([
-            mount.updatePath(renamed, { name: target }),
+        // The upload takes its locks as it is called, so it is called first.
+        const [upload, rename] = await Promise.allSettled([
             mount.createFileFromTemp(rootId, 'y.txt', 'text/plain', size, hash, tempId),
+            mount.updatePath(renamed, { name: target }),
         ]);
 
         expect(rename.status).toBe('rejected');
@@ -335,9 +336,9 @@ describe('concurrent same-name create → exactly one 409', () => {
         const renamed = await mount.createFolder(rootId, 'Old');
         await seedFile(mount, renamed, 'inside.txt', 'text/plain', 6, Buffer.from('inside'));
 
-        const [rename, create] = await Promise.allSettled([
-            mount.updatePath(renamed, { name: 'New' }),
+        const [create, rename] = await Promise.allSettled([
             mount.createFolder(rootId, 'New'),
+            mount.updatePath(renamed, { name: 'New' }),
         ]);
 
         expect(rename.status).toBe('rejected');
