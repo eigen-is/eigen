@@ -76,7 +76,7 @@ describe('handleContactsSSEvent — burst', () => {
     });
 
     // A phone syncing for minutes never pauses, and each refetch reloads the whole list.
-    test('a steady stream refetches the list once per max wait', () => {
+    test('a steady stream refetches the list once per max wait', async () => {
         const owner = 'owner-stream';
         const { queryClient, touched } = trackingClient();
         jest.useFakeTimers();
@@ -88,6 +88,8 @@ describe('handleContactsSSEvent — burst', () => {
                     owner,
                 );
                 jest.advanceTimersByTime(100);
+                // The refetch runs once the list's fetches in flight are cancelled or done, a few promises on.
+                await new Promise((resolve) => setImmediate(resolve));
             }
         } finally {
             jest.useRealTimers();
