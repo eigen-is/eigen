@@ -155,9 +155,8 @@ export function EmailList({
         }
     }, [orderedEmails]);
 
-    // Load the next page once the last drawn row nears the end of what is loaded, or at once when a change emptied the
-    // loaded rows. This covers scrolling and j and k, since the cursor's scrollToIndex draws the last rows. No load follows
-    // a failed one, or a load that fails for good would be asked for again forever.
+    // Scrolling and j and k both draw the last rows, so the next page loads as they near the end, or at once when a change
+    // emptied the rows. Never after a failed load, which would be asked for again forever.
     useEffect(() => {
         const last = virtualItems.at(-1);
         const nearEnd = orderedEmails.length === 0 || (last && last.index >= orderedEmails.length - 1 - 6);

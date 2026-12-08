@@ -212,7 +212,6 @@ type TextPreviewGenerator = (priority: TransformPriority) => Promise<PreviewResu
 // The first miss's priority is asked for only on a miss, since deciding it reads the file's ancestors.
 type MissPriority = () => Promise<TransformPriority>;
 
-// A body the parser rejects counts as a corrupt file.
 type CachedTextParser<T> = (cached: PreviewResult) => T;
 
 // The typed previews' payload is the JSON their body holds.

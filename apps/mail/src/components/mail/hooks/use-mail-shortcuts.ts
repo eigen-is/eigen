@@ -275,7 +275,7 @@ export function useMailShortcuts({
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
     // The list's rows, never the open message, whose flags can be stale.
-    const flagTargets = (): readonly EmailSummary[] => {
+    const targets = (): readonly EmailSummary[] => {
         if (openWins) return orderedEmails.filter((e) => e.id === openEmailId);
         if (selectedRows.length > 0) return selectedRows;
         return orderedEmails.filter((e) => e.id === cursorId);
@@ -284,7 +284,7 @@ export function useMailShortcuts({
         'S',
         () => {
             if (starTail.current) return;
-            const rows = flagTargets();
+            const rows = targets();
             // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
             const flagged = rows.some((e) => !e.isFlagged);
             if (rows.length > 0) setFlaggedByIds(rows, flagged);
@@ -292,7 +292,7 @@ export function useMailShortcuts({
         { enabled },
     );
     const setRead = (isRead: boolean) => {
-        const rows = flagTargets();
+        const rows = targets();
         if (rows.length > 0) setReadByIds(rows, isRead);
     };
     useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });

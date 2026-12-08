@@ -1,7 +1,7 @@
 // Handles the mail events from the stream, which always concern the signed-in user's own mail. An event carries the
 // changed message's row, which the tab writes into its cached lists and search hits, so a sync that sends one event
-// per message fetches no list page. Every kind then feeds the refetch this tab's own changes feed. Of the open messages, an event refetches only one whose body or mailbox changed, and one that
-// changes the stored bytes refetches the home size too.
+// per message fetches no list page. Every kind then feeds the refetch this tab's own changes feed. Of the open
+// messages, an event refetches only one whose body or mailbox changed, and a change of stored bytes the home size.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
