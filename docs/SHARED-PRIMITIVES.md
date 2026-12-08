@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2602 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2603 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1259,7 +1259,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1379)
+## Utilities & constants (1380)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1445,6 +1445,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `isBulkChanging` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `allocateLanes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |

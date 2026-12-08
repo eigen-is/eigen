@@ -1,7 +1,7 @@
 // Helpers a domain's change of a whole selection can share on the client, such as Mail's, Contacts' and Drive's.
 // inTurns sends it to a bulk route in turns of at most MAX_BULK_IDS ids, one after another, and gathers what failed
 // into one answer, which reportFailed counts in one toast. cancelLoaded clears the way for the patch a change writes
-// into the cache first.
+// into the cache first, and isBulkChanging holds a refetch until the change is answered.
 
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
@@ -40,6 +40,12 @@ export function reportFailed(noun: { one: string; many: string }, done: string) 
         const what = ids.length === 1 ? noun.one : `${failed.length} of ${ids.length} ${noun.many}`;
         onMutationError(new Error(`${what} couldn't be ${done}`));
     };
+}
+
+// A bulk change of this tab still on its way holds a refetch: a list read before its write would bring back the rows
+// it patched, and its own answer refetches next.
+export function isBulkChanging(queryClient: QueryClient, mutationKey: QueryKey): boolean {
+    return queryClient.isMutating({ mutationKey }) > 0;
 }
 
 // An answer that lands after a patch would undo it, so the fetches with data are cancelled first. A query on its

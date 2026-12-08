@@ -3,7 +3,7 @@
 // tab changed the book.
 
 import type { QueryClient } from '@tanstack/react-query';
-import { cancelLoaded } from '../../bulk';
+import { cancelLoaded, isBulkChanging } from '../../bulk';
 import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
 
@@ -29,12 +29,11 @@ export function invalidateContactList(queryClient: QueryClient, ownerId: string)
     invalidateHomeSize(queryClient, ownerId);
 }
 
-// A bulk change of this tab and the stream's card events share this debounce, so a burst refetches the book once. A
-// change of this tab still on its way holds it, since its own answer comes next. The book's fetch in flight may have
-// read before the change: a shown book's is cancelled, but a first load is waited for and then asked again, or a
-// device syncing card after card would never let it end.
+// A bulk change of this tab and the stream's card events share this debounce, so a burst refetches the book once. The
+// book's fetch in flight may have read before the change: a shown book's is cancelled, but a first load is waited for
+// and then asked again, or a device syncing card after card would never let it end.
 export const invalidateContactsChanged = oncePerBurst((queryClient, ownerId) => {
-    if (queryClient.isMutating({ mutationKey: contactKeys.owner(ownerId) }) > 0) return;
+    if (isBulkChanging(queryClient, contactKeys.owner(ownerId))) return;
     const lists = contactKeys.lists(ownerId);
     const firstLoads = queryClient
         .getQueryCache()
