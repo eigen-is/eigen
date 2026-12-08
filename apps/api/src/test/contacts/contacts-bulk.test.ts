@@ -40,6 +40,10 @@ const uriOf = (contacts: Contacts, id: string) =>
 const cardBytesOf = (contacts: Contacts, id: string) =>
     contacts.db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()?.vcard
         .byteLength ?? 0;
+const changedEvents = (broadcasts: { type: string }[]) =>
+    broadcasts.filter((e) => e.type === SSEventType.CONTACTS_CHANGED).length;
+const cardEvents = (broadcasts: { type: string }[]) =>
+    broadcasts.filter((e) => e.type === SSEventType.CONTACT_UPDATED || e.type === SSEventType.CONTACT_DELETED).length;
 const meId = async (contacts: Contacts) => (await contacts.getMe())?.id ?? '';
 
 async function labelId(contacts: Contacts, name: string): Promise<string> {
@@ -155,17 +159,35 @@ describe('a bulk delete', () => {
         expect(tombstoned.toSorted()).toEqual(firstUris.toSorted());
     }, 60_000);
 
-    test('an id named twice is deleted once: one event, its bytes counted once', async () => {
+    test('an id named twice is deleted once, its bytes counted once', async () => {
         const { instance: contacts } = await makeContacts();
         const [id] = await addMany(contacts, 1, 'twice');
         const sizeBefore = await contacts.size();
         const bytes = cardBytesOf(contacts, id);
-        const announced = spyOn(contacts, 'announce');
 
         expect(await contacts.deleteContacts([id, id])).toEqual({ failed: [] });
 
-        expect(announced.mock.calls).toEqual([[SSEventType.CONTACT_DELETED, id]]);
         expect(await contacts.size()).toBe(sizeBefore - bytes);
+    });
+
+    test('sends one contacts:changed for more cards than one chunk holds, and no event per card', async () => {
+        const { instance: contacts, broadcasts } = await makeContacts();
+        const ids = await addMany(contacts, CARDS_PER_CHUNK + 1, 'event');
+        broadcasts.length = 0;
+
+        expect(await contacts.deleteContacts(ids)).toEqual({ failed: [] });
+
+        expect(changedEvents(broadcasts)).toBe(1);
+        expect(cardEvents(broadcasts)).toBe(0);
+    }, 60_000);
+
+    test('sends no event when nothing was deleted', async () => {
+        const { instance: contacts, broadcasts } = await makeContacts();
+        broadcasts.length = 0;
+
+        expect(await contacts.deleteContacts(['no-such-contact'])).toEqual({ failed: [] });
+
+        expect(broadcasts).toEqual([]);
     });
 
     test('deletes more cards than one chunk holds', async () => {
@@ -278,17 +300,15 @@ describe('a bulk label change', () => {
         expect(labeled.toSorted()).toEqual(first.toSorted());
     }, 60_000);
 
-    test('an id named twice is changed once: one event, its bytes counted once', async () => {
+    test('an id named twice is changed once, its bytes counted once', async () => {
         const { instance: contacts } = await makeContacts();
         const [id] = await addMany(contacts, 1, 'twice');
         const work = await labelId(contacts, 'Work');
         const sizeBefore = await contacts.size();
         const bytesBefore = cardBytesOf(contacts, id);
-        const announced = spyOn(contacts, 'announce');
 
         expect(await contacts.setContactLabel([id, id], work, true)).toEqual({ failed: [] });
 
-        expect(announced.mock.calls).toEqual([[SSEventType.CONTACT_UPDATED, id]]);
         expect(await contacts.size()).toBe(sizeBefore + cardBytesOf(contacts, id) - bytesBefore);
     });
 
@@ -320,6 +340,18 @@ describe('a bulk label change', () => {
         expect(me?.labels).toEqual([work]);
         expect(me?.eigenId).toBe(user.id);
     });
+
+    test('sends one contacts:changed for more cards than one chunk holds, and no event per card', async () => {
+        const { instance: contacts, broadcasts } = await makeContacts();
+        const ids = await addMany(contacts, CARDS_PER_CHUNK + 1, 'event');
+        const work = await labelId(contacts, 'Work');
+        broadcasts.length = 0;
+
+        expect(await contacts.setContactLabel(ids, work, true)).toEqual({ failed: [] });
+
+        expect(changedEvents(broadcasts)).toBe(1);
+        expect(cardEvents(broadcasts)).toBe(0);
+    }, 60_000);
 
     test('a card the label would push past the card ceiling fails, and the others get the label', async () => {
         const { instance: contacts } = await makeContacts();

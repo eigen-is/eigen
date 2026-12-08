@@ -43,7 +43,7 @@ import { CONTACTS_DB_CONFIG } from './db-config';
 import * as labels from './labels';
 import { dbRowToContact, toData } from './mappers';
 import * as schema from './schema';
-import { buildContactEvent, buildLabelEvent } from './sse-events';
+import { buildContactEvent, buildContactsChangedEvent, buildLabelEvent } from './sse-events';
 import * as transfer from './transfer';
 
 const DEFAULT_LABELS = [
@@ -188,6 +188,11 @@ export class Contacts {
 
     public announce(type: Parameters<typeof buildContactEvent>[0], contactId: string): void {
         this.home.broadcast(buildContactEvent(type, contactId));
+    }
+
+    // A bulk write sends this one event instead of one per card.
+    public announceChanged(): void {
+        this.home.broadcast(buildContactsChangedEvent());
     }
 
     public emitLabel(type: Parameters<typeof buildLabelEvent>[0], labelId: string): void {
@@ -452,7 +457,7 @@ export class Contacts {
     // chunks before it stay deleted.
     public async deleteContacts(ids: readonly string[]): Promise<BulkResult> {
         const failed: BulkResult['failed'] = [];
-        const deleted: string[] = [];
+        let deleted = false;
         await this.writeLock.run(async () => {
             for await (const chunk of inChunks([...new Set(ids)], CARDS_PER_CHUNK)) {
                 const rows = this.db
@@ -468,7 +473,7 @@ export class Contacts {
                 if (doomed.length === 0) continue;
                 try {
                     await this.purgeCards(doomed);
-                    deleted.push(...doomed.map((row) => row.id));
+                    deleted = true;
                 } catch (e) {
                     console.error('contacts: deleting a chunk of cards failed', e);
                     failed.push(...doomed.map((row) => ({ id: row.id, message: DELETE_FAILED })));
@@ -476,7 +481,7 @@ export class Contacts {
             }
         });
 
-        for (const id of deleted) this.announce(SSEventType.CONTACT_DELETED, id);
+        if (deleted) this.announceChanged();
         return { failed };
     }
 

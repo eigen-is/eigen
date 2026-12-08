@@ -64,8 +64,8 @@ function labelMemberIds(contacts: Contacts, labelId: string): string[] {
 type Rewrite = { row: CardRowInput; was: number; categories: string[] };
 
 // What the caller settles once the transaction it lent has committed: the byte delta and the events.
-type FanOut = { bytes: number; contactIds: string[]; createdLabelIds: string[] };
-const NO_FAN_OUT: FanOut = { bytes: 0, contactIds: [], createdLabelIds: [] };
+type FanOut = { bytes: number; changed: boolean; createdLabelIds: string[] };
+const NO_FAN_OUT: FanOut = { bytes: 0, changed: false, createdLabelIds: [] };
 
 // Reads each card and rewrites its CATEGORIES in memory. The caller holds the write lock, so the bytes are still the
 // stored ones when its transaction commits them. A card that won't parse stays as it is.
@@ -130,14 +130,14 @@ function commitRewrites(contacts: Contacts, tx: Tx, rewrites: readonly Rewrite[]
         bytes += row.vcard.byteLength - was;
         createdLabelIds.push(...indexCard(tx, row, categories, ctag));
     }
-    return { bytes, contactIds: rewrites.map((r) => r.row.id), createdLabelIds };
+    return { bytes, changed: true, createdLabelIds };
 }
 
-// Everything a fan-out owes the world once its transaction has committed.
+// Everything a fan-out owes the world once its transaction has committed, but the one contacts:changed its caller
+// sends, since a bulk label change commits many fan-outs.
 function settleFanOut(contacts: Contacts, fanout: FanOut): void {
     contacts.cardsBytes += fanout.bytes;
     for (const id of fanout.createdLabelIds) contacts.emitLabel(SSEventType.LABEL_CREATED, id);
-    for (const id of fanout.contactIds) contacts.announce(SSEventType.CONTACT_UPDATED, id);
 }
 
 export async function addLabel(contacts: Contacts, label: Omit<Label, 'id'>): Promise<string> {
@@ -207,6 +207,7 @@ export async function updateLabel(contacts: Contacts, id: string, label: Omit<La
             rethrowDuplicateLabelName(e);
         }
         settleFanOut(contacts, fanout);
+        if (fanout.changed) contacts.announceChanged();
         contacts.emitLabel(SSEventType.LABEL_UPDATED, id);
         // The row committed this exact name and color, so the DTO is assembled rather than read back.
         return { id, name: newName, color: label.color };
@@ -232,6 +233,7 @@ export async function deleteLabel(contacts: Contacts, id: string): Promise<void>
             return rewritten;
         });
         settleFanOut(contacts, fanout);
+        if (fanout.changed) contacts.announceChanged();
         contacts.emitLabel(SSEventType.LABEL_DELETED, id);
     });
 }
@@ -244,7 +246,9 @@ export async function setContactLabel(
     labelId: string,
     labeled: boolean,
 ): Promise<BulkResult> {
-    return contacts.writeLock.run(async () => {
+    const failed: BulkResult['failed'] = [];
+    let changed = false;
+    await contacts.writeLock.run(async () => {
         const label = contacts.db
             .select({ name: schema.labels.name, nameKey: schema.labels.nameKey })
             .from(schema.labels)
@@ -256,7 +260,6 @@ export async function setContactLabel(
             ? (names: string[]) => (names.some(isLabel) ? names : [...names, label.name])
             : (names: string[]) => names.filter((name) => !isLabel(name));
 
-        const failed: BulkResult['failed'] = [];
         for await (const chunk of inChunks([...new Set(contactIds)], CARDS_PER_CHUNK)) {
             const { rewrites, unreadableIds } = planRewrites(contacts, chunk, transform);
             failed.push(...unreadableIds.map((id) => ({ id, message: UNREADABLE })));
@@ -286,7 +289,9 @@ export async function setContactLabel(
                 continue;
             }
             settleFanOut(contacts, fanout);
+            changed = true;
         }
-        return { failed };
     });
+    if (changed) contacts.announceChanged();
+    return { failed };
 }

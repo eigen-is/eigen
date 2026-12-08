@@ -19,7 +19,6 @@ import type { ParsedCard, VCardLine } from '../vcard/types';
 import type { Contacts } from './contacts';
 import * as davStore from './dav-store';
 import * as schema from './schema';
-import { buildContactsChangedEvent } from './sse-events';
 
 // X-EIGEN-ID carries the account's uuid, which no export may hand out.
 const isEigenName = (name: string) => name.startsWith('X-EIGEN-');
@@ -135,7 +134,7 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
             }
         }
     } finally {
-        if (result.imported > 0) contacts.home.broadcast(buildContactsChangedEvent());
+        if (result.imported > 0) contacts.announceChanged();
     }
     return result;
 }
