@@ -81,9 +81,9 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
 
     .post(
         '/settings/sso/providers/:providerId/dns-record/check',
-        async ({ params, user, request }): Promise<SsoProvider> => {
+        async ({ params, user }): Promise<SsoProvider> => {
             await requireOwner(user.id);
-            return checkSsoDnsRecord(params.providerId, request.headers);
+            return checkSsoDnsRecord(params.providerId);
         },
         { auth: true },
     );
