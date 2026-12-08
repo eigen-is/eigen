@@ -13,6 +13,7 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
+import { useHasMailbox, usePublicConfig } from '../../public';
 import { searchKeys } from '../../search';
 import type { EmailPatch } from './keys';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
@@ -25,7 +26,10 @@ export function useEmails(
 ): UseInfiniteQueryResult<InfiniteData<MailboxPage>> & { emails: readonly EmailSummary[] } {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
+    const { data: config } = usePublicConfig();
+    const hasMailbox = useHasMailbox();
 
+    // useHasMailbox reads a pending config as yes, and a bookmarked /mail must not ask a server that keeps none for them.
     const query = useInfiniteQuery({
         queryKey: emailKeys.list(ownerId, mailboxPath),
         // The signal also ends a cancelled refetch's walk over the loaded pages.
@@ -41,7 +45,7 @@ export function useEmails(
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         staleTime: STALE_TIME.ONE_MINUTE,
         retry: 1,
-        enabled: !!ownerId,
+        enabled: !!config && hasMailbox && !!ownerId,
     });
 
     const emails = useMemo(() => query.data?.pages.flatMap((page) => page.emails) ?? [], [query.data]);
@@ -54,11 +58,13 @@ export function useEmails(
 export function useEmail(messageId: string | undefined) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
+    const { data: config } = usePublicConfig();
+    const hasMailbox = useHasMailbox();
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId ?? ''),
         queryFn: messageId ? () => fetchEmail(ownerId, messageId) : skipToken,
-        enabled: !!ownerId,
+        enabled: !!config && hasMailbox && !!ownerId,
         staleTime: Infinity,
         retry: 1,
     });

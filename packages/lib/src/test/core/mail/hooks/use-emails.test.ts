@@ -20,9 +20,10 @@ import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
+import { publicKeys } from '../../../../core/public/hooks/keys';
 import { searchKeys } from '../../../../core/search';
 import { renderHook } from '../../../render-hook';
-import { installTransferHarness, OWNER, toasts } from '../../../transfer-harness';
+import { installTransferHarness, OWNER, OWNER_EMAIL, toasts } from '../../../transfer-harness';
 
 installTransferHarness();
 
@@ -256,9 +257,16 @@ function arrive(queryClient: QueryClient, email: EmailSummary): void {
     handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, email }, queryClient, OWNER);
 }
 
+// A tab whose server config says the signed-in user has a mailbox here, as the mail app's hooks wait for.
+function tab(mailDomain = OWNER_EMAIL.split('@')[1]): QueryClient {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    queryClient.setQueryData(publicKeys.config, { mailEnabled: true, mailDomain });
+    return queryClient;
+}
+
 async function openMessage() {
     installServer();
-    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const queryClient = tab();
     server.tab = queryClient;
     const { latest, unmount } = await renderHook(
         () => ({ open: useEmail(FIRST.id), remove: useDeleteEmails() }),
@@ -270,7 +278,7 @@ async function openMessage() {
 
 async function openInbox() {
     installServer();
-    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const queryClient = tab();
     server.tab = queryClient;
     const { latest, unmount } = await renderHook(
         () => ({ list: useEmails('inbox'), flags: useSetEmailFlags(), move: useMoveEmails() }),
@@ -293,6 +301,23 @@ async function openInbox() {
     };
     return { queryClient, latest, loadMore, markRead, move, unmount };
 }
+
+// A bookmarked /mail mounts the hooks for a member a sign-in provider made, who has no mailbox here.
+describe('a user who may have no mailbox here', () => {
+    test('asks for no list or message until the config says they have one', async () => {
+        installServer();
+        for (const queryClient of [new QueryClient(), tab('elsewhere.example')]) {
+            const { unmount } = await renderHook(
+                () => ({ list: useEmails('inbox'), open: useEmail(FIRST.id) }),
+                queryClient,
+            );
+            await settle();
+            expect(server.listRequests).toBe(0);
+            expect(server.requests.filter((request) => request.includes('/message/'))).toEqual([]);
+            await unmount();
+        }
+    });
+});
 
 describe('a mail read on a list still loading', () => {
     test('the first page, answered before the write is stored, does not leave the row unread', async () => {
@@ -769,7 +794,7 @@ describe('a move of one row', () => {
 describe('a move into Spam', () => {
     test('shows in Spam when Spam, loaded before the move, opens again', async () => {
         installServer();
-        const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+        const queryClient = tab();
         server.tab = queryClient;
         const spamBefore = await renderHook(() => useEmails('junk'), queryClient);
         await answerAllLists();
