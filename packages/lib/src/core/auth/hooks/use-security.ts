@@ -45,8 +45,7 @@ export function useHasPassword() {
     });
 }
 
-// Read again on every visit, since turning it on or off changes the session, but never while the page is open: setup's
-// last step still shows the backup codes once it is on.
+// Read again on every visit, since turning it on or off changes the session.
 export function useTwoFactorEnabled() {
     const { user } = useAuth();
     const userId = user?.id ?? '';
@@ -58,7 +57,6 @@ export function useTwoFactorEnabled() {
             return result.data?.user.twoFactorEnabled ?? false;
         },
         enabled: !!userId,
-        staleTime: Infinity,
         refetchOnMount: 'always',
     });
 }
@@ -90,12 +88,15 @@ export function useInitialize2FA() {
 }
 
 export function useVerifyTotp() {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (input: { code: string; trustDevice?: boolean }) => {
             const result = await authClient.twoFactor.verifyTotp(input);
             if (result.error) throw authFailure(result.error, 'Failed to verify verification code');
             return result.data;
         },
+        // Setup's first right code turns two-factor on.
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.all }),
         onError: onCodeError,
     });
 }
