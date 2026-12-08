@@ -576,14 +576,14 @@ describe('Drive history recording', () => {
 
         const actor = await getUserById(ctx.alice.user.id);
         expect(actor).not.toBeNull();
-        const {
-            copies: [copied],
-        } = await home.drive.copyPaths(
-            aliceMountId,
-            [folder.id],
-            { drive: home.drive, mountId: aliceMountId, parentId: destFolder.id },
-            actor!,
-        );
+        const copied = (
+            await home.drive.copyPaths(
+                aliceMountId,
+                [folder.id],
+                { drive: home.drive, mountId: aliceMountId, parentId: destFolder.id },
+                actor!,
+            )
+        ).copies[0];
 
         // Root folder copy records 'copied'
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${copied.id}/history`);

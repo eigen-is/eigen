@@ -43,14 +43,14 @@ describe('opening a document copy before its data.db lands', () => {
         });
         let copy: DrivePath;
         try {
-            ({
-                copies: [copy],
-            } = await home.drive.copyPaths(
-                mountId,
-                [source.id],
-                { drive: home.drive, mountId, parentId: rootId },
-                home.user,
-            ));
+            copy = (
+                await home.drive.copyPaths(
+                    mountId,
+                    [source.id],
+                    { drive: home.drive, mountId, parentId: rootId },
+                    home.user,
+                )
+            ).copies[0];
         } finally {
             spy.mockRestore();
         }
