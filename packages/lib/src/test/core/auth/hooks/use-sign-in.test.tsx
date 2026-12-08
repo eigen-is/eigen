@@ -103,7 +103,7 @@ test('no connection is a toast', async () => {
     expect(toasts).toEqual(['Login failed']);
 });
 
-// The SSO start's answer for a sign-in through a login system, from the page at `at`, and where the page went then. A
+// The SSO start's answer for a sign-in by SSO, from the page at `at`, and where the page went then. A
 // load never resolves, so the start is given a moment.
 async function startSso(
     start: { domain: string } | { email: string },
@@ -128,7 +128,7 @@ async function startSso(
     return { error, loaded: href };
 }
 
-test('an SSO start returns to this page without an old error, and loads the login system', async () => {
+test("an SSO start returns to this page without an old error, and loads the provider's page", async () => {
     const page = 'http://localhost:3000/space/login?redirect=%2Fservices';
     ssoAnswer = async () => ({ data: { url: 'https://login.acme.example/authorize?state=1' }, error: null });
 
@@ -175,18 +175,19 @@ test('a confirm from a signed-in page asks for a new login, and returns to that 
     expect(loaded).toBe('https://login.acme.example/authorize?state=1');
 });
 
-test("a typed address the start refuses is the field's, in plain words; by domain it is a toast", async () => {
+// One set of words fits a typed address, the login page's one-domain button and Space's confirm of a member's own.
+test("a typed address the start refuses is the field's, in fixed words; by domain the same words are a toast", async () => {
     ssoAnswer = async () => ({ data: null, error: { status: 404, message: 'No provider found for the issuer' } });
     const typed = await startSso({ email: 'anouk@nowhere.example' });
     expect(isRefusedSsoAddress(typed.error)).toBe(true);
     expect(typed.error instanceof Error && typed.error.message).toBe(
-        "This address doesn't sign in with a company account. Use your username and password.",
+        "This domain doesn't sign in with SSO. Ask your administrator.",
     );
     expect(toasts).toEqual([]);
 
     ssoAnswer = async () => ({ data: null, error: { status: 401, message: 'Provider domain has not been verified' } });
     await startSso({ domain: 'acme.example' });
-    expect(toasts).toEqual(["Single sign-on for this address isn't ready yet. Ask your administrator."]);
+    expect(toasts).toEqual(["SSO for this domain isn't ready yet. Ask your administrator."]);
 });
 
 test('a rate limit on the SSO start is a toast, also for a typed address', async () => {
@@ -205,28 +206,34 @@ test("a load the browser's Back undoes from its cache settles, so the form's but
             href = value;
         },
     });
-    // Each load listens once, so a page the browser brings back again and again collects no listeners.
     const listen = spyOn(window, 'addEventListener');
+    const unlisten = spyOn(window, 'removeEventListener');
     const settled = (promise: Promise<unknown>) =>
         Promise.race([promise.then(() => 'settled'), new Promise((resolve) => setTimeout(resolve, 20, 'pending'))]);
 
     const loading = loadIntoSession('https://login.acme.example/authorize?state=1');
     expect(href).toBe('https://login.acme.example/authorize?state=1');
     expect(await settled(loading)).toBe('pending');
+    // A page that shows for the first time, as this one may while it still loads, is no return from the cache.
+    window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: false }));
+    expect(await settled(loading)).toBe('pending');
     window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
     expect(await settled(loading)).toBe('settled');
-    const listening = listen.mock.calls.filter(([type]) => type === 'pageshow').map(([, , options]) => options);
-    expect(listening).toEqual([{ once: true }]);
+    // Each load stops listening once it settled, so a page the browser brings back again and again collects none.
+    const [handler] = listen.mock.calls.filter(([type]) => type === 'pageshow').map(([, added]) => added);
+    expect(unlisten.mock.calls.some(([type, removed]) => type === 'pageshow' && removed === handler)).toBe(true);
     listen.mockRestore();
+    unlisten.mockRestore();
     Reflect.deleteProperty(window.location, 'href');
 });
 
 test('each code from a failed SSO sign-in has fixed words, and any other code the general ones', () => {
-    expect(ssoErrorMessage('password_required')).toBe(
-        'Administrators sign in with their password, not with a company account.',
+    expect(ssoErrorMessage('password_required')).toBe('Administrators sign in with their password, not with SSO.');
+    // better-auth answers an admin's SSO sign-in so too, since an admin is never allowed SSO.
+    expect(ssoErrorMessage('account not linked')).toBe(
+        "SSO isn't allowed for this account yet. Sign in with your password, or ask your administrator to allow SSO. Administrators always sign in with their password.",
     );
-    expect(ssoErrorMessage('account not linked')).toStartWith("Your company account can't sign in here yet.");
-    const general = "Signing in with your company account didn't work. Try again, or ask your administrator.";
+    const general = "Signing in with SSO didn't work. Try again, or ask your administrator.";
     expect(ssoErrorMessage('state_mismatch')).toBe(general);
     expect(ssoErrorMessage('constructor')).toBe(general);
 });

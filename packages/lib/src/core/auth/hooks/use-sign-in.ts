@@ -1,8 +1,8 @@
-// Sign-in: a member with a password through useAuth's login or through their company's login system, which a signed-in
-// page can also send them through again, or a guest who asks for a one-time code by email and sends it back, which sets
-// the guest's session cookie through the public guest sign-in routes. A refusal of what was typed is the form's to show
-// under its field, so these hooks raise no toast for one; any other failure, such as a rate limit or no connection, is
-// a toast. After a sign-in, loadIntoSession loads the next page.
+// Sign-in: a member with a password through useAuth's login or by SSO, which a signed-in page can also send them
+// through again, or a guest who asks for a one-time code by email and sends it back, which sets the guest's session
+// cookie through the public guest sign-in routes. A refusal of what was typed is the form's to show under its field, so
+// these hooks raise no toast for one; any other failure, such as a rate limit or no connection, is a toast. After a
+// sign-in, loadIntoSession loads the next page.
 
 import { useMutation } from '@tanstack/react-query';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
@@ -27,46 +27,33 @@ export function isRefusedCode(error: unknown): boolean {
     return error instanceof AppError && (error.status === 400 || error.status === 429);
 }
 
-// The SSO start's two refusals of a typed address, in words for its field: no login system for its domain (404), or
-// one whose domain is not proven yet (401).
+// The SSO start's two refusals of a domain, typed or not: no provider for it (404), or one not proven yet (401). The
+// login page, its one-domain button and Space's confirm all show these words.
 const SSO_START_REFUSALS = new Map([
-    [404, "This address doesn't sign in with a company account. Use your username and password."],
-    [401, "Single sign-on for this address isn't ready yet. Ask your administrator."],
+    [404, "This domain doesn't sign in with SSO. Ask your administrator."],
+    [401, "SSO for this domain isn't ready yet. Ask your administrator."],
 ]);
 
 export function isRefusedSsoAddress(error: unknown): boolean {
     return error instanceof AppError && SSO_START_REFUSALS.has(error.status);
 }
 
-// Either refusal of the person's own address, which they can't type differently.
-export const SSO_UNAVAILABLE =
-    "Signing in with your company account isn't available right now. Ask your administrator.";
-
-// What the login page says for the code a failed SSO sign-in came back with. The words are fixed, since anyone can
-// write a login link with any code and description in it.
+// What a page says for the code a failed SSO sign-in came back with. The words are fixed, since anyone can write a link
+// with any code and description in it.
 const SSO_ERRORS = new Map([
     [
         'account not linked',
-        "Your company account can't sign in here yet. Sign in with your password, or ask your administrator to allow it.",
+        "SSO isn't allowed for this account yet. Sign in with your password, or ask your administrator to allow SSO. Administrators always sign in with their password.",
     ],
-    [SSO_REFUSALS.passwordRequired, 'Administrators sign in with their password, not with a company account.'],
-    [SSO_REFUSALS.addressNotAllowed, "Your company account's address can't sign in here. Ask your administrator."],
-    [
-        SSO_REFUSALS.addressReserved,
-        "Your company account's address is reserved on this server. Ask your administrator.",
-    ],
-    [
-        SSO_REFUSALS.accountTaken,
-        'This account is already connected to another company account. Ask your administrator.',
-    ],
+    [SSO_REFUSALS.passwordRequired, 'Administrators sign in with their password, not with SSO.'],
+    [SSO_REFUSALS.addressNotAllowed, "This SSO address can't sign in here. Ask your administrator."],
+    [SSO_REFUSALS.addressReserved, 'This SSO address is reserved on this server. Ask your administrator.'],
+    [SSO_REFUSALS.accountTaken, 'This account is already connected to another SSO account. Ask your administrator.'],
     ['access_denied', 'Sign-in was cancelled.'],
 ]);
 
 export function ssoErrorMessage(code: string): string {
-    return (
-        SSO_ERRORS.get(code) ??
-        "Signing in with your company account didn't work. Try again, or ask your administrator."
-    );
+    return SSO_ERRORS.get(code) ?? "Signing in with SSO didn't work. Try again, or ask your administrator.";
 }
 
 // A full load picks up the session cookie a sign-in set. The form's button stays pending until the page goes, so a
@@ -74,7 +61,11 @@ export function ssoErrorMessage(code: string): string {
 export function loadIntoSession(href: string): Promise<void> {
     window.location.href = href;
     return new Promise((resolve) => {
-        window.addEventListener('pageshow', () => resolve(), { once: true });
+        window.addEventListener('pageshow', function settle(event) {
+            if (!event.persisted) return;
+            window.removeEventListener('pageshow', settle);
+            resolve();
+        });
     });
 }
 
@@ -104,12 +95,12 @@ export function usePasswordSignIn() {
     });
 }
 
-// `next` is a signed-in page that confirms with the company account, and the sign-in comes back to it.
+// `next` is a signed-in page that confirms with SSO, and the sign-in comes back to it.
 export function useSsoSignIn(next?: string) {
     return useMutation({
         mutationFn: async (start: { domain: string } | { email: string }) => {
             const page = withoutSsoError(next ?? window.location.href).href;
-            // A login system that still has a session would confirm without asking anything.
+            // A provider that still has a session would confirm without asking anything.
             const confirm = next === undefined ? {} : { additionalParams: { prompt: 'login' } };
             const { data, error } = await authClient.$fetch<{ url: string }>('/sign-in/sso', {
                 method: 'POST',
@@ -121,7 +112,7 @@ export function useSsoSignIn(next?: string) {
             }
             return loadIntoSession(data.url);
         },
-        // Only a typed address has a field to show its refusal under.
+        // A start by address has a page that shows its refusal, so only a start by domain toasts one.
         onError: (error, start) => {
             if (!('email' in start && isRefusedSsoAddress(error))) onMutationError(error);
         },
