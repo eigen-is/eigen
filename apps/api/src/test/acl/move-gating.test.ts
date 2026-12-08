@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { authedRequest, driveGet, drivePost, drivePut, getTestContext } from '../setup';
+import { bulkFailures, driveGet, driveMove, drivePost, drivePut, getTestContext } from '../setup';
 
 const MOUNT = 'default';
 
@@ -44,11 +44,7 @@ describe('Moving a shared item', () => {
     }
 
     function bobMoves(pathId: string, targetParentId: string): Promise<Response> {
-        return authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.alice.user.id}/${MOUNT}/path/${pathId}/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetParentId }),
-        });
+        return driveMove(ctx.bob.user.sessionToken, ctx.alice.user.id, MOUNT, [pathId], targetParentId);
     }
 
     beforeAll(async () => {
@@ -63,7 +59,7 @@ describe('Moving a shared item', () => {
         await shareWithBob(file.id);
 
         const res = await bobMoves(file.id, target.id);
-        expect(res.status).toBe(403);
+        expect(await bulkFailures(res)).toEqual(['No write permission on source folder']);
         const after = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -78,7 +74,7 @@ describe('Moving a shared item', () => {
         const target = await folder('target', true);
         const file = await doc(source.id);
 
-        expect((await bobMoves(file.id, target.id)).status).toBe(200);
+        expect(await bulkFailures(await bobMoves(file.id, target.id))).toEqual([]);
         const after = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,

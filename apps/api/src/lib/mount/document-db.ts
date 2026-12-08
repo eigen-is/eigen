@@ -5,14 +5,13 @@
 // or a mount goes away.
 
 import * as fs from 'node:fs';
-import { eq } from 'drizzle-orm';
 import { settlesWithin } from '../../utils/timing';
 import type { DatabaseConfig, SchemaType, SyncCallbacks } from '../core';
 import { ApiError, ManagedDatabase } from '../core';
 import { isViableRecoveryTemp } from './helpers';
 import type { Mount } from './mount';
-import { paths } from './schema';
 import { markContainerContentDirty } from './search-index';
+import { setFileSize } from './sizes';
 import { getShutdownDrainDeadline } from './upload-limits';
 
 // A database with no holder stays open for five minutes: a close takes a version and an upload, so
@@ -237,7 +236,8 @@ async function buildDocumentDb<S extends SchemaType>(
                     // would write the old tree back. A deleted document's sync must not bring its key back.
                     const currentKey = await mount.findStorageKey(pathId);
                     if (currentKey === null) return;
-                    // The row takes the size of the bytes this sync wrote, which ranges and HEAD are served from.
+                    // The row takes the size of the bytes this sync wrote, which ranges and HEAD are served from. Nothing
+                    // hashes them, so a hash stored for older bytes, such as by a copy or a restore, goes.
                     let written = tempPath;
                     if (mount.uploadQueue) {
                         written = mount.uploadQueue.newStagingPath();
@@ -249,8 +249,7 @@ async function buildDocumentDb<S extends SchemaType>(
                         await mount.uploadFromTemp(currentKey, pathId);
                     }
                     const size = fs.statSync(written).size;
-                    await mount.db.update(paths).set({ size, updatedAt: new Date() }).where(eq(paths.id, pathId));
-                    await mount.invalidateAncestorsOf(pathId);
+                    setFileSize(mount, pathId, { size, hash: null });
                     if (syncMarksContent) await markContainerContentDirty(mount, pathId);
                 }),
             // After a failed final sync the temp is the only copy of the newest writes. It

@@ -1,6 +1,7 @@
 FROM alpine:3.22
 
-# rspamd keeps what it learns here, and its history of recent mail. Valkey listens on a socket in /run/valkey, a volume
+# rspamd keeps what it learns here, and its history of recent mail. Valkey, since rspamd's SQLite backend is deprecated
+# and Redis 7.4 and later is not open source. Valkey listens on a socket in /run/valkey, a volume
 # only it and rspamd mount, and on no port.
 RUN apk add --no-cache valkey valkey-cli \
     && mkdir -p /data /run/valkey \

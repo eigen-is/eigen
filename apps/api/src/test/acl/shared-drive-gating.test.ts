@@ -13,6 +13,7 @@ import { driveGet, drivePost, driveUpload, firstMountId, getTestContext } from '
 // SharedDrive method to make an explicit ACL decision here before it lands.
 type Gate =
     | 'denies' // stranger gets ApiError 403 — the default for anything path/ACL-scoped
+    | 'denies-each' // a bulk call: each refused id is a failure, and the call itself answers
     | 'denies-null' // ACL-checked inside, denies by returning null instead of throwing
     | 'denies-empty' // self-filtering: stranger gets an empty array, never a leak
     | 'returns-false' // permission predicate — the honest answer for a stranger IS false
@@ -204,10 +205,10 @@ describe('SharedDrive gating enumeration', () => {
         watchPath: { gate: 'denies', reason: 'read-gated', call: (sd) => sd.watchPath(mountId, fileId) },
 
         // Write-gated.
-        copyPath: {
-            gate: 'denies',
+        copyPaths: {
+            gate: 'denies-each',
             reason: 'read-gated on source, write-gated on target',
-            call: (sd) => sd.copyPath(mountId, fileId, { drive: sd, mountId, parentId: folderId }, 'copy.txt'),
+            call: (sd) => sd.copyPaths(mountId, [fileId], { drive: sd, mountId, parentId: folderId }),
         },
         copyPathOver: {
             gate: 'denies',
@@ -256,7 +257,7 @@ describe('SharedDrive gating enumeration', () => {
             call: async (sd) => {
                 const { drive } = await getHome(ctx.alice.user.id);
                 const { mount, path } = await drive.resolveFile(mountId, fileId);
-                return sd.receiveCopy(mountId, folderId, mount, path, 'intruder.txt', charlie, undefined);
+                return sd.receiveCopy(mountId, folderId, mount, path, charlie, undefined, { spent: 0 });
             },
         },
         emailCollaborators: {
@@ -275,6 +276,7 @@ describe('SharedDrive gating enumeration', () => {
             call: (sd) => sd.updateACLDelta(mountId, fileId, { add: [{ id: charlie.email, read: true, write: true }] }),
         },
         deletePath: { gate: 'denies', reason: 'write-gated', call: (sd) => sd.deletePath(mountId, fileId) },
+        deletePaths: { gate: 'denies-each', reason: 'write-gated', call: (sd) => sd.deletePaths(mountId, [fileId]) },
         ancestorIds: {
             gate: 'denies',
             reason: 'read-gated on the path: it gives the ids of every folder above it',
@@ -290,10 +292,10 @@ describe('SharedDrive gating enumeration', () => {
             reason: 'write-gated on the parent',
             call: (sd) => sd.renamePath(mountId, fileId, 'renamed.txt'),
         },
-        movePath: {
-            gate: 'denies',
+        movePaths: {
+            gate: 'denies-each',
             reason: 'write-gated on source and target',
-            call: (sd) => sd.movePath(mountId, fileId, folderId),
+            call: (sd) => sd.movePaths(mountId, [fileId], folderId),
         },
         movePathOver: {
             gate: 'denies',
@@ -332,12 +334,17 @@ describe('SharedDrive gating enumeration', () => {
         },
 
         // Owner-only (trash surface).
-        restorePath: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.restorePath(mountId, fileId) },
+        restorePaths: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.restorePaths(mountId, [fileId]) },
         listTrash: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.listTrash(mountId) },
         permanentlyDelete: {
             gate: 'denies',
             reason: 'owner-only',
             call: (sd) => sd.permanentlyDelete(mountId, fileId),
+        },
+        permanentlyDeletePaths: {
+            gate: 'denies',
+            reason: 'owner-only',
+            call: (sd) => sd.permanentlyDeletePaths(mountId, [fileId]),
         },
         emptyTrash: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.emptyTrash(mountId) },
         deleteVersions: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.deleteVersions(mountId, docId) },
@@ -363,6 +370,9 @@ describe('SharedDrive gating enumeration', () => {
                     expect((err as ApiError).status).toBe(403);
                     break;
                 }
+                case 'denies-each':
+                    expect(await call(sd)).toMatchObject({ failed: [{ id: fileId }] });
+                    break;
                 case 'denies-null':
                     expect(await call(sd)).toBeNull();
                     break;
@@ -404,9 +414,9 @@ describe('SharedDrive gating enumeration', () => {
         expect((await reader.resolveFile(mountId, file.id)).path.id).toBe(file.id);
 
         const to = { drive: reader, mountId, parentId: folder.id };
-        expect(await refusal(reader.copyPath(mountId, file.id, to, 'copy.txt'))).toBe(
-            '403 No write permission on target folder',
-        );
+        expect((await reader.copyPaths(mountId, [file.id], to)).failed).toEqual([
+            { id: file.id, message: 'No write permission on target folder' },
+        ]);
         expect(await refusal(reader.copyPathOver(mountId, file.id, folder.id, 'copy.txt', null))).toBe(
             '403 No write permission on target folder',
         );
@@ -422,7 +432,9 @@ describe('SharedDrive gating enumeration', () => {
         if (!mount || !root) throw new Error('charlie has no drive');
 
         const to = { drive, mountId: mount.id, parentId: root.id };
-        expect(await refusal(sd.copyPath(mountId, fileId, to, 'stolen.txt'))).toBe('403 No read permission on source');
-        expect(await drive.getChildByName(mount.id, root.id, 'stolen.txt')).toBeNull();
+        expect((await sd.copyPaths(mountId, [fileId], to)).failed).toEqual([
+            { id: fileId, message: 'No read permission on source' },
+        ]);
+        expect(await drive.getChildByName(mount.id, root.id, 'secret.txt')).toBeNull();
     });
 });

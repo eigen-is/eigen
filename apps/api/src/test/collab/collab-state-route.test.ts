@@ -21,10 +21,10 @@ import type { TestContext, TestUser } from '../setup';
 import {
     app,
     authedRequest,
-    driveDelete,
     driveGet,
     driveGetList,
     drivePost,
+    driveTrash,
     driveUpload,
     eventually,
     firstMountId,
@@ -695,8 +695,8 @@ describe('what is refused, as the routes beside it refuse', () => {
         const below = await newDoc(folder.id);
         for (const doc of [trashed, below]) expect((await visit(doc.id)).status).toBe(200);
 
-        await driveDelete(alice.sessionToken, aliceId, mountId, `path/${trashed.id}`);
-        await driveDelete(alice.sessionToken, aliceId, mountId, `path/${folder.id}`);
+        await driveTrash(alice.sessionToken, aliceId, mountId, [trashed.id]);
+        await driveTrash(alice.sessionToken, aliceId, mountId, [folder.id]);
         for (const doc of [trashed, below]) {
             expect((await visit(doc.id)).status).toBe(403);
             expect((await authedRequest(bob.sessionToken, stateUrl(doc.id))).status).toBe(403);

@@ -11,6 +11,7 @@ import {
     createTestUserOnStorage,
     driveGet,
     drivePost,
+    driveTrash,
     getTestContext,
 } from '../setup';
 
@@ -55,9 +56,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             const errors = spyOn(console, 'error');
             let logged: unknown[][];
             try {
-                const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${doc.id}`, {
-                    method: 'DELETE',
-                });
+                const res = await driveTrash(user.sessionToken, user.id, mountId, [doc.id]);
                 expect(res.status).toBe(200);
                 logged = errors.mock.calls;
             } finally {
@@ -213,9 +212,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             let res: Response;
             let logged: unknown[][];
             try {
-                res = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${doc.id}`, {
-                    method: 'DELETE',
-                });
+                res = await driveTrash(user.sessionToken, user.id, mountId, [doc.id]);
             } finally {
                 logged = errors.mock.calls;
                 errors.mockRestore();

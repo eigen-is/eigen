@@ -9,10 +9,12 @@ import { DUMMY_S3 } from './fault-storage-helpers';
 // and refuses an unsigned request unless `publicRead`.
 
 // stall-body: headers and half the body, then silence; cut: half, then close; fail-get: a 500 on GET only;
-// fail-put: a 500 on PUT only, every part of a multipart upload included; slow-put: each PUT and part answered
+// fail-put: a 500 on PUT only, every part of a multipart upload included; copy-fail: a 500 on a copy out of the key;
+// copy-error: a copy out of the key answered 200 with an Error body, as CopyObject may; slow-put: each PUT and part answered
 // half a second late; hold-put: each part of a multipart upload held unanswered until heal(); short-head: a HEAD
 // one byte short; deny: a 403 AccessDenied; no-bucket: a 404 NoSuchBucket. HEAD and DELETE honor only stall, fail,
-// deny, no-bucket and short-head; PUT only fail-put, slow-put and hold-put.
+// deny, no-bucket and short-head; PUT only fail-put, slow-put and hold-put; a copy only copy-fail, copy-error and
+// deny.
 export type S3Fault =
     | 'stall'
     | 'stall-body'
@@ -21,6 +23,8 @@ export type S3Fault =
     | 'fail'
     | 'fail-get'
     | 'fail-put'
+    | 'copy-fail'
+    | 'copy-error'
     | 'slow-put'
     | 'hold-put'
     | 'short-head'
@@ -35,7 +39,9 @@ export class FakeS3Server {
     public readonly gets = new Map<string, number>();
     public readonly heads = new Map<string, number>();
     public readonly deletes = new Map<string, number>();
-    // How many of a key's next HEADs and GETs answer 503 SlowDown, as Hetzner sheds load.
+    // Every copy that reached the server, as [source key, target key].
+    public readonly copies: [string, string][] = [];
+    // How many of a key's next HEADs, GETs and copies out of it answer 503 SlowDown, as Hetzner sheds load.
     public readonly slowDowns = new Map<string, number>();
     // Held requests whose client closed the connection itself.
     public abandoned = 0;
@@ -156,6 +162,11 @@ export class FakeS3Server {
         }
         if (method === 'GET' && url.searchParams.get('list-type') === '2') {
             await this.list(socket, url.searchParams.get('prefix') ?? '');
+            return;
+        }
+        const copySource = /^x-amz-copy-source:\s*(\S+)/im.exec(head)?.[1];
+        if (method === 'PUT' && copySource) {
+            await this.copy(socket, decodeURIComponent(copySource).split('/').slice(2).join('/'), key);
             return;
         }
         if (method === 'PUT') {
@@ -287,6 +298,36 @@ export class FakeS3Server {
             socket,
             `<CompleteMultipartUploadResult><Key>${escapeXml(upload.key)}</Key><ETag>"e"</ETag></CompleteMultipartUploadResult>`,
         );
+    }
+
+    private async copy(socket: net.Socket, from: string, to: string): Promise<void> {
+        this.copies.push([from, to]);
+        const slowDowns = this.slowDowns.get(from) ?? 0;
+        if (slowDowns > 0) {
+            this.slowDowns.set(from, slowDowns - 1);
+            reply(socket, 'PUT', '503 Slow Down', 'SlowDown');
+            return;
+        }
+        const fault = this.faults.get(from);
+        if (fault === 'copy-fail') {
+            reply(socket, 'PUT', '500 Internal Server Error', 'InternalError');
+            return;
+        }
+        if (fault === 'copy-error') {
+            replyXml(socket, '<Error><Code>InternalError</Code></Error>');
+            return;
+        }
+        if (fault === 'deny') {
+            reply(socket, 'PUT', '403 Forbidden', 'AccessDenied');
+            return;
+        }
+        if ((await this.store.size(from)) === null) {
+            reply(socket, 'PUT', '404 Not Found', 'NoSuchKey');
+            return;
+        }
+        await this.store.write(to, new Uint8Array(await this.store.read(from).arrayBuffer()));
+        this.listed.add(to);
+        replyXml(socket, '<CopyObjectResult><ETag>"e"</ETag></CopyObjectResult>');
     }
 
     // One page, whatever the count: nothing here lists a thousand keys.

@@ -5,7 +5,9 @@
 // public methods serve server code, such as chat, collab and the home relay.
 
 import { SWEEP_GRACE_MS } from '@workspace/lib/constants/sweep';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type {
+    DriveCopyResult,
     DrivePath,
     DrivePathDetails,
     DrivePathRef,
@@ -44,10 +46,10 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
-import { enforceMaxUploadSize, enforceMountQuota } from '../config/enforcement';
+import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, storageGone } from '../core';
+import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount } from '../mount';
@@ -79,6 +81,7 @@ import {
 } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
 import { diffACLPrincipals, propagateSharedPathChange } from './acl-propagation';
+import { eachPath } from './bulk';
 import { assignComment, ensureChatsFolder, seedCommentRow, setCommentStatus } from './chats';
 import { CollabRegistry } from './collab-registry';
 import type { DriveLike } from './get-drive';
@@ -106,6 +109,13 @@ export type ContentWriteResult = { path: DrivePath; etag: string };
 
 // The folder a copy lands in, reached as the copying user reaches it.
 export type CopyTarget = { drive: DriveLike; mountId: string; parentId: string };
+
+// What one copy request may still write into its target drive: the room, read on its first item so the quota is
+// summed once per request, less the bytes of the copies that landed since.
+export type CopyBudget = { room?: number; spent: number };
+
+// A path a person's write changes, with its chain from the root as the access check read it.
+type ChangedPath = { path: DrivePath; chain: readonly DrivePath[] };
 
 const UNKNOWN_TYPE = 'application/octet-stream';
 
@@ -287,6 +297,10 @@ export class Drive {
         return this.getMount(mountId).getBreadcrumb(pathId);
     }
 
+    public async breadCrumbs(mountId: string, pathIds: readonly string[]): Promise<DrivePath[][]> {
+        return this.getMount(mountId).getBreadcrumbs(pathIds);
+    }
+
     public async downloadFile(mountId: string, pathId: string): Promise<StorageFile | null> {
         const mount = this.getMount(mountId);
         await mount.getActivePath(pathId);
@@ -378,8 +392,10 @@ export class Drive {
     }
 
     // The folder a person's write adds a new child of type `adding` to, such as an upload or a copy.
-    private async personParent(mount: Mount, parentId: string, adding: DrivePathType): Promise<void> {
-        refuseDocumentWrite(await this.folderChain(mount, parentId), adding);
+    private async personParent(mount: Mount, parentId: string, adding: DrivePathType): Promise<DrivePath[]> {
+        const chain = await this.folderChain(mount, parentId);
+        refuseDocumentWrite(chain, adding);
+        return chain;
     }
 
     // The chain down to a live folder that a write puts a path in. A file holds nothing, so it is not found either.
@@ -393,10 +409,11 @@ export class Drive {
     }
 
     // The path a person's write changes, such as by a rename, a trash or new bytes.
-    private async personPath(mount: Mount, pathId: string): Promise<DrivePath> {
+    private async personPath(mount: Mount, pathId: string): Promise<ChangedPath> {
         const path = await mount.getActivePath(pathId);
-        refuseDocumentWrite(await mount.getBreadcrumb(pathId));
-        return path;
+        const chain = await mount.getBreadcrumb(pathId);
+        refuseDocumentWrite(chain);
+        return { path, chain };
     }
 
     public async uploadFiles(
@@ -501,7 +518,7 @@ export class Drive {
         { user, ifMatch, event = 'uploaded' }: ContentWriteOptions,
     ): Promise<ContentWriteResult> {
         const mount = this.getMount(mountId);
-        const path = await this.personPath(mount, pathId);
+        const { path } = await this.personPath(mount, pathId);
         if (path.type !== DRIVE_TYPE_FILE) {
             throw new ApiError(404, 'File not found');
         }
@@ -540,10 +557,19 @@ export class Drive {
 
     public async movePath(mountId: string, pathId: string, targetParentId: string, user: User): Promise<DrivePath> {
         const mount = this.getMount(mountId);
-        const path = await this.personPath(mount, pathId);
-        if (targetParentId === path.parentId) return path;
-        await this.personMoveTarget(mount, path, targetParentId);
-        return this.changePlace(mount, path, { parentId: targetParentId }, user);
+        const changed = await this.personPath(mount, pathId);
+        if (targetParentId === changed.path.parentId) return changed.path;
+        await this.personMoveTarget(mount, changed.path, targetParentId);
+        return this.changePlace(mount, changed, { parentId: targetParentId }, user);
+    }
+
+    public async movePaths(
+        mountId: string,
+        ids: readonly string[],
+        targetParentId: string,
+        user: User,
+    ): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, 'live', (id) => this.movePath(mountId, id, targetParentId, user));
     }
 
     public async renamePath(mountId: string, pathId: string, newName: string, user: User): Promise<void> {
@@ -562,7 +588,8 @@ export class Drive {
         user: User,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
-        const path = await this.personPath(mount, pathId);
+        const changed = await this.personPath(mount, pathId);
+        const { path } = changed;
         await this.personMoveTarget(mount, path, destParentId);
         const safeName = validateName(name);
         // The row write checks both too, but only after the trash below.
@@ -580,7 +607,7 @@ export class Drive {
             ...(destParentId !== path.parentId && { parentId: destParentId }),
             ...(safeName !== path.name && { name: safeName }),
         };
-        return this.changePlace(mount, path, to, user);
+        return this.changePlace(mount, changed, to, user);
     }
 
     // A move adds nothing new, so the path is checked as it would sit in its new folder: never inside a document.
@@ -591,15 +618,14 @@ export class Drive {
     // The one row write behind a move, a rename or both, and what each tells open tabs, the history and watchers.
     private async changePlace(
         mount: Mount,
-        path: DrivePath,
+        { path, chain: oldChain }: ChangedPath,
         to: { parentId?: string; name?: string },
         user: User,
     ): Promise<DrivePath> {
         const oldParentId = path.parentId;
         const newParentId = to.parentId;
-        // Read before the move: whoever could see the path through its old folders, or watches one, hears that it left.
-        const oldChain = newParentId ? await mount.getBreadcrumb(path.id) : [];
-        const oldMembers = newParentId ? await this.membersToTell(mount.id, path.id) : [];
+        // Whoever could see the path through its old folders, or watches one, hears that it left.
+        const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain) : [];
         // A file's type follows its name: a new extension with a known type gives the file that type. Bun answers
         // octet-stream for a name it doesn't know, and then the type stays.
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
@@ -613,7 +639,9 @@ export class Drive {
             thumbnailInBackground(this, mount, updated, tempId, () => mount.downloadToTemp(path.id, tempId));
             mount.markContentDirty(path.id);
         }
-        const members = this.membersToTell(mount.id, path.id);
+        // Read after the write, as a move of a folder above it may have changed the chain meanwhile.
+        const newChain = mount.getBreadcrumb(path.id);
+        const members = newChain.then((crumbs) => this.membersToTellOf(mount, crumbs));
         if (newParentId) {
             this.emit(SSEventType.DRIVE_PATH_MOVED, updated, {
                 oldParentId,
@@ -630,7 +658,7 @@ export class Drive {
                 path: updated,
                 chainRootIds: [oldParentId, newParentId],
                 details,
-                verifyAncestors: [...oldChain, ...(await mount.getBreadcrumb(path.id))],
+                verifyAncestors: [...oldChain, ...(await newChain)],
             });
             this.broadcastHistoryUpdated(mount.id, updated, members);
         }
@@ -642,21 +670,23 @@ export class Drive {
         return updated;
     }
 
-    // Copies a path into a folder of any mount or drive the user may write, under a free name. Both homes are held,
-    // as a deep copy can outlast their idle time.
-    public async copyPath(
+    // Copies each path into a folder of any mount or drive the user may write, under a free name.
+    public async copyPaths(
         mountId: string,
-        srcPathId: string,
+        ids: readonly string[],
         to: CopyTarget,
-        desiredName: string | undefined,
         user: User,
-        check?: CheckCopy,
-    ): Promise<DrivePath> {
+        checkOf?: (id: string) => Promise<CheckCopy | undefined>,
+    ): Promise<DriveCopyResult> {
         const source = this.getMount(mountId);
-        const src = await source.getActivePath(srcPathId);
-        return this.withHomeHeld(() =>
-            to.drive.receiveCopy(to.mountId, to.parentId, source, src, desiredName, user, check),
-        );
+        const copies: DrivePath[] = [];
+        const budget: CopyBudget = { spent: 0 };
+        const { failed } = await eachPath(this, mountId, ids, false, async (id) => {
+            const check = await checkOf?.(id);
+            const src = await source.getActivePath(id);
+            copies.push(await to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check, budget));
+        });
+        return { failed, copies };
     }
 
     // A WebDAV COPY with Overwrite: T, into this mount under exactly this name. What holds the name is replaced only
@@ -673,7 +703,7 @@ export class Drive {
         const mount = this.getMount(mountId);
         const safeName = validateName(name);
         const src = await mount.getActivePath(srcPathId);
-        const tree = await this.checkedCopyTree(mount, src, mount, destParentId, check);
+        const tree = await this.checkedCopyTree(mount, src, mount, destParentId, check, { spent: 0 });
         const kept = await this.replaceOccupant(mount, destParentId, safeName, src, checkedId, user);
         return kept ?? this.writeCopy(mount, destParentId, safeName, tree, mount, user);
     }
@@ -684,16 +714,18 @@ export class Drive {
         destParentId: string,
         source: Mount,
         src: DrivePath,
-        desiredName: string | undefined,
         user: User,
         check: CheckCopy | undefined,
+        budget: CopyBudget,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
         return this.withHomeHeld(async () => {
-            const tree = await this.checkedCopyTree(source, src, mount, destParentId, check);
-            return withFreeName(folderIn(mount, destParentId), cleanName(desiredName ?? src.name), (freeName) =>
+            const tree = await this.checkedCopyTree(source, src, mount, destParentId, check, budget);
+            const copy = await withFreeName(folderIn(mount, destParentId), cleanName(src.name), (freeName) =>
                 this.writeCopy(mount, destParentId, freeName, tree, source, user),
             );
+            budget.spent += copySize(tree);
+            return copy;
         });
     }
 
@@ -705,19 +737,21 @@ export class Drive {
         target: Mount,
         parentId: string,
         check: CheckCopy | undefined,
+        budget: CopyBudget,
     ): Promise<CopyTree> {
         // The copy writes the parts of each document it brings, so the document rule is checked on its folder alone.
-        await this.personParent(target, parentId, src.type);
+        const chain = await this.personParent(target, parentId, src.type);
         // RFC 4918 asks for a 409 for a folder copied into itself.
-        if (source === target && (await source.isSelfOrDescendant(src.id, parentId))) {
+        if (source === target && chain.some((crumb) => crumb.id === src.id)) {
             throw new ApiError(409, 'Cannot copy a folder into itself or its own descendant');
         }
-        // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit the
-        // target's free space, and a single file also the per-file upload cap, the same as an upload.
-        const tree = await source.listCopy(src.id);
+        // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit what its
+        // request has left of the target's free space, and a single file also the per-file upload cap, as an upload.
+        const tree = await source.listCopy(src);
         await check?.(tree);
         if (!isContainerType(src.type)) enforceMaxUploadSize(src.size);
-        await enforceMountQuota(this.owner.id, target.id, copySize(tree));
+        budget.room ??= await getMountRoom(this.owner.id, target.id);
+        if (budget.spent + copySize(tree) > budget.room) throw insufficientStorage();
         return tree;
     }
 
@@ -767,7 +801,8 @@ export class Drive {
         const copied = copy.path;
         // The copy shows once, when it is whole. Only its top fans out too: everything under it is new, so nobody
         // watches it yet.
-        const members = this.membersToTell(mount.id, copied.id);
+        const chain = mount.getBreadcrumb(copied.id);
+        const members = chain.then((crumbs) => this.membersToTellOf(mount, crumbs));
         this.emit(
             isContainerType(copied.type) ? SSEventType.DRIVE_FOLDER_CREATED : SSEventType.DRIVE_FILE_CREATED,
             copied,
@@ -779,7 +814,7 @@ export class Drive {
             path: copied,
             chainRootIds: [destParentId],
             burst: true,
-            verifyAncestors: await mount.getBreadcrumb(copied.id),
+            verifyAncestors: await chain,
         });
         this.broadcastHistoryUpdated(mount.id, copied, members);
         return copied;
@@ -792,6 +827,10 @@ export class Drive {
     public async deletePath(mountId: string, pathId: string, user: User): Promise<void> {
         await this.personPath(this.getMount(mountId), pathId);
         return this.removePath(mountId, pathId, (mount, item) => deletePath(this, mount, item, user));
+    }
+
+    public async deletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, 'live', (id) => this.deletePath(mountId, id, user));
     }
 
     // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
@@ -822,6 +861,10 @@ export class Drive {
         await restorePath(this, mount, pathId, user);
     }
 
+    public async restorePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, 'trashed', (id) => this.restorePath(mountId, id, user));
+    }
+
     public async listTrash(mountId: string): Promise<DrivePath[]> {
         return this.getMount(mountId).listTrash();
     }
@@ -832,6 +875,10 @@ export class Drive {
         if (!item?.trashedAt || !(await permanentlyDelete(this, mount, item, user))) {
             throw new ApiError(404, 'Trashed item not found');
         }
+    }
+
+    public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
+        return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
     }
 
     // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's
@@ -911,11 +958,12 @@ export class Drive {
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
             const newACL = filtered.length > 0 ? filtered : null;
 
-            const updates: Partial<DrivePath> = { acl: newACL };
-            if (visibility !== undefined) updates.visibility = visibility;
-            if (sharingRestricted !== undefined) updates.sharingRestricted = sharingRestricted;
             const oldACL = item.acl;
-            const updatedItem = await mount.updatePath(pathId, updates);
+            const updatedItem = await mount.updatePath(pathId, {
+                acl: newACL,
+                ...(visibility !== undefined && { visibility }),
+                ...(sharingRestricted !== undefined && { sharingRestricted }),
+            });
             const members = this.membersToTell(mountId, pathId);
             this.emit(SSEventType.DRIVE_ACL_UPDATED, updatedItem, { members });
             if (actor) {
@@ -939,17 +987,19 @@ export class Drive {
     // Every user who can reach the path, through its own ACL or a folder above it. A team in an
     // ACL counts as all of its members.
     public async getEffectiveMembers(mountId: string, pathId: string): Promise<EffectiveMember[]> {
+        const crumbs = await this.getMount(mountId).getBreadcrumb(pathId);
+        if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
+        return membersFromCrumbs(this.owner, crumbs);
+    }
+
+    public async membersToTell(mountId: string, pathId: string): Promise<EffectiveMember[]> {
         const mount = this.getMount(mountId);
-        const path = await mount.getPath(pathId);
-        if (!path) throw new ApiError(404, 'Path not found');
-        return membersFromCrumbs(this.owner, await mount.getBreadcrumb(pathId));
+        return this.membersToTellOf(mount, await mount.getBreadcrumb(pathId));
     }
 
     // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
     // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    public async membersToTell(mountId: string, pathId: string): Promise<EffectiveMember[]> {
-        const mount = this.getMount(mountId);
-        const crumbs = await mount.getBreadcrumb(pathId);
+    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
         const path = crumbs.at(-1);
         const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
@@ -1311,7 +1361,7 @@ export class Drive {
         broadcastToOwnerAndMembers(
             this.owner.id,
             options.members ?? this.membersToTell(path.mountId, path.id),
-            buildDriveEvent(type, path, options.oldParentId ?? undefined),
+            buildDriveEvent(type, path, options.oldParentId),
         ).catch(() => {});
     }
 

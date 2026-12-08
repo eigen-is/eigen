@@ -12,10 +12,10 @@ import {
     assertJson,
     authedRequest,
     createTestGuest,
-    driveDelete,
     driveGet,
     driveGetList,
     drivePost,
+    driveTrash,
     driveUpload,
     eventually,
     firstMountId,
@@ -511,8 +511,8 @@ describe('files and folders without a login', () => {
         test('a public path in the trash, or under a trashed folder, is refused', async () => {
             const token = ctx.alice.user.sessionToken;
             expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(200);
-            await driveDelete(token, aliceId, mountId, `path/${loneFile.id}`);
-            await driveDelete(token, aliceId, mountId, `path/${folder.id}`);
+            await driveTrash(token, aliceId, mountId, [loneFile.id]);
+            await driveTrash(token, aliceId, mountId, [folder.id]);
             for (const { route, reads } of LINK_ROUTES) {
                 await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
             }

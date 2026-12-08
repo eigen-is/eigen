@@ -38,7 +38,7 @@ type DriveBrowserProps = {
     // The open state of the New folder dialog, held by the host that draws its button. Without it, the browser
     // offers no new folder.
     newFolder?: { open: boolean; onOpenChange: (open: boolean) => void };
-    onSelectionChange?: (items: DrivePath[]) => void;
+    onSelectionChange?: (items: readonly DrivePath[]) => void;
     ownMountsOnly?: boolean;
     sort?: DriveSortControl;
     className?: string;
@@ -136,6 +136,7 @@ export function DriveBrowser({
                     hideActions
                     hideHeader={hideHeader}
                     onSelectionChange={onSelectionChange}
+                    ancestorBreadcrumb={breadcrumbPaths}
                     sort={sort}
                 />
             </div>

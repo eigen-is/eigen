@@ -34,7 +34,7 @@ Today each is a direct `getHome()` in the same process. Sharded, the delivery of
 
 The relay is one Home acting on another with no user check. A signed-in user working on another owner's drive with their own permission is `SharedDrive`'s job ([ARCHITECTURE.md § Drive Architecture](ARCHITECTURE.md#drive-architecture)), so these open it through `getSharedDrive`: an import from it (`readImportSourceBytes`), attaching a file from it to a mail and saving a mail attachment to it (`apps/api/src/lib/mail/mail.ts`), sharing a file on send (`grantAccessForReferences`), the routed WebDAV files and a copy to it. Inbound mail stays outside too: Postfix hands each message to `mailboxDeliver`, which opens the recipient's Home, and Postfix is the queue that retries a message the API refuses.
 
-A copy between two owners is neither a message nor a query but a stream with one writer and a cleanup: `Drive.copyPath` hands the source Home's `Mount` to the target's `receiveCopy`. That works in one process and is the known blocker for sharding ([ROADMAP.md](ROADMAP.md)).
+A copy between two owners is neither a message nor a query but a stream with one writer and a cleanup: `Drive.copyPaths` hands the source Home's `Mount` to the target's `receiveCopy`. That works in one process and is the known blocker for sharding ([ROADMAP.md](ROADMAP.md)).
 
 ## Reads across many homes go through getFromHomes
 

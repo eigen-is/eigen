@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DriveContainerType, DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO, isContainerType } from '@workspace/lib/types/drive';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
@@ -271,7 +271,7 @@ export class Mount {
     // mount and their bytes in the background, so a bucket that does not answer holds up no open.
     private async deleteOldSheets(): Promise<void> {
         const listed = this.db
-            .select({ id: paths.id, name: paths.name, parentId: paths.parentId })
+            .select({ id: paths.id, name: paths.name })
             .from(oldSheets)
             .innerJoin(paths, eq(paths.id, oldSheets.pathId))
             .all();
@@ -282,7 +282,6 @@ export class Mount {
         const files = this.db.transaction((tx) => listed.flatMap((sheet) => this.deleteSubtreeInTx(tx, sheet.id)));
         for (const sheet of listed) {
             console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
-            await this.invalidateSizesFrom(sheet.parentId);
         }
 
         this.runInBackground('removal of the old sheets', async () => {
@@ -340,7 +339,7 @@ export class Mount {
         return row ? this.toDrivePath(row) : null;
     }
 
-    // These two read synchronously, so a create can check a name and reserve it with no await in between.
+    // Synchronous, so a create can check a name and reserve it with no await in between.
     public hasLiveChild(parentId: string, name: string): boolean {
         return this.findLiveChild(parentId, name.normalize('NFC')) !== null;
     }
@@ -372,7 +371,7 @@ export class Mount {
         return current;
     }
 
-    // A copy into its own subtree is refused with this check. A move checks inside the transaction of its row write.
+    // Checked before a move or a WebDAV overwrite trashes anything. A move checks again in its row write.
     public async isSelfOrDescendant(ancestorId: string, candidateId: string): Promise<boolean> {
         if (ancestorId === candidateId) return true;
         let current = await this.getPath(candidateId);
@@ -393,7 +392,7 @@ export class Mount {
     }
 
     // One chain per id, in the order given, each from the root down. An id with no row gets [].
-    public async getBreadcrumbs(pathIds: string[]): Promise<DrivePath[][]> {
+    public async getBreadcrumbs(pathIds: readonly string[]): Promise<DrivePath[][]> {
         if (pathIds.length === 0) return [];
         const rows = await this.db
             .select()
@@ -472,8 +471,8 @@ export class Mount {
         };
     }
 
-    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(), and on `local` a non-ASCII name
-    // also as the disk folds it.
+    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,
+    // such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
     private findLiveChild(parentId: string, name: string): typeof paths.$inferSelect | null {
         const row = this.db
             .select()
@@ -482,15 +481,7 @@ export class Mount {
                 and(eq(paths.parentId, parentId), sql`LOWER(${paths.name}) = LOWER(${name})`, isNull(paths.trashedAt)),
             )
             .get();
-        if (row) return row;
-        if (!this.isPathBased || !/\P{ASCII}/u.test(name)) return null;
-        const folded = foldName(name);
-        const siblings = this.db
-            .select()
-            .from(paths)
-            .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
-            .all();
-        return siblings.find((sibling) => foldName(sibling.name) === folded) ?? null;
+        return row ?? null;
     }
 
     // ---- Creating ----
@@ -541,6 +532,22 @@ export class Mount {
     ): Promise<string> {
         return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
             this.uploadFromTemp(storageKey, tempId),
+        );
+    }
+
+    // A copy of the object at `sourceKey`, made by the storage itself where it can, such as inside one bucket.
+    public async createFileCopy(
+        parentId: string,
+        name: string,
+        mimeType: string,
+        size: number,
+        hash: string,
+        sourceKey: string,
+    ): Promise<string> {
+        const copy = this.storage.copy?.bind(this.storage);
+        if (!copy) throw new Error(`[Mount] ${this.id}: its storage cannot copy an object`);
+        return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
+            copy(sourceKey, storageKey),
         );
     }
 
@@ -600,7 +607,6 @@ export class Mount {
             }
         });
 
-        await this.invalidateSizesFrom(parentId);
         if (searchable) this.reindexQueue?.kick();
 
         return fileId;
@@ -624,7 +630,7 @@ export class Mount {
             this.db.transaction((tx) => {
                 const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
                 if (error) throw error;
-                tx.insert(paths).values(values).run();
+                sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
             });
         } catch (e) {
             rethrowPathWriteError(e, values.name);
@@ -655,7 +661,20 @@ export class Mount {
 
     public async updatePath(
         pathId: string,
-        updates: Partial<Omit<DrivePath, 'id' | 'ownerId' | 'createdAt'>>,
+        updates: Partial<
+            Pick<
+                DrivePath,
+                | 'name'
+                | 'parentId'
+                | 'mimeType'
+                | 'thumbnail'
+                | 'details'
+                | 'acl'
+                | 'visibility'
+                | 'sharingRestricted'
+                | 'updatedAt'
+            >
+        >,
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
         if (updates.name !== undefined) {
@@ -666,10 +685,6 @@ export class Mount {
         // The name the unique index may refuse the UPDATE on. It stays empty only when neither the name nor the
         // parent changes, and then the index can't fire.
         let targetName = updates.name ?? '';
-
-        // The folder a move takes the row out of. It is read in the transaction that moves the row, so
-        // a racing move can't make it stale, and the right folder sizes get cleared.
-        let oldParentId: string | null = null;
 
         // Both branches below write the row this way. On `local` it runs once the bytes have moved, so
         // a refused disk rename writes nothing.
@@ -694,13 +709,9 @@ export class Mount {
                     // and the UPDATE.
                     this.db.transaction((tx) => {
                         this.assertMovableInTx(tx, pathId, targetParentId);
-                        const old = tx
-                            .select({ parentId: paths.parentId })
-                            .from(paths)
-                            .where(eq(paths.id, pathId))
-                            .get();
-                        oldParentId = old?.parentId ?? null;
-                        tx.update(paths).set(set).where(eq(paths.id, pathId)).run();
+                        sizes.shiftSizesAround(tx, pathId, () =>
+                            tx.update(paths).set(set).where(eq(paths.id, pathId)).run(),
+                        );
                     });
                 }
             } catch (e) {
@@ -714,10 +725,6 @@ export class Mount {
             if (current) {
                 const targetParent = updates.parentId ?? current.parentId;
                 targetName = updates.name ?? current.name;
-                if (targetParent) {
-                    this.assertUniqueName(targetParent, targetName, pathId);
-                }
-
                 const renameFn = this.storage.rename;
                 if (this.isPathBased && renameFn) {
                     wroteUnderLock = true;
@@ -739,12 +746,12 @@ export class Mount {
                             }
                             // Checked before the bytes move. A disk rename would replace a sibling that raced
                             // in at the target, and a rename into its own subtree throws a bare EINVAL.
-                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
                             const parentId = updates.parentId ?? (await this.getPath(pathId))?.parentId;
                             const newName = path.posix.basename(newPath);
+                            if (parentId) this.assertUniqueName(parentId, newName, pathId);
+                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
                             const rename = renameFn.bind(this.storage);
                             if (parentId) {
-                                this.assertUniqueName(parentId, newName, pathId);
                                 const occupant = await trash.renameTarget(this, parentId, newPath, oldPath);
                                 if (occupant === 'live') {
                                     throw new ApiError(409, `"${newName}" is taken on disk by another item`);
@@ -756,15 +763,14 @@ export class Mount {
                             await renameThenWriteRow(rename, oldPath, newPath, writeRow);
                         }),
                     );
+                } else if (targetParent) {
+                    // On `local` the name is checked under the tree lock instead, so a rename queued ahead counts.
+                    this.assertUniqueName(targetParent, targetName, pathId);
                 }
             }
         }
 
         if (!wroteUnderLock) await writeRow();
-        if (updates.parentId !== undefined) {
-            await this.invalidateSizesFrom(oldParentId);
-            await this.invalidateSizesFrom(updates.parentId);
-        }
 
         // getPath, not getActivePath, because collab still updates a trashed document's row while it closes.
         const updated = await this.getPath(pathId);
@@ -787,11 +793,11 @@ export class Mount {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
-                const deleted = await this.db
-                    .delete(paths)
-                    .where(eq(paths.id, pathId))
-                    .returning({ id: paths.id })
-                    .get();
+                const deleted = this.db.transaction((tx) =>
+                    sizes.shiftSizesAround(tx, pathId, () =>
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ id: paths.id }).get(),
+                    ),
+                );
                 if (deleted) await this.removeObject(pathId, storageKey);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
@@ -807,8 +813,6 @@ export class Mount {
             const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
             for (const { id, file } of files) await this.removeObject(id, file);
         }
-
-        await this.invalidateSizesFrom(pathEntry.parentId);
     }
 
     // On `local` a trashed row's move would carry its bytes out of .trash/.
@@ -854,21 +858,23 @@ export class Mount {
     // Deletes the folder and everything under it. It returns the deleted files, because only a file
     // owns a thumbnail and an object, and those go after the rows.
     private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const children = tx
-            .select({ id: paths.id, type: paths.type, file: paths.file })
-            .from(paths)
-            .where(eq(paths.parentId, folderId))
-            .all();
         const files: { id: string; file: string }[] = [];
-        for (const child of children) {
-            if (child.type !== 'file') {
-                files.push(...this.deleteSubtreeInTx(tx, child.id));
-                continue;
+        const deleteBelow = (parentId: string): void => {
+            const children = tx
+                .select({ id: paths.id, type: paths.type, file: paths.file })
+                .from(paths)
+                .where(eq(paths.parentId, parentId))
+                .all();
+            for (const child of children) {
+                if (child.type === 'file') files.push({ id: child.id, file: child.file });
+                else deleteBelow(child.id);
+                tx.delete(paths).where(eq(paths.id, child.id)).run();
             }
-            files.push({ id: child.id, file: child.file });
-            tx.delete(paths).where(eq(paths.id, child.id)).run();
-        }
-        tx.delete(paths).where(eq(paths.id, folderId)).run();
+        };
+        sizes.shiftSizesAround(tx, folderId, () => {
+            deleteBelow(folderId);
+            tx.delete(paths).where(eq(paths.id, folderId)).run();
+        });
         return files;
     }
 
@@ -921,8 +927,9 @@ export class Mount {
 
     // ---- Copy ----
 
-    public async listCopy(srcPathId: string): Promise<CopyTree> {
-        return copy.listCopy(this, await this.getActivePath(srcPathId));
+    // A container is read again, as one trashed since `src` was read would list empty. A file is read as it is copied.
+    public async listCopy(src: DrivePath): Promise<CopyTree> {
+        return copy.listCopy(this, isContainerType(src.type) ? await this.getActivePath(src.id) : src);
     }
 
     // Writes a tree listed in `source`, this mount or another one, into a folder of this mount.
@@ -1020,7 +1027,14 @@ export class Mount {
                 const etag = computeEtag(await this.getActivePath(pathId));
                 if (ifMatch !== undefined && !matchesIfMatch(ifMatch, etag)) throw new StaleWriteError(etag);
                 const storageKey = await this.getStorageKey(pathId);
-                await this.uploadFromTemp(storageKey, tempId);
+                if (this.uploadQueue?.owesUpload(storageKey)) {
+                    // The temp stays for the thumbnail, so the queue gets a copy.
+                    const staging = this.uploadQueue.newStagingPath();
+                    await fs.promises.copyFile(this.getTempPath(tempId), staging);
+                    this.uploadQueue.enqueueStaged(storageKey, staging, false);
+                } else {
+                    await this.uploadFromTemp(storageKey, tempId);
+                }
 
                 const row = await this.db
                     .select({ name: paths.name, mimeType: paths.mimeType })
@@ -1029,19 +1043,13 @@ export class Mount {
                     .get();
                 const searchable = !!row && isSearchableTextFile(row.mimeType, row.name);
                 // The stored row is answered because its column keeps whole seconds, which a GET's etag reads.
-                const committed = await this.db
-                    .update(paths)
-                    .set({ size, hash, updatedAt: new Date(), contentDirty: searchable ? 1 : 0 })
-                    .where(eq(paths.id, pathId))
-                    .returning()
-                    .get();
+                const committed = sizes.setFileSize(this, pathId, { size, hash, contentDirty: searchable ? 1 : 0 });
                 // Off `local` no lock keeps a delete out of the write, and the bytes it leaves at this row's own
                 // key go here.
                 if (!committed) {
                     await this.removeObject(pathId, storageKey);
                     throw new ApiError(404, 'File not found');
                 }
-                await this.invalidateAncestorsOf(pathId);
                 if (searchable) this.reindexQueue?.kick();
                 if (committed.trashedAt) throw new ApiError(404, 'File is in trash');
                 return this.toDrivePath(committed);
@@ -1209,14 +1217,6 @@ export class Mount {
 
     public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
         return sizes.getFileTotals(this);
-    }
-
-    public async invalidateAncestorsOf(pathId: string): Promise<void> {
-        return sizes.invalidateAncestorsOf(this, pathId);
-    }
-
-    public async invalidateSizesFrom(parentId: string | null): Promise<void> {
-        return sizes.invalidateSizesFrom(this, parentId);
     }
 }
 

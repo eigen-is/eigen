@@ -15,6 +15,7 @@ import {
     driveGet,
     drivePost,
     drivePut,
+    driveTrash,
     getTestContext,
 } from '../setup';
 
@@ -93,11 +94,7 @@ describe('Drive access check', () => {
             const parentId = await createFolder('trashed-parent');
             await setAcl(parentId, { add: [{ id: reader, read: true, write: false }], visibility: 'public-read' });
             const childId = await createFolder('trashed-child', parentId);
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${MOUNT}/path/${parentId}`,
-                { method: 'DELETE' },
-            );
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, [parentId]);
             expect(res.status).toBe(200);
 
             for (const pathId of [parentId, childId]) {

@@ -20,10 +20,12 @@ import {
     chatPost,
     countLoopTurns,
     createTestUserOnStorage,
-    driveDelete,
+    driveDeleteForever,
     driveGetList,
+    driveMove,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     findOrFail,
 } from '../setup';
@@ -156,7 +158,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const user = await raceUser('local-fullnames');
         const { projects, archive } = await seed(user);
         const { folder } = await captureDuring(user, () =>
-            drivePut(user.sessionToken, user.id, M, `path/${projects.id}/move`, { targetParentId: archive.id }),
+            driveMove(user.sessionToken, user.id, M, [projects.id], archive.id),
         );
         expect(archivedReports(folder)).toEqual(reportBodies);
         expect((await verifyFolder(folder)).status).toBe('verified');
@@ -219,9 +221,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
     test('a file trashed during the capture', async () => {
         const user = await raceUser('local-fullnames');
         const { single } = await seed(user);
-        const { folder } = await captureDuring(user, () =>
-            driveDelete(user.sessionToken, user.id, M, `path/${single.id}`),
-        );
+        const { folder } = await captureDuring(user, () => driveTrash(user.sessionToken, user.id, M, [single.id]));
         expect(readFileSync(join(folder, 'home/mounts', M, 'data/zz-single.txt'), 'utf8')).toBe('single');
         expect((await verifyFolder(folder)).status).toBe('verified');
     });
@@ -230,8 +230,8 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const user = await raceUser('local-fullnames');
         const { single } = await seed(user);
         const t = user.sessionToken;
-        await driveDelete(t, user.id, M, `path/${single.id}`);
-        const job = await backupDuring(user, () => driveDelete(t, user.id, M, `trash/${single.id}`));
+        await driveTrash(t, user.id, M, [single.id]);
+        const job = await backupDuring(user, () => driveDeleteForever(t, user.id, M, [single.id]));
         expect(job.state).toBe('done');
         await restoreHome(job.artifact!, user.id, `race-${Date.now()}`);
         expect(await driveGetList(t, user.id, M, 'trash')).toEqual([]);
@@ -242,9 +242,9 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const user = await raceUser('local-fullnames');
         const { root } = await seed(user);
         const { doc } = await seedDocument(user, root.id);
-        await driveDelete(user.sessionToken, user.id, M, `path/${doc.id}`);
+        await driveTrash(user.sessionToken, user.id, M, [doc.id]);
         const { manifest, folder } = await captureDuring(user, () =>
-            driveDelete(user.sessionToken, user.id, M, `trash/${doc.id}`),
+            driveDeleteForever(user.sessionToken, user.id, M, [doc.id]),
         );
         expect(archivedRow(folder, doc.id)).toBeNull();
         expect(manifest.entries.some((entry) => entry.path.includes(doc.id))).toBe(false);
@@ -470,9 +470,9 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const readKey = Mount.prototype.readKey;
         const read = spyOn(Mount.prototype, 'readKey').mockImplementation(async function (this: Mount, key: string) {
             moved ??= (async () => {
-                await drivePut(t, user.id, M, `path/${keep.id}/move`, { targetParentId: root.id });
-                await driveDelete(t, user.id, M, `path/${old.id}`);
-                await driveDelete(t, user.id, M, `trash/${old.id}`);
+                await driveMove(t, user.id, M, [keep.id], root.id);
+                await driveTrash(t, user.id, M, [old.id]);
+                await driveDeleteForever(t, user.id, M, [old.id]);
             })();
             await moved;
             return readKey.call(this, key);
@@ -492,9 +492,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
     test('a folder moved during a backup job reads back after the restore', async () => {
         const user = await raceUser('local-fullnames');
         const { projects, archive } = await seed(user);
-        const job = await backupDuring(user, () =>
-            drivePut(user.sessionToken, user.id, M, `path/${projects.id}/move`, { targetParentId: archive.id }),
-        );
+        const job = await backupDuring(user, () => driveMove(user.sessionToken, user.id, M, [projects.id], archive.id));
         expect(job.state).toBe('done');
         await restoreHome(job.artifact!, user.id, `race-${Date.now()}`);
         const t = user.sessionToken;

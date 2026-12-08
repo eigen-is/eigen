@@ -6,6 +6,7 @@
 import { getDriveItemUrl, getDriveShareUrl, openMailComposeWith } from '@workspace/lib/api';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
+    movesAcrossDrives,
     PartialBatchError,
     useCopyToFolder,
     useDeletePaths,
@@ -109,7 +110,7 @@ export function useDriveActionRunner({
     const pickerDrive = copyMove?.mode === 'move' ? copyMove.items[0] : { ownerId, mountId };
 
     const refuseMove = ({ items, mode }: CopyMove, location: DriveLocationValue) =>
-        mode === 'move' && items.some((item) => item.ownerId !== location.ownerId || item.mountId !== location.mountId)
+        mode === 'move' && movesAcrossDrives(items, location)
             ? 'Moving across drives isn’t supported yet. Use Copy to… instead.'
             : undefined;
 

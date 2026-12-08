@@ -1,6 +1,6 @@
 // The Delete key runs the listing's delete row and no other destructive row, and the menu key opens the menu at the
 // row or tile under the cursor. A folder is a drop target only where the view can move items and Move to applies to
-// the dragged ones, and a drop moves them in one batch.
+// the dragged ones and the folder is in their drive, and a drop moves them in one batch.
 import { expect, test } from 'bun:test';
 import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -101,7 +101,9 @@ test('a folder is a drop target only where the view can move the dragged items',
     expect(render(runner([moveTo], () => {}).actions).isValidFolderDrop(folder)).toBe(true);
 });
 
-test('a drop of several items onto a folder moves them in one batch', async () => {
+// Drags the files a, b and c, all selected, onto the target and drops them there. Returns the drop effect the target
+// showed while they hovered it and the moves the drop asked for.
+async function dragOnto(target: DrivePath) {
     const moves: [string[], string][] = [];
     const { actions } = runner([moveTo], (paths, targetItemId) =>
         moves.push([paths.map(({ id }) => id), targetItemId]),
@@ -112,7 +114,7 @@ test('a drop of several items onto a folder moves them in one batch', async () =
     const seen: { controller: ReturnType<typeof useDriveItemController> | null } = { controller: null };
     function Listing() {
         seen.controller = useDriveItemController({
-            items: [folder, ...dragged],
+            items: [target, ...dragged],
             containerRef: createRef<HTMLElement>(),
             selection: { ...selection, isSelected: () => true, selectedItems: dragged, selectedCount: 3 },
             actions,
@@ -120,12 +122,27 @@ test('a drop of several items onto a folder moves them in one batch', async () =
         return null;
     }
     const { unmount } = await renderInDocument(createElement(Listing));
-    const dataTransfer = { setData: () => {}, setDragImage: () => {}, effectAllowed: 'none' };
+    const dataTransfer = { setData: () => {}, setDragImage: () => {}, effectAllowed: 'none', dropEffect: 'none' };
     const event = { dataTransfer, preventDefault: () => {} } as unknown as DragEvent;
     await act(async () => seen.controller?.drag.getDragProps(dragged[0]).onDragStart(event));
-    await act(async () => seen.controller?.getDropProps(folder).onDrop(event));
-    expect(moves).toEqual([[['a', 'b', 'c'], folder.id]]);
+    await act(async () => seen.controller?.getDropProps(target).onDragOver(event));
+    const dropEffect = dataTransfer.dropEffect;
+    await act(async () => seen.controller?.getDropProps(target).onDrop(event));
     await unmount();
+    return { dropEffect, moves };
+}
+
+test('a drop of several items onto a folder moves them in one batch', async () => {
+    expect(await dragOnto(folder)).toEqual({ dropEffect: 'move', moves: [[['a', 'b', 'c'], folder.id]] });
+});
+
+test('a folder in another drive is no drop target, as a move never leaves its drive', async () => {
+    for (const elsewhere of [
+        { ...folder, ownerId: 'owner-2' },
+        { ...folder, mountId: 'other' },
+    ]) {
+        expect(await dragOnto(elsewhere)).toEqual({ dropEffect: 'none', moves: [] });
+    }
 });
 
 const FILES = ['a', 'b', 'c', 'd'].map((id) =>

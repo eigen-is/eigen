@@ -1,7 +1,7 @@
-// The limits Eigen puts on a storage read, which Bun's S3Client does not: a deadline on a metadata call and on a body
-// that stops delivering bytes, and a few retries of a read the provider shed. The storage backends and a mount's
-// reads go through here, such as storageRead for a HEAD and streamStorageFile for a body, and so do the writers
-// that hash a body while they stream it to a temp file.
+// The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a body
+// that stops delivering bytes and on a PUT, and a few retries of a read or a copy the provider shed. The storage
+// backends and a mount's reads go through here, such as storageRead for a HEAD or a copy inside the bucket and
+// streamStorageFile for a body, and so do the writers that hash a body while they stream it to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, storageUnavailable } from '../core/errors';
@@ -11,6 +11,11 @@ import type { FileBytes, StorageFile } from './types';
 // Eigen's own bound on an S3 metadata call and on a storage read that stops delivering bytes: Bun's
 // S3Client gives up only after about 360 s of silence.
 export const STORAGE_TIMEOUT_MS = 30_000;
+
+// A PUT lost in the network would otherwise never end and keep its place in the destination's upload limit; four
+// hangs would stop every mount sharing it. Long enough that a slow PUT, or a copy of a file at the upload cap,
+// completes.
+export const UPLOAD_PUT_TIMEOUT_MS = 120_000;
 
 // Node puts the errno on the Error as `code`; a thrown value that is not one has none.
 export function errnoOf(error: unknown): string | null {
@@ -30,8 +35,11 @@ export function isMissingObjectCause(error: unknown): error is ApiError {
 }
 
 // A request Bun's S3Client cannot abort keeps running in the background; only the caller stops waiting, and the
-// signal tells a retry to stop too.
-export function withStorageDeadline<T>(request: (deadline: AbortSignal) => Promise<T>): Promise<T> {
+// signal tells a retry, or a fetch that takes it, to stop too.
+export function withStorageDeadline<T>(
+    request: (deadline: AbortSignal) => Promise<T>,
+    ms = STORAGE_TIMEOUT_MS,
+): Promise<T> {
     const deadline = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
@@ -40,7 +48,7 @@ export function withStorageDeadline<T>(request: (deadline: AbortSignal) => Promi
             timer = setTimeout(() => {
                 deadline.abort();
                 reject(storageUnavailable());
-            }, STORAGE_TIMEOUT_MS);
+            }, ms);
         }),
     ]).finally(() => clearTimeout(timer));
 }
@@ -60,7 +68,8 @@ const TRANSIENT_S3_CODES = new Set([
 ]);
 
 // Bun's S3Client never retries a read, and a provider shedding load (Hetzner's 503 SlowDown) answers the same
-// request a second later. A wait stops at the signal, and the last failure is what the caller sees.
+// request a second later; a copy to a fresh key can be sent again too. A wait stops at the signal, and the last
+// failure is what the caller sees.
 async function retryStorageRead<T>(
     op: string,
     key: string,
@@ -90,9 +99,14 @@ async function retryStorageRead<T>(
     }
 }
 
-// A metadata read: every attempt inside one storage deadline.
-export function storageRead<T>(op: string, key: string, read: () => Promise<T>): Promise<T> {
-    return withStorageDeadline((signal) => retryStorageRead(op, key, read, { signal }));
+// A metadata read or a copy: every attempt inside one deadline, whose signal each attempt gets.
+export function storageRead<T>(
+    op: string,
+    key: string,
+    read: (deadline: AbortSignal) => Promise<T>,
+    ms = STORAGE_TIMEOUT_MS,
+): Promise<T> {
+    return withStorageDeadline((signal) => retryStorageRead(op, key, () => read(signal), { signal }), ms);
 }
 
 // consumeStream over a StorageFile, under the storage idle deadline. A GET that failed before its first byte is

@@ -28,10 +28,12 @@ import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
+    bulkFailures,
     createTestGuest,
     createTestUser,
     driveGet,
     drivePost,
+    driveTrash,
     eventually,
     findOrFail,
     firstMountId,
@@ -229,14 +231,8 @@ describe('A share entry names its person by reference', () => {
             }),
         );
         for (const leaver of [ctx.bob.user, guest]) {
-            const res = await authedRequest(
-                leaver.sessionToken,
-                `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            expect(res.status).toBe(200);
+            const res = await driveTrash(leaver.sessionToken, ctx.alice.user.id, mountId, [doc.id]);
+            expect(await bulkFailures(res)).toEqual([]);
         }
         const doc2 = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,

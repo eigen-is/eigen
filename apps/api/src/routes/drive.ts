@@ -4,7 +4,9 @@
 // access, and never compares ownerId with user.id itself. A few reads also answer a visitor without a login. Listings
 // across a drive, sharing and file contents such as previews have route files of their own.
 
-import type { DrivePath } from '@workspace/lib/types/drive';
+import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
+import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { Elysia, t } from 'elysia';
 import { getUploadMaxSize } from '../lib/config/enforcement';
@@ -13,7 +15,9 @@ import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
-import { eigenDocTypeSchema } from './shared-schemas';
+import { bulkIdsSchema, eigenDocTypeSchema } from './shared-schemas';
+
+const PathIdsSchema = bulkIdsSchema(MAX_BULK_PATH_IDS);
 
 export const driveRouter = new Elysia({ name: 'drive' })
     .use(betterAuth)
@@ -102,22 +106,20 @@ export const driveRouter = new Elysia({ name: 'drive' })
         { linkAuth: true },
     )
     .post(
-        '/drive/:ownerId/:mountId/path/:pathId/copy',
-        async ({ params, body, request, user, server }): Promise<DrivePath> => {
-            // A deep copy across mounts or on S3 sends nothing for longer than the server's idle timeout.
-            // Without this the client would retry and copy the tree twice.
+        '/drive/:ownerId/:mountId/path/copy',
+        async ({ params, body, request, user, server }): Promise<DriveCopyResult> => {
             server?.timeout(request, 0);
             const sourceDrive = await getSharedDrive(params.ownerId, user);
             const drive = await getSharedDrive(body.targetOwnerId, user);
             const to = { drive, mountId: body.targetMountId, parentId: body.targetParentId };
-            return await sourceDrive.copyPath(params.mountId, params.pathId, to, body.name, user);
+            return await sourceDrive.copyPaths(params.mountId, body.ids, to, user);
         },
         {
             body: t.Object({
+                ids: PathIdsSchema,
                 targetOwnerId: t.String(),
                 targetMountId: t.String(),
                 targetParentId: t.String(),
-                name: t.Optional(t.String()),
             }),
             auth: true,
         },
@@ -174,14 +176,14 @@ export const driveRouter = new Elysia({ name: 'drive' })
         },
         { linkAuth: true },
     )
-    .delete(
-        '/drive/:ownerId/:mountId/path/:pathId',
-        async ({ params, user }): Promise<{ success: boolean }> => {
+    .post(
+        '/drive/:ownerId/:mountId/path/delete',
+        async ({ params, body, request, user, server }): Promise<BulkResult> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
-            await drive.deletePath(params.mountId, params.pathId, user);
-            return { success: true };
+            return await drive.deletePaths(params.mountId, body.ids, user);
         },
-        { auth: true },
+        { body: t.Object({ ids: PathIdsSchema }), auth: true },
     )
     .put(
         '/drive/:ownerId/:mountId/path/:pathId/rename',
@@ -196,15 +198,13 @@ export const driveRouter = new Elysia({ name: 'drive' })
         },
     )
     .put(
-        '/drive/:ownerId/:mountId/path/:pathId/move',
-        async ({ params, body, user }): Promise<DrivePath> => {
+        '/drive/:ownerId/:mountId/path/move',
+        async ({ params, body, request, user, server }): Promise<BulkResult> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
-            return await drive.movePath(params.mountId, params.pathId, body.targetParentId, user);
+            return await drive.movePaths(params.mountId, body.ids, body.targetParentId, user);
         },
-        {
-            body: t.Object({ targetParentId: t.String() }),
-            auth: true,
-        },
+        { body: t.Object({ ids: PathIdsSchema, targetParentId: t.String() }), auth: true },
     )
     .get(
         '/drive/:ownerId/:mountId/path/:pathId/breadcrumb',
@@ -223,26 +223,27 @@ export const driveRouter = new Elysia({ name: 'drive' })
         { auth: true },
     )
     .post(
-        '/drive/:ownerId/:mountId/trash/:pathId/restore',
-        async ({ params, user }): Promise<{ success: boolean }> => {
+        '/drive/:ownerId/:mountId/trash/restore',
+        async ({ params, body, request, user, server }): Promise<BulkResult> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
-            await drive.restorePath(params.mountId, params.pathId, user);
-            return { success: true };
+            return await drive.restorePaths(params.mountId, body.ids, user);
         },
-        { auth: true },
+        { body: t.Object({ ids: PathIdsSchema }), auth: true },
     )
-    .delete(
-        '/drive/:ownerId/:mountId/trash/:pathId',
-        async ({ params, user }): Promise<{ success: boolean }> => {
+    .post(
+        '/drive/:ownerId/:mountId/trash/delete',
+        async ({ params, body, request, user, server }): Promise<BulkResult> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
-            await drive.permanentlyDelete(params.mountId, params.pathId, user);
-            return { success: true };
+            return await drive.permanentlyDeletePaths(params.mountId, body.ids, user);
         },
-        { auth: true },
+        { body: t.Object({ ids: PathIdsSchema }), auth: true },
     )
-    .delete(
-        '/drive/:ownerId/:mountId/trash',
-        async ({ params, user }): Promise<{ success: boolean }> => {
+    .post(
+        '/drive/:ownerId/:mountId/trash/empty',
+        async ({ params, request, user, server }): Promise<{ success: boolean }> => {
+            server?.timeout(request, 0);
             const drive = await getSharedDrive(params.ownerId, user);
             await drive.emptyTrash(params.mountId, user);
             return { success: true };

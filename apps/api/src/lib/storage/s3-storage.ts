@@ -1,6 +1,6 @@
-// The S3 backend of a mount, and the bucket-level requests around it: the connection check, and the versioning
-// and lifecycle rule that keep an overwritten object recoverable. A mount reads and writes its objects
-// through S3Storage, and callers such as the settings routes run the checks.
+// The S3 backend of a mount, and the signed requests Bun's S3Client lacks: a copy inside the bucket, the
+// connection check, and the versioning and lifecycle rule that keep an overwritten object recoverable. A mount
+// reads, writes and copies its objects through S3Storage, and callers such as the settings routes run the checks.
 
 import { S3_ABORT_INCOMPLETE_UPLOAD_DAYS, S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -9,8 +9,17 @@ import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import type { S3File } from 'bun';
 import { S3Client } from 'bun';
 import type { WriteData, XmlElement } from '../core';
-import { ApiError, parseXml, storageUnavailable, xmlChild, xmlChildren, xmlElements, xmlText } from '../core';
-import { errnoOf, storageRead, withStorageDeadline } from './deadline';
+import {
+    ApiError,
+    parseXml,
+    storageGone,
+    storageUnavailable,
+    xmlChild,
+    xmlChildren,
+    xmlElements,
+    xmlText,
+} from '../core';
+import { errnoOf, storageRead, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
@@ -124,8 +133,10 @@ export async function hardenS3Bucket(config: S3Config, noncurrentDays: number): 
 // Only a 200 counts: a refusal, a redirect or no answer at all says nothing about anyone reading it.
 async function isPubliclyReadable(config: S3Config, key: string): Promise<boolean> {
     try {
-        const url = `${s3Endpoint(config)}/${[config.bucket, ...key.split('/')].map(encodeURIComponent).join('/')}`;
-        const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+        const res = await fetch(`${s3Endpoint(config)}${s3Path(config.bucket, key)}`, {
+            redirect: 'manual',
+            signal: AbortSignal.timeout(5000),
+        });
         await res.body?.cancel();
         return res.status === 200;
     } catch {
@@ -141,15 +152,28 @@ function s3Endpoint(config: S3Config): string {
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-// SigV4-signed bucket-level request, path-style. Exported for the live-S3 suite, which creates and
-// drops its own throwaway buckets rather than mutating a shared one's configuration.
+// SigV4-signed path-style request to the bucket, or to one of its objects when `key` is given. Exported for the
+// live-S3 suite, which creates and drops its own throwaway buckets rather than mutating a shared one's configuration.
 export async function signedS3Request(
     config: S3Config,
-    { method, query = '', body }: { method: string; query?: string; body?: string },
+    {
+        method,
+        key,
+        query = '',
+        body,
+        headers = {},
+        signal = AbortSignal.timeout(5000),
+    }: {
+        method: string;
+        key?: string;
+        query?: string;
+        body?: string;
+        headers?: Readonly<Record<string, string>>;
+        signal?: AbortSignal;
+    },
 ): Promise<Response> {
     const endpoint = s3Endpoint(config);
-    const path = `/${config.bucket}`;
-    const host = new URL(endpoint).host;
+    const path = s3Path(config.bucket, key);
     const region = config.region || 'us-east-1';
     const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
@@ -157,12 +181,15 @@ export async function signedS3Request(
     const payloadHash = body ? sha256Hex(body) : EMPTY_SHA256;
     // AWS requires Content-MD5 on PUT ?lifecycle; providers that don't need it ignore it.
     const contentMd5 = body ? Bun.CryptoHasher.hash('md5', body, 'base64') : undefined;
-    const signedHeaders = contentMd5
-        ? 'content-md5;host;x-amz-content-sha256;x-amz-date'
-        : 'host;x-amz-content-sha256;x-amz-date';
-    const canonicalHeaders =
-        (contentMd5 ? `content-md5:${contentMd5}\n` : '') +
-        `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const sent: Record<string, string> = {
+        ...headers,
+        ...(contentMd5 && { 'content-md5': contentMd5 }),
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': amzDate,
+    };
+    const signed = Object.entries({ ...sent, host: new URL(endpoint).host }).sort(([a], [b]) => (a < b ? -1 : 1));
+    const canonicalHeaders = signed.map(([name, value]) => `${name}:${value}\n`).join('');
+    const signedHeaders = signed.map(([name]) => name).join(';');
     const canonicalQuery = query ? `${query}=` : '';
     const canonicalRequest = `${method}\n${path}\n${canonicalQuery}\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
     const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${sha256Hex(canonicalRequest)}`;
@@ -177,15 +204,20 @@ export async function signedS3Request(
 
     return fetch(`${endpoint}${path}${query ? `?${query}` : ''}`, {
         method,
-        headers: {
-            ...(contentMd5 ? { 'content-md5': contentMd5 } : {}),
-            'x-amz-content-sha256': payloadHash,
-            'x-amz-date': amzDate,
-            authorization,
-        },
+        headers: { ...sent, authorization },
         body,
-        signal: AbortSignal.timeout(5000),
+        signal,
     });
+}
+
+// The path of the bucket, or of one object in it, each segment encoded as SigV4 asks: encodeURIComponent also leaves
+// !'()* as they are.
+function s3Path(bucket: string, key?: string): string {
+    const segments = [bucket, ...(key === undefined ? [] : key.split('/'))];
+    const encoded = segments.map((segment) =>
+        encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`),
+    );
+    return `/${encoded.join('/')}`;
 }
 
 // Each child is read in its parent's namespace, so in the root's: whichever the provider answers in (AWS's, none,
@@ -301,14 +333,23 @@ function setS3LifecycleRule(config: S3Config, noncurrentDays: number): Promise<R
 
 // A body that doesn't read as an S3 error has no code, and the status alone decides.
 async function failureReason(res: Response): Promise<'access-denied' | 'not-supported' | 'error'> {
-    const error = await res
-        .bytes()
-        .then(parseXml)
-        .catch(() => null);
-    const code = error?.local === 'Error' ? s3Text(error, 'Code') : '';
+    const code = s3ErrorCode(await s3Answer(res));
     if (res.status === 403 || code === 'AccessDenied') return 'access-denied';
     if (res.status === 501 || code === 'NotImplemented') return 'not-supported';
     return 'error';
+}
+
+// The root of an answer's XML body, or null when it has none or it doesn't parse. A long copy keeps its connection
+// open with whitespace before the body, which may not come before an XML declaration.
+async function s3Answer(res: Response): Promise<XmlElement | null> {
+    return res
+        .text()
+        .then((text) => parseXml(text.trimStart()))
+        .catch(() => null);
+}
+
+function s3ErrorCode(answer: XmlElement | null): string {
+    return answer?.local === 'Error' ? s3Text(answer, 'Code') : '';
 }
 
 function sha256Hex(data: string): string {
@@ -320,8 +361,8 @@ function hmac(key: string | Buffer, data: string): Buffer {
 }
 
 export class S3Storage implements StorageBackend {
-    private client: S3Client;
-    private prefix: string;
+    private readonly client: S3Client;
+    private readonly config: S3Config;
 
     public constructor(config: S3Config) {
         this.client = new S3Client({
@@ -331,12 +372,11 @@ export class S3Storage implements StorageBackend {
             secretAccessKey: config.secretAccessKey,
             region: config.region,
         });
-        this.prefix = config.prefix;
+        this.config = config;
     }
 
     public getKey(key: string): string {
-        // Why: S3 keys are not filesystem paths, so `resolveWithinBase` (core/path-utils.ts) doesn't apply;
-        // this segment check is the intentional distinct traversal guard for the S3 backend.
+        // S3 keys are not filesystem paths, so resolveWithinBase doesn't apply; this segment check is the S3 guard.
         const segments = key.split('/');
         if (segments.some((seg) => seg === '..')) {
             throw new ApiError(400, 'Invalid storage path: path traversal detected');
@@ -345,7 +385,7 @@ export class S3Storage implements StorageBackend {
         if (segments.some((seg) => seg === '')) {
             throw new ApiError(400, 'Invalid storage path: empty path segment');
         }
-        return this.prefix ? `${this.prefix}/${key}` : key;
+        return this.config.prefix ? `${this.config.prefix}/${key}` : key;
     }
 
     public read(key: string): S3File {
@@ -354,6 +394,34 @@ export class S3Storage implements StorageBackend {
 
     public write(key: string, data: WriteData): Promise<number> {
         return this.read(key).write(data);
+    }
+
+    // CopyObject, so the bytes stay in the bucket. A copy of a file at the upload cap can take as long as its PUT.
+    // It can answer 200 and still fail, with an Error body, so only a CopyObjectResult counts.
+    public copy(fromKey: string, toKey: string): Promise<void> {
+        const copyOnce = async (signal: AbortSignal): Promise<void> => {
+            let res: Response;
+            let answer: XmlElement | null;
+            try {
+                res = await signedS3Request(this.config, {
+                    method: 'PUT',
+                    key: this.getKey(toKey),
+                    headers: { 'x-amz-copy-source': s3Path(this.config.bucket, this.getKey(fromKey)) },
+                    signal,
+                });
+                answer = await s3Answer(res);
+            } catch (error) {
+                throw storageUnavailable(error);
+            }
+            if (res.ok && answer?.local === 'CopyObjectResult') return;
+            const code = s3ErrorCode(answer);
+            // The code goes on the cause, where the retry reads it.
+            const cause = Object.assign(new Error(`S3 copy of ${fromKey} to ${toKey} answered ${res.status} ${code}`), {
+                code,
+            });
+            throw code === 'NoSuchKey' ? storageGone(cause) : storageUnavailable(cause);
+        };
+        return storageRead('copy', fromKey, copyOnce, UPLOAD_PUT_TIMEOUT_MS);
     }
 
     public async delete(key: string): Promise<boolean> {
@@ -380,7 +448,7 @@ export class S3Storage implements StorageBackend {
 
     // Every key under the prefix, relative to it.
     public async list(): Promise<string[]> {
-        const base = this.prefix ? `${this.prefix}/` : '';
+        const base = this.config.prefix ? `${this.config.prefix}/` : '';
         const keys: string[] = [];
         let continuationToken: string | undefined;
         do {

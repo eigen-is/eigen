@@ -119,7 +119,7 @@ describe('a drive from before 0.5.0 that the update pass never saw', () => {
         const home = await getHome(user.id);
 
         expect(home.drive.getMounts().length).toBe(1);
-        expect(schemaVersionAt(metadata)).toBe(12);
+        expect(schemaVersionAt(metadata)).toBe(13);
     });
 
     test('at v11 with a history row, the home opens without that drive and the row stays', async () => {

@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 12;
+const CURRENT_VERSION = 13;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -405,6 +405,17 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     CREATE INDEX idx_file_events_path_created ON file_events(pathId, createdAt);
                 `);
                 },
+            },
+            {
+                // The content reindex reads only the rows this index holds. From v13 every write shifts the cached
+                // folder sizes, so a size an older build left wrong would stay wrong: each is counted again on read.
+                version: 13,
+                up: (db) =>
+                    db.exec(`
+                    CREATE INDEX idx_paths_content_dirty ON paths(contentIndexedAt)
+                        WHERE contentDirty = 1 AND trashedAt IS NULL;
+                    UPDATE paths SET size = NULL WHERE type != 'file';
+                `),
             },
         ],
     };

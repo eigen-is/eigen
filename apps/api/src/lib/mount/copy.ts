@@ -2,15 +2,17 @@
 // It lists the whole source tree first and writes only after that, so a copy never follows its own output,
 // even when its target moves into the source or an opposite copy writes into it meanwhile. Drive checks
 // that list against what the reader may copy and the target's limits, and then the target's mount writes
-// it, reading each file through the source's mount.
+// it, reading each file through the source's mount. A file whose row holds its hash keeps that hash when the
+// storage copies it, such as a clone on APFS or a copy inside one bucket; any other file is hashed on its way.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, isContainerType } from '@workspace/lib/types/drive';
-import { storageGone } from '../core';
+import { isEnoent, storageGone } from '../core';
 import { copyThumbnail } from '../shared/thumbnails';
 import { writeTempWithHash } from '../storage';
 import type { User } from '../user';
 import { isVersionsFolder } from '../versioning/versions-folder';
+import { isContainerDatabase } from './container-dbs';
 import type { Mount } from './mount';
 
 // A source path with the paths below it that a copy writes, as they were when the copy began.
@@ -111,7 +113,7 @@ async function copyTree(
     return copyId;
 }
 
-// Each file is saved again from a fresh temp copy of its bytes.
+// A file copied inside its bucket keeps its row's hash. Any other file is saved again from a fresh temp copy.
 async function copyFile(
     mount: Mount,
     source: Mount,
@@ -119,21 +121,44 @@ async function copyFile(
     parentId: string,
     name: string,
 ): Promise<string> {
-    // The row is read again, as the listing can be a while ago. A thumbnail made since then comes
-    // along, and a file trashed since then stops the copy.
-    const src = await source.getActivePath(listed.id);
-    // readFile reads the freshest copy, such as the staged bytes of an upload the bucket has not
-    // acknowledged yet. For a document's databases, the flush of its container put the latest writes there.
     const tempId = crypto.randomUUID();
     try {
-        // The read holds the source's tree lock shared. On `local` a rename of a folder above it would
-        // otherwise make the file read as gone.
-        const { size, hash } = await source.withTreeShared(async () => {
-            const srcFile = await source.readFile(src.id);
-            if (!srcFile) throw storageGone();
-            return writeTempWithHash(mount.getTempPath(tempId), srcFile);
+        // Under the path lock no overwrite lands between the row read and the byte copy, so the row's hash names the
+        // bytes. The row is read again, as the listing can be a while ago.
+        const read = await source.withPathLock(listed.id, async () => {
+            const row = await source.getActivePath(listed.id);
+            // A document's database syncs without the path lock, so its hash may name older bytes.
+            const parent = row.parentId === null ? null : await source.getPath(row.parentId);
+            const isDatabase = parent !== null && isContainerDatabase(row.name, parent.type);
+            if (source === mount && mount.storage.copy && row.hash !== null && !isDatabase) {
+                const key = await source.getStorageKey(row.id);
+                // Staged bytes, or a timed-out PUT of older ones that may land, can make the bucket's bytes other than
+                // the row's, so those go through the temp copy below.
+                if (!source.uploadQueue?.owesUpload(key)) {
+                    const copyId = await mount.createFileCopy(parentId, name, row.mimeType, row.size, row.hash, key);
+                    return { src: row, copyId };
+                }
+            }
+            // On `local` a rename of a folder above it would otherwise make the file read as gone.
+            return source.withTreeShared(async () => {
+                // readFile reads the freshest copy, such as the staged bytes of an upload the bucket has not
+                // acknowledged yet, whose row may not hash them.
+                const srcFile = await source.readFile(row.id);
+                if (!srcFile) throw storageGone();
+                if (row.hash === null || isDatabase || source.isRemote) {
+                    return { src: row, ...(await writeTempWithHash(mount.getTempPath(tempId), srcFile)) };
+                }
+                const copied = await Bun.write(mount.getTempPath(tempId), srcFile).catch((error: unknown) => {
+                    throw isEnoent(error) ? storageGone(error) : error;
+                });
+                return { src: row, size: copied, hash: row.hash };
+            });
         });
-        const copyId = await mount.createFileFromTemp(parentId, name, src.mimeType, size, hash, tempId);
+        const { src } = read;
+        const copyId =
+            'copyId' in read
+                ? read.copyId
+                : await mount.createFileFromTemp(parentId, name, src.mimeType, read.size, read.hash, tempId);
         // Only the media facts derived from the bytes travel with them. originalName and webdavProps
         // describe the source's own downloads and client, so they stay behind.
         const details = {

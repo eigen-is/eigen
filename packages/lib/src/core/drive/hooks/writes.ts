@@ -1,17 +1,19 @@
-// The hooks that change Drive, such as create, upload, copy, move, rename and delete. Each one sends its
-// request per item, but an upload sends its files in one, and then calls the invalidators for the listings
-// the change makes stale, once for the whole batch. A batch goes through settleEach: when only part of it goes
-// through, the hook says which items did, so a dialog can retry the rest and an editor can keep what landed. A
-// name a sibling has already gets no toast from a create or a rename: the form that typed it shows why.
+// The hooks that change Drive, such as create, upload, copy, move, rename and delete, and then call the invalidators
+// for the listings the change makes stale, once for the whole batch. A copy, move or delete of a selection goes
+// through sendByDrive, one bulk call per drive: when only part of it goes through, the hook says which items did, so
+// a dialog can retry the rest and an editor can keep what landed. A name a sibling has already gets no toast from a
+// create or a rename: the form that typed it shows why.
 
 import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi, getDriveAppUrl, openDocument } from '@workspace/lib/api';
-import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
+import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
+import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { DriveCopyResult, DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
-import { AppError, getErrorMessage, onMutationError } from '../../api-error';
+import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
@@ -107,22 +109,39 @@ export class PartialBatchError extends Error {
     }
 }
 
-// Sends one write per item, all at once, and refreshes what went through before it reports the rest. When
-// nothing went through, the server's own error says best what went wrong, and a retry sends everything again.
-export async function settleEach(
+// One bulk call per drive in turns of MAX_BULK_PATH_IDS, the drives at once. When nothing went through, the server's
+// own error says best what went wrong, and a retry sends everything again.
+export async function sendByDrive(
     verb: string,
     items: readonly DrivePath[],
-    write: (item: DrivePath) => Promise<DrivePath>,
+    send: (ids: string[], first: DrivePath) => Promise<BulkResult | DriveCopyResult>,
     refresh: (succeeded: readonly DrivePath[]) => void,
+    groupOf: (item: DrivePath) => string = (item) => `${item.ownerId}/${item.mountId}`,
 ): Promise<DrivePath[]> {
-    const results = await Promise.allSettled(items.map(write));
-    const succeeded = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    const succeeded: DrivePath[] = [];
+    // By path id, which is unique across drives.
+    const errors = new Map<string, unknown>();
+    await Promise.all(
+        [...Map.groupBy(items, groupOf).values()].map(async (group) => {
+            for (let i = 0; i < group.length; i += MAX_BULK_PATH_IDS) {
+                const turn = group.slice(i, i + MAX_BULK_PATH_IDS);
+                const ids = turn.map(({ id }) => id);
+                try {
+                    const result = await send(ids, turn[0]);
+                    for (const { id, message } of result.failed) errors.set(id, new BulkRefusalError(message));
+                    succeeded.push(...('copies' in result ? result.copies : turn.filter(({ id }) => !errors.has(id))));
+                } catch (error) {
+                    for (const id of ids) errors.set(id, error);
+                }
+            }
+        }),
+    );
     refresh(succeeded);
-    const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-    if (!rejected) return succeeded;
-    if (succeeded.length === 0) throw rejected.reason;
-    const failed = items.filter((_, i) => results[i].status === 'rejected');
-    throw new PartialBatchError(verb, succeeded, failed, rejected.reason);
+    const failed = items.filter(({ id }) => errors.has(id));
+    if (failed.length === 0) return succeeded;
+    const firstFailure = errors.get(failed[0].id);
+    if (succeeded.length === 0) throw firstFailure;
+    throw new PartialBatchError(verb, succeeded, failed, firstFailure);
 }
 
 // Each path names its own owner and mount, so a selection from several drives reaches each home. An
@@ -131,16 +150,14 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     const queryClient = useQueryClient();
     const { user } = useAuth();
     return useMutation({
-        mutationFn: (paths: readonly DrivePath[]) =>
-            settleEach(
+        mutationFn: (paths) =>
+            sendByDrive(
                 'delete',
                 paths,
-                async (path) => {
-                    const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
-                        .path({ pathId: path.id })
-                        .delete();
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
                     if (response.error) throw new AppError(response);
-                    return path;
+                    return response.data;
                 },
                 (deleted) => invalidateItemsDeleted(queryClient, deleted, user?.id ?? ''),
             ),
@@ -158,15 +175,13 @@ export function useMovePaths(): UseMutationResult<
     const { user } = useAuth();
     return useMutation({
         mutationFn: ({ paths, targetParentId }) =>
-            settleEach(
+            sendByDrive(
                 'move',
                 paths,
-                async (path) => {
-                    const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
-                        .path({ pathId: path.id })
-                        .move.put({ targetParentId });
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).path.move.put({ ids, targetParentId });
                     if (response.error) throw new AppError(response);
-                    return path;
+                    return response.data;
                 },
                 (moved) => invalidatePathsMoved(queryClient, moved, targetParentId, user?.id ?? ''),
             ),
@@ -174,11 +189,11 @@ export function useMovePaths(): UseMutationResult<
     });
 }
 
-// Each copy lands beside its original, named "Copy of" it, as Make a copy does.
+// Each copy lands beside its original, as Make a copy does.
 export function useDuplicatePaths(): UseMutationResult<DrivePath[], unknown, readonly DrivePath[]> {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (sources: readonly DrivePath[]) => copyEach(queryClient, sources, besideOriginal),
+        mutationFn: (sources) => copyEach(queryClient, sources, besideOriginal),
         onError: onMutationError,
     });
 }
@@ -290,19 +305,21 @@ export function useCreateDriveItem(type: EigenDocType) {
     });
 }
 
-// The server gives each copy into one folder its own free name, however many arrive together.
+// The server gives each copy into one folder its own free name, however many arrive together. One call copies into
+// one folder, so the sources go by drive and by target.
 function copyEach(
     queryClient: QueryClient,
     sources: readonly DrivePath[],
     targetOf: (source: DrivePath) => DriveCopyDestination,
 ): Promise<DrivePath[]> {
-    return settleEach(
+    return sendByDrive(
         'copy',
         sources,
-        async (source) => {
-            const response = await driveApi({ ownerId: source.ownerId })({ mountId: source.mountId })
-                .path({ pathId: source.id })
-                .copy.post(targetOf(source));
+        async (ids, source) => {
+            const response = await driveApi({ ownerId: source.ownerId })({ mountId: source.mountId }).path.copy.post({
+                ids,
+                ...targetOf(source),
+            });
             if (response.error) throw new AppError(response);
             return response.data;
         },
@@ -313,6 +330,7 @@ function copyEach(
                 invalidateItemCreated(queryClient, path.ownerId, path.mountId, path.parentId, path.mimeType);
             }
         },
+        (source) => JSON.stringify([source.ownerId, source.mountId, targetOf(source)]),
     );
 }
 
@@ -322,6 +340,5 @@ function besideOriginal(source: DrivePath): DriveCopyDestination {
         targetOwnerId: source.ownerId,
         targetMountId: source.mountId,
         targetParentId: source.parentId,
-        name: `Copy of ${source.name}`,
     };
 }

@@ -7,11 +7,14 @@ import {
     addMember,
     addTeamMount,
     authedRequest,
+    bulkFailures,
     createTeam,
     driveGet,
     driveGetPermission,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     firstMountId,
     getTestContext,
 } from '../setup';
@@ -56,16 +59,12 @@ describe('Trash revokes access', () => {
     }
 
     async function trash(pathId: string): Promise<void> {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${MOUNT}/path/${pathId}`,
-            { method: 'DELETE' },
-        );
+        const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, [pathId]);
         expect(res.status).toBe(200);
     }
 
     async function restore(pathId: string): Promise<void> {
-        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `trash/${pathId}/restore`, {});
+        await driveRestore(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, [pathId]);
     }
 
     beforeAll(async () => {
@@ -142,7 +141,8 @@ describe('Trash revokes access', () => {
     });
 
     test('a sharee can not leave a trashed doc, and gets the 403 of a doc he was never given', async () => {
-        expect((await bob(`path/${doc.id}`, { method: 'DELETE' })).status).toBe(403);
+        const res = await driveTrash(ctx.bob.user.sessionToken, ctx.alice.user.id, MOUNT, [doc.id]);
+        expect(await bulkFailures(res)).toEqual(['No write permission']);
     });
 
     test('the owner still reads them', async () => {
@@ -183,7 +183,7 @@ describe('Trash keeps a team drive readable for its members', () => {
             fileName: `team-trash-${crypto.randomUUID()}`,
         });
 
-        const del = await authedRequest(token, `/drive/${owner}/${mountId}/path/${item.id}`, { method: 'DELETE' });
+        const del = await driveTrash(token, owner, mountId, [item.id]);
         expect(del.status).toBe(200);
 
         const member = await authedRequest(token, `/drive/${owner}/${mountId}/path/${item.id}`);

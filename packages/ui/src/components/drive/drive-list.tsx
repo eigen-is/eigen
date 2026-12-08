@@ -226,7 +226,7 @@ export function DriveListToolbar({
 
 type DriveListProps = CreateCallbacks & {
     // Already sorted by the caller: the list draws them and selects ranges in this order.
-    items: DrivePath[];
+    items: readonly DrivePath[];
     error?: Error | null;
     onRowSelect?: (path: DrivePath) => void;
     onRowActivate?: (path: DrivePath) => void;
@@ -272,7 +272,7 @@ export function DriveList({
     ownActions,
     sort,
 }: DriveListProps) {
-    const { data: breadcrumbPaths } = useBreadcrumb(ownerId, mountId, pathId);
+    const { data: breadcrumbPaths = [] } = useBreadcrumb(ownerId, mountId, pathId);
     const { mode } = useDriveViewPreferences();
     const { user } = useAuth();
 
@@ -342,7 +342,7 @@ export function DriveList({
                     // A visitor is never told who else has an item, so the column would stay empty.
                     hideShared={hideShared || !user}
                     date={date}
-                    ancestorBreadcrumb={breadcrumbPaths ?? []}
+                    ancestorBreadcrumb={breadcrumbPaths}
                     sort={sort}
                 />
             )}

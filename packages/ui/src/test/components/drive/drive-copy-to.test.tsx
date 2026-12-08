@@ -45,13 +45,17 @@ const g = globalThis as any;
 const posted: string[] = [];
 // The picker confirms the root of its drive, so every drive here has one.
 const root = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
-g.fetch = async (input: string | URL | Request) => {
+g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    const sourceId = /\/path\/([^/]+)\/(?:copy|move)$/.exec(url)?.[1];
-    if (!sourceId) return Response.json(url.endsWith('/root') ? root : []);
-    posted.push(sourceId);
-    if (sourceId === 'bad') return new Response('No access', { status: 403 });
-    return Response.json(drivePath({ id: `copy-of-${sourceId}`, name: 'copy.txt', mimeType: 'text/plain' }));
+    if (!/\/path\/(?:copy|move)$/.test(url)) return Response.json(url.endsWith('/root') ? root : []);
+    const ids: string[] = JSON.parse(String(init?.body)).ids;
+    posted.push(...ids);
+    return Response.json({
+        failed: ids.filter((id) => id === 'bad').map((id) => ({ id, message: 'No access' })),
+        copies: ids
+            .filter((id) => id !== 'bad')
+            .map((id) => drivePath({ id: `copy-of-${id}`, name: 'copy.txt', mimeType: 'text/plain' })),
+    });
 };
 
 const { act, createElement } = await import('react');

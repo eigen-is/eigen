@@ -13,10 +13,10 @@ import {
     authedRequest,
     createTeam,
     createTestGuest,
-    driveDelete,
     driveGet,
     driveGetList,
     drivePost,
+    driveTrash,
     driveUpload,
     firstMountId,
     getTestContext,
@@ -102,7 +102,7 @@ describe('Chat wizard — chats folder', () => {
 
         const seeded = before.find((c) => c.name === 'chats');
         expect(seeded).toBeDefined();
-        await driveDelete(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, `path/${seeded!.id}`);
+        await driveTrash(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, [seeded!.id]);
 
         const home = await getHome(ctx.bob.user.id);
         const chatsId = await home.drive.ensureChatsFolder(mountId, home.user);
@@ -127,7 +127,7 @@ describe('Chat wizard — chats folder', () => {
 
         const seeded = before.find((c) => c.name === 'chats');
         expect(seeded).toBeDefined();
-        await driveDelete(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, `path/${seeded!.id}`);
+        await driveTrash(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, [seeded!.id]);
 
         const file = new File(['not a folder'], 'chats', { type: 'text/plain' });
         await driveUpload(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, root.id, file);
@@ -305,7 +305,7 @@ describe('Chat wizard — by-members matching', () => {
         await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, trashedChatId, {
             add: [{ id: bobEmail, read: true, write: true }],
         });
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${trashedChatId}`);
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [trashedChatId]);
 
         const ids = (await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail)).map((m) => m.path.id);
         expect(ids).not.toContain(teamChatId);

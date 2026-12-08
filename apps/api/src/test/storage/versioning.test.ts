@@ -184,6 +184,27 @@ describe('versions HTTP routes', () => {
         expect(dataDb?.hash).toBe(expectedHash);
     });
 
+    // A sync writes new bytes without hashing them, so the hash the restore stored no longer names them.
+    test('chat: a sync after a restore drops the restored hash', async () => {
+        const token = ctx.alice.user.sessionToken;
+        const ownerId = ctx.alice.user.id;
+        const chat = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/chat`, {
+            fileName: 'versions-sync-hash',
+        });
+        await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v1' });
+        const saved = await saveVersion(token, ownerId, aliceMountId, chat.id);
+        await restoreVersion(token, ownerId, aliceMountId, chat.id, saved.name);
+
+        const { getHome } = await import('../../lib/home');
+        const home = await getHome(ownerId);
+        const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
+        expect((await mount.getChildByName(chat.id, 'data.db'))?.hash).not.toBeNull();
+
+        await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v2' });
+        await home.drive.flushContainerDb(aliceMountId, chat.id);
+        expect((await mount.getChildByName(chat.id, 'data.db'))?.hash).toBeNull();
+    });
+
     // replaceContainerDataDb writes data.db without an onSync, so the chat restore must mark the
     // container contentDirty itself — otherwise body search serves pre-restore content until the
     // next write. (The Yjs restore path converges via DbProvider → sync → onSync; chat has no Y.Doc.)

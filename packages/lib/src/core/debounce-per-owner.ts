@@ -41,3 +41,11 @@ export function debouncePerOwner(
         burst.quiet = setTimeout(() => run(ownerId), delayMs);
     };
 }
+
+// The rule for a stream that sends one event per item: refetch 250 ms after the burst, and every BURST_MAX_WAIT_MS
+// while it lasts.
+export function oncePerBurst(
+    invalidate: (queryClient: QueryClient, ownerId: string) => void,
+): (queryClient: QueryClient, ownerId: string) => void {
+    return debouncePerOwner(invalidate, 250, BURST_MAX_WAIT_MS);
+}

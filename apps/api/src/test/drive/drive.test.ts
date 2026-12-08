@@ -7,6 +7,8 @@ import {
     DRIVE_TYPE_STICKIES,
     teamOwnerId,
 } from '@workspace/lib/types';
+import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { DriveCopyResult } from '@workspace/lib/types/drive';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
 import { getServerConfig } from '../../lib/config/server-config';
@@ -17,13 +19,18 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    bulkFailures,
     createTestGuest,
-    driveDelete,
+    driveCopy,
+    driveDeleteForever,
     driveGet,
     driveGetList,
     driveGetPermission,
+    driveMove,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     driveUpload,
     eventually,
     findOrFail,
@@ -121,7 +128,7 @@ describe('Drive', () => {
         });
 
         test('delete folder', async () => {
-            await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderId}`);
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folderId]);
 
             const contents = await driveGetList(
                 ctx.alice.user.sessionToken,
@@ -294,14 +301,12 @@ describe('Drive', () => {
                 { folderName: 'Move Target' },
             );
 
-            const moveRes = await authedRequest(
+            const moveRes = await driveMove(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${uploadedFileId}/move`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetParentId: targetFolder.id }),
-                },
+                ctx.alice.user.id,
+                aliceMountId,
+                [uploadedFileId],
+                targetFolder.id,
             );
             expect(moveRes.status).toBe(200);
 
@@ -315,11 +320,9 @@ describe('Drive', () => {
         });
 
         test('delete file', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${uploadedFileId}`,
-                { method: 'DELETE' },
-            );
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [
+                uploadedFileId,
+            ]);
             expect(res.status).toBe(200);
         });
     });
@@ -2651,16 +2654,16 @@ describe('Drive', () => {
                 { folderName: 'CONFLICT' },
             );
 
-            const res = await authedRequest(
+            const res = await driveMove(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${toMove.id}/move`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetParentId: dirA.id }),
-                },
+                ctx.alice.user.id,
+                aliceMountId,
+                [toMove.id],
+                dirA.id,
             );
-            expect(res.status).toBe(409);
+            expect(await bulkFailures(res)).toEqual([
+                `A file or folder named "CONFLICT" already exists in this directory`,
+            ]);
         });
 
         test('can move to directory without conflicting name', async () => {
@@ -2687,14 +2690,12 @@ describe('Drive', () => {
                 { folderName: 'NoConflict' },
             );
 
-            const res = await authedRequest(
+            const res = await driveMove(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${toMove.id}/move`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetParentId: dirA.id }),
-                },
+                ctx.alice.user.id,
+                aliceMountId,
+                [toMove.id],
+                dirA.id,
             );
             expect(res.status).toBe(200);
         });
@@ -2719,11 +2720,9 @@ describe('Drive', () => {
             });
             expect(lock.status).toBe(200);
 
-            const moved = await drivePut<DrivePath>(token, ctx.alice.user.id, aliceMountId, `path/${file.id}/move`, {
-                targetParentId: uniqueRoot,
-            });
+            const moved = await driveMove(token, ctx.alice.user.id, aliceMountId, [file.id], uniqueRoot);
 
-            expect(new Date(moved.updatedAt)).toEqual(before);
+            expect(await assertJson<BulkResult>(moved)).toEqual({ failed: [] });
             expect((await drive.getPath(aliceMountId, file.id))?.updatedAt).toEqual(before);
             const events = (await drive.getFileHistory(aliceMountId, file.id)).map((event) => event.eventType);
             expect(events).not.toContain('moved');
@@ -2743,11 +2742,7 @@ describe('Drive', () => {
                 { folderName: 'Temporary' },
             );
 
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
 
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -3127,7 +3122,7 @@ describe('Drive', () => {
         });
 
         test('delete parent folder removes child from shared-with-me', async () => {
-            await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${parentId}`);
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [parentId]);
 
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
@@ -3175,13 +3170,9 @@ describe('Drive', () => {
             trashFileId = uploaded.id;
         });
 
-        test('DELETE a file returns 200 (soft-delete)', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${trashFileId}`,
-                { method: 'DELETE' },
-            );
-            expect(res.status).toBe(200);
+        test('a trash of a file goes through (soft-delete)', async () => {
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashFileId]);
+            expect(await bulkFailures(res)).toEqual([]);
         });
 
         test('trashed file is not visible in folder listing', async () => {
@@ -3203,13 +3194,9 @@ describe('Drive', () => {
             expect(res.status).toBe(404);
         });
 
-        test('DELETE a folder returns 200 and trashes descendants', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${trashFolderId}`,
-                { method: 'DELETE' },
-            );
-            expect(res.status).toBe(200);
+        test('a trash of a folder goes through and trashes descendants', async () => {
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashFolderId]);
+            expect(await bulkFailures(res)).toEqual([]);
 
             // Folder no longer visible in root listing
             const contents = await driveGetList(
@@ -3299,11 +3286,9 @@ describe('Drive', () => {
 
         test('GET /trash returns trashed items after soft-delete', async () => {
             // Soft-delete the file first
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${trashMgmtFileId}`,
-                { method: 'DELETE' },
-            );
+            const deleteRes = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [
+                trashMgmtFileId,
+            ]);
             expect(deleteRes.status).toBe(200);
 
             // List trash
@@ -3318,16 +3303,12 @@ describe('Drive', () => {
             expect(found).toBeDefined();
         });
 
-        test('POST /trash/:pathId/restore restores item to folder listing', async () => {
+        test('POST /trash/restore restores item to folder listing', async () => {
             // Restore the trashed file
-            const restoreRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/${trashMgmtFileId}/restore`,
-                { method: 'POST' },
-            );
-            expect(restoreRes.status).toBe(200);
-            const restoreData = (await restoreRes.json()) as { success: boolean };
-            expect(restoreData.success).toBe(true);
+            const restoreRes = await driveRestore(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [
+                trashMgmtFileId,
+            ]);
+            expect(await bulkFailures(restoreRes)).toEqual([]);
 
             // File should no longer be in trash
             const trashRes = await authedRequest(
@@ -3348,23 +3329,18 @@ describe('Drive', () => {
             expect(restored).toBeDefined();
         });
 
-        test('DELETE /trash/:pathId permanently deletes item', async () => {
+        test('POST /trash/delete permanently deletes item', async () => {
             // First soft-delete the file so it is in trash
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${permanentFileId}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [permanentFileId]);
 
             // Permanently delete it from trash
-            const permDeleteRes = await authedRequest(
+            const permDeleteRes = await driveDeleteForever(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/${permanentFileId}`,
-                { method: 'DELETE' },
+                ctx.alice.user.id,
+                aliceMountId,
+                [permanentFileId],
             );
-            expect(permDeleteRes.status).toBe(200);
-            const permDeleteData = (await permDeleteRes.json()) as { success: boolean };
-            expect(permDeleteData.success).toBe(true);
+            expect(await bulkFailures(permDeleteRes)).toEqual([]);
 
             // Item should not be in trash anymore
             const trashRes = await authedRequest(
@@ -3375,26 +3351,18 @@ describe('Drive', () => {
             expect(trashList.find((item) => item.id === permanentFileId)).toBeUndefined();
         });
 
-        test('DELETE /trash empties all trashed items', async () => {
+        test('POST /trash/empty empties all trashed items', async () => {
             // Trash the folder
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${trashMgmtFolderId}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashMgmtFolderId]);
 
             // Also re-trash the restored file
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${trashMgmtFileId}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashMgmtFileId]);
 
             // Empty trash
             const emptyRes = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
-                { method: 'DELETE' },
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/empty`,
+                { method: 'POST' },
             );
             expect(emptyRes.status).toBe(200);
             const emptyData = (await emptyRes.json()) as { success: boolean };
@@ -3419,18 +3387,10 @@ describe('Drive', () => {
                 `folder/${aliceRootId}`,
                 { folderName: 'acl-trash-test' },
             );
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
 
             // Bob tries to restore it
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/${folder.id}/restore`,
-                { method: 'POST' },
-            );
+            const res = await driveRestore(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
             expect(res.status).toBe(403);
         });
 
@@ -3442,25 +3402,19 @@ describe('Drive', () => {
                 `folder/${aliceRootId}`,
                 { folderName: 'acl-perm-del-test' },
             );
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}`,
-                { method: 'DELETE' },
-            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
 
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/${folder.id}`,
-                { method: 'DELETE' },
-            );
+            const res = await driveDeleteForever(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, [
+                folder.id,
+            ]);
             expect(res.status).toBe(403);
         });
 
         test('non-owner cannot empty trash', async () => {
             const res = await authedRequest(
                 ctx.bob.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
-                { method: 'DELETE' },
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/empty`,
+                { method: 'POST' },
             );
             expect(res.status).toBe(403);
         });
@@ -3620,7 +3574,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('copyPath to another owner (cross-mount/owner bridge)', () => {
+    describe('copy to another owner (cross-mount/owner bridge)', () => {
         let teamOwner: string;
         let teamMountId: string;
         let teamRootId: string;
@@ -3678,11 +3632,12 @@ describe('Drive', () => {
             const source = await getSharedDrive(ctx.alice.user.id, actor!);
             const target = await getSharedDrive(teamOwner, actor!);
 
-            const copied = await source.copyPath(
+            const {
+                copies: [copied],
+            } = await source.copyPaths(
                 aliceMountId,
-                uploaded.id,
+                [uploaded.id],
                 { drive: target, mountId: teamMountId, parentId: teamRootId },
-                'bridge-file.txt',
                 actor!,
             );
 
@@ -3711,11 +3666,12 @@ describe('Drive', () => {
             const source = await getSharedDrive(ctx.alice.user.id, actor!);
             const target = await getSharedDrive(teamOwner, actor!);
 
-            const copied = await source.copyPath(
+            const {
+                copies: [copied],
+            } = await source.copyPaths(
                 aliceMountId,
-                doc.id,
+                [doc.id],
                 { drive: target, mountId: teamMountId, parentId: teamRootId },
-                doc.name,
                 actor!,
             );
 
@@ -3781,43 +3737,12 @@ describe('Drive', () => {
                 { folderName: 'DedupSource' },
             );
 
-            const first = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `path/${folder.id}/copy`,
-                {
-                    targetOwnerId: ctx.alice.user.id,
-                    targetMountId: aliceMountId,
-                    targetParentId: aliceRootId,
-                    name: 'Copy of X',
-                },
-            );
-            expect(first.name).toBe('Copy of X');
-
-            const second = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `path/${folder.id}/copy`,
-                {
-                    targetOwnerId: ctx.alice.user.id,
-                    targetMountId: aliceMountId,
-                    targetParentId: aliceRootId,
-                    name: 'Copy of X',
-                },
-            );
-            expect(second.name).not.toBe(first.name);
-            expect(second.id).not.toBe(first.id);
-
-            const listing = await driveGetList(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}`,
-            );
-            expect(listing.filter((p) => p.name === 'Copy of X')).toHaveLength(1);
-            expect(listing.some((p) => p.id === second.id)).toBe(true);
+            const to = { targetOwnerId: ctx.alice.user.id, targetMountId: aliceMountId, targetParentId: aliceRootId };
+            const token = ctx.alice.user.sessionToken;
+            const first = await driveCopy(token, ctx.alice.user.id, aliceMountId, [folder.id], to);
+            const second = await driveCopy(token, ctx.alice.user.id, aliceMountId, [folder.id], to);
+            const names = [first, second].map(async (res) => (await assertJson<DriveCopyResult>(res)).copies[0]?.name);
+            expect(await Promise.all(names)).toEqual(['DedupSource (2)', 'DedupSource (3)']);
         });
 
         test('rejects copying a folder into its own descendant with 409', async () => {
@@ -3836,20 +3761,9 @@ describe('Drive', () => {
                 { folderName: 'GuardChild' },
             );
 
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${parent.id}/copy`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        targetOwnerId: ctx.alice.user.id,
-                        targetMountId: aliceMountId,
-                        targetParentId: child.id,
-                    }),
-                },
-            );
-            expect(res.status).toBe(409);
+            const to = { targetOwnerId: ctx.alice.user.id, targetMountId: aliceMountId, targetParentId: child.id };
+            const res = await driveCopy(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [parent.id], to);
+            expect(await bulkFailures(res)).toEqual(['Cannot copy a folder into itself or its own descendant']);
         });
 
         test('copies a personal file into a team drive through the route (bridge)', async () => {
@@ -3862,17 +3776,17 @@ describe('Drive', () => {
                 file,
             );
 
-            const copied = await drivePost(
+            const to = { targetOwnerId: teamOwner, targetMountId: teamMountId, targetParentId: teamRootId };
+            const res = await driveCopy(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
-                `path/${uploaded.id}/copy`,
-                {
-                    targetOwnerId: teamOwner,
-                    targetMountId: teamMountId,
-                    targetParentId: teamRootId,
-                },
+                [uploaded.id],
+                to,
             );
+            const {
+                copies: [copied],
+            } = await assertJson<DriveCopyResult>(res);
 
             expect(copied.ownerId).toBe(teamOwner);
             expect(copied.name).toBe('route-bridge.txt');
@@ -3956,7 +3870,7 @@ describe('Drive', () => {
                 { folderName: 'Trashed Parent' },
             );
 
-            await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folder.id}`);
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
 
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -3970,11 +3884,7 @@ describe('Drive', () => {
             expect(res.status).toBe(404);
 
             // The guard must fire before any row is written: restore the parent and confirm it is empty.
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/${folder.id}/restore`,
-                { method: 'POST' },
-            );
+            await driveRestore(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [folder.id]);
             const contents = await driveGetList(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -4080,17 +3990,15 @@ describe('Drive', () => {
             expect(res.status).toBe(404);
         });
 
-        test('moving a missing path, or into a missing target, returns 404', async () => {
-            const missingSource = await authedRequest(
+        test('a missing path is skipped by a move, and a missing target fails it', async () => {
+            const missingSource = await driveMove(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${MISSING}/move`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetParentId: aliceRootId }),
-                },
+                ctx.alice.user.id,
+                aliceMountId,
+                [MISSING],
+                aliceRootId,
             );
-            expect(missingSource.status).toBe(404);
+            expect(await bulkFailures(missingSource)).toEqual([]);
 
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
@@ -4099,25 +4007,19 @@ describe('Drive', () => {
                 `folder/${aliceRootId}`,
                 { folderName: 'Move Missing Target' },
             );
-            const missingTarget = await authedRequest(
+            const missingTarget = await driveMove(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}/move`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetParentId: MISSING }),
-                },
+                ctx.alice.user.id,
+                aliceMountId,
+                [folder.id],
+                MISSING,
             );
-            expect(missingTarget.status).toBe(404);
+            expect(await bulkFailures(missingTarget)).toEqual(['Parent folder not found']);
         });
 
-        test('trashing a missing path returns 404', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${MISSING}`,
-                { method: 'DELETE' },
-            );
-            expect(res.status).toBe(404);
+        test('trashing a missing path skips it', async () => {
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [MISSING]);
+            expect(await bulkFailures(res)).toEqual([]);
         });
     });
 });

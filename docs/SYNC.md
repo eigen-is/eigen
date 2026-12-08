@@ -24,7 +24,7 @@ write → ManagedDatabase (WAL, local temp)
 
 A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) writes the staged copy with `VACUUM INTO` and calls `enqueueStaged`, which writes the row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
 
-Only container databases and the plain files a per-home restore stages go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([ROADMAP.md](ROADMAP.md)).
+Only container databases, the plain files a per-home restore stages and an overwrite of a key the queue still owes ([§ An overwrite of a key the queue owes joins the queue](#an-overwrite-of-a-key-the-queue-owes-joins-the-queue)) go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and the other plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([ROADMAP.md](ROADMAP.md)).
 
 ## Only `s3` mounts queue
 
@@ -70,6 +70,10 @@ Which failure answers 410 and which 503 is in [STORAGE.md](STORAGE.md#a-gone-obj
 ## Reads serve the staged copy first
 
 A pending staged copy holds bytes newer than the stored object, so every read on the mount serves it first: `readKey` and `readRange` (`apps/api/src/lib/mount/mount.ts`) and `downloadToTemp` (`apps/api/src/lib/mount/temp-files.ts`). A document open looks at the crash temp first and then downloads through `downloadToTemp`. A staged copy that vanishes during the read usually had its PUT land, so `downloadToTemp` then reads the stored object. A cancel on delete or a dropped corrupt copy removes one too, and both leave the stored object as the copy to read. So a reopen, a copy, a copy across mounts and a backup read the newest bytes during an outage, never a stale or missing object.
+
+## An overwrite of a key the queue owes joins the queue
+
+A restore stages every file of an `s3` mount as a pending upload, and the queue may take hours to drain them. A direct PUT of a user's overwrite would lose to that queue twice: reads would still serve the older staged copy, and its PUT would land over the overwrite for good. So `writeFileFromTemp` asks `UploadQueue.owesUpload` first. When the key has a pending row or a timed-out PUT that may still land, the overwrite stages a copy of its temp and enqueues it, as a database sync does. The upsert replaces the older copy, the queue PUTs one key at a time, so a PUT already on the wire lands first, and the orphan repair re-uploads the overwrite over a late landing. A key the queue owes nothing still gets its direct PUT, and only the queue makes a key owed, so none can become owed during that PUT. A cancel is no substitute: it is a delete, and it deletes the object again when a PUT on the wire or an orphan lands, which would take the overwrite with it. The tests are `upload-queue-overwrite.test.ts` and the live one in `s3-minio.test.ts`.
 
 ## Version snapshots are queued too
 

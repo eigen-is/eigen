@@ -10,8 +10,10 @@ import {
     app,
     assertJson,
     authedRequest,
+    bulkFailures,
     createTeam,
     driveGet,
+    driveMove,
     drivePost,
     driveUpload,
     firstMountId,
@@ -42,11 +44,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
     }
 
     function move(token: string, pathId: string, targetParentId: string): Promise<Response> {
-        return authedRequest(token, `/drive/${ctx.alice.user.id}/${mountId}/path/${pathId}/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetParentId }),
-        });
+        return driveMove(token, ctx.alice.user.id, mountId, [pathId], targetParentId);
     }
 
     function emailCollaborators(token: string, pathId: string, message: string): Promise<Response> {
@@ -204,7 +202,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
             await putACL(aliceToken(), mine.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
 
             const moved = await move(ctx.bob.user.sessionToken, item.id, mine.id);
-            expect(moved.status).toBe(403);
+            expect(await bulkFailures(moved)).toEqual(['No permission to move this item']);
             expect((await stored(item.id)).parentId).toBe(open.id);
             expect((await putACL(ctx.bob.user.sessionToken, item.id, { visibility: 'link' })).status).toBe(403);
             const visit = await app.handle(
@@ -262,7 +260,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
                 const item = await drivePost(aliceToken(), ctx.alice.user.id, mountId, `folder/${path.id}/create/doc`, {
                     fileName: path.name,
                 });
-                expect((await move(token, item.id, target.id)).status).toBe(200);
+                expect(await bulkFailures(await move(token, item.id, target.id))).toEqual([]);
                 expect((await stored(item.id)).parentId).toBe(target.id);
             }
         });

@@ -46,10 +46,9 @@ export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
 // body, so the hooks and routes can't drift apart; importFromDriveSchema mirrors it.
 export type DriveImportSource = { sourceOwnerId: string; sourceMountId: string; sourcePathId: string };
 
-// Where a copy of a Drive item goes, and under which name: the body of the copy route.
+// The folder a copy of Drive items goes into, as the copy route takes it beside the ids. The server names each copy.
 export type DriveCopyDestination = {
     targetOwnerId: string;
     targetMountId: string;
     targetParentId: string;
-    name?: string;
 };

@@ -1,8 +1,8 @@
 // How a failed request reaches the user: AppError reads the server's message and the status from what Eden, a fetch
-// or better-auth hands back, naming the status only when the server sent no message of its own. getErrorMessage turns it into the
-// toast's text, and onMutationError is the onError every mutation hook passes to show it. onEtagWriteError is that
-// onError for a write that sends an etag. wasToasted tells a caller that also sees the rejection that a toast already
-// showed it, and isRefusal tells a dialog whether another try could help.
+// or better-auth hands back, naming the status only when the server sent no message of its own. getErrorMessage turns
+// it into the toast's text, and onMutationError is the onError every mutation hook passes to show it. wasToasted tells
+// a caller that also sees the rejection that a toast already showed it, and isRefusal tells a dialog whether another
+// try could help.
 
 import { toast } from 'sonner';
 import { isRecord } from './guards';
@@ -89,8 +89,12 @@ export function retryWhenTransformBusy(failureCount: number, error: unknown): bo
 // (409), a busy server or a lost connection may go through on another try.
 const REFUSAL_STATUSES = new Set([400, 403, 404, 422, 423]);
 
+// One id a bulk request named and the server could not change, with its reason. The request itself was handled, so
+// this is a settled no as well.
+export class BulkRefusalError extends Error {}
+
 export function isRefusal(error: unknown): boolean {
-    return error instanceof AppError && REFUSAL_STATUSES.has(error.status);
+    return error instanceof BulkRefusalError || (error instanceof AppError && REFUSAL_STATUSES.has(error.status));
 }
 
 export function getErrorMessage(error: unknown): string {

@@ -2,8 +2,10 @@ import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from 'bun:te
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
+import { eq } from 'drizzle-orm';
 import { getSyntheticTeamUser, TeamHome } from '../../lib/home/team-home';
 import { createMountConfig, Mount, newMountSettings } from '../../lib/mount';
+import { paths } from '../../lib/mount/schema';
 import * as thumbnails from '../../lib/shared/thumbnails';
 import { settlesWithin } from '../../utils/timing';
 import { createGetLocalDatabase, SETTLE_BOUND_MS } from '../fault-storage-helpers';
@@ -122,7 +124,7 @@ describe('the background jobs of a mount', () => {
         for (const name of ['one.txt', 'two.txt']) {
             const id = await seedFile(first, root?.id ?? '', name, 'text/plain', 1, Buffer.from('x'));
             await first.trashPath(id);
-            await first.updatePath(id, { trashedAt: expired });
+            await first.db.update(paths).set({ trashedAt: expired }).where(eq(paths.id, id));
             ids.push(id);
         }
         await first.closeAllDatabases();

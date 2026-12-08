@@ -22,6 +22,10 @@ An introduction of a few short paragraphs: what the thing is and how it is used,
 
 What, then why, then where. One idea per section.
 
+## What we could add next
+
+A few bullets, one line each: what the domain could gain, then a link to its ROADMAP section.
+
 ## See also
 ```
 
@@ -32,6 +36,7 @@ What, then why, then where. One idea per section.
 - Every section carries a why; one without is a catalogue: cut it or point at the directory.
 - Tables for parallel facts (a value and its effect, a crash point and its repair), bullets for short lists, prose for reasons, a code block only for a contract type or route shape of ten lines at most.
 - Name a symbol when the reader will grep for it, otherwise plain words. Point at a directory, not each file. No line numbers (AGENTS.md § Done means).
+- "What we could add next" closes the doc before See also, so a reader sees where the domain could go: the few biggest possibilities, each a plain line ("Postfix could refuse an unknown recipient at the door"), then a link to the domain's ROADMAP section, which keeps the detail, size and rulings. It is no backlog: no sizes, no owners, no dates, and a line goes once its row is built or dropped. Its heading is fixed, the one heading that does not state a fact. A small domain with nothing worth naming leaves it out.
 
 ## Length follows the domain
 
@@ -50,7 +55,7 @@ A doc gets shorter only by cutting narration, repetition, edge cases and code to
 | History ("used to", "previously", "no longer", dates, incidents) | Nowhere: git keeps it |
 | A measurement | The doc, once, when a decision rests on it ("a 48 MB snapshot is 1 MB at zstd" is why the codec exists); an example's numbers come from its test, never invented. Otherwise nowhere |
 | A stored format a collaborator writes (stickies) | The doc, as a contract: every root, field and default the reader tolerates |
-| Open work and known bugs | `docs/ROADMAP.md` |
+| Open work and known bugs | `docs/ROADMAP.md`; the doc's closing "What we could add next" names only the biggest, a line each |
 | What a user sees and clicks | The help center (support-article skill) |
 | Another domain's mechanics | That domain's doc, linked |
 
@@ -76,7 +81,7 @@ f=docs/NAME.md
 grep -nE 'used to|previously|no longer' $f                                  # expect nothing
 grep -n '—' $f                                                              # judge each: slop dashes go, a plain single aside may stay
 grep -nE 'showed|was a|turned every' $f                                     # fix narration: say why it is so now
-grep -nE 'kept for|later|not built|will' $f                                 # deferred work: a ROADMAP row instead
+grep -nE 'kept for|later|not built|will' $f                                 # deferred work: a ROADMAP row, named at most in "What we could add next"
 grep -nE 'here|above|below|this doc' $f                                     # a section talks about the doc: cut it
 bun scripts/check-docs-links.ts                                             # files exist, not anchors
 ```

@@ -69,13 +69,13 @@ export function writeOldMount(
     });
 }
 
-// A metadata.db this build wrote, put back to how 0.4.x left it: v10 added the list of old sheets and v12 named a
-// history row's actor once, and v11 changed no table, so a file without the list, with the old history and stamped 9
-// is a v9 file. `shares` adds one file shared with those entries.
+// A metadata.db this build wrote, put back to how 0.4.x left it: v10 added the list of old sheets, v12 named a
+// history row's actor once and v13 indexed the dirty rows, and v11 changed no table, so a file without the list and
+// the index, with the old history and stamped 9 is a v9 file. `shares` adds one file shared with those entries.
 export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
-        db.exec(`DROP TABLE old_sheets; ${HISTORY_BEFORE_V12} UPDATE __schema_version SET version = 9;`);
+        db.exec(`DROP TABLE old_sheets; ${BEFORE_V12} UPDATE __schema_version SET version = 9;`);
         if (!shares) return;
         db.run(
             `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, acl)
@@ -91,14 +91,16 @@ export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
 export function ageMountToV11(filePath: string): void {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
-        db.exec(`${HISTORY_BEFORE_V12} UPDATE __schema_version SET version = 11;`);
+        db.exec(`${BEFORE_V12} UPDATE __schema_version SET version = 11;`);
     } finally {
         db.close();
     }
 }
 
-// The history as v5 made it. The address of a member's row is not known here, and a row with none keeps its id.
-const HISTORY_BEFORE_V12 = `
+// The history as v5 made it, and no index of the dirty rows. The address of a member's row is not known here, and a
+// row with none keeps its id.
+const BEFORE_V12 = `
+    DROP INDEX idx_paths_content_dirty;
     CREATE TABLE file_events_v11 (
         id TEXT PRIMARY KEY,
         pathId TEXT NOT NULL,
