@@ -16,7 +16,7 @@ import type { DriveActionRunner } from './drive-action-runner';
 
 export type UseDriveItemControllerOptions = {
     // Already sorted by the caller: the controller selects and navigates over them as they are.
-    items: DrivePath[];
+    items: readonly DrivePath[];
     activeItemId?: string;
     // The grid's column count, for the arrow keys. DriveTable keeps the default of one column.
     columns?: number;

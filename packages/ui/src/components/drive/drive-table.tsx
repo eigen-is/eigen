@@ -51,7 +51,7 @@ export function useDriveSort(sort?: DriveSortControl): DriveSort & { choose: (ke
 // The props both listing views take, the table's column flags aside. DriveGrid takes exactly these.
 export type DriveViewProps = {
     // Already sorted by the caller: the views render and navigate them in this order.
-    items: DrivePath[];
+    items: readonly DrivePath[];
     activeItemId?: string;
     onItemClick?: (item: DrivePath) => void;
     isItemDisabled?: (item: DrivePath) => boolean;

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type UseListSelectionOptions<T> = {
-    items: T[];
+    items: readonly T[];
     getId: (item: T) => string;
     // The row whose detail the page has open, for a list where a click opens a row. The click also
     // selected that row. So when the detail closes and that row is the whole selection, the selection

@@ -226,7 +226,7 @@ export function DriveListToolbar({
 
 type DriveListProps = CreateCallbacks & {
     // Already sorted by the caller: the list draws them and selects ranges in this order.
-    items: DrivePath[];
+    items: readonly DrivePath[];
     error?: Error | null;
     onRowSelect?: (path: DrivePath) => void;
     onRowActivate?: (path: DrivePath) => void;
