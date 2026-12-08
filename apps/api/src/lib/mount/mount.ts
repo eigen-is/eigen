@@ -869,20 +869,18 @@ export class Mount {
 
     // ---- Storage keys ----
 
-    // With no row an id key is still the id, but a name path is a 404: the root's empty key would let a create
-    // into a deleted folder write at the mount root.
+    // A file's key is its `file` column off `local`, and the name path of its row and its folders on `local`.
     public async getStorageKey(pathId: string): Promise<string> {
         const storageKey = await this.findStorageKey(pathId);
-        if (storageKey !== null) return storageKey;
-        if (!this.isPathBased) return pathId;
-        throw new ApiError(404, 'Path not found');
+        if (storageKey === null) throw new ApiError(404, 'Path not found');
+        return storageKey;
     }
 
     // Null once the row is gone. It is for a caller that races a permanent delete, which takes no path lock.
     public async findStorageKey(pathId: string): Promise<string | null> {
         if (!this.isPathBased) {
             const row = await this.db.select({ file: paths.file }).from(paths).where(eq(paths.id, pathId)).get();
-            return row ? row.file || pathId : null;
+            return row ? row.file : null;
         }
         const rows = await this.db
             .select({ id: paths.id, file: paths.file, parentId: paths.parentId })

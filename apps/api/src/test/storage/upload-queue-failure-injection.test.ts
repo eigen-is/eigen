@@ -379,13 +379,12 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         // the staged copy, deletes the (not-yet-existing) object.
         await mount.deletePath(containerId);
         expect(pendingUploadCount(mount)).toBe(0);
-        expect(await mount.readFile(dataDbId)).toBeNull();
+        expect(await mount.findStorageKey(dataDbId)).toBeNull();
 
         // The orphan lands after the delete, resurrecting the object; its settlement re-issues
         // the delete (fire-and-forget), so poll — deleted bytes must not survive in the bucket.
         await fault.releaseOldestParked();
         await waitFor(async () => !(await fault.exists(key)));
-        expect(await mount.readFile(dataDbId)).toBeNull(); // invisible to users either way
         expect(await fault.exists(key)).toBe(false);
     });
 

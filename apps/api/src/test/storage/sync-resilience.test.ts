@@ -285,13 +285,14 @@ describe('write-behind upload pipeline', () => {
         expect(pendingUploadCount(mount)).toBeGreaterThan(0);
 
         // Permanently delete the whole doc — recursively cancels every queued upload + staged copy.
+        const key = await mount.getStorageKey(dataDbId);
         await mount.deletePath(containerId);
         expect(pendingUploadCount(mount)).toBe(0);
         expect(readdirSync(mount.stagingDir)).toHaveLength(0);
 
         fault.failNextWrites = 0;
         await mount.uploadQueue?.drain({ flushNow: true });
-        expect(await mount.readFile(dataDbId)).toBeNull(); // never resurrected
+        expect(await fault.exists(key)).toBe(false); // never resurrected
     });
 
     test('shutdown flush drains the queue within its deadline before metadata.db closes', async () => {
