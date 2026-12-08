@@ -1,10 +1,10 @@
 // Space's nav: the account's own pages first, such as Personal info and Preferences, then security for an account
-// with a password, the per-app settings when the app is on, Admin for an admin, and the storage meter at the bottom.
+// with a password, Mail's settings for an account with a mailbox here, Admin for an admin, and the storage meter.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
 import { useHasPassword } from '@workspace/lib/auth';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import {
@@ -24,7 +24,7 @@ type SpaceSidebarProps = {
 
 export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
     const isAdmin = useIsAdmin();
-    const mailEnabled = useMailEnabled();
+    const hasMailbox = useHasMailbox();
     const { data: hasPassword } = useHasPassword();
 
     return (
@@ -80,7 +80,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 </SidebarSection>
             )}
 
-            {mailEnabled && (
+            {hasMailbox && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'App settings'}>
                     <SidebarItem
                         icon={<Mail className="h-4 w-4" />}
