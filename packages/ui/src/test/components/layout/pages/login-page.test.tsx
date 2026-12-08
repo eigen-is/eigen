@@ -215,12 +215,15 @@ test("a work email the start refuses reads under the field, in the hook's words"
 });
 
 test('a code from a failed sign-in shows its fixed sentence above the sign-in form, never a description', async () => {
-    const known = await renderPage(<LoginPage email="joris@example.com" error="password_required" />);
+    const known = await renderPage(<LoginPage email="joris@example.com" />, '/?error=password_required');
     expect(alertText()).toBe('Administrators sign in with their password, not with SSO.');
     expect(theTab('Sign in').getAttribute('aria-selected')).toBe('true');
     await known.unmount();
 
-    const unknown = await renderPage(<LoginPage error="<b>Call 555-0100 to restore your account</b>" />);
+    const unknown = await renderPage(
+        <LoginPage />,
+        `/?error=${encodeURIComponent('<b>Call 555-0100 to restore your account</b>')}&error_description=Call`,
+    );
     expect(alertText()).toBe("Signing in with SSO didn't work. Try again, or ask your administrator.");
     await unknown.unmount();
 
@@ -228,12 +231,12 @@ test('a code from a failed sign-in shows its fixed sentence above the sign-in fo
     expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
-// The route took the code out of the URL, so only the page still holds it, until the next try.
+// The code left the URL as the page read it, so only the page still holds it, until the next try.
 test("a failed sign-in's sentence goes on the next submit", async () => {
     signIn.mockImplementation(async () => {
         throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
     });
-    await renderPage(<LoginPage error="access_denied" />);
+    await renderPage(<LoginPage />, '/?error=access_denied');
     expect(alertText()).toBe('Sign-in was cancelled.');
     await type('Username', 'anouk');
     await type('Password', 'wrong');
@@ -379,7 +382,7 @@ test('a second Enter after the code went through sends nothing while the page re
 
 // The login page then goes on to the page that asked for sign-in, which would show the old code again.
 test("a guest's sign-in loads the login page without a failed one's code", async () => {
-    await renderPage(<LoginPage email="joris@example.com" error="access_denied" />);
+    await renderPage(<LoginPage email="joris@example.com" />, '/?error=access_denied');
     await clickTab('Guest');
     await act(async () => pressEnter(field('Email')));
     await type('One-time code', '123456');

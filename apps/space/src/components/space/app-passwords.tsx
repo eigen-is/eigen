@@ -43,9 +43,9 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
     const [name, setName] = useState('');
     const [newKey, setNewKey] = useState<string | null>(null);
     const [mustConfirm, setMustConfirm] = useState(Boolean(ssoError));
-    // The route drops the code from the URL once it is here.
-    const [returnedFailure] = useState(ssoError && ssoErrorMessage(ssoError));
-    const failure = isRefusedSsoAddress(confirmSignIn.error) ? getErrorMessage(confirmSignIn.error) : returnedFailure;
+    const failure = isRefusedSsoAddress(confirmSignIn.error)
+        ? getErrorMessage(confirmSignIn.error)
+        : ssoError && ssoErrorMessage(ssoError);
 
     const handleCreate = async () => {
         if (!name.trim()) return false;
