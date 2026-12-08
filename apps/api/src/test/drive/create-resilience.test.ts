@@ -19,6 +19,7 @@ import {
     unregisterFaultMount,
     waitFor,
 } from '../fault-storage-helpers';
+import { seedFile } from '../mount-test-helpers';
 import { collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
@@ -210,5 +211,29 @@ describe('Drive.uploadFiles under degraded storage', () => {
         fault.failNextWrites = 1;
         await expect(drive.uploadFiles(MOUNT_ID, rootId, request, 1024, user)).rejects.toThrow();
         expect(readdirSync(mount.tmpDir).filter((entry) => !before.has(entry))).toEqual([]);
+    });
+});
+
+describe('Drive.writeFileContent overtaken by a trash', () => {
+    // Off `local` a trash of a folder above takes no lock the overwrite holds, so the PUT lands in the trashed file.
+    test('a save whose folder is trashed during its PUT succeeds and tells nobody', async () => {
+        const folderId = await mount.createFolder(rootId, 'Overtaken');
+        const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
+        const sse = await collectSSE(ownerId);
+        fault.parkWrites = true;
+        try {
+            const write = drive.writeFileContent(MOUNT_ID, fileId, Buffer.from('newer'), { user });
+            await fault.waitForParked(() => true);
+            await mount.trashPath(folderId);
+            await fault.releaseOldestParked();
+            const { path } = await write;
+            expect(path).toMatchObject({ id: fileId, size: 5 });
+            expect(path.trashedAt).not.toBeNull();
+        } finally {
+            fault.parkWrites = false;
+            sse.stop();
+        }
+        expect(sse.events.some((e) => e.type === SSEventType.DRIVE_FILE_UPLOADED)).toBe(false);
+        expect(await (await mount.readFile(fileId))?.text()).toBe('newer');
     });
 });

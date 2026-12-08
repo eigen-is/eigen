@@ -391,7 +391,7 @@ describe('Mount (local-key storage)', () => {
         expect(await mount.getPath(fileId)).toMatchObject({ size: 3, hash: sha256('old') });
     });
 
-    test('an overwrite whose folder is trashed mid-upload records the new bytes, then refuses', async () => {
+    test('an overwrite whose folder is trashed mid-upload lands in the trashed file and answers its row', async () => {
         const folderId = await mount.createFolder(rootId, 'TrashedMidUpload');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
         fault.parkWrites = true;
@@ -400,7 +400,9 @@ describe('Mount (local-key storage)', () => {
             await fault.waitForParked(() => true);
             await mount.trashPath(folderId);
             await fault.releaseOldestParked();
-            await expect(write).rejects.toMatchObject({ status: 404, message: 'File is in trash' });
+            const committed = await write;
+            expect(committed).toMatchObject({ id: fileId, size: 5, hash: sha256('newer') });
+            expect(committed.trashedAt).not.toBeNull();
         } finally {
             fault.parkWrites = false;
         }

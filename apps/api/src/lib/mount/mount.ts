@@ -945,8 +945,8 @@ export class Mount {
     ): Promise<DrivePath> {
         return this.withPathLock(pathId, () =>
             this.withTreeShared(async () => {
-                // Checked under both locks before any byte lands, so a trashed file keeps the bytes it was trashed
-                // with, and of two saves from one base only the first writes.
+                // Checked under both locks before any byte lands, so of two saves from one base only the first writes.
+                // Off `local` a trash of a folder above takes no lock this holds, so the save can land in the trash.
                 const etag = computeEtag(await this.getActivePath(pathId));
                 if (ifMatch !== undefined && !matchesIfMatch(ifMatch, etag)) throw new StaleWriteError(etag);
                 const storageKey = await this.getStorageKey(pathId);
@@ -967,7 +967,6 @@ export class Mount {
                     throw new ApiError(404, 'File not found');
                 }
                 if (searchable) this.reindexQueue?.kick();
-                if (committed.trashedAt) throw new ApiError(404, 'File is in trash');
                 return this.toDrivePath(committed);
             }),
         );
