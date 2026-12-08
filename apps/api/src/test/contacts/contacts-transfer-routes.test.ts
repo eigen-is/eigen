@@ -97,6 +97,15 @@ describe('Contacts transfer routes', () => {
         expect(splitVCards(await res.text()).length).toBe(2);
     });
 
+    test('an export naming a card already gone, and one card twice, answers with each card once', async () => {
+        const first = await createContact('Ida', 'Noddack', 'ida@vcard-routes.example');
+        const second = await createContact('Lise', 'Meitner', 'lise@vcard-routes.example');
+
+        const res = await exportRequest(alice, alice.id, { ids: [first, crypto.randomUUID(), first, second] });
+        expect(res.status).toBe(200);
+        expect(splitVCards(await res.text()).length).toBe(2);
+    });
+
     test('export without ids returns the whole book as contacts.vcf', async () => {
         const res = await exportRequest(alice, alice.id, {});
         expect(res.status).toBe(200);

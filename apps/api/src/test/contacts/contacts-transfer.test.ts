@@ -74,9 +74,14 @@ describe('Contacts export', () => {
         expect(cards.map((c) => c.firstName)).toEqual(book.map((c) => c.firstName));
     });
 
-    test('export of an unknown id throws 404', async () => {
+    test('an export skips an id already gone and writes an id named twice once', async () => {
         const { instance: contacts } = await makeContacts();
-        await expect(contacts.exportCards([crypto.randomUUID()])).rejects.toMatchObject({ status: 404 });
+        const a = await contacts.addContact(validContact({ firstName: 'Ada' }));
+        const b = await contacts.addContact(validContact({ firstName: 'Bob', email: ['bob@example.com'] }));
+
+        const cards = splitVCards(await contacts.exportCards([a, crypto.randomUUID(), a, b])).map((c) => parseVCard(c));
+
+        expect(cards.map((c) => c.firstName)).toEqual(['Ada', 'Bob']);
     });
 
     test('the self card exports without the server-owned X-EIGEN-ID', async () => {

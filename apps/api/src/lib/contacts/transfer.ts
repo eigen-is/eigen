@@ -25,14 +25,14 @@ const isEigenName = (name: string) => name.startsWith('X-EIGEN-');
 
 // A whole-book export leaves out groups, as import does. Every line but Eigen's own is written from its source bytes.
 export async function exportCards(contacts: Contacts, ids?: readonly string[]): Promise<string> {
-    const targets =
-        ids ??
-        contacts.db
-            .select({ id: schema.contacts.id })
-            .from(schema.contacts)
-            .where(eq(schema.contacts.isGroup, false))
-            .all()
-            .map((row) => row.id);
+    const targets = ids
+        ? [...new Set(ids)]
+        : contacts.db
+              .select({ id: schema.contacts.id })
+              .from(schema.contacts)
+              .where(eq(schema.contacts.isGroup, false))
+              .all()
+              .map((row) => row.id);
 
     const cards: string[] = [];
     for (const id of targets) {
@@ -42,7 +42,7 @@ export async function exportCards(contacts: Contacts, ids?: readonly string[]): 
             .from(schema.contacts)
             .where(eq(schema.contacts.id, id))
             .get();
-        if (!row) throw new ApiError(404, 'Contact not found');
+        if (!row) continue;
         let lines: VCardLine[];
         try {
             lines = parseVCardLines(new TextDecoder().decode(row.vcard));
