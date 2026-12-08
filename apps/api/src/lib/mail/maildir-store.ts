@@ -792,12 +792,13 @@ export class MaildirStore {
         if (!(await this.storage.dirExists(newPath))) return;
 
         const curPath = path.join(mailboxPath, PATHS.MAIL.CUR);
-        await this.storage.mkdir(curPath);
         let moved = false;
         for (const fileName of await this.storage.readdir(newPath)) {
             if (fileName.startsWith('.')) continue;
             const src = path.join(newPath, fileName);
             const curName = fileName.includes(':') ? fileName : `${fileName}:2,`;
+            // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a file.
+            if (!moved) await this.storage.mkdir(curPath);
             try {
                 await this.storage.rename(src, path.join(curPath, curName));
                 moved = true;

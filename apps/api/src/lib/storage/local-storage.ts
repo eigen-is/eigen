@@ -28,11 +28,9 @@ export class LocalStorage implements StorageBackend {
 
     // The side file is fsynced before the rename, so after a power loss the key never names bytes the disk lacks.
     public async write(key: string, data: WriteData): Promise<number> {
-        return this.mountDir.replaceThrough(
-            path.join(PATHS.DRIVE.TMP_DIR, crypto.randomUUID()),
-            this.resolve(key),
-            data,
-        );
+        const filePath = this.resolve(key);
+        await this.mountDir.mkdir(path.dirname(filePath));
+        return this.mountDir.replaceThrough(path.join(PATHS.DRIVE.TMP_DIR, crypto.randomUUID()), filePath, data);
     }
 
     public async delete(key: string): Promise<boolean> {
