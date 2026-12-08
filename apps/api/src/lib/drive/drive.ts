@@ -974,10 +974,9 @@ export class Drive {
     // Every user who can reach the path, through its own ACL or a folder above it. A team in an
     // ACL counts as all of its members.
     public async getEffectiveMembers(mountId: string, pathId: string): Promise<EffectiveMember[]> {
-        const mount = this.getMount(mountId);
-        const path = await mount.getPath(pathId);
-        if (!path) throw new ApiError(404, 'Path not found');
-        return membersFromCrumbs(this.owner, await mount.getBreadcrumb(pathId));
+        const crumbs = await this.getMount(mountId).getBreadcrumb(pathId);
+        if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
+        return membersFromCrumbs(this.owner, crumbs);
     }
 
     public async membersToTell(mountId: string, pathId: string): Promise<EffectiveMember[]> {
