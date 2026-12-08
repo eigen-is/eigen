@@ -485,12 +485,13 @@ export class Mount {
         if (row) return row;
         if (!this.isPathBased || !/\P{ASCII}/u.test(name)) return null;
         const folded = foldName(name);
-        const siblings = this.db
-            .select()
+        const match = this.db
+            .select({ id: paths.id, name: paths.name })
             .from(paths)
             .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
-            .all();
-        return siblings.find((sibling) => foldName(sibling.name) === folded) ?? null;
+            .all()
+            .find((sibling) => foldName(sibling.name) === folded);
+        return match ? (this.db.select().from(paths).where(eq(paths.id, match.id)).get() ?? null) : null;
     }
 
     // ---- Creating ----
@@ -714,10 +715,6 @@ export class Mount {
             if (current) {
                 const targetParent = updates.parentId ?? current.parentId;
                 targetName = updates.name ?? current.name;
-                if (targetParent) {
-                    this.assertUniqueName(targetParent, targetName, pathId);
-                }
-
                 const renameFn = this.storage.rename;
                 if (this.isPathBased && renameFn) {
                     wroteUnderLock = true;
@@ -739,12 +736,12 @@ export class Mount {
                             }
                             // Checked before the bytes move. A disk rename would replace a sibling that raced
                             // in at the target, and a rename into its own subtree throws a bare EINVAL.
-                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
                             const parentId = updates.parentId ?? (await this.getPath(pathId))?.parentId;
                             const newName = path.posix.basename(newPath);
+                            if (parentId) this.assertUniqueName(parentId, newName, pathId);
+                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
                             const rename = renameFn.bind(this.storage);
                             if (parentId) {
-                                this.assertUniqueName(parentId, newName, pathId);
                                 const occupant = await trash.renameTarget(this, parentId, newPath, oldPath);
                                 if (occupant === 'live') {
                                     throw new ApiError(409, `"${newName}" is taken on disk by another item`);
@@ -756,6 +753,9 @@ export class Mount {
                             await renameThenWriteRow(rename, oldPath, newPath, writeRow);
                         }),
                     );
+                } else if (targetParent) {
+                    // On `local` the name is checked under the tree lock instead, so a rename queued ahead counts.
+                    this.assertUniqueName(targetParent, targetName, pathId);
                 }
             }
         }

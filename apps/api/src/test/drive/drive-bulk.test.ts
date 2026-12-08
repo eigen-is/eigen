@@ -2,6 +2,8 @@
 // skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
 // through. A select-all used to send a request per path, and the rate limit refused the rest.
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
@@ -18,6 +20,7 @@ import {
     countLoopTurns,
     createTeam,
     createTestUser,
+    createTestUserOnStorage,
     driveCopy,
     driveDeleteForever,
     driveGet,
@@ -82,6 +85,29 @@ describe('A bulk move', () => {
         expect((await path(a.id)).parentId).toBe(target.id);
         expect((await path(b.id)).parentId).toBe(target.id);
         expect((await path(clash.id)).parentId).toBe(source.id);
+    });
+
+    // On `local` the disk folds a non-ASCII case pair into one file, so the name check folds them too.
+    test('into a name the disk folds alike fails alone and moves no bytes, on a path-based mount', async () => {
+        const user = await createTestUserOnStorage('local-fullnames', 'Fold Move');
+        const home = await getHome(user.id);
+        const [mount] = home.drive.getMounts();
+        const root = await home.drive.getRootFolder(mount.id);
+        if (!root) throw new Error('no root');
+        const source = await home.drive.createFolder(mount.id, root.id, 'source', home.user);
+        const target = await home.drive.createFolder(mount.id, root.id, 'target', home.user);
+        const upload = (parentId: string, name: string) =>
+            home.drive.createFileFromData(mount.id, parentId, name, 'text/plain', Buffer.from(name), home.user);
+        const moved = await upload(source.id, 'Écran.txt');
+        await upload(target.id, 'écran.txt');
+
+        const { failed } = await home.drive.movePaths(mount.id, [moved.id], target.id, home.user);
+
+        expect(failed).toEqual([
+            { id: moved.id, message: 'A file or folder named "Écran.txt" already exists in this directory' },
+        ]);
+        expect(readdirSync(join(mount.dataDir, 'source'))).toEqual(['Écran.txt']);
+        expect(readdirSync(join(mount.dataDir, 'target'))).toEqual(['écran.txt']);
     });
 
     test('a path the caller may not move fails alone, and the rest moves', async () => {
