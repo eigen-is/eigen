@@ -36,6 +36,7 @@ import * as documentDb from './document-db';
 import {
     ancestorIds,
     buildUploadDestinationKey,
+    claimDiskKey,
     createMountStorage,
     descendantIds,
     docContainerDescendantIds,
@@ -43,7 +44,7 @@ import {
     renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
-import { buildStorageKey, foldName, MAX_FOLDER_DEPTH, trashStorageKey, validateName } from './names';
+import { buildStorageKey, foldName, MAX_FOLDER_DEPTH, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
 import * as searchIndex from './search-index';
@@ -496,15 +497,8 @@ export class Mount {
         const fileValue = this.isPathBased ? name : '';
 
         await this.withCreateLock(parentId, name, async () => {
-            this.assertLiveFolder(folderId, parentId);
-            // Checked under the lock, because on `local` a rename that took the lock first owns the
-            // key this create would replace.
-            this.assertUniqueName(parentId, name);
-            if (this.isPathBased && this.storage.mkdir) {
-                const key = await this.resolveWriteKey(parentId, fileValue);
-                await this.claimCreateKey(parentId, key, folderId, name);
-                await this.storage.mkdir(key);
-            }
+            const key = await this.reserveKey(folderId, parentId, name, fileValue);
+            if (this.isPathBased && this.storage.mkdir) await this.storage.mkdir(key);
 
             await this.insertPathRow({
                 id: folderId,
@@ -568,12 +562,7 @@ export class Mount {
 
         const searchable = isSearchableTextFile(mimeType, name);
         await this.withCreateLock(parentId, name, async () => {
-            this.assertLiveFolder(fileId, parentId);
-            // Checked under the lock, because on `local` a rename that took the lock first owns the
-            // key this create would replace.
-            this.assertUniqueName(parentId, name);
-            const storageKey = await this.resolveWriteKey(parentId, fileValue);
-            await this.claimCreateKey(parentId, storageKey, fileId, name);
+            const storageKey = await this.reserveKey(fileId, parentId, name, fileValue);
             // The bytes land before the row. After a crash, bytes no row owns do less harm than a row
             // whose bytes are missing.
             await writeBytes(storageKey);
@@ -610,6 +599,18 @@ export class Mount {
         return fileId;
     }
 
+    // Runs under the create lock, because on `local` a rename that took the lock first owns the key this create would
+    // replace. Answers the storage key the create writes.
+    private async reserveKey(id: string, parentId: string, name: string, fileValue: string): Promise<string> {
+        this.assertLiveFolder(id, parentId);
+        this.assertUniqueName(parentId, name);
+        const key = await this.resolveWriteKey(parentId, fileValue);
+        if (this.isPathBased && this.storage.rename) {
+            await claimDiskKey(this, this.storage.rename.bind(this.storage), id, parentId, key);
+        }
+        return key;
+    }
+
     private assertUniqueName(parentId: string, name: string, excludeId?: string): void {
         const existing = this.findLiveChild(parentId, name);
         if (existing && existing.id !== excludeId) throw nameTakenError(name);
@@ -636,23 +637,10 @@ export class Mount {
     }
 
     // On `local` a new key is the parent's key plus the name. Other backends use the file value as it is.
-    private async resolveWriteKey(parentId: string, fileValue: string): Promise<string> {
+    public async resolveWriteKey(parentId: string, fileValue: string): Promise<string> {
         if (!this.isPathBased) return fileValue;
         const parentKey = await this.getStorageKey(parentId);
         return parentKey ? `${parentKey}/${fileValue}` : fileValue;
-    }
-
-    // The disk may fold a name the table check missed, such as ſ onto s. Bytes a crash left at the key go aside
-    // first, or the write would replace them and a mkdir adopt them.
-    private async claimCreateKey(parentId: string, key: string, id: string, name: string): Promise<void> {
-        if (!this.isPathBased || !this.storage.rename) return;
-        const occupant = await trash.renameTarget(this, parentId, key);
-        if (occupant === 'live') {
-            throw nameTakenError(name);
-        }
-        if (occupant === 'leftover') {
-            await trash.moveAside(this.storage.rename.bind(this.storage), key, trashStorageKey(id, name));
-        }
     }
 
     // ---- Renaming, moving and deleting ----
@@ -749,15 +737,7 @@ export class Mount {
                             if (parentId) this.assertUniqueName(parentId, newName, pathId);
                             this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
                             const rename = renameFn.bind(this.storage);
-                            if (parentId) {
-                                const occupant = await trash.renameTarget(this, parentId, newPath, oldPath);
-                                if (occupant === 'live') {
-                                    throw new ApiError(409, `"${newName}" is taken on disk by another item`);
-                                }
-                                if (occupant === 'leftover') {
-                                    await trash.moveAside(rename, newPath, trashStorageKey(pathId, newName));
-                                }
-                            }
+                            if (parentId) await claimDiskKey(this, rename, pathId, parentId, newPath, oldPath);
                             await renameThenWriteRow(rename, oldPath, newPath, writeRow);
                         }),
                     );
