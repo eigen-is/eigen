@@ -8,7 +8,7 @@ import { MAIL_PREVIEW_CHARS } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
-import { and, count, desc, eq, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { sanitizeFtsQuery } from '../core';
@@ -45,15 +45,10 @@ function storedReceivedAt(receivedAt: Date): Date {
     return receivedAt < EARLIEST_RECEIVED_AT ? EARLIEST_RECEIVED_AT : receivedAt;
 }
 
-// A list or search response carries the preview only; the FULL textShort stays in the DB for FTS5.
-function cutPreview(row: typeof schema.emails.$inferSelect): EmailSummary {
-    return row.textShort.length > MAIL_PREVIEW_CHARS
-        ? { ...row, textShort: row.textShort.slice(0, MAIL_PREVIEW_CHARS) }
-        : row;
-}
-
-// Where a message's file is, and the bytes it counts.
-export type MessageFile = Pick<EmailSummary, 'id' | 'mailbox' | 'filename' | 'size'>;
+// A message as a list, a search and a mail event carry it. The row keeps the whole body for full-text search, and only
+// its preview leaves the database.
+const { textShort, createdAt: _createdAt, updatedAt: _updatedAt, ...summaryColumns } = getTableColumns(schema.emails);
+const SUMMARY = { ...summaryColumns, textShort: sql<string>`substr(${textShort}, 1, ${MAIL_PREVIEW_CHARS})` };
 
 export class MailDB {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -136,17 +131,11 @@ export class MailDB {
         return this.db.select().from(schema.emails).where(eq(schema.emails.id, id)).get();
     }
 
-    // An id with no row is left out. Only the columns a move, delete or flag change reads, since a row keeps the whole
-    // body for full-text search.
-    public getFiles(ids: readonly string[]): MessageFile[] {
+    // An id with no row is left out.
+    public getSummaries(ids: readonly string[]): EmailSummary[] {
         if (ids.length === 0) return [];
         return this.db
-            .select({
-                id: schema.emails.id,
-                mailbox: schema.emails.mailbox,
-                filename: schema.emails.filename,
-                size: schema.emails.size,
-            })
+            .select(SUMMARY)
             .from(schema.emails)
             .where(inArray(schema.emails.id, [...ids]))
             .all();
@@ -225,14 +214,13 @@ export class MailDB {
                 ),
             );
         }
-        const rows = this.db
-            .select()
+        return this.db
+            .select(SUMMARY)
             .from(schema.emails)
             .where(and(...conditions))
             .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
             .limit(opts.limit)
             .all();
-        return rows.map(cutPreview);
     }
 
     public searchMail(opts: MailSearchOptions): EmailSummary[] {
@@ -269,13 +257,12 @@ export class MailDB {
                     ? inArray(schema.emails.mailbox, opts.mailboxes)
                     : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES);
             return this.db
-                .select()
+                .select(SUMMARY)
                 .from(schema.emails)
                 .where(and(inArray(schema.emails.id, candidateIds), mailboxCond))
                 .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
                 .limit(opts.limit)
-                .all()
-                .map(cutPreview);
+                .all();
         }
 
         let mailboxFilter = sql``;
@@ -313,9 +300,7 @@ export class MailDB {
         `);
         if (ranked.length === 0) return [];
 
-        const ids = ranked.map((r) => r.id);
-        const rows = this.db.select().from(schema.emails).where(inArray(schema.emails.id, ids)).all();
-        const byId = new Map(rows.map((r) => [r.id, cutPreview(r)]));
-        return ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => r !== undefined);
+        const byId = new Map(this.getSummaries(ranked.map((r) => r.id)).map((r) => [r.id, r]));
+        return ranked.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
     }
 }

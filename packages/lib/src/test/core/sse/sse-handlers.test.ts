@@ -6,7 +6,7 @@ import type {
     SSEventContact,
     SSEventDrive,
     SSEventLabel,
-    SSEventMail,
+    SSEventMailChanged,
     SSEventTypeName,
 } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -14,6 +14,7 @@ import { readRestartNotice } from '../../../core/sse/restart-notice';
 import { handleSSEvent } from '../../../core/sse/sse-handlers';
 import { installHappyDom } from '../../happy-dom';
 import { invalidatedBy } from '../../invalidation';
+import { mailRow } from '../../mail-row';
 
 // The epochs handler keeps what it heard in sessionStorage, which only a window has.
 const window = installHappyDom();
@@ -24,7 +25,10 @@ const drive = <T extends SSEventDrive['type']>(type: T) => ({
     type,
     path: { ownerId: OWNER, mountId: 'mount-1', id: 'path-1', parentId: 'parent-1', mimeType: 'text/plain' },
 });
-const mail = <T extends SSEventMail['type']>(type: T) => ({ type, mail: { messageId: 'msg-1', mailbox: 'INBOX' } });
+const mail = <T extends SSEventMailChanged['type']>(type: T) => ({
+    type,
+    mail: { messageId: 'msg-1', mailbox: 'INBOX', email: mailRow('msg-1') },
+});
 const chat = <T extends SSEventChat['type']>(type: T) => ({
     type,
     chat: { chatId: 'chat-1', ownerId: OWNER, mountId: 'mount-1' },
@@ -35,7 +39,7 @@ const label = <T extends SSEventLabel['type']>(type: T) => ({ type, labelId: 'la
 
 const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
     [SSEventType.MAIL_RECEIVED]: mail(SSEventType.MAIL_RECEIVED),
-    [SSEventType.MAIL_DELETED]: mail(SSEventType.MAIL_DELETED),
+    [SSEventType.MAIL_DELETED]: { type: SSEventType.MAIL_DELETED, mail: { messageId: 'msg-1', mailbox: 'INBOX' } },
     [SSEventType.MAIL_MOVED]: mail(SSEventType.MAIL_MOVED),
     [SSEventType.MAIL_DRAFT_UPDATED]: mail(SSEventType.MAIL_DRAFT_UPDATED),
     [SSEventType.MAIL_FLAGS_CHANGED]: mail(SSEventType.MAIL_FLAGS_CHANGED),

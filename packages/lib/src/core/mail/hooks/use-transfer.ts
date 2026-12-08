@@ -1,5 +1,6 @@
 // The mail import hook: an .eml file lands in the inbox as a new message, such as one the user picks from Drive or a
-// message attached to another mail. The lists refetch through the debounce every mail change shares.
+// message attached to another mail. Its event brings the row into the inbox list, and the counts refetch through the
+// debounce every mail change shares.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getMailImportUrl, mailApi } from '@workspace/lib/api';
@@ -18,7 +19,7 @@ import { invalidateMailChanged } from './keys';
 export function useImportMail() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: async (source: FileImportSource): Promise<ImportMailResult> => {

@@ -1,40 +1,26 @@
-// A mail sync broadcasts one mail:received per message, and a bulk move, delete or flag change one event per message,
-// so during a burst the handler refetches the message lists, the search results and the unread counts once, after
-// the burst, flag changes included. A moved message refetches only its own open copy, a flag change marks only its
-// own closed copy stale, and a deleted message takes its part previews with it.
+// A mail event carries the changed message's row, so the tab writes it into its cached lists, search hits and open
+// message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
+// the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
+// open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
+// rows refills the list once it goes quiet, since an empty last page reads as the list's end.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import type { InfiniteData } from '@tanstack/react-query';
+import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
+import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { SearchResponse } from '@workspace/lib/types/search';
+import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { emailKeys, mailboxKeys } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
 import { searchKeys } from '../../../core/search';
+import { mailRow } from '../../mail-row';
 
-// Record every queryKey passed to invalidateQueries. Recipe: the drive sse-handlers test.
-function trackingClient(): { queryClient: QueryClient; touched: readonly unknown[][] } {
-    const queryClient = new QueryClient();
-    const touched: unknown[][] = [];
-    const invalidate = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = (filters?: { queryKey?: readonly unknown[] }) => {
-        if (filters?.queryKey) touched.push([...filters.queryKey]);
-        return invalidate(filters as never);
-    };
-    return { queryClient, touched };
-}
-
-function countKey(touched: readonly unknown[][], expected: readonly unknown[]): number {
-    const wanted = JSON.stringify(expected);
-    return touched.filter((key) => JSON.stringify(key) === wanted).length;
-}
-
-// The debounce is a trailing timer; the refetch lands after one window, not before it. The lists wait for the cancel
-// of any fetch on its way, a promise.
-async function settle(): Promise<void> {
-    jest.advanceTimersByTime(400);
-    await Promise.resolve();
-    await Promise.resolve();
-}
+const OWNER = 'owner-1';
+const INBOX = emailKeys.list(OWNER, MAILBOX_INBOX);
+const PAGE_SIZE = 200;
+const PAGES = 20;
 
 beforeEach(() => {
     jest.useFakeTimers();
@@ -43,180 +29,206 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
-describe('handleMailSSEvent — burst', () => {
-    test('50 received messages refetch the message lists, the search and the unread counts once', async () => {
-        const owner = 'owner-burst';
-        const { queryClient, touched } = trackingClient();
+// Runs the timers due within `ms` and lets the fetches they start answer.
+async function advance(ms: number): Promise<void> {
+    jest.advanceTimersByTime(ms);
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+}
 
-        for (let i = 0; i < 50; i++) {
-            const event = { type: SSEventType.MAIL_RECEIVED, mail: { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX } };
-            handleMailSSEvent(event, queryClient, owner);
-        }
+function changed(
+    queryClient: QueryClient,
+    type: SSEventMailChanged['type'],
+    email: EmailSummary,
+    mailbox = email.mailbox,
+): void {
+    handleMailSSEvent({ type, mail: { messageId: email.id, mailbox, email } }, queryClient, OWNER);
+}
 
-        expect(touched).toEqual([]);
+// The inbox as the server pages it, newest first and one message a second apart.
+const inboxRow = (n: number) =>
+    mailRow(`inbox-${String(n).padStart(5, '0')}`, { receivedAt: new Date((1e6 - n) * 1000) });
 
-        await settle();
-        expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
-        expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
-        expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+// An open inbox with its first `loaded` pages, counting each page the server is asked for from then on. The server
+// leaves out the messages in `gone`.
+async function openInbox(queryClient: QueryClient, loaded = PAGES) {
+    const asked = { pages: 0 };
+    const gone = new Set<string>();
+    const observer = new InfiniteQueryObserver<
+        EmailSummary[],
+        Error,
+        InfiniteData<EmailSummary[]>,
+        readonly unknown[],
+        number
+    >(queryClient, {
+        queryKey: INBOX,
+        queryFn: async ({ pageParam }) => {
+            asked.pages++;
+            const rows = Array.from({ length: PAGES * PAGE_SIZE }, (_, i) => inboxRow(i)).filter(
+                (e) => !gone.has(e.id),
+            );
+            return rows.slice(pageParam * PAGE_SIZE, (pageParam + 1) * PAGE_SIZE);
+        },
+        initialPageParam: 0,
+        getNextPageParam: (lastPage, pages) => (lastPage.length === 0 ? undefined : pages.length),
+        staleTime: 60_000,
     });
-
-    test('1000 moved messages refetch the message lists, the search and the unread counts once', async () => {
-        const owner = 'owner-moved';
-        const { queryClient, touched } = trackingClient();
-
-        for (let i = 0; i < 1000; i++) {
-            const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
-            handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
-        }
-        expect(countKey(touched, emailKeys.lists(owner))).toBe(0);
-
-        await settle();
-        expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
-        expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
-        expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
-    });
-
-    test('moves and deletes share one refetch', async () => {
-        const owner = 'owner-mixed';
-        const { queryClient, touched } = trackingClient();
-        const types = [SSEventType.MAIL_MOVED, SSEventType.MAIL_DELETED];
-
-        for (const [i, type] of types.entries()) {
-            handleMailSSEvent({ type, mail: { messageId: `msg-${i}`, mailbox: 'Archive' } }, queryClient, owner);
-        }
-        expect(countKey(touched, mailboxKeys.lists(owner))).toBe(0);
-
-        await settle();
-        expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
-        expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
-    });
-});
-
-// A sync that finds a flag changed on disk, such as a message read in another mail app, sends a flags change.
-test('a burst of flag changes refetches the lists once', async () => {
-    const owner = 'owner-flags';
-    const { queryClient, touched } = trackingClient();
-
-    for (let i = 0; i < 100; i++) {
-        const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX };
-        handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
+    const close = observer.subscribe(() => {});
+    await advance(0);
+    for (let page = 1; page < loaded; page++) {
+        void observer.fetchNextPage();
+        await advance(0);
     }
-    await settle();
+    asked.pages = 0;
+    return { asked, gone, close };
+}
 
-    expect(countKey(touched, emailKeys.lists(owner))).toBe(1);
-    expect(countKey(touched, searchKeys.owner(owner))).toBe(1);
-    expect(countKey(touched, mailboxKeys.lists(owner))).toBe(1);
+function counting(queryClient: QueryClient, key: readonly unknown[]): { count: number } {
+    const counted = { count: 0 };
+    const invalidate = queryClient.invalidateQueries.bind(queryClient);
+    queryClient.invalidateQueries = (filters) => {
+        if (JSON.stringify(filters?.queryKey) === JSON.stringify(key)) counted.count++;
+        return invalidate(filters);
+    };
+    return counted;
+}
+
+function inboxIds(queryClient: QueryClient): string[] {
+    return (
+        queryClient
+            .getQueryData<InfiniteData<EmailSummary[]>>(INBOX)
+            ?.pages.flat()
+            .map((e) => e.id) ?? []
+    );
+}
+
+describe('a steady stream of mail changes', () => {
+    test('fetches no list page, during it or after, and refetches the counts every 5 s', async () => {
+        const queryClient = new QueryClient();
+        const { asked, close } = await openInbox(queryClient);
+        const counts = counting(queryClient, mailboxKeys.lists(OWNER));
+
+        // Thirty seconds of a mail app at work: a message filed into the inbox, one filed out, one read, every 200 ms.
+        for (let tick = 0; tick < 150; tick++) {
+            changed(
+                queryClient,
+                SSEventType.MAIL_MOVED,
+                { ...inboxRow(tick), mailbox: MAILBOX_ARCHIVE },
+                MAILBOX_INBOX,
+            );
+            const arrived = mailRow(`new-${tick}`, { receivedAt: new Date(2e9 + tick * 1000) });
+            changed(queryClient, SSEventType.MAIL_MOVED, arrived, 'Junk');
+            changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, { ...inboxRow(1000 + tick), isRead: true });
+            await advance(200);
+        }
+
+        expect(counts.count).toBeGreaterThanOrEqual(5);
+        expect(counts.count).toBeLessThanOrEqual(7);
+        expect(inboxIds(queryClient).slice(0, 2)).toEqual(['new-149', 'new-148']);
+        expect(inboxIds(queryClient)).not.toContain(inboxRow(0).id);
+
+        await advance(BURST_MAX_WAIT_MS);
+        expect(asked.pages).toBe(0);
+        close();
+    });
 });
 
-// Opening a message marks it read only when it says unread, so one read here and marked unread on a phone must say
-// unread when it opens again.
-test('a flag change elsewhere makes the message fetch its flags when it opens next, and no other message', async () => {
-    const owner = 'owner-flags-detail';
-    const queryClient = new QueryClient();
-    const server = { isRead: true, fetches: 0 };
-    const changed = emailKeys.detail(owner, 'msg-1');
-    const open = () =>
-        new QueryObserver(queryClient, {
-            queryKey: changed,
+describe('a stream that empties the loaded rows', () => {
+    test('fills the list again from the server once it goes quiet', async () => {
+        const queryClient = new QueryClient();
+        const { asked, gone, close } = await openInbox(queryClient, 1);
+
+        for (let n = 0; n < PAGE_SIZE; n++) {
+            gone.add(inboxRow(n).id);
+            const mail = { messageId: inboxRow(n).id, mailbox: MAILBOX_INBOX };
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+        }
+        expect(inboxIds(queryClient)).toEqual([]);
+        await advance(BURST_MAX_WAIT_MS);
+
+        expect(asked.pages).toBe(1);
+        expect(inboxIds(queryClient)[0]).toBe(inboxRow(PAGE_SIZE).id);
+        close();
+    });
+});
+
+describe('an event with a row', () => {
+    test('of a flag change sets the list row, the search hit and the cached message, and fetches none', () => {
+        const queryClient = new QueryClient();
+        const row = mailRow('msg-1');
+        const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
+        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(INBOX, { pages: [[row], []], pageParams: [0, 1] });
+        queryClient.setQueryData<SearchResponse>(search, { mail: [row], file: [] });
+        queryClient.setQueryData(emailKeys.detail(OWNER, row.id), row);
+
+        changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, { ...row, isRead: true });
+
+        expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX)?.pages[0][0].isRead).toBe(true);
+        expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0].isRead).toBe(true);
+        expect(queryClient.getQueryData<EmailSummary>(emailKeys.detail(OWNER, row.id))?.isRead).toBe(true);
+        expect(queryClient.getQueryState(emailKeys.detail(OWNER, row.id))?.isInvalidated).toBe(false);
+    });
+
+    test('of a move refetches the moved message, not the previews of another', () => {
+        const queryClient = new QueryClient();
+        const moved = emailKeys.detail(OWNER, 'msg-1');
+        const other = emailKeys.textPreview(OWNER, 'msg-2', 0);
+        queryClient.setQueryData(moved, mailRow('msg-1'));
+        queryClient.setQueryData(other, { body: '<p>part</p>', mode: 'plaintext' });
+
+        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('msg-1', { mailbox: MAILBOX_ARCHIVE }), MAILBOX_INBOX);
+
+        expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+    });
+
+    test('of an open message read elsewhere does not fetch it again', async () => {
+        const queryClient = new QueryClient();
+        let fetches = 0;
+        const observer = new QueryObserver(queryClient, {
+            queryKey: emailKeys.detail(OWNER, 'msg-1'),
             queryFn: async () => {
-                server.fetches++;
-                return { ...summary('msg-1'), isRead: server.isRead };
+                fetches++;
+                return mailRow('msg-1');
             },
             staleTime: Infinity,
         });
-    const other = emailKeys.detail(owner, 'msg-2');
-    const preview = emailKeys.textPreview(owner, 'msg-1', 0);
-    queryClient.setQueryData(other, summary('msg-2'));
-    queryClient.setQueryData(preview, { body: '<p>part</p>', mode: 'plaintext' });
-    const close = open().subscribe(() => {});
-    await settle();
-    close();
+        const close = observer.subscribe(() => {});
+        await advance(0);
 
-    server.isRead = false;
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
-    handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
-    const reopened = open();
-    const closeAgain = reopened.subscribe(() => {});
-    await settle();
+        changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, mailRow('msg-1', { isRead: true }));
+        await advance(BURST_MAX_WAIT_MS);
 
-    expect(server.fetches).toBe(2);
-    expect(reopened.getCurrentResult().data?.isRead).toBe(false);
-    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
-    expect(queryClient.getQueryState(preview)?.isInvalidated).toBe(false);
-    closeAgain();
-});
-
-test('a flag change elsewhere does not fetch the open message again', async () => {
-    const owner = 'owner-flags-open';
-    const queryClient = new QueryClient();
-    let fetches = 0;
-    const observer = new QueryObserver(queryClient, {
-        queryKey: emailKeys.detail(owner, 'msg-1'),
-        queryFn: async () => {
-            fetches++;
-            return summary('msg-1');
-        },
-        staleTime: Infinity,
+        expect(fetches).toBe(1);
+        expect(observer.getCurrentResult().data?.isRead).toBe(true);
+        close();
     });
-    const close = observer.subscribe(() => {});
-    await settle();
-
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
-    handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
-    await settle();
-
-    expect(fetches).toBe(1);
-    close();
 });
 
-test('a move elsewhere refetches the moved message, not the previews of another', () => {
-    const owner = 'owner-moved-detail';
-    const queryClient = new QueryClient();
-    const moved = emailKeys.detail(owner, 'msg-1');
-    const other = emailKeys.textPreview(owner, 'msg-2', 0);
-    queryClient.setQueryData(moved, summary('msg-1'));
-    queryClient.setQueryData(other, { body: '<p>part</p>', mode: 'plaintext' });
+describe('a delete', () => {
+    test('takes the message out of every list and the search results', () => {
+        const queryClient = new QueryClient();
+        const row = mailRow('msg-1');
+        const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
+        const pages = [[row, mailRow('msg-2')]];
+        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(INBOX, { pages, pageParams: [0] });
+        queryClient.setQueryData<SearchResponse>(search, { mail: [row], file: [] });
 
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
-    handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
+        const mail = { messageId: row.id, mailbox: MAILBOX_INBOX };
+        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
 
-    expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+        expect(inboxIds(queryClient)).toEqual(['msg-2']);
+        expect(queryClient.getQueryData<SearchResponse>(search)?.mail).toEqual([]);
+    });
+
+    // A part preview is the message's own cache: a reopened id must not show the part the deleted message had.
+    test('takes its part previews with it', () => {
+        const queryClient = new QueryClient();
+        const key = emailKeys.textPreview(OWNER, 'msg-1', 0);
+        queryClient.setQueryData(key, { body: '<p>old</p>', mode: 'plaintext' });
+
+        const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
+        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+
+        expect(queryClient.getQueryData(key)).toBeUndefined();
+    });
 });
-
-// A part preview is the message's own cache: a reopened id must not show the part the deleted message had.
-test('a deleted message takes its part previews with it', () => {
-    const owner = 'owner-deleted';
-    const queryClient = new QueryClient();
-    const key = emailKeys.textPreview(owner, 'msg-1', 0);
-    queryClient.setQueryData(key, { body: '<p>old</p>', mode: 'plaintext' });
-
-    const event = { type: SSEventType.MAIL_DELETED, mail: { messageId: 'msg-1', mailbox: MAILBOX_INBOX } };
-    handleMailSSEvent(event, queryClient, owner);
-
-    expect(queryClient.getQueryData(key)).toBeUndefined();
-});
-
-function summary(id: string): EmailSummary {
-    return {
-        id,
-        filename: `${id}.eml`,
-        subject: 'Hello',
-        fromShort: 'Bob',
-        fromAddress: 'bob@example.com',
-        toShort: 'Me',
-        toAddress: 'me@example.com',
-        recipientsAll: 'me@example.com',
-        textShort: '',
-        date: new Date(0),
-        receivedAt: new Date(0),
-        isRead: false,
-        isFlagged: false,
-        isDraft: false,
-        isReplied: false,
-        hasAttachments: false,
-        mailbox: MAILBOX_INBOX,
-        size: 1,
-    };
-}

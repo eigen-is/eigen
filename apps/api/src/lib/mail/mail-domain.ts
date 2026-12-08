@@ -6,7 +6,6 @@
 import {
     canonicalMailbox,
     canReportSpam,
-    MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
     MAILBOX_SENT,
@@ -27,7 +26,6 @@ import type {
     SentMailResult,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
-import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
@@ -46,7 +44,7 @@ import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
 import type { MailSearchOptions } from './mail-store';
-import type { MaildirStore } from './maildir-store';
+import type { MaildirStore, RenamedMessage } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
@@ -54,7 +52,7 @@ import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
-import { buildMailEvent } from './sse-events';
+import { buildMailDeletedEvent, buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
 
 // A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
@@ -84,7 +82,7 @@ export class Mail {
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (email, isNewMessage) => {
-                this.emit(SSEventType.MAIL_RECEIVED, { messageId: email.id, mailbox: email.mailbox });
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
                 if (isNewMessage && email.fromShort && email.mailbox !== MAILBOX_JUNK) {
                     this.home.notifications.persist({
                         type: 'mail',
@@ -100,16 +98,16 @@ export class Mail {
                 }
             },
             // Only the inbox's own rows change its unread count.
-            flagsChanged: (messageId, mailbox) => {
-                this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
-                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            flagsChanged: (email) => {
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+                if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
-            moved: (messageId, mailbox, toMailbox) => {
-                this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox, toMailbox });
-                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            moved: (email, fromMailbox) => {
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, fromMailbox));
+                if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
-                this.emit(SSEventType.MAIL_DELETED, { messageId, mailbox });
+                this.home.broadcast(buildMailDeletedEvent(messageId, mailbox));
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
@@ -124,12 +122,8 @@ export class Mail {
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
     }
 
-    private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
-        this.home.broadcast(buildMailEvent(type, mail));
-    }
-
-    private emitFlagsChanged(changed: readonly { id: string; mailbox: string }[]): void {
-        for (const { id, mailbox } of changed) this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId: id, mailbox });
+    private emitFlagsChanged(changed: readonly RenamedMessage[]): void {
+        for (const { email } of changed) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
     }
 
     private readNotificationOnceInboxRead(): void {
@@ -252,7 +246,7 @@ export class Mail {
     // so a second tab never fails the rest.
     public async messagesDelete(messageIds: readonly string[]): Promise<BulkResult> {
         const { changed, failed } = await this.store.delete(messageIds);
-        for (const { id, mailbox } of changed) this.emit(SSEventType.MAIL_DELETED, { messageId: id, mailbox });
+        for (const { id, mailbox } of changed) this.home.broadcast(buildMailDeletedEvent(id, mailbox));
         this.readNotificationOnceInboxRead();
         return { failed };
     }
@@ -262,14 +256,14 @@ export class Mail {
         const { changed, failed } = await this.store.move(messageIds, targetMailbox);
 
         const followUps: MoveFollowUp[] = [];
-        for (const { id, mailbox } of changed) {
-            this.emit(SSEventType.MAIL_MOVED, { messageId: id, mailbox, toMailbox: targetMailbox });
+        for (const { email, from } of changed) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
             // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk
             // to Trash, may be tidying.
-            const rescue = mailbox === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
-            const report = canReportSpam(mailbox) && targetMailbox === MAILBOX_JUNK;
+            const rescue = from === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
+            const report = canReportSpam(from) && targetMailbox === MAILBOX_JUNK;
             const learnAs = !isSpamFilterEnabled() ? undefined : report ? 'spam' : rescue ? 'ham' : undefined;
-            if (rescue || learnAs) followUps.push({ id, rescue, learnAs });
+            if (rescue || learnAs) followUps.push({ id: email.id, rescue, learnAs });
         }
         this.readNotificationOnceInboxRead();
         if (followUps.length > 0) {
@@ -392,7 +386,9 @@ export class Mail {
             await this.store.cleanupDraftTemp(tempId);
         }
 
-        this.emit(SSEventType.MAIL_DRAFT_UPDATED, { messageId: saved.id, mailbox: MAILBOX_DRAFTS });
+        // A sync may drop the row of a draft an IMAP client replaced since, and then there is nothing to show.
+        const row = this.store.getSummary(saved.id);
+        if (row) this.home.broadcast(buildMailEvent(SSEventType.MAIL_DRAFT_UPDATED, row));
 
         // What the composer sent, not the file's copy of it: the file's holds the pills, which a send draws afresh.
         saved.html = cleanHtml;
@@ -538,9 +534,9 @@ export class Mail {
             return undefined;
         });
         // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
-        if (filed && filed.changed.length > 0) {
-            this.emit(SSEventType.MAIL_MOVED, { messageId: mail.id, mailbox: MAILBOX_DRAFTS, toMailbox: MAILBOX_SENT });
-            this.emit(SSEventType.MAIL_SENT, { messageId: mail.id, mailbox: MAILBOX_SENT });
+        for (const { email, from } of filed?.changed ?? []) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_SENT, email));
         }
         if (mail.repliedToId) {
             await this.messageSetReplied(mail.repliedToId).catch((err) =>

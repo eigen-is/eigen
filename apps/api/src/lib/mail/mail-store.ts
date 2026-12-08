@@ -2,7 +2,7 @@
 // change events the store surfaces. Only the types live here, so the domain class and the store don't
 // import each other for them.
 
-import type { Email } from '@workspace/lib/types/mail';
+import type { EmailSummary } from '@workspace/lib/types/mail';
 
 export type MailSearchOptions = {
     q: string;
@@ -14,9 +14,10 @@ export type MailSearchOptions = {
 
 export type MailFlag = 'seen' | 'replied' | 'flagged' | 'draft' | 'trashed' | 'forwarded';
 
+// Each message as the list shows it after the change; a move also names the mailbox it left.
 export type MailStoreEvents = {
-    received: (email: Email, isNew: boolean) => void;
-    flagsChanged: (messageId: string, mailbox: string) => void;
-    moved: (messageId: string, mailbox: string, toMailbox: string) => void;
+    received: (email: EmailSummary, isNew: boolean) => void;
+    flagsChanged: (email: EmailSummary) => void;
+    moved: (email: EmailSummary, fromMailbox: string) => void;
     deleted: (messageId: string, mailbox: string) => void;
 };

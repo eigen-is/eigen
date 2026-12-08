@@ -1,13 +1,15 @@
 // What a forward does with each part of the message it forwards: the browser fetches the part from its
 // download route and uploads it to the draft's upload route, so it lands as a staged upload exactly like a
 // file the user picked, under the part's own name and type.
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import type { DraftAttachmentUpload } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getMailAttachmentUrl, getMailDraftAttachmentUploadUrl } from '../../../../core/api';
+import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { subjectFromMailAttachment } from '../../../../core/file-subject';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
+import { mailRow } from '../../../mail-row';
 import { renderHook } from '../../../render-hook';
 import {
     fetchCalls,
@@ -136,7 +138,7 @@ describe('useAttachMailPart', () => {
 });
 
 describe('useUpdateDraft', () => {
-    test('a save refetches the lists once, together with the event it sends', async () => {
+    test('a save and the event it sends refetch no list', async () => {
         draftRoute.stores = true;
         const { act } = await import('react');
         const { useUpdateDraft } = await import('../../../../core/mail/hooks/use-draft');
@@ -144,18 +146,23 @@ describe('useUpdateDraft', () => {
         const { queryClient, invalidated } = trackingClient();
         const { latest, unmount } = await renderHook(() => useUpdateDraft(), queryClient);
 
+        jest.useFakeTimers();
         await act(async () => {
             await latest.mutateAsync({ draft: { id: 'm1', text: 'hello' } });
-            const mail = { messageId: 'm1', mailbox: MAILBOX_DRAFTS };
+            const mail = {
+                messageId: 'm1',
+                mailbox: MAILBOX_DRAFTS,
+                email: mailRow('m1', { mailbox: MAILBOX_DRAFTS }),
+            };
             handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, mail }, queryClient, OWNER);
-            await new Promise((resolve) => setTimeout(resolve, 300));
+            jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+            await new Promise((resolve) => setImmediate(resolve));
         });
+        jest.useRealTimers();
         await unmount();
         draftRoute.stores = false;
 
-        const lists = invalidated.filter((key) => hasKey([key], emailKeys.lists(OWNER)));
-        expect(lists).toHaveLength(1);
-        expect(hasKey(invalidated, emailKeys.list(OWNER, MAILBOX_DRAFTS))).toBe(false);
+        expect(hasKey(invalidated, emailKeys.lists(OWNER))).toBe(false);
     });
 
     test('a save the server refuses leaves the detail cache to refetch, so no unsaved text stays in it', async () => {

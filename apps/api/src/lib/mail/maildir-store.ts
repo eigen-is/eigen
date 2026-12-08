@@ -23,7 +23,6 @@ import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from
 import type { Home } from '../home';
 import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
-import type { MessageFile } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
     buildMaildirFilename,
@@ -82,7 +81,9 @@ function safeFileId(id: string): string {
 }
 
 // What a batch changed, and the messages whose file it could not change.
-type FileChanges = { changed: MessageFile[]; failed: BulkResult['failed'] };
+type FileChanges<Row> = { changed: Row[]; failed: BulkResult['failed'] };
+// A message a move or a flag change renamed, as it is now, and the mailbox it was in.
+export type RenamedMessage = { email: EmailSummary; from: string };
 
 // The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
 const CHANGE_FAILED = "The message's file could not be changed";
@@ -271,7 +272,7 @@ export class MaildirStore {
     // -- Message operations --
 
     public getSummary(messageId: string): EmailSummary | undefined {
-        return this.db.getEmail(messageId);
+        return this.db.getSummaries([messageId]).at(0);
     }
 
     public unreadCount(mailbox: string): number {
@@ -360,7 +361,7 @@ export class MaildirStore {
         });
     }
 
-    public async delete(messageIds: readonly string[]): Promise<FileChanges> {
+    public async delete(messageIds: readonly string[]): Promise<FileChanges<EmailSummary>> {
         return this.storeLock.run(() =>
             this.changeFiles(
                 messageIds,
@@ -380,7 +381,7 @@ export class MaildirStore {
         messageIds: readonly string[],
         targetMailbox: string,
         flags: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<FileChanges> {
+    ): Promise<FileChanges<RenamedMessage>> {
         return this.storeLock.run(async () => {
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
@@ -396,7 +397,7 @@ export class MaildirStore {
     public async setFlags(
         messageIds: readonly string[],
         flags: Partial<Record<MailFlag, boolean>>,
-    ): Promise<FileChanges> {
+    ): Promise<FileChanges<RenamedMessage>> {
         return this.storeLock.run(() =>
             this.renameFiles(messageIds, (email) => {
                 const filename = filenameWithFlags(email.filename, flags);
@@ -408,8 +409,8 @@ export class MaildirStore {
     // Renames each message's file to where `destination` says, or skips it when that says nothing.
     private renameFiles(
         messageIds: readonly string[],
-        destination: (email: MessageFile) => { mailbox: string; filename: string } | undefined,
-    ): Promise<FileChanges> {
+        destination: (email: EmailSummary) => { mailbox: string; filename: string } | undefined,
+    ): Promise<FileChanges<RenamedMessage>> {
         return this.changeFiles(
             messageIds,
             async (email, filename) => {
@@ -418,10 +419,11 @@ export class MaildirStore {
                 const from = this.curOf(email.mailbox);
                 const target = this.curOf(to.mailbox);
                 await this.storage.rename(path.join(from, filename), path.join(target, to.filename));
+                const renamed = { ...email, ...to, ...emailFlagsOf(to.filename) };
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
-                return { folders: [target, from], row: { id: email.id, ...to } };
+                return { folders: [target, from], row: { email: renamed, from: email.mailbox } };
             },
-            (renamed) => this.db.updateFiles(renamed),
+            (renamed) => this.db.updateFiles(renamed.map((row) => row.email)),
         );
     }
 
@@ -430,13 +432,13 @@ export class MaildirStore {
     // file is gone under every name, its folder included, is skipped and loses its row, as the folder's next sync would.
     private async changeFiles<Row>(
         messageIds: readonly string[],
-        change: (email: MessageFile, filename: string) => Promise<{ folders: string[]; row: Row } | undefined>,
+        change: (email: EmailSummary, filename: string) => Promise<{ folders: string[]; row: Row } | undefined>,
         index: (rows: Row[]) => void,
-    ): Promise<FileChanges> {
-        const changes: FileChanges = { changed: [], failed: [] };
+    ): Promise<FileChanges<Row>> {
+        const changes: FileChanges<Row> = { changed: [], failed: [] };
         // A folder's names by id, read once per batch and only when a file is not where its row says.
         const onDisk = new Map<string, Map<string, string>>();
-        const nameOnDisk = async (email: MessageFile) => {
+        const nameOnDisk = async (email: EmailSummary) => {
             const cur = this.curOf(email.mailbox);
             let names = onDisk.get(cur);
             if (!names) {
@@ -449,14 +451,14 @@ export class MaildirStore {
             }
             return names.get(email.id);
         };
-        const files = this.db.getFiles(messageIds);
+        const files = this.db.getSummaries(messageIds);
         let started = 0;
         for await (const chunk of inChunks(files, INDEX_CHUNK)) {
             started += chunk.length;
             const folders = new Set<string>();
             const rows: Row[] = [];
-            const changed: MessageFile[] = [];
-            const gone: MessageFile[] = [];
+            const changed: EmailSummary[] = [];
+            const gone: EmailSummary[] = [];
             for (const email of chunk) {
                 let result: { folders: string[]; row: Row } | undefined;
                 try {
@@ -491,13 +493,13 @@ export class MaildirStore {
                     changes.failed.push({ id, message: CHANGE_FAILED });
                 break;
             }
-            changes.changed.push(...changed);
+            changes.changed.push(...rows);
             for (const { id, mailbox } of gone) this.events.deleted(id, mailbox);
         }
         return changes;
     }
 
-    private dropRows(rows: readonly Pick<MessageFile, 'id' | 'size'>[]): void {
+    private dropRows(rows: readonly Pick<EmailSummary, 'id' | 'size'>[]): void {
         this.db.deleteEmails(rows.map((row) => row.id));
         this.indexBytes -= rows.reduce((sum, row) => sum + row.size, 0);
     }
@@ -551,10 +553,9 @@ export class MaildirStore {
         const dbRecords = this.db.listReconcileRows(mailbox);
         const dbById = new Map(dbRecords.map((r) => [r.id, r]));
 
-        // `received` waits on each chunk's commit.
+        // The events wait on each chunk's commit, and carry the rows as the list reads them back.
         const newEntries = [...diskFiles].filter(([id]) => !dbById.has(id));
         for await (const chunk of inChunks(newEntries, INDEX_CHUNK)) {
-            // events.received needs the full parse (`from`) for the notification, while insertEmails reads only the summary.
             const parsed: Email[] = [];
             for (const [id, fileName] of chunk) {
                 // One unreadable .eml must not drop the rest of the chunk, and an ENOENT is a benign mid-sync race.
@@ -577,14 +578,15 @@ export class MaildirStore {
             }
             // An id with a row in another folder moved here, by a move a crash cut off before its row or by an IMAP
             // client, whose server files an unread message in new/. The upsert re-homes the row and credits its bytes.
-            const movedFrom = new Map(this.db.getFiles(parsed.map((p) => p.id)).map((row) => [row.id, row]));
+            const ids = parsed.map((p) => p.id);
+            const movedFrom = new Map(this.db.getSummaries(ids).map((row) => [row.id, row]));
             this.db.insertEmails(parsed);
             this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
-            for (const p of parsed) {
-                const arrival = this.deliveries.delete(p.id);
-                const from = movedFrom.get(p.id);
-                if (from) this.events.moved(p.id, from.mailbox, mailbox);
-                else this.events.received(p, arrival);
+            for (const row of this.db.getSummaries(ids)) {
+                const arrival = this.deliveries.delete(row.id);
+                const from = movedFrom.get(row.id);
+                if (from) this.events.moved(row, from.mailbox);
+                else this.events.received(row, arrival);
             }
         }
 
@@ -610,7 +612,7 @@ export class MaildirStore {
         });
         for await (const chunk of inChunks(renamed, INDEX_CHUNK)) {
             this.db.updateFiles(chunk);
-            for (const { id } of chunk) this.events.flagsChanged(id, mailbox);
+            for (const row of this.db.getSummaries(chunk.map(({ id }) => id))) this.events.flagsChanged(row);
         }
 
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
@@ -790,12 +792,13 @@ export class MaildirStore {
         if (!(await this.storage.dirExists(newPath))) return;
 
         const curPath = path.join(mailboxPath, PATHS.MAIL.CUR);
-        await this.storage.mkdir(curPath);
         let moved = false;
         for (const fileName of await this.storage.readdir(newPath)) {
             if (fileName.startsWith('.')) continue;
             const src = path.join(newPath, fileName);
             const curName = fileName.includes(':') ? fileName : `${fileName}:2,`;
+            // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a file.
+            if (!moved) await this.storage.mkdir(curPath);
             try {
                 await this.storage.rename(src, path.join(curPath, curName));
                 moved = true;

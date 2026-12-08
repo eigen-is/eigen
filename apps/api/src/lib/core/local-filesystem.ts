@@ -98,7 +98,6 @@ export class LocalFilesystem {
     public async replaceThrough(sidePath: string, filePath: string, data: FileData): Promise<number> {
         const size = await this.writeDurable(sidePath, data);
         try {
-            await this.mkdir(path.dirname(filePath));
             await this.renameDurable(sidePath, filePath);
         } catch (error) {
             await fsPromises.unlink(this.getFilePath(sidePath)).catch(() => {});

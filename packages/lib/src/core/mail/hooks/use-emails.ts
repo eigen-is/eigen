@@ -1,6 +1,7 @@
 // The mail app's queries and mutations for messages: the paged mailbox list, one message, and the move, delete and
 // flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
-// and when the server answers, the lists refetch through the same debounce as the stream's events.
+// and its answer feeds the same refetch as the stream's events: the counts and search soon, the lists once quiet when
+// the change failed, its patch emptied a list's last page, or a list fetch may have read before it.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -94,9 +95,10 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 }
 
 // A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
-// cached messages before it sends. Once it is answered, right or wrong, every list refetches from the server, and a
-// moved message's open copy too, while a deleted one's is dropped. The messages it could not change come back with
-// that refetch, and one toast counts them.
+// cached messages before it sends. Once it is answered, a moved message's open copy refetches and a deleted one's is
+// dropped. A change that failed, wholly or for some messages, reconciles every list with the server when the changes
+// go quiet, which brings those messages back, and one toast counts them. So does one that emptied a list's last page,
+// which would read as the list's end.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
@@ -112,9 +114,9 @@ export function useMoveEmails() {
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed(MESSAGES, 'moved'),
-        onSettled: (_result, _error, { ids }) => {
+        onSettled: (result, _error, { ids }, emptied) => {
             invalidateEmailDetails(queryClient, ownerId, ids);
-            invalidateMailChanged(queryClient, ownerId);
+            invalidateMailChanged(queryClient, ownerId, emptied || !result || result.failed.length > 0);
         },
         onError: onMutationError,
     });
@@ -135,9 +137,9 @@ export function useDeleteEmails() {
             }),
         onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
         onSuccess: reportFailed(MESSAGES, 'deleted'),
-        onSettled: (_result, _error, { ids }) => {
+        onSettled: (result, _error, { ids }, emptied) => {
             removeEmailDetails(queryClient, ownerId, ids);
-            invalidateMailChanged(queryClient, ownerId);
+            invalidateMailChanged(queryClient, ownerId, emptied || !result || result.failed.length > 0);
         },
         onError: onMutationError,
     });
@@ -162,7 +164,7 @@ export function useSetEmailFlags() {
             reportFailed(MESSAGES, 'changed')(result, change);
             if (result.failed.length > 0) invalidateEmailDetails(queryClient, ownerId, change.ids);
         },
-        onSettled: () => invalidateMailChanged(queryClient, ownerId),
+        onSettled: (result) => invalidateMailChanged(queryClient, ownerId, !result || result.failed.length > 0),
         onError: (error, { ids }) => {
             onMutationError(error);
             invalidateEmailDetails(queryClient, ownerId, ids);
@@ -188,13 +190,16 @@ function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): P
     return { ...(read !== undefined && { isRead: read }), ...(flagged !== undefined && { isFlagged: flagged }) };
 }
 
-// A page or search answer may hold any message, so both are cleared before the patch.
+// A page or search answer may hold any message, so both are cleared before the patch. The refetch is asked first, so a
+// list fetch the cancel stops, such as a reconcile, still counts as one that may have read before the change. Says
+// whether the patch emptied a list's last page.
 async function cancelListsAndPatch(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[],
     patch: EmailPatch,
-): Promise<void> {
+): Promise<boolean> {
+    invalidateMailChanged(queryClient, ownerId);
     await cancelLoaded(queryClient, [emailKeys.lists(ownerId), searchKeys.owner(ownerId)]);
-    patchEmails(queryClient, ownerId, ids, patch);
+    return patchEmails(queryClient, ownerId, ids, patch);
 }

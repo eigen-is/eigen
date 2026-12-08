@@ -25,6 +25,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Invitations in Apple Mail** — an invitation, update, cancellation or reply from Calendar shows once in Apple Mail on a Mac, iPhone or iPad, not twice
 - **Large selections in Mail** — archiving, deleting, moving or marking thousands of selected messages takes effect at once, instead of changing only some of them or showing the login page. One message counts any that couldn't be changed
+- **Mail and other mail apps** — Mail's list keeps up with changes from another mail app or your phone without reloading itself, so a long sync no longer slows the server
+- **After a lost connection** — a page that lost its connection to the server shows what changed meanwhile once it reconnects, in every app
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 - **Report spam in Mail** — Sent and Drafts don't offer **Report spam**, and reporting a selection leaves their messages where they are
