@@ -94,27 +94,27 @@ function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
 }
 
 export class MaildirStore {
-    private readonly basePath: string;
+    private readonly basePath = PATHS.MAIL.MAILDIR;
     public readonly storage: LocalFilesystem;
-    private db!: MailDB;
+    private readonly db: MailDB;
     private events!: MailStoreEvents;
-    private reconcilingMailboxes = new Map<string, Promise<void>>();
+    private readonly reconcilingMailboxes = new Map<string, Promise<void>>();
     // Mailboxes whose running sync was joined: the joiner's change may land after that pass read the folder.
-    private reconcileAgain = new Set<string>();
-    private lastReconcileStartedAt = new Map<string, number>();
+    private readonly reconcileAgain = new Set<string>();
+    private readonly lastReconcileStartedAt = new Map<string, number>();
     // The ids of arrivals whose file no sync has indexed yet, read by whichever sync reaches the file first.
-    private deliveries = new Set<string>();
+    private readonly deliveries = new Set<string>();
     // Reconciliation (doReconcileMailbox) must not straddle a mutation's fs+db pair, or its delete phase drops just-moved rows.
-    private storeLock = new Semaphore(1);
+    private readonly storeLock = new Semaphore(1);
     // Keyed by watched directory, so a list can tell whether its folder still has both watchers.
-    private watchers = new Map<string, FSWatcher>();
+    private readonly watchers = new Map<string, FSWatcher>();
     // size() answers from memory: the quota gate calls it on every metered write, and a walk per call makes an N-card sync O(N²).
     private indexBytes = 0;
     private stagedBytes = 0;
 
-    public constructor(private home: Home) {
-        this.basePath = PATHS.MAIL.MAILDIR;
+    public constructor(private readonly home: Home) {
         this.storage = new LocalFilesystem(`${home.homeDir}/${PATHS.MAIL.ROOT}`);
+        this.db = new MailDB(home);
     }
 
     // -- Lifecycle --
@@ -132,7 +132,6 @@ export class MaildirStore {
         if (isNew) {
             await this.createStandardMailboxes();
         }
-        this.db = new MailDB(this.home);
         await this.db.init();
         // Seeded once from the index and the staging dir; every row and staged file adjusts it thereafter.
         this.indexBytes = this.db.size();
@@ -141,10 +140,7 @@ export class MaildirStore {
     }
 
     public async destruct(): Promise<void> {
-        // init() can throw before the db opens, and the home destructs regardless.
-        if (this.db) {
-            await this.db.destruct();
-        }
+        await this.db.destruct();
     }
 
     public async unwatch(): Promise<void> {
@@ -256,9 +252,8 @@ export class MaildirStore {
         if (!(await this.mailboxExists(mailbox))) {
             throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         }
-        // Only an open that finds no rows, or a row without a received time, blocks: otherwise the DB answers at once and
-        // the sync's SSE events carry what changed. A watched folder syncs from its watcher, and a page after the first
-        // starts no sync, since the first page started one.
+        // An open with no rows, or a row without a received time, waits for its sync; otherwise the index answers at once
+        // and the sync's events carry what changed. A watched folder and a later page start no sync.
         if (this.db.getEmailsCount(mailbox) === 0 || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
         } else if (!opts.before && !this.isWatched(mailbox)) {
@@ -428,9 +423,8 @@ export class MaildirStore {
         );
     }
 
-    // The caller holds the lock. Each chunk changes its files, fsyncs their folders and only then writes its rows, so at
-    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. A message whose
-    // file is gone under every name, its folder included, is skipped and loses its row, as the folder's next sync would.
+    // The caller holds the lock. Each chunk fsyncs the folders of the files it changed before it writes their rows, so at
+    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id.
     private async changeFiles<Row>(
         messageIds: readonly string[],
         change: (email: EmailSummary, filename: string) => Promise<{ folders: string[]; row: Row } | undefined>,
@@ -646,9 +640,7 @@ export class MaildirStore {
         filename: string,
         contentType: string,
     ): Promise<DraftAttachmentUpload> {
-        if (!(await this.storage.dirExists(DRAFT_ATTACHMENTS_DIR))) {
-            await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
-        }
+        await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
         const tempId = crypto.randomUUID();
         const writer = this.storage.file(this.getDraftTempPath(tempId)).writer({ highWaterMark: 256 * 1024 });
         let size: number;
@@ -676,14 +668,11 @@ export class MaildirStore {
     public async readDraftTempFile(
         tempId: string,
     ): Promise<{ content: Buffer; filename: string; contentType: string } | null> {
-        const tempPath = this.getDraftTempPath(tempId);
-        const metaPath = this.getDraftTempMetaPath(tempId);
-        const file = this.storage.file(tempPath);
+        const file = this.storage.file(this.getDraftTempPath(tempId));
         if (!(await file.exists())) return null;
-        const metaFile = this.storage.file(metaPath);
-        const meta: { filename: string; contentType: string } = (await metaFile.exists())
-            ? await metaFile.json()
-            : { filename: tempId, contentType: 'application/octet-stream' };
+        const meta: { filename: string; contentType: string } = await this.storage
+            .file(this.getDraftTempMetaPath(tempId))
+            .json();
         return {
             content: Buffer.from(await file.arrayBuffer()),
             filename: meta.filename,
