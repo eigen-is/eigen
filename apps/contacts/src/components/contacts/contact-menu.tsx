@@ -1,6 +1,6 @@
 // The contact menu rows that the list's context menu and the detail pane's kebab share, such as Send email, Start chat,
 // labels, Export and Delete, and the dialogs those rows open. Also isSelfContact, the one test of whether a card is the
-// signed-in user's own, which every contact surface asks.
+// signed-in user's own, which every contact surface asks, and withoutSelf, the selection less that card.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useStartChatWith } from '@workspace/lib/chat';
@@ -27,6 +27,11 @@ export function isSelfContact(contact: Contact, user: AuthUser | null): boolean 
     if (user && contact.eigenId === user.id) return true;
     const myEmail = (user?.email ?? '').trim().toLowerCase();
     return myEmail.length > 0 && contact.email.some((email) => email.trim().toLowerCase() === myEmail);
+}
+
+// What a selection's Delete, mail and chat act on: the user's own card stays out without a word.
+export function withoutSelf(contacts: readonly Contact[], user: AuthUser | null): Contact[] {
+    return contacts.filter((contact) => !isSelfContact(contact, user));
 }
 
 export type ContactMenuActions = {
@@ -63,12 +68,8 @@ export function useContactMenu(): {
     const renderItems = (contacts: Contact[], close: () => void, actions: ContactMenuActions): ReactNode => {
         const { labels = [], onEdit, onDelete, onToggleLabel, showPrint, showExport } = actions;
         const single = contacts.length === 1 ? contacts[0] : undefined;
-        const hasSelf = contacts.some((contact) => isSelfContact(contact, user));
-
-        // Send email and Start chat act on everyone selected who has an address, except the user, who is left out
-        // without a word.
-        const reachable = contacts
-            .filter((contact) => !isSelfContact(contact, user))
+        const others = withoutSelf(contacts, user);
+        const reachable = others
             .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
             .filter((person) => person.email.length > 0);
         const canReach = reachable.length > 0;
@@ -168,17 +169,16 @@ export function useContactMenu(): {
                 }
                 destructive={
                     onDelete &&
-                    contacts.length > 0 &&
-                    !hasSelf && (
+                    others.length > 0 && (
                         <DropdownMenuItem
                             variant="destructive"
                             onClick={() => {
-                                onDelete(contacts);
+                                onDelete(others);
                                 close();
                             }}
                         >
                             <Trash2 className="h-4 w-4" />
-                            {contacts.length === 1 ? 'Delete' : `Delete ${contacts.length} contacts`}
+                            {others.length === 1 ? 'Delete' : `Delete ${others.length} contacts`}
                         </DropdownMenuItem>
                     )
                 }

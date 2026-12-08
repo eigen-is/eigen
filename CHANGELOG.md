@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail and other mail apps** — Mail's list keeps up with changes from another mail app or your phone without reloading itself, so a long sync no longer slows the server
 - **After a lost connection** — a page that lost its connection to the server shows what changed meanwhile once it reconnects, in every app
 - **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed. A contact changed on another device meanwhile is deleted instead of refused
+- **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed. A contact changed on another device meanwhile is deleted instead of refused. Deleting a selection that holds your own card deletes the others
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge
 - **Report spam in Mail** — Sent and Drafts don't offer **Report spam**, and reporting a selection leaves their messages where they are

@@ -5,7 +5,7 @@ type: how-to
 tags: [contacts, select, delete, labels, organize]
 related: [contacts/labels-and-groups, contacts/edit-or-delete, contacts/email-or-chat-a-contact]
 order: 80
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 You can act on more than one contact at a time. Pick a group in the list, then delete them or change their labels in a single step.
@@ -39,7 +39,7 @@ The contacts leave the list straight away, however many you selected. If some of
 
 Deleting is permanent, as it is for a single contact. See [Edit or delete a contact](/support/contacts/edit-or-delete).
 
-**Delete** is not offered when your own contact card is part of the selection, because that card cannot be deleted. Cmd-click it to drop it from the selection, and the option comes back.
+Your own contact card cannot be deleted, so Delete leaves it out of the selection and counts only the others. If your own card is the only contact you selected, **Delete** is not offered.
 
 ## Assign a label to several contacts
 

@@ -2,13 +2,14 @@
 // goes back to the book. A contact URL opens that contact beside the list; one whose contact is gone, deleted or never
 // there, says so in the detail, as Admin's users and teams do. The detail's Delete confirms first and keeps naming the
 // card while its dialog closes, and your own card offers no Delete at all. A delete of several cards is one request and
-// leaves the open one open, and a label toggled on several cards is one request too.
+// leaves the open one open, a selection that holds your own card deletes the others, and a label toggled on several
+// cards is one request too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -278,4 +279,42 @@ test('your own card offers no Delete', async () => {
     const buttons = [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label'));
     expect(buttons).toContain('Edit');
     expect(buttons).not.toContain('Delete');
+});
+
+const press = (key: string, init: KeyboardEventInit = {}) =>
+    act(async () => {
+        document
+            .querySelector('[tabindex="0"]')
+            ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    });
+const listRow = (name: string) =>
+    [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
+
+test('Delete on a selection of every card leaves your own out and deletes the others in one request', async () => {
+    await open('/book/all');
+    await click(listRow('Ada Lovelace'));
+    await press('a', { metaKey: true });
+    await act(async () => {
+        listRow('Grace Hopper')?.dispatchEvent(contextMenuEvent('right-click'));
+    });
+    expect(menuRows()).toContain('Delete 2 contacts');
+    await press('Escape');
+    await press('Delete');
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('p')?.textContent).toBe('Are you sure you want to delete 2 contacts?');
+    const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+    await settle(() => confirm?.click());
+    expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1', 'c2'] }]]);
+});
+
+test('your own card alone offers no Delete in the list either', async () => {
+    await open('/book/all');
+    await click(listRow('Me Myself'));
+    await act(async () => {
+        listRow('Me Myself')?.dispatchEvent(contextMenuEvent('right-click'));
+    });
+    expect(menuRows()).not.toContain('Delete');
+    await press('Escape');
+    await press('Delete');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

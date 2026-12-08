@@ -25,7 +25,7 @@ import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 import { ArrowUpDown, Download, Upload } from 'lucide-react';
 import { useMemo } from 'react';
-import { isSelfContact, useContactMenu } from './contact-menu';
+import { useContactMenu, withoutSelf } from './contact-menu';
 
 type ContactsListToolbarProps = {
     searchQuery: string;
@@ -154,11 +154,11 @@ export function ContactsList({
                         />
                     );
                 }}
-                // Delete and Backspace skip your own card, as the menu does.
                 onDelete={
                     onDelete
                         ? (selected) => {
-                              if (!selected.some((c) => isSelfContact(c, user))) onDelete(selected);
+                              const others = withoutSelf(selected, user);
+                              if (others.length > 0) onDelete(others);
                           }
                         : undefined
                 }
