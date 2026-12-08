@@ -18,7 +18,7 @@ import { isCollabType } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { ApiError } from '../core/errors';
-import { isEnoent } from '../core/local-filesystem';
+import { isEnoent, LocalFilesystem } from '../core/local-filesystem';
 import { NOT_A_CALENDAR_FILE, NOT_A_VCARD_FILE, NOT_AN_EMAIL_FILE } from '../core/transfer';
 import { COLLAB_DOCUMENT_TYPES } from '../document/collab-types';
 import type { EmlPreviewJob, IcsPreviewJob, PreviewResult, VCardPreviewJob } from '../document/transform/protocol';
@@ -118,17 +118,10 @@ async function removeCachedFiles(
     );
 }
 
-// Temp + rename: readCachedText deletes a file it can't parse, so a reader catching a half-written one
-// would unlink the landed regeneration. Dot-prefixed so pruneOldVersions and stale reads never see it.
-async function writeCacheFile(cacheFile: string, data: string | Buffer): Promise<void> {
-    const tempFile = path.join(path.dirname(cacheFile), `.${path.basename(cacheFile)}.tmp-${crypto.randomUUID()}`);
-    try {
-        await Bun.write(tempFile, data);
-        await fs.promises.rename(tempFile, cacheFile);
-    } catch (err) {
-        await fs.promises.unlink(tempFile).catch(() => {});
-        throw err;
-    }
+// Atomic, because readCachedText deletes a file it can't parse, so a reader catching a half-written one would unlink
+// the landed regeneration. The staged name is dot-prefixed, so pruneOldVersions and stale reads never see it.
+function writeCacheFile(cacheFile: string, data: string | Buffer): Promise<void> {
+    return new LocalFilesystem(path.dirname(cacheFile)).writeAtomic(path.basename(cacheFile), data);
 }
 
 // The generation running for each cache name, so a folder grid of N tiles for one just-added image or
