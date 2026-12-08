@@ -3,12 +3,12 @@ title: "Set up single sign-on"
 description: "Add your organization's login system as a sign-in provider for one domain, verify that you own the domain, and change or delete the provider later."
 type: how-to
 tags: [admin, sso, sign-in, security]
-related: [admin/manage-members, admin/guests]
+related: [admin/manage-members, admin/guests, account/sign-in-with-sso]
 order: 55
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
-Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. People sign in with **Sign in with your company account** on the login page. Admins and the owner always sign in with a password.
+Single sign-on (SSO) connects Eigen to your organization's own login system, such as authentik or Keycloak, for the people on one email domain. You add the login system as a sign-in provider, then verify that the domain is yours with a DNS record. Admins then choose which existing members may use SSO. Someone on the domain who has no account yet gets one at their first SSO sign-in. People sign in with **Sign in with SSO** on the login page: see [Sign in with SSO](/support/account/sign-in-with-sso). Admins and the owner always sign in with a password.
 
 Only the server owner can do this. To open the page, sign in as the owner, go to [Admin](/admin), and click **Single sign-on** in the sidebar.
 
@@ -60,18 +60,18 @@ Once a domain is verified, its addresses belong to members, so nobody on it can 
 
 When you click **Check record**, Eigen names the guests it will delete and asks first. Click **Delete** to check the record and delete them. A guest who signs in on the domain while you read the list is deleted too.
 
-## Add a member who signs in with their company account
+## Add a member who signs in with SSO
 
 An admin can create an account on a verified domain before the person's first sign-in, for example to share files with them on their first day. Admins do this on the [**Users**](/admin/users) page.
 
 1. On the [**Users**](/admin/users) page, click the **+** button in the toolbar.
-2. Fill in **Name**. In **Username**, type the person's whole address on the verified domain, such as `anna@acme.com`.
-3. Leave **Role** at **Member**, and leave **Signs in with their company account only** on.
+2. Fill in **Name**. In **Username or email**, type the person's whole address on the verified domain, such as `anna@acme.com`.
+3. Leave **Role** at **Member**, and leave **Signs in with SSO only** on.
 4. Click **Create**.
 
-The account has no password. The first sign-in with the company account with that address opens it. Without a password, the part of the address before the @ may only use letters, digits, dots, hyphens and underscores, such as `anna.berg@acme.com`, since single sign-on refuses any other address. So whoever signs in first with that address gets the account: make sure your login system doesn't let people change their own email address.
+The account has no password. The first SSO sign-in with that address opens it. Without a password, the part of the address before the @ may only use letters, digits, dots, hyphens and underscores, such as `anna.berg@acme.com`, since single sign-on refuses any other address. So whoever signs in first with that address gets the account: make sure your login system doesn't let people change their own email address.
 
-Admins always sign in with a password, so for the **Admin** role the switch doesn't show and the dialog asks for a password. To give a member a password instead, turn the switch off. They then sign in with that password, and can use their company account once an admin [allows single sign-on](/support/admin/manage-members#allow-single-sign-on) for them.
+Admins always sign in with a password, so for the **Admin** role the switch doesn't show and the dialog asks for a password. To give a member a password instead, turn the switch off. They then sign in with that password, and can use SSO once an admin [allows single sign-on](/support/admin/manage-members#allow-single-sign-on) for them.
 
 ## Change the client secret
 

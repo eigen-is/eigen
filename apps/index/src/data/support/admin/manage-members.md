@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -17,7 +17,7 @@ Members are the people with full accounts on your Eigen server. You manage them 
 
 1. Open [**Users**](/admin/users) in Admin.
 2. Click the **+** button in the toolbar.
-3. Fill in the **Name** and **Username** fields. The username becomes the person's email address on your mail domain. A random **Password** is pre-filled; you can replace it with your own of at least 8 characters, and the copy button next to it copies it. On a server with single sign-on, you can type a whole address on a verified domain instead. When your mail domain is itself a verified domain, **Signs in with their company account only** is on for a new member and the dialog shows no password field. See [Add a member who signs in with their company account](/support/admin/single-sign-on#add-a-member-who-signs-in-with-their-company-account). A field that is empty or wrong says so under it when you click **Create**, and nothing is created until you fix it.
+3. Fill in the **Name** and **Username** fields. The username becomes the person's email address on your mail domain. A random **Password** is pre-filled; you can replace it with your own of at least 8 characters, and the copy button next to it copies it. On a server with single sign-on, the field is called **Username or email**, and you can type a whole address on a verified domain instead. When your mail domain is itself a verified domain, **Signs in with SSO only** is on for a new member and the dialog shows no password field. See [Add a member who signs in with SSO](/support/admin/single-sign-on#add-a-member-who-signs-in-with-sso). A field that is empty or wrong says so under it when you click **Create**, and nothing is created until you fix it.
 4. Set the **Role**: **Member** for a regular account, or **Admin** to give the person admin access.
 5. Click **Create**.
 

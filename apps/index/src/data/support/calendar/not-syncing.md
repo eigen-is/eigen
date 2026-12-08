@@ -5,7 +5,7 @@ type: troubleshooting
 tags: [calendar, caldav, sync, troubleshooting, app-passwords]
 related: [calendar/get-started]
 order: 200
-updated: 2026-11-11
+updated: 2026-12-08
 ---
 
 If you use an external calendar app alongside Eigen Calendar, the two stay in step via CalDAV. Most sync problems come down to one of three things: wrong server address, wrong password, or a calendar that CalDAV does not show. This page covers those in order.
@@ -22,7 +22,7 @@ Copy the address from the page rather than typing it. A single wrong character s
 
 ## Sign in with an app password
 
-Your main account password works if you do not have two-factor authentication switched on. If you do have it switched on, your main password will not work: you must use an app password.
+Your main account password works if you do not have two-factor authentication switched on. If you do have it switched on, your main password will not work: you must use an app password. If you sign in with SSO, you have no main password, so you always use an app password: see [If you sign in with SSO](/support/connect/app-passwords#if-you-sign-in-with-sso).
 
 App passwords are separate passwords you create for external apps. You can revoke one at any time without changing your main password.
 

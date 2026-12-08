@@ -5,12 +5,12 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
 
-If you sign in only with your company account, Space doesn't show **Change password** or **Two-factor authentication**, because your company's login system handles both.
+If you sign in only with [SSO](/support/account/sign-in-with-sso), Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
 
 ## Before you start
 
@@ -63,4 +63,4 @@ Two-factor authentication is removed from your account straight away.
 
 ## App passwords for external clients
 
-When two-factor authentication is on, external apps such as Thunderbird or Finder cannot use your main password. You need to create an app password for each of them. See [Create and manage app passwords](/support/connect/app-passwords) for the details.
+When two-factor authentication is on, external apps such as Thunderbird or Finder cannot use your main password. You need to create an app password for each of them. See [Create and manage app passwords](/support/connect/app-passwords) for the details. If you sign in with SSO, you have no main password, so these apps always use an app password: see [If you sign in with SSO](/support/connect/app-passwords#if-you-sign-in-with-sso).
