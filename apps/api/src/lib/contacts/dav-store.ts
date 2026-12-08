@@ -221,7 +221,7 @@ export async function deleteCard(
     return contacts.writeLock.run(async (): Promise<DeleteCardResult> => {
         const row = contacts.db.select(PURGED_CARD).from(schema.contacts).where(atUri(uri)).get();
         if (!row) return { ok: false, error: 'not-found' };
-        // Self before etag, as the REST delete: your own card cannot be removed regardless of token.
+        // Self before etag: your own card can't be removed whatever the token.
         if (row.eigenId === contacts.home.user.id) {
             // Thunderbird drops the card from its view and ignores the 403: the next delta lists it again.
             contacts.db.transaction((tx) => {

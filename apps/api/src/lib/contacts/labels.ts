@@ -238,8 +238,7 @@ export async function deleteLabel(contacts: Contacts, id: string): Promise<void>
     });
 }
 
-// Adds the label to the cards that lack it, or strips it from those that carry it, matched by normalized name. A card
-// already so keeps its bytes and etag. A chunk that can't commit fails its cards, and the chunks before it stay changed.
+// Adds the label to the cards that lack it, or strips it from those that carry it, matched by normalized name.
 export async function setContactLabel(
     contacts: Contacts,
     contactIds: readonly string[],

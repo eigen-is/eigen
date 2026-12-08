@@ -245,9 +245,8 @@ export class Contacts {
         if (this.meteredIngest) await enforceHomeDataQuota(this.home.user.id, addBytes, creditBytes);
     }
 
-    // Callers hold the write lock, have run their own guards, and announce the deletions once they let go of it.
-    // One transaction and one ctag for all the rows, at least one, then their avatars go; a failed unlink leaves only a
-    // stray webp.
+    // One transaction and one ctag for all the rows, so a sync sees them go together. The caller holds the write lock
+    // and announces once it lets go.
     public async purgeCards(rows: readonly PurgedCard[]): Promise<void> {
         const ids = rows.map((row) => row.id);
         const removed = this.db.transaction((tx) => {
@@ -297,19 +296,15 @@ export class Contacts {
         return claimed ? '' : eigenId;
     }
 
-    private labelNamesFor(labelIds: string[]): string[] {
-        return labels.labelNamesFor(this, labelIds);
-    }
-
     public async addContact(contact: CreateContactInput): Promise<string> {
         return this.writeLock.run(async () => {
             normalizeContactInput(contact);
 
             const id = crypto.randomUUID();
             const uri = `${id}.vcf`;
-            const categories = this.labelNamesFor(contact.labels ?? []);
+            const categories = labels.labelNamesFor(this, contact.labels ?? []);
             // Throws when a staged avatar was swept: a create with a vanished upload must fail, not drop the photo silently.
-            const staged = await this.resolveStagedAvatar(contact.avatar);
+            const staged = await avatars.resolveStagedAvatar(this, contact.avatar);
 
             const bytes = new TextEncoder().encode(
                 createVCard(
@@ -347,7 +342,7 @@ export class Contacts {
                 },
                 categories,
                 // The projection stores the promoted webp's hashed URL, or '' when there is no photo.
-                cache: async () => (staged ? this.promoteAvatarCache(id, staged) : ''),
+                cache: async () => (staged ? avatars.promoteAvatarCache(this, id, staged) : ''),
             });
 
             this.announce(SSEventType.CONTACT_CREATED, id);
@@ -393,7 +388,7 @@ export class Contacts {
             }
 
             const card = parseVCard(new TextDecoder().decode(row.vcard));
-            const categories = this.labelNamesFor(contact.labels ?? []);
+            const categories = labels.labelNamesFor(this, contact.labels ?? []);
             // REST is a full replacement and the merge is value-keyed, so unchanged values keep their bytes; X-EIGEN-ID is not REST-owned.
             const edits: CardEdits = {
                 firstName: contact.firstName.trim(),
@@ -412,7 +407,7 @@ export class Contacts {
             let staged: StagedAvatarPair | null = null;
             if (avatarChanged) {
                 if (contact.avatar) {
-                    staged = await this.resolveStagedAvatar(contact.avatar);
+                    staged = await avatars.resolveStagedAvatar(this, contact.avatar);
                 }
                 edits.photo = staged?.embed ?? null;
             }
@@ -437,7 +432,7 @@ export class Contacts {
                 // An unchanged photo keeps the stored URL; a changed one promotes the staged webp, or clears it.
                 cache: async () => {
                     if (!avatarChanged) return contact.avatar ?? '';
-                    return staged ? this.promoteAvatarCache(id, staged) : '';
+                    return staged ? avatars.promoteAvatarCache(this, id, staged) : '';
                 },
             });
 
@@ -453,8 +448,6 @@ export class Contacts {
         });
     }
 
-    // The own card fails and an id already gone is skipped. A chunk that can't commit fails its cards, and the
-    // chunks before it stay deleted.
     public async deleteContacts(ids: readonly string[]): Promise<BulkResult> {
         const failed: BulkResult['failed'] = [];
         let deleted = false;
@@ -549,14 +542,6 @@ export class Contacts {
 
     public async downloadAvatar(filename: string): Promise<ArrayBuffer | null> {
         return avatars.downloadAvatar(this, filename);
-    }
-
-    private async resolveStagedAvatar(stagedUrl: string | undefined): Promise<StagedAvatarPair | null> {
-        return avatars.resolveStagedAvatar(this, stagedUrl);
-    }
-
-    private async promoteAvatarCache(contactId: string, staged: StagedAvatarPair): Promise<string> {
-        return avatars.promoteAvatarCache(this, contactId, staged);
     }
 
     private selfRow() {
