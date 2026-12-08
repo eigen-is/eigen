@@ -118,15 +118,14 @@ async function removeCachedFiles(
     );
 }
 
-// Atomic, because readCachedText deletes a file it can't parse, so a reader catching a half-written one would unlink
-// the landed regeneration. The staged name is dot-prefixed, so pruneOldVersions and stale reads never see it.
+// Atomic, so a reader never parses a half-written file. The staged name is dot-prefixed, so pruneOldVersions and
+// stale reads never see it.
 function writeCacheFile(cacheFile: string, data: string | Buffer): Promise<void> {
     return new LocalFilesystem(path.dirname(cacheFile)).writeAtomic(path.basename(cacheFile), data);
 }
 
-// The generation running for each cache name, so a folder grid of N tiles for one just-added image or
-// just-edited doc starts one job instead of N. A request that joins a job waits at that job's priority, so a foreground
-// request never joins a background job: it starts its own, which takes the name's place, and both write the same file.
+// One generation per cache name, so a grid of N tiles of one new file starts one job. A foreground request never joins
+// a background job: it starts its own, which takes the name's place, and both write the same file.
 type InFlight<T> = { task: Promise<T | null>; priority: TransformPriority };
 const inFlightBytes = new Map<string, InFlight<Buffer>>();
 const inFlightTexts = new Map<string, InFlight<PreviewResult>>();
@@ -157,9 +156,8 @@ function generateOnce<T>(
     return task;
 }
 
-// A body that is bytes, such as an image or a collab state, is written once per version and then streamed from its
-// file. Another version's write may prune the file at any moment, so it is opened before it answers, and an open file
-// reads to its end. A version just built answers the bytes in hand.
+// A byte body, such as an image or a collab state, streams from its file. Another version's write may prune the file
+// at any moment, so it is opened before it answers: an open file reads to its end.
 async function getOrCacheBytes(
     previewsDir: string,
     pathId: string,
@@ -208,8 +206,7 @@ async function getOrCacheImage(
 type Served<T> = { value: T; stale: boolean };
 
 // A first miss for a reader by name is foreground work the request waits on. Anyone else's, and a stale regeneration,
-// are background work, which waits behind every foreground job and which the runner may drop under load. A plain
-// file's generator ignores it.
+// are background work, which the runner may drop under load.
 type TextPreviewGenerator = (priority: TransformPriority) => Promise<PreviewResult | null>;
 
 // The first miss's priority is asked for only on a miss, since deciding it reads the file's ancestors.
@@ -231,18 +228,14 @@ function fresh<T>(cached: CachedText<T>): Served<T> | null {
     return cached.value === null ? null : { value: cached.value, stale: false };
 }
 
-// An unusable file is deleted: it is the current version, so it would be read again on every request, and a stale
-// read starts no regeneration of a cache name that exists.
 async function readCachedText<T>(cacheFile: string, parse: CachedTextParser<T>): Promise<CachedText<T> | null> {
-    if (!fs.existsSync(cacheFile)) return null;
-    try {
-        const cached: PreviewResult = await Bun.file(cacheFile).json();
-        return { value: cached.body ? parse(cached) : null };
-    } catch (err) {
-        console.error(`[preview] Discarding unreadable cache file ${cacheFile}:`, err);
-        await fs.promises.unlink(cacheFile).catch(() => {});
-        return null;
-    }
+    const cached: PreviewResult | null = await Bun.file(cacheFile)
+        .json()
+        .catch((err: unknown) => {
+            if (isEnoent(err)) return null;
+            throw err;
+        });
+    return cached && { value: cached.body ? parse(cached) : null };
 }
 
 async function getOrCacheText<T>(
@@ -308,8 +301,9 @@ async function readNewestStaleText<T>(
             const cached: PreviewResult = await Bun.file(path.join(previewsDir, name)).json();
             // An empty body is nothing to show while the current version builds.
             if (cached.body) return parse(cached);
-        } catch {
-            // Pruned between readdir and read, or of a shape the parser refuses — try the next-newest.
+        } catch (err) {
+            // Pruned between readdir and read: the next-newest may still be there.
+            if (!isEnoent(err)) throw err;
         }
     }
     return null;
@@ -368,9 +362,8 @@ export async function getScreenPreview(
     return null;
 }
 
-// A collab document's whole state for a reader who is not live, garbage-collected as a live reader's first sync is, so
-// it holds nothing an author deleted. `version` names the stored rows, and the state is cached under it. A build that
-// ran out of time or memory is a document too large, as for an export, and the version is not built again for a while.
+// A collab document's whole state for a reader who is not live, garbage-collected so it holds nothing an author deleted.
+// A build that ran out of time or memory is a document too large, as for an export, and is not tried again for a while.
 export async function getCollabState(
     mount: Mount,
     drivePath: DrivePath,

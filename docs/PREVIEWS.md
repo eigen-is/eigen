@@ -38,7 +38,7 @@ The collab state a reader without a socket loads is cached the same way, through
 
 The format tag (`TEXT_FORMAT` and its siblings in `preview-cache.ts`) names the shape of the renderer's output. **Bump it whenever the output changes shape.** A bump makes every cached body a miss even though `updatedAt` did not move. A cached typed payload is JSON this process wrote, and reading it back is a typed assignment nothing checks, so a payload type change without a bump makes a restored `previewsDir` serve the old shape. Bump `EML_FORMAT` on every DOMPurify upgrade too: a cached message is HTML the previous sanitizer filtered. An SVG's screen preview has a tag of its own, `SVG_SCREEN_FORMAT`, bumped whenever what the inliner takes in changes, because a sibling's edit leaves the SVG's `updatedAt` alone ([§ An SVG builds in only the images beside it in a document's media](#an-svg-builds-in-only-the-images-beside-it-in-a-documents-media)).
 
-Every write goes through a dot-prefixed temp file and a rename (`writeCacheFile`). A read deletes a cache file it cannot parse, so a reader that caught a half-written file would delete the regeneration that just landed.
+Every write goes through a dot-prefixed temp file and a rename (`writeCacheFile`), so a reader sees a whole file or none, and a cache file is never checked when it is read back. A missing one is a miss.
 
 ## JSON previews revalidate, images ride a versioned URL
 

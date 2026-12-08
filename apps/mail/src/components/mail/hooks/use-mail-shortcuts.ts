@@ -14,8 +14,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { OneClickMove } from './use-mail-actions';
 import { canMoveOneClick } from './use-mail-actions';
 
-// The `*`-select chords skip useHotkeySequence, which the Shift keydown before a '*' trips up, and run in one
-// capture-phase listener instead.
 type MailSequence = Parameters<typeof useHotkeySequence>[0];
 const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
 const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
@@ -33,7 +31,7 @@ function isEditableTarget(el: Element | null): boolean {
 }
 
 type UseMailShortcutsOptions = {
-    orderedEmails: EmailSummary[];
+    orderedEmails: readonly EmailSummary[];
     cursorIndex: number;
     setCursorIndex: (index: number) => void;
     setCursorById: (id: string | undefined) => void;
@@ -116,8 +114,8 @@ export function useMailShortcuts({
     }, [enabled]);
     const chordsEnabled = enabled && !inputFocused;
 
-    // `*` and then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does; the single keys a tail
-    // shadows check starTail. Refs give the listener the current rows without registering it again each render.
+    // `*` then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does, in a listener of its own: the
+    // Shift keydown before a `*` trips useHotkeySequence. The single keys a tail shadows check starTail.
     const orderedRef = useRef(orderedEmails);
     orderedRef.current = orderedEmails;
     const selectionRef = useRef(selection);
@@ -171,7 +169,6 @@ export function useMailShortcuts({
     const openWins = open && (selectedRows.length === 0 || selectionIsOpenOnly);
 
     // Letters register uppercase, and the matcher ignores case, so 'J' fires on j.
-
     useHotkey(
         'J',
         () => {
@@ -191,7 +188,7 @@ export function useMailShortcuts({
     useHotkey(
         'O',
         () => {
-            if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) onRowClick(orderedEmails[cursorIndex].id);
+            if (cursorId) onRowClick(cursorId);
         },
         { enabled },
     );
@@ -206,7 +203,7 @@ export function useMailShortcuts({
     useHotkey(
         'X',
         () => {
-            if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) selection.toggle(orderedEmails[cursorIndex].id);
+            if (cursorId) selection.toggle(cursorId);
         },
         { enabled },
     );
@@ -269,57 +266,34 @@ export function useMailShortcuts({
             else closeDetail();
             return;
         }
-        if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const id = orderedEmails[cursorIndex].id;
+        if (cursorId) {
             setCursorById(orderedEmails[cursorIndex + delta]?.id);
-            moveEmailByIdOnly(id, 'archive');
+            moveEmailByIdOnly(cursorId, 'archive');
         }
     };
     useHotkey(']', () => archiveAndAdvance('newer'), { enabled });
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
-    // It acts on the list's row, since the open message's flags can be stale.
-    const toggleFlag = () => {
-        if (openWins && openEmailId) {
-            const row = orderedEmails.find((e) => e.id === openEmailId);
-            if (row) setFlaggedByIds([row], !row.isFlagged);
-            return;
-        }
-        if (selectedRows.length > 0) {
-            // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
-            const flagged = selectedRows.some((e) => !e.isFlagged);
-            setFlaggedByIds(selectedRows, flagged);
-            return;
-        }
-        if (cursorId) {
-            const row = orderedEmails.find((e) => e.id === cursorId);
-            if (row) setFlaggedByIds([row], !row.isFlagged);
-        }
+    // The list's rows, never the open message, whose flags can be stale.
+    const flagTargets = (): readonly EmailSummary[] => {
+        if (openWins) return orderedEmails.filter((e) => e.id === openEmailId);
+        if (selectedRows.length > 0) return selectedRows;
+        return orderedEmails.filter((e) => e.id === cursorId);
     };
     useHotkey(
         'S',
         () => {
             if (starTail.current) return;
-            toggleFlag();
+            const rows = flagTargets();
+            // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
+            const flagged = rows.some((e) => !e.isFlagged);
+            if (rows.length > 0) setFlaggedByIds(rows, flagged);
         },
         { enabled },
     );
-
-    // It acts on the list's row, since the open message's flags can be stale.
     const setRead = (isRead: boolean) => {
-        if (openWins && openEmailId) {
-            const row = orderedEmails.find((e) => e.id === openEmailId);
-            if (row) setReadByIds([row], isRead);
-            return;
-        }
-        if (selectedRows.length > 0) {
-            setReadByIds(selectedRows, isRead);
-            return;
-        }
-        if (cursorId) {
-            const row = orderedEmails.find((e) => e.id === cursorId);
-            if (row) setReadByIds([row], isRead);
-        }
+        const rows = flagTargets();
+        if (rows.length > 0) setReadByIds(rows, isRead);
     };
     useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });
     useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });

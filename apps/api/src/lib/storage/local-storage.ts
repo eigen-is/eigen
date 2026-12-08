@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import type { BunFile } from 'bun';
 import { PATHS } from '../config/paths';
 import type { WriteData } from '../core';
-import { ApiError, LocalFilesystem, resolveWithinBase } from '../core';
+import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
 import type { StorageBackend } from './types';
 
 export class LocalStorage implements StorageBackend {
@@ -57,13 +57,15 @@ export class LocalStorage implements StorageBackend {
     }
 
     public async rename(oldKey: string, newKey: string): Promise<void> {
-        const oldPath = this.resolve(oldKey);
-        if (!fs.existsSync(oldPath)) {
-            throw new ApiError(404, `Cannot rename: source path not found`);
-        }
         const newPath = this.resolve(newKey);
+        // The target's folder is made first, so an ENOENT can only mean the source is gone.
         await this.mountDir.mkdir(path.dirname(newPath));
-        await this.mountDir.rename(oldPath, newPath);
+        try {
+            await this.mountDir.rename(this.resolve(oldKey), newPath);
+        } catch (error) {
+            if (isEnoent(error)) throw new ApiError(404, 'Cannot rename: source path not found');
+            throw error;
+        }
     }
 
     public async deleteDir(key: string): Promise<boolean> {
