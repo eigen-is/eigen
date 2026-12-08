@@ -73,9 +73,8 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// Where an SSO sign-in may send the person back: a page on one of this server's own origins, never the login system's.
-// The sign-in's state stores each as JSON, so each is bounded loosely enough for a deep link, and in a browser's
-// canonical form with no backslash, the one character JSON escapes that canonical form keeps in a query or a fragment.
+// Where an SSO sign-in may send the person back: a page on this server's own origins. The sign-in's state stores it as
+// JSON, so it is bounded and canonical, with no backslash, the one character JSON escapes that canonical form keeps.
 const SSO_RETURN_MAX_LENGTH = 8192;
 const ssoReturn = z
     .string()

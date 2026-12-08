@@ -1,19 +1,18 @@
 // A member's account and their role in the default org. createMember makes every member account, such as setup's
 // first admin, a waitlist registration or one an admin adds in Admin, through better-auth so its user hooks join the
-// org. One an admin adds on a sign-on domain may have no password and sign in by SSO alone. setMemberRole is the one
-// write of a member's role. An admin signs in with a password alone, so promotionNeedsPassword says when making
-// someone an admin must set one first.
+// org. One an admin adds on a sign-on domain may have no password and sign in by SSO alone. allowSso gives the mark
+// that lets a member's first SSO sign-in link them, and setMemberRole is the one write of a member's role. An admin
+// signs in with a password alone, so promotionNeedsPassword says when making someone an admin must set one first.
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
-import type { AssignableRole } from '@workspace/lib/types/admin';
+import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
 import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { provenSsoDomains } from '../auth/sso';
 import { getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
-import { allowSso } from './admin-users';
 import { checkPasswordLength, resetUserPassword } from './reset-password';
 import type { User } from './user';
 import { getOrgRole } from './user';
@@ -21,8 +20,7 @@ import { getOrgRole } from './user';
 type Login = { userId: string; providerId: string; hasPassword: boolean };
 
 // A member without a password signs in only by SSO, which takes a plain address alone, and the mark lets their first
-// sign-in open the account. The address is checked before lower-casing, which turns a Kelvin sign into a plain k. A
-// provider removed meanwhile fails the create and leaves an account an admin deletes.
+// sign-in open the account. The address is checked as typed, before lower-casing.
 export async function createMember({
     name,
     email,
@@ -51,6 +49,40 @@ export async function createMember({
     if (password === undefined) allowSso([user.id]);
     if (role === 'admin') await setMemberRole(user, 'admin');
     return user;
+}
+
+// The mark is emailVerified, which better-auth requires before it links a login to an account. Only a member who can
+// use SSO qualifies, so a mark is always given for the provider that is there now, which removing it relies on.
+export function allowSso(userIds: readonly string[]): void {
+    const orgId = getServerConfig()?.orgId;
+    const db = getAuthDrizzleDb();
+    const members = orgId
+        ? db
+              .select({ id: userTable.id, email: userTable.email, role: member.role })
+              .from(userTable)
+              .innerJoin(member, eq(member.userId, userTable.id))
+              .where(and(eq(member.organizationId, orgId), inArray(userTable.id, [...userIds])))
+              .all()
+        : [];
+    const provenDomains = new Set(provenSsoDomains());
+    const qualified = new Set(
+        members.flatMap((row) => (canUseSso(row.role, row.email, provenDomains) ? [row.id] : [])),
+    );
+    if (!userIds.every((id) => qualified.has(id))) {
+        throw new ApiError(
+            400,
+            "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO",
+        );
+    }
+    db.update(userTable)
+        .set({ emailVerified: true })
+        .where(inArray(userTable.id, [...userIds]))
+        .run();
+}
+
+// A plain member whose address SSO takes, on a proven provider's domain. Only they get an SSO state in Admin.
+export function canUseSso(role: OrgRole | null, email: string, provenDomains: ReadonlySet<string>): boolean {
+    return role === 'member' && provenDomains.has(addressDomain(email)) && isSsoAddress(email);
 }
 
 // The checks all come before the first write. A failure past the password leaves it set, so a retry with the same
