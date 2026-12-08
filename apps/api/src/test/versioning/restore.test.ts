@@ -34,7 +34,7 @@ beforeAll(async () => {
     const home = await getHome(user.id);
     owner = home.user;
     drive = home.drive;
-    rootId = (await drive.getRootFolder(M))!.id;
+    rootId = (await drive.getRootFolder(M)).id;
 });
 
 // A workbook's snapshot text with `value` in A1, of generation `g`.

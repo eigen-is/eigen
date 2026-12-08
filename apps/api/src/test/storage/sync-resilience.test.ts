@@ -106,7 +106,7 @@ describe('crash-recovery durability', () => {
                 createGetLocalDatabase(TEST_DIR),
             );
             await mount.init();
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
 
             const containerId = await mount.createFolder(rootId, 'DocContainer', 'doc');
             const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
@@ -146,7 +146,7 @@ describe('crash-recovery durability', () => {
         );
         await mount.init();
         createdMounts.push(mount);
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'DocContainer', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
 
@@ -387,7 +387,7 @@ describe('write-behind upload pipeline', () => {
     test('a container with two managed DBs (data.db + comments.db) both upload under the queue', async () => {
         const { mount, fault } = createS3Mount('two-managed-dbs');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'room', 'chat');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
         const commentsId = await mount.touchFile(containerId, 'comments.db', 'application/x-sqlite3');
@@ -475,7 +475,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         const { mount, fault } = createS3Mount('copy-pending');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // Baseline {1} fully acked → "S3" holds {1}.
         const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
@@ -928,7 +928,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             extract,
         );
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // A real data.db for the extractor to (re)open mid-drain (created, then evicted from the cache).
         const containerId = await mount.createFolder(rootId, 'leak-doc', 'doc');
@@ -1004,7 +1004,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             extract,
         );
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // A searchable file dirties a row; the create's kick starts the drain, which parks in extract.
         await seedFile(mount, rootId, 'note.txt', 'text/plain', 5, Buffer.from('hello'));

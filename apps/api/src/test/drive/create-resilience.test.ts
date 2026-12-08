@@ -44,7 +44,7 @@ beforeAll(async () => {
     ({ mount, fault } = createFaultMount(ownerId, TEST_DIR, MOUNT_ID));
     await mount.init();
     registerFaultMount(drive, mount);
-    rootId = (await mount.getRootFolder())!.id;
+    rootId = (await mount.getRootFolder()).id;
 });
 
 // Injections are per-test: a leaked one would fail the NEXT test's teardown, not its assertions.
@@ -124,7 +124,7 @@ describe('Drive.create is atomic under degraded storage', () => {
         });
         await drive.addMount(createMountConfig('local-gone', settings.mounts!['local-gone']));
         const localMount = findOrFail(drive.getMounts(), (m) => m.id === 'local-gone');
-        const localRoot = (await localMount.getRootFolder())!;
+        const localRoot = await localMount.getRootFolder();
         const doc = await drive.create('local-gone', localRoot.id, 'Vanishing', 'doc', user);
         // The mount stays in the shared home, so the broken document goes, or a later backup of every
         // home in this process reports it.

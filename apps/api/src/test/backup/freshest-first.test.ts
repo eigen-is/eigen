@@ -141,7 +141,7 @@ beforeAll(async () => {
 
     // The settled mount: a plain file at the root, one nested in a folder, a container database,
     // and a trashed file — every row shape the paths-table walk has to materialize.
-    const rootId = (await fullMount.getRootFolder())!.id;
+    const rootId = (await fullMount.getRootFolder()).id;
     await seedFile(fullMount, rootId, 'kept.png', 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
     const nestedId = await fullMount.createFolder(rootId, 'Nested');
     nestedFileBytes = new TextEncoder().encode('nested payload');
@@ -245,7 +245,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     });
 
     test('a plain file whose upload is parked is archived from the staged copy', async () => {
-        const rootId = (await staleMount.getRootFolder())!.id;
+        const rootId = (await staleMount.getRootFolder()).id;
         const scratch = mkdtempSync(join(TEST_DATA_DIR, 'backup-plain-'));
         const storedBytes = await writeMarkerDb(join(scratch, 'stored.db'), 'stored');
         const fileId = await seedFile(
@@ -285,7 +285,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     // `code`, which is all the admin pane's one-line job error would otherwise have shown.
     test('a storage failure fails the snapshot, naming the mount, the code and the object', async () => {
         await withFakeS3Mount(FAILING_MOUNT_ID, async (mount, fake) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             const fileId = await seedFile(
                 mount,
                 rootId,
@@ -348,7 +348,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     test.skipIf(process.getuid?.() === 0)(
         'an unreadable local copy fails the snapshot with its own errno',
         async () => {
-            const rootId = (await staleMount.getRootFolder())!.id;
+            const rootId = (await staleMount.getRootFolder()).id;
             const fileId = await seedFile(
                 staleMount,
                 rootId,
@@ -375,7 +375,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     );
 
     test('a plain file whose object is gone from the bucket is archived without it, and named', async () => {
-        const rootId = (await staleMount.getRootFolder())!.id;
+        const rootId = (await staleMount.getRootFolder()).id;
         const create = (name: string) =>
             seedFile(staleMount, rootId, name, 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
         const fileId = await create('lost.png');
@@ -399,7 +399,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     // A HEAD answers a missing bucket as a missing key, so a renamed bucket reads as every object gone.
     test('a mount whose bucket answers NoSuchBucket for every object fails as unreachable', async () => {
         await withFakeS3Mount(NO_BUCKET_PLAIN_MOUNT_ID, async (mount, fake) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             for (const name of ['a.png', 'b.png']) {
                 const fileId = await seedFile(
                     mount,
@@ -419,7 +419,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     // Bytes still in staging never reached the bucket, so they cannot vouch for it.
     test('a mount whose bucket answers NoSuchBucket fails as unreachable with uploads still in staging', async () => {
         await withFakeS3Mount(NO_BUCKET_STAGED_MOUNT_ID, async (mount, fake) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             const create = (name: string) =>
                 seedFile(mount, rootId, name, 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
             for (const name of ['a.png', 'b.png']) {
@@ -443,7 +443,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     });
 
     test('a file with no object passes when it has no bytes on record or is deleted mid-walk', async () => {
-        const rootId = (await staleMount.getRootFolder())!.id;
+        const rootId = (await staleMount.getRootFolder()).id;
         const touchedId = await staleMount.touchFile(rootId, 'touched.txt', 'text/plain');
         const deletedId = await seedFile(
             staleMount,
@@ -496,7 +496,7 @@ describe('Backup freshest-first on an s3 mount', () => {
 
     test('a file deleted between the HEAD and the GET drops out of the archive', async () => {
         await withFakeS3Mount(RACING_DELETE_MOUNT_ID, async (mount) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             const fileId = await seedFile(
                 mount,
                 rootId,
@@ -516,7 +516,7 @@ describe('Backup freshest-first on an s3 mount', () => {
 
     test('a live file whose object vanishes between the HEAD and the GET fails the backup', async () => {
         await withFakeS3Mount(VANISHING_OBJECT_MOUNT_ID, async (mount, fake) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             const fileId = await seedFile(
                 mount,
                 rootId,
@@ -642,7 +642,7 @@ describe('Backup freshest-first on a local mount', () => {
 describe('Backup job on an s3 mount whose bucket stalls', () => {
     test('a GET that stalls ends the backup job, so the home can be restored again', async () => {
         await withFakeS3Mount(STALLED_MOUNT_ID, async (mount, fake) => {
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
             const fileId = await seedFile(
                 mount,
                 rootId,

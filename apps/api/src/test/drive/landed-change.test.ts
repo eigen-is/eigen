@@ -25,7 +25,7 @@ describe('a change that has landed', () => {
         const ctx = await getTestContext();
         home = await getHome(ctx.alice.user.id);
         [mount] = home.drive.getMounts();
-        rootId = (await home.drive.getRootFolder(mount.id))!.id;
+        rootId = (await home.drive.getRootFolder(mount.id)).id;
         alice = (await getUserById(ctx.alice.user.id))!;
         bobId = ctx.bob.user.id;
     });

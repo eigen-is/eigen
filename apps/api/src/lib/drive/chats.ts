@@ -20,7 +20,6 @@ import type { Drive } from './drive';
 // that name sends new chats to the mount root.
 export async function ensureChatsFolder(drive: Drive, mountId: string, user: User): Promise<string> {
     const root = await drive.getRootFolder(mountId);
-    if (!root) throw new Error(`Mount '${mountId}' has no root folder`);
 
     const existing = await drive.getChildByName(mountId, root.id, CHATS_FOLDER_NAME);
     if (existing) return existing.type === DRIVE_TYPE_FOLDER ? existing.id : root.id;

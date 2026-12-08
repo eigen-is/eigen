@@ -242,8 +242,7 @@ export class Mount {
     }
 
     private async ensureRootFolder(): Promise<void> {
-        const root = await this.db.select().from(paths).where(isNull(paths.parentId)).get();
-        if (root) return;
+        if (this.findRoot()) return;
 
         const rootId = crypto.randomUUID();
         await this.db.insert(paths).values({
@@ -298,10 +297,11 @@ export class Mount {
 
     // ---- Reading the tree ----
 
-    public async getRootFolder(): Promise<DrivePath | null> {
-        const result = await this.db.select().from(paths).where(isNull(paths.parentId)).get();
-
-        return result ? this.toDrivePath(result) : null;
+    // init makes the root, so a mount without one is broken.
+    public async getRootFolder(): Promise<DrivePath> {
+        const root = this.findRoot();
+        if (!root) throw new Error(`Mount ${this.id} has no root folder`);
+        return this.toDrivePath(root);
     }
 
     public async getPath(pathId: string): Promise<DrivePath | null> {
@@ -359,11 +359,10 @@ export class Mount {
         if (segments.some((seg) => seg === '..' || seg === '.' || CONTROL_CHARS.test(seg))) {
             throw new ApiError(400, 'Invalid path');
         }
-        let current: DrivePath | null = await this.getRootFolder();
+        let current = await this.getRootFolder();
         for (const seg of segments) {
-            if (!current) return null;
             const child = await this.getChildByName(current.id, seg);
-            if (!child || child.trashedAt) return null;
+            if (!child) return null;
             current = child;
         }
         return current;
@@ -467,6 +466,10 @@ export class Mount {
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
         };
+    }
+
+    private findRoot(): typeof paths.$inferSelect | undefined {
+        return this.db.select().from(paths).where(isNull(paths.parentId)).get();
     }
 
     // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,

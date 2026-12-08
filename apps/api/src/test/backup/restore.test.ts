@@ -1713,7 +1713,7 @@ describe('Backup restore refuses a member that is not a complete home', () => {
         await mount.init();
         registerFaultMount(home.drive, mount);
         try {
-            const s3Root = (await mount.getRootFolder())!.id;
+            const s3Root = (await mount.getRootFolder()).id;
             await seedFile(mount, s3Root, 'remote.png', 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
             await mount.uploadQueue?.drain({ flushNow: true });
             const before = await rootNames(user.sessionToken, user.id, mountId, rootId);

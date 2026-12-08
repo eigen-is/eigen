@@ -201,7 +201,7 @@ describe('FileHistory', () => {
         const { getter, captured } = createGetLocalDatabase(TEST_DIR);
         mount = new Mount(OWNER_ID, TEST_DIR, config, getter);
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
         metaDb = captured.get(`mounts/${MOUNT_ID}/metadata.db`)!;
     });
 
@@ -382,7 +382,7 @@ describe('FileHistory edited-row prune', () => {
         const { getter, captured } = createGetLocalDatabase(TEST_DIR);
         mount = new Mount(OWNER_ID, TEST_DIR, config, getter);
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
         metaDb = captured.get('mounts/test-prune-old/metadata.db')!;
     });
 

@@ -303,7 +303,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
             createGetLocalDatabase(dir),
         );
         await mount.init();
-        rootId = (await mount.getRootFolder())?.id ?? '';
+        rootId = (await mount.getRootFolder()).id;
     });
 
     afterAll(() => mount.closeAllDatabases());
@@ -419,7 +419,7 @@ describe('a copied file on s3', () => {
         fake = new FakeS3Server(new LocalStorage(join(TEST_DIR, 's3-backing')));
         mount = await s3Mount('copy-s3', fake);
         if (mount.config.s3Config) bucket = new S3Storage(mount.config.s3Config);
-        rootId = (await mount.getRootFolder())?.id ?? '';
+        rootId = (await mount.getRootFolder()).id;
     });
 
     afterAll(async () => {
@@ -513,7 +513,7 @@ describe('a copied file on s3', () => {
         try {
             const queue = source.uploadQueue;
             if (!queue) throw new Error('an s3 mount has an upload queue');
-            const sourceRoot = (await source.getRootFolder())?.id ?? '';
+            const sourceRoot = (await source.getRootFolder()).id;
             const stored = Buffer.from('stored bytes');
             const fileId = await seedFile(source, sourceRoot, 'orphan.txt', 'text/plain', stored.length, stored);
             await queue.drain({ flushNow: true });
@@ -558,7 +558,7 @@ describe('a copied file on s3', () => {
         const other = await s3Mount('copy-s3-other', otherFake);
         try {
             const data = Buffer.from('from afar');
-            const otherRoot = (await other.getRootFolder())?.id ?? '';
+            const otherRoot = (await other.getRootFolder()).id;
             const fileId = await seedFile(other, otherRoot, 'far.txt', 'text/plain', data.length, data);
             const copies = fake.copies.length;
             const copied = await copyOf(other, fileId, 'far-copy.txt');

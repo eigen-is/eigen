@@ -159,7 +159,6 @@ export class SharedDrive {
 
     public async getRootFolder(mountId: string): Promise<DrivePath | null> {
         const root = await this.drive.getRootFolder(mountId);
-        if (!root) return null;
         return (await this.canRead(mountId, root.id, this.user)) ? root : null;
     }
 

@@ -187,7 +187,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig(`race-${storageType}`, storageType);
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // Both requests pass assertUniqueName's SELECT (neither has inserted yet), then both INSERT;
         // the DB serializes the inserts and the loser trips the v7 index → 409, not a clobber.
@@ -230,7 +230,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig(`race-bytes-local-${crypto.randomUUID()}`, 'local');
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const write = mount.storage.write.bind(mount.storage);
         let writes = 0;
@@ -265,7 +265,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig(`rename-race-${storageType}`, storageType);
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const one = await seedFile(mount, rootId, 'one.txt', 'text/plain', 1, Buffer.from('1'));
         const two = await seedFile(mount, rootId, 'two.txt', 'text/plain', 1, Buffer.from('2'));
 
@@ -305,7 +305,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig(`rename-upload-race-${mountId}`, 'local');
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const renamed = await seedFile(mount, rootId, 'x.txt', 'text/plain', 1, Buffer.from('x'));
 
         const tempId = crypto.randomUUID();
@@ -331,7 +331,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig('rename-folder-race', 'local');
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const renamed = await mount.createFolder(rootId, 'Old');
         await seedFile(mount, renamed, 'inside.txt', 'text/plain', 6, Buffer.from('inside'));
 
@@ -355,7 +355,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         const config = createTestMountConfig('pk-precision', 'local-key');
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const existingId = await seedFile(mount, rootId, 'pk-one.txt', 'text/plain', 1, Buffer.from('1'));
 
         // A DIFFERENT name (no active-name collision) with the SAME id → pure PK violation.
@@ -398,7 +398,7 @@ describe('a local rename or create onto bytes already on disk', () => {
     async function localMount(id: string) {
         const mount = new Mount('owner', TEST_DIR, createTestMountConfig(id, 'local'), getLocalDatabase(TEST_DIR));
         await mount.init();
-        return { mount, rootId: (await mount.getRootFolder())!.id };
+        return { mount, rootId: (await mount.getRootFolder()).id };
     }
 
     function movedAside(mount: Mount): string[] {
@@ -602,7 +602,7 @@ describe('NFC filename normalization on write', () => {
         const config = createTestMountConfig(`nfc-dedup-${storageType}`, storageType);
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const nfd = 'cafe\u0301.txt'; // "cafe.txt" decomposed: e + U+0301
         const nfc = 'caf\u00e9.txt'; // "cafe.txt" composed: U+00E9

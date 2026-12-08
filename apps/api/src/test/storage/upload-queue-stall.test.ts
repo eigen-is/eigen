@@ -171,7 +171,7 @@ describe('direct (non-queued) PUTs', () => {
     test.failing('a stalled upload PUT settles within the PUT ceiling the queue uses', async () => {
         const { mount, fault } = createS3Mount('direct-upload-stall');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const tempId = crypto.randomUUID();
         writeFileSync(mount.getTempPath(tempId), 'upload');
 
@@ -199,7 +199,7 @@ describe('direct (non-queued) PUTs', () => {
     test('two overlapping overwrites of one file end on the bytes of the later write', async () => {
         const { mount, fault } = createS3Mount('direct-overwrite-order');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'notes.md', 'text/markdown', 2, Buffer.from('v0'));
         const key = await mount.getStorageKey(fileId);
 
@@ -225,7 +225,7 @@ describe('direct (non-queued) PUTs', () => {
     test('a permanent delete during a stalled overwrite PUT leaves no object behind', async () => {
         const { mount, fault } = createS3Mount('direct-overwrite-delete');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'secret.txt', 'text/plain', 2, Buffer.from('v0'));
         const key = await mount.getStorageKey(fileId);
 

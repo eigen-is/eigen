@@ -83,7 +83,7 @@ afterAll(() => {
 describe('local: open document DB must not sync to a stale path after a mutation', () => {
     test('MOVE of the container while the doc is open keeps post-move edits (not orphaned at the old path)', async () => {
         const mount = await createMount('local-move', 'local');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const srcId = await mount.createFolder(rootId, 'src');
         const dstId = await mount.createFolder(rootId, 'dst');
         const containerId = await mount.createFolder(srcId, 'doc1', 'doc');
@@ -107,7 +107,7 @@ describe('local: open document DB must not sync to a stale path after a mutation
 
     test('RENAME of an ancestor folder while the doc is open keeps post-rename edits', async () => {
         const mount = await createMount('local-rename', 'local');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const folderId = await mount.createFolder(rootId, 'A');
         const containerId = await mount.createFolder(folderId, 'doc1', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
@@ -128,7 +128,7 @@ describe('local: open document DB must not sync to a stale path after a mutation
 
     test('TRASH of a chat container: its open dirty data.db syncs INTO .trash/, losing nothing', async () => {
         const mount = await createMount('local-chat-trash', 'local');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const chatId = await mount.createFolder(rootId, 'room', 'chat');
         const dataDbId = await mount.touchFile(chatId, 'data.db', 'application/x-sqlite3');
 
@@ -151,7 +151,7 @@ describe('delete/trash must evict the cached document DB (no resurrection, no le
     test('deleting a container with an open dirty data.db tears the DB down and never resurrects it (s3)', async () => {
         const { mount, backing } = createS3Mount('s3-delete-evict');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'doc1', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
         // Capture the real id-stable key while the row can still resolve it: after deletePath removes
@@ -181,7 +181,7 @@ describe('id-stable backends are unaffected by the fix', () => {
     test('s3: a move while the doc is open keeps post-move edits (key is id-stable, never stranded)', async () => {
         const { mount } = createS3Mount('s3-move');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const srcId = await mount.createFolder(rootId, 'src');
         const dstId = await mount.createFolder(rootId, 'dst');
         const containerId = await mount.createFolder(srcId, 'doc1', 'doc');
@@ -203,7 +203,7 @@ describe('id-stable backends are unaffected by the fix', () => {
 
     test('local-key: a move while the doc is open keeps post-move edits (flat UUID storage)', async () => {
         const mount = await createMount('local-key-move', 'local-key');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const srcId = await mount.createFolder(rootId, 'src');
         const dstId = await mount.createFolder(rootId, 'dst');
         const containerId = await mount.createFolder(srcId, 'doc1', 'doc');

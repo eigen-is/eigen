@@ -304,7 +304,7 @@ export function pendingUploadCount(mount: Mount): number {
 }
 
 export async function provisionDoc(mount: Mount): Promise<{ containerId: string; dataDbId: string }> {
-    const rootId = (await mount.getRootFolder())!.id;
+    const rootId = (await mount.getRootFolder()).id;
     const containerId = await mount.createFolder(rootId, `doc-${Math.random().toString(36).slice(2)}`, 'doc');
     const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
     return { containerId, dataDbId };

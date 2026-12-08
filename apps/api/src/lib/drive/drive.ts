@@ -262,7 +262,7 @@ export class Drive {
 
     // ---- Reading the tree ----
 
-    public async getRootFolder(mountId: string): Promise<DrivePath | null> {
+    public async getRootFolder(mountId: string): Promise<DrivePath> {
         return this.getMount(mountId).getRootFolder();
     }
 

@@ -519,7 +519,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         };
         mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init(); // metadata.db stays local — only file bytes hit MinIO
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
     const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
     const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');

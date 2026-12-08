@@ -32,7 +32,7 @@ describe('Folders nest at most 256 levels deep', () => {
             createGetLocalDatabase(TEST_DIR),
         );
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
         levels.push(rootId);
         for (let depth = 1; depth <= 255; depth++) {
             levels.push(await mount.createFolder(levels[depth - 1]!, `L${depth}`));

@@ -56,7 +56,7 @@ type Seeded = { gone: string[]; kept: string[]; goneKeys: string[]; keptKeys: st
 // A sheet with a stored version, a sheet in the trash, a sheet inside a trashed folder, and a document and a file
 // that are no sheet.
 async function seedDrive(mount: Mount): Promise<Seeded> {
-    const root = (await mount.getRootFolder())?.id ?? '';
+    const root = (await mount.getRootFolder()).id;
     const bytes = Buffer.from('bytes');
     const sheet = async (parentId: string, name: string): Promise<string[]> => {
         const id = await mount.createFolder(parentId, name, 'sheets');
@@ -127,7 +127,7 @@ describe('the sheets from before 0.5.0', () => {
                 }
 
                 // A sheet made since is never on the list, so a later open deletes nothing more.
-                const root = (await second.mount.getRootFolder())?.id ?? '';
+                const root = (await second.mount.getRootFolder()).id;
                 const fresh = await second.mount.createFolder(root, 'Budget', 'sheets');
                 await second.close();
                 const third = await openMount(baseDir, config(), storage);
@@ -166,7 +166,7 @@ describe('the sheets from before 0.5.0', () => {
         const storageDir = join(baseDir, 'store');
         const storage = new LocalStorage(storageDir);
         const first = await openMount(baseDir, config, storage);
-        await first.mount.createFolder((await first.mount.getRootFolder())?.id ?? '', 'Budget', 'sheets');
+        await first.mount.createFolder((await first.mount.getRootFolder()).id, 'Budget', 'sheets');
         await first.close();
         ageMountToV9(metadataPath(baseDir, config));
         const { promise: removing, resolve: remove } = Promise.withResolvers<void>();
@@ -179,7 +179,7 @@ describe('the sheets from before 0.5.0', () => {
 
         try {
             const second = await openMount(baseDir, config, storage);
-            const root = (await second.mount.getRootFolder())?.id ?? '';
+            const root = (await second.mount.getRootFolder()).id;
             const creating = second.mount.createFolder(root, 'Budget', 'sheets');
             // The create waits for the removal, so the bound runs out; with no lock it is done well within it.
             await settlesWithin([creating], STALL_BOUND_MS);

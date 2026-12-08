@@ -156,7 +156,7 @@ async function fileInFolder(id: string) {
     mount.storage = storage;
     await mount.init();
     createdMounts.push(mount);
-    const rootId = (await mount.getRootFolder())!.id;
+    const rootId = (await mount.getRootFolder()).id;
     const folderId = await mount.createFolder(rootId, 'before');
     const fileId = await seedFile(mount, folderId, 'notes.txt', 'text/plain', 2, Buffer.from('v0'));
     const oldKey = await mount.getStorageKey(fileId);
@@ -433,7 +433,7 @@ describe('a restore, move or delete whose pre-lock check goes stale', () => {
 
     test('two moves that would form a cycle: the second answers 400 and the tree stays acyclic', async () => {
         const { mount, folderId: a } = await fileInFolder('move-cycle');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const b = await mount.createFolder(rootId, 'other');
         const moves = Promise.allSettled([mount.updatePath(a, { parentId: b }), mount.updatePath(b, { parentId: a })]);
         expect(await settlesWithin([moves], 5000)).toBe(true);

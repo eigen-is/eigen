@@ -57,7 +57,7 @@ describe('inlineSvgMediaRefs', () => {
         const config = createTestMountConfig('test-svg-inline', 'local-key');
         mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const drawingId = await mount.createFolder(rootId, 'drawing.eigenvector', 'vector');
         folderId = await mount.createFolder(drawingId, 'media');
         await seedFile(mount, folderId, 'pic.png', 'image/png', pngBytes.length, pngBytes);
@@ -193,19 +193,19 @@ describe('inlineSvgMediaRefs outside a document', () => {
     });
 
     test('a loose svg naming a sibling image, text and PDF is served as stored', async () => {
-        const folderId = await mount.createFolder((await mount.getRootFolder())!.id, 'loose');
+        const folderId = await mount.createFolder((await mount.getRootFolder()).id, 'loose');
         await seedSiblings(folderId);
         expect((await inlineSvgMediaRefs(mount, folderId, svg)).equals(svg)).toBe(true);
     });
 
     test('a plain folder named media is no document media folder', async () => {
-        const folderId = await mount.createFolder((await mount.getRootFolder())!.id, 'media');
+        const folderId = await mount.createFolder((await mount.getRootFolder()).id, 'media');
         await seedSiblings(folderId);
         expect((await inlineSvgMediaRefs(mount, folderId, svg)).equals(svg)).toBe(true);
     });
 
     test("a document's other folders inline nothing either", async () => {
-        const docId = await mount.createFolder((await mount.getRootFolder())!.id, 'notes.eigendoc', 'doc');
+        const docId = await mount.createFolder((await mount.getRootFolder()).id, 'notes.eigendoc', 'doc');
         const folderId = await mount.createFolder(docId, 'chat');
         await seedSiblings(folderId);
         expect((await inlineSvgMediaRefs(mount, folderId, svg)).equals(svg)).toBe(true);
@@ -222,7 +222,7 @@ describe('inlineSvgMediaRefs font injection', () => {
         const config = createTestMountConfig('test-svg-fonts', 'local-key');
         mount = new Mount(OWNER_ID, dir, config, createGetLocalDatabase(dir));
         await mount.init();
-        folderId = (await mount.getRootFolder())!.id;
+        folderId = (await mount.getRootFolder()).id;
     });
 
     afterAll(() => {
@@ -367,7 +367,7 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
         const config = createTestMountConfig('test-svg-inline-export', 'local-key');
         mount = new Mount(OWNER_ID, dir, config, createGetLocalDatabase(dir));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         containerId = await mount.createFolder(rootId, 'doc.eigendoc', 'doc');
         const mediaId = await mount.createFolder(containerId, 'media');
         await seedFile(mount, mediaId, 'pic.png', 'image/png', pngBytes.length, pngBytes);

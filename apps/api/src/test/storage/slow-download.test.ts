@@ -62,7 +62,7 @@ async function storedDoc(mount: Mount, rows = 1): Promise<{ containerId: string;
 
 // A plain file already in the bucket, big enough that a stall-body GET holds after its first half.
 async function storedFile(name: string): Promise<{ fileId: string; key: string }> {
-    const rootId = (await mount.getRootFolder())!.id;
+    const rootId = (await mount.getRootFolder()).id;
     const bytes = new Uint8Array(256 * 1024).fill(7);
     const fileId = await seedFile(mount, rootId, name, 'application/octet-stream', bytes.length, bytes);
     return { fileId, key: await mount.getStorageKey(fileId) };
@@ -91,7 +91,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 describe('Stalled S3 reads', () => {
     test('a download whose HEAD stalls answers 503 instead of waiting on the backend', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'a.bin', 'application/octet-stream', 4, new Uint8Array(4));
         fake.faults.set(await mount.getStorageKey(fileId), 'stall');
         const { started: failure } = await passStorageDeadline(
@@ -182,7 +182,7 @@ describe('Whole-body reads', () => {
     });
 
     test('mount teardown does not wait on a text extraction whose GET stalls', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', 5, new TextEncoder().encode('notes'));
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
         // The same mount restarted with an extractor: its reindex queue replays the dirty row at init.
@@ -194,7 +194,7 @@ describe('Whole-body reads', () => {
     });
 
     test('the teardown abort stops the reindex drain and leaves its backlog due', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         for (let i = 0; i < 20; i++) {
             const fileId = await seedFile(
                 mount,
@@ -247,7 +247,7 @@ describe('A stalled DELETE', () => {
 
 describe('S3 reads that fail', () => {
     test('a download whose HEAD fails answers 503', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'b.bin', 'application/octet-stream', 4, new Uint8Array(4));
         fake.faults.set(await mount.getStorageKey(fileId), 'fail');
         await expect(mount.readFile(fileId)).rejects.toMatchObject({ status: 503 });
@@ -255,7 +255,7 @@ describe('S3 reads that fail', () => {
 
     // The bucket cannot copy here, so the copy reads the object.
     test('a copy whose source GET dies midway leaves nothing in tmp/', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'c.bin', 'application/octet-stream', bytes.length, bytes);
         const inBucket = spyOn(mount, 'createFileCopy').mockResolvedValue(null);
@@ -278,7 +278,7 @@ describe('S3 reads that fail', () => {
 
 describe('Abandoned downloads', () => {
     test('a client that abandons a streaming download closes the upstream GET', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'd.bin', 'application/octet-stream', bytes.length, bytes);
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
@@ -302,7 +302,7 @@ describe('A stalled GET and the Home', () => {
         );
         await homeMount.init();
         registerFaultMount(home.drive, homeMount);
-        const rootId = (await homeMount.getRootFolder())!.id;
+        const rootId = (await homeMount.getRootFolder()).id;
         const doc = await home.drive.create(homeMount.id, rootId, 'Stalled', 'doc', home.user);
         await settleContainer(homeMount, doc.id);
         const dataDb = (await homeMount.getChildByName(doc.id, 'data.db'))!;

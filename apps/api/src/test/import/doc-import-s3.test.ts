@@ -25,7 +25,7 @@ beforeAll(async () => {
     mkdirSync(TEST_DIR, { recursive: true });
     const home = await getHome(ctx.alice.user.id);
     s3 = await createFakeS3Mount(home, TEST_DIR, MOUNT_ID);
-    docPath = await s3.drive.create(MOUNT_ID, (await s3.mount.getRootFolder())!.id, 'S3 Doc', 'doc', home.user);
+    docPath = await s3.drive.create(MOUNT_ID, (await s3.mount.getRootFolder()).id, 'S3 Doc', 'doc', home.user);
 });
 
 afterAll(async () => {

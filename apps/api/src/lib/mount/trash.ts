@@ -16,7 +16,6 @@ import { shiftSizesAround } from './sizes';
 
 export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath> {
     const root = await mount.getRootFolder();
-    if (!root) throw new ApiError(500, 'Root folder not found');
     if (pathId === root.id) throw new ApiError(400, 'Cannot trash root folder');
 
     return mount.withPathLock(pathId, () =>
@@ -94,7 +93,6 @@ export async function getTrashedFrom(mount: Mount, pathId: string): Promise<stri
 
 export async function restorePath(mount: Mount, pathId: string): Promise<DrivePath> {
     const root = await mount.getRootFolder();
-    if (!root) throw new ApiError(500, 'Root folder not found');
 
     return mount.withPathLock(pathId, () =>
         mount.withTreeExclusive(async () => {

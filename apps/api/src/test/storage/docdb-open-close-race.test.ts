@@ -146,7 +146,7 @@ async function provisionDoc(
     config: DatabaseConfig<typeof docSchema>,
     containerType: 'doc' | 'chat' = 'doc',
 ): Promise<{ containerId: string; dataDbId: string; managed: ManagedDatabase<typeof docSchema> }> {
-    const rootId = (await mount.getRootFolder())!.id;
+    const rootId = (await mount.getRootFolder()).id;
     const containerId = await mount.createFolder(rootId, `container-${containerType}`, containerType);
     const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
     const managed = await mount.createDatabase(config, dataDbId);
@@ -462,7 +462,7 @@ describe('unchanged paths', () => {
 
     test('a create whose initial flush fails closes what it opened', async () => {
         const { mount, storage } = await createGatedLocalMount('failed-create-flush');
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'container-doc', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
 

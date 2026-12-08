@@ -46,7 +46,6 @@ const home = await getHome(user.id);
 const drive = home.drive;
 const mountId = 'default';
 const root = await drive.getRootFolder(mountId);
-if (!root) throw new Error('Default mount root not found');
 const rootId = root.id;
 
 async function authorContainer(name: string, type: 'stickies', build: (doc: import('yjs').Doc) => void) {

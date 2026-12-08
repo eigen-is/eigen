@@ -409,7 +409,6 @@ async function main(): Promise<void> {
     const teamMountId = mount.id;
     const teamDrive = teamHome.drive;
     const teamRoot = await teamDrive.getRootFolder(teamMountId);
-    if (!teamRoot) throw new Error('Team mount root not found');
 
     // The folder tree, made by the production lead. The chat channels go in chats/.
     const folderId = new Map<string, string>();
@@ -1073,7 +1072,6 @@ async function main(): Promise<void> {
         const owner = userForRole(share.owner);
         const ownerHome = await getHome(owner.id);
         const ownerRoot = await ownerHome.drive.getRootFolder('default');
-        if (!ownerRoot) throw new Error(`Root missing for ${owner.email}`);
         const file = await ownerHome.drive.createFileFromData(
             'default',
             ownerRoot.id,
@@ -1113,7 +1111,6 @@ async function main(): Promise<void> {
         const owner = lookup(userByKey, persona.key);
         const ownerHome = await getHome(owner.id);
         const ownerRoot = await ownerHome.drive.getRootFolder('default');
-        if (!ownerRoot) throw new Error(`Root missing for ${owner.email}`);
         for (const doc of personalDocs) {
             const docPath = await createDoc(ownerHome.drive, 'default', ownerRoot.id, doc.name, doc.json, owner);
             await uploadMedia(ownerHome.drive, 'default', docPath, doc.media, owner);
