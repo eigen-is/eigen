@@ -1,6 +1,6 @@
 // Space's two-factor authentication page. With it off, it walks through the setup steps; with it on, it shows the
 // state and the form that turns it off again. It reads which from the session as it opens. Either way asks for the
-// password, so an account without one goes to Integrations, and until the page knows which it shows nothing.
+// password, so an account without one goes to Integrations.
 
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { authClient, useHasPassword } from '@workspace/lib/auth';
@@ -41,7 +41,7 @@ function TwoFaComponent() {
     }, []);
 
     if (hasPassword === false) return <Navigate to="/services" replace />;
-    if (hasPassword === undefined || twoFactorEnabled === null) return null;
+    if (twoFactorEnabled === null) return null;
 
     if (twoFactorEnabled) {
         return (

@@ -1,7 +1,8 @@
 // Change password and Two-factor authentication both ask for the current password, which a member who signs in only
-// by SSO doesn't have. So for such an account the nav leaves them out and a visit to either goes to Integrations.
-// While the account's logins are still loading, the nav hides nothing and neither page shows its form yet.
+// by SSO doesn't have. So the nav shows them only once the account's logins say it has a password, and a visit to
+// either goes to Integrations only once they say it has none. While they load, or when they fail, each page shows.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -48,7 +49,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 // Opens the page at `url` and answers where the visit ended, which of the two links the nav shows and whether the page
-// asks for a password.
+// asks for a password, once it went to Integrations or shows its form.
 async function open(url: string): Promise<{ path: string; links: string[]; form: boolean }> {
     const router = createRouter({
         routeTree,
@@ -58,13 +59,13 @@ async function open(url: string): Promise<{ path: string; links: string[]; form:
     await router.load();
     const rendered = await renderInDocument(createElement(RouterProvider, { router }));
     unmount = rendered.unmount;
+    const form = () => document.querySelector('input[type="password"]') !== null;
+    // The 2FA page reads its state from a session that fails here, so it settles on its setup step.
+    await waitUntil(() => router.state.location.pathname === '/services' || form(), 'the page to settle');
     const links = [...document.querySelectorAll('a')]
         .map((a) => a.textContent ?? '')
         .filter((label) => label === 'Change password' || label === 'Two-factor authentication');
-    // The 2FA page reads its state from a session that fails here, so it settles on its setup step.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const form = document.querySelector('input[type="password"]') !== null;
-    return { path: router.state.location.pathname, links, form };
+    return { path: router.state.location.pathname, links, form: form() };
 }
 
 const BOTH = ['Change password', 'Two-factor authentication'];
@@ -85,10 +86,10 @@ test('an account with a password keeps both, and each page asks for it', async (
     }
 });
 
-test('while the logins load, the nav keeps both and neither page shows its form', async () => {
+test('while the logins load, or when they fail, the nav shows neither and each page shows its form', async () => {
     hasPassword = undefined;
     for (const url of ['/security/password', '/security/2fa']) {
-        expect({ url, ...(await open(url)) }).toEqual({ url, path: url, links: BOTH, form: false });
+        expect({ url, ...(await open(url)) }).toEqual({ url, path: url, links: [], form: true });
         await unmount();
     }
 });
