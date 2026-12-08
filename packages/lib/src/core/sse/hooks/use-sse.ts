@@ -1,7 +1,7 @@
 // Holds the signed-in tab's one event stream from its user's own Home, and hands every event to
 // handleSSEvent, which refreshes the queries the event names. The app's provider stack mounts it once.
-// It reconnects with a growing delay after the stream closes on an HTTP error, and tells the restart
-// notice's store whether the stream is down.
+// It reconnects with a growing delay after the stream closes on an HTTP error, refetches what is on screen
+// once it is back, and tells the restart notice's store whether the stream is down.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@workspace/lib/auth';
@@ -30,6 +30,7 @@ export function useSSE(): void {
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         let retryDelay = FIRST_RETRY_DELAY_MS;
         let stopped = false;
+        let opened = false;
 
         const connect = () => {
             if (stopped) return;
@@ -37,9 +38,12 @@ export function useSSE(): void {
             const source = new EventSource(url, { withCredentials: true });
             eventSource = source;
 
+            // Every domain missed its events while the stream was down. Only the active queries refetch.
             source.onopen = () => {
                 retryDelay = FIRST_RETRY_DELAY_MS;
                 setStreamDown(false);
+                if (opened) void queryClient.invalidateQueries();
+                opened = true;
             };
 
             source.onmessage = (message) => {

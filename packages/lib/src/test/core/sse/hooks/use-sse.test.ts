@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -133,4 +133,32 @@ test("an event's timestamps reach the handlers as Dates", () => {
     const rows = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(inbox)?.pages[0];
     expect(rows?.map((row) => row.id)).toEqual(['msg-2', 'msg-1']);
     expect(rows?.[0].receivedAt).toEqual(new Date(5000));
+});
+
+// Every domain missed its events while the stream was down, so what is on screen fetches once more. The first open
+// missed nothing.
+test('a stream that opens again after a drop refetches the queries on screen once, and the first open none', async () => {
+    let fetches = 0;
+    const observer = new QueryObserver(queryClient, {
+        queryKey: ['on-screen'],
+        queryFn: async () => ++fetches,
+        staleTime: Infinity,
+    });
+    const close = observer.subscribe(() => {});
+    const settled = async () => {
+        jest.advanceTimersByTime(0);
+        for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    await settled();
+
+    latest().open();
+    await settled();
+    expect(fetches).toBe(1);
+
+    latest().fail();
+    jest.advanceTimersByTime(NOTICE_RETRY_MS);
+    latest().open();
+    await settled();
+    expect(fetches).toBe(2);
+    close();
 });
