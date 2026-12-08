@@ -35,7 +35,7 @@ export function shiftSizesAround<T>(tx: Tx<typeof schema>, pathId: string, write
 export function setFileSize(
     mount: Mount,
     pathId: string,
-    values: { size: number; hash?: string; contentDirty?: number },
+    values: { size: number; hash?: string | null; contentDirty?: number },
 ): typeof paths.$inferSelect | undefined {
     return mount.db.transaction((tx) =>
         shiftSizesAround(tx, pathId, () =>
