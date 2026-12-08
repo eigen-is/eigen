@@ -215,7 +215,7 @@ export type MyTeam = {
     id: string;
     name: string;
     members: MyTeamMember[];
-    mounts: { id: string; name: string; rootPathId: string | null }[];
+    mounts: { id: string; name: string; rootPathId: string }[];
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
 };
 

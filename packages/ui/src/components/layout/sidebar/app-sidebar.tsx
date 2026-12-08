@@ -165,24 +165,22 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
             {myTeams?.some((team) => team.mounts.length > 0) && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'Team drives'}>
                     {myTeams.flatMap((team) =>
-                        team.mounts
-                            .filter((mount) => mount.rootPathId)
-                            .map((mount) => {
-                                const owner = teamOwnerId(team.id);
-                                // A team drive opens its folder view in Drive, even from a document app,
-                                // whose own All view already lists that drive's files of its kind.
-                                const fsPath = `fs/${owner}/${mount.id}/${mount.rootPathId}`;
-                                const mountProps = inDrive ? { to: `/${fsPath}` } : { href: getDriveAppUrl(fsPath) };
-                                return (
-                                    <SidebarItem
-                                        key={`${team.id}-${mount.id}`}
-                                        icon={<UserAvatar reference={owner} className="h-4 w-4" />}
-                                        {...mountProps}
-                                        label={mount.name}
-                                        condensed={condensed}
-                                    />
-                                );
-                            }),
+                        team.mounts.map((mount) => {
+                            const owner = teamOwnerId(team.id);
+                            // A team drive opens its folder view in Drive, even from a document app,
+                            // whose own All view already lists that drive's files of its kind.
+                            const fsPath = `fs/${owner}/${mount.id}/${mount.rootPathId}`;
+                            const mountProps = inDrive ? { to: `/${fsPath}` } : { href: getDriveAppUrl(fsPath) };
+                            return (
+                                <SidebarItem
+                                    key={`${team.id}-${mount.id}`}
+                                    icon={<UserAvatar reference={owner} className="h-4 w-4" />}
+                                    {...mountProps}
+                                    label={mount.name}
+                                    condensed={condensed}
+                                />
+                            );
+                        }),
                     )}
                 </SidebarSection>
             )}
