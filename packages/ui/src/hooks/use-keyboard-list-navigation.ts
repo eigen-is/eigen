@@ -26,9 +26,6 @@ type UseKeyboardListNavigationOptions<T> = {
     items: T[];
     activeId?: string;
     getId: (item: T) => string;
-    // For a list whose selection key is not its routing key, such as admin members, which route by membership id but
-    // select and drag by user id. Defaults to getId.
-    getSelectionId?: (item: T) => string;
     onSelect: (id: string) => void;
     onQuickLook?: (id: string) => void;
     containerRef: RefObject<HTMLElement | null>;
@@ -52,7 +49,6 @@ export function useKeyboardListNavigation<T>({
     items,
     activeId,
     getId,
-    getSelectionId = getId,
     onSelect,
     containerRef,
     itemSelector = '.eigen-list-item',
@@ -166,7 +162,7 @@ export function useKeyboardListNavigation<T>({
 
     const updateSelection = (item: T, e: KeyboardEvent<HTMLElement>) => {
         if (!selection) return;
-        const id = getSelectionId(item);
+        const id = getId(item);
         if (e.shiftKey) selection.selectRange(id);
         else selection.select(id);
     };
@@ -176,7 +172,7 @@ export function useKeyboardListNavigation<T>({
     const targetIndex = () =>
         selectedIndex >= 0 && selectedIndex < items.length
             ? selectedIndex
-            : items.findIndex((item) => selection?.isSelected(getSelectionId(item)));
+            : items.findIndex((item) => selection?.isSelected(getId(item)));
 
     // With no row to act on, the key does nothing here, and the page behind the list may open its own menu.
     const openMenu = (e: KeyboardEvent<HTMLElement> | MouseEvent) => {
@@ -235,7 +231,7 @@ export function useKeyboardListNavigation<T>({
             e.preventDefault();
             leaveControl();
             setSelectedIndex(index);
-            selection?.select(getSelectionId(items[index]));
+            selection?.select(getId(items[index]));
             notify(items[index], index);
             scrollToRow(index);
         };

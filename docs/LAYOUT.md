@@ -257,6 +257,8 @@ Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Shee
 
 Each list owns its rendering and composes the hooks in `packages/ui/src/hooks/`: `useListSelection`, `useKeyboardListNavigation`, `useListDrag`, `useListDropTarget` and `useContextMenu`. `email-list.tsx`, `PersonList` and `use-drive-item-controller.ts` are the working examples.
 
+A long list draws only the rows near the view through `useListVirtualizer`: it holds the scroller's virtualizer, the spacer and each row wrapper's `data-index`, measure ref and offset, and the list passes its `scrollToIndex` to `useKeyboardListNavigation`. Drive's table and `PersonList` use it; Drive's grid keeps its own virtualizer, since its virtual rows are rows of tiles.
+
 **A list's Esc clears a selection of two or more rows and does nothing else.** With one row selected, which is the open one, `useKeyboardListNavigation` leaves the key alone and calls no `preventDefault`, so the detail column beside the list closes on it. In Drive the open row is the one selected row too, so Esc closes its detail.
 
 A row's state is a class in `globals.css`, painted in the current app's color:
