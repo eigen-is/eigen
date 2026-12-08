@@ -5,7 +5,7 @@ import { auth, getAuthDrizzleDb } from '../lib/auth/auth';
 import { assertJson } from './setup';
 import { SSO_STUB_ORIGIN } from './test-env';
 
-export type Profile = { sub: string; email: string; name: string };
+export type Profile = { sub: string; email: string; name?: string };
 
 export function registerProvider(sessionToken: string, providerId: string, domain: string, issuer = SSO_STUB_ORIGIN) {
     return auth.api.registerSSOProvider({

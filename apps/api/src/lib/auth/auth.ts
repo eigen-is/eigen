@@ -7,9 +7,10 @@
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -45,7 +46,6 @@ import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // The columns better-auth needs are added before it first reads the database.
@@ -73,9 +73,8 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// Where an SSO sign-in may send the person back: a page on one of this server's own origins, never the login system's.
-// The sign-in's state stores each as JSON, so each is bounded loosely enough for a deep link, and in a browser's
-// canonical form with no backslash, the one character JSON escapes that canonical form keeps in a query or a fragment.
+// Where an SSO sign-in may send the person back: a page on this server's own origins. The sign-in's state stores it as
+// JSON, so it is bounded and canonical, with no backslash, the one character JSON escapes that canonical form keeps.
 const SSO_RETURN_MAX_LENGTH = 8192;
 const ssoReturn = z
     .string()
@@ -170,8 +169,10 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // A member starts without the SSO mark, whatever a sign-in provider says of the address.
-                    return { data: { emailVerified: false } };
+                    // A login system may send no name. A member starts without the SSO mark, whatever a sign-in provider
+                    // says of the address.
+                    const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
+                    return { data: { name, emailVerified: false } };
                 },
                 // The row is committed, so a failure here must not turn a created account into a 500. No share waits
                 // for a member's account, so only the default team's shares reach it, through the join.

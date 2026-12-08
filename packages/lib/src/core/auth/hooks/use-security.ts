@@ -4,6 +4,7 @@
 // show under its field, so no toast; a sign-in step that expired is a toast that says so.
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
@@ -26,8 +27,8 @@ function onCodeError(error: unknown): void {
     else if (!isWrongCode(error)) onMutationError(error);
 }
 
-// better-auth names a password login `credential`. A member who signs in only by SSO has none, so the pages that ask
-// for the current password are no use to them.
+// A member who signs in only by SSO has no password login, so the pages that ask for the current password are no use
+// to them.
 export function useHasPassword() {
     const { user } = useAuth();
     const userId = user?.id ?? '';
@@ -38,7 +39,7 @@ export function useHasPassword() {
             if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
             return result.data;
         },
-        select: (logins) => logins.some((login) => login.providerId === 'credential'),
+        select: (logins) => logins.some((login) => login.providerId === CREDENTIAL_PROVIDER_ID),
         enabled: !!userId,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });

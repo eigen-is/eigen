@@ -1,6 +1,7 @@
 // Matches what the user types in an address field against the members of their teams and their own contacts,
 // for pickers such as the mail and calendar guest fields and the command palette. Team members come first, and
-// an address that both lists hold shows once.
+// an address that both lists hold shows once. An internal-only list, such as chat's, keeps every team member and a
+// contact only on a member domain: the mail domain or one whose members sign in by SSO.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
@@ -9,6 +10,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
+import { addressDomain } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
@@ -24,7 +26,9 @@ export function useContactSuggestions(
     const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
-    const domain = usePublicConfig().data?.mailDomain;
+    const config = usePublicConfig().data;
+    const domain = config?.mailDomain;
+    const ssoDomains = config?.ssoDomains;
 
     // A member of several teams keeps the first team they are found in, since the palette needs only one team page
     // to open them on.
@@ -53,7 +57,6 @@ export function useContactSuggestions(
             if (excluded.has(emailKey) || excluded.has(member.ref)) continue;
             const name = member.name.toLowerCase();
             if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
-            if (onlyInternalMails && !isOnMailDomain(emailKey, domain)) continue;
             if (query.includes(member.email)) continue;
 
             seenEmails.add(emailKey);
@@ -80,7 +83,8 @@ export function useContactSuggestions(
                 if (!nameMatch && !emailMatch) continue;
 
                 const bestEmail = emailMatch || contactAddress(contact, domain);
-                if (onlyInternalMails && !isOnMailDomain(bestEmail, domain)) continue;
+                const internal = isOnMailDomain(bestEmail, domain) || !!ssoDomains?.includes(addressDomain(bestEmail));
+                if (onlyInternalMails && !internal) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);
                 if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
@@ -99,7 +103,7 @@ export function useContactSuggestions(
         }
 
         return results;
-    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, myEmail, myRef]);
+    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, ssoDomains, myEmail, myRef]);
 
     return { suggestions, isLoading: contactsLoading };
 }

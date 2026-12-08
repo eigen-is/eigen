@@ -4,7 +4,7 @@
 // the session from signInWithScopedPassword, which the demo seeder and the demo entry share.
 
 import { generateId } from '@better-auth/core/utils/id';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -22,16 +22,19 @@ import { checkOtpRateLimit, countOtpGuess, refundOtpRequests, resetOtpGuesses } 
 
 const OTP_EXPIRY_MS = 15 * 60 * 1000;
 
+// A member may have no password, such as one who signs in by SSO, so the guest form names the tab, not the way in.
+const MEMBER_ADDRESS = 'This address signs in on the Sign in tab.';
+
 export async function requestOtp(email: string, ip: string): Promise<void> {
     if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
     const existingUser = await getUserByEmail(email);
     if (existingUser) {
-        if (!isGuest(existingUser)) throw new ApiError(400, 'Use password login');
+        if (!isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);
     } else {
         // A guest is made by a direct insert, past the auth hook that keeps member domains for members.
-        if (isMemberDomainAddress(email)) throw new ApiError(400, 'Not a guest address');
+        if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
         if (!getServerSettings().guests.openSignup) {
             const entries = await getEntriesForTarget(email);
             if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
@@ -103,7 +106,7 @@ export async function verifyOtpAndSignIn(email: string, otp: string, ip: string)
     refundOtpRequests(email, ip);
 
     const existingUser = await getUserByEmail(email);
-    if (existingUser && !isGuest(existingUser)) throw new ApiError(400, 'Use password login');
+    if (existingUser && !isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);
     const guestUser = existingUser ?? (await createGuestUser(email));
 
     // Every sign-in reconciles, not only the first, so a first reconcile that failed heals at the next sign-in.
@@ -115,14 +118,14 @@ export async function verifyOtpAndSignIn(email: string, otp: string, ip: string)
 // A direct insert skips better-auth's user hooks, so a guest joins no org. generateId gives only letters and digits,
 // which parseOwnerId requires.
 export async function createGuestUser(email: string): Promise<User> {
-    if (isMemberDomainAddress(email)) throw new ApiError(400, 'Not a guest address');
+    if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
     const now = new Date();
     return getAuthDrizzleDb()
         .insert(userTable)
         .values({
             id: generateId(),
             email,
-            name: email.split('@')[0],
+            name: addressLocalPart(email),
             emailVerified: true,
             role: GUEST_ROLE,
             createdAt: now,
