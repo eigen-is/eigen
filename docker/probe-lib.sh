@@ -467,7 +467,7 @@ owner_mode() {
 down_project() {
     local kind ids
     ids=$(docker ps -aq --filter "label=com.docker.compose.project=$1")
-    if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || true; fi
+    if [ -n "$ids" ]; then docker rm -f -v $ids >/dev/null || true; fi
     for kind in network volume; do
         ids=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$1")
         if [ -n "$ids" ]; then docker "$kind" rm $ids >/dev/null || true; fi
@@ -486,7 +486,7 @@ harness_cleanup() {
     # data/ holds files owned by 1000 and root, which the host user cannot always delete.
     scratch_run find "$SCRATCH" -mindepth 1 -delete >/dev/null 2>&1 || true
     ids=$(docker ps -aq --filter "label=eigen.harness.run=$RUN")
-    if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || true; fi
+    if [ -n "$ids" ]; then docker rm -f -v $ids >/dev/null || true; fi
     rm -rf "$SCRATCH"
     # Unset where a harness installs releases, which it pulls instead of building under these tags.
     for name in $IMAGES; do
