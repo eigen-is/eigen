@@ -98,6 +98,7 @@ export class LocalFilesystem {
     public async replaceThrough(sidePath: string, filePath: string, data: FileData): Promise<number> {
         const size = await this.writeDurable(sidePath, data);
         try {
+            await this.mkdir(path.dirname(filePath));
             await this.renameDurable(sidePath, filePath);
         } catch (error) {
             await fsPromises.unlink(this.getFilePath(sidePath)).catch(() => {});
@@ -177,12 +178,9 @@ export class LocalFilesystem {
         fs.mkdirSync(fullPath, { recursive: true });
     }
 
+    // Unlike a write, a rename makes no folder, so a target folder that is gone stays gone and the rename fails.
     public async rename(oldPath: string, newPath: string): Promise<void> {
-        const fullOldPath = this.getFilePath(oldPath);
-        const fullNewPath = this.getFilePath(newPath);
-        const newDir = path.dirname(fullNewPath);
-        fs.mkdirSync(newDir, { recursive: true });
-        await fsPromises.rename(fullOldPath, fullNewPath);
+        await fsPromises.rename(this.getFilePath(oldPath), this.getFilePath(newPath));
     }
 
     public async dirExists(dirPath: string): Promise<boolean> {
