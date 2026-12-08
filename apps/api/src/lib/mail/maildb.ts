@@ -46,12 +46,22 @@ function storedReceivedAt(receivedAt: Date): Date {
     return receivedAt < EARLIEST_RECEIVED_AT ? EARLIEST_RECEIVED_AT : receivedAt;
 }
 
+type EmailRecord = typeof schema.emails.$inferSelect;
+
+// A message's list row and the name of its file, which carries its flags. The name never leaves the server.
+export type EmailFileRow = EmailSummary & Pick<EmailRecord, 'filename'>;
+
 // A message as a list, a search and a mail event carry it. The row keeps the whole body for full-text search, and only
 // its preview leaves the database.
-const { textShort, createdAt: _createdAt, updatedAt: _updatedAt, ...summaryColumns } = getTableColumns(schema.emails);
+const {
+    textShort,
+    filename: _filename,
+    createdAt: _createdAt,
+    updatedAt: _updatedAt,
+    ...summaryColumns
+} = getTableColumns(schema.emails);
 const SUMMARY = { ...summaryColumns, textShort: sql<string>`substr(${textShort}, 1, ${MAIL_PREVIEW_CHARS})` };
-
-type EmailRecord = typeof schema.emails.$inferSelect;
+const FILE_ROW = { ...SUMMARY, filename: schema.emails.filename };
 
 export class MailDB {
     // Unset until init, which a home that fails to open never finishes.
@@ -69,8 +79,8 @@ export class MailDB {
         await this.managedDb?.close();
     }
 
-    // By name, because callers hand in a full parsed Email, whose extra fields have no column here.
-    private toRecord(email: EmailSummary): EmailRecord {
+    // By name, because callers hand in a full parsed message, whose extra fields have no column here.
+    private toRecord(email: EmailFileRow): EmailRecord {
         const now = new Date();
         return {
             id: email.id,
@@ -98,7 +108,7 @@ export class MailDB {
 
     // Upsert on the id, not a plain insert: a file whose id already has a row, such as a re-saved draft or one a crash
     // left in two mailboxes, would otherwise roll the whole chunk back on every sync. The caller credits what it replaces.
-    public insertEmails(emails: EmailSummary[]): void {
+    public insertEmails(emails: readonly EmailFileRow[]): void {
         if (emails.length === 0) return;
         this.db.transaction((tx) => {
             for (const email of emails) {
@@ -133,15 +143,20 @@ export class MailDB {
         );
     }
 
-    public getEmail(id: string): EmailRecord | undefined {
-        return this.db.select().from(schema.emails).where(eq(schema.emails.id, id)).get();
-    }
-
     // An id with no row is left out.
     public getSummaries(ids: readonly string[]): EmailSummary[] {
         if (ids.length === 0) return [];
         return this.db
             .select(SUMMARY)
+            .from(schema.emails)
+            .where(inArray(schema.emails.id, [...ids]))
+            .all();
+    }
+
+    public getFileRows(ids: readonly string[]): EmailFileRow[] {
+        if (ids.length === 0) return [];
+        return this.db
+            .select(FILE_ROW)
             .from(schema.emails)
             .where(inArray(schema.emails.id, [...ids]))
             .all();
@@ -156,7 +171,7 @@ export class MailDB {
     }
 
     // One transaction for a batch, because a commit per row dominates a bulk move or flag change.
-    public updateFiles(rows: readonly (Pick<EmailSummary, 'id' | 'mailbox' | 'filename'> & EmailFlags)[]): void {
+    public updateFiles(rows: readonly (Pick<EmailFileRow, 'id' | 'mailbox' | 'filename'> & EmailFlags)[]): void {
         if (rows.length === 0) return;
         this.db.transaction((tx) => {
             for (const { id, mailbox, filename, isRead, isFlagged, isDraft, isReplied } of rows) {

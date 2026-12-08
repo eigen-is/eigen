@@ -5,7 +5,6 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 export function mailRow(id: string, fields: Partial<EmailSummary> = {}): EmailSummary {
     return {
         id,
-        filename: `${id}.eml`,
         subject: 'Hello',
         fromShort: 'Bob',
         fromAddress: 'bob@example.com',

@@ -19,7 +19,6 @@ function att(filename: string | undefined, contentType: string, index: number, s
 function savedDraft(attachments: Attachment[]): EmailDraft {
     return {
         id: 'draft-1',
-        filename: 'draft-1.eml',
         subject: 'Lunch',
         fromShort: 'Alice',
         fromAddress: 'alice@test.eigen.is',

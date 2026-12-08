@@ -8,7 +8,7 @@ import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { makeEml } from '../mail-test-helpers';
+import { fileNameOf, makeEml } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
 
@@ -621,7 +621,7 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
 
             const original = (await getHome(ctx.alice.user.id)).mail.messageGetSummary(originalId);
             expect(original?.isReplied).toBe(true);
-            expect(original?.filename).toMatch(/:2,[A-Z]*R/);
+            expect(fileNameOf(ctx.alice.user.id, MAILBOX_INBOX, originalId)).toMatch(/:2,[A-Z]*R/);
         });
 
         test('that fails to send leaves the message it answers unmarked', async () => {

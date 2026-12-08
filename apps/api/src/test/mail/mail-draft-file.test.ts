@@ -13,7 +13,7 @@ import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { cutDraftReferences } from '../../lib/mail/reference-links';
-import { boxDir, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
+import { boxDir, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -305,7 +305,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
         const home = await getHome(user.id);
         const old = await home.mail.messageHandleDraft({ subject: 'Open here', to, text: 'old', html: '<p>old</p>' });
         const cur = join(boxDir(user.id, MAILBOX_DRAFTS), 'cur');
-        unlinkSync(join(cur, old.filename));
+        unlinkSync(join(cur, fileNameOf(user.id, MAILBOX_DRAFTS, old.id)));
         const client = await seedMessage('<p>the client’s edit</p>');
         await eventually(async () => {
             await home.mail.mailboxGet(MAILBOX_DRAFTS);

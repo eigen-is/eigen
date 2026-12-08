@@ -30,7 +30,6 @@ afterEach(() => unmount());
 
 const email = (id: string, subject: string): EmailSummary => ({
     id,
-    filename: `${id}.eml`,
     subject,
     fromShort: 'Ada',
     fromAddress: 'ada@example.com',

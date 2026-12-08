@@ -2,7 +2,7 @@
 // message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
 // the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
 // open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
-// rows leaves a list that still pages on to the server's next rows.
+// rows leaves a list that still pages on to the server's next rows, and the echo of this tab's own change sets nothing.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
-import { emailKeys, mailboxKeys } from '../../../core/mail/hooks/keys';
+import { emailKeys, mailboxKeys, patchEmails } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
 import { searchKeys } from '../../../core/search';
 import { mailRow } from '../../mail-row';
@@ -202,6 +202,28 @@ describe('an event with a row', () => {
         expect(fetches).toBe(1);
         expect(observer.getCurrentResult().data?.isRead).toBe(true);
         close();
+    });
+});
+
+describe("an echo of this tab's own flag change", () => {
+    // A select-all "mark read" of thousands of rows gets one event back for each, and each must cost nothing.
+    test('sets nothing: the list keeps its data and tells nobody', () => {
+        const queryClient = new QueryClient();
+        const ids = ['msg-1', 'msg-2'];
+        const pages = [{ emails: ids.map((id) => mailRow(id)), nextCursor: null }];
+        queryClient.setQueryData<InfiniteData<MailboxPage>>(INBOX, { pages, pageParams: [undefined] });
+        patchEmails(queryClient, OWNER, ids, { isRead: true });
+        const patched = queryClient.getQueryData(INBOX);
+        let notified = 0;
+        const stop = queryClient.getQueryCache().subscribe((event) => {
+            if (event.type === 'updated' && event.action.type === 'success') notified++;
+        });
+
+        for (const id of ids) changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, mailRow(id, { isRead: true }));
+
+        expect(queryClient.getQueryData(INBOX)).toBe(patched);
+        expect(notified).toBe(0);
+        stop();
     });
 });
 

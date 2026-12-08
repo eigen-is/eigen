@@ -9,6 +9,7 @@ import { evictHome } from '../../lib/home/get-home';
 import {
     boxDir,
     deleteMessages,
+    fileNameOf,
     fileUntilIndexed,
     mailboxRows,
     moveMessages,
@@ -93,7 +94,8 @@ describe('Mail-arrival notification read state', () => {
         expect(await mailNewIsRead()).toBe(false);
 
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
-        renameSync(join(cur, mail!.filename), join(cur, `${mail!.filename}S`));
+        const file = fileNameOf(user.id, MAILBOX_INBOX, mail!.id);
+        renameSync(join(cur, file), join(cur, `${file}S`));
         await eventually(async () => ((await unreadInbox()).length === 0 ? true : undefined), 'the Seen flag indexed');
         expect(await mailNewIsRead()).toBe(true);
     });

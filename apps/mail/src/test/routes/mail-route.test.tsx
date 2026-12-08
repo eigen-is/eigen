@@ -25,7 +25,6 @@ Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, ge
 
 const email = (id: string, subject: string, receivedAt: Date, mailbox = 'INBOX'): Email => ({
     id,
-    filename: `${id}.eml`,
     subject,
     fromShort: 'Ada',
     fromAddress: 'ada@example.com',

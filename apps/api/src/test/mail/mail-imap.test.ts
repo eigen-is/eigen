@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import {
     buildMaildirFilename,
@@ -11,7 +11,15 @@ import {
     getMailIDfromFileName,
     parseFlagsFromFilename,
 } from '../../lib/mail/mailutils';
-import { boxDir, mailboxRows, maildirOf, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import {
+    boxDir,
+    fileNameOf,
+    mailboxRows,
+    maildirOf,
+    makeEml,
+    moveMessages,
+    setMessageFlags,
+} from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -213,7 +221,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
         expect(data.isDraft).toBe(true);
         expect(data.isRead).toBe(true);
-        expect(data.filename).toMatch(/:2,DS$/);
+        expect(fileNameOf(charlieId, MAILBOX_DRAFTS, data.id)).toMatch(/:2,DS$/);
     });
 
     // -- Flag operations --

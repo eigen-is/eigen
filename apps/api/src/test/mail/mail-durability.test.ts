@@ -150,12 +150,14 @@ describe('Maildir write durability', () => {
     // Dovecot keys a UID on the name before the `:`. A save that kept it would serve new bytes under an old UID.
     test('two saves of the same size land under two names, with one file on disk', async () => {
         const draft = await saveDraft('Same size', 'aaaa');
+        const [first] = draftFiles(draft.id);
         const saved = await saveDraft('Same size', 'bbbb', draft.id);
 
         expect(saved.size).toBe(draft.size);
-        expect(saved.filename.split(':')[0]).not.toBe(draft.filename.split(':')[0]);
-        expect(saved.filename).toContain(`,S=${saved.size}:2,`);
-        expect(draftFiles(draft.id)).toEqual([saved.filename]);
+        const files = draftFiles(draft.id);
+        expect(files).toHaveLength(1);
+        expect(files[0].split(':')[0]).not.toBe(first.split(':')[0]);
+        expect(files[0]).toContain(`,S=${saved.size}:2,`);
         const home = await getHome(userId);
         expect((await home.mail.messageGet(draft.id))?.text).toContain('bbbb');
         expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
@@ -164,18 +166,20 @@ describe('Maildir write durability', () => {
     test('a flag change keeps the name a save gave, and the id stays', async () => {
         const home = await getHome(userId);
         const saved = await saveDraft('Flagged', 'words');
+        const [named] = draftFiles(saved.id);
         await home.mail.messagesSetFlags([saved.id], { flagged: true });
 
         const [file] = draftFiles(saved.id);
-        expect(file.split(':')[0]).toBe(saved.filename.split(':')[0]);
+        expect(file.split(':')[0]).toBe(named.split(':')[0]);
         expect(file.endsWith(':2,DFS')).toBe(true);
         await home.mail.mailboxGet(MAILBOX_DRAFTS);
-        expect(home.mail.messageGetSummary(saved.id)?.filename).toBe(file);
+        expect(Buffer.from(await home.mail.messageGetFile(saved.id)).toString()).toContain('words');
     });
 
     test('a save that throws on a missing staged part leaves the draft whole', async () => {
         const home = await getHome(userId);
         const draft = await saveDraft('Whole draft', 'the words that must stay');
+        const files = draftFiles(draft.id);
         const before = await home.mail.size();
 
         await expect(
@@ -188,7 +192,7 @@ describe('Maildir write durability', () => {
         const read = await home.mail.messageGet(draft.id);
         expect(read?.subject).toBe('Whole draft');
         expect(read?.text).toContain('the words that must stay');
-        expect(draftFiles(draft.id)).toEqual([draft.filename]);
+        expect(draftFiles(draft.id)).toEqual(files);
         expect(await home.mail.size()).toBe(before);
     });
 
@@ -201,7 +205,8 @@ describe('Maildir write durability', () => {
             const home = await getHome(userId);
             const draft = await saveDraft('Crash after the row', 'the new words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
-            const raw = readFileSync(join(cur, draft.filename), 'utf8').replace('the new words', 'the old words 12345');
+            const [file] = draftFiles(draft.id);
+            const raw = readFileSync(join(cur, file), 'utf8').replace('the new words', 'the old words 12345');
             const stray = `${draft.id},S=${raw.length}:2,DS`;
             writeFileSync(join(cur, stray), raw);
             utimesSync(join(cur, stray), OLD_MTIME, OLD_MTIME);
@@ -211,7 +216,7 @@ describe('Maildir write durability', () => {
                 return draftFiles(draft.id).length === 1 || undefined;
             }, 'the stray removed');
 
-            expect(draftFiles(draft.id)).toEqual([draft.filename]);
+            expect(draftFiles(draft.id)).toEqual([file]);
             expect((await home.mail.messageGet(draft.id))?.text).toContain('the new words');
             expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
         });
@@ -220,7 +225,7 @@ describe('Maildir write durability', () => {
             const home = await getHome(userId);
             const draft = await saveDraft('Crash before the row', 'the old words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
-            const oldPath = join(cur, draft.filename);
+            const oldPath = join(cur, draftFiles(draft.id)[0]);
             const raw = readFileSync(oldPath, 'utf8').replace('the old words', 'the newest words here');
             const landed = `${draft.id},S=${raw.length}:2,DS`;
             writeFileSync(join(cur, landed), raw);
@@ -228,12 +233,12 @@ describe('Maildir write durability', () => {
 
             await eventually(async () => {
                 await home.mail.mailboxGet(MAILBOX_DRAFTS);
-                return (
-                    (!existsSync(oldPath) && home.mail.messageGetSummary(draft.id)?.filename === landed) || undefined
-                );
+                if (existsSync(oldPath)) return undefined;
+                const read = await home.mail.messageGetFile(draft.id).catch(() => undefined);
+                return (read && Buffer.from(read).toString().includes('the newest words here')) || undefined;
             }, 'the row on the new file');
 
-            expect(Buffer.from(await home.mail.messageGetFile(draft.id)).toString()).toContain('the newest words here');
+            expect(draftFiles(draft.id)).toEqual([landed]);
             expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
         });
 
@@ -242,7 +247,7 @@ describe('Maildir write durability', () => {
             const draft = await saveDraft('Deleted after the crash', 'the words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
             const copy = `${draft.id},S=1:2,DS`;
-            copyFileSync(join(cur, draft.filename), join(cur, copy));
+            copyFileSync(join(cur, draftFiles(draft.id)[0]), join(cur, copy));
             utimesSync(join(cur, copy), OLD_MTIME, OLD_MTIME);
 
             await eventually(async () => {

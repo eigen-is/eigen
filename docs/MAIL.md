@@ -12,7 +12,7 @@ The sections run from the store through reading, the mailbox names and the list,
 
 Every user route in `apps/api/src/routes/mail.ts` is `requireSelf`: a mailbox belongs to one user and has no ACL. The route hands off to the user's `Mail` (`mail-domain.ts`), which talks to `MaildirStore`. No file name crosses into the domain or the routes, so a second backend ([JMAP](proposals/PROPOSAL_STALWART_MAIL.md), or [the user's own provider over IMAP](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md)) extracts its interface from that class when it lands.
 
-The `emails` row is the `EmailSummary` the list and the search return, unmapped except that both cut `textShort` to its preview length (`MAIL_PREVIEW_CHARS`): a received message's row keeps the whole body for the full-text index. A full message is re-parsed from its `.eml`.
+The `emails` row is the `EmailSummary` the list, the search and the mail events return, with two changes. They cut `textShort` to its preview length (`MAIL_PREVIEW_CHARS`), because a received message's row keeps the whole body for the full-text index. And they leave out `filename`, which only the store reads (`EmailFileRow`): the name changes with every flag, so a row that carried it would never equal a tab's own patched copy, and each echo of a select-all "mark read" would render the list again. A full message is re-parsed from its `.eml`.
 
 ## The Maildir is the truth and the index follows it
 

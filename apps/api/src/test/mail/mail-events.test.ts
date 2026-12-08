@@ -1,12 +1,14 @@
 // Every mail event but a delete carries the message's list row as it is after the change, so an open tab patches its
 // lists instead of fetching every loaded page again: a move with the new mailbox, a flag change with the new flags,
 // arrived mail, a saved draft and a sent message, and a change a sync finds on disk. The row is the one the list route
-// answers, preview cut included. A delete names the message and the mailbox it left, and nothing more.
+// answers, preview cut included, and like every row the browser gets it names no file. A delete names the message and
+// the mailbox it left, and nothing more.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
+import type { Email, EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
+import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
@@ -156,6 +158,34 @@ describe('A mail event', () => {
                 (event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id,
             );
             expect(deleted).toEqual([{ type: SSEventType.MAIL_DELETED, messageId: id }]);
+        });
+    });
+});
+
+// The file's name holds the flags and changes with every flag change, so a row that carried it would never equal the
+// tab's own patched copy, and each echo of a bulk change would render the list again.
+describe('A row the browser gets', () => {
+    test('names no file, in a list page, a search hit, an open message or a mail event', async () => {
+        const id = await deliver('Nameless quillwort');
+        await listening(async (tab) => {
+            await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
+            const [event] = rowsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [id]);
+            const page = await assertRevivedJson<MailboxPage>(
+                await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${MAILBOX_INBOX}?limit=500`),
+            );
+            const search = await assertRevivedJson<SearchResponse>(
+                await authedRequest(user.sessionToken, `/search/${user.id}?q=quillwort&sources=mail`),
+            );
+            const open = await assertRevivedJson<Email>(
+                await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}`),
+            );
+            const rows = [
+                event,
+                findOrFail(page.emails, (row) => row.id === id),
+                findOrFail(search.mail, (row) => row.id === id),
+                open,
+            ];
+            expect(rows.map((row) => 'filename' in row)).toEqual([false, false, false, false]);
         });
     });
 });

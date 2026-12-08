@@ -14,8 +14,8 @@ import { cutDraftReferences } from './reference-links';
 // <form> DOMPurify would keep by default can post the reader's input anywhere.
 export const READER_SANITIZE_CONFIG = { FORCE_BODY: true, ADD_ATTR: ['target'], FORBID_TAGS: ['form'] };
 
-// A parse knows the bytes, not the file, so the file's name and received time are the store's to add.
-type ParsedEmail = Omit<Email, 'filename' | 'receivedAt'>;
+// A parse knows the bytes, not the file, so the received time is the store's to add.
+type ParsedEmail = Omit<Email, 'receivedAt'>;
 // Everything but the reader: `html: null` by type, so an unsanitized body cannot be served by mistake.
 export type IndexedEmail = ParsedEmail & { html: null };
 

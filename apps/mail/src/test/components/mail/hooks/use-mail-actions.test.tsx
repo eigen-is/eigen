@@ -148,7 +148,6 @@ test('a saved draft that holds the forwarded parts drops them and keeps the comp
 function message(id: string, mailbox: string): EmailSummary {
     return {
         id,
-        filename: `${id}.eml`,
         subject: id,
         fromShort: 'Alice',
         fromAddress: 'alice@test.eigen.is',

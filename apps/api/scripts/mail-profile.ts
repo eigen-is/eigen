@@ -10,12 +10,12 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
-import type { Email } from '@workspace/lib/types/mail';
 import { LocalFilesystem } from '../src/lib/core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../src/lib/core/managed-database';
 import { openLocalDatabase } from '../src/lib/core/managed-database';
 import type { Home } from '../src/lib/home/home';
 import { parseEml } from '../src/lib/mail/mail-parse';
+import type { EmailFileRow } from '../src/lib/mail/maildb';
 import { MailDB } from '../src/lib/mail/maildb';
 import {
     buildMaildirFilename,
@@ -51,7 +51,7 @@ const files = readdirSync(CUR).filter((f) => !f.startsWith('.'));
 const tRead = performance.now() - t0;
 
 // parse phase only
-const parsed: Email[] = [];
+const parsed: EmailFileRow[] = [];
 const tp0 = performance.now();
 for (const f of files) {
     const id = getMailIDfromFileName(f);

@@ -11,7 +11,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { LocalFilesystem } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
-import { boxDir, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
+import { boxDir, fileNameOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
@@ -479,7 +479,8 @@ describe.skipIf(isWindows)('Received time', () => {
         const draft = await home.mail.messageHandleDraft({ subject: 'Saved draft', text: 'draft body' });
 
         const row = findOrFail((await home.mail.mailboxGet(MAILBOX_DRAFTS)).emails, (r) => r.id === draft.id);
-        const mtimeMs = statSync(join(boxDir(user.id, MAILBOX_DRAFTS), 'cur', row.filename)).mtimeMs;
+        const file = fileNameOf(user.id, MAILBOX_DRAFTS, row.id);
+        const mtimeMs = statSync(join(boxDir(user.id, MAILBOX_DRAFTS), 'cur', file)).mtimeMs;
         expect(row.receivedAt.getTime()).toBe(Math.floor(mtimeMs / 1000) * 1000);
     });
 });

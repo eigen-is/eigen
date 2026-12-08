@@ -89,7 +89,6 @@ export type ParsedMail = {
 
 export type EmailSummary = {
     id: string;
-    filename: string;
     subject: string;
     fromShort: string;
     fromAddress: string;

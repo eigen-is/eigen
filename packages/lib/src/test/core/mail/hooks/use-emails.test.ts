@@ -36,7 +36,6 @@ const { handleMailSSEvent } = await import('../../../../core/mail/sse-handlers')
 function summary(id: string, second = 0): EmailSummary {
     return {
         id,
-        filename: `${id}.eml`,
         subject: 'Hello',
         fromShort: 'Bob',
         fromAddress: 'bob@example.com',
