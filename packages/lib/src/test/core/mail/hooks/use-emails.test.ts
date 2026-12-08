@@ -2,20 +2,21 @@
 // each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
 // only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
 // cached row says what the server says. A read sets the search hit and the open message, then asks for the list once
-// and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
+// the changes go quiet, and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
 // one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
 // does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
 // opens again. Mail that arrives while the list loads shows once it loads, and waits while a change is on its way. A
 // delete for good of the open message never asks for it again. A load-more while the list refetches joins that
 // refetch, a cancelled refetch asks for no further page, and a search answer on its way when a move patches the
 // results doesn't bring the moved row back.
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { searchKeys } from '../../../../core/search';
 import { renderHook } from '../../../render-hook';
@@ -78,7 +79,11 @@ const server = {
 };
 
 const realFetch = globalThis.fetch;
+beforeEach(() => {
+    jest.useFakeTimers();
+});
 afterEach(() => {
+    jest.useRealTimers();
     globalThis.fetch = realFetch;
     server.read.clear();
     server.inJunk.clear();
@@ -145,15 +150,17 @@ function installServer(): void {
 async function settle(): Promise<void> {
     for (let i = 0; i < 5; i++) {
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            jest.advanceTimersByTime(0);
+            await new Promise((resolve) => setImmediate(resolve));
         });
     }
 }
 
-// Past the debounce the lists refetch through once a change is answered.
+// Past every wait of the refetch a change feeds, the lists' reconcile once the changes go quiet included.
 async function afterTheRefetchWaits(): Promise<void> {
+    await settle();
     await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
     });
     await settle();
 }
@@ -308,6 +315,29 @@ describe('a mail read on a loaded list', () => {
 
         expect(server.listRequests).toBe(before + 1);
         expect(server.requests).toEqual(['PUT /message/flags']);
+        expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
+        await unmount();
+    });
+
+    test('marking read asks for no list page until the changes go quiet, then once', async () => {
+        const { queryClient, markRead, unmount } = await openInbox();
+        await answerLists();
+        const before = server.listRequests;
+
+        await markRead(FIRST);
+        const write = nextWrite();
+        write.commit();
+        write.ack();
+        await settle();
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+        });
+        await settle();
+        expect(server.listRequests).toBe(before);
+
+        await afterTheRefetchWaits();
+        await answerAllLists();
+        expect(server.listRequests).toBe(before + 1);
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
         await unmount();
     });

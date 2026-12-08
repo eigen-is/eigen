@@ -1,8 +1,9 @@
 // What an .eml import tells the user, and which caches it revives. One mutation takes both identities (a
 // Drive path the server copies, bytes the browser fetched) and lands one message in the inbox, so the
 // copy, the invalidation and the metered bytes are pinned here rather than in each caller.
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { ImportMailResult } from '@workspace/lib/types/mail';
+import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { emailKeys, mailboxKeys } from '../../../../core/mail/hooks/keys';
 import { renderHook } from '../../../render-hook';
 import {
@@ -33,13 +34,19 @@ afterAll(() => {
     mock.module('../../../../core/api', () => realApiModule);
 });
 
-// The lists refetch through the debounce every mail change shares.
+// Past every wait of the refetch every mail change shares, the lists' reconcile once the changes go quiet included.
 function afterTheRefetchWaits(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, 300));
+    jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+    return new Promise((resolve) => setImmediate(resolve));
 }
+
+afterEach(() => {
+    jest.useRealTimers();
+});
 
 describe('useImportMail', () => {
     beforeEach(() => {
+        jest.useFakeTimers();
         toasts.length = 0;
         fetchCalls.length = 0;
         served.importResponse = { id: 'imported-2' };

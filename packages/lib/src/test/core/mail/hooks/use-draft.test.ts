@@ -1,11 +1,12 @@
 // What a forward does with each part of the message it forwards: the browser fetches the part from its
 // download route and uploads it to the draft's upload route, so it lands as a staged upload exactly like a
 // file the user picked, under the part's own name and type.
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import type { DraftAttachmentUpload } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getMailAttachmentUrl, getMailDraftAttachmentUploadUrl } from '../../../../core/api';
+import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { subjectFromMailAttachment } from '../../../../core/file-subject';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { mailRow } from '../../../mail-row';
@@ -145,6 +146,7 @@ describe('useUpdateDraft', () => {
         const { queryClient, invalidated } = trackingClient();
         const { latest, unmount } = await renderHook(() => useUpdateDraft(), queryClient);
 
+        jest.useFakeTimers();
         await act(async () => {
             await latest.mutateAsync({ draft: { id: 'm1', text: 'hello' } });
             const mail = {
@@ -153,8 +155,10 @@ describe('useUpdateDraft', () => {
                 email: mailRow('m1', { mailbox: MAILBOX_DRAFTS }),
             };
             handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, mail }, queryClient, OWNER);
-            await new Promise((resolve) => setTimeout(resolve, 300));
+            jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+            await new Promise((resolve) => setImmediate(resolve));
         });
+        jest.useRealTimers();
         await unmount();
         draftRoute.stores = false;
 

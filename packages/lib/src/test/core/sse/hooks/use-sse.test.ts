@@ -1,9 +1,13 @@
 import { afterAll, afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
+import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
+import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { handleRestartNoticeSSEvent, readRestartNotice, setStreamDown } from '../../../../core/sse/restart-notice';
 import { installHappyDom } from '../../../happy-dom';
+import { mailRow } from '../../../mail-row';
 import { renderHook } from '../../../render-hook';
 
 installHappyDom();
@@ -66,10 +70,12 @@ const latest = () => {
 };
 
 let unmount: () => Promise<void>;
+let queryClient: QueryClient;
 beforeEach(async () => {
     jest.useFakeTimers();
     FakeEventSource.instances = [];
-    ({ unmount } = await renderHook(() => useSSE(), new QueryClient()));
+    queryClient = new QueryClient();
+    ({ unmount } = await renderHook(() => useSSE(), queryClient));
 });
 afterEach(async () => {
     await unmount();
@@ -112,4 +118,19 @@ test('without a notice, the retry waits longer each time', () => {
     latest().fail();
     jest.advanceTimersByTime(NOTICE_RETRY_MS);
     expect(FakeEventSource.instances.length).toBe(4);
+});
+
+// A mail event's row goes into the cached list at its place by received time, which only a Date can tell.
+test("an event's timestamps reach the handlers as Dates", () => {
+    const inbox = emailKeys.list('owner-1', 'INBOX');
+    const older = mailRow('msg-1', { receivedAt: new Date(1000) });
+    queryClient.setQueryData<InfiniteData<EmailSummary[]>>(inbox, { pages: [[older], []], pageParams: [0, 1] });
+    const email = mailRow('msg-2', { receivedAt: new Date(5000) });
+
+    latest().open();
+    latest().send({ type: SSEventType.MAIL_RECEIVED, mail: { messageId: email.id, mailbox: 'INBOX', email } });
+
+    const rows = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(inbox)?.pages[0];
+    expect(rows?.map((row) => row.id)).toEqual(['msg-2', 'msg-1']);
+    expect(rows?.[0].receivedAt).toEqual(new Date(5000));
 });

@@ -1,6 +1,6 @@
 // The mail app's queries and mutations for messages: the paged mailbox list, one message, and the move, delete and
 // flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
-// and when the server answers, the lists refetch through the same debounce as the stream's events.
+// and its answer feeds the same refetch as the stream's events: the counts and search soon, the lists once quiet.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -94,9 +94,9 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 }
 
 // A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
-// cached messages before it sends. Once it is answered, right or wrong, every list refetches from the server, and a
-// moved message's open copy too, while a deleted one's is dropped. The messages it could not change come back with
-// that refetch, and one toast counts them.
+// cached messages before it sends. Once it is answered, right or wrong, every list reconciles with the server when the
+// changes go quiet, a moved message's open copy refetches, and a deleted one's is dropped. The messages it could not
+// change come back with that reconcile, and one toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();

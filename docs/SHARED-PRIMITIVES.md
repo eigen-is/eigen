@@ -1430,7 +1430,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
-| `debounceBulkRefetch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1939,6 +1938,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetText` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `stripRemoteContent` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `stripRemoteRefs` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
+| `upsertEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/keys.ts |
 | `CUSTOM_MAILBOX_ICON` | `@workspace/lib/mailbox-icons` | packages/lib/src/core/mailbox-icons.ts |
 | `MAILBOX_ICONS` | `@workspace/lib/mailbox-icons` | packages/lib/src/core/mailbox-icons.ts |
 | `accessRequestTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
