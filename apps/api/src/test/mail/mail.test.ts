@@ -9,7 +9,14 @@ import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 // Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
-import { deleteMessages, mailRootOf, moveMessages, seedMaildirFolder, setMessageFlags } from '../mail-test-helpers';
+import {
+    deleteMessages,
+    mailboxRows,
+    mailRootOf,
+    moveMessages,
+    seedMaildirFolder,
+    setMessageFlags,
+} from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
 
@@ -82,7 +89,7 @@ describe.skipIf(isWindows)('Mail', () => {
 
     test('draft appears in drafts mailbox listing', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Drafts`);
-        const data = await assertJson<EmailSummary[]>(res);
+        const data = await mailboxRows(res);
         findOrFail(data, (mail) => mail.id === draftMessageId);
     });
 
@@ -168,7 +175,7 @@ describe.skipIf(isWindows)('Mail', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/${targetMailbox}`,
             );
-            const messages = await assertJson<EmailSummary[]>(targetBoxRes);
+            const messages = await mailboxRows(targetBoxRes);
             expect(messages.some((m) => m.id === operationDraftId)).toBe(true);
         });
 
@@ -231,7 +238,7 @@ describe.skipIf(isWindows)('Mail', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/${sourceMailbox}`,
             );
-            const messages = await assertJson<EmailSummary[]>(res);
+            const messages = await mailboxRows(res);
             expect(messages.some((m) => m.id === messageId)).toBe(true);
         });
 
@@ -242,14 +249,14 @@ describe.skipIf(isWindows)('Mail', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/${sourceMailbox}`,
             );
-            const sourceMessages = await assertJson<EmailSummary[]>(sourceRes);
+            const sourceMessages = await mailboxRows(sourceRes);
             expect(sourceMessages.some((m) => m.id === messageId)).toBe(false);
 
             const targetRes = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/${targetMailbox}`,
             );
-            const targetMessages = await assertJson<EmailSummary[]>(targetRes);
+            const targetMessages = await mailboxRows(targetRes);
             expect(targetMessages.some((m) => m.id === messageId)).toBe(true);
         });
 
@@ -261,14 +268,14 @@ describe.skipIf(isWindows)('Mail', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/Trash`,
             );
-            const trashMessages = await assertJson<EmailSummary[]>(trashRes);
+            const trashMessages = await mailboxRows(trashRes);
             expect(trashMessages.some((m) => m.id === messageId)).toBe(true);
 
             const targetRes = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/${targetMailbox}`,
             );
-            const targetMessages = await assertJson<EmailSummary[]>(targetRes);
+            const targetMessages = await mailboxRows(targetRes);
             expect(targetMessages.some((m) => m.id === messageId)).toBe(false);
         });
     });
@@ -395,7 +402,7 @@ describe.skipIf(isWindows)('Mail', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/Drafts`,
             );
-            const drafts = await assertJson<EmailSummary[]>(draftsRes);
+            const drafts = await mailboxRows(draftsRes);
             expect(drafts.some((d) => d.id === draft.id)).toBe(true);
         } finally {
             spy.mockRestore();
@@ -596,7 +603,7 @@ describe.skipIf(isWindows)('Mail', () => {
             );
             expect(delivered.status).toBe(200);
 
-            const inbox = await assertJson<EmailSummary[]>(
+            const inbox = await mailboxRows(
                 await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`),
             );
             const message = findOrFail(inbox, (row) => row.subject === 'Hostile body');

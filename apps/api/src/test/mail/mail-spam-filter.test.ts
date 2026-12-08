@@ -20,7 +20,7 @@ import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { boxDir, moveMessages } from '../mail-test-helpers';
+import { boxDir, mailboxRows, moveMessages } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, eventually } from '../setup';
 
@@ -87,7 +87,7 @@ async function deliver(raw: string): Promise<string> {
 }
 
 async function list(mailbox: string): Promise<EmailSummary[]> {
-    return assertJson<EmailSummary[]>(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}`));
+    return mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}`));
 }
 
 async function subjectsIn(mailbox: string): Promise<string[]> {

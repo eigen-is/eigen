@@ -10,8 +10,8 @@ import type {
     DraftAttachmentUpload,
     Email,
     EmailDraft,
-    EmailSummary,
     ImportMailResult,
+    MailboxPage,
     MaildirMailbox,
     NewDraft,
     SentMailResult,
@@ -127,7 +127,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     )
     .get(
         '/mail/:ownerId/mailbox/:mailboxPath',
-        async ({ params, query, user }): Promise<EmailSummary[]> => {
+        async ({ params, query, user }): Promise<MailboxPage> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             return await (await getMailClient(user)).mailboxGet(params.mailboxPath, query);

@@ -20,6 +20,7 @@ import type {
     EmailDraft,
     EmailSummary,
     ImportMailResult,
+    MailboxPage,
     MaildirMailbox,
     NewDraft,
     ParsedMail,
@@ -192,7 +193,7 @@ export class Mail {
     public async mailboxGet(
         mailbox: string,
         opts?: { limit?: number; beforeReceivedAt?: number; beforeId?: string },
-    ): Promise<EmailSummary[]> {
+    ): Promise<MailboxPage> {
         const { limit = 200, beforeReceivedAt, beforeId } = opts ?? {};
         // Half a cursor, such as a tab on an older build sends, would serve the first page over and over.
         if ((beforeReceivedAt === undefined) !== (beforeId === undefined)) {
@@ -202,7 +203,13 @@ export class Mail {
             beforeReceivedAt !== undefined && beforeId !== undefined
                 ? { receivedAt: new Date(beforeReceivedAt), id: beforeId }
                 : undefined;
-        return this.store.listMessages(canonicalMailbox(mailbox), { limit, before });
+        // One row past the page tells whether another page follows.
+        const rows = await this.store.listMessages(canonicalMailbox(mailbox), { limit: limit + 1, before });
+        const emails = rows.slice(0, limit);
+        const last = emails[limit - 1];
+        const nextCursor =
+            rows.length > limit ? { beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id } : null;
+        return { emails, nextCursor };
     }
 
     // -- Message operations --

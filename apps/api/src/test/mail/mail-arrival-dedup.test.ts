@@ -10,6 +10,7 @@ import {
     boxDir,
     deleteMessages,
     fileUntilIndexed,
+    mailboxRows,
     moveMessages,
     setMessageFlags,
     WATCHER_TEST_TIMEOUT_MS,
@@ -59,9 +60,7 @@ describe('Mail-arrival notification read state', () => {
     });
 
     async function unreadInbox(): Promise<EmailSummary[]> {
-        const rows = await assertJson<EmailSummary[]>(
-            await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`),
-        );
+        const rows = await mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`));
         return rows.filter((m) => !m.isRead);
     }
 

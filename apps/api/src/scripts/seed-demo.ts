@@ -1124,7 +1124,7 @@ async function main(): Promise<void> {
     for (const persona of PERSONAS) {
         const ownerMail = (await getHome(lookup(userByKey, persona.key).id)).mail;
         // Newest first, so everything after the head is older.
-        const [, ...older] = await ownerMail.mailboxGet(MAILBOX_INBOX);
+        const [, ...older] = (await ownerMail.mailboxGet(MAILBOX_INBOX)).emails;
         await ownerMail.messagesSetFlags(
             older.filter((email) => !email.isRead).map((email) => email.id),
             { read: true },

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -39,7 +39,8 @@ function seedUnreadableCurEntry(userId: string, mailbox: string, uniqueId: strin
 }
 
 async function listBox(token: string, ownerId: string, box: string, limit: number): Promise<EmailSummary[]> {
-    return assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=${limit}`));
+    return (await assertJson<MailboxPage>(await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=${limit}`)))
+        .emails;
 }
 
 async function deliverEmail(to: string, subject: string, body: string): Promise<void> {
@@ -334,7 +335,7 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         renameSync(sameName, join(inboxNew, basename(sameName).split(':')[0]));
         renameSync(newName, join(inboxNew, basename(newName).split(':')[0].replace('.old', '.renamed')));
         await eventually(
-            async () => ((await mail.mailboxGet(from)).length === 0 ? true : undefined),
+            async () => ((await mail.mailboxGet(from)).emails.length === 0 ? true : undefined),
             'the rows dropped from the folder the files left',
         );
 
@@ -357,7 +358,7 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const renameDurable = LocalFilesystem.prototype.renameDurable.bind(new LocalFilesystem(mailRootOf(user.id)));
-        let opened: Promise<EmailSummary[]> | undefined;
+        let opened: Promise<MailboxPage> | undefined;
         // An open of the still unindexed inbox waits for a sync, which queues behind the delivery's write and so
         // runs before the delivery's own.
         const rename = spyOn(LocalFilesystem.prototype, 'renameDurable').mockImplementation((from, to) => {
@@ -371,7 +372,7 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         }
 
         expect(opened).toBeDefined();
-        expect((await opened)?.map((message) => message.subject)).toContain('Indexed by another sync');
+        expect((await opened)?.emails.map((message) => message.subject)).toContain('Indexed by another sync');
         expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Indexed by another sync']);
     });
 
@@ -432,7 +433,7 @@ describe.skipIf(isWindows)('Received time', () => {
         const stampedOnTime = makeEml('Stamped on time', { date: new Date('2026-11-19T00:00:00Z') });
         fileAt(box, `${Date.now()}.prompt`, stampedOnTime, new Date('2026-11-19T00:00:05Z'));
 
-        const rows = await (await getHome(user.id)).mail.mailboxGet(box);
+        const { emails: rows } = await (await getHome(user.id)).mail.mailboxGet(box);
         expect(rows.map((row) => row.subject)).toEqual(['Stamped long ago', 'Stamped on time']);
         expect(rows[0].receivedAt).toEqual(new Date('2026-11-20T10:00:00Z'));
         expect(rows[0].date).toEqual(new Date('2020-01-01T00:00:00Z'));
@@ -454,12 +455,12 @@ describe.skipIf(isWindows)('Received time', () => {
         const id = `${Date.now()}.legacy`;
         fileAt(box, id, makeEml('Indexed by an older build'), new Date('2025-06-01T12:00:00Z'));
         const home = await getHome(user.id);
-        expect((await home.mail.mailboxGet(box)).length).toBe(1);
+        expect((await home.mail.mailboxGet(box)).emails.length).toBe(1);
 
         clearReceivedAt(id);
         expect(home.mail.messageGetSummary(id)?.receivedAt.getTime()).toBe(0);
 
-        const rows = await home.mail.mailboxGet(box);
+        const { emails: rows } = await home.mail.mailboxGet(box);
         expect(rows.map((row) => row.receivedAt)).toEqual([new Date('2025-06-01T12:00:00Z')]);
     });
 
@@ -470,17 +471,17 @@ describe.skipIf(isWindows)('Received time', () => {
         const id = `${Date.now()}.epoch`;
         fileAt(box, id, makeEml('Stamped at the epoch'), new Date(0));
         const home = await getHome(user.id);
-        expect((await home.mail.mailboxGet(box)).map((row) => row.receivedAt)).toEqual([new Date(1000)]);
+        expect((await home.mail.mailboxGet(box)).emails.map((row) => row.receivedAt)).toEqual([new Date(1000)]);
 
         clearReceivedAt(id);
-        expect((await home.mail.mailboxGet(box)).map((row) => row.receivedAt)).toEqual([new Date(1000)]);
+        expect((await home.mail.mailboxGet(box)).emails.map((row) => row.receivedAt)).toEqual([new Date(1000)]);
     });
 
     test('a saved draft is received when its file was written', async () => {
         const home = await getHome(user.id);
         const draft = await home.mail.messageHandleDraft({ subject: 'Saved draft', text: 'draft body' });
 
-        const row = findOrFail(await home.mail.mailboxGet(MAILBOX_DRAFTS), (r) => r.id === draft.id);
+        const row = findOrFail((await home.mail.mailboxGet(MAILBOX_DRAFTS)).emails, (r) => r.id === draft.id);
         const mtimeMs = statSync(join(boxDir(user.id, MAILBOX_DRAFTS), 'cur', row.filename)).mtimeMs;
         expect(row.receivedAt.getTime()).toBe(Math.floor(mtimeMs / 1000) * 1000);
     });
@@ -499,7 +500,7 @@ describe.skipIf(isWindows)('A sync that joins a running one', () => {
 
         const home = await getHome(user.id);
         const lateId = `${Date.now()}.late`;
-        let joined: Promise<EmailSummary[]> | undefined;
+        let joined: Promise<MailboxPage> | undefined;
         // Runs inside the first open's pass, after it read the folder: the file lands too late for it.
         const listener = (event: SSEvent): void => {
             if (joined || event.type !== SSEventType.MAIL_RECEIVED || event.mail.mailbox !== 'Filed') return;
@@ -533,7 +534,7 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
         const box = `Loop-${Date.now()}`;
         seedMaildirFolder(user.id, box);
         for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.loop${i}`, makeEml(`Loop ${i}`));
-        return { box, rows: await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 }) };
+        return { box, rows: (await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 })).emails };
     }
 
     test('a page after the first starts no sync, since the first page started one', async () => {
@@ -662,7 +663,7 @@ describe.skipIf(isWindows)('A list of a standard folder', () => {
         // Outside the standard six, so changing its flag touches no watched folder.
         seedMaildirFolder(user.id, 'Filed');
         seedMaildirFile(user.id, 'Filed', `${Date.now()}.barrier`, makeEml('Barrier'));
-        const [barrier] = await mail.mailboxGet('Filed', { limit: 1 });
+        const [barrier] = (await mail.mailboxGet('Filed', { limit: 1 })).emails;
         seedMaildirFile(user.id, MAILBOX_ARCHIVE, `${Date.now()}.archived`, makeEml('Archived'));
         await mail.mailboxGet(MAILBOX_ARCHIVE, { limit: 1 });
 

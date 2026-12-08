@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { MailboxPage } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
@@ -124,13 +124,14 @@ test('without a notice, the retry waits longer each time', () => {
 test("an event's timestamps reach the handlers as Dates", () => {
     const inbox = emailKeys.list('owner-1', 'INBOX');
     const older = mailRow('msg-1', { receivedAt: new Date(1000) });
-    queryClient.setQueryData<InfiniteData<EmailSummary[]>>(inbox, { pages: [[older], []], pageParams: [0, 1] });
+    const pages = [{ emails: [older], nextCursor: null }];
+    queryClient.setQueryData<InfiniteData<MailboxPage>>(inbox, { pages, pageParams: [undefined] });
     const email = mailRow('msg-2', { receivedAt: new Date(5000) });
 
     latest().open();
     latest().send({ type: SSEventType.MAIL_RECEIVED, mail: { messageId: email.id, mailbox: 'INBOX', email } });
 
-    const rows = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(inbox)?.pages[0];
+    const rows = queryClient.getQueryData<InfiniteData<MailboxPage>>(inbox)?.pages[0].emails;
     expect(rows?.map((row) => row.id)).toEqual(['msg-2', 'msg-1']);
     expect(rows?.[0].receivedAt).toEqual(new Date(5000));
 });

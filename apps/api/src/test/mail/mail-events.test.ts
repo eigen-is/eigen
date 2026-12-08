@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
@@ -45,7 +45,7 @@ async function deliver(subject: string, body = subject): Promise<string> {
 
 async function listed(mailbox: string, id: string): Promise<EmailSummary | undefined> {
     const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`);
-    return (await assertRevivedJson<EmailSummary[]>(res)).find((row) => row.id === id);
+    return (await assertRevivedJson<MailboxPage>(res)).emails.find((row) => row.id === id);
 }
 
 // The events of one type about the named messages, in the order they came.
@@ -108,7 +108,7 @@ describe('A mail event', () => {
         const file = seedMaildirFile(user.id, box, `${Date.now()}.synced`, makeEml('Read in a mail app'), {
             flags: '',
         });
-        const [row] = await mail.mailboxGet(box);
+        const [row] = (await mail.mailboxGet(box)).emails;
         await listening(async (tab) => {
             renameSync(file, join(boxDir(user.id, box), 'cur', `${file.split('/').at(-1)?.split(':')[0]}:2,S`));
             void mail.mailboxGet(box);

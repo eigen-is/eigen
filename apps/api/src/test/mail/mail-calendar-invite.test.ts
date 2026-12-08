@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { Email, EmailSummary } from '@workspace/lib/types/mail';
+import type { Email } from '@workspace/lib/types/mail';
+import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
@@ -41,7 +42,7 @@ async function deliverAndGetMessage(
     expect(res.status).toBe(200);
 
     const listRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`);
-    const list = await assertJson<EmailSummary[]>(listRes);
+    const list = await mailboxRows(listRes);
     const summary = findOrFail(list, (m) => m.subject === subject);
 
     const msgRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${summary.id}`);

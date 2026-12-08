@@ -407,7 +407,7 @@ describe('Maildir write durability', () => {
             const old = makeEml('Imported from last spring', { date: new Date('2026-04-20T10:00:00Z') });
             const { id } = await home.mail.messageImport(Buffer.from(old, 'utf-8'));
             expect(sweeps).toBe(1);
-            expect((await home.mail.mailboxGet(MAILBOX_INBOX)).some((m) => m.id === id)).toBe(true);
+            expect((await home.mail.mailboxGet(MAILBOX_INBOX)).emails.some((m) => m.id === id)).toBe(true);
         } finally {
             spy.mockRestore();
         }

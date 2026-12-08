@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { Email, EmailDraft, EmailSummary } from '@workspace/lib/types/mail';
+import type { Email, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
@@ -29,9 +30,7 @@ describe.skipIf(isWindows)('Mail — forwarding a message with its attachments',
     };
 
     const messageBySubject = async (mailbox: string, subject: string): Promise<Email> => {
-        const list = await assertJson<EmailSummary[]>(
-            await authedRequest(token, `/mail/${ownerId}/mailbox/${mailbox}`),
-        );
+        const list = await mailboxRows(await authedRequest(token, `/mail/${ownerId}/mailbox/${mailbox}`));
         const id = findOrFail(list, (m) => m.subject === subject).id;
         return assertJson<Email>(await authedRequest(token, `/mail/${ownerId}/message/${id}`));
     };

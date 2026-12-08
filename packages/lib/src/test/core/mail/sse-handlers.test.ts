@@ -2,12 +2,12 @@
 // message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
 // the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
 // open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
-// rows refills the list once it goes quiet, since an empty last page reads as the list's end.
+// rows leaves a list that still pages on to the server's next rows.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -54,11 +54,11 @@ async function openInbox(queryClient: QueryClient, loaded = PAGES) {
     const asked = { pages: 0 };
     const gone = new Set<string>();
     const observer = new InfiniteQueryObserver<
-        EmailSummary[],
+        MailboxPage,
         Error,
-        InfiniteData<EmailSummary[]>,
+        InfiniteData<MailboxPage>,
         readonly unknown[],
-        number
+        MailPageCursor | undefined
     >(queryClient, {
         queryKey: INBOX,
         queryFn: async ({ pageParam }) => {
@@ -66,10 +66,17 @@ async function openInbox(queryClient: QueryClient, loaded = PAGES) {
             const rows = Array.from({ length: PAGES * PAGE_SIZE }, (_, i) => inboxRow(i)).filter(
                 (e) => !gone.has(e.id),
             );
-            return rows.slice(pageParam * PAGE_SIZE, (pageParam + 1) * PAGE_SIZE);
+            const start = pageParam ? rows.findIndex((e) => e.id === pageParam.beforeId) + 1 : 0;
+            const emails = rows.slice(start, start + PAGE_SIZE);
+            const last = emails[PAGE_SIZE - 1];
+            const nextCursor =
+                start + PAGE_SIZE < rows.length
+                    ? { beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id }
+                    : null;
+            return { emails, nextCursor };
         },
-        initialPageParam: 0,
-        getNextPageParam: (lastPage, pages) => (lastPage.length === 0 ? undefined : pages.length),
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         staleTime: 60_000,
     });
     const close = observer.subscribe(() => {});
@@ -79,7 +86,7 @@ async function openInbox(queryClient: QueryClient, loaded = PAGES) {
         await advance(0);
     }
     asked.pages = 0;
-    return { asked, gone, close };
+    return { asked, gone, observer, close };
 }
 
 function counting(queryClient: QueryClient, key: readonly unknown[]): { count: number } {
@@ -95,8 +102,8 @@ function counting(queryClient: QueryClient, key: readonly unknown[]): { count: n
 function inboxIds(queryClient: QueryClient): string[] {
     return (
         queryClient
-            .getQueryData<InfiniteData<EmailSummary[]>>(INBOX)
-            ?.pages.flat()
+            .getQueryData<InfiniteData<MailboxPage>>(INBOX)
+            ?.pages.flatMap((page) => page.emails)
             .map((e) => e.id) ?? []
     );
 }
@@ -133,9 +140,9 @@ describe('a steady stream of mail changes', () => {
 });
 
 describe('a stream that empties the loaded rows', () => {
-    test('fills the list again from the server once it goes quiet', async () => {
+    test('asks for no page by itself, and leaves a list that loads the next one', async () => {
         const queryClient = new QueryClient();
-        const { asked, gone, close } = await openInbox(queryClient, 1);
+        const { asked, gone, observer, close } = await openInbox(queryClient, 1);
 
         for (let n = 0; n < PAGE_SIZE; n++) {
             gone.add(inboxRow(n).id);
@@ -144,7 +151,11 @@ describe('a stream that empties the loaded rows', () => {
         }
         expect(inboxIds(queryClient)).toEqual([]);
         await advance(BURST_MAX_WAIT_MS);
+        expect(asked.pages).toBe(0);
 
+        expect(observer.getCurrentResult().hasNextPage).toBe(true);
+        void observer.fetchNextPage();
+        await advance(0);
         expect(asked.pages).toBe(1);
         expect(inboxIds(queryClient)[0]).toBe(inboxRow(PAGE_SIZE).id);
         close();
@@ -156,13 +167,14 @@ describe('an event with a row', () => {
         const queryClient = new QueryClient();
         const row = mailRow('msg-1');
         const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
-        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(INBOX, { pages: [[row], []], pageParams: [0, 1] });
+        const pages = [{ emails: [row], nextCursor: null }];
+        queryClient.setQueryData<InfiniteData<MailboxPage>>(INBOX, { pages, pageParams: [undefined] });
         queryClient.setQueryData<SearchResponse>(search, { mail: [row], file: [] });
         queryClient.setQueryData(emailKeys.detail(OWNER, row.id), row);
 
         changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, { ...row, isRead: true });
 
-        expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX)?.pages[0][0].isRead).toBe(true);
+        expect(queryClient.getQueryData<InfiniteData<MailboxPage>>(INBOX)?.pages[0].emails[0].isRead).toBe(true);
         expect(queryClient.getQueryData<SearchResponse>(search)?.mail[0].isRead).toBe(true);
         expect(queryClient.getQueryData<EmailSummary>(emailKeys.detail(OWNER, row.id))?.isRead).toBe(true);
         expect(queryClient.getQueryState(emailKeys.detail(OWNER, row.id))?.isInvalidated).toBe(false);
@@ -209,8 +221,8 @@ describe('a delete', () => {
         const queryClient = new QueryClient();
         const row = mailRow('msg-1');
         const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
-        const pages = [[row, mailRow('msg-2')]];
-        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(INBOX, { pages, pageParams: [0] });
+        const pages = [{ emails: [row, mailRow('msg-2')], nextCursor: null }];
+        queryClient.setQueryData<InfiniteData<MailboxPage>>(INBOX, { pages, pageParams: [undefined] });
         queryClient.setQueryData<SearchResponse>(search, { mail: [row], file: [] });
 
         const mail = { messageId: row.id, mailbox: MAILBOX_INBOX };

@@ -4,10 +4,9 @@ import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
-import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { getHome } from '../../lib/home';
-import { setMessageFlags } from '../mail-test-helpers';
+import { mailboxRows, setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -145,7 +144,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         expect(deliverRes.status).toBe(200);
 
         const listRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`);
-        const list = await assertJson<EmailSummary[]>(listRes);
+        const list = await mailboxRows(listRes);
         messageId = findOrFail(list, (m) => m.subject === SUBJECT).id;
 
         ({ id: guestId, sessionToken: guestToken } = await createTestGuest('Route Guest'));
@@ -566,7 +565,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         expect(deliverRes.status).toBe(200);
 
         const listRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`);
-        const list = await assertJson<EmailSummary[]>(listRes);
+        const list = await mailboxRows(listRes);
         const bigId = findOrFail(list, (m) => m.subject === OVERSIZE_TEXT_SUBJECT).id;
 
         const res = await authedRequest(
@@ -630,7 +629,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
-            const list = await assertJson<EmailSummary[]>(listRes);
+            const list = await mailboxRows(listRes);
             attachedId = findOrFail(list, (m) => m.subject === ATTACHED_SUBJECT).id;
         });
 
@@ -744,7 +743,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
-            const list = await assertJson<EmailSummary[]>(listRes);
+            const list = await mailboxRows(listRes);
             inviteId = findOrFail(list, (m) => m.subject === INVITE_SUBJECT).id;
         });
 
@@ -835,7 +834,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         expect(deliverRes.status).toBe(200);
 
         const listRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`);
-        const list = await assertJson<EmailSummary[]>(listRes);
+        const list = await mailboxRows(listRes);
         const bigId = findOrFail(list, (m) => m.subject === OVERSIZE_ICS_SUBJECT).id;
 
         const res = await authedRequest(
@@ -871,7 +870,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         expect(deliverRes.status).toBe(200);
 
         const listRes = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`);
-        const list = await assertJson<EmailSummary[]>(listRes);
+        const list = await mailboxRows(listRes);
         const bigId = findOrFail(list, (m) => m.subject === OVERSIZE_SUBJECT).id;
 
         const res = await authedRequest(

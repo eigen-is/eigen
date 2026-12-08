@@ -11,7 +11,7 @@ import {
     getMailIDfromFileName,
     parseFlagsFromFilename,
 } from '../../lib/mail/mailutils';
-import { boxDir, maildirOf, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
+import { boxDir, mailboxRows, maildirOf, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -126,7 +126,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
     function pollList(box: string, predicate: (rows: EmailSummary[]) => boolean): Promise<EmailSummary[]> {
         return eventually(
             async () => {
-                const rows = await assertJson<EmailSummary[]>(
+                const rows = await mailboxRows(
                     await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/${box}`),
                 );
                 return predicate(rows) ? rows : undefined;
