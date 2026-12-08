@@ -1,7 +1,7 @@
 // The local temp folder of one mount, where bytes wait between storage and the code that works on them,
-// such as a document database's working copy, an upload on its way in or a download for a conversion. Mount
-// calls these for Drive, versioning and the document databases, and sweeps stale files from the folder at
-// mount open.
+// such as a document database's working copy, an upload on its way in or a download for a conversion. Mount and
+// its siblings, such as the document databases and versioning, call these, and Mount sweeps stale files from the
+// folder at mount open.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';

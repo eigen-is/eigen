@@ -1,8 +1,8 @@
 // The document databases of a mount, such as a container's data.db and comments.db. Each one is a
 // SQLite working copy that is opened from storage, synced back to it and closed, one call at a time per
 // path. A reader holds one only while it runs, and the database closes after a few idle minutes without
-// holders. Mount is how callers reach it, and closeAllDatabases tears every one down when a Home closes
-// or a mount goes away.
+// holders. Most callers reach it through Mount, and closeAllDatabases tears every one down when a Home
+// closes or a mount goes away.
 
 import * as fs from 'node:fs';
 import { settlesWithin } from '../../utils/timing';

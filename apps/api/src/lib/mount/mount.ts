@@ -2,7 +2,7 @@
 // metadata.db holds the tree of files and folders, and a storage backend holds the bytes, such as name
 // paths on local disk or objects in an S3 bucket. Drive calls it for every file read and change, and a
 // backup opens one to read a mount the home does not serve. Some of its work lives in sibling modules,
-// such as trash, copy, search, sizes, temp files and the document databases.
+// such as trash, copy, search, sizes, temp files, the locks and the document databases.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -1007,7 +1007,7 @@ export class Mount {
         return this.isPathBased ? this.locks.withCreate(parentId, name, () => this.withTreeShared(fn)) : fn();
     }
 
-    // ---- Document databases and versions ----
+    // ---- Document databases ----
 
     public async createDatabase<S extends SchemaType>(
         config: DatabaseConfig<S>,
