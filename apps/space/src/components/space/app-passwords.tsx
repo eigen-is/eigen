@@ -1,13 +1,13 @@
 // The App passwords card on Space's Integrations page: the passwords an external client such as Thunderbird signs in
 // with, a form that generates a new one and shows it once, and a delete that asks first, since a deleted password
 // can't be brought back and every client using it stops signing in. A member without a password whose session is too
-// old for a new one is asked to confirm with their company account, which brings them back to this page, and a confirm
-// that failed says why in fixed words.
+// old for a new one is asked to confirm with SSO, which brings them back to this page, and a confirm that failed says
+// why in fixed words.
 
+import { getErrorMessage } from '@workspace/lib/api-error';
 import {
     isRefusedSsoAddress,
     isStaleSession,
-    SSO_UNAVAILABLE,
     ssoErrorMessage,
     useAppPasswords,
     useCreateAppPassword,
@@ -16,6 +16,7 @@ import {
 } from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -42,8 +43,9 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
     const [name, setName] = useState('');
     const [newKey, setNewKey] = useState<string | null>(null);
     const [mustConfirm, setMustConfirm] = useState(Boolean(ssoError));
-    const [confirmFailure, setConfirmFailure] = useState(ssoError && ssoErrorMessage(ssoError));
-    const failure = isRefusedSsoAddress(confirmSignIn.error) ? SSO_UNAVAILABLE : confirmFailure;
+    // The route drops the code from the URL once it is here.
+    const [returnedFailure] = useState(ssoError && ssoErrorMessage(ssoError));
+    const failure = isRefusedSsoAddress(confirmSignIn.error) ? getErrorMessage(confirmSignIn.error) : returnedFailure;
 
     const handleCreate = async () => {
         if (!name.trim()) return false;
@@ -52,8 +54,6 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
             setNewKey(key);
             setName('');
             setMustConfirm(false);
-            setConfirmFailure(undefined);
-            confirmSignIn.reset();
         } catch (error) {
             if (!isStaleSession(error)) throw error;
             setMustConfirm(true);
@@ -88,16 +88,20 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
                 {mustConfirm && (
                     <Notice>
                         <p className="text-sm font-medium">
-                            For your security, confirm with your company account before you make an app password.
+                            For your security, confirm with SSO, then generate the app password again.
                         </p>
-                        {failure && <p className="text-sm text-destructive">{failure}</p>}
+                        {failure && (
+                            <Alert variant="destructive">
+                                <AlertDescription>{failure}</AlertDescription>
+                            </Alert>
+                        )}
                         <Button
                             variant="outline"
                             size="sm"
                             pending={confirmSignIn.isPending}
                             onClick={() => confirmSignIn.mutate({ email })}
                         >
-                            Confirm with your company account
+                            Confirm with SSO
                         </Button>
                     </Notice>
                 )}

@@ -12,9 +12,9 @@ installHappyDom();
 
 // The password hook's mutateAsync, which signs in by default.
 const signIn = mock(async (_input: { email: string; password: string }) => {});
-// The SSO hook's start, which loads the login system's page and so never resolves when it goes through.
+// The SSO hook's start, which loads the provider's page and so never resolves when it goes through.
 const ssoSignIn = mock((_start: { domain: string } | { email: string }) => new Promise<never>(() => {}));
-// The domains this server signs people in for through a login system, as /p/config lists them.
+// The domains this server signs people in for by SSO, as /p/config lists them.
 let ssoDomains: string[] = [];
 // Whether the visitor has a session, as a password sign-in that went through gives one.
 let signedIn = false;
@@ -93,6 +93,8 @@ const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { expectFormContract, field, type } = await import('../../../form-contract');
 const { LoginPage } = await import('../../../../components/layout/pages/login-page');
 
+const SSO_BUTTON = 'Sign in with SSO';
+
 test('the password form keeps the page rules', async () => {
     await expectFormContract({
         kind: 'page',
@@ -149,7 +151,7 @@ function AtCodeStep() {
     return <LoginPage email="joris@example.com" />;
 }
 
-test('the company account email form keeps the page rules', async () => {
+test('the SSO work email form keeps the page rules', async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
     await expectFormContract({
         kind: 'page',
@@ -164,28 +166,28 @@ test('the company account email form keeps the page rules', async () => {
     });
 });
 
-// The sign-in page with the company account button pressed, as the work email step opens.
+// The sign-in page with the SSO button pressed, as the work email step opens.
 function AtWorkEmailStep() {
-    useEffect(() => button('Sign in with your company account').click(), []);
+    useEffect(() => button(SSO_BUTTON).click(), []);
     return <LoginPage />;
 }
 
-test('a server without a login system shows no company account button', async () => {
+test('a server without SSO shows no SSO button', async () => {
     await renderPage(<LoginPage />);
-    expect(buttonOrNull('Sign in with your company account')).toBeNull();
+    expect(buttonOrNull(SSO_BUTTON)).toBeNull();
 });
 
-test('with one login system the company account button starts its sign-in at once', async () => {
+test('with one SSO domain the button starts its sign-in at once', async () => {
     ssoDomains = ['acme.example'];
     await renderPage(<LoginPage />);
-    await act(async () => button('Sign in with your company account').click());
+    await act(async () => button(SSO_BUTTON).click());
     expect(ssoSignIn.mock.calls).toEqual([[{ domain: 'acme.example' }]]);
 });
 
-test('with several login systems the button asks for the work email, sends it trimmed and lower-cased, and Back returns', async () => {
+test('with several SSO domains the button asks for the work email, sends it trimmed and lower-cased, and a link returns', async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
     await renderPage(<LoginPage />);
-    await act(async () => button('Sign in with your company account').click());
+    await act(async () => button(SSO_BUTTON).click());
     expect(ssoSignIn).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field('Work email'));
 
@@ -193,7 +195,9 @@ test('with several login systems the button asks for the work email, sends it tr
     await act(async () => pressEnter(field('Work email')));
     expect(ssoSignIn.mock.calls).toEqual([[{ email: 'anouk@acme.example' }]]);
 
-    await act(async () => button('Back').click());
+    const back = button('Use your password instead');
+    expect(back.dataset.variant).toBe('link');
+    await act(async () => back.click());
     expect(document.activeElement).toBe(field('Username'));
 });
 
@@ -203,7 +207,7 @@ test("a work email the start refuses reads under the field, in the hook's words"
         throw new AppError({ status: 404, error: { status: 404, value: { message: 'Not here' } } });
     });
     await renderPage(<LoginPage />);
-    await act(async () => button('Sign in with your company account').click());
+    await act(async () => button(SSO_BUTTON).click());
     await type('Work email', 'anouk@elsewhere.example');
     await act(async () => pressEnter(field('Work email')));
     expect(messageUnder('Work email')).toBe('Not here');
@@ -212,16 +216,30 @@ test("a work email the start refuses reads under the field, in the hook's words"
 
 test('a code from a failed sign-in shows its fixed sentence above the sign-in form, never a description', async () => {
     const known = await renderPage(<LoginPage email="joris@example.com" error="password_required" />);
-    expect(alertText()).toBe('Administrators sign in with their password, not with a company account.');
+    expect(alertText()).toBe('Administrators sign in with their password, not with SSO.');
     expect(theTab('Sign in').getAttribute('aria-selected')).toBe('true');
     await known.unmount();
 
     const unknown = await renderPage(<LoginPage error="<b>Call 555-0100 to restore your account</b>" />);
-    expect(alertText()).toBe("Signing in with your company account didn't work. Try again, or ask your administrator.");
+    expect(alertText()).toBe("Signing in with SSO didn't work. Try again, or ask your administrator.");
     await unknown.unmount();
 
     await renderPage(<LoginPage />);
     expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+// The route took the code out of the URL, so only the page still holds it, until the next try.
+test("a failed sign-in's sentence goes on the next submit", async () => {
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
+    });
+    await renderPage(<LoginPage error="access_denied" />);
+    expect(alertText()).toBe('Sign-in was cancelled.');
+    await type('Username', 'anouk');
+    await type('Password', 'wrong');
+    await act(async () => pressEnter(field('Password')));
+    expect(alertText()).toBeNull();
+    expect(messageUnder('Password')).toBe('Invalid');
 });
 
 test('a click on a tab goes on into its first field', async () => {

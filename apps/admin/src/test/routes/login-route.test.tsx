@@ -1,5 +1,5 @@
-// The Admin app is for admins, and an admin always signs in with a password, so its login page offers no company
-// account even on a server with a login system. Every other app's does.
+// The Admin app is for admins, and an admin always signs in with a password, so its login page offers no SSO even on a
+// server that has it. Every other app's does.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -43,7 +43,7 @@ const auth = {
 let unmount = async () => {};
 afterEach(() => unmount());
 
-test('the login page has the password form and no company account button', async () => {
+test('the login page has the password form and no SSO button', async () => {
     const router = createRouter({
         routeTree,
         history: createMemoryHistory({ initialEntries: ['/login'] }),
@@ -54,5 +54,5 @@ test('the login page has the password form and no company account button', async
     unmount = rendered.unmount;
     const buttons = [...document.querySelectorAll('button')].map((button) => button.textContent);
     expect(buttons).toContain('Sign in');
-    expect(buttons).not.toContain('Sign in with your company account');
+    expect(buttons).not.toContain('Sign in with SSO');
 });

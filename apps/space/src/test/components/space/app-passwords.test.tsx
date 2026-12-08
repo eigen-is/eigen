@@ -1,6 +1,7 @@
 // The app password form keeps the page rules: Enter generates once, Generate spins while it runs, and an empty name
 // says so under the field. Pinned beside the contract: the new password shows once with the name cleared, and a delete
-// asks first, since a deleted password can't be brought back.
+// asks first, since a deleted password can't be brought back. A member without a password whose session is too old
+// confirms with SSO first, and a failed confirm shows its fixed words as an alert in the notice.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -53,8 +54,9 @@ const { authFailure } = await import('@workspace/lib/api-error');
 const { AppPasswords } = await import('../../../components/space/app-passwords');
 
 const renderCard = (ssoError?: string) => renderInDocument(createElement(AppPasswords, { email: EMAIL, ssoError }));
-const SSO_UNAVAILABLE = "Signing in with your company account isn't available right now. Ask your administrator.";
-const NOTICE = 'For your security, confirm with your company account before you make an app password.';
+const NOTICE = 'For your security, confirm with SSO, then generate the app password again.';
+const CONFIRM = 'Confirm with SSO';
+const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 const refuseAsStale = () =>
     createAppPassword.mutateAsync.mockImplementation(async () => {
         throw authFailure({ status: 403, message: 'Session is not fresh', code: 'SESSION_NOT_FRESH' }, '');
@@ -102,49 +104,45 @@ test('a delete asks first, and only Delete removes the password', async () => {
     expect(deleteAppPassword.mutateAsync.mock.calls).toEqual([['k1']]);
 });
 
-test('a create refused for an old session asks to confirm with the company account, which comes back here', async () => {
+test('a create refused for an old session asks to confirm with SSO, which comes back here', async () => {
     refuseAsStale();
     await renderCard();
     await generate();
     expect(document.body.textContent).toContain(NOTICE);
 
-    await act(async () => button('Confirm with your company account').click());
+    await act(async () => button(CONFIRM).click());
     expect(ssoSignIn.mutate.mock.calls).toEqual([[{ email: EMAIL }]]);
     expect(ssoPages.at(-1)).toBe(window.location.href);
 });
 
 test('a confirm that came back failed says why in fixed words, and offers to confirm again', async () => {
     await renderCard('access_denied');
-    expect(document.body.textContent).toContain(`${NOTICE}Sign-in was cancelled.`);
-    await act(async () => button('Confirm with your company account').click());
+    expect(document.body.textContent).toContain(NOTICE);
+    expect(alertText()).toBe('Sign-in was cancelled.');
+    await act(async () => button(CONFIRM).click());
     expect(ssoSignIn.mutate.mock.calls).toEqual([[{ email: EMAIL }]]);
 });
 
-for (const status of [404, 401]) {
+// The start's own words for a typed address fit a member's own, so the notice shows them, never the server's.
+for (const [status, words] of [
+    [404, "This domain doesn't sign in with SSO. Ask your administrator."],
+    [401, "SSO for this domain isn't ready yet. Ask your administrator."],
+] as const) {
     test(`a confirm whose start is refused (${status}) says so in the notice`, async () => {
-        ssoStartAnswer = authFailure({ status, message: 'Use your username and password.' }, '');
+        ssoStartAnswer = authFailure({ status, message: words }, '');
         refuseAsStale();
         await renderCard();
         await generate();
-        await act(async () => button('Confirm with your company account').click());
-        expect(document.body.textContent).toContain(SSO_UNAVAILABLE);
-        expect(document.body.textContent).not.toContain('Use your username and password.');
+        await act(async () => button(CONFIRM).click());
+        expect(alertText()).toBe(words);
     });
 }
 
-test('a create that goes through closes the notice and forgets its failures', async () => {
+test('a create that goes through closes the notice', async () => {
     await renderCard('access_denied');
-    ssoStartAnswer = authFailure({ status: 404, message: 'No provider found' }, '');
-    await act(async () => button('Confirm with your company account').click());
-    expect(document.body.textContent).toContain(SSO_UNAVAILABLE);
     await generate();
     expect(document.body.textContent).not.toContain(NOTICE);
-
-    refuseAsStale();
-    await generate();
-    expect(document.body.textContent).toContain(NOTICE);
-    expect(document.body.textContent).not.toContain(SSO_UNAVAILABLE);
-    expect(document.body.textContent).not.toContain('Sign-in was cancelled.');
+    expect(alertText()).toBeUndefined();
 });
 
 const trash = () => {

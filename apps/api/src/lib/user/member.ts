@@ -5,7 +5,7 @@
 // someone an admin must set one first.
 
 import type { AssignableRole } from '@workspace/lib/types/admin';
-import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, FIELD_MESSAGES, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
@@ -42,10 +42,7 @@ export async function createMember({
     else if (!provenSsoDomains().includes(addressDomain(address))) {
         throw new ApiError(400, 'Without a password, the address must be on a single sign-on domain');
     } else if (!isSsoAddress(typed)) {
-        throw new ApiError(
-            400,
-            'Without a password, the address may only use letters, digits, dots, hyphens and underscores',
-        );
+        throw new ApiError(400, FIELD_MESSAGES.ssoAddress);
     }
     const { user } = await auth.api.createMember({ body: { name, email: address, password } });
     if (password === undefined) allowSso([user.id]);

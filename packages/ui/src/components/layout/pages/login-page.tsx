@@ -1,8 +1,8 @@
-// The sign-in page every app shows a visitor with no session: a member signs in with username and password, or on a
-// server with a login system through their company account, and a guest asks for a one-time code by email and types it
-// in. Each form goes through its sign-in hook. A refusal of what was typed shows under the field it is about, in the
-// server's own words where it gave some; a rate limit, a server error or no connection is the hook's toast. A failed
-// sign-in through the login system comes back with a code, which the page shows in fixed words above the form.
+// The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
+// on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
+// sign-in hook. A refusal of what was typed shows under the field it is about, in the server's own words where it gave
+// some; a rate limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code,
+// which the page shows in fixed words above the form until the next try.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
@@ -71,6 +71,8 @@ export function LoginPage({
 } = {}) {
     const { appName } = useApp();
     const { data: config, isPending: isConfigPending } = usePublicConfig();
+    // The route drops the code from the URL once it is here, and the next try drops it from the page.
+    const [shownError, setShownError] = useState(error);
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
@@ -85,10 +87,13 @@ export function LoginPage({
             );
         } else {
             formContent = (
-                <Tabs defaultValue={initialEmail && !error ? 'guest' : 'signin'}>
-                    {error && (
+                <Tabs
+                    defaultValue={initialEmail && !error ? 'guest' : 'signin'}
+                    onSubmitCapture={() => setShownError(undefined)}
+                >
+                    {shownError && (
                         <Alert variant="destructive" className="mb-6">
-                            <AlertDescription>{ssoErrorMessage(error)}</AlertDescription>
+                            <AlertDescription>{ssoErrorMessage(shownError)}</AlertDescription>
                         </Alert>
                     )}
                     <TabsList className="w-full mb-6">
@@ -153,8 +158,8 @@ function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
     setTimeout(() => document.getElementById(panelId)?.querySelector('input')?.focus());
 }
 
-// The password form, and below it a way in through the company's login system on a server that has one. With one such
-// domain the button goes there at once; with several the login system is found by the work email.
+// The password form, and below it a way in by SSO on a server that has it. With one SSO domain the button goes to its
+// provider at once; with several the provider is found by the work email.
 function MemberSignIn({ ssoDomains }: { ssoDomains: readonly string[] }) {
     const ssoSignIn = useSsoSignIn();
     const [askWorkEmail, setAskWorkEmail] = useState(false);
@@ -180,7 +185,7 @@ function MemberSignIn({ ssoDomains }: { ssoDomains: readonly string[] }) {
                                 : setAskWorkEmail(true)
                         }
                     >
-                        Sign in with your company account
+                        Sign in with SSO
                     </Button>
                 </>
             )}
@@ -222,9 +227,11 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                     )}
                 />
             </SignInForm>
-            <Button variant="outline" className="mt-2 w-full" onClick={onBack}>
-                Back
-            </Button>
+            <div className="mt-2 text-center">
+                <Button type="button" variant="link" size="sm" onClick={onBack}>
+                    Use your password instead
+                </Button>
+            </div>
         </>
     );
 }
@@ -243,7 +250,7 @@ function PasswordLoginForm() {
 
     const onSubmit = async ({ email, password }: z.infer<typeof loginFormSchema>) => {
         try {
-            // A full address is a member on another domain, such as a login system's, who was given a password.
+            // A full address is a member on another domain, such as an SSO domain, who was given a password.
             await signIn.mutateAsync({ email: memberAddress(email, loginDomain), password });
         } catch (error) {
             if (!isRefusedCredentials(error)) throw error;

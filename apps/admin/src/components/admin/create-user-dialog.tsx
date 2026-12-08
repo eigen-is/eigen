@@ -1,7 +1,7 @@
 // The admin's dialog for a new user account: name, address, role and password. The users table opens it, and its hook
-// creates the account on the server. A username goes on the server's mail domain, and a full address may be on a
-// sign-on domain instead, where a member can sign in with the company account alone and gets no password. Otherwise it
-// suggests a random password the admin may edit or copy. Create with a field missing or wrong, such as a password that
+// creates the account on the server. A username goes on the server's mail domain, and a full address may be on an SSO
+// domain instead, where a member can sign in with SSO alone and gets no password. Otherwise it suggests a random
+// password the admin may edit or copy. Create with a field missing or wrong, such as a password that
 // is too short or an address the server already has, says so under that field and creates nothing.
 
 import { useCreateUser } from '@workspace/lib/admin';
@@ -57,22 +57,18 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
     const [suggested] = useState(generatePassword);
     const [user, setUser] = useState<NewUser>({ name: '', username: '', password: suggested });
     const [role, setRole] = useState<AssignableRole>('member');
-    const [companyOnly, setCompanyOnly] = useState(true);
+    const [ssoOnly, setSsoOnly] = useState(true);
     const [taken, setTaken] = useState<Taken>();
     const createUser = useCreateUser();
     const roleId = useId();
     const email = memberAddress(user.username, mailDomain);
-    const offersCompanyOnly = role === 'member' && ssoDomains.includes(addressDomain(email));
-    const passwordless = offersCompanyOnly && companyOnly;
+    const offersSsoOnly = role === 'member' && ssoDomains.includes(addressDomain(email));
+    const passwordless = offersSsoOnly && ssoOnly;
 
     return (
         <FormDialogForm
             changed={
-                user.name !== '' ||
-                user.username !== '' ||
-                user.password !== suggested ||
-                role !== 'member' ||
-                !companyOnly
+                user.name !== '' || user.username !== '' || user.password !== suggested || role !== 'member' || !ssoOnly
             }
             submitLabel="Create"
             onSubmit={async () => {
@@ -125,16 +121,12 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
                 </FieldContent>
             </Field>
 
-            {offersCompanyOnly && (
+            {offersSsoOnly && (
                 <SwitchRow
-                    label="Signs in with their company account only"
-                    description={
-                        companyOnly
-                            ? 'No password. Their first sign-in with the company account opens this account.'
-                            : undefined
-                    }
-                    checked={companyOnly}
-                    onChange={setCompanyOnly}
+                    label="Signs in with SSO only"
+                    description="No password. Their first sign-in with SSO opens this account."
+                    checked={ssoOnly}
+                    onChange={setSsoOnly}
                 />
             )}
 
@@ -177,7 +169,9 @@ function CreateUserFields({
             />
 
             <Field>
-                <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
+                <FieldLabel htmlFor={`${id}-username`}>
+                    {domains.ssoDomains.length > 0 ? 'Username or email' : 'Username'}
+                </FieldLabel>
                 <FieldContent>
                     <InputGroup>
                         <InputGroupInput
@@ -201,9 +195,8 @@ function CreateUserFields({
     );
 }
 
-// A member's address is on the mail domain, where its local part is a username, or on a sign-on domain, where the
-// company chose it and typed it whole. A login system signs in a plain address alone, so one without a password must be
-// plain as typed, before lower-casing turns a Kelvin sign into a plain k.
+// A member's address is a username on the mail domain, or typed whole on an SSO domain. Without a password it must be
+// plain as typed, since SSO signs in a plain address alone.
 function addressProblem(
     username: string,
     { mailDomain, ssoDomains }: Domains,
@@ -213,9 +206,9 @@ function addressProblem(
     const address = memberAddress(username, mailDomain);
     const domain = addressDomain(address);
     if (domain === mailDomain) return validateUsername(address.slice(0, address.lastIndexOf('@'))) ?? undefined;
-    if (!ssoDomains.includes(domain)) return `Use an address on ${[mailDomain, ...ssoDomains].join(' or ')}`;
-    if (!validateEmailAddress(address)) return FIELD_MESSAGES.invalidEmail;
-    if (passwordless && !isSsoAddress(username.trim())) {
-        return "A company account's address can only use letters, digits, dots, hyphens and underscores";
+    if (!ssoDomains.includes(domain)) {
+        return `Use an address on ${[...new Set([mailDomain, ...ssoDomains])].join(' or ')}`;
     }
+    if (!validateEmailAddress(address)) return FIELD_MESSAGES.invalidEmail;
+    if (passwordless && !isSsoAddress(username.trim())) return FIELD_MESSAGES.ssoAddress;
 }

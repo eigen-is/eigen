@@ -1,20 +1,30 @@
 // The /login route every app builds from createLoginRouteOptions: it sends a visitor who already has a session on to
 // the page that asked for sign-in, and shows everyone else LoginPage. A guest's address, such as one from a share
 // invite, comes along in the search, either as its own param or inside the redirect URL, and opens the Guest tab. A
-// redirect that is no page of Eigen's own becomes the start page. A sign-in through a login system started here comes
-// back here, and when it failed with the code of its failure, for the page to show. An app only admins use, such as
-// Admin, leaves that way in out, since an admin always signs in with a password.
+// redirect that is no page of Eigen's own becomes the start page. An SSO sign-in started here comes back here, and when
+// it failed with the code of its failure, which the page keeps and the URL drops. An app only admins use, such as
+// Admin, leaves SSO out, since an admin always signs in with a password.
 
-import { redirect, useSearch } from '@tanstack/react-router';
+import { redirect, useNavigate, useSearch } from '@tanstack/react-router';
 import { safeRedirect } from '@workspace/lib/api';
+import { useEffect } from 'react';
 import { z } from 'zod';
 import { LoginPage } from './login-page';
 
 function LoginRoute({ sso }: { sso: boolean }) {
     const search = useSearch({ strict: false });
+    const navigate = useNavigate();
     const email =
         search.email ||
         (search.redirect?.includes('email=') ? new URLSearchParams(search.redirect.split('?')[1]).get('email') : null);
+
+    // Dropped once the page holds it, so a reload doesn't show it again.
+    useEffect(() => {
+        if (search.error !== undefined) {
+            navigate({ to: '.', search: { ...search, error: undefined }, replace: true });
+        }
+    }, [search, navigate]);
+
     return <LoginPage email={email || undefined} error={search.error || undefined} sso={sso} />;
 }
 
@@ -25,8 +35,8 @@ const loginSearchSchema = z.object({
         .catch('')
         .transform((target) => target && safeRedirect(target)),
     email: z.string().optional().catch(''),
-    // The code a sign-in through a login system came back with. Its description is free text anyone can put in a link,
-    // so it is dropped.
+    // The code a failed SSO sign-in came back with. Its description is free text anyone can put in a link, so it is
+    // dropped.
     error: z.string().optional().catch(''),
 });
 

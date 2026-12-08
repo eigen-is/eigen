@@ -12,4 +12,5 @@ export const FIELD_MESSAGES = {
     passwordsDiffer: "Passwords don't match",
     invalidEmail: 'Enter a valid email address',
     invalidDomain: 'Enter one domain, such as acme.com',
+    ssoAddress: 'An SSO address can only use letters, digits, dots, hyphens and underscores',
 } as const;
