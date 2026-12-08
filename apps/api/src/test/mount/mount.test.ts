@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types/mount';
 import type { SQL } from 'drizzle-orm';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
 import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
@@ -2130,13 +2130,15 @@ describe('Folder sizes', () => {
         expect((await mount.getPath(topId))!.size).toBe(10);
     });
 
-    test('a new file invalidates ancestor sizes', async () => {
-        const folderId = await mount.createFolder(rootId, 'InvalidateOnCreate');
+    // A create knows its size, so the folders above it keep a cached size and the next listing reads a column.
+    test('a new file grows the cached sizes above it', async () => {
+        const folderId = await mount.createFolder(rootId, 'GrowOnCreate');
         await seedFile(mount, folderId, 'first.txt', 'text/plain', 3, Buffer.from('xxx'));
         expect((await mount.getPath(folderId))!.size).toBe(3);
 
         await seedFile(mount, folderId, 'second.txt', 'text/plain', 4, Buffer.from('yyyy'));
-        expect((await mount.getPath(folderId))!.size).toBe(7);
+        const cached = mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, folderId)).get()?.size;
+        expect(cached).toBe(7);
     });
 
     test('writeFileFromTemp propagates new size to ancestors', async () => {
@@ -2332,7 +2334,7 @@ describe('Folder sizes', () => {
     });
 
     // Computing an uncached folder's size would read its whole subtree inside the move's transaction. A write under the
-    // folder that lands between the move's first read and its transaction leaves it uncached there.
+    // folder that lands between the move's first read and its transaction leaves it and every folder above it uncached.
     test('a move of an uncached folder clears the new chain and leaves the old one exact', async () => {
         const top = await mount.createFolder(rootId, 'UncachedTop');
         const from = await mount.createFolder(top, 'UncachedFrom');
@@ -2344,7 +2346,11 @@ describe('Folder sizes', () => {
 
         const transaction = mount.db.transaction.bind(mount.db);
         const spy = spyOn(mount.db, 'transaction').mockImplementation((run) => {
-            mount.db.update(paths).set({ size: null }).where(eq(paths.id, moved)).run();
+            mount.db
+                .update(paths)
+                .set({ size: null })
+                .where(inArray(paths.id, [moved, from, top, rootId]))
+                .run();
             return transaction(run);
         });
         try {
@@ -2360,8 +2366,9 @@ describe('Folder sizes', () => {
         expect(await Promise.all([moved, to, from, top].map(read))).toEqual([5, 5, 3, 3]);
     });
 
-    // A move shifts its size up both folder chains. Seeded random writes, with reads of random folders in between, so
-    // a move lands on cached chains and on cleared ones alike. A cached size is exact, and a cleared one is computed.
+    // A move and a create shift their size up the folder chains. Seeded random writes, with reads of random folders in
+    // between, so each lands on cached chains and on cleared ones alike. A cached size is exact, and a cleared one is
+    // computed.
     test.each(['local', 'local-key'] as const)(
         'every folder size stays exact through mixed writes, %s',
         async (storageType) => {
@@ -2422,7 +2429,9 @@ describe('Folder sizes', () => {
                 async () => {
                     const data = bytes();
                     const parent = pick(liveFolders());
-                    if (parent) await seedFile(m, parent, name(), 'application/octet-stream', data.length, data);
+                    if (!parent) return;
+                    if (random() < 0.5) await m.getBreadcrumb(parent);
+                    await seedFile(m, parent, name(), 'application/octet-stream', data.length, data);
                 },
                 async () => {
                     const parent = pick(liveFolders());
@@ -2457,6 +2466,7 @@ describe('Folder sizes', () => {
                 async () => {
                     const [item, target] = [pick(liveItems()), pick(liveFolders())];
                     if (!item || !target || (await m.isSelfOrDescendant(item, target))) return;
+                    if (random() < 0.5) await m.getBreadcrumb(target);
                     await m.copyPath(m, await m.listCopy(item), target, name(), (id) => m.deletePath(id), TEST_ACTOR);
                 },
             ];

@@ -592,7 +592,6 @@ export class Mount {
             }
         });
 
-        await this.invalidateSizesFrom(parentId);
         if (searchable) this.reindexQueue?.kick();
 
         return fileId;
@@ -617,6 +616,7 @@ export class Mount {
                 const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
                 if (error) throw error;
                 tx.insert(paths).values(values).run();
+                if (values.parentId && values.size) sizes.shiftSizesFrom(tx, values.parentId, values.size);
             });
         } catch (e) {
             rethrowPathWriteError(e, values.name);

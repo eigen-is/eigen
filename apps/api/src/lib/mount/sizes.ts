@@ -1,6 +1,6 @@
 // The sizes of one mount: the bytes and the number of its files, and the size of each folder, which its
-// paths row caches. A move shifts the cached size of every folder above it by what it moved, any other
-// write clears them, and the next read of a cleared folder computes it again and stores it. Mount calls
+// paths row caches. A create or a move shifts the cached size of every folder above it by what it carries, any
+// other write clears them, and the next read of a cleared folder computes it again and stores it. Mount calls
 // these for its own writes and for Drive, such as for the quota, and trash clears sizes after its writes.
 
 import type { MountInfo } from '@workspace/lib/types/mount';
@@ -38,7 +38,7 @@ export async function invalidateSizesFrom(mount: Mount, parentId: string | null)
 }
 
 // Adds delta to the cached size of parentId and of every folder above it, for a writer that knows its delta, such
-// as a move. A cleared size stays cleared, and a null delta clears them all, as NULL plus anything is NULL.
+// as a create or a move. A cleared size stays cleared, and a null delta clears them all, as NULL plus anything is NULL.
 export function shiftSizesFrom(tx: Tx<typeof schema>, parentId: string, delta: number | null): void {
     tx.run(sql`${chainFrom(parentId)} UPDATE paths SET size = size + ${delta} WHERE id IN (SELECT id FROM chain)`);
 }
