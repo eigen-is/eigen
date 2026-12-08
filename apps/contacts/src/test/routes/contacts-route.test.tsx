@@ -1,9 +1,10 @@
 // The contacts page lists the book, or a label's cards alone, sorted by first or last name but always named by the
 // full name, and a label that is gone goes back to the book. A contact URL opens that contact beside the list; one
 // whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do. The detail's
-// Delete confirms first and keeps naming the card while its dialog closes, and your own card offers no Delete at all.
-// A delete of several cards counts them in its title, is one request and leaves the open one open, a selection that
-// holds your own card deletes the others, and a label toggled on several cards is one request too.
+// Delete confirms first and keeps naming the card while its dialog closes. Your own card, the one linked to your
+// account, offers no Delete at all, but a copy that only carries your address does. A delete of several cards counts
+// them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
+// others, and a label toggled on several cards is one request too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -281,6 +282,23 @@ test('your own card offers no Delete', async () => {
     expect(buttons).not.toContain('Delete');
 });
 
+// A card that only carries your address, such as an imported copy of your own, is not the card the server keeps.
+const twin: Contact = {
+    id: 'c5',
+    firstName: 'Me',
+    lastName: 'Imported',
+    email: [session.user.email],
+    phone: [],
+    etag: 'e5',
+};
+
+test('a copy of your own card, linked to no account, offers Delete', async () => {
+    contacts.data = [grace, ada, me, twin];
+    await open('/book/all?contactId=c5');
+    const buttons = [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label'));
+    expect(buttons).toContain('Delete');
+});
+
 const press = (key: string, init: KeyboardEventInit = {}) =>
     act(async () => {
         document
@@ -306,6 +324,27 @@ test('Delete on a selection of every card leaves your own out and deletes the ot
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
     expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1', 'c2'] }]]);
+});
+
+test('a selection of your own card and a copy of it deletes the copy', async () => {
+    contacts.data = [me, twin];
+    await open('/book/all');
+    // The copy's row also shows its address under the name.
+    await click(
+        [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent?.startsWith('Me Imported')),
+    );
+    await press('a', { metaKey: true });
+    await act(async () => {
+        listRow('Me Myself')?.dispatchEvent(contextMenuEvent('right-click'));
+    });
+    expect(menuRows()).toContain('Delete');
+    expect(menuRows()).not.toContain('Send email');
+    await press('Escape');
+    await press('Delete');
+    const dialog = document.querySelector('[role="dialog"]');
+    const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+    await settle(() => confirm?.click());
+    expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c5'] }]]);
 });
 
 test('your own card alone offers no Delete in the list either', async () => {

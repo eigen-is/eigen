@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/drop
 import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { Pencil, Trash2 } from 'lucide-react';
-import { isSelfContact, useContactMenu } from './contact-menu';
+import { isOwnCard, useContactMenu } from './contact-menu';
 
 type PersonDetailToolbarProps = {
     // A team member's card is built for the menu, not stored.
@@ -35,7 +35,7 @@ export function PersonDetailToolbar({
     const contactMenu = useContactMenu();
 
     const showEdit = !!editSearch;
-    const showDelete = !!onDeleteClick && !isSelfContact(contact, user);
+    const showDelete = !!onDeleteClick && !isOwnCard(contact, user);
 
     const onEdit = editSearch
         ? () =>

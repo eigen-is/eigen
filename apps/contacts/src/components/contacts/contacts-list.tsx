@@ -25,7 +25,7 @@ import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 import { ArrowUpDown, Download, Upload } from 'lucide-react';
 import { useMemo } from 'react';
-import { useContactMenu, withoutSelf } from './contact-menu';
+import { useContactMenu, withoutOwnCard } from './contact-menu';
 
 type ContactsListToolbarProps = {
     searchQuery: string;
@@ -153,7 +153,7 @@ export function ContactsList({
                 onDelete={
                     onDelete
                         ? (selected) => {
-                              const others = withoutSelf(selected, user);
+                              const others = withoutOwnCard(selected, user);
                               if (others.length > 0) onDelete(others);
                           }
                         : undefined

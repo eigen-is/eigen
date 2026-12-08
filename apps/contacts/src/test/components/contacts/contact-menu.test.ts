@@ -1,7 +1,7 @@
-// A card is you when it carries your account's id or your email, in any case and with stray spaces, and
-// every contact surface asks the same question before it offers Delete, mail or chat. Assign label is a set of
-// toggles, so the menu stays open after one and a second label is one click away. Start chat goes to the card's address
-// on the own mail domain, where the person is a member, before an outside one listed first.
+// Your own card, which Delete leaves out, is the one linked to your account, not a copy that carries your email. Mail
+// and chat leave out either, since a card with your email in any case and with stray spaces reaches you. Assign label
+// is a set of toggles, so the menu stays open after one and a second label is one click away. Start chat goes to the
+// card's address on the own mail domain, where the person is a member, before an outside one listed first.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -35,7 +35,7 @@ afterAll(() => {
 
 const { createElement } = await import('react');
 const { clickRow, openSubmenu, renderOpenMenu } = await import('@workspace/ui/test/menu-rows');
-const { isSelfContact, useContactMenu } = await import('../../../components/contacts/contact-menu');
+const { isOwnCard, reachesYou, useContactMenu } = await import('../../../components/contacts/contact-menu');
 
 const user: AuthUser = {
     id: 'u1',
@@ -55,21 +55,27 @@ const card = (p: Partial<Contact>): Contact => ({
     ...p,
 });
 
-test('a card linked to your account is you, whatever its emails', () => {
-    expect(isSelfContact(card({ eigenId: 'u1' }), user)).toBe(true);
+test('your own card is the one linked to your account, never a copy with your email', () => {
+    expect(isOwnCard(card({ eigenId: 'u1' }), user)).toBe(true);
+    expect(isOwnCard(card({ email: [user.email] }), user)).toBe(false);
+    expect(isOwnCard(card({}), null)).toBe(false);
 });
 
-test('a card with your email is you, in any case and with spaces around it', () => {
-    expect(isSelfContact(card({ email: ['ada@example.com', '  ME@Test.Eigen.is '] }), user)).toBe(true);
+test('a card linked to your account reaches you, whatever its emails', () => {
+    expect(reachesYou(card({ eigenId: 'u1' }), user)).toBe(true);
 });
 
-test("someone else's card is not you", () => {
-    expect(isSelfContact(card({ eigenId: 'u2', email: ['ada@example.com'] }), user)).toBe(false);
+test('a card with your email reaches you, in any case and with spaces around it', () => {
+    expect(reachesYou(card({ email: ['ada@example.com', '  ME@Test.Eigen.is '] }), user)).toBe(true);
 });
 
-test('signed out, or with no email of your own, no card is you, not even a blank one', () => {
-    expect(isSelfContact(card({ email: [''] }), null)).toBe(false);
-    expect(isSelfContact(card({ email: ['', ' '] }), { ...user, email: '' })).toBe(false);
+test("someone else's card does not reach you", () => {
+    expect(reachesYou(card({ eigenId: 'u2', email: ['ada@example.com'] }), user)).toBe(false);
+});
+
+test('signed out, or with no email of your own, no card reaches you, not even a blank one', () => {
+    expect(reachesYou(card({ email: [''] }), null)).toBe(false);
+    expect(reachesYou(card({ email: ['', ' '] }), { ...user, email: '' })).toBe(false);
 });
 
 test('a label toggle leaves the menu open', async () => {
