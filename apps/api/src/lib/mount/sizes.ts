@@ -38,15 +38,14 @@ export async function invalidateSizesFrom(mount: Mount, parentId: string | null)
 }
 
 // Adds delta to the cached size of parentId and of every folder above it, for a writer that knows its delta, such
-// as a move. A cleared size stays cleared, as NULL plus delta is NULL.
-export function shiftSizesFrom(tx: Tx<typeof schema>, parentId: string, delta: number): void {
+// as a move. A cleared size stays cleared, and a null delta clears them all, as NULL plus anything is NULL.
+export function shiftSizesFrom(tx: Tx<typeof schema>, parentId: string, delta: number | null): void {
     tx.run(sql`${chainFrom(parentId)} UPDATE paths SET size = size + ${delta} WHERE id IN (SELECT id FROM chain)`);
 }
 
 export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): number {
-    const row = tx.select({ size: paths.size, type: paths.type }).from(paths).where(eq(paths.id, folderId)).get();
+    const row = tx.select({ size: paths.size }).from(paths).where(eq(paths.id, folderId)).get();
     if (!row) return 0;
-    if (row.type === 'file') return row.size ?? 0;
     if (row.size !== null) return row.size;
 
     // A trashed item moves to the root but keeps its trashedFrom, so it does not count there. The

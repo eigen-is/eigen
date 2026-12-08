@@ -508,6 +508,28 @@ describe('Mount (local path-based storage)', () => {
         expect(readFileSync(join(mount.dataDir, '.trash', buildStorageKey(fileId, 'A.txt')), 'utf8')).toBe('alpha');
     });
 
+    // A move shifts the folder sizes in the transaction of its row write, so a failing shift is a failed move.
+    test('a move whose size shift fails moves neither the row nor the bytes', async () => {
+        const fromId = await mount.createFolder(rootId, 'ShiftFailFrom');
+        const toId = await mount.createFolder(rootId, 'ShiftFailTo');
+        const fileId = await seedFile(mount, fromId, 'shifted.txt', 'text/plain', 5, Buffer.from('shift'));
+
+        mount.db.run(
+            sql.raw(
+                `CREATE TRIGGER fail_shift BEFORE UPDATE OF size ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+            ),
+        );
+        try {
+            await expect(mount.updatePath(fileId, { parentId: toId })).rejects.toThrow();
+        } finally {
+            mount.db.run(sql.raw('DROP TRIGGER fail_shift'));
+        }
+
+        expect((await mount.getPath(fileId))!.parentId).toBe(fromId);
+        expect(existsSync(join(mount.dataDir, 'ShiftFailTo', 'shifted.txt'))).toBe(false);
+        expect(await (await mount.readFile(fileId))!.text()).toBe('shift');
+    });
+
     // The cached folder size is NULLed after the write commits: a failure there is logged, not a 500 for a write that happened.
     test.each(['trash', 'restore'] as const)(
         'a %s whose size invalidation fails still answers, its bytes with the row',
@@ -2307,6 +2329,35 @@ describe('Folder sizes', () => {
             mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
         expect([top, from, to].map(cached)).toEqual([0, 0, 7]);
         expect(cached(rootId)).not.toBeNull();
+    });
+
+    // Computing an uncached folder's size would read its whole subtree inside the move's transaction. A write under the
+    // folder that lands between the move's first read and its transaction leaves it uncached there.
+    test('a move of an uncached folder clears the new chain and leaves the old one exact', async () => {
+        const top = await mount.createFolder(rootId, 'UncachedTop');
+        const from = await mount.createFolder(top, 'UncachedFrom');
+        const moved = await mount.createFolder(from, 'UncachedMoved');
+        const to = await mount.createFolder(rootId, 'UncachedTo');
+        await seedFile(mount, from, 'kept.txt', 'text/plain', 3, Buffer.from('abc'));
+        await seedFile(mount, moved, 'carried.txt', 'text/plain', 5, Buffer.from('12345'));
+        await mount.getPath(to);
+
+        const transaction = mount.db.transaction.bind(mount.db);
+        const spy = spyOn(mount.db, 'transaction').mockImplementation((run) => {
+            mount.db.update(paths).set({ size: null }).where(eq(paths.id, moved)).run();
+            return transaction(run);
+        });
+        try {
+            await mount.updatePath(moved, { parentId: to });
+        } finally {
+            spy.mockRestore();
+        }
+
+        const cached = (id: string) =>
+            mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
+        expect([to, from, top].map(cached)).toEqual([null, null, null]);
+        const read = async (id: string) => (await mount.getPath(id))!.size;
+        expect(await Promise.all([moved, to, from, top].map(read))).toEqual([5, 5, 3, 3]);
     });
 
     // A move shifts its size up both folder chains. Seeded random writes, with reads of random folders in between, so

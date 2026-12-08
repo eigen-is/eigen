@@ -683,16 +683,16 @@ export class Mount {
                     this.db.transaction((tx) => {
                         this.assertMovableInTx(tx, pathId, targetParentId);
                         // Read in the transaction that moves the row, so a racing move can't shift the wrong folders.
-                        const oldParentId = tx
-                            .select({ parentId: paths.parentId })
+                        const moved = tx
+                            .select({ parentId: paths.parentId, size: paths.size })
                             .from(paths)
                             .where(eq(paths.id, pathId))
-                            .get()?.parentId;
+                            .get();
                         tx.update(paths).set(set).where(eq(paths.id, pathId)).run();
-                        if (oldParentId && targetParentId && oldParentId !== targetParentId) {
-                            const size = sizes.computeFolderSizeInTx(tx, pathId);
-                            sizes.shiftSizesFrom(tx, oldParentId, -size);
-                            sizes.shiftSizesFrom(tx, targetParentId, size);
+                        if (moved?.parentId && targetParentId && moved.parentId !== targetParentId) {
+                            // A folder with no cached size has none cached above it, so only the new chain needs clearing.
+                            if (moved.size !== null) sizes.shiftSizesFrom(tx, moved.parentId, -moved.size);
+                            sizes.shiftSizesFrom(tx, targetParentId, moved.size);
                         }
                     });
                 }
