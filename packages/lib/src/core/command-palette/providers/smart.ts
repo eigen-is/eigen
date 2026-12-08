@@ -32,7 +32,7 @@ export function useSmartResults(ctx: CommandContext, input: string): PaletteResu
             : [];
 
         // A whole email address or URL claims the Top hit.
-        if (ctx.mailEnabled && parsed?.kind === 'email') {
+        if (ctx.hasMailbox && parsed?.kind === 'email') {
             if (items.length > 0) {
                 const title =
                     items.length === 1
@@ -78,7 +78,7 @@ export function useSmartResults(ctx: CommandContext, input: string): PaletteResu
         // The top contact adds rows under Suggestions, never the Top hit, so the contact card itself can
         // claim it. A typed address that is already the contact's has its row from above.
         const top = suggestions[0];
-        if (ctx.mailEnabled && top && parsed?.value !== top.email) {
+        if (ctx.hasMailbox && top && parsed?.value !== top.email) {
             // A mail without attachments, offered even with a selection, for a mail about something else.
             out.push({
                 kind: 'smart',

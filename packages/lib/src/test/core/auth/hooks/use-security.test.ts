@@ -1,12 +1,13 @@
 // A wrong two-factor code is the form's to show under its field, so its verify hooks raise no toast for it, for the
 // sign-in step and for two-factor setup alike. A sign-in step that has expired answers 401 too, but with its own code,
 // and is a toast that says so. Every other refusal, such as a locked account, is a toast, and each carries
-// better-auth's status and message.
+// better-auth's status and message. Whether two-factor is on comes from the session, and turning it off reads as off.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { AppError } from '../../../../core/api-error';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
 
@@ -20,8 +21,24 @@ const verify = async (input: { code: string; trustDevice?: boolean }) => {
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
+let twoFactorEnabled = true;
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
-    authClient: { twoFactor: { verifyTotp: verify, verifyBackupCode: verify } },
+    authClient: {
+        getSession: async () => ({ data: { user: { twoFactorEnabled } }, error: null }),
+        twoFactor: {
+            verifyTotp: verify,
+            verifyBackupCode: verify,
+            disable: async () => {
+                twoFactorEnabled = false;
+                return { data: { status: true }, error: null };
+            },
+        },
+    },
+}));
+const realAuthContext = { ...(await import('../../../../core/auth/auth-context')) };
+mock.module('../../../../core/auth/auth-context', () => ({
+    ...realAuthContext,
+    useAuth: () => ({ user: { id: 'u1' } }),
 }));
 
 const toasts: string[] = [];
@@ -34,11 +51,11 @@ mock.module('sonner', () => ({
 afterAll(() => {
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realClientModule);
     mock.module('sonner', () => realSonner);
+    mock.module('../../../../core/auth/auth-context', () => realAuthContext);
 });
 
-const { isExpiredSignIn, isWrongCode, useVerifyBackupCode, useVerifyTotp } = await import(
-    '../../../../core/auth/hooks/use-security'
-);
+const { isExpiredSignIn, isWrongCode, useDisable2FA, useTwoFactorEnabled, useVerifyBackupCode, useVerifyTotp } =
+    await import('../../../../core/auth/hooks/use-security');
 
 beforeEach(() => {
     answer = { data: { token: 't' }, error: null };
@@ -87,3 +104,17 @@ for (const [name, use] of [
         expect(toasts).toEqual(['Account temporarily locked']);
     });
 }
+
+test('two-factor reads as on from the session, and as off once it is turned off', async () => {
+    const seen: (boolean | undefined)[] = [];
+    let disable = (_password: string): Promise<unknown> => Promise.resolve();
+    const { unmount } = await renderHook(() => {
+        seen.push(useTwoFactorEnabled().data);
+        disable = useDisable2FA().mutateAsync;
+    }, new QueryClient());
+    await waitUntil(() => seen.at(-1) === true, 'the session to say two-factor is on');
+    const { act } = await import('react');
+    await act(() => disable('secret-password'));
+    await waitUntil(() => seen.at(-1) === false, 'two-factor to read as off');
+    await unmount();
+});

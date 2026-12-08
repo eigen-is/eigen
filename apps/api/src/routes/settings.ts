@@ -38,9 +38,9 @@ import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
-import { allowSso, getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
+import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
-import { createMember, setMemberRole } from '../lib/user/member';
+import { allowSso, createMember, setMemberRole } from '../lib/user/member';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
@@ -52,6 +52,9 @@ import {
     senderNameSchema,
     toS3Config,
 } from './shared-schemas';
+
+// A UnionEnum fills an omitted field with its first value by default, which here would make an admin.
+const roleSchema = t.UnionEnum(['admin', 'member'], { default: undefined });
 
 // t.Integer is a union with a numeric string, whose default 422 dumps both branches; `error` replaces it.
 const backupKeepSchema = t.Integer({
@@ -312,16 +315,14 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/users',
         async ({ body, user }): Promise<{ id: string }> => {
             await requireAdmin(user.id);
-            const created = await createMember(body);
-            if (body.role === 'admin') await setMemberRole(created, 'admin');
-            return { id: created.id };
+            return { id: (await createMember(body)).id };
         },
         {
             body: t.Object({
                 name: t.String({ minLength: 1, maxLength: 100 }),
                 email: t.String(),
-                password: t.String(),
-                role: t.UnionEnum(['admin', 'member']),
+                password: t.Optional(t.String()),
+                role: roleSchema,
             }),
             auth: true,
         },
@@ -378,7 +379,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return { success: true };
         },
         {
-            body: t.Object({ role: t.UnionEnum(['admin', 'member']), password: t.Optional(t.String()) }),
+            body: t.Object({ role: roleSchema, password: t.Optional(t.String()) }),
             auth: true,
         },
     )

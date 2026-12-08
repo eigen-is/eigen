@@ -1,12 +1,13 @@
 // Space's two-factor authentication page. With it off, it walks through the setup steps; with it on, it shows the
-// state and the form that turns it off again. It reads which from the session as it opens.
+// state and the form that turns it off again. Either way asks for the password, so an account without one goes to
+// Integrations.
 
-import { createFileRoute } from '@tanstack/react-router';
-import { authClient } from '@workspace/lib/auth';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
+import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { TwoFactorSecret } from '../components/space/fa2';
 import {
     TwoFactorCodesStep,
@@ -23,24 +24,16 @@ export const Route = createFileRoute('/_auth/security/2fa')({
 type SetupStep = 'qrcode' | 'verification' | 'recoverycodes';
 
 function TwoFaComponent() {
-    const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
+    const { data: hasPassword } = useHasPassword();
+    const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
     // The secret the password step turned on, and the step after it that shows.
     const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
 
-    useEffect(() => {
-        authClient
-            .getSession()
-            .then(({ data }) => {
-                setTwoFactorEnabled(data?.user?.twoFactorEnabled ?? false);
-            })
-            .catch(() => {
-                setTwoFactorEnabled(false);
-            });
-    }, []);
+    if (hasPassword === false) return <Navigate to="/services" replace />;
+    if (isPending) return null;
 
-    if (twoFactorEnabled === null) return null;
-
-    if (twoFactorEnabled) {
+    // Setup's steps stay until the user leaves: its last one shows the backup codes after two-factor is already on.
+    if (twoFactorEnabled && !setup) {
         return (
             <SettingsPage title="Two-factor authentication">
                 <div className="space-y-6">
@@ -49,7 +42,7 @@ function TwoFaComponent() {
                         <span>Two-factor authentication is enabled on your account.</span>
                     </div>
                     <Separator />
-                    <TwoFactorDisable onDisabled={() => setTwoFactorEnabled(false)} />
+                    <TwoFactorDisable />
                 </div>
             </SettingsPage>
         );

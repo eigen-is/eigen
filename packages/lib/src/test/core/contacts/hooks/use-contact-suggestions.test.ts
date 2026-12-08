@@ -1,0 +1,74 @@
+// The internal-only list, such as chat's /invite, holds every team member, whatever their address's domain, and a
+// contact card only on the mail domain or on a domain whose members sign in by SSO.
+import { afterAll, expect, mock, test } from 'bun:test';
+import { QueryClient } from '@tanstack/react-query';
+import { installHappyDom } from '../../../happy-dom';
+import { renderHook } from '../../../render-hook';
+
+installHappyDom();
+
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+const realContacts = { ...(await import('../../../../core/contacts/hooks/use-contacts')) };
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { email: 'me@example.org' } }),
+    useMyReference: () => 'me',
+}));
+mock.module('@workspace/lib/home', () => ({
+    ...realHome,
+    useMyTeams: () => ({
+        data: [{ id: 't1', members: [{ ref: 'kim-ref', email: 'kim@acme.com', name: 'Kim Teammate' }] }],
+    }),
+}));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({ data: { mailDomain: 'example.org', ssoDomains: ['acme.com'] } }),
+}));
+const card = (id: string, email: string) => ({
+    id,
+    etag: '1',
+    firstName: 'Kim',
+    lastName: id,
+    email: [email],
+    phone: [],
+});
+mock.module('../../../../core/contacts/hooks/use-contacts', () => ({
+    ...realContacts,
+    useContacts: () => ({
+        data: [
+            card('Mail', 'kim.mail@example.org'),
+            card('Sso', 'kim.sso@acme.com'),
+            card('Outside', 'kim@elsewhere.net'),
+        ],
+        isLoading: false,
+    }),
+}));
+afterAll(() => {
+    mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@workspace/lib/home', () => realHome);
+    mock.module('@workspace/lib/public', () => realPublic);
+    mock.module('../../../../core/contacts/hooks/use-contacts', () => realContacts);
+});
+
+const { useContactSuggestions } = await import('../../../../core/contacts/hooks/use-contact-suggestions');
+
+async function suggested(onlyInternalMails: boolean): Promise<string[]> {
+    const { latest, unmount } = await renderHook(
+        () => useContactSuggestions('kim', onlyInternalMails),
+        new QueryClient(),
+    );
+    await unmount();
+    return latest.suggestions.map((suggestion) => suggestion.email);
+}
+
+test('an internal-only list keeps a teammate on an SSO domain and a card on the mail or an SSO domain', async () => {
+    expect(await suggested(true)).toEqual(['kim@acme.com', 'kim.mail@example.org', 'kim.sso@acme.com']);
+    expect(await suggested(false)).toEqual([
+        'kim@acme.com',
+        'kim.mail@example.org',
+        'kim.sso@acme.com',
+        'kim@elsewhere.net',
+    ]);
+});

@@ -14,6 +14,8 @@ You [make an account](/support/admin/manage-members) with a name, a username and
 
 Make someone an Admin to share the work. Reset a password when someone is locked out, which also signs them out everywhere. Or delete an account with everything in it.
 
+With [single sign-on](/support/admin/single-sign-on), people on your organization's own domain sign in through its own login system, once the owner proves the domain is yours. Admins keep a password.
+
 A [team](/support/admin/teams) is a group you share with at once. Everyone joins the team named after your organization. Make more, add people one by one or a whole selection at a time, and turn on a team calendar.
 
 A team gets its own drive, on the server's disk or in an [S3 bucket](/support/admin/s3-bucket-safety). At the festival the whole crew is one team, and Timo, Sanne and Tessa are a second one for stage and tech, which Saar shares her site access notes with. A new volunteer gets an account and joins the crew's team, and the plan, the budget and the crew's calendar are there at the first login.

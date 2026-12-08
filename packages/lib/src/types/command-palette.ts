@@ -56,9 +56,9 @@ export type PaletteSelectionActions = readonly PaletteSelectionAction[] | null;
 // commands need for their side effects. A helper is added here once a command needs it.
 export type CommandContext = {
     ownerId: string;
-    // False on a server without hosted mail. Every command and source that leads into Mail checks it, so
+    // False when the user has no mailbox here. Every command and source that leads into Mail checks it, so
     // no palette row leads into an app that isn't there.
-    mailEnabled: boolean;
+    hasMailbox: boolean;
     selection: PaletteSelection;
     selectionActions: PaletteSelectionActions;
     // The open document's search controller, which DocSearchProvider publishes. It is null where no

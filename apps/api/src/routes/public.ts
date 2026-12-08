@@ -6,8 +6,9 @@ import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import type { Person, PublicConfig } from '@workspace/lib/types/public';
 import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
+import { provenSsoDomains } from '../lib/auth/sso';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
-import { getPublicConfig } from '../lib/config/server-config';
+import { getPublicConfig, isSetupRequired } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
 import { setCacheHeaders } from '../lib/core/http';
 import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
@@ -95,5 +96,7 @@ export const publicRouter = new Elysia({ name: 'public' })
             demoMode: isDemo(),
             mailEnabled: isMailAppEnabled(),
             publicLinks: arePublicLinksEnabled(),
+            // The providers' table is made with the first account, at setup.
+            ssoDomains: isSetupRequired() ? [] : provenSsoDomains(),
         };
     });

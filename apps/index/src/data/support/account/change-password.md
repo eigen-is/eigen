@@ -5,10 +5,12 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor]
 order: 20
-updated: 2026-11-09
+updated: 2026-12-08
 ---
 
 You can change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You will need to know your current password to complete the change.
+
+If you sign in only with [SSO](/support/account/sign-in-with-sso), Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
 
 ## Change your password
 

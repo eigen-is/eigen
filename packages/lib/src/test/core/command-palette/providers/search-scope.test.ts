@@ -25,7 +25,7 @@ afterAll(() => {
 
 const ctx: CommandContext = {
     ownerId: 'owner-1',
-    mailEnabled: true,
+    hasMailbox: true,
     selection: { items: [] },
     selectionActions: null,
     docSearch: null,

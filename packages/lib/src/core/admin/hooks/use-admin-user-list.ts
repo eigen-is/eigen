@@ -1,3 +1,6 @@
+// The Admin users page's two reads: every account with its role and teams, and how much each home stores. Any change
+// to the users, such as a create, a delete or a role change, refreshes both, and a finished backup job the sizes.
+
 import { useQuery } from '@tanstack/react-query';
 import { settingsApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
@@ -31,6 +34,7 @@ export function useAdminUsersUsage() {
             return response.data;
         },
         enabled: !isGuest,
-        staleTime: STALE_TIME.FIVE_MINUTES,
+        // Sizing every home is disk work on the server, so the users page keeps the answer until a change refreshes it.
+        staleTime: STALE_TIME.ONE_DAY,
     });
 }

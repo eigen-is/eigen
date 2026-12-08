@@ -1,16 +1,18 @@
 // Space's Integrations page: the addresses and usernames that connect a calendar, contacts or mail app to Eigen,
-// and the app passwords those apps sign in with.
+// and the app passwords those apps sign in with. A confirm with SSO comes back here, with the code of its failure
+// when it failed, for the App passwords card to show. Mail's card shows only to a user with a mailbox here.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
 import { useCalendars } from '@workspace/lib/calendar';
 import { useMounts } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import { teamOwnerId } from '@workspace/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
+import { useReturnedSsoError } from '@workspace/ui/hooks/use-returned-sso-error';
 import { Calendar, FolderTree, Mail, UsersRound } from 'lucide-react';
 import { AppPasswords } from '../components/space/app-passwords';
 
@@ -20,7 +22,8 @@ export const Route = createFileRoute('/_auth/services')({
 
 function ServicesComponent() {
     const { user } = Route.useRouteContext();
-    const mailEnabled = useMailEnabled();
+    const { error } = useReturnedSsoError();
+    const hasMailbox = useHasMailbox();
     const webdavBase = `${API_HOST}/webdav`;
     const { data: personalMounts } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
@@ -30,7 +33,7 @@ function ServicesComponent() {
     return (
         <SettingsPage title="Integrations">
             <p className="text-sm text-muted-foreground mb-6">
-                {mailEnabled
+                {hasMailbox
                     ? 'Connect your calendars, contacts, mail, and drive to external clients like Thunderbird, Apple Mail, Finder, rclone, or any app that supports CalDAV, CardDAV, IMAP, or WebDAV.'
                     : 'Connect your calendars, contacts, and drive to external clients like Thunderbird, Finder, rclone, or any app that supports CalDAV, CardDAV, or WebDAV.'}
             </p>
@@ -78,7 +81,7 @@ function ServicesComponent() {
                     </CardContent>
                 </Card>
 
-                {mailEnabled && (
+                {hasMailbox && (
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
@@ -132,7 +135,7 @@ function ServicesComponent() {
                     </CardContent>
                 </Card>
 
-                <AppPasswords />
+                <AppPasswords email={user.email} ssoError={error} />
             </div>
         </SettingsPage>
     );

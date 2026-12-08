@@ -4,10 +4,10 @@ description: "Generate a separate password for external clients like Thunderbird
 type: how-to
 category: Authentication
 tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
-related: [connect/mount-drive-on-your-computer]
+related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso]
 crossSections: [account]
 order: 20
-updated: 2026-06-08
+updated: 2026-12-08
 ---
 
 An app password is a separate credential you give to an external client, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. When two-factor authentication is on, external clients cannot use your main password at all, so an app password is required. You can create as many as you need and revoke any of them at any time without affecting the others.
@@ -20,6 +20,16 @@ An app password is a separate credential you give to an external client, such as
 4. Click **Generate**.
 5. A box appears showing the new password. Copy it now. **You will not be able to see it again.**
 6. Paste the password into your external client when prompted, then click **Done**.
+
+### If you sign in with SSO
+
+When you sign in with [SSO](/support/account/sign-in-with-sso) and have no Eigen password, an app password is how your mail, calendar and file apps sign in. Eigen makes one only if you signed in within the last day. Otherwise, after you click **Generate**, it asks you to confirm first:
+
+1. Click **Confirm with SSO**.
+2. Sign in on your organization's login page, even if you're still signed in there. You come back to the **Integrations** page.
+3. Type the name again and click **Generate**.
+
+If the confirmation doesn't work, the **App passwords** section says why.
 
 <div class="eigen-callout">
 

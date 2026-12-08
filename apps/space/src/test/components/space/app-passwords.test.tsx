@@ -1,6 +1,7 @@
 // The app password form keeps the page rules: Enter generates once, Generate spins while it runs, and an empty name
 // says so under the field. Pinned beside the contract: the new password shows once with the name cleared, and a delete
-// asks first, since a deleted password can't be brought back.
+// asks first, since a deleted password can't be brought back. A member without a password whose session is too old
+// confirms with SSO first, and a failed confirm shows its fixed words as an alert in the notice.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -9,33 +10,67 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const createAppPassword = { mutateAsync: mock(async (_name: string) => ({ key: 'eigen_secret_key' })) };
+const created = async (_name: string) => ({ key: 'eigen_secret_key' });
+const createAppPassword = { mutateAsync: mock(created) };
 const deleteAppPassword = { mutateAsync: mock(async (_keyId: string) => ({ success: true })) };
+const ssoSignIn = { mutate: mock((_start: { email: string }) => {}), isPending: false };
+// What the server answers a confirm's start, kept as the mutation's error the way useSsoSignIn's own would be.
+let ssoStartAnswer: Error | null = null;
+// The options each render gave the SSO hook.
+const ssoOptions: ({ confirm: boolean } | undefined)[] = [];
 const PASSWORDS = [{ id: 'k1', name: 'Thunderbird', createdAt: new Date('2026-11-01'), lastRequest: null }];
+const EMAIL = 'anouk@acme.example';
 afterEach(() => {
     createAppPassword.mutateAsync.mockClear();
+    createAppPassword.mutateAsync.mockImplementation(created);
     deleteAppPassword.mutateAsync.mockClear();
+    ssoSignIn.mutate.mockClear();
+    ssoStartAnswer = null;
+    ssoOptions.length = 0;
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAppPasswords: () => ({ data: PASSWORDS, isLoading: false }),
+    useAppPasswords: () => ({ data: PASSWORDS }),
     useCreateAppPassword: () => createAppPassword,
     useDeleteAppPassword: () => deleteAppPassword,
+    useSsoSignIn: (options?: { confirm: boolean }) => {
+        ssoOptions.push(options);
+        const [error, setError] = useState<Error | null>(null);
+        const mutate = (start: { email: string }) => {
+            ssoSignIn.mutate(start);
+            setError(ssoStartAnswer);
+        };
+        return { ...ssoSignIn, error, mutate, reset: () => setError(null) };
+    },
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
+const { authFailure } = await import('@workspace/lib/api-error');
 const { AppPasswords } = await import('../../../components/space/app-passwords');
+
+const renderCard = (ssoError?: string) => renderInDocument(createElement(AppPasswords, { email: EMAIL, ssoError }));
+const NOTICE = 'For your security, confirm with SSO, then generate the app password again.';
+const CONFIRM = 'Confirm with SSO';
+const alertText = () => document.querySelector('[role="alert"]')?.textContent;
+const refuseAsStale = () =>
+    createAppPassword.mutateAsync.mockImplementation(async () => {
+        throw authFailure({ status: 403, message: 'Session is not fresh', code: 'SESSION_NOT_FRESH' }, '');
+    });
+const generate = async () => {
+    await typeName('Thunderbird');
+    await act(async () => pressEnter(nameField()));
+};
 
 test('the app password form keeps the page rules', async () => {
     await expectFormContract({
         kind: 'page',
-        render: () => createElement(AppPasswords),
+        render: () => createElement(AppPasswords, { email: EMAIL }),
         submitLabel: 'Generate',
         firstField: 'Name',
         onSubmit: createAppPassword.mutateAsync,
@@ -48,7 +83,7 @@ test('the app password form keeps the page rules', async () => {
 });
 
 test('Generate shows the new password once and clears the name', async () => {
-    await renderInDocument(createElement(AppPasswords));
+    await renderCard();
     await typeName('  Thunderbird ');
     await act(async () => pressEnter(nameField()));
     expect(createAppPassword.mutateAsync.mock.calls).toEqual([['Thunderbird']]);
@@ -57,7 +92,7 @@ test('Generate shows the new password once and clears the name', async () => {
 });
 
 test('a delete asks first, and only Delete removes the password', async () => {
-    await renderInDocument(createElement(AppPasswords));
+    await renderCard();
     await act(async () => trash().click());
     expect(deleteAppPassword.mutateAsync).not.toHaveBeenCalled();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Thunderbird');
@@ -68,6 +103,47 @@ test('a delete asks first, and only Delete removes the password', async () => {
     await act(async () => trash().click());
     await act(async () => button('Delete').click());
     expect(deleteAppPassword.mutateAsync.mock.calls).toEqual([['k1']]);
+});
+
+test('a create refused for an old session asks to confirm with SSO, a new sign-in at the provider', async () => {
+    refuseAsStale();
+    await renderCard();
+    await generate();
+    expect(document.body.textContent).toContain(NOTICE);
+
+    await act(async () => button(CONFIRM).click());
+    expect(ssoSignIn.mutate.mock.calls).toEqual([[{ email: EMAIL }]]);
+    expect(ssoOptions.at(-1)).toEqual({ confirm: true });
+});
+
+test('a confirm that came back failed says why in fixed words, and offers to confirm again', async () => {
+    await renderCard('access_denied');
+    expect(document.body.textContent).toContain(NOTICE);
+    expect(alertText()).toBe('Sign-in was cancelled.');
+    await act(async () => button(CONFIRM).click());
+    expect(ssoSignIn.mutate.mock.calls).toEqual([[{ email: EMAIL }]]);
+});
+
+// The start's own words for a typed address fit a member's own, so the notice shows them, never the server's.
+for (const [status, words] of [
+    [404, "This domain doesn't sign in with SSO. Ask your administrator."],
+    [401, "SSO for this domain isn't ready yet. Ask your administrator."],
+] as const) {
+    test(`a confirm whose start is refused (${status}) says so in the notice`, async () => {
+        ssoStartAnswer = authFailure({ status, message: words }, '');
+        refuseAsStale();
+        await renderCard();
+        await generate();
+        await act(async () => button(CONFIRM).click());
+        expect(alertText()).toBe(words);
+    });
+}
+
+test('a create that goes through closes the notice', async () => {
+    await renderCard('access_denied');
+    await generate();
+    expect(document.body.textContent).not.toContain(NOTICE);
+    expect(alertText()).toBeUndefined();
 });
 
 const trash = () => {

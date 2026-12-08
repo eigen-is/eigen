@@ -1,13 +1,22 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
 import { and, eq } from 'drizzle-orm';
-import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
+import {
+    account,
+    member as memberSchema,
+    session,
+    ssoProvider,
+    teamMember,
+    user as userSchema,
+} from '../../../auth-schema';
+import { app } from '../../app';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
+    assertJson,
     authedRequest,
     createTestUser,
     extractSessionToken,
@@ -21,6 +30,7 @@ import {
     beginSignIn,
     codeFor,
     codesSent,
+    LOGIN_PAGE,
     loginsOf,
     mark,
     refusal,
@@ -47,6 +57,11 @@ describe('signing in through a login system', () => {
 
     // The DNS step of the owner routes: the plugin proves the domain, then the domain becomes a member domain.
     async function prove(id: string, onDomain: string): Promise<void> {
+        await proveWithPlugin(id);
+        await updateServerConfig({ memberDomains: { [onDomain]: true } });
+    }
+
+    async function proveWithPlugin(id: string): Promise<void> {
         const { domainVerificationToken } = await auth.api.requestDomainVerification({
             body: { providerId: id },
             headers: ownerHeaders(),
@@ -57,7 +72,6 @@ describe('signing in through a login system', () => {
         } finally {
             lookup.mockRestore();
         }
-        await updateServerConfig({ memberDomains: { [onDomain]: true } });
     }
 
     beforeAll(async () => {
@@ -83,7 +97,7 @@ describe('signing in through a login system', () => {
         const email = `jan-${crypto.randomUUID()}@${domain}`;
         const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Stub' });
         expect(res.status).toBe(302);
-        expect(res.headers.get('location')).toBe('http://localhost/');
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
         const created = await getUserByEmail(email);
         expect(created?.name).toBe('Jan Stub');
         // An account SSO made signs in by its login, so it needs no mark and gets none.
@@ -98,11 +112,19 @@ describe('signing in through a login system', () => {
         expect(await firstMountId(extractSessionToken(res.headers), created?.id ?? '')).toBeString();
     });
 
+    test('a first sign-in without a name, or with only spaces, names the member by their address', async () => {
+        for (const name of [undefined, '  ']) {
+            const local = `kim-${crypto.randomUUID()}`;
+            await signInAs(providerId, { sub: crypto.randomUUID(), email: `${local}@${domain}`, name });
+            expect((await getUserByEmail(`${local}@${domain}`))?.name).toBe(local);
+        }
+    });
+
     test('a second sign-in as the same person reuses the account', async () => {
         const profile = { sub: crypto.randomUUID(), email: `eva-${crypto.randomUUID()}@${domain}`, name: 'Eva Stub' };
         await signInAs(providerId, profile);
         const res = await signInAs(providerId, profile);
-        expect(res.headers.get('location')).toBe('http://localhost/');
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
         const users = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.email, profile.email)).all();
         expect(users).toHaveLength(1);
         expect(loginsOf(users[0].id)).toHaveLength(1);
@@ -130,7 +152,7 @@ describe('signing in through a login system', () => {
         expect(tokensOf(ute.email)).toEqual(none);
         const max = { sub: crypto.randomUUID(), email: `max-${crypto.randomUUID()}@${domain}`, name: 'Max' };
         mark((await createTestUser(max.email, 'testpassword123', 'Max')).id);
-        expect((await signInAs(providerId, max)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, max)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(tokensOf(max.email)).toEqual(none);
         await signInAs(providerId, ute);
         expect(tokensOf(ute.email)).toEqual(none);
@@ -143,8 +165,117 @@ describe('signing in through a login system', () => {
         expect(refusal(await signInAs(providerId, profile))).not.toBeNull();
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
         mark(ida.id);
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
+    });
+
+    // better-auth lower-cases an address before the guards see it, and the Kelvin sign lower-cases to a plain k.
+    test('a look-alike address from the login system links no account and makes none', async () => {
+        const kelvin = String.fromCharCode(0x212a);
+        const nbsp = String.fromCharCode(0xa0);
+        const kim = await createTestUser(`kim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Kim');
+        mark(kim.id);
+        const kai = `kai-${crypto.randomUUID()}@${domain}`;
+        const lia = `lia-${crypto.randomUUID()}@${domain}`;
+        for (const email of [
+            `${kelvin}${kim.email.slice(1)}`,
+            `${kelvin}${kai.slice(1)}`,
+            ` ${lia}`,
+            `${nbsp}${lia}`,
+        ]) {
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kim' });
+            expect({ email, page: res.headers.get('location')?.split('?')[0], error: refusal(res) }).toEqual({
+                email,
+                page: LOGIN_PAGE,
+                error: 'address_not_allowed',
+            });
+            if (email.toLowerCase() !== kim.email) expect(await getUserByEmail(email)).toBeNull();
+        }
+        expect(loginsOf(kim.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
+        expect(await getUserByEmail(kai)).toBeNull();
+        expect(await getUserByEmail(lia)).toBeNull();
+    });
+
+    // A quoted, tagged or dotted local part names the same mailbox as a plain one at many mail servers.
+    test('an address with a local part SSO does not take is refused and makes no account', async () => {
+        for (const email of [`"postmaster"@${domain}`, `postmaster+x@${domain}`, `.jan@${domain}`]) {
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Odd' });
+            expect({ email, error: refusal(res) }).toEqual({ email, error: 'address_not_allowed' });
+            expect(await getUserByEmail(email)).toBeNull();
+        }
+        const email = `Jan.Doe-1@${domain}`;
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Doe' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(await getUserByEmail(email.toLowerCase())).not.toBeNull();
+    });
+
+    test('an address in capitals from the login system signs in and links the marked account', async () => {
+        const kim = await createTestUser(`kim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Kim');
+        mark(kim.id);
+        const email = `K${kim.email.slice(1)}`;
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kim' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(kim.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
+    });
+
+    const createMember = (body: object) =>
+        authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+
+    test('a member an admin made without a password has none, is marked, and their first sign-in opens the account', async () => {
+        const email = `kai-${crypto.randomUUID()}@${domain}`;
+        const { id } = await assertJson<{ id: string }>(await createMember({ name: 'Kai', email, role: 'member' }));
+        expect(loginsOf(id)).toEqual([]);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(true);
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Kai' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual([providerId]);
+    });
+
+    test('an address typed with spaces and capitals is stored trimmed and lower-cased, and the first sign-in opens it', async () => {
+        const email = `lea-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Lea', email: ` ${email.toUpperCase()} `, role: 'member' };
+        const { id } = await assertJson<{ id: string }>(await createMember(body));
+        expect((await getUserByEmail(email))?.id).toBe(id);
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Lea' });
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual([providerId]);
+    });
+
+    // The login system's own address must be plain to sign in, so a passwordless account with any other could never.
+    test("without a password, an admin, an unproven provider's address and one that isn't plain are 400 and make nothing", async () => {
+        const SSO_ONLY =
+            'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores';
+        const unproven = `stub-${crypto.randomUUID()}.com`;
+        await register(crypto.randomUUID(), unproven);
+        for (const [email, role] of [
+            [`ada-${crypto.randomUUID()}@${domain}`, 'admin'],
+            [`ivo-${crypto.randomUUID()}@${unproven}`, 'member'],
+            [`j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`, 'member'],
+            // A Kelvin sign would lower-case to a plain k, so the address is checked as it was typed.
+            [`${String.fromCharCode(0x212a)}ai-${crypto.randomUUID()}@${domain}`, 'member'],
+            [`kai+x-${crypto.randomUUID()}@${domain}`, 'member'],
+        ]) {
+            const res = await createMember({ name: 'Refused', email, role });
+            expect({ email, status: res.status, reason: await res.text() }).toEqual({
+                email,
+                status: 400,
+                reason: SSO_ONLY,
+            });
+            expect(await getUserByEmail(email)).toBeNull();
+        }
+    });
+
+    test("a member made with a password on a provider's domain keeps it and is not marked", async () => {
+        const email = `mia-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Mia', email, password: 'testpassword123', role: 'member' };
+        const { id } = await assertJson<{ id: string }>(await createMember(body));
+        expect(loginsOf(id).map((login) => login.providerId)).toEqual(['credential']);
+        expect((await getUserByEmail(email))?.emailVerified).toBe(false);
+        expect(await signsIn(email, 'testpassword123')).toBe(true);
     });
 
     test('an address off the domain, a second sub and an admin are refused at the callback', async () => {
@@ -225,6 +356,70 @@ describe('signing in through a login system', () => {
         expect(await signsIn(email, 'new-password-1')).toBe(true);
     });
 
+    // Older than better-auth's fresh-session age, as a session left open in a browser for days is.
+    async function age(token: string): Promise<void> {
+        const { freshAge } = (await auth.$context).sessionConfig;
+        const signedIn = await auth.api.getSession({
+            headers: new Headers({ cookie: `better-auth.session_token=${token}` }),
+        });
+        getAuthDrizzleDb()
+            .update(session)
+            .set({ createdAt: new Date(Date.now() - (freshAge + 60) * 1000) })
+            .where(eq(session.id, signedIn?.session.id ?? ''))
+            .run();
+    }
+
+    const createAppPassword = (token: string) =>
+        authedRequest(token, '/auth/api-key/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: 'phone' }),
+        });
+
+    test('a member without a password makes an app password only from a fresh session', async () => {
+        const email = `pia-${crypto.randomUUID()}@${domain}`;
+        const token = extractSessionToken(
+            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Pia' })).headers,
+        );
+        expect((await createAppPassword(token)).status).toBe(200);
+
+        await age(token);
+        const refused = await createAppPassword(token);
+        expect(refused.status).toBe(403);
+        expect(((await refused.json()) as { code: string }).code).toBe('SESSION_NOT_FRESH');
+    });
+
+    test('a confirm asks the login system to sign the person in again', async () => {
+        const start = await app.handle(
+            new Request('http://localhost/auth/sign-in/sso', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    providerId,
+                    callbackURL: LOGIN_PAGE,
+                    errorCallbackURL: LOGIN_PAGE,
+                    additionalParams: { prompt: 'login' },
+                }),
+            }),
+        );
+        const { url } = await assertJson<{ url: string }>(start);
+        expect(new URL(url).searchParams.get('prompt')).toBe('login');
+    });
+
+    test('a password member and a call on the server make an app password from any session', async () => {
+        const member = await createTestUser(`rob-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Rob');
+        await age(member.sessionToken);
+        expect((await createAppPassword(member.sessionToken)).status).toBe(200);
+
+        const email = `uwe-${crypto.randomUUID()}@${domain}`;
+        await age(
+            extractSessionToken((await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Uwe' })).headers),
+        );
+        const userId = (await getUserByEmail(email))?.id ?? '';
+        const created = await auth.api.createApiKey({ body: { name: 'phone', userId } });
+        expect(created.referenceId).toBe(userId);
+    });
+
     // A rogue login system sends the person on to the honest one, which returns them to its own redirect address with
     // a code but the rogue's state. A callback that found the provider in the state would hand the code to the rogue,
     // whose owner could then redeem it as the person.
@@ -247,6 +442,45 @@ describe('signing in through a login system', () => {
                 .getSetCookie()
                 .some((cookie) => cookie.startsWith('better-auth.session_token=')),
         }).toEqual({ sentTo: [], attackerSignedIn: false });
+    });
+
+    test('a refusal and a state that cannot be read land on the login page with a code', async () => {
+        const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: 'max@other.org', name: 'Max' });
+        expect(off.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        const signIn = await beginSignIn(providerId);
+        const code = codeFor({ sub: crypto.randomUUID(), email: `kim-${crypto.randomUUID()}@${domain}`, name: 'Kim' });
+        const lost = await returnWith({ ...signIn, state: 'not-a-state' }, code);
+        expect(lost.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        expect(refusal(lost)).toBe('state_mismatch');
+    });
+
+    // A role address is reserved on the mail domain only, so this provider signs people in for the mail domain.
+    test('a first sign-in as a role address lands on the login page as reserved', async () => {
+        const mailProviderId = crypto.randomUUID();
+        await register(mailProviderId, getMailDomain());
+        await prove(mailProviderId, getMailDomain());
+        try {
+            const email = `postmaster@${getMailDomain()}`;
+            const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Post Master' });
+            expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+            expect(refusal(res)).toBe('address_reserved');
+            expect(await getUserByEmail(email)).toBeNull();
+        } finally {
+            getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, mailProviderId)).run();
+        }
+    });
+
+    // As when the DNS step stopped after the plugin's proof.
+    test('a first sign-in on a proven domain that is no member domain yet lands on the login page as not allowed', async () => {
+        const halfwayId = crypto.randomUUID();
+        const halfway = `stub-${crypto.randomUUID()}.com`;
+        await register(halfwayId, halfway);
+        await proveWithPlugin(halfwayId);
+        const email = `ivo-${crypto.randomUUID()}@${halfway}`;
+        const res = await signInAs(halfwayId, { sub: crypto.randomUUID(), email, name: 'Ivo' });
+        expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+        expect(refusal(res)).toBe('address_not_allowed');
+        expect(await getUserByEmail(email)).toBeNull();
     });
 
     test('a provider whose domain is not proven signs nobody in', async () => {

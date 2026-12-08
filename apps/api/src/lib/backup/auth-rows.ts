@@ -5,6 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { BackupAuthRows, BackupManifest } from '@workspace/lib/types/backup';
 import { parseBackupAuthRows } from '@workspace/lib/validation';
 import { eq, getTableColumns } from 'drizzle-orm';
@@ -21,7 +22,6 @@ import {
     user,
 } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { USER_ROLE } from '../user/guest';

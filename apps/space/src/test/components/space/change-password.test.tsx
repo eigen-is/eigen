@@ -28,6 +28,7 @@ const realSonner = { ...(await import('sonner')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => session,
+    useHasPassword: () => ({ data: true }),
     useChangePassword: () => changePassword,
 }));
 mock.module('sonner', () => ({

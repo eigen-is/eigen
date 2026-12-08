@@ -10,13 +10,16 @@ Eigen stores a person as one short string, a reference. It is a member's id, `te
 
 A guest is different. A guest signs in with a code sent to their address, and the server deletes a guest's account after a long absence ([GUEST-ACCESS.md](GUEST-ACCESS.md)). What stays is the address, so for Eigen the address is the guest.
 
-Two more words come back in every section. A member domain is a domain whose addresses can only belong to members: the server's mail domain, and each domain in `memberDomains` in the server config. The border is a place where an address comes in from outside: typed by hand, or written by a phone or a mail. Only there does an address turn into an id.
+A member signs in with a password, or by single sign-on (SSO) through their company's own login system, which the owner adds as a sign-in provider for one email domain. How an SSO login finds its member id, and what it may not do, is in [SSO.md](SSO.md).
 
-Three things surprise people:
+Two more words come back in every section. A member domain is a domain whose addresses can only belong to members: the server's mail domain, and each domain a sign-in provider proved, kept in `memberDomains` in the server config. The border is a place where an address comes in from outside: typed by hand, or written by a phone or a mail. Only there does an address turn into an id.
+
+Four things surprise people:
 
 - You cannot share with a colleague before their account exists ([§ Nothing waits for an account](#nothing-waits-for-an-account)).
 - A hired guest is a new member, never the old guest ([§ Members and guests never share a domain](#members-and-guests-never-share-a-domain)).
 - Chat and comment data from before 0.5.0 still holds addresses, and reads like a guest's ([§ Data from before 0.5.0 keeps its addresses](#data-from-before-050-keeps-its-addresses)).
+- Proving a domain for SSO deletes every guest on it ([SSO.md § The DNS check deletes every guest on the domain, last](SSO.md#the-dns-check-deletes-every-guest-on-the-domain-last)).
 
 ## A reference says who is meant, and nothing else
 
@@ -51,14 +54,14 @@ The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md),
 
 `isMemberDomainAddress` answers one question: can this address only belong to a member? Every identity check asks it. The server holds two rules with it:
 
-- A member's address is always on a member domain. Setup, the Admin app and the waitlist build `name@maildomain`, an SSO sign-in brings an address on the provider's own domain, and the server refuses any other address for a new account.
+- A member's address is always on a member domain. Setup, the Admin app and the waitlist build `name@maildomain`, and in the Admin app an admin may also create an account on a proven provider's domain, with a password for any role, or without one for a plain member ([SSO.md § An existing account is linked only once an admin marked it](SSO.md#an-existing-account-is-linked-only-once-an-admin-marked-it)). An SSO sign-in brings an address on the provider's own domain, and the server refuses any other address for a new account.
 - A guest's address is never on a member domain. The server sends no guest sign-in code to one.
 
 Together they mean a stored address is always a guest. A stored address never has to turn into an id later. So people who join or leave cause no rewrite.
 
 It also means a guest never becomes a member. Say Jan, a freelancer at jan@other.org, gets hired. He becomes jan@acme.com, a new member with a new id, and people share with him again. A role check alone does not promise this. The guest's account is temporary, and the address in old shares outlives it.
 
-Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there. Mail asks `isMemberDomainAddress` where a member's links differ, because they are bare: which copy of a sent mail each recipient gets, and whether a link in a sent mail or a system email carries `?email=` for a guest ([MAIL.md](MAIL.md)).
+Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there. An account the server keeps no mailbox for gets no Mail ([SSO.md](SSO.md#an-account-the-server-does-not-host-gets-no-mail)). Mail asks `isMemberDomainAddress` where a member's links differ, because they are bare: which copy of a sent mail each recipient gets, and whether a link in a sent mail or a system email carries `?email=` for a guest ([MAIL.md](MAIL.md)).
 
 ## An address cannot change
 
@@ -132,15 +135,13 @@ Chat, comment and Stickies data were not converted. An address is a valid refere
 
 Accepted: an access request from a member deleted before 0.5.0 still holds their address. If a new account gets that address and the owner shares from that old request, the new account gets the share. Only the owner's own Save shares, and the dialog shows the plain address first ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md)).
 
-## SSO only answers which id a login belongs to
-
-With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. Those domains are kept in `memberDomains` in the server config, a set that only grows, so a domain never turns back into a guest domain and an old address on it never matches a returning guest. An account that existed before is linked to a login only once an admin marked it (`PUT /settings/users/sso-mark`). An SSO sign-in asks for no second factor of Eigen's, since the provider asks its own. The rest of Eigen does not care how a member signs in.
-
 ## See also
 
 - [ACL.md](ACL.md): Drive shares and the access check.
 - [CALENDAR.md](CALENDAR.md): how a person is stamped on attendee and organizer lines.
 - [CHAT.md](CHAT.md) and [COMMENTS.md](COMMENTS.md): authors, mentions, whispers and assignments.
 - [GUEST-ACCESS.md](GUEST-ACCESS.md): how a guest signs in and what they can do.
+- [SSO.md](SSO.md): single sign-on, and how an SSO login finds its member.
+- [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md): why the owner and admins sign in with a password.
 - [DATABASE.md](DATABASE.md): the update pass that converted addresses to ids.
 - [PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md): several addresses per person, a recovery address, and other work on top.

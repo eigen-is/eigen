@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../../lib/auth/credential-password';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgOwner, getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
@@ -22,7 +22,7 @@ import { setOrgRole } from '../sso-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';
-const NEEDS_PASSWORD = 'An admin signs in with a password, so set one for this person first';
+const NEEDS_PASSWORD = 'An admin signs in only with a password, so make this person an admin with a new password';
 
 function address(local: string): string {
     return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
@@ -104,10 +104,13 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('without a password is 422 and makes nothing', async () => {
+        test('without a password, an address off every sign-on domain is 400 and makes nothing', async () => {
             const email = address('no-password');
             const res = await create(admin.sessionToken, { name: 'No Password', email, role: 'member' });
-            expect(res.status).toBe(422);
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(
+                'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores',
+            );
             expect(await getUserByEmail(email)).toBeNull();
         });
 
@@ -119,6 +122,13 @@ describe('the member routes', () => {
                 password: PASSWORD,
                 role: 'owner',
             });
+            expect(res.status).toBe(422);
+            expect(await getUserByEmail(email)).toBeNull();
+        });
+
+        test('an omitted role is 422 and makes nothing', async () => {
+            const email = address('no-role');
+            const res = await create(admin.sessionToken, { name: 'No Role', email, password: PASSWORD });
             expect(res.status).toBe(422);
             expect(await getUserByEmail(email)).toBeNull();
         });
@@ -193,6 +203,14 @@ describe('the member routes', () => {
                 expect({ role, status: res.status }).toEqual({ role, status: 422 });
             }
             expect(await getOrgRole(olga.id)).toBe('member');
+        });
+
+        test('an omitted role is 422 and changes nothing', async () => {
+            const piet = await createTestUser(address('piet'), PASSWORD, 'Piet');
+            expect((await setRole(admin.sessionToken, piet.id, {})).status).toBe(422);
+            expect((await setRole(admin.sessionToken, piet.id, { password: NEW_PASSWORD })).status).toBe(422);
+            expect(await getOrgRole(piet.id)).toBe('member');
+            expect(await signsIn(piet.email, PASSWORD)).toBe(true);
         });
 
         test("the owner's row is refused, for an admin and for the owner herself, and her password stays", async () => {

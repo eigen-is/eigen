@@ -1,11 +1,15 @@
-// The user's own security settings, through better-auth's client: changing the password, and turning two-factor
-// authentication on, checking its codes and turning it off. Space's security pages and its two-factor sign-in step
-// call them. A refusal carries better-auth's status and words, and a wrong code is left to the form to show under
-// its field, so its hooks raise no toast for one. A sign-in step that expired is a toast that says so.
+// The user's own security settings, through better-auth's client: whether the account has a password at all, changing
+// it, and whether two-factor authentication is on, turning it on, checking its codes and turning it off. Space's
+// security pages and its two-factor sign-in step call them. A refusal carries better-auth's status and words. A wrong
+// code is the form's to show under its field, so no toast; a sign-in step that expired is a toast that says so.
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
+import { useAuth } from '../auth-context';
+import { loginKeys, twoFactorKeys } from './keys';
 import { authClient } from './use-auth-client';
 
 // better-auth refuses a code that isn't the current one, or a backup code already used, with a 401.
@@ -21,6 +25,40 @@ export function isExpiredSignIn(error: unknown): boolean {
 function onCodeError(error: unknown): void {
     if (isExpiredSignIn(error)) toast.error('Your sign-in expired. Sign in again.');
     else if (!isWrongCode(error)) onMutationError(error);
+}
+
+// A member who signs in only by SSO has no password login, so the pages that ask for the current password are no use
+// to them.
+export function useHasPassword() {
+    const { user } = useAuth();
+    const userId = user?.id ?? '';
+    return useQuery({
+        queryKey: loginKeys.list(userId),
+        queryFn: async () => {
+            const result = await authClient.listAccounts();
+            if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
+            return result.data;
+        },
+        select: (logins) => logins.some((login) => login.providerId === CREDENTIAL_PROVIDER_ID),
+        enabled: !!userId,
+        staleTime: STALE_TIME.FIVE_MINUTES,
+    });
+}
+
+// Read again on every visit, since turning it on or off changes the session.
+export function useTwoFactorEnabled() {
+    const { user } = useAuth();
+    const userId = user?.id ?? '';
+    return useQuery({
+        queryKey: twoFactorKeys.enabled(userId),
+        queryFn: async () => {
+            const result = await authClient.getSession();
+            if (result.error) throw authFailure(result.error, 'Failed to load two-factor authentication');
+            return result.data?.user.twoFactorEnabled ?? false;
+        },
+        enabled: !!userId,
+        refetchOnMount: 'always',
+    });
 }
 
 export function useChangePassword() {
@@ -50,12 +88,15 @@ export function useInitialize2FA() {
 }
 
 export function useVerifyTotp() {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (input: { code: string; trustDevice?: boolean }) => {
             const result = await authClient.twoFactor.verifyTotp(input);
             if (result.error) throw authFailure(result.error, 'Failed to verify verification code');
             return result.data;
         },
+        // Setup's first right code turns two-factor on.
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.all }),
         onError: onCodeError,
     });
 }
@@ -72,6 +113,7 @@ export function useVerifyBackupCode() {
 }
 
 export function useDisable2FA() {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (password: string) => {
             const result = await authClient.twoFactor.disable({ password });
@@ -79,6 +121,7 @@ export function useDisable2FA() {
             return result.data;
         },
         onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
             toast.success('Two-factor authentication disabled');
         },
         onError: onMutationError,

@@ -12,6 +12,12 @@ installHappyDom();
 
 // The password hook's mutateAsync, which signs in by default.
 const signIn = mock(async (_input: { email: string; password: string }) => {});
+// The SSO hook's start, which loads the provider's page and so never resolves when it goes through.
+const ssoSignIn = mock((_start: { domain: string } | { email: string }) => new Promise<never>(() => {}));
+// The domains this server signs people in for by SSO, as /p/config lists them.
+let ssoDomains: string[] = [];
+// Whether the visitor has a session, as a password sign-in that went through gives one.
+let signedIn = false;
 
 const toasts: string[] = [];
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -23,12 +29,13 @@ mock.module('sonner', () => ({
 }));
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ isAuthenticated: false }),
+    useAuth: () => ({ isAuthenticated: signedIn }),
     usePasswordSignIn: () => ({ mutateAsync: signIn }),
+    useSsoSignIn: () => ({ mutateAsync: ssoSignIn, mutate: ssoSignIn, isPending: false }),
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { mailDomain: 'tuimel.example', demoMode: false }, isPending: false }),
+    usePublicConfig: () => ({ data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains }, isPending: false }),
     useDemoMode: () => false,
 }));
 afterAll(() => {
@@ -46,17 +53,28 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
         { preconnect: fetch.preconnect },
     ),
 );
-// A code that goes through reloads the page into the session.
-const reload = spyOn(window.location, 'reload').mockImplementation(() => {});
-afterAll(() => reload.mockRestore());
+// A code that goes through loads the login page into the session, at an address that holds a failed sign-in's code.
+const loginAt = 'http://localhost:3000/space/login?redirect=%2Fservices&error=access_denied';
+const loaded: string[] = [];
+const { location } = window;
+Object.defineProperty(location, 'href', {
+    configurable: true,
+    get: () => loginAt,
+    set: (value: string) => loaded.push(value),
+});
+afterAll(() => Reflect.deleteProperty(location, 'href'));
 
 afterEach(() => {
     answers = {};
-    reload.mockClear();
+    loaded.length = 0;
     toasts.length = 0;
     fetchSpy.mockClear();
     signIn.mockReset();
     signIn.mockImplementation(async () => {});
+    ssoSignIn.mockReset();
+    ssoSignIn.mockImplementation(() => new Promise<never>(() => {}));
+    ssoDomains = [];
+    signedIn = false;
 });
 afterAll(() => fetchSpy.mockRestore());
 
@@ -74,6 +92,8 @@ const router = await import('@tanstack/react-router');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { expectFormContract, field, type } = await import('../../../form-contract');
 const { LoginPage } = await import('../../../../components/layout/pages/login-page');
+
+const SSO_BUTTON = 'Sign in with SSO';
 
 test('the password form keeps the page rules', async () => {
     await expectFormContract({
@@ -131,6 +151,100 @@ function AtCodeStep() {
     return <LoginPage email="joris@example.com" />;
 }
 
+test('the SSO work email form keeps the page rules', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    await expectFormContract({
+        kind: 'page',
+        render: () => <AtWorkEmailStep />,
+        submitLabel: 'Continue',
+        firstField: 'Work email',
+        onSubmit: ssoSignIn,
+        makeChanged: () => type('Work email', 'anouk@acme.example'),
+        makeInvalid: () => type('Work email', 'nobody'),
+        invalidField: 'Work email',
+        noDraft: true,
+    });
+});
+
+// The sign-in page with the SSO button pressed, as the work email step opens.
+function AtWorkEmailStep() {
+    useEffect(() => button(SSO_BUTTON).click(), []);
+    return <LoginPage />;
+}
+
+test('a server without SSO shows no SSO button', async () => {
+    await renderPage(<LoginPage />);
+    expect(buttonOrNull(SSO_BUTTON)).toBeNull();
+});
+
+test('with one SSO domain the button starts its sign-in at once', async () => {
+    ssoDomains = ['acme.example'];
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    expect(ssoSignIn.mock.calls).toEqual([[{ domain: 'acme.example' }]]);
+});
+
+test('with several SSO domains the button asks for the work email, sends it trimmed and lower-cased, and a link returns', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    expect(ssoSignIn).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field('Work email'));
+
+    await type('Work email', ' Anouk@Acme.Example ');
+    await act(async () => pressEnter(field('Work email')));
+    expect(ssoSignIn.mock.calls).toEqual([[{ email: 'anouk@acme.example' }]]);
+
+    const back = button('Use your password instead');
+    expect(back.dataset.variant).toBe('link');
+    await act(async () => back.click());
+    expect(document.activeElement).toBe(field('Username'));
+});
+
+test("a work email the start refuses reads under the field, in the hook's words", async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    ssoSignIn.mockImplementation(async () => {
+        throw new AppError({ status: 404, error: { status: 404, value: { message: 'Not here' } } });
+    });
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    await type('Work email', 'anouk@elsewhere.example');
+    await act(async () => pressEnter(field('Work email')));
+    expect(messageUnder('Work email')).toBe('Not here');
+    expect(document.activeElement).toBe(field('Work email'));
+});
+
+test('a code from a failed sign-in shows its fixed sentence above the sign-in form, never a description', async () => {
+    const known = await renderPage(<LoginPage email="joris@example.com" />, '/?error=password_required');
+    expect(alertText()).toBe('Administrators sign in with their password, not with SSO.');
+    expect(theTab('Sign in').getAttribute('aria-selected')).toBe('true');
+    await known.unmount();
+
+    const unknown = await renderPage(
+        <LoginPage />,
+        `/?error=${encodeURIComponent('<b>Call 555-0100 to restore your account</b>')}&error_description=Call`,
+    );
+    expect(alertText()).toBe("Signing in with SSO didn't work. Try again, or ask your administrator.");
+    await unknown.unmount();
+
+    await renderPage(<LoginPage />);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+// The code left the URL as the page read it, so only the page still holds it, until the next try.
+test("a failed sign-in's sentence goes on the next submit", async () => {
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
+    });
+    await renderPage(<LoginPage />, '/?error=access_denied');
+    expect(alertText()).toBe('Sign-in was cancelled.');
+    await type('Username', 'anouk');
+    await type('Password', 'wrong');
+    await act(async () => pressEnter(field('Password')));
+    expect(alertText()).toBeNull();
+    expect(messageUnder('Password')).toBe('Invalid');
+});
+
 test('a click on a tab goes on into its first field', async () => {
     await renderPage(<LoginPage />);
     await clickTab('Guest');
@@ -155,6 +269,17 @@ test('sends the username at the mail domain, and a wrong password reads under th
     expect(document.activeElement).toBe(field('Password'));
     expect(messageUnder('Username')).toBeUndefined();
     expect(toasts).toEqual([]);
+});
+
+test('a full address in the username field hides the mail domain and goes as typed, trimmed and lower-cased', async () => {
+    await renderPage(<LoginPage />);
+    expect(document.body.textContent).toContain('@tuimel.example');
+    await type('Username', ' Anouk@Acme.example ');
+    expect(document.body.textContent).not.toContain('@tuimel.example');
+    await type('Password', 'secret');
+    await act(async () => pressEnter(field('Password')));
+
+    expect(signIn.mock.calls).toEqual([[{ email: 'anouk@acme.example', password: 'secret' }]]);
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
@@ -251,8 +376,27 @@ test('a second Enter after the code went through sends nothing while the page re
     await act(async () => pressEnter(field('One-time code')));
     await act(async () => pressEnter(field('One-time code')));
 
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(loaded).toHaveLength(1);
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/verify-otp'))).toHaveLength(1);
+});
+
+// The login page then goes on to the page that asked for sign-in, which would show the old code again.
+test("a guest's sign-in loads the login page without a failed one's code", async () => {
+    await renderPage(<LoginPage email="joris@example.com" />, '/?error=access_denied');
+    await clickTab('Guest');
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', '123456');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(loaded).toEqual(['http://localhost:3000/space/login?redirect=%2Fservices']);
+});
+
+test('a password sign-in runs the route again, which goes on to the next page', async () => {
+    signedIn = true;
+    let loads = 0;
+    await renderPage(<LoginPage />, '/', () => {
+        loads++;
+    });
+    expect(loads).toBe(2);
 });
 
 const post = (body: object) => ({
@@ -261,15 +405,16 @@ const post = (body: object) => ({
     body: JSON.stringify(body),
 });
 
-// In a memory router, as every app's /login route renders it.
-async function renderPage(element: ReactElement) {
-    const root = router.createRootRoute({ component: () => element });
+// In a memory router at `at`, as every app's /login route renders it.
+async function renderPage(element: ReactElement, at = '/', beforeLoad?: () => void) {
+    const root = router.createRootRoute({ component: () => element, beforeLoad });
     const memory = router.createRouter({
         routeTree: root,
-        history: router.createMemoryHistory({ initialEntries: ['/'] }),
+        history: router.createMemoryHistory({ initialEntries: [at] }),
     });
     await memory.load();
-    await renderInDocument(createElement(router.RouterProvider, { router: memory }));
+    const rendered = await renderInDocument(createElement(router.RouterProvider, { router: memory }));
+    return { ...rendered, location: () => memory.state.location };
 }
 
 // As a browser clicks: Radix switches the tab on the press, then the press focuses the tab. The new panel has another
@@ -298,4 +443,18 @@ function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
     return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+}
+
+function buttonOrNull(label: string): HTMLButtonElement | null {
+    return [...document.querySelectorAll('button')].find((element) => element.textContent === label) ?? null;
+}
+
+function button(label: string): HTMLButtonElement {
+    const found = buttonOrNull(label);
+    if (!found) throw new Error(`no ${label} button`);
+    return found;
+}
+
+function alertText(): string | null {
+    return document.querySelector('[role="alert"]')?.textContent ?? null;
 }

@@ -1,10 +1,22 @@
 // The App passwords card on Space's Integrations page: the passwords an external client such as Thunderbird signs in
 // with, a form that generates a new one and shows it once, and a delete that asks first, since a deleted password
-// can't be brought back and every client using it stops signing in.
+// can't be brought back and every client using it stops signing in. A member without a password whose session is too
+// old for a new one is asked to confirm with SSO, which brings them back to this page, and a confirm that failed says
+// why in fixed words.
 
-import { useAppPasswords, useCreateAppPassword, useDeleteAppPassword } from '@workspace/lib/auth';
+import { getErrorMessage } from '@workspace/lib/api-error';
+import {
+    isRefusedSsoAddress,
+    isStaleSession,
+    ssoErrorMessage,
+    useAppPasswords,
+    useCreateAppPassword,
+    useDeleteAppPassword,
+    useSsoSignIn,
+} from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -17,23 +29,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 
-export function AppPasswords() {
-    const { data: passwords, isLoading } = useAppPasswords();
+export function AppPasswords({ email, ssoError }: { email: string; ssoError?: string }) {
+    const { data: passwords } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
+    const confirmSignIn = useSsoSignIn({ confirm: true });
     const { pending, run } = useDialogPending();
     const deleteDialog = useDialogValue<{ id: string; name: string }>();
     const deleting = deleteDialog.value;
     const [name, setName] = useState('');
     const [newKey, setNewKey] = useState<string | null>(null);
+    const [mustConfirm, setMustConfirm] = useState(Boolean(ssoError));
+    const failure = isRefusedSsoAddress(confirmSignIn.error)
+        ? getErrorMessage(confirmSignIn.error)
+        : ssoError && ssoErrorMessage(ssoError);
 
     const handleCreate = async () => {
         if (!name.trim()) return false;
-        const { key } = await createAppPassword.mutateAsync(name.trim());
-        setNewKey(key);
-        setName('');
+        try {
+            const { key } = await createAppPassword.mutateAsync(name.trim());
+            setNewKey(key);
+            setName('');
+            setMustConfirm(false);
+        } catch (error) {
+            if (!isStaleSession(error)) throw error;
+            setMustConfirm(true);
+        }
     };
 
     return (
@@ -44,13 +68,12 @@ export function AppPasswords() {
                     App passwords
                 </CardTitle>
                 <CardDescription>
-                    App passwords let you connect external clients like Thunderbird without exposing your main password.
-                    Required when two-factor authentication is enabled.
+                    Apps such as Thunderbird sign in to Eigen with an app password of their own.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
                 {newKey && (
-                    <div className="rounded-md border bg-accent text-accent-foreground p-4 space-y-2">
+                    <Notice>
                         <p className="text-sm font-medium">
                             Copy this password now. You won't be able to see it again.
                         </p>
@@ -58,7 +81,28 @@ export function AppPasswords() {
                         <Button variant="outline" size="sm" onClick={() => setNewKey(null)}>
                             Done
                         </Button>
-                    </div>
+                    </Notice>
+                )}
+
+                {mustConfirm && (
+                    <Notice>
+                        <p className="text-sm font-medium">
+                            For your security, confirm with SSO, then generate the app password again.
+                        </p>
+                        {failure && (
+                            <Alert variant="destructive">
+                                <AlertDescription>{failure}</AlertDescription>
+                            </Alert>
+                        )}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            pending={confirmSignIn.isPending}
+                            onClick={() => confirmSignIn.mutate({ email })}
+                        >
+                            Confirm with SSO
+                        </Button>
+                    </Notice>
                 )}
 
                 <FormShell className="flex items-start gap-2" onSubmit={() => run(handleCreate)}>
@@ -76,7 +120,7 @@ export function AppPasswords() {
                     </Button>
                 </FormShell>
 
-                {!isLoading && passwords && passwords.length > 0 && (
+                {passwords && passwords.length > 0 && (
                     <>
                         <Separator />
                         <Table>
@@ -135,4 +179,8 @@ export function AppPasswords() {
             )}
         </Card>
     );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+    return <div className="rounded-md border bg-accent text-accent-foreground p-4 space-y-2">{children}</div>;
 }

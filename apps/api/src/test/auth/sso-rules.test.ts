@@ -9,11 +9,16 @@ import { validateSsoLogin } from '../../lib/auth/sso';
 import { updateServerConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestUser, getTestContext, newDomain } from '../setup';
-import { registerProvider, setOrgRole } from '../sso-test-helpers';
+import { LOGIN_PAGE, registerProvider, setOrgRole, startSignIn } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
-function sso(action: ValidateUserInfoSource['action'], providerId: string): ValidateUserInfoSource {
-    return { method: 'sso-oidc', action, sso: { providerId } };
+// A login as better-auth hands it to the guards: the address lower-cased, and the login system's claims as they came.
+function login(
+    action: ValidateUserInfoSource['action'],
+    providerId: string,
+    user: { id?: string; email: string },
+): Parameters<typeof validateSsoLogin>[0] {
+    return { user, source: { method: 'sso-oidc', action, sso: { providerId, profile: { email: user.email } } } };
 }
 
 // Eigen's own code reaches the plugin through auth.api; over HTTP only a provider's callback is open.
@@ -60,14 +65,68 @@ describe('the closed plugin routes', () => {
     test("a provider's callback and the sign-in start stay open", async () => {
         const callback = await app.handle(new Request(`http://localhost/auth/sso/callback/${crypto.randomUUID()}`));
         expect(callback.status).not.toBe(404);
-        const start = await app.handle(
+        const start = await startSignIn(crypto.randomUUID());
+        expect(await start.text()).toContain('No provider found');
+    });
+
+    const start = (type: string, body: string) =>
+        app.handle(
             new Request('http://localhost/auth/sign-in/sso', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ providerId: crypto.randomUUID(), callbackURL: 'http://localhost/' }),
+                headers: { 'Content-Type': type },
+                body,
             }),
         );
-        expect(await start.text()).toContain('No provider found');
+    const refusal = 'Sign-in must return to a page of this server';
+
+    test("the sign-in start returns only to a page on this server's own addresses", async () => {
+        const providerId = crypto.randomUUID();
+        const asJson = (body: object) => start('application/json', JSON.stringify({ providerId, ...body }));
+        const pages = { callbackURL: LOGIN_PAGE, errorCallbackURL: LOGIN_PAGE };
+        // As long as a way back may be; one character more is refused.
+        const longest = 'http://localhost:3004/space/services?q='.padEnd(8192, 'x');
+        // A browser's address is in canonical form. The state would store anything else escaped, longer than it is.
+        const withCharacter = (code: number) => `${LOGIN_PAGE}?redirect=/space/${String.fromCharCode(code)}`;
+        const encoded = `${LOGIN_PAGE}?redirect=${encodeURIComponent(String.fromCharCode(0x4e00).repeat(900))}`;
+        for (const [what, body] of [
+            ['no way back for a failure', { callbackURL: LOGIN_PAGE }],
+            ['another site', { ...pages, callbackURL: 'https://evil.example/space/login' }],
+            ['another site for a failure', { ...pages, errorCallbackURL: 'https://evil.example/space/login' }],
+            ['another site for a new member', { ...pages, newUserCallbackURL: 'https://evil.example/login' }],
+            ["the login system's own site", { ...pages, callbackURL: `${SSO_STUB_ORIGIN}/space/login` }],
+            ['a path', { ...pages, callbackURL: '/space/login' }],
+            ['a way back past the cap', { ...pages, errorCallbackURL: `${longest}x` }],
+            ['a way back that is no text', { ...pages, callbackURL: 42 }],
+            ['a control character', { ...pages, callbackURL: withCharacter(0x1) }],
+            ['a lone surrogate', { ...pages, errorCallbackURL: withCharacter(0xd800) }],
+            ['a character past ASCII', { ...pages, newUserCallbackURL: withCharacter(0x4e00) }],
+            ['a quote', { ...pages, callbackURL: withCharacter(0x22) }],
+            ['a backslash, which canonical form keeps in a query', { ...pages, errorCallbackURL: withCharacter(0x5c) }],
+            ['a space', { ...pages, callbackURL: withCharacter(0x20) }],
+            ['a host in capitals', { ...pages, callbackURL: 'http://LOCALHOST:3004/space/login' }],
+        ] as const) {
+            const res = await asJson(body);
+            const refused = (await res.text()).includes(refusal);
+            expect({ what, status: res.status, refused }).toEqual({ what, status: 400, refused: true });
+        }
+        for (const body of [
+            pages,
+            { callbackURL: 'http://localhost:3004/space/services?error=access_denied', errorCallbackURL: longest },
+            { ...pages, newUserCallbackURL: 'http://localhost:3001/mail/box/inbox' },
+            { ...pages, callbackURL: encoded },
+        ]) {
+            expect(await (await asJson(body)).text()).toContain('No provider found');
+        }
+    });
+
+    // better-call reads a type that names both a form and JSON as a form, so the hook sees what the plugin will use.
+    test('a form body is held to the same rule', async () => {
+        const providerId = crypto.randomUUID();
+        const type = 'application/x-www-form-urlencoded, application/json';
+        const form = (callbackURL: string) =>
+            start(type, new URLSearchParams({ providerId, callbackURL, errorCallbackURL: LOGIN_PAGE }).toString());
+        expect(await (await form('https://evil.example/space/login')).text()).toContain(refusal);
+        expect(await (await form(LOGIN_PAGE)).text()).toContain('No provider found');
     });
 
     // A promotion ends the sessions of an account that has an SSO login, so unlinking it first would keep them.
@@ -123,29 +182,57 @@ describe('the SSO login guards', () => {
         await registerProvider(ctx.alice.user.sessionToken, providerId, domain);
         // A guest from before the domain became a member domain.
         guest = await createGuestUser(`guest-${crypto.randomUUID()}@${domain}`);
+        setProven(true);
         await updateServerConfig({ memberDomains: { [domain]: true } });
     });
 
+    function setProven(domainVerified: boolean): void {
+        getAuthDrizzleDb()
+            .update(ssoProvider)
+            .set({ domainVerified })
+            .where(eq(ssoProvider.providerId, providerId))
+            .run();
+    }
+
     test('an address on the provider domain may create an account', async () => {
-        const result = await validateSsoLogin({
-            user: { email: `new@${domain}` },
-            source: sso('create-user', providerId),
-        });
-        expect(result).toBeUndefined();
+        expect(await validateSsoLogin(login('create-user', providerId, { email: `new@${domain}` }))).toBeUndefined();
+    });
+
+    // A removal marks the provider unproven first, so a sign-in at its last moment leaves nothing behind.
+    test('a provider that is no longer proven signs nobody in', async () => {
+        setProven(false);
+        try {
+            for (const action of ['create-user', 'sign-in', 'link-account'] as const) {
+                const result = await validateSsoLogin(login(action, providerId, { email: `new@${domain}` }));
+                expect({ action, error: result?.error }).toEqual({ action, error: 'address_not_allowed' });
+            }
+        } finally {
+            setProven(true);
+        }
     });
 
     test('an address off the provider domain, on a subdomain of it, or with a second @ is refused', async () => {
         for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is', `jan@other.org@${domain}`]) {
-            const result = await validateSsoLogin({ user: { email }, source: sso('create-user', providerId) });
+            const result = await validateSsoLogin(login('create-user', providerId, { email }));
             expect(result?.error).toBe('address_not_allowed');
+        }
+    });
+
+    test('an email claim that is no single text is refused', async () => {
+        const email = `new@${domain}`;
+        for (const claim of [[email], undefined, 42]) {
+            const signIn = login('create-user', providerId, { email });
+            const result = await validateSsoLogin({
+                ...signIn,
+                source: { ...signIn.source, sso: { providerId, profile: { email: claim } } },
+            });
+            expect({ claim, error: result?.error }).toEqual({ claim, error: 'address_not_allowed' });
         }
     });
 
     test('the owner and an org admin are refused, also as a list; user.role grants nothing', async () => {
         const owner = { id: ctx.alice.user.id, email: `alice@${domain}` };
-        expect((await validateSsoLogin({ user: owner, source: sso('sign-in', providerId) }))?.error).toBe(
-            'password_required',
-        );
+        expect((await validateSsoLogin(login('sign-in', providerId, owner)))?.error).toBe('password_required');
         for (const [label, refused] of [
             ['org admin', true],
             ['org admin,member', true],
@@ -153,12 +240,12 @@ describe('the SSO login guards', () => {
             ['user user,admin', false],
         ] as const) {
             const person = await createTestUser(`p-${crypto.randomUUID()}@${domain}`, 'testpassword123', label);
-            const login = { user: { id: person.id, email: person.email }, source: sso('sign-in', providerId) };
-            expect(await validateSsoLogin(login)).toBeUndefined();
+            const signIn = login('sign-in', providerId, { id: person.id, email: person.email });
+            expect(await validateSsoLogin(signIn)).toBeUndefined();
             const [field, role] = label.split(' ');
             if (field === 'org') setOrgRole(person.id, role ?? '');
             else getAuthDrizzleDb().update(userSchema).set({ role }).where(eq(userSchema.id, person.id)).run();
-            expect({ label, error: (await validateSsoLogin(login))?.error }).toEqual({
+            expect({ label, error: (await validateSsoLogin(signIn))?.error }).toEqual({
                 label,
                 error: refused ? 'password_required' : undefined,
             });
@@ -167,10 +254,7 @@ describe('the SSO login guards', () => {
 
     test('a guest is never linked', async () => {
         for (const action of ['sign-in', 'link-account'] as const) {
-            const result = await validateSsoLogin({
-                user: { id: guest.id, email: guest.email },
-                source: sso(action, providerId),
-            });
+            const result = await validateSsoLogin(login(action, providerId, { id: guest.id, email: guest.email }));
             expect(result?.error).toBe('address_not_allowed');
         }
     });

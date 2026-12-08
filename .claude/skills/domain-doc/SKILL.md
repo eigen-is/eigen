@@ -24,7 +24,7 @@ What, then why, then where. One idea per section.
 
 ## What we could add next
 
-A few bullets, one line each: what the domain could gain, then a link to its ROADMAP section.
+A few bullets, one line each: what the domain could gain, then a link to its ROADMAP section. One exception, the owner's: SSO.md keeps SSO's open work as rows in this section, and the roadmap points there.
 
 ## See also
 ```

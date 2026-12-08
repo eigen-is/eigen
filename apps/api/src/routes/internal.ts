@@ -1,10 +1,9 @@
-// The routes that other containers of the install call, not browsers or apps. The mail server checks a mail
-// login against them, and the queue monitor reports a mail backlog. Both only answer to requests from the same
-// machine.
+// The routes that other containers of the install call, not browsers or apps, such as the mail server checking a
+// mail login. They answer only to a caller on a trusted network that did not come through the proxy.
 
 import { MAIL_QUEUE_BACKLOG_TAG } from '@workspace/lib/notification/tags';
 import { Elysia, t } from 'elysia';
-import { requireLocalhost } from '../lib/auth/access';
+import { requireLocalhost, requireMailbox } from '../lib/auth/access';
 import { verifyProtocolAuth } from '../lib/auth/protocol-auth';
 import { refuseShutHome } from '../lib/home';
 import { alertOwner } from '../lib/user/alert-owner';
@@ -15,6 +14,7 @@ export const internalRouter = new Elysia({ name: 'internal' })
         async ({ body, request, server }) => {
             requireLocalhost(request, server);
             const user = await verifyProtocolAuth(body.email, body.password, body.ip);
+            requireMailbox(user);
             // After a yes Dovecot creates the Maildir's missing folders, which would remake a home that a restore or a
             // deletion is moving. The mail server takes this refusal as a temporary failure, so the client retries.
             refuseShutHome(user.id);
