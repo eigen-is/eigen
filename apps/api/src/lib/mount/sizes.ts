@@ -1,9 +1,10 @@
 // The sizes of one mount: the bytes and the number of its files, and the size of each folder, which its
-// paths row caches. A write clears the cached size of every folder above it, and the next read of such a
-// folder computes it again and stores it. Mount calls these for its own writes and for Drive, such as for
-// the quota, and its sibling modules, such as trash, clear sizes after theirs.
+// paths row caches. A move shifts the cached size of every folder above it by what it moved, any other
+// write clears them, and the next read of a cleared folder computes it again and stores it. Mount calls
+// these for its own writes and for Drive, such as for the quota, and trash clears sizes after its writes.
 
 import type { MountInfo } from '@workspace/lib/types/mount';
+import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
@@ -30,19 +31,16 @@ export async function invalidateAncestorsOf(mount: Mount, pathId: string): Promi
 export async function invalidateSizesFrom(mount: Mount, parentId: string | null): Promise<void> {
     if (!parentId) return;
     try {
-        await mount.db.run(sql`
-            WITH RECURSIVE ancestors(id) AS (
-                SELECT ${parentId} AS id
-                UNION ALL
-                SELECT p.parentId FROM paths p
-                    JOIN ancestors a ON p.id = a.id
-                    WHERE p.parentId IS NOT NULL
-            )
-            UPDATE paths SET size = NULL WHERE id IN (SELECT id FROM ancestors)
-        `);
+        await mount.db.run(sql`${chainFrom(parentId)} UPDATE paths SET size = NULL WHERE id IN (SELECT id FROM chain)`);
     } catch (e) {
         console.error(`[Mount] Could not invalidate the folder sizes from ${parentId}:`, e);
     }
+}
+
+// Adds delta to the cached size of parentId and of every folder above it, for a writer that knows its delta, such
+// as a move. A cleared size stays cleared, as NULL plus delta is NULL.
+export function shiftSizesFrom(tx: Tx<typeof schema>, parentId: string, delta: number): void {
+    tx.run(sql`${chainFrom(parentId)} UPDATE paths SET size = size + ${delta} WHERE id IN (SELECT id FROM chain)`);
 }
 
 export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): number {
@@ -66,4 +64,14 @@ export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): 
 
     tx.update(paths).set({ size: total }).where(eq(paths.id, folderId)).run();
     return total;
+}
+
+// The folder parentId and every folder above it, as the CTE `chain`.
+function chainFrom(parentId: string): SQL {
+    return sql`
+        WITH RECURSIVE chain(id) AS (
+            SELECT ${parentId} AS id
+            UNION ALL
+            SELECT p.parentId FROM paths p JOIN chain c ON p.id = c.id WHERE p.parentId IS NOT NULL
+        )`;
 }

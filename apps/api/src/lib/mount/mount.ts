@@ -659,10 +659,6 @@ export class Mount {
         // parent changes, and then the index can't fire.
         let targetName = updates.name ?? '';
 
-        // The folder a move takes the row out of. It is read in the transaction that moves the row, so
-        // a racing move can't make it stale, and the right folder sizes get cleared.
-        let oldParentId: string | null = null;
-
         // Both branches below write the row this way. On `local` it runs once the bytes have moved, so
         // a refused disk rename writes nothing.
         const writeRow = async (): Promise<void> => {
@@ -686,13 +682,18 @@ export class Mount {
                     // and the UPDATE.
                     this.db.transaction((tx) => {
                         this.assertMovableInTx(tx, pathId, targetParentId);
-                        const old = tx
+                        // Read in the transaction that moves the row, so a racing move can't shift the wrong folders.
+                        const oldParentId = tx
                             .select({ parentId: paths.parentId })
                             .from(paths)
                             .where(eq(paths.id, pathId))
-                            .get();
-                        oldParentId = old?.parentId ?? null;
+                            .get()?.parentId;
                         tx.update(paths).set(set).where(eq(paths.id, pathId)).run();
+                        if (oldParentId && targetParentId && oldParentId !== targetParentId) {
+                            const size = sizes.computeFolderSizeInTx(tx, pathId);
+                            sizes.shiftSizesFrom(tx, oldParentId, -size);
+                            sizes.shiftSizesFrom(tx, targetParentId, size);
+                        }
                     });
                 }
             } catch (e) {
@@ -752,10 +753,6 @@ export class Mount {
         }
 
         if (!wroteUnderLock) await writeRow();
-        if (updates.parentId !== undefined) {
-            await this.invalidateSizesFrom(oldParentId);
-            await this.invalidateSizesFrom(updates.parentId);
-        }
 
         // getPath, not getActivePath, because collab still updates a trashed document's row while it closes.
         const updated = await this.getPath(pathId);
