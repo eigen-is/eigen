@@ -49,9 +49,15 @@ const email = (id: string, subject: string): EmailSummary => ({
 });
 const EMAILS = [email('m1', 'Plans'), email('m2', 'Budget')];
 
-type ListProps = { cursorIndex: number; emails?: EmailSummary[]; hasMore?: boolean; onLoadMore?: () => void };
+type ListProps = {
+    cursorIndex: number;
+    emails?: EmailSummary[];
+    hasMore?: boolean;
+    onLoadMore?: () => void;
+    error?: Error;
+};
 
-function List({ cursorIndex, emails = EMAILS, hasMore, onLoadMore }: ListProps) {
+function List({ cursorIndex, emails = EMAILS, hasMore, onLoadMore, error }: ListProps) {
     const selection = useListSelection({ items: emails, getId: (e) => e.id });
     return createElement(EmailList, {
         orderedEmails: emails,
@@ -62,6 +68,7 @@ function List({ cursorIndex, emails = EMAILS, hasMore, onLoadMore }: ListProps) 
         onReply: () => {},
         hasMore,
         onLoadMore,
+        error,
     });
 }
 
@@ -138,4 +145,20 @@ test('a list with no rows that goes on loads its next page and shows no empty st
     ));
     expect(loads).toBe(1);
     expect(document.body.textContent).not.toContain('No emails found');
+});
+
+// A load that failed for good, such as a folder deleted elsewhere, would otherwise be asked for again forever.
+test('a list with no rows whose load failed asks for no more', async () => {
+    let loads = 0;
+    const onLoadMore = () => loads++;
+    const error = new Error('Mailbox not found');
+    ({ unmount } = await renderInDocument(
+        createElement(
+            AuthProvider,
+            null,
+            createElement(List, { cursorIndex: -1, emails: [], hasMore: true, onLoadMore, error }),
+        ),
+    ));
+    expect(loads).toBe(0);
+    expect(document.body.textContent).toContain('Could not load emails.');
 });
