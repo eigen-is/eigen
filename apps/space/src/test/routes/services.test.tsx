@@ -1,5 +1,6 @@
 // A confirm with SSO comes back to the Integrations page, with the code of its failure when it failed.
-// The App passwords card shows that code's fixed words, and the code leaves the URL, so a reload doesn't show it again.
+// The App passwords card shows that code's fixed words, and the code leaves the URL with its description, so a reload
+// doesn't show it again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -49,7 +50,9 @@ afterEach(() => unmount());
 test("a failed confirm's code shows in the App passwords card, in fixed words, and leaves the URL", async () => {
     const router = createRouter({
         routeTree,
-        history: createMemoryHistory({ initialEntries: ['/services?error=access_denied'] }),
+        history: createMemoryHistory({
+            initialEntries: ['/services?error=access_denied&error_description=Call%20555-0100'],
+        }),
         context: { auth },
     });
     await router.load();
@@ -58,5 +61,6 @@ test("a failed confirm's code shows in the App passwords card, in fixed words, a
 
     expect(rendered.container.textContent).toContain('Sign-in was cancelled.');
     expect(rendered.container.textContent).toContain('Confirm with SSO');
+    expect(rendered.container.textContent).not.toContain('555-0100');
     expect(router.state.location.searchStr).toBe('');
 });

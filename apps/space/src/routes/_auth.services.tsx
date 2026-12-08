@@ -2,7 +2,7 @@
 // and the app passwords those apps sign in with. A confirm with SSO comes back here, with the code of its failure
 // when it failed, for the App passwords card to show. Mail's card shows only to a user with a mailbox here.
 
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
 import { useCalendars } from '@workspace/lib/calendar';
 import { useMounts } from '@workspace/lib/drive';
@@ -12,33 +12,23 @@ import { teamOwnerId } from '@workspace/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
+import { useReturnedSsoError } from '@workspace/ui/hooks/use-returned-sso-error';
 import { Calendar, FolderTree, Mail, UsersRound } from 'lucide-react';
-import { useEffect } from 'react';
-import { z } from 'zod';
 import { AppPasswords } from '../components/space/app-passwords';
 
 export const Route = createFileRoute('/_auth/services')({
     component: ServicesComponent,
-    validateSearch: z.object({ error: z.string().optional().catch(undefined) }),
 });
 
 function ServicesComponent() {
     const { user } = Route.useRouteContext();
-    const { error } = Route.useSearch();
-    const navigate = useNavigate();
+    const { error } = useReturnedSsoError();
     const hasMailbox = useHasMailbox();
     const webdavBase = `${API_HOST}/webdav`;
     const { data: personalMounts } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
     const { data: calendars } = useCalendars(user.id);
     const { data: teams } = useMyTeams();
-
-    // Dropped once the card holds it, so a reload doesn't show it again.
-    useEffect(() => {
-        if (error !== undefined) {
-            navigate({ to: Route.fullPath, search: (prev) => ({ ...prev, error: undefined }), replace: true });
-        }
-    }, [error, navigate]);
 
     return (
         <SettingsPage title="Integrations">

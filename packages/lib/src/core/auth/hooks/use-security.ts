@@ -1,15 +1,15 @@
 // The user's own security settings, through better-auth's client: whether the account has a password at all, changing
-// it, and turning two-factor authentication on, checking its codes and turning it off. Space's security pages and its
-// two-factor sign-in step call them. A refusal carries better-auth's status and words. A wrong code is the form's to
-// show under its field, so no toast; a sign-in step that expired is a toast that says so.
+// it, and whether two-factor authentication is on, turning it on, checking its codes and turning it off. Space's
+// security pages and its two-factor sign-in step call them. A refusal carries better-auth's status and words. A wrong
+// code is the form's to show under its field, so no toast; a sign-in step that expired is a toast that says so.
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
-import { loginKeys } from './keys';
+import { loginKeys, twoFactorKeys } from './keys';
 import { authClient } from './use-auth-client';
 
 // better-auth refuses a code that isn't the current one, or a backup code already used, with a 401.
@@ -42,6 +42,24 @@ export function useHasPassword() {
         select: (logins) => logins.some((login) => login.providerId === CREDENTIAL_PROVIDER_ID),
         enabled: !!userId,
         staleTime: STALE_TIME.FIVE_MINUTES,
+    });
+}
+
+// Read again on every visit, since turning it on or off changes the session, but never while the page is open: setup's
+// last step still shows the backup codes once it is on.
+export function useTwoFactorEnabled() {
+    const { user } = useAuth();
+    const userId = user?.id ?? '';
+    return useQuery({
+        queryKey: twoFactorKeys.enabled(userId),
+        queryFn: async () => {
+            const result = await authClient.getSession();
+            if (result.error) throw authFailure(result.error, 'Failed to load two-factor authentication');
+            return result.data?.user.twoFactorEnabled ?? false;
+        },
+        enabled: !!userId,
+        staleTime: Infinity,
+        refetchOnMount: 'always',
     });
 }
 
@@ -94,6 +112,7 @@ export function useVerifyBackupCode() {
 }
 
 export function useDisable2FA() {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (password: string) => {
             const result = await authClient.twoFactor.disable({ password });
@@ -101,6 +120,7 @@ export function useDisable2FA() {
             return result.data;
         },
         onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
             toast.success('Two-factor authentication disabled');
         },
         onError: onMutationError,

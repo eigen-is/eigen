@@ -7,10 +7,10 @@ import {
     SIDEBAR_MAILBOXES,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
+import { useMailboxes, useMoveEmails } from '@workspace/lib/mail';
 import { CUSTOM_MAILBOX_ICON, MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
-import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { StorageUsage } from '@workspace/ui/components/home';
-import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
+import { SidebarBody, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { DroppableSidebarItem } from '@workspace/ui/components/layout/sidebar/droppable-sidebar-item';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -37,15 +37,12 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
     unread: 0,
 }));
 
-type EmailSidebarProps = {
-    condensed?: boolean;
+export function EmailSidebar({ condensed }: { condensed: boolean }) {
     // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
-    mailboxes?: readonly MaildirMailbox[];
-    isLoading?: boolean;
-    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
-};
+    const { data: mailboxes, isLoading } = useMailboxes();
+    const moveEmails = useMoveEmails();
+    const moveTo = (ids: string[], mailbox: string) => moveEmails.mutate({ ids, mailbox });
 
-export function EmailSidebar({ condensed = false, mailboxes, isLoading = false, onMoveToFolder }: EmailSidebarProps) {
     // The special mailboxes in sidebar order, or the defaults without counts until a list arrives.
     const standardMailboxList = useMemo(() => {
         if (!mailboxes) return defaultMailboxes;
@@ -85,14 +82,14 @@ export function EmailSidebar({ condensed = false, mailboxes, isLoading = false, 
 
             <SidebarSection condensed={condensed} loading={isLoading}>
                 {standardMailboxList.map((item) => (
-                    <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={onMoveToFolder} />
+                    <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={moveTo} />
                 ))}
             </SidebarSection>
 
             {customMailboxList.length > 0 && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'Folders'}>
                     {customMailboxList.map((item) => (
-                        <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={onMoveToFolder} />
+                        <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={moveTo} />
                     ))}
                 </SidebarSection>
             )}
@@ -109,20 +106,16 @@ function MailboxRow({
 }: {
     item: SidebarMailbox;
     condensed: boolean;
-    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+    onMoveToFolder: (emailIds: string[], mailbox: string) => void;
 }) {
-    const label = item.unread > 0 ? `${item.name} (${item.unread})` : item.name;
-    if (onMoveToFolder) {
-        return (
-            <DroppableSidebarItem
-                icon={item.icon}
-                label={label}
-                to={item.href}
-                condensed={condensed}
-                acceptTypes={['email']}
-                onDrop={(data) => onMoveToFolder(data.ids, item.path)}
-            />
-        );
-    }
-    return <SidebarItem icon={item.icon} label={label} to={item.href} condensed={condensed} />;
+    return (
+        <DroppableSidebarItem
+            icon={item.icon}
+            label={item.unread > 0 ? `${item.name} (${item.unread})` : item.name}
+            to={item.href}
+            condensed={condensed}
+            acceptTypes={['email']}
+            onDrop={(data) => onMoveToFolder(data.ids, item.path)}
+        />
+    );
 }

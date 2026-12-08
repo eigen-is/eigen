@@ -16,7 +16,8 @@ const deleteAppPassword = { mutateAsync: mock(async (_keyId: string) => ({ succe
 const ssoSignIn = { mutate: mock((_start: { email: string }) => {}), isPending: false };
 // What the server answers a confirm's start, kept as the mutation's error the way useSsoSignIn's own would be.
 let ssoStartAnswer: Error | null = null;
-const ssoPages: (string | undefined)[] = [];
+// The options each render gave the SSO hook.
+const ssoOptions: ({ confirm: boolean } | undefined)[] = [];
 const PASSWORDS = [{ id: 'k1', name: 'Thunderbird', createdAt: new Date('2026-11-01'), lastRequest: null }];
 const EMAIL = 'anouk@acme.example';
 afterEach(() => {
@@ -25,7 +26,7 @@ afterEach(() => {
     deleteAppPassword.mutateAsync.mockClear();
     ssoSignIn.mutate.mockClear();
     ssoStartAnswer = null;
-    ssoPages.length = 0;
+    ssoOptions.length = 0;
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
@@ -35,8 +36,8 @@ mock.module('@workspace/lib/auth', () => ({
     useAppPasswords: () => ({ data: PASSWORDS }),
     useCreateAppPassword: () => createAppPassword,
     useDeleteAppPassword: () => deleteAppPassword,
-    useSsoSignIn: (next?: string) => {
-        ssoPages.push(next);
+    useSsoSignIn: (options?: { confirm: boolean }) => {
+        ssoOptions.push(options);
         const [error, setError] = useState<Error | null>(null);
         const mutate = (start: { email: string }) => {
             ssoSignIn.mutate(start);
@@ -104,7 +105,7 @@ test('a delete asks first, and only Delete removes the password', async () => {
     expect(deleteAppPassword.mutateAsync.mock.calls).toEqual([['k1']]);
 });
 
-test('a create refused for an old session asks to confirm with SSO, which comes back here', async () => {
+test('a create refused for an old session asks to confirm with SSO, a new sign-in at the provider', async () => {
     refuseAsStale();
     await renderCard();
     await generate();
@@ -112,7 +113,7 @@ test('a create refused for an old session asks to confirm with SSO, which comes 
 
     await act(async () => button(CONFIRM).click());
     expect(ssoSignIn.mutate.mock.calls).toEqual([[{ email: EMAIL }]]);
-    expect(ssoPages.at(-1)).toBe(window.location.href);
+    expect(ssoOptions.at(-1)).toEqual({ confirm: true });
 });
 
 test('a confirm that came back failed says why in fixed words, and offers to confirm again', async () => {

@@ -30,6 +30,7 @@ import type { FieldValues, UseFormReturn } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useDialogPending } from '../../../hooks/use-dialog-pending';
+import { useReturnedSsoError } from '../../../hooks/use-returned-sso-error';
 import { Alert, AlertDescription } from '../../alert';
 import { Bar } from '../../braket/bar';
 import { Ket } from '../../braket/ket';
@@ -60,19 +61,10 @@ const guestCodeSchema = z.object({
     otp: z.string().min(6, 'Code must be 6 digits'),
 });
 
-export function LoginPage({
-    email: initialEmail,
-    error,
-    sso = true,
-}: {
-    email?: string;
-    error?: string;
-    sso?: boolean;
-} = {}) {
+export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
     const { appName } = useApp();
     const { data: config, isPending: isConfigPending } = usePublicConfig();
-    // The route drops the code from the URL once it is here, and the next try drops it from the page.
-    const [shownError, setShownError] = useState(error);
+    const { error, clearError } = useReturnedSsoError();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
@@ -87,13 +79,10 @@ export function LoginPage({
             );
         } else {
             formContent = (
-                <Tabs
-                    defaultValue={initialEmail && !error ? 'guest' : 'signin'}
-                    onSubmitCapture={() => setShownError(undefined)}
-                >
-                    {shownError && (
+                <Tabs defaultValue={initialEmail && !error ? 'guest' : 'signin'} onSubmitCapture={clearError}>
+                    {error && (
                         <Alert variant="destructive" className="mb-6">
-                            <AlertDescription>{ssoErrorMessage(shownError)}</AlertDescription>
+                            <AlertDescription>{ssoErrorMessage(error)}</AlertDescription>
                         </Alert>
                     )}
                     <TabsList className="w-full mb-6">

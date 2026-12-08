@@ -1,8 +1,8 @@
 // The admin's dialog for a new user account: name, address, role and password. The users table opens it, and its hook
 // creates the account on the server. A username goes on the server's mail domain, and a full address may be on an SSO
 // domain instead, where a member can sign in with SSO alone and gets no password. Otherwise it suggests a random
-// password the admin may edit or copy. Create with a field missing or wrong, such as a password that
-// is too short or an address the server already has, says so under that field and creates nothing.
+// password the admin may edit or copy. Create with a field missing or wrong, such as a password that is too short or
+// an address the server already has, says so under that field and creates nothing.
 
 import { useCreateUser } from '@workspace/lib/admin';
 import { AppError } from '@workspace/lib/api-error';
@@ -10,6 +10,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { AssignableRole } from '@workspace/lib/types/admin';
 import {
     addressDomain,
+    addressLocalPart,
     FIELD_MESSAGES,
     isSsoAddress,
     MIN_PASSWORD_LENGTH,
@@ -205,7 +206,7 @@ function addressProblem(
     if (!username) return FIELD_MESSAGES.usernameMissing;
     const address = memberAddress(username, mailDomain);
     const domain = addressDomain(address);
-    if (domain === mailDomain) return validateUsername(address.slice(0, address.lastIndexOf('@'))) ?? undefined;
+    if (domain === mailDomain) return validateUsername(addressLocalPart(address)) ?? undefined;
     if (!ssoDomains.includes(domain)) {
         return `Use an address on ${[...new Set([mailDomain, ...ssoDomains])].join(' or ')}`;
     }

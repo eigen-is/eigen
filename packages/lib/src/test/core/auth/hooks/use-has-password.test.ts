@@ -1,6 +1,5 @@
 // Whether the account has a password of its own, from its logins: a password login is better-auth's `credential`
-// account, and a member who signs in only by SSO has none. Until the logins are known the answer is unknown, so a
-// page hides nothing while it loads.
+// account, and a member who signs in only by SSO has none. Until the logins are known the answer is unknown.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../../../happy-dom';

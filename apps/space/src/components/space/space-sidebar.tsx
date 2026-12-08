@@ -61,7 +61,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 />
             </SidebarSection>
 
-            {hasPassword !== false && (
+            {hasPassword && (
                 <SidebarSection condensed={condensed}>
                     <SidebarItem
                         icon={<LockKeyholeIcon className="h-4 w-4" />}

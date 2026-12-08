@@ -1,13 +1,13 @@
 // Space's two-factor authentication page. With it off, it walks through the setup steps; with it on, it shows the
-// state and the form that turns it off again. It reads which from the session as it opens. Either way asks for the
-// password, so an account without one goes to Integrations, and until the page knows which it shows nothing.
+// state and the form that turns it off again. Either way asks for the password, so an account without one goes to
+// Integrations.
 
 import { createFileRoute, Navigate } from '@tanstack/react-router';
-import { authClient, useHasPassword } from '@workspace/lib/auth';
+import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { TwoFactorSecret } from '../components/space/fa2';
 import {
     TwoFactorCodesStep,
@@ -25,23 +25,12 @@ type SetupStep = 'qrcode' | 'verification' | 'recoverycodes';
 
 function TwoFaComponent() {
     const { data: hasPassword } = useHasPassword();
-    const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
+    const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
     // The secret the password step turned on, and the step after it that shows.
     const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
 
-    useEffect(() => {
-        authClient
-            .getSession()
-            .then(({ data }) => {
-                setTwoFactorEnabled(data?.user?.twoFactorEnabled ?? false);
-            })
-            .catch(() => {
-                setTwoFactorEnabled(false);
-            });
-    }, []);
-
     if (hasPassword === false) return <Navigate to="/services" replace />;
-    if (hasPassword === undefined || twoFactorEnabled === null) return null;
+    if (isPending) return null;
 
     if (twoFactorEnabled) {
         return (
@@ -52,7 +41,7 @@ function TwoFaComponent() {
                         <span>Two-factor authentication is enabled on your account.</span>
                     </div>
                     <Separator />
-                    <TwoFactorDisable onDisabled={() => setTwoFactorEnabled(false)} />
+                    <TwoFactorDisable />
                 </div>
             </SettingsPage>
         );

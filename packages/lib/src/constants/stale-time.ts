@@ -7,4 +7,5 @@ export const STALE_TIME = {
     ONE_MINUTE: 60_000,
     TWO_MINUTES: 2 * 60_000,
     FIVE_MINUTES: 5 * 60_000,
+    ONE_DAY: 24 * 60 * 60_000,
 } as const;

@@ -1,7 +1,7 @@
 // The /login route every app builds: its `redirect` param is the page a sign-in goes on to, the full URL the `_auth`
 // guard wrote, so a script URL or another site in it becomes the start page, and a visitor who already has a session
-// lands on a page of Eigen's own. A failed SSO sign-in's code is read once and leaves the URL, so a reload doesn't show
-// it again.
+// lands on a page of Eigen's own. A failed SSO sign-in's code is read once and leaves the URL with its description, so
+// a reload doesn't show it again.
 import { afterAll, expect, mock, test } from 'bun:test';
 import {
     createMemoryHistory,
@@ -87,23 +87,31 @@ test("a signed-in visitor goes on without a failed sign-in's code", async () => 
     expect(isRedirect(inApp) && inApp.options.search).toBeUndefined();
 });
 
-test("a failed sign-in's code is read from the search, and its free-text description is not", () => {
-    expect(
-        options.validateSearch.parse({ redirect: '/box/sent', error: 'account not linked', error_description: 'x' }),
-    ).toEqual({ redirect: '/box/sent', error: 'account not linked' });
-});
-
-test("a failed sign-in's code shows its sentence and leaves the URL, the rest of the search kept", async () => {
+async function openLogin(url: string) {
     const root = createRootRouteWithContext<{ auth: { isAuthenticated: boolean } }>()();
     const login = createRoute({ getParentRoute: () => root, path: '/login', ...createLoginRouteOptions() });
     const router = createRouter({
         routeTree: root.addChildren([login]),
-        history: createMemoryHistory({ initialEntries: ['/login?redirect=%2Fbox%2Fsent&error=access_denied'] }),
+        history: createMemoryHistory({ initialEntries: [url] }),
         context: { auth: { isAuthenticated: false } },
     });
     await router.load();
     const { unmount } = await renderInDocument(createElement(RouterProvider, { router }));
+    return { router, unmount };
+}
+
+test("a failed sign-in's code shows its sentence and leaves the URL with its description, the rest kept", async () => {
+    const { router, unmount } = await openLogin(
+        '/login?redirect=%2Fbox%2Fsent&error=access_denied&error_description=Call%20555-0100',
+    );
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Sign-in was cancelled.');
-    expect(router.state.location.search).toEqual({ redirect: '/box/sent' });
+    expect(router.state.location.searchStr).toBe('?redirect=%2Fbox%2Fsent');
+    await unmount();
+});
+
+test('a description without a code leaves the URL too, and shows nothing', async () => {
+    const { router, unmount } = await openLogin('/login?error_description=access_denied');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(router.state.location.searchStr).toBe('');
     await unmount();
 });

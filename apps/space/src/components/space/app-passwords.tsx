@@ -36,16 +36,16 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
     const { data: passwords } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
-    const confirmSignIn = useSsoSignIn(window.location.href);
+    const confirmSignIn = useSsoSignIn({ confirm: true });
     const { pending, run } = useDialogPending();
     const deleteDialog = useDialogValue<{ id: string; name: string }>();
     const deleting = deleteDialog.value;
     const [name, setName] = useState('');
     const [newKey, setNewKey] = useState<string | null>(null);
     const [mustConfirm, setMustConfirm] = useState(Boolean(ssoError));
-    // The route drops the code from the URL once it is here.
-    const [returnedFailure] = useState(ssoError && ssoErrorMessage(ssoError));
-    const failure = isRefusedSsoAddress(confirmSignIn.error) ? getErrorMessage(confirmSignIn.error) : returnedFailure;
+    const failure = isRefusedSsoAddress(confirmSignIn.error)
+        ? getErrorMessage(confirmSignIn.error)
+        : ssoError && ssoErrorMessage(ssoError);
 
     const handleCreate = async () => {
         if (!name.trim()) return false;
@@ -68,8 +68,7 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
                     App passwords
                 </CardTitle>
                 <CardDescription>
-                    App passwords let you connect external clients like Thunderbird without exposing your main password.
-                    Required when two-factor authentication is enabled.
+                    Apps such as Thunderbird sign in to Eigen with an app password of their own.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
