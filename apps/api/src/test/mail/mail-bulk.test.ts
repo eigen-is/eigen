@@ -261,6 +261,32 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         expect(named(archive)).toEqual([`${base}:2,FRS`]);
     });
 
+    test('takes a flag change it already has, and its row, event and count follow', async () => {
+        const mail = (await getHome(user.id)).mail;
+        const box = `Read-elsewhere-${Date.now()}`;
+        seedMaildirFolder(user.id, box);
+        const file = seedMaildirFile(user.id, box, `${Date.now()}.unread`, makeEml('Read in a mail app'), {
+            flags: '',
+        });
+        const [{ id }] = await mail.mailboxGet(box);
+        renameSync(file, `${file}S`);
+        const tab = await collectSSE(user.id);
+        let res: Response;
+        try {
+            res = await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
+        } finally {
+            tab.stop();
+        }
+
+        expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+        const changed = tab.events.filter(
+            (event) => event.type === SSEventType.MAIL_FLAGS_CHANGED && event.mail.messageId === id,
+        );
+        expect(changed.length).toBe(1);
+        expect(mail.messageGetSummary(id)?.isRead).toBe(true);
+        expect((await counts(box)).unread).toBe(0);
+    });
+
     test('is still deleted, and no sync brings it back', async () => {
         const reader = await createTestUser(`bulk-unlinked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Unlinked');
         await deliver('Keeps the inbox indexed', reader);

@@ -386,10 +386,10 @@ export class MaildirStore {
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
             }
-            return this.renameFiles(messageIds, (email) =>
+            return this.renameFiles(messageIds, (email, filename) =>
                 email.mailbox === targetMailbox
                     ? undefined
-                    : { mailbox: targetMailbox, filename: filenameWithFlags(email.filename, flags) },
+                    : { mailbox: targetMailbox, filename: filenameWithFlags(filename, flags) },
             );
         });
     }
@@ -399,22 +399,23 @@ export class MaildirStore {
         flags: Partial<Record<MailFlag, boolean>>,
     ): Promise<FileChanges<RenamedMessage>> {
         return this.storeLock.run(() =>
-            this.renameFiles(messageIds, (email) => {
-                const filename = filenameWithFlags(email.filename, flags);
+            this.renameFiles(messageIds, (email, onDisk) => {
+                const filename = filenameWithFlags(onDisk, flags);
                 return filename === email.filename ? undefined : { mailbox: email.mailbox, filename };
             }),
         );
     }
 
-    // Renames each message's file to where `destination` says, or skips it when that says nothing.
+    // Renames each message's file to where `destination` says, or skips it when that says nothing. A file an IMAP client
+    // already renamed to the target is renamed onto itself, so its stale row is still written.
     private renameFiles(
         messageIds: readonly string[],
-        destination: (email: EmailSummary) => { mailbox: string; filename: string } | undefined,
+        destination: (email: EmailSummary, filename: string) => { mailbox: string; filename: string } | undefined,
     ): Promise<FileChanges<RenamedMessage>> {
         return this.changeFiles(
             messageIds,
             async (email, filename) => {
-                const to = destination({ ...email, filename });
+                const to = destination(email, filename);
                 if (!to) return undefined;
                 const from = this.curOf(email.mailbox);
                 const target = this.curOf(to.mailbox);
