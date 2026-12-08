@@ -68,8 +68,7 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
                     App passwords
                 </CardTitle>
                 <CardDescription>
-                    App passwords let you connect external clients like Thunderbird without exposing your main password.
-                    Required when two-factor authentication is enabled.
+                    Apps such as Thunderbird sign in to Eigen with an app password of their own.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
