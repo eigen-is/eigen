@@ -209,7 +209,7 @@ export class Mount {
 
         // A temp file older than an hour is left over from an interrupted upload or a crash. A document's
         // crash-recovery copy stays.
-        tempFiles.cleanupStaleFiles(this, this.tmpDir, 60 * 60 * 1000, true);
+        tempFiles.cleanupStaleFiles(this, this.tmpDir, 60 * 60 * 1000);
         tempFiles.cleanupStaleFiles(this, this.previewsDir, 7 * 24 * 60 * 60 * 1000);
 
         const retentionDays = getServerSettings().quotas.trashRetentionDays;
