@@ -1,11 +1,12 @@
 // A CardDAV bulk sync broadcasts one contacts:contact-* per card, so the handler's job during a burst is to
 // refetch the list once — and the batched contacts:changed a whole-file import sends instead has to reach the
 // very same keys.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { contactKeys } from '../../../core/contacts/hooks/keys';
 import { handleContactsSSEvent } from '../../../core/contacts/sse-handlers';
+import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 
 // Record every queryKey passed to invalidateQueries. Recipe: the drive sse-handlers test.
 function trackingClient(): { queryClient: QueryClient; touched: readonly unknown[][] } {
@@ -71,5 +72,26 @@ describe('handleContactsSSEvent — burst', () => {
         await settle();
 
         expect(countKey(touched, contactKeys.lists(owner))).toBe(1);
+    });
+
+    // A phone syncing for minutes never pauses, and each refetch reloads the whole list.
+    test('a steady stream refetches the list once per max wait', () => {
+        const owner = 'owner-stream';
+        const { queryClient, touched } = trackingClient();
+        jest.useFakeTimers();
+        try {
+            for (let at = 0; at < 2 * BURST_MAX_WAIT_MS; at += 100) {
+                handleContactsSSEvent(
+                    { type: SSEventType.CONTACT_UPDATED, contactId: `card-${at}` },
+                    queryClient,
+                    owner,
+                );
+                jest.advanceTimersByTime(100);
+            }
+        } finally {
+            jest.useRealTimers();
+        }
+
+        expect(countKey(touched, contactKeys.lists(owner))).toBe(2);
     });
 });

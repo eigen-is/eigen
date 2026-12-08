@@ -6,7 +6,7 @@
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { onMutationError } from './api-error';
-import { debouncePerOwner } from './debounce-per-owner';
+import { BURST_MAX_WAIT_MS, debouncePerOwner } from './debounce-per-owner';
 
 export async function inTurns(
     ids: readonly string[],
@@ -37,10 +37,10 @@ export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly
     await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, predicate })));
 }
 
-// A burst of changes refetches once, 250 ms after its last one and at least every 5 s: every loaded page of a list
-// refetches, so a phone syncing for minutes would otherwise ask for hundreds a minute. A change still running under
-// the owner's mutation key holds it, since its own answer comes next. A list's fetch in flight may have read before the
-// change: a shown list's is cancelled, but a first load is waited for, or a steady stream would never let it end.
+// A burst of changes refetches once, 250 ms after its last one and at most a max wait after its first. A change still
+// running under the owner's mutation key holds it, since its own answer comes next. A list's fetch in flight may have
+// read before the change: a shown list's is cancelled, but a first load is waited for, or a steady stream would never
+// let it end.
 export function debounceBulkRefetch(
     mutationKey: (ownerId: string) => QueryKey,
     lists: (ownerId: string) => QueryKey,
@@ -58,6 +58,6 @@ export function debounceBulkRefetch(
             );
         },
         250,
-        5000,
+        BURST_MAX_WAIT_MS,
     );
 }

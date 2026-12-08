@@ -7,6 +7,10 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 
+// The max wait every stream of a domain shares: a refetch reloads every loaded page of an open list, so a shorter one
+// multiplies what a sync that runs for minutes asks of the server.
+export const BURST_MAX_WAIT_MS = 5000;
+
 export function debouncePerOwner(
     invalidate: (queryClient: QueryClient, ownerId: string) => void,
     delayMs: number,

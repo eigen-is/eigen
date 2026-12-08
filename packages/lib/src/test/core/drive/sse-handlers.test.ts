@@ -1,9 +1,10 @@
-import { afterAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, describe, expect, jest, mock, test } from 'bun:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { chatKeys } from '../../../core/chat/hooks/keys';
 import { collabKeys } from '../../../core/collab/hooks/keys';
+import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { driveKeys } from '../../../core/drive/hooks/keys';
 import { handleDriveSSEvent } from '../../../core/drive/sse-handlers';
 import { notificationKeys } from '../../../core/notification/hooks/keys';
@@ -189,6 +190,24 @@ test('a burst of uploads refetches the open folder listing once', async () => {
     await Bun.sleep(400);
     unsubscribe();
     expect(fetches).toBe(1);
+});
+
+// A 2,000-photo upload never pauses, and each refetch reloads the open folder.
+test('a steady stream of uploads refetches the listings once per max wait', () => {
+    const { queryClient, invalidated } = trackingClient();
+    jest.useFakeTimers();
+    try {
+        for (let at = 0; at < 2 * BURST_MAX_WAIT_MS; at += 100) {
+            const event = driveEvent(SSEventType.DRIVE_FILE_UPLOADED);
+            handleDriveSSEvent({ ...event, path: { ...event.path, id: `file-${at}` } }, queryClient, VIEWER);
+            jest.advanceTimersByTime(100);
+        }
+    } finally {
+        jest.useRealTimers();
+    }
+    const folders = JSON.stringify(driveKeys.folders(OWNER));
+
+    expect(invalidated.filter((key) => JSON.stringify(key) === folders)).toHaveLength(2);
 });
 
 // Emptying a trash of 500 items, or moving 500 files, sends one event per item too. The listings wait for the
