@@ -1,9 +1,9 @@
-// The contacts page lists the book, or a label's cards alone, sorted by first or last name, and a label that is gone
-// goes back to the book. A contact URL opens that contact beside the list; one whose contact is gone, deleted or never
-// there, says so in the detail, as Admin's users and teams do. The detail's Delete confirms first and keeps naming the
-// card while its dialog closes, and your own card offers no Delete at all. A delete of several cards is one request and
-// leaves the open one open, a selection that holds your own card deletes the others, and a label toggled on several
-// cards is one request too.
+// The contacts page lists the book, or a label's cards alone, sorted by first or last name but always named by the
+// full name, and a label that is gone goes back to the book. A contact URL opens that contact beside the list; one
+// whose contact is gone, deleted or never there, says so in the detail, as Admin's users and teams do. The detail's
+// Delete confirms first and keeps naming the card while its dialog closes, and your own card offers no Delete at all.
+// A delete of several cards is one request and leaves the open one open, a selection that holds your own card deletes
+// the others, and a label toggled on several cards is one request too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -148,11 +148,11 @@ test('a label that is gone, such as one just deleted, goes back to All contacts'
     expect(rows()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Me Myself']);
 });
 
-test('sorting by last name reorders the list and names each card last name first', async () => {
+test('sorting by last name reorders the list and keeps each card named as it is', async () => {
     await open('/book/all');
     await click(document.querySelector('.lucide-arrow-up-down')?.closest('button'));
     await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Last name'));
-    expect(rows()).toEqual(['Hopper, Grace', 'Lovelace, Ada', 'Myself, Me']);
+    expect(rows()).toEqual(['Grace Hopper', 'Ada Lovelace', 'Me Myself']);
 });
 
 test('an empty book says so', async () => {

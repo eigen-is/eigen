@@ -143,11 +143,7 @@ export function ContactsList({
                     return (
                         <UserItem
                             reference={emailReference(address)}
-                            name={
-                                sortBy === 'firstName'
-                                    ? contactFullName(contact)
-                                    : `${contact.lastName}, ${contact.firstName}`
-                            }
+                            name={contactFullName(contact)}
                             avatar={contact.avatar}
                             email={address}
                             className="flex-1"
