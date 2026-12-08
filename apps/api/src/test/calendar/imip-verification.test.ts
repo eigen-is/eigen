@@ -81,6 +81,24 @@ describe('iMIP sender authentication (unit)', () => {
         expect(verdict.verified).toBe(true);
     });
 
+    // OpenDKIM strips a forged header only when its authserv-id is written in plain ASCII, so only that form is ours.
+    test('our authserv-id written with a no-break space or a Kelvin sign is not ours', () => {
+        const nbsp = String.fromCharCode(0xa0);
+        const kelvin = String.fromCharCode(0x212a);
+        expect(request('alice@partner.com', `${nbsp}${authserv}; dkim=pass header.d=partner.com`).verified).toBe(false);
+        expect(request('alice@partner.com', `${authserv}${nbsp}; dkim=pass header.d=partner.com`).verified).toBe(false);
+        const kelvinVerdict = verifyImipSender(
+            [`${kelvin}eep.example; dkim=pass header.d=partner.com`],
+            'keep.example',
+            'partner.com',
+        );
+        expect(kelvinVerdict.verified).toBe(false);
+    });
+
+    test('our authserv-id with a version number is ours', () => {
+        expect(request('alice@partner.com', `${authserv} 1; dkim=pass header.d=partner.com`).verified).toBe(true);
+    });
+
     test('domainsAligned covers exact, subdomain, and unrelated', () => {
         expect(domainsAligned('partner.com', 'partner.com')).toBe(true);
         expect(domainsAligned('mail.partner.com', 'partner.com')).toBe(true);
