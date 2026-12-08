@@ -99,7 +99,7 @@ describe("names that differ only in a non-ASCII letter's case", () => {
     const writes: Record<string, (folderId: string, trashedId: string) => Promise<unknown>> = {
         create: (folderId) => upload(folderId, 'Ä.txt', 'second'),
         copy: async (folderId) =>
-            home.drive.receiveCopy(mount.id, folderId, mount, await elsewhere(), home.user, undefined),
+            home.drive.receiveCopy(mount.id, folderId, mount, await elsewhere(), home.user, undefined, { spent: 0 }),
         rename: async (folderId) => {
             const other = await upload(folderId, 'other.txt', 'second');
             return home.drive.renamePath(mount.id, other.id, 'Ä.txt', home.user);

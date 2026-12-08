@@ -12,7 +12,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { sql } from 'drizzle-orm';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
-import type { Mount } from '../../lib/mount';
+import { Mount } from '../../lib/mount';
 import { paths } from '../../lib/mount/schema';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -21,6 +21,7 @@ import {
     assertJson,
     authedRequest,
     bulkFailures,
+    capUserDrive,
     countLoopTurns,
     createTeam,
     createTestUser,
@@ -301,6 +302,69 @@ describe('A bulk copy', () => {
         });
         expect(await driveGetList(bob.sessionToken, bob.id, MOUNT, `folder/${bobRoot}`)).toEqual(before);
         expect(await driveGetList(alice.sessionToken, alice.id, MOUNT, `folder/${target.id}`)).toEqual([]);
+    });
+});
+
+// A bulk copy reads what is left of the target drive once, then takes each copy that lands off it, in the order of
+// the ids. A drive capped at 2 MB with three 400 KB files has room for two more of them.
+describe('A bulk copy near a full drive', () => {
+    const KB = 1024;
+
+    async function nearlyFull(names: readonly string[]) {
+        const user = await createTestUser(`bulk-room-${crypto.randomUUID()}@test.eigen.is`, 'pw-12345678', 'Room');
+        const root = (await driveGet<DrivePath>(user.sessionToken, user.id, MOUNT, 'root')).id;
+        const files: DrivePath[] = [];
+        for (const name of names) {
+            const bytes = new File([new Uint8Array(400 * KB)], name);
+            files.push(await driveUpload(user.sessionToken, user.id, MOUNT, root, bytes));
+        }
+        const restore = await capUserDrive(user.id, MOUNT, 2);
+        const to = { targetOwnerId: user.id, targetMountId: MOUNT, targetParentId: root };
+        const copy = (ids: string[]) => driveCopy(user.sessionToken, user.id, MOUNT, ids, to);
+        return { user, files, restore, copy };
+    }
+
+    test("reads the drive's file totals once, not once per item", async () => {
+        const { files, restore, copy } = await nearlyFull(['a.bin', 'b.bin']);
+        const totals = spyOn(Mount.prototype, 'getFileTotals');
+        try {
+            const { failed } = await assertJson<DriveCopyResult>(await copy(files.map((f) => f.id)));
+
+            expect(failed).toEqual([]);
+            expect(totals).toHaveBeenCalledTimes(1);
+        } finally {
+            totals.mockRestore();
+            await restore();
+        }
+    });
+
+    test('copies the items that fit and refuses the rest with the quota message', async () => {
+        const { files, restore, copy } = await nearlyFull(['a.bin', 'b.bin', 'c.bin']);
+        try {
+            const [a, b, c] = files;
+            const { failed, copies } = await assertJson<DriveCopyResult>(await copy([a.id, b.id, c.id]));
+
+            expect(copies.map((copied) => copied.name)).toEqual(['a (2).bin', 'b (2).bin']);
+            expect(failed).toEqual([{ id: c.id, message: 'Not enough storage left' }]);
+        } finally {
+            await restore();
+        }
+    });
+
+    test('an item whose write fails leaves its room to the items after it', async () => {
+        const { user, files, restore, copy } = await nearlyFull(['gone.bin', 'a.bin', 'b.bin']);
+        try {
+            const [gone, a, b] = files;
+            const { mount } = await (await getHome(user.id)).drive.resolveFile(MOUNT, gone.id);
+            expect(await mount.storage.delete(await mount.getStorageKey(gone.id))).toBe(true);
+
+            const { failed, copies } = await assertJson<DriveCopyResult>(await copy([gone.id, a.id, b.id]));
+
+            expect(failed).toEqual([{ id: gone.id, message: 'Stored data not found' }]);
+            expect(copies.map((copied) => copied.name)).toEqual(['a (2).bin', 'b (2).bin']);
+        } finally {
+            await restore();
+        }
     });
 });
 

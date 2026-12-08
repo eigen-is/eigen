@@ -32,7 +32,7 @@ import type { ReaderAccess } from './acl';
 import { callerOf, canReadFromAncestors, isRawDatabase, readerAccess } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
 import { eachPath } from './bulk';
-import type { ContentWriteOptions, ContentWriteResult, CopyTarget, Drive } from './drive';
+import type { ContentWriteOptions, ContentWriteResult, CopyBudget, CopyTarget, Drive } from './drive';
 import type { LockManager } from './lock-manager';
 
 // A `_user` or `_actor` in the middle of a parameter list only keeps the arguments after it where
@@ -364,11 +364,12 @@ export class SharedDrive {
         src: DrivePath,
         _user: User,
         check: CheckCopy | undefined,
+        budget: CopyBudget,
     ): Promise<DrivePath> {
         const memberships = await getMemberships(this.user.id);
         await this.requireRead(mountId, destParentId, memberships);
         await this.requireWrite(mountId, destParentId, memberships, 'No write permission on target folder');
-        return this.drive.receiveCopy(mountId, destParentId, source, src, this.user, check);
+        return this.drive.receiveCopy(mountId, destParentId, source, src, this.user, check, budget);
     }
 
     public async flushContainerDb(mountId: string, containerId: string): Promise<void> {

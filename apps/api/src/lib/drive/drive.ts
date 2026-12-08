@@ -46,10 +46,10 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
-import { enforceMaxUploadSize, enforceMountQuota } from '../config/enforcement';
+import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, storageGone } from '../core';
+import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount } from '../mount';
@@ -109,6 +109,10 @@ export type ContentWriteResult = { path: DrivePath; etag: string };
 
 // The folder a copy lands in, reached as the copying user reaches it.
 export type CopyTarget = { drive: DriveLike; mountId: string; parentId: string };
+
+// What one copy request may still write into its target drive: the room, read on its first item so the quota is
+// summed once per request, less the bytes of the copies that landed since.
+export type CopyBudget = { room?: number; spent: number };
 
 // A path a person's write changes, with its chain from the root as the access check read it.
 type ChangedPath = { path: DrivePath; chain: readonly DrivePath[] };
@@ -674,10 +678,11 @@ export class Drive {
     ): Promise<DriveCopyResult> {
         const source = this.getMount(mountId);
         const copies: DrivePath[] = [];
+        const budget: CopyBudget = { spent: 0 };
         const { failed } = await eachPath(this, mountId, ids, false, async (id) => {
             const check = await checkOf?.(id);
             const src = await source.getActivePath(id);
-            copies.push(await to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check));
+            copies.push(await to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check, budget));
         });
         return { failed, copies };
     }
@@ -696,7 +701,7 @@ export class Drive {
         const mount = this.getMount(mountId);
         const safeName = validateName(name);
         const src = await mount.getActivePath(srcPathId);
-        const tree = await this.checkedCopyTree(mount, src, mount, destParentId, check);
+        const tree = await this.checkedCopyTree(mount, src, mount, destParentId, check, { spent: 0 });
         const kept = await this.replaceOccupant(mount, destParentId, safeName, src, checkedId, user);
         return kept ?? this.writeCopy(mount, destParentId, safeName, tree, mount, user);
     }
@@ -709,13 +714,16 @@ export class Drive {
         src: DrivePath,
         user: User,
         check: CheckCopy | undefined,
+        budget: CopyBudget,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
         return this.withHomeHeld(async () => {
-            const tree = await this.checkedCopyTree(source, src, mount, destParentId, check);
-            return withFreeName(folderIn(mount, destParentId), cleanName(src.name), (freeName) =>
+            const tree = await this.checkedCopyTree(source, src, mount, destParentId, check, budget);
+            const copy = await withFreeName(folderIn(mount, destParentId), cleanName(src.name), (freeName) =>
                 this.writeCopy(mount, destParentId, freeName, tree, source, user),
             );
+            budget.spent += copySize(tree);
+            return copy;
         });
     }
 
@@ -727,6 +735,7 @@ export class Drive {
         target: Mount,
         parentId: string,
         check: CheckCopy | undefined,
+        budget: CopyBudget,
     ): Promise<CopyTree> {
         // The copy writes the parts of each document it brings, so the document rule is checked on its folder alone.
         await this.personParent(target, parentId, src.type);
@@ -734,12 +743,13 @@ export class Drive {
         if (source === target && (await source.isSelfOrDescendant(src.id, parentId))) {
             throw new ApiError(409, 'Cannot copy a folder into itself or its own descendant');
         }
-        // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit the
-        // target's free space, and a single file also the per-file upload cap, the same as an upload.
+        // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit what its
+        // request has left of the target's free space, and a single file also the per-file upload cap, as an upload.
         const tree = await source.listCopy(src.id);
         await check?.(tree);
         if (!isContainerType(src.type)) enforceMaxUploadSize(src.size);
-        await enforceMountQuota(this.owner.id, target.id, copySize(tree));
+        budget.room ??= await getMountRoom(this.owner.id, target.id);
+        if (budget.spent + copySize(tree) > budget.room) throw insufficientStorage();
         return tree;
     }
 

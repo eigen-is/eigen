@@ -800,7 +800,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 callerRoot.id,
                 new File(['mine'], 'mine.txt', { type: 'text/plain' }),
             );
-            const readLimit = spyOn(enforcement, 'enforceMountQuota');
+            const readLimit = spyOn(enforcement, 'getMountRoom');
             try {
                 const res = await copyFile(caller.sessionToken, caller.id, mountId, source.id, {
                     targetOwnerId: owner.id,

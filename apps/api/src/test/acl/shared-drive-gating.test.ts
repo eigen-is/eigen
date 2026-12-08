@@ -257,7 +257,7 @@ describe('SharedDrive gating enumeration', () => {
             call: async (sd) => {
                 const { drive } = await getHome(ctx.alice.user.id);
                 const { mount, path } = await drive.resolveFile(mountId, fileId);
-                return sd.receiveCopy(mountId, folderId, mount, path, charlie, undefined);
+                return sd.receiveCopy(mountId, folderId, mount, path, charlie, undefined, { spent: 0 });
             },
         },
         emailCollaborators: {
