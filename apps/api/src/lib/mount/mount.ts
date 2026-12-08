@@ -805,26 +805,15 @@ export class Mount {
         return null;
     }
 
-    // Deletes the folder and everything under it. It returns the deleted files, because only a file
-    // owns a thumbnail and an object, and those go after the rows.
+    // The parentId foreign key cascades the delete to everything under the folder. The files are read first, since a
+    // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
     private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const files: { id: string; file: string }[] = [];
-        const deleteBelow = (parentId: string): void => {
-            const children = tx
-                .select({ id: paths.id, type: paths.type, file: paths.file })
-                .from(paths)
-                .where(eq(paths.parentId, parentId))
-                .all();
-            for (const child of children) {
-                if (child.type === 'file') files.push({ id: child.id, file: child.file });
-                else deleteBelow(child.id);
-                tx.delete(paths).where(eq(paths.id, child.id)).run();
-            }
-        };
-        sizes.shiftSizesAround(tx, folderId, () => {
-            deleteBelow(folderId);
-            tx.delete(paths).where(eq(paths.id, folderId)).run();
-        });
+        const files = tx
+            .select({ id: paths.id, file: paths.file })
+            .from(paths)
+            .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
+            .all();
+        sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
         return files;
     }
 

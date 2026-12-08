@@ -301,6 +301,28 @@ describe('Mount (local-key storage)', () => {
         expect(existsSync(objectPath)).toBe(false);
     });
 
+    test('a delete of a deep tree takes every row and the object of the file at every level', async () => {
+        const top = await mount.createFolder(rootId, 'DeepToDelete');
+        const folders = [top];
+        const files: string[] = [];
+        for (let level = 0; level < 5; level++) {
+            const folder = folders[level];
+            for (const name of ['a.txt', 'b.txt']) {
+                files.push(await seedFile(mount, folder, name, 'text/plain', 1, Buffer.from(name)));
+            }
+            folders.push(await mount.createFolder(folder, `level-${level}`));
+        }
+        const objects = files.map((id, i) => join(mount.dataDir, buildStorageKey(id, i % 2 ? 'b.txt' : 'a.txt')));
+        expect(objects.every((object) => existsSync(object))).toBe(true);
+        const rootSize = (await mount.getRootFolder()).size;
+
+        await mount.deletePath(top);
+
+        for (const id of [...folders, ...files]) expect(await mount.getPath(id)).toBeNull();
+        expect(objects.some((object) => existsSync(object))).toBe(false);
+        expect((await mount.getRootFolder()).size).toBe(rootSize - files.length);
+    });
+
     test('breadcrumb returns full path', async () => {
         const folderId = await mount.createFolder(rootId, 'BreadcrumbParent');
         const childId = await mount.createFolder(folderId, 'BreadcrumbChild');
