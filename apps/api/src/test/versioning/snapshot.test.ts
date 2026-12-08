@@ -22,7 +22,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 describe('replaceContainerDataDb on an s3 mount', () => {
     test('keeps the row, and its bytes win over an earlier upload that lands after them', async () => {
-        const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, 'replace-s3');
+        const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, 'replace-s3');
         mounts.push(mount);
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);

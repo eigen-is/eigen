@@ -102,7 +102,7 @@ describe('Backup restore of an s3 mount', () => {
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
-        ({ mount } = createHomeFaultMount(home, MOUNT_ID, BACKING));
+        ({ mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING));
         await mount.init();
         registerFaultMount(home.drive, mount);
         metadataPath = join(home.homeDir, 'mounts', MOUNT_ID, 'metadata.db');
@@ -216,7 +216,7 @@ describe('Backup restore of an s3 mount', () => {
         const home = await getHome(userId);
         // A fresh Mount over the restored metadata.db and the same bucket: init reconciles the
         // pending rows and the queue drains them, exactly as it does after a server restart.
-        const { mount: restored } = createHomeFaultMount(home, MOUNT_ID, BACKING);
+        const { mount: restored } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await restored.init();
         try {
             await restored.uploadQueue?.drain({ flushNow: true });
@@ -243,7 +243,7 @@ describe('Backup restore of an s3 mount', () => {
         expect(error.message).toContain('interrupted mid-install');
 
         await restoreHome(artifact, userId, `restore-s3-again-${Date.now()}`);
-        const { mount: restored } = createHomeFaultMount(await getHome(userId), MOUNT_ID, BACKING);
+        const { mount: restored } = await createHomeFaultMount(await getHome(userId), MOUNT_ID, BACKING);
         await restored.init();
         try {
             await restored.uploadQueue?.drain({ flushNow: true });

@@ -71,7 +71,7 @@ A database that cannot be converted is logged with its ways out, and the walk go
 
 ## A migration lists what the mount must delete
 
-A migration sees only its own file, and deleting a path's bytes needs the mount's storage. So `metadata.db` v10 only lists the sheets of the format before 0.5.0, in `old_sheets`, and `Mount.init` deletes the listed paths when the mount next opens to serve: their rows in one transaction before anything reads the mount, their bytes in the background, so a bucket that does not answer holds up no open. A passive open, such as a backup of a mount that is switched off, deletes nothing and the list waits.
+A migration sees only its own file, and deleting a path's bytes needs the mount's storage. So `metadata.db` v10 only lists the sheets of the format before 0.5.0, in `old_sheets`, and `Mount.init` deletes the listed paths when the mount next opens to serve: their rows in one transaction before anything reads the mount, their bytes in the background, so a bucket that does not answer holds up no open. A mount that is only opened (`Mount.open` with no `init`), such as a backup of a mount that is switched off, deletes nothing and the list waits.
 
 The list is written once per file. A sheet made since is never on it, so the delete cannot repeat when the update pass runs again. On `local` the background job takes the tree lock before the mount serves, because a create of a deleted sheet's name writes under the same folder ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)).
 

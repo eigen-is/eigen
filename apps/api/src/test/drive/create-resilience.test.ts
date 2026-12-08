@@ -41,7 +41,7 @@ beforeAll(async () => {
     const home = await getHome(ownerId);
     drive = home.drive;
     user = home.user;
-    ({ mount, fault } = createFaultMount(ownerId, TEST_DIR, MOUNT_ID));
+    ({ mount, fault } = await createFaultMount(ownerId, TEST_DIR, MOUNT_ID));
     await mount.init();
     registerFaultMount(drive, mount);
     rootId = (await mount.getRootFolder()).id;

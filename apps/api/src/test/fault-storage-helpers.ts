@@ -4,10 +4,14 @@ import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { BunFile } from 'bun';
+import { PATHS } from '../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../lib/core';
 import { eventLoopTurn, ManagedDatabase, storageUnavailable } from '../lib/core';
 import type { Drive } from '../lib/drive/drive';
 import type { Home } from '../lib/home';
+import type { ContentExtractor } from '../lib/mount/content-reindex-queue';
+import { MOUNT_DB_CONFIG } from '../lib/mount/db-config';
+import { createMountStorage } from '../lib/mount/helpers';
 import { Mount } from '../lib/mount/mount';
 import { pendingUploads } from '../lib/mount/schema';
 import * as uploadLimits from '../lib/mount/upload-limits';
@@ -180,14 +184,37 @@ export function createGetLocalDatabase(baseDir: string) {
     };
 }
 
+export type GetLocalDatabase = <S extends SchemaType>(
+    config: DatabaseConfig<S>,
+    relativePath: string,
+) => Promise<ManagedDatabase<S>>;
+
+// A mount's metadata.db, opened where Mount.open opens it, for a test that builds a Mount subclass itself.
+export async function openMountMetadata(getLocalDatabase: GetLocalDatabase, mountId: string) {
+    return (await getLocalDatabase(MOUNT_DB_CONFIG, join(PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB))).db;
+}
+
 // A Mount whose upload queue never retries on its own. A fault-mount test drives every retry itself
 // with drain({ flushNow }); the queue's jittered retry (a random 0-2 s after the first failure) would
 // land at an unpredictable moment — on one CI run, inside a restart mount's replay.
-export class FaultMount extends Mount {
-    public override async init(opts?: { passive?: boolean }): Promise<void> {
+class FaultMount extends Mount {
+    public override async init(): Promise<void> {
         holdUploadRetries();
-        await super.init(opts);
+        await super.init();
     }
+}
+
+// With no `storage` it gets the one its config names, as Mount.open builds it.
+export async function openFaultMount(
+    ownerId: string,
+    baseDir: string,
+    config: MountConfig,
+    getLocalDatabase: GetLocalDatabase,
+    opts: { storage?: StorageBackend; extractContent?: ContentExtractor; hold?: () => () => void } = {},
+): Promise<Mount> {
+    const storage = opts.storage ?? createMountStorage(config, join(baseDir, PATHS.DRIVE.ROOT, config.id));
+    const db = await openMountMetadata(getLocalDatabase, config.id);
+    return new FaultMount(ownerId, baseDir, config, db, storage, opts.extractContent, opts.hold);
 }
 
 // Every upload queue waits this long before a retry from now on. A test of a bucket that keeps failing passes a
@@ -200,23 +227,21 @@ export function holdUploadRetries(ms = 60_000): void {
 // backing dir ⇒ a second call simulates a process restart that shares the prior mount's
 // metadata.db, staging dir, and "S3" object store. The caller still owns init(). `hold` stands in for
 // the Home hold its upload queue takes while a PUT is on the wire.
-export function createFaultMount(
+export async function createFaultMount(
     ownerId: string,
     baseDir: string,
     id: string,
     bucket?: string,
     hold?: () => () => void,
-): { mount: Mount; fault: FaultStorage } {
-    const mount = new FaultMount(
+): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const fault = new FaultStorage(new LocalStorage(join(baseDir, `backing-${id}`)));
+    const mount = await openFaultMount(
         ownerId,
         baseDir,
         createS3MountConfig(id, bucket),
         createGetLocalDatabase(baseDir),
-        undefined,
-        hold,
+        { storage: fault, hold },
     );
-    const fault = new FaultStorage(new LocalStorage(join(baseDir, `backing-${id}`)));
-    mount.storage = fault;
     return { mount, fault };
 }
 
@@ -227,21 +252,19 @@ export function createFaultMount(
 // beside a freshly created empty one, and a `.db` object inside the home would trip its
 // unlisted-database guard. Its upload queue holds the home, as Drive wires it too. The caller still
 // owns init() and registerFaultMount.
-export function createHomeFaultMount(
+export async function createHomeFaultMount(
     home: Home,
     id: string,
     backingRoot: string,
-): { mount: Mount; fault: FaultStorage } {
-    const mount = new FaultMount(
+): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const fault = new FaultStorage(new LocalStorage(join(backingRoot, id)));
+    const mount = await openFaultMount(
         home.user.id,
         home.homeDir,
         createS3MountConfig(id),
         home.getLocalDatabase.bind(home),
-        undefined,
-        () => home.hold(),
+        { storage: fault, hold: () => home.hold() },
     );
-    const fault = new FaultStorage(new LocalStorage(join(backingRoot, id)));
-    mount.storage = fault;
     return { mount, fault };
 }
 
@@ -252,7 +275,7 @@ export type FakeS3Mount = { drive: Drive; mount: Mount; fake: FakeS3Server };
 export async function createFakeS3Mount(home: Home, baseDir: string, id: string): Promise<FakeS3Mount> {
     const fake = new FakeS3Server(new LocalStorage(join(baseDir, 'backing')));
     const s3Config = await fake.start();
-    const mount = new FaultMount(
+    const mount = await openFaultMount(
         home.user.id,
         baseDir,
         { ...createS3MountConfig(id), s3Config },

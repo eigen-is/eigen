@@ -57,7 +57,7 @@ async function homeWithS3Mount(name: string) {
 }
 
 async function addS3Mount(home: Home, id: string) {
-    const { mount, fault } = createHomeFaultMount(home, id, BACKING);
+    const { mount, fault } = await createHomeFaultMount(home, id, BACKING);
     await mount.init();
     registerFaultMount(home.drive, mount);
     return { mount, fault };

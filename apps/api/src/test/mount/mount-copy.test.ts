@@ -11,7 +11,7 @@ import * as tempFiles from '../../lib/mount/temp-files';
 import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
-import { createS3MountConfig, FaultMount, FaultStorage, passPutDeadline } from '../fault-storage-helpers';
+import { createS3MountConfig, FaultStorage, openFaultMount, passPutDeadline } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${Date.now()}`);
@@ -47,7 +47,7 @@ describe('Mount.copyPath', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-copy', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -116,7 +116,7 @@ describe('Mount.copyPath', () => {
     test('copies a thumbnailed file from another mount', async () => {
         const otherDir = `${TEST_DIR}-other`;
         mkdirSync(otherDir, { recursive: true });
-        const source = new Mount(
+        const source = await Mount.open(
             'test-owner-copy-source',
             otherDir,
             createTestMountConfig('test-copy-source', 'local-key'),
@@ -283,7 +283,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
 
     beforeAll(async () => {
         const dir = join(TEST_DIR, `hash-${storageType}`);
-        mount = new Mount(
+        mount = await Mount.open(
             OWNER_ID,
             dir,
             createTestMountConfig(`hash-${storageType}`, storageType),
@@ -392,7 +392,7 @@ describe('a copied file on s3', () => {
 
     async function s3Mount(id: string, server: FakeS3Server): Promise<Mount> {
         const dir = join(TEST_DIR, id);
-        const s3 = new FaultMount(
+        const s3 = await openFaultMount(
             OWNER_ID,
             dir,
             { ...createS3MountConfig(id), s3Config: await server.start() },
@@ -488,14 +488,14 @@ describe('a copied file on s3', () => {
         const dir = join(TEST_DIR, 'copy-s3-orphan');
         const { s3Config } = mount.config;
         if (!s3Config) throw new Error('an s3 mount has its bucket');
-        const source = new FaultMount(
+        const fault = new BucketFaultStorage(new S3Storage(s3Config));
+        const source = await openFaultMount(
             OWNER_ID,
             dir,
             { ...createS3MountConfig('copy-s3-orphan'), s3Config },
             createGetLocalDatabase(dir),
+            { storage: fault },
         );
-        const fault = new BucketFaultStorage(new S3Storage(s3Config));
-        source.storage = fault;
         await source.init();
         try {
             const queue = source.uploadQueue;

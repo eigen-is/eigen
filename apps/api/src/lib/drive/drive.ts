@@ -205,7 +205,7 @@ export class Drive {
         this.home.refuseIfClosing();
         // The mount gets the text extractor from here, so the document loaders stay out of the mount code. Its upload
         // queue holds the home while a PUT is on the wire.
-        const mount = new Mount(
+        const mount = await Mount.open(
             this.owner.id,
             this.home.homeDir,
             config,

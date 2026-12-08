@@ -15,6 +15,7 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import {
     countRowsInFile,
     createGetLocalDatabase,
+    openMountMetadata,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
@@ -128,9 +129,9 @@ async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>,
 const createdMounts: Mount[] = [];
 
 async function createGatedLocalMount(id: string): Promise<{ mount: Mount; storage: GatedLocalStorage }> {
-    const mount = new Mount(OWNER_ID, TEST_DIR, createTestMountConfig(id, 'local'), createGetLocalDatabase(TEST_DIR));
     const storage = new GatedLocalStorage(join(TEST_DIR, 'mounts', id));
-    mount.storage = storage;
+    const db = await openMountMetadata(createGetLocalDatabase(TEST_DIR), id);
+    const mount = new Mount(OWNER_ID, TEST_DIR, createTestMountConfig(id, 'local'), db, storage);
     await mount.init();
     createdMounts.push(mount);
     return { mount, storage };

@@ -55,7 +55,7 @@ describe('inlineSvgMediaRefs', () => {
     beforeAll(async () => {
         mkdirSync(TEST_DIR, { recursive: true });
         const config = createTestMountConfig('test-svg-inline', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const drawingId = await mount.createFolder(rootId, 'drawing.eigenvector', 'vector');
@@ -182,7 +182,7 @@ describe('inlineSvgMediaRefs outside a document', () => {
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
         const config = createTestMountConfig('test-svg-loose', 'local-key');
-        mount = new Mount(OWNER_ID, dir, config, createGetLocalDatabase(dir));
+        mount = await Mount.open(OWNER_ID, dir, config, createGetLocalDatabase(dir));
         await mount.init();
     });
 
@@ -220,7 +220,7 @@ describe('inlineSvgMediaRefs font injection', () => {
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
         const config = createTestMountConfig('test-svg-fonts', 'local-key');
-        mount = new Mount(OWNER_ID, dir, config, createGetLocalDatabase(dir));
+        mount = await Mount.open(OWNER_ID, dir, config, createGetLocalDatabase(dir));
         await mount.init();
         folderId = (await mount.getRootFolder()).id;
     });
@@ -365,7 +365,7 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
         const config = createTestMountConfig('test-svg-inline-export', 'local-key');
-        mount = new Mount(OWNER_ID, dir, config, createGetLocalDatabase(dir));
+        mount = await Mount.open(OWNER_ID, dir, config, createGetLocalDatabase(dir));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         containerId = await mount.createFolder(rootId, 'doc.eigendoc', 'doc');

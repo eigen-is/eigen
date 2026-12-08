@@ -37,7 +37,7 @@ describe('Mount.resolvePath', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-resolve', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;

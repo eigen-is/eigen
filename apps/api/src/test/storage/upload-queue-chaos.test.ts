@@ -36,8 +36,8 @@ async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>,
 
 const createdMounts: Mount[] = [];
 
-function createS3Mount(id: string): { mount: Mount; fault: FaultStorage } {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id);
+async function createS3Mount(id: string): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id);
     createdMounts.push(mount);
     return { mount, fault };
 }
@@ -93,7 +93,7 @@ afterAll(() => {
 
 describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', () => {
     test('a timed-out PUT landing after a newer acked PUT is repaired — even after the doc closed', async () => {
-        const { mount, fault } = createS3Mount('orphan-regress');
+        const { mount, fault } = await createS3Mount('orphan-regress');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -140,13 +140,13 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
 
         // "Restart": a fresh mount over the same metadata.db + object store. The repair already
         // acked, so reconcile finds nothing to replay and reopen serves the newest bytes.
-        const m2 = createS3Mount('orphan-regress');
+        const m2 = await createS3Mount('orphan-regress');
         await m2.mount.init();
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(3);
     });
 
     test('control: a timed-out PUT with NO newer write converges — the retry re-PUTs the same bytes', async () => {
-        const { mount, fault } = createS3Mount('orphan-benign');
+        const { mount, fault } = await createS3Mount('orphan-benign');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -177,7 +177,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
     });
 
     test('a timed-out PUT landing after a permanent delete: settlement re-deletes the resurrected object', async () => {
-        const { mount, fault } = createS3Mount('orphan-zombie');
+        const { mount, fault } = await createS3Mount('orphan-zombie');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
         const key = buildStorageKey(dataDbId, 'data.db');
@@ -210,7 +210,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
     // superseding PUT is mid-flight, and its bytes may still have committed AFTER that PUT's. The
     // ack must notice its orphans vanished mid-flight and convert into an immediate re-PUT.
     test('an orphan settling while the newer PUT is mid-flight forces a re-upload', async () => {
-        const { mount, fault } = createS3Mount('orphan-midflight');
+        const { mount, fault } = await createS3Mount('orphan-midflight');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -251,7 +251,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
 
 describe('corrupted staged copy (integrity check between VACUUM INTO and PUT)', () => {
     test('a corrupted staging file is dropped before PUT: the object stays last-good and reopens', async () => {
-        const { mount, fault } = createS3Mount('staging-corrupt');
+        const { mount, fault } = await createS3Mount('staging-corrupt');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
         const key = buildStorageKey(dataDbId, 'data.db');
@@ -282,7 +282,7 @@ describe('corrupted staged copy (integrity check between VACUUM INTO and PUT)', 
         // Clean close deletes the local temp; the stored object is the only copy — stale-good:
         // the {2} tail edit died with its corrupt staged copy, but nothing was wiped or bricked.
         await mount.closeDatabase(dataDbId);
-        const m2 = createS3Mount('staging-corrupt');
+        const m2 = await createS3Mount('staging-corrupt');
         await m2.mount.init();
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(1);
     });

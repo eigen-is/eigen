@@ -16,7 +16,7 @@ import {
     countBackingRows,
     createHomeFaultMount,
     createS3MountConfig,
-    FaultMount,
+    openFaultMount,
     passStorageDeadline,
     provisionDoc,
     registerFaultMount,
@@ -84,7 +84,7 @@ async function archiveBytes(folder: string, relPath: string): Promise<Uint8Array
 // An s3 mount whose real S3Storage talks to a FakeS3Server, in the home for the length of `run`.
 async function withFakeS3Mount(id: string, run: (mount: Mount, fake: FakeS3Server) => Promise<void>): Promise<void> {
     const fake = new FakeS3Server(new LocalStorage(join(backingRoot, id)));
-    const mount = new FaultMount(
+    const mount = await openFaultMount(
         home.user.id,
         home.homeDir,
         { ...createS3MountConfig(id), s3Config: await fake.start() },
@@ -131,11 +131,11 @@ beforeAll(async () => {
     home = await getHome(user.id);
     backingRoot = mkdtempSync(join(TEST_DATA_DIR, 'backup-s3-backing-'));
 
-    ({ mount: staleMount, fault: staleFault } = createHomeFaultMount(home, STALE_MOUNT_ID, backingRoot));
+    ({ mount: staleMount, fault: staleFault } = await createHomeFaultMount(home, STALE_MOUNT_ID, backingRoot));
     await staleMount.init();
     registerFaultMount(home.drive, staleMount);
 
-    ({ mount: fullMount } = createHomeFaultMount(home, FULL_MOUNT_ID, backingRoot));
+    ({ mount: fullMount } = await createHomeFaultMount(home, FULL_MOUNT_ID, backingRoot));
     await fullMount.init();
     registerFaultMount(home.drive, fullMount);
 

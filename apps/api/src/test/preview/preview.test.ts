@@ -757,7 +757,7 @@ function createGetLocalDatabase(baseDir: string) {
 
 async function previewMount(name: string, fileName: string, mimeType: string, bytes: Uint8Array) {
     const tmpDir = mkdtempSync(`/tmp/eigen-${name}-`);
-    const mount = new Mount(
+    const mount = await Mount.open(
         'test-owner-id',
         tmpDir,
         createTestMountConfig(name, 'local-key'),
@@ -785,7 +785,7 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-stale-preview', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -822,7 +822,7 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-stale-format', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -847,7 +847,7 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-oversize-text', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -871,7 +871,7 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-mime-spoof', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -994,7 +994,7 @@ describe('a failed preview', () => {
         const { mkdirSync } = await import('node:fs');
         const tmpDir = mkdtempSync(`/tmp/eigen-${name}-`);
         mkdirSync(tmpDir, { recursive: true });
-        const mount = new Mount(
+        const mount = await Mount.open(
             'test-owner-id',
             tmpDir,
             createTestMountConfig(name, 'local-key'),

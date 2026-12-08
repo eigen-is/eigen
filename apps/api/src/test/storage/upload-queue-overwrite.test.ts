@@ -29,7 +29,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
 async function openMount(id: string): Promise<{ mount: Mount; fault: FaultStorage; queue: UploadQueue }> {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id);
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id);
     opened.push({ mount, fault });
     await mount.init();
     if (!mount.uploadQueue) throw new Error('an s3 mount has an upload queue');

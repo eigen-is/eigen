@@ -454,7 +454,7 @@ beforeAll(async () => {
     s3User = await createTestUser(`restore-cli-s3-${Date.now()}@test.eigen.is`, 'testpassword123', 'Restore S3');
     const s3Home = await getHome(s3User.id);
     const backing = scratch('restore-s3-backing-');
-    ({ mount: s3Mount, fault: s3Fault } = createHomeFaultMount(s3Home, S3_MOUNT_ID, backing));
+    ({ mount: s3Mount, fault: s3Fault } = await createHomeFaultMount(s3Home, S3_MOUNT_ID, backing));
     await s3Mount.init();
     registerFaultMount(s3Home.drive, s3Mount);
     const s3Root = (await s3Mount.getRootFolder()).id;

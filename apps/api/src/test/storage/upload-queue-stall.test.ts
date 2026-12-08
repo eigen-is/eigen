@@ -36,8 +36,8 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
 
 const createdMounts: Mount[] = [];
 
-function createS3Mount(id: string, bucket?: string): { mount: Mount; fault: FaultStorage } {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id, bucket);
+async function createS3Mount(id: string, bucket?: string): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id, bucket);
     createdMounts.push(mount);
     return { mount, fault };
 }
@@ -68,7 +68,7 @@ afterAll(() => {
 
 describe('shutdown drain with a stalled PUT', () => {
     test('the shutdown flush returns by its deadline while a PUT is stalled', async () => {
-        const { mount, fault } = createS3Mount('shutdown-stalled-put');
+        const { mount, fault } = await createS3Mount('shutdown-stalled-put');
         await mount.init();
         const { dataDbId, managed } = await openSettledDoc(mount);
 
@@ -89,14 +89,14 @@ describe('shutdown drain with a stalled PUT', () => {
 
     test('the shutdown flush returns by its deadline while the destination semaphore is held', async () => {
         const bucket = `shared-${Date.now()}`;
-        const { mount, fault } = createS3Mount('semaphore-waiter', bucket);
+        const { mount, fault } = await createS3Mount('semaphore-waiter', bucket);
         await mount.init();
         const { dataDbId, managed } = await openSettledDoc(mount);
 
         // Four other mounts on the same bucket each hold a semaphore slot with a stalled PUT.
         const holders: FaultStorage[] = [];
         for (let i = 0; i < 4; i++) {
-            const holder = createS3Mount(`semaphore-holder-${i}`, bucket);
+            const holder = await createS3Mount(`semaphore-holder-${i}`, bucket);
             await holder.mount.init();
             const doc = await openSettledDoc(holder.mount);
             holder.fault.parkWrites = true;
@@ -126,7 +126,7 @@ describe('shutdown drain with a stalled PUT', () => {
 describe('edits while a PUT is stalled', () => {
     // Four syncs of one doc behind its first, parked PUT; land() lets that PUT through and drains the rest.
     async function editBehindParkedPut(id: string) {
-        const { mount, fault } = createS3Mount(id);
+        const { mount, fault } = await createS3Mount(id);
         await mount.init();
         const { dataDbId, managed } = await openSettledDoc(mount);
         const writesBefore = fault.writeCount;
@@ -169,7 +169,7 @@ describe('edits while a PUT is stalled', () => {
 describe('direct (non-queued) PUTs', () => {
     // Gap UP-2: an upload's direct PUT has no ceiling, so a stalled bucket holds the request forever.
     test.failing('a stalled upload PUT settles within the PUT ceiling the queue uses', async () => {
-        const { mount, fault } = createS3Mount('direct-upload-stall');
+        const { mount, fault } = await createS3Mount('direct-upload-stall');
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const tempId = crypto.randomUUID();
@@ -197,7 +197,7 @@ describe('direct (non-queued) PUTs', () => {
     });
 
     test('two overlapping overwrites of one file end on the bytes of the later write', async () => {
-        const { mount, fault } = createS3Mount('direct-overwrite-order');
+        const { mount, fault } = await createS3Mount('direct-overwrite-order');
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'notes.md', 'text/markdown', 2, Buffer.from('v0'));
@@ -223,7 +223,7 @@ describe('direct (non-queued) PUTs', () => {
     });
 
     test('a permanent delete during a stalled overwrite PUT leaves no object behind', async () => {
-        const { mount, fault } = createS3Mount('direct-overwrite-delete');
+        const { mount, fault } = await createS3Mount('direct-overwrite-delete');
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'secret.txt', 'text/plain', 2, Buffer.from('v0'));

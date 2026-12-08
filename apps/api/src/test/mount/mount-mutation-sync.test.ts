@@ -41,7 +41,7 @@ async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>,
 const createdMounts: Mount[] = [];
 
 async function createMount(id: string, storageType: MountConfig['storageType']): Promise<Mount> {
-    const mount = new Mount(
+    const mount = await Mount.open(
         OWNER_ID,
         TEST_DIR,
         createTestMountConfig(id, storageType),
@@ -52,8 +52,8 @@ async function createMount(id: string, storageType: MountConfig['storageType']):
     return mount;
 }
 
-function createS3Mount(id: string): { mount: Mount; backing: FaultStorage } {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id);
+async function createS3Mount(id: string): Promise<{ mount: Mount; backing: FaultStorage }> {
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id);
     createdMounts.push(mount);
     return { mount, backing: fault };
 }
@@ -149,7 +149,7 @@ describe('local: open document DB must not sync to a stale path after a mutation
 
 describe('delete/trash must evict the cached document DB (no resurrection, no leaked temp/timer)', () => {
     test('deleting a container with an open dirty data.db tears the DB down and never resurrects it (s3)', async () => {
-        const { mount, backing } = createS3Mount('s3-delete-evict');
+        const { mount, backing } = await createS3Mount('s3-delete-evict');
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'doc1', 'doc');
@@ -179,7 +179,7 @@ describe('delete/trash must evict the cached document DB (no resurrection, no le
 
 describe('id-stable backends are unaffected by the fix', () => {
     test('s3: a move while the doc is open keeps post-move edits (key is id-stable, never stranded)', async () => {
-        const { mount } = createS3Mount('s3-move');
+        const { mount } = await createS3Mount('s3-move');
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const srcId = await mount.createFolder(rootId, 'src');

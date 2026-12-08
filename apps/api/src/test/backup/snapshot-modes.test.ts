@@ -155,7 +155,7 @@ beforeAll(async () => {
 
     // The s3 mount: one object the bucket holds, one upload still waiting in staging/.
     backingRoot = mkdtempSync(join(TEST_DATA_DIR, 'backup-modes-backing-'));
-    ({ mount: s3Mount, fault: s3Fault } = createHomeFaultMount(home, S3_MOUNT_ID, backingRoot));
+    ({ mount: s3Mount, fault: s3Fault } = await createHomeFaultMount(home, S3_MOUNT_ID, backingRoot));
     await s3Mount.init();
     registerFaultMount(home.drive, s3Mount);
     const s3Root = present(await s3Mount.getRootFolder(), 'the s3 root').id;

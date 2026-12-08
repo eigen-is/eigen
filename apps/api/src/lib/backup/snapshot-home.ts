@@ -163,10 +163,9 @@ export async function snapshotHome(
         const databasesBefore = databases;
         let mount: Mount | undefined;
         try {
-            // Through the same Mount as a served one, so the capture rules are spelled once; passive, since nothing
-            // serves it, so nothing is created, purged or uploaded.
-            mount = new Mount(ownerId, home.homeDir, config, home.getLocalDatabase.bind(home));
-            await mount.init({ passive: true });
+            // Through the same Mount as a served one, so the capture rules are spelled once. It is only opened, not
+            // readied, since nothing serves it, so nothing is created, purged or uploaded.
+            mount = await Mount.open(ownerId, home.homeDir, config, home.getLocalDatabase.bind(home));
             await archiveMount(mount);
         } catch (error) {
             // An enabled mount that cannot open fails the backup, which would miss files the home serves. One turned
@@ -179,7 +178,8 @@ export async function snapshotHome(
             console.warn(`[backup] ${ownerId}: disabled mount ${id} was skipped — ${skipped}`);
             mountSummaries.push({ id, storageType: config.storageType, files: 0, bytes: 0, skipped });
         } finally {
-            // Closes what the passive Mount opened. Its metadata.db stays open, because it is the Home's cached handle.
+            // Closes the document databases the Mount opened. Its metadata.db stays open, because it is the Home's
+            // cached handle.
             await mount?.closeAllDatabases();
         }
         onProgress?.('mounts', mounts.length + index + 1, total);

@@ -116,7 +116,7 @@ describe.skipIf(!live)('Backup round trip on a real S3 mount (MinIO)', () => {
             isDefault: false,
             s3Config,
         };
-        mount = new Mount(userId, home.homeDir, config, home.getLocalDatabase.bind(home));
+        mount = await Mount.open(userId, home.homeDir, config, home.getLocalDatabase.bind(home));
         await mount.init();
         registerFaultMount(home.drive, mount);
         metadataPath = join(home.homeDir, 'mounts', MOUNT_ID, 'metadata.db');
@@ -210,7 +210,7 @@ describe.skipIf(!live)('Backup round trip on a real S3 mount (MinIO)', () => {
 
         // The queue a reopened mount stands up is what drains them — no request of its own.
         const home = await getHome(userId);
-        const restored = new Mount(
+        const restored = await Mount.open(
             userId,
             home.homeDir,
             { id: MOUNT_ID, name: MOUNT_ID, storageType: 's3', isDefault: false, s3Config },

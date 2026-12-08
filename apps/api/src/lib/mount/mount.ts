@@ -53,11 +53,6 @@ import * as tempFiles from './temp-files';
 import * as trash from './trash';
 import { UploadQueue } from './upload-queue';
 
-type LocalDatabaseGetter = <S extends SchemaType>(
-    config: DatabaseConfig<S>,
-    relativePath: string,
-) => Promise<ManagedDatabase<S>>;
-
 type Tx = DatabaseTx<typeof schema>;
 
 export class Mount {
@@ -65,8 +60,8 @@ export class Mount {
     public readonly ownerId: string;
     public readonly config: MountConfig;
     public storage: StorageBackend;
-    public db!: BunSQLiteDatabase<typeof schema>;
-    public history!: FileHistory;
+    public readonly db: BunSQLiteDatabase<typeof schema>;
+    public readonly history: FileHistory;
 
     // The open document databases by path id. A slot also queues the opens and closes of its path.
     public readonly documentDbs = new Map<string, DocumentDbSlot>();
@@ -75,42 +70,74 @@ export class Mount {
 
     // Only an s3 mount has an upload queue. It takes staged copies, such as document databases, to the
     // bucket in the background.
-    public uploadQueue?: UploadQueue;
-    // Built by init only when a content extractor is passed in, which keeps the document loaders out of this
-    // module's imports.
-    public reindexQueue?: ContentReindexQueue;
+    public readonly uploadQueue?: UploadQueue;
+    // Only a mount given a content extractor has one, which keeps the document loaders out of this module's imports.
+    public readonly reindexQueue?: ContentReindexQueue;
 
     // Aborted at teardown, so no close or Home shutdown waits on a download, an extraction read or the
     // rest of a long background job.
     public readonly downloads = new AbortController();
 
     private readonly baseDir: string;
-    private readonly getLocalDatabase: LocalDatabaseGetter;
-    private readonly extractContent?: ContentExtractor;
-    // Holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves,
-    // such as a backup's read of a disabled mount, has none.
-    private readonly holdHome?: () => () => void;
     private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
 
+    // `holdHome` holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves, such
+    // as a backup's read of a disabled mount, has none.
     public constructor(
         ownerId: string,
         baseDir: string,
         config: MountConfig,
-        getLocalDatabase: LocalDatabaseGetter,
+        db: BunSQLiteDatabase<typeof schema>,
+        storage: StorageBackend,
         extractContent?: ContentExtractor,
         holdHome?: () => () => void,
     ) {
         this.ownerId = ownerId;
         this.id = config.id;
         this.config = config;
-        this.baseDir = path.join(baseDir, PATHS.DRIVE.ROOT, config.id);
+        this.baseDir = mountDir(baseDir, config.id);
         this.locks = folderLocks(this.baseDir);
-        this.getLocalDatabase = getLocalDatabase;
-        this.extractContent = extractContent;
-        this.holdHome = holdHome;
+        this.storage = storage;
+        this.db = db;
+        this.history = new FileHistory(db, ownerId, config.id);
 
-        this.storage = createMountStorage(config, this.baseDir);
+        // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
+        // bucket can't hold up uploads to another one.
+        const destinationKey = buildUploadDestinationKey(config);
+        if (destinationKey) {
+            this.uploadQueue = new UploadQueue({
+                db,
+                storage,
+                stagingDir: this.stagingDir,
+                destinationKey,
+                label: config.id,
+                hold: holdHome,
+            });
+        }
+        if (extractContent) {
+            this.reindexQueue = new ContentReindexQueue({ mount: this, extract: extractContent, label: config.id });
+        }
+    }
+
+    // Builds the storage the config names and opens metadata.db, so the Mount is whole from its construction on.
+    public static async open(
+        ownerId: string,
+        baseDir: string,
+        config: MountConfig,
+        getLocalDatabase: <S extends SchemaType>(
+            config: DatabaseConfig<S>,
+            relativePath: string,
+        ) => Promise<ManagedDatabase<S>>,
+        extractContent?: ContentExtractor,
+        holdHome?: () => () => void,
+    ): Promise<Mount> {
+        const storage = createMountStorage(config, mountDir(baseDir, config.id));
+        const metadata = await getLocalDatabase(
+            MOUNT_DB_CONFIG,
+            path.join(PATHS.DRIVE.ROOT, config.id, PATHS.DRIVE.METADATA_DB),
+        );
+        return new Mount(ownerId, baseDir, config, metadata.db, storage, extractContent, holdHome);
     }
 
     // Read from the config each time, so a rename in the settings shows without a rebuild.
@@ -151,37 +178,13 @@ export class Mount {
 
     // ---- Lifecycle ----
 
-    // `passive` reads a mount the home does not serve, such as a disabled one a backup archives, and changes
-    // nothing on it. Its upload queue only answers pendingStagedCopy, since only reconcile() uploads.
-    public async init(opts?: { passive?: boolean }): Promise<void> {
-        const passive = opts?.passive === true;
-        if (!passive) {
-            const dirs = [this.thumbsDir, this.previewsDir];
-            if (this.isRemote) dirs.push(this.stagingDir);
-            if (this.isPathBased) dirs.push(path.join(this.dataDir, TRASH_DIR));
-            for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
-        }
-
-        const dbPath = path.join(PATHS.DRIVE.ROOT, this.config.id, PATHS.DRIVE.METADATA_DB);
-        const managedDb = await this.getLocalDatabase(MOUNT_DB_CONFIG, dbPath);
-        this.db = managedDb.db;
-        this.history = new FileHistory(this.db, this.ownerId, this.id);
-
-        // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
-        // bucket can't hold up uploads to another one.
-        const destinationKey = buildUploadDestinationKey(this.config);
-        if (destinationKey) {
-            this.uploadQueue = new UploadQueue({
-                db: this.db,
-                storage: this.storage,
-                stagingDir: this.stagingDir,
-                destinationKey,
-                label: this.id,
-                hold: this.holdHome,
-            });
-        }
-
-        if (passive) return;
+    // Readies a mount the home serves. One that is only opened, such as a disabled mount a backup reads, changes
+    // nothing: its upload queue only answers pendingStagedCopy, since only reconcile() uploads.
+    public async init(): Promise<void> {
+        const dirs = [this.thumbsDir, this.previewsDir];
+        if (this.isRemote) dirs.push(this.stagingDir);
+        if (this.isPathBased) dirs.push(path.join(this.dataDir, TRASH_DIR));
+        for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
 
         await this.ensureRootFolder();
         await this.deleteOldSheets();
@@ -192,10 +195,7 @@ export class Mount {
 
         // The dirty bit on each row is the reindex queue. Rows left dirty by a backfill or an unclean
         // shutdown drain now, the same way pending uploads resume.
-        if (this.extractContent) {
-            this.reindexQueue = new ContentReindexQueue({ mount: this, extract: this.extractContent, label: this.id });
-            this.reindexQueue.kick();
-        }
+        this.reindexQueue?.kick();
 
         // A temp file older than an hour is left over from an interrupted upload or a crash. A document's
         // crash-recovery copy stays.
@@ -289,7 +289,7 @@ export class Mount {
 
     // ---- Reading the tree ----
 
-    // init makes the root, so a mount without one is broken.
+    // A served mount's init makes the root, so one without it is broken.
     public async getRootFolder(): Promise<DrivePath> {
         const root = this.findRoot();
         if (!root) throw new Error(`Mount ${this.id} has no root folder`);
@@ -1059,4 +1059,8 @@ export class Mount {
     public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
         return sizes.getFileTotals(this);
     }
+}
+
+function mountDir(baseDir: string, mountId: string): string {
+    return path.join(baseDir, PATHS.DRIVE.ROOT, mountId);
 }

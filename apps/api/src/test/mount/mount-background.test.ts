@@ -116,7 +116,7 @@ describe('the background jobs of a mount', () => {
 
     test('a mount close waits for the trash purge in flight and stops it before the next item', async () => {
         const config = createTestMountConfig(`purge-${Date.now()}`, 'local-key');
-        const first = new Mount('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
+        const first = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
         await first.init();
         const root = await first.getRootFolder();
         const expired = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000);
@@ -129,7 +129,7 @@ describe('the background jobs of a mount', () => {
         }
         await first.closeAllDatabases();
 
-        const mount = new Mount('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
+        const mount = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
         const { promise: started, resolve: start } = Promise.withResolvers<void>();
         const { promise: held, resolve: release } = Promise.withResolvers<void>();
         const deletePath = mount.deletePath.bind(mount);

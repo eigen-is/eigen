@@ -517,7 +517,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
             isDefault: false,
             s3Config,
         };
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init(); // metadata.db stays local — only file bytes hit MinIO
         rootId = (await mount.getRootFolder()).id;
     });

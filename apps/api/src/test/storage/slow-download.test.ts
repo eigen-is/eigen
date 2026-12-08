@@ -19,7 +19,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import {
     createGetLocalDatabase,
     createS3MountConfig,
-    FaultMount,
+    openFaultMount,
     passStorageDeadline,
     provisionDoc,
     registerFaultMount,
@@ -79,7 +79,7 @@ beforeEach(async () => {
     fake = new FakeS3Server(new LocalStorage(join(TEST_DIR, `bucket-${id}`)));
     s3Config = await fake.start();
     mountConfig = { ...createS3MountConfig(id), s3Config };
-    mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR));
+    mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR));
     await mount.init();
 });
 afterEach(async () => {
@@ -187,7 +187,9 @@ describe('Whole-body reads', () => {
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
         // The same mount restarted with an extractor: its reindex queue replays the dirty row at init.
         await mount.closeAllDatabases();
-        mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), extractText);
+        mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), {
+            extractContent: extractText,
+        });
         await mount.init();
         await waitFor(() => fake.heldCount > 0);
         expect(await settlesWithin([mount.closeAllDatabases()], SETTLE_BOUND_MS)).toBe(true);
@@ -207,7 +209,9 @@ describe('Whole-body reads', () => {
             fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
         }
         await mount.closeAllDatabases();
-        mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), extractText);
+        mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), {
+            extractContent: extractText,
+        });
         await mount.init();
         await waitFor(() => fake.heldCount > 0);
         mount.downloads.abort();
@@ -294,7 +298,7 @@ describe('A stalled GET and the Home', () => {
         const ctx = await getTestContext();
         const ownerId = ctx.alice.user.id;
         const home = await getHome(ownerId);
-        const homeMount = new FaultMount(
+        const homeMount = await openFaultMount(
             ownerId,
             home.homeDir,
             { ...createS3MountConfig('slow-home'), s3Config },

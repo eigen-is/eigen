@@ -46,8 +46,8 @@ async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>,
 
 const createdMounts: Mount[] = [];
 
-function createS3Mount(id: string): { mount: Mount; fault: FaultStorage } {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id);
+async function createS3Mount(id: string): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id);
     createdMounts.push(mount);
     return { mount, fault };
 }
@@ -70,7 +70,7 @@ afterAll(() => {
 
 describe('process death mid-drain', () => {
     test('death while a PUT is in flight: replay converges; the late orphan of the same bytes is harmless', async () => {
-        const m1 = createS3Mount('death-mid-put');
+        const m1 = await createS3Mount('death-mid-put');
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
 
@@ -96,7 +96,7 @@ describe('process death mid-drain', () => {
 
         // "Restart": a fresh mount over the same metadata.db/staging/backing store. reconcile must
         // re-enqueue the persisted row and the replay must land the staged bytes.
-        const m2 = createS3Mount('death-mid-put');
+        const m2 = await createS3Mount('death-mid-put');
         await m2.mount.init();
         await m2.mount.uploadQueue?.drain({ flushNow: true });
         expect(pendingUploadCount(m2.mount)).toBe(0);
@@ -113,7 +113,7 @@ describe('process death mid-drain', () => {
     });
 
     test('death after the PUT landed but before the ack bookkeeping: replay re-PUTs, converges, cleans up', async () => {
-        const m1 = createS3Mount('death-pre-ack');
+        const m1 = await createS3Mount('death-pre-ack');
         m1.fault.failNextWrites = 9999; // keep the queue from draining on its own
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
@@ -137,7 +137,7 @@ describe('process death mid-drain', () => {
         void m1.mount.uploadQueue?.close();
 
         // Restart: the leftover row replays; the duplicate PUT is idempotent and the row clears.
-        const m2 = createS3Mount('death-pre-ack');
+        const m2 = await createS3Mount('death-pre-ack');
         await m2.mount.init();
         await m2.mount.uploadQueue?.drain({ flushNow: true });
         expect(pendingUploadCount(m2.mount)).toBe(0);
@@ -150,7 +150,7 @@ describe('a Home that closes and reopens in one process', () => {
     // An idle close or an eviction closes the mount's queue while a PUT is on the wire, and the next
     // request reopens the Home at once. The old PUT must not land over what the new queue acked.
     test('a PUT of the closed queue cannot land over newer bytes the reopened mount acked', async () => {
-        const m1 = createS3Mount('reopen-old-put');
+        const m1 = await createS3Mount('reopen-old-put');
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
         const managed = await m1.mount.createDatabase(docConfig, dataDbId);
@@ -163,7 +163,7 @@ describe('a Home that closes and reopens in one process', () => {
         const oldPut = await m1.fault.waitForParked(() => true);
 
         // The Home reopens as soon as the old one has closed, and writes {1,2}, which acks.
-        const m2 = createS3Mount('reopen-old-put');
+        const m2 = await createS3Mount('reopen-old-put');
         const reopened = m1.mount.closeAllDatabases().then(async () => {
             await m2.mount.init();
             await m2.mount.withDatabase(docConfig, dataDbId, async (db) => {
@@ -184,7 +184,7 @@ describe('a Home that closes and reopens in one process', () => {
     // A timed-out PUT that lands while the queue closes rolls the object back to its older bytes.
     // The queue still has its metadata.db then, so it stages the acked bytes again for the reopen.
     test('an orphan that lands while the queue closes is repaired by the reopened mount', async () => {
-        const m1 = createS3Mount('reopen-orphan');
+        const m1 = await createS3Mount('reopen-orphan');
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
         const managed = await m1.mount.createDatabase(docConfig, dataDbId);
@@ -205,7 +205,7 @@ describe('a Home that closes and reopens in one process', () => {
         await m1.mount.uploadQueue?.drain({ flushNow: true });
         expect(await countBackingRows(m1.mount, dataDbId, TEST_DIR)).toBe(2);
 
-        const m2 = createS3Mount('reopen-orphan');
+        const m2 = await createS3Mount('reopen-orphan');
         const reopened = m1.mount.closeAllDatabases().then(async () => {
             await m2.mount.init();
             await m2.mount.uploadQueue?.drain({ flushNow: true });
@@ -221,7 +221,7 @@ describe('a Home that closes and reopens in one process', () => {
 
 describe('corrupted staged copy', () => {
     test('a truncated staged file is dropped, not uploaded: the object stays last-good', async () => {
-        const m1 = createS3Mount('staging-truncated');
+        const m1 = await createS3Mount('staging-truncated');
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
 
@@ -251,7 +251,7 @@ describe('corrupted staged copy', () => {
         // fails the SQLite magic check (isSqliteFile) — the poison row and staged copy are dropped
         // loudly instead of acking 0 bytes over the good object.
         void m1.mount.uploadQueue?.close();
-        const m2 = createS3Mount('staging-truncated');
+        const m2 = await createS3Mount('staging-truncated');
         await m2.mount.init();
         await m2.mount.uploadQueue?.drain({ flushNow: true });
         expect(pendingUploadCount(m2.mount)).toBe(0);
@@ -271,7 +271,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     // object back, with nothing queued to re-drive it. The fix retains the acked bytes while the
     // orphan is unsettled and re-uploads them through the guarded path once it settles.
     test('an orphan landing after a newer acked PUT is repaired: the acked bytes are re-uploaded', async () => {
-        const m1 = createS3Mount('orphan-regression');
+        const m1 = await createS3Mount('orphan-regression');
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
 
@@ -311,7 +311,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         );
 
         // A later restart+reopen converges on the newest synced bytes {1,2}.
-        const m2 = createS3Mount('orphan-regression');
+        const m2 = await createS3Mount('orphan-regression');
         await m2.mount.init();
         await m2.mount.uploadQueue?.drain({ flushNow: true });
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(2);
@@ -321,7 +321,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     // bytes it retained. If that re-stage forgot what kind of copy they were, the SQLite header check
     // would drop a perfectly good PNG or text file and the object would stay at the orphan's bytes.
     test('an orphaned plain file keeps its kind: the repair re-uploads it instead of dropping it', async () => {
-        const { mount, fault } = createS3Mount('orphan-plain-file');
+        const { mount, fault } = await createS3Mount('orphan-plain-file');
         await mount.init();
         const queue = mount.uploadQueue!;
         const key = 'restored-plain-file.png';
@@ -359,7 +359,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     // with nothing left to delete it. The fix flags the cancel on the orphan state and re-issues
     // the delete when the orphan settles.
     test('cancel during a timed-out orphaned PUT: the late landing must not leave deleted bytes in storage', async () => {
-        const { mount, fault } = createS3Mount('orphan-cancel');
+        const { mount, fault } = await createS3Mount('orphan-cancel');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
         const key = buildStorageKey(dataDbId, 'data.db');
@@ -394,7 +394,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     // the vanished row (within an in-flight upload only a cancel deletes the row) and flag it, so
     // the late landing is still re-deleted.
     test('cancel during the flight, before the timeout fires: the late landing is still deleted', async () => {
-        const { mount, fault } = createS3Mount('orphan-cancel-early');
+        const { mount, fault } = await createS3Mount('orphan-cancel-early');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
         const key = buildStorageKey(dataDbId, 'data.db');
@@ -426,7 +426,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
 
 describe('supersede while a PUT is in flight (no timeout involved)', () => {
     test('a newer enqueue during an in-flight PUT converges to the newest bytes in one drain', async () => {
-        const { mount, fault } = createS3Mount('inflight-supersede');
+        const { mount, fault } = await createS3Mount('inflight-supersede');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 

@@ -26,7 +26,7 @@ async function openMount(): Promise<{ mount: Mount; close: () => Promise<void> }
         opened.push(db);
         return db;
     };
-    const mount = new Mount('size-reset-owner', DIR, config, getLocalDatabase);
+    const mount = await Mount.open('size-reset-owner', DIR, config, getLocalDatabase);
     await mount.init();
     return {
         mount,

@@ -60,7 +60,7 @@ describe('collectExportMedia', () => {
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
-        mount = new Mount(
+        mount = await Mount.open(
             'test-owner-id',
             dir,
             createTestMountConfig('test-export-media'),

@@ -25,7 +25,7 @@ describe('Folders nest at most 256 levels deep', () => {
     const levels: string[] = [];
 
     beforeAll(async () => {
-        mount = new Mount(
+        mount = await Mount.open(
             'test-owner-depth',
             TEST_DIR,
             createTestMountConfig('test-depth', 'local-key'),
