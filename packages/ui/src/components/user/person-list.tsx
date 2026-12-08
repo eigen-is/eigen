@@ -83,6 +83,7 @@ export function PersonList<T>({
         getKey: (item, index) => (startsLetter(index) ? `${getId(item)}:letter` : getId(item)),
         scrollRef: listRef,
         estimateSize: (index) => (startsLetter(index) ? ROW_HEIGHT + HEADER_HEIGHT : ROW_HEIGHT),
+        resetKey: searchQuery,
     });
 
     const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({

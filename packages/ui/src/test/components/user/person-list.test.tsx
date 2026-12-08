@@ -2,7 +2,8 @@
 // skips it, since the list's menu key, Shift+F10 or the ContextMenu key, opens the menu of the row under the cursor.
 // The open row has the stripe and the wash, and the cursor on another row the stripe only, as in Mail. An open menu
 // shows its row as it is now, such as a contact a label toggle just changed. A letter's first row carries its header.
-// A long list draws only the rows in view, and a key that moves the cursor out of them draws the cursor's row.
+// A long list draws only the rows in view, and a key that moves the cursor out of them draws the cursor's row. A
+// search shows its results from the top.
 import { afterAll, expect, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
@@ -223,4 +224,29 @@ test('End on a long list draws the last row under the cursor', async () => {
         list.dispatchEvent(new Event('scroll'));
     });
     expect(container.querySelector('.eigen-list-item-cursor')?.textContent).toBe('Person 999');
+});
+
+test('a search while scrolled down shows its results from the top', async () => {
+    const people = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` }));
+    let search = (_query: string) => {};
+    function SearchedList() {
+        const [query, setQuery] = useState('');
+        search = setQuery;
+        return createElement(PersonList<Person>, {
+            items: people,
+            searchQuery: query,
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        });
+    }
+    const { container } = await renderInDocument(createElement(SearchedList));
+    const list = container.querySelector('[tabindex="0"]');
+    if (!list) throw new Error('no list');
+    list.scrollTop = 30_000;
+    await act(async () => search('Person 1'));
+    expect(list.scrollTop).toBe(0);
 });
