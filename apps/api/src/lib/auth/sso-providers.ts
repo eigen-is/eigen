@@ -1,10 +1,10 @@
 // The owner's sign-in providers, one per domain, such as a company's authentik or Keycloak. The owner routes call
 // these to add, list, prove and remove a provider and to change its client secret. Adding one reads the provider's
 // settings page for its addresses. The provider itself is written through the SSO plugin with the owner's request
-// headers, and every answer is read from the provider rows, so none carries the client secret.
+// headers, but for the proof of its domain, which Eigen checks and records itself. Every answer is read from the
+// provider rows, so none carries the client secret.
 
 import { Resolver } from 'node:dns/promises';
-import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import type { OIDCDiscoveryDocument } from '@better-auth/sso';
 import {
     computeDiscoveryUrl,
@@ -27,6 +27,7 @@ import { AUTH_BASE_URL, auth, DNS_RECORD_PREFIX, getAuthDrizzleDb } from './auth
 
 const NO_EXPIRY = new Date('9999-12-31');
 const RECORD_NOT_THERE = 'The DNS record is not there yet. A change can take a while to show.';
+const PROVIDER_NOT_FOUND = 'Sign-in provider not found';
 
 type ProviderRow = typeof ssoProvider.$inferSelect;
 
@@ -136,24 +137,27 @@ export async function getSsoDnsStep(providerId: string, headers: Headers): Promi
     return { record: { name, value: domainVerificationToken }, guests };
 }
 
-export async function checkSsoDnsRecord(providerId: string, headers: Headers): Promise<SsoProvider> {
+export async function checkSsoDnsRecord(providerId: string): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
     if (!provider.domainVerified) {
-        // Bun's node:dns lookup, which the plugin uses, caches what it found, a miss or a mistyped value, so a fresh
-        // resolver checks the value first, as the plugin does, and the plugin asks only once the right record is there.
+        // Eigen checks the record itself: the plugin's check reads through Bun's shared node:dns lookup, which keeps a
+        // miss or a mistyped value until its TTL runs out, so a record fixed after a too-early check would stay unseen.
         const label = dnsRecordLabel(providerId);
         const token = (await (await auth.$context).internalAdapter.findVerificationValue(label))?.value;
+        if (!token) throw new ApiError(409, RECORD_NOT_THERE);
         const records = await new Resolver().resolveTxt(`${label}.${provider.domain}`).catch(() => []);
         const expected = [`${label}=${token}`, token];
-        if (token && !records.some((chunks) => expected.includes(chunks.join('').trim()))) {
+        if (!records.some((chunks) => expected.includes(chunks.join('').trim()))) {
             throw new ApiError(409, RECORD_NOT_THERE);
         }
-        await auth.api.verifyDomain({ body: { providerId }, headers }).catch((error: unknown) => {
-            if (isAPIError(error) && error.body?.code === 'DOMAIN_VERIFICATION_FAILED' && error.statusCode === 502) {
-                throw new ApiError(409, RECORD_NOT_THERE);
-            }
-            throw error;
-        });
+        // By its row id, which a re-add of the domain does not reuse: a provider removed meanwhile proves nothing.
+        const proven = getAuthDrizzleDb()
+            .update(ssoProvider)
+            .set({ domainVerified: true })
+            .where(eq(ssoProvider.id, provider.id))
+            .returning({ id: ssoProvider.id })
+            .get();
+        if (!proven) throw new ApiError(404, PROVIDER_NOT_FOUND);
     }
     await updateServerConfig({ memberDomains: { [provider.domain]: true } });
     // Read once the domain is a member domain, when no new guest can be made on it.
@@ -188,7 +192,7 @@ export async function removeSsoProvider(providerId: string, headers: Headers): P
 
 function requireProvider(providerId: string): ProviderRow {
     const row = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    if (!row) throw new ApiError(404, 'Sign-in provider not found');
+    if (!row) throw new ApiError(404, PROVIDER_NOT_FOUND);
     return row;
 }
 

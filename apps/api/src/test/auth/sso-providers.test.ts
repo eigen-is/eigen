@@ -80,17 +80,15 @@ describe('the owner routes for sign-in providers', () => {
         return assertJson<SsoDnsStep>(await owner('GET', `${PROVIDERS}/${providerId}/dns-record`));
     }
 
-    // Both TXT lookups, the plugin's and Eigen's own, answer with the record the owner was shown, or find nothing.
+    // The TXT lookup answers with the record the owner was shown, or finds nothing.
     async function check(providerId: string, record: string | null): Promise<Response> {
-        const lookups = [spyOn(dns, 'resolveTxt'), spyOn(dns.Resolver.prototype, 'resolveTxt')];
-        for (const lookup of lookups) {
-            if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
-            else lookup.mockResolvedValue([[record]]);
-        }
+        const lookup = spyOn(dns.Resolver.prototype, 'resolveTxt');
+        if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+        else lookup.mockResolvedValue([[record]]);
         try {
             return await owner('POST', `${PROVIDERS}/${providerId}/dns-record/check`);
         } finally {
-            for (const lookup of lookups) lookup.mockRestore();
+            lookup.mockRestore();
         }
     }
 
@@ -510,27 +508,53 @@ describe('the owner routes for sign-in providers', () => {
         );
     });
 
-    test("a check before the right record shows leaves the plugin's lookup alone, which would cache its answer", async () => {
+    test("each check asks a fresh resolver, never Bun's shared lookup, which would keep a miss", async () => {
         const provider = await add(newDomain());
         const token = (await dnsStep(provider.providerId)).record?.value ?? '';
-        const cached = spyOn(dns, 'resolveTxt').mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+        const shared = spyOn(dns, 'resolveTxt').mockRejectedValue(new Error('queryTxt ENOTFOUND'));
         const fresh = spyOn(dns.Resolver.prototype, 'resolveTxt').mockRejectedValue(new Error('queryTxt ENOTFOUND'));
         try {
             expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(409);
             fresh.mockResolvedValue([[`${token}x`]]);
             expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(409);
-            expect(cached).not.toHaveBeenCalled();
-            cached.mockResolvedValue([[token]]);
             fresh.mockResolvedValue([[token.slice(0, 10), token.slice(10)]]);
             const proven = await assertJson<SsoProvider>(
                 await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`),
             );
             expect(proven.domainVerified).toBe(true);
             expect(fresh).toHaveBeenCalledWith(`_eigen-${provider.providerId}.${provider.domain}`);
+            expect(shared).not.toHaveBeenCalled();
         } finally {
-            cached.mockRestore();
+            shared.mockRestore();
             fresh.mockRestore();
         }
+    });
+
+    test('a provider removed while its check waits for DNS proves nothing and deletes no guest', async () => {
+        const provider = await add(newDomain());
+        const guest = await createGuestUser(`gus-${crypto.randomUUID()}@${provider.domain}`);
+        const token = (await dnsStep(provider.providerId)).record?.value ?? '';
+        const lookup = spyOn(dns.Resolver.prototype, 'resolveTxt').mockImplementation(async () => {
+            getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, provider.providerId)).run();
+            return [[token]];
+        });
+        try {
+            expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(404);
+        } finally {
+            lookup.mockRestore();
+        }
+        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(false);
+        expect(await getUserById(guest.id)).not.toBeNull();
+    });
+
+    test('the record may also read name=token', async () => {
+        const provider = await add(newDomain());
+        const step = await dnsStep(provider.providerId);
+        const label = step.record?.name.split('.')[0];
+        const proven = await assertJson<SsoProvider>(
+            await check(provider.providerId, `${label}=${step.record?.value}`),
+        );
+        expect(proven.domainVerified).toBe(true);
     });
 
     test('the check proves the domain, makes it a member domain and deletes every guest on it, also a later one', async () => {
