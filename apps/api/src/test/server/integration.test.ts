@@ -137,6 +137,17 @@ describe('Cross-Domain Integration', () => {
             );
             expect(res.status).toBe(422); // Elysia validation error
         });
+
+        test('a body that is not valid JSON is a 400, not a server error', async () => {
+            const res = await ctx.app.handle(
+                new Request(`http://localhost/p/waitlist`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{"email": [',
+                }),
+            );
+            expect(res.status).toBe(400);
+        });
     });
 
     describe('Home and Drive Integration', () => {

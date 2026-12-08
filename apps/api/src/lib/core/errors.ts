@@ -56,7 +56,8 @@ export class StaleWriteError extends ApiError {
 type ErrorHandlerContext = { error: unknown; code: unknown; set: Context['set']; request: Request };
 
 export function handleApiError({ error, code, set, request }: ErrorHandlerContext): string | undefined {
-    if (code === 'VALIDATION') return;
+    // A body that fails its schema or does not parse is the caller's mistake, answered by Elysia as 422 or 400.
+    if (code === 'VALIDATION' || code === 'PARSE') return;
     if (error instanceof ApiError) {
         set.status = error.status;
         if (error.status === 401) {
