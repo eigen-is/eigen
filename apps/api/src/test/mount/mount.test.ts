@@ -265,7 +265,7 @@ describe('Mount (local-key storage)', () => {
     test('an update of a path deleted for good answers 404', async () => {
         const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', 1, Buffer.from('g'));
         await mount.deletePath(fileId);
-        await expect(mount.updatePath(fileId, { size: 2 })).rejects.toMatchObject({ status: 404 });
+        await expect(mount.updatePath(fileId, { thumbnail: 'gone.webp' })).rejects.toMatchObject({ status: 404 });
         await expect(mount.updatePath(fileId, { name: 'renamed.txt' })).rejects.toMatchObject({ status: 404 });
     });
 
@@ -829,8 +829,7 @@ describe('Trash query filtering', () => {
         let children = await mount.listFolder(rootId);
         expect(children.some((c) => c.id === fileId)).toBe(true);
 
-        // Simulate trashing via updatePath
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Should no longer appear in listFolder
         children = await mount.listFolder(rootId);
@@ -845,8 +844,7 @@ describe('Trash query filtering', () => {
         expect(found).not.toBeNull();
         expect(found!.id).toBe(folderId);
 
-        // Simulate trashing
-        await mount.updatePath(folderId, { trashedAt: new Date() });
+        await mount.trashPath(folderId);
 
         // Should no longer be found
         found = await mount.getChildByName(rootId, 'TrashChildTest');
@@ -857,7 +855,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('still-visible');
         const fileId = await seedFile(mount, rootId, 'still-visible.txt', 'text/plain', data.length, data);
 
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         const file = await mount.getPath(fileId);
         expect(file).not.toBeNull();
@@ -874,8 +872,7 @@ describe('Trash query filtering', () => {
         const sizeAfterCreate = (await mount.getFileTotals()).totalSize;
         expect(sizeAfterCreate).toBe(sizeBefore + data.length);
 
-        // Trash the file
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Size should still include trashed file
         const sizeAfterTrash = (await mount.getFileTotals()).totalSize;
@@ -886,7 +883,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('active-test');
         const fileId = await seedFile(mount, rootId, 'active-test.txt', 'text/plain', data.length, data);
 
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         await expect(mount.getActivePath(fileId)).rejects.toThrow('File is in trash');
     });
@@ -921,7 +918,7 @@ describe('Trash query filtering', () => {
         const outsideId = await seedFile(mount, rootId, 'outside.txt', 'text/plain', data.length, data);
         for (const id of [folderId, childId, deepId, trashedId, outsideId]) await mount.updatePath(id, { acl });
         await mount.updatePath(emptyId, { acl: [] });
-        await mount.updatePath(trashedId, { trashedAt: new Date() });
+        await mount.db.update(paths).set({ trashedAt: new Date() }).where(eq(paths.id, trashedId));
 
         const ids = (await mount.getPathsWithACL(folderId)).map((path) => path.id);
 
@@ -933,8 +930,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('original');
         const fileId = await seedFile(mount, rootId, 'reusable-name.txt', 'text/plain', data.length, data);
 
-        // Trash the original
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Should be able to create a new file with the same name
         const newData = Buffer.from('replacement');
@@ -1060,7 +1056,10 @@ describe('trashPath (local-key storage)', () => {
 
         await mount2.trashPath(f1);
         // Backdate f1's trashedAt so f2 is newer (avoids a 1s+ sleep)
-        await mount2.updatePath(f1, { trashedAt: new Date(Date.now() - 60_000) });
+        await mount2.db
+            .update(paths)
+            .set({ trashedAt: new Date(Date.now() - 60_000) })
+            .where(eq(paths.id, f1));
         await mount2.trashPath(f2);
 
         const trash = await mount2.listTrash();
@@ -1789,8 +1788,10 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
         // Backdate a minute: the cutoff is a strict `<` on second-granularity trashedAt.
         const trashedAt = new Date(Date.now() - 60 * 1000);
-        await mount2.updatePath(f1, { trashedAt });
-        await mount2.updatePath(f2, { trashedAt });
+        await mount2.db
+            .update(paths)
+            .set({ trashedAt })
+            .where(inArray(paths.id, [f1, f2]));
 
         await purgeTrash(mount2, 0);
 
@@ -1823,7 +1824,7 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
         // Backdate the old item's trashedAt to 31 days ago
         const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-        await mount4.updatePath(oldId, { trashedAt: oldDate });
+        await mount4.db.update(paths).set({ trashedAt: oldDate }).where(eq(paths.id, oldId));
 
         await purgeTrash(mount4, 30);
 

@@ -946,11 +946,12 @@ export class Drive {
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
             const newACL = filtered.length > 0 ? filtered : null;
 
-            const updates: Partial<DrivePath> = { acl: newACL };
-            if (visibility !== undefined) updates.visibility = visibility;
-            if (sharingRestricted !== undefined) updates.sharingRestricted = sharingRestricted;
             const oldACL = item.acl;
-            const updatedItem = await mount.updatePath(pathId, updates);
+            const updatedItem = await mount.updatePath(pathId, {
+                acl: newACL,
+                ...(visibility !== undefined && { visibility }),
+                ...(sharingRestricted !== undefined && { sharingRestricted }),
+            });
             const members = this.membersToTell(mountId, pathId);
             this.emit(SSEventType.DRIVE_ACL_UPDATED, updatedItem, { members });
             if (actor) {

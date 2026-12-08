@@ -645,7 +645,20 @@ export class Mount {
 
     public async updatePath(
         pathId: string,
-        updates: Partial<Omit<DrivePath, 'id' | 'ownerId' | 'createdAt'>>,
+        updates: Partial<
+            Pick<
+                DrivePath,
+                | 'name'
+                | 'parentId'
+                | 'mimeType'
+                | 'thumbnail'
+                | 'details'
+                | 'acl'
+                | 'visibility'
+                | 'sharingRestricted'
+                | 'updatedAt'
+            >
+        >,
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
         if (updates.name !== undefined) {
