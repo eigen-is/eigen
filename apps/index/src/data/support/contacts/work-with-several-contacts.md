@@ -57,7 +57,7 @@ Labels have to exist before you can assign them, and you can also drag a selecti
 
 ## Export your selection
 
-Right-click one of the selected rows and click **Export 3 vCards**. The number matches your selection. Your browser downloads one `contacts.vcf` file holding all of them. See [Export contacts as a vCard file](/support/contacts/export-contacts).
+Right-click one of the selected rows and click **Export 3 vCards**. The number matches your selection. Your browser downloads one `contacts.vcf` file holding all of them. A selection can hold up to 10,000 contacts, but a selection of every contact exports at any size. See [Export contacts as a vCard file](/support/contacts/export-contacts).
 
 ## Email or chat with your selection
 
