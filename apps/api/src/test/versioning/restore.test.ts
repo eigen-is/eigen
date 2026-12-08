@@ -239,7 +239,8 @@ describe('a sheet version restored', () => {
         const saved = await drive.saveVersion(M, sheets.id);
         writeBookSnapshot(collab.doc, bookText('current'), readSheetsSnapshotJson(collab.doc), null);
         const { mount } = await drive.resolveFile(M, sheets.id);
-        // Each restore saves the state it replaces after its book is built: both have read it once both are here.
+        // Each restore saves the state it replaces after its book is built: both have read it once both are here. The
+        // books build in parallel, so either restore can get here first.
         const save = mount.snapshotContainerDataDb.bind(mount);
         let arrived = 0;
         let bothRead = () => {};
@@ -255,15 +256,17 @@ describe('a sheet version restored', () => {
             return save(...args);
         });
         try {
-            const first = drive.restoreContainer(M, sheets.id, saved.name, owner);
-            const second = drive.restoreContainer(M, sheets.id, saved.name, owner);
-            await first;
+            const restores = [
+                drive.restoreContainer(M, sheets.id, saved.name, owner),
+                drive.restoreContainer(M, sheets.id, saved.name, owner),
+            ];
+            const first = await Promise.race(restores.map((restore, index) => restore.then(() => index)));
             const restored = readSheetsSnapshotJson(collab.doc);
             expect(storedBook(collab.doc)).toEqual({ a1: 'saved', g: 2 });
             batchLog(collab.doc).push([typed(2, 'typed on the first')]);
             letSecondGo();
 
-            await expect(second).rejects.toMatchObject({ status: 409 });
+            await expect(restores[1 - first]).rejects.toMatchObject({ status: 409 });
             expect(readSheetsSnapshotJson(collab.doc)).toBe(restored);
             expect(batchLog(collab.doc).toArray()).toEqual([typed(2, 'typed on the first')]);
         } finally {
