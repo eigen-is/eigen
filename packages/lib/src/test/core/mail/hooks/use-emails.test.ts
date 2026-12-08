@@ -1,20 +1,21 @@
 // An optimistic read must survive every order in which the inbox list and the write can land. A fake server holds
-// each message's read flag, answers a list request with the flags as they stood when it was sent, and answers a read
-// only when the test commits and acknowledges it. Every script ends with all requests answered and checks that the
-// cached row says what the server says. A read sets the search hit and the open message, then asks for the list once
-// the changes go quiet, and never for the open message. A move of more messages than a request takes goes in turns. A move of every row is
-// one request, its emptied list fills again from the server, and a refused one puts the rows back with one error, as
-// does the part of one the server could not move. A move into Spam shows there when Spam, loaded before the move,
-// opens again. Mail that arrives while the list loads shows once it loads, and waits while a change is on its way. A
-// delete for good of the open message never asks for it again. A load-more while the list refetches joins that
-// refetch, a cancelled refetch asks for no further page, and a search answer on its way when a move patches the
-// results doesn't bring the moved row back.
+// each message's read flag, pages the inbox, answers a list request with the flags as they stood when it was sent, and
+// answers a read only when the test commits and acknowledges it, sending the tab the event a stored change sends. Every
+// script ends with all requests answered and checks that the cached row says what the server says. A change asks for
+// no list page, however deep the list, unless a list fetch on its way may have read before it or the server refused
+// some of it: then the list reconciles once the changes go quiet and the change is answered. A read sets the search
+// hit and the open message, and never asks for the open message. A move of more messages than a request takes goes in
+// turns. A refused move puts the rows back with one error, as does the part of one the server could not move. A move
+// into Spam shows there when Spam, loaded before the move, opens again. A delete for good of the open message never
+// asks for it again. A load-more while the list refetches joins that refetch, a cancelled refetch asks for no further
+// page, and a search answer on its way when a move patches the results doesn't bring the moved row back.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BURST_MAX_WAIT_MS } from '../../../../core/debounce-per-owner';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
@@ -30,7 +31,8 @@ const { useDeleteEmails, useEmail, useEmails, useMoveEmails, useSetEmailFlags } 
 );
 const { handleMailSSEvent } = await import('../../../../core/mail/sse-handlers');
 
-function summary(id: string): EmailSummary {
+// Received `second` seconds into the epoch, so the server lists the greater second first.
+function summary(id: string, second = 0): EmailSummary {
     return {
         id,
         filename: `${id}.eml`,
@@ -42,7 +44,7 @@ function summary(id: string): EmailSummary {
         recipientsAll: 'me@example.com',
         textShort: '',
         date: new Date(0),
-        receivedAt: new Date(0),
+        receivedAt: new Date(second * 1000),
         isRead: false,
         isFlagged: false,
         isDraft: false,
@@ -53,17 +55,20 @@ function summary(id: string): EmailSummary {
     };
 }
 
-const FIRST = summary('msg-1');
-const SECOND = summary('msg-2');
-const LATE = summary('msg-3');
+// The hook's page size.
+const PAGE_SIZE = 200;
+const FIRST = summary('msg-1', 2);
+const SECOND = summary('msg-2', 1);
+const LATE = summary('msg-3', 3);
 const INBOX = emailKeys.list(OWNER, 'inbox');
 const JUNK = emailKeys.list(OWNER, 'junk');
 
 type Write = { ids: string[]; commit: () => void; ack: () => void; fail: () => void };
 
-// The server's flags, moves and inbox, the list requests waiting for an answer, the reads waiting to be stored or
-// answered, and every request but a list's.
+// The server's flags, moves and inbox, the tab its events go to, the list requests waiting for an answer, the reads
+// waiting to be stored or answered, and every request but a list's.
 const server = {
+    tab: undefined as QueryClient | undefined,
     read: new Map<string, boolean>(),
     inJunk: new Set<string>(),
     inbox: [FIRST, SECOND],
@@ -85,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
     jest.useRealTimers();
     globalThis.fetch = realFetch;
+    server.tab = undefined;
     server.read.clear();
     server.inJunk.clear();
     server.inbox = [FIRST, SECOND];
@@ -106,10 +112,13 @@ function installServer(): void {
             const list = url.match(/\/mailbox\/(inbox|junk)/)?.[1];
             if (method === 'GET' && list) {
                 server.listRequests++;
+                const query = new URL(url).searchParams;
                 const rows = server.inbox
                     .filter((e) => server.inJunk.has(e.id) === (list === 'junk'))
                     .map((e) => ({ ...e, isRead: server.read.get(e.id) ?? false }));
-                return new Promise<Response>((resolve) => server.waitingLists.push(() => resolve(Response.json(rows))));
+                const after = rows.findIndex((e) => e.id === query.get('beforeId')) + 1;
+                const page = rows.slice(after, after + Number(query.get('limit')));
+                return new Promise<Response>((resolve) => server.waitingLists.push(() => resolve(Response.json(page))));
             }
             server.requests.push(`${method} ${new URL(url).pathname.replace(`/mail/${OWNER}`, '')}`);
             if (method === 'PUT' && url.endsWith('/message/move')) {
@@ -117,12 +126,21 @@ function installServer(): void {
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
                 server.moveSizes.push(ids.length);
                 for (const id of ids) if (!server.stuck.has(id)) server.inJunk.add(id);
+                for (const e of server.inbox.filter((e) => ids.includes(e.id) && !server.stuck.has(e.id))) {
+                    tell(SSEventType.MAIL_MOVED, { ...e, mailbox: 'Junk', isRead: server.read.get(e.id) ?? false });
+                }
                 const failed = ids.filter((id) => server.stuck.has(id)).map((id) => ({ id, message: 'stuck' }));
                 return Response.json({ failed });
             }
             if (method === 'POST' && url.endsWith('/message/delete')) {
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
                 server.inbox = server.inbox.filter((e) => !ids.includes(e.id));
+                for (const messageId of ids) {
+                    if (server.tab) {
+                        const mail = { messageId, mailbox: 'INBOX' };
+                        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, server.tab, OWNER);
+                    }
+                }
                 return Response.json({ failed: [] });
             }
             const opened = server.inbox.find((e) => url.endsWith(`/message/${e.id}`));
@@ -134,6 +152,9 @@ function installServer(): void {
                         ids,
                         commit: () => {
                             for (const id of ids) server.read.set(id, read);
+                            for (const e of server.inbox.filter((e) => ids.includes(e.id))) {
+                                tell(SSEventType.MAIL_FLAGS_CHANGED, { ...e, isRead: read });
+                            }
                         },
                         ack: () => resolve(Response.json({ failed: [] })),
                         fail: () => resolve(Response.json({ message: 'refused' }, { status: 500 })),
@@ -144,6 +165,13 @@ function installServer(): void {
         },
         { preconnect: realFetch.preconnect },
     );
+}
+
+// The event the server sends the tab once it has stored a change, as the stream delivers it.
+function tell(type: SSEventMailChanged['type'], email: EmailSummary): void {
+    if (!server.tab) return;
+    const mail = { messageId: email.id, mailbox: email.mailbox, email };
+    handleMailSSEvent({ type, mail }, server.tab, OWNER);
 }
 
 // Lets the fetches, the mutation's steps and React's renders run to rest.
@@ -208,6 +236,7 @@ function arrive(queryClient: QueryClient, email: EmailSummary): void {
 async function openMessage() {
     installServer();
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    server.tab = queryClient;
     const { latest, unmount } = await renderHook(
         () => ({ open: useEmail(FIRST.id), remove: useDeleteEmails() }),
         queryClient,
@@ -219,6 +248,7 @@ async function openMessage() {
 async function openInbox() {
     installServer();
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    server.tab = queryClient;
     const { latest, unmount } = await renderHook(
         () => ({ list: useEmails('inbox'), flags: useSetEmailFlags(), move: useMoveEmails() }),
         queryClient,
@@ -304,7 +334,7 @@ describe('a mail read on a loaded list', () => {
         await unmount();
     });
 
-    test('marking read sends one flags request and asks for the list once', async () => {
+    test('marking read sends one flags request and asks for no list', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         const before = server.listRequests;
@@ -313,32 +343,32 @@ describe('a mail read on a loaded list', () => {
         await storeAndAnswer(nextWrite());
         await answerAllLists();
 
-        expect(server.listRequests).toBe(before + 1);
+        expect(server.listRequests).toBe(before);
         expect(server.requests).toEqual(['PUT /message/flags']);
         expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
         await unmount();
     });
 
-    test('marking read asks for no list page until the changes go quiet, then once', async () => {
-        const { queryClient, markRead, unmount } = await openInbox();
+    test('opening an unread message on a list 20 pages deep asks for no list page, long after the quiet', async () => {
+        server.inbox = Array.from({ length: 20 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, latest, markRead, unmount } = await openInbox();
         await answerLists();
+        for (let page = 1; page < 20; page++) {
+            await act(async () => {
+                void latest.list.fetchNextPage();
+            });
+            await answerLists();
+        }
+        expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX)?.pages).toHaveLength(20);
         const before = server.listRequests;
 
-        await markRead(FIRST);
-        const write = nextWrite();
-        write.commit();
-        write.ack();
-        await settle();
-        await act(async () => {
-            jest.advanceTimersByTime(1000);
-        });
-        await settle();
-        expect(server.listRequests).toBe(before);
-
+        await markRead(server.inbox[0]);
+        await storeAndAnswer(nextWrite());
         await afterTheRefetchWaits();
-        await answerAllLists();
-        expect(server.listRequests).toBe(before + 1);
-        expect(cachedIsRead(queryClient, FIRST.id)).toBe(true);
+        await afterTheRefetchWaits();
+
+        expect(server.listRequests).toBe(before);
+        expect(cachedIsRead(queryClient, server.inbox[0].id)).toBe(true);
         await unmount();
     });
 
@@ -425,19 +455,75 @@ describe('mail that arrives', () => {
         await unmount();
     });
 
-    test('while a change of this tab is on its way waits for its answer', async () => {
+    test('while a load-more is on its way reconciles the list once, when the changes go quiet', async () => {
+        server.inbox = Array.from({ length: 3 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, latest, unmount } = await openInbox();
+        await answerLists();
+        await act(async () => {
+            void latest.list.fetchNextPage();
+        });
+        await settle();
+
+        const late = summary('late', 1);
+        server.inbox = [late, ...server.inbox];
+        arrive(queryClient, late);
+        await answerLists();
+        const before = server.listRequests;
+        await afterTheRefetchWaits();
+        await answerAllLists();
+        await afterTheRefetchWaits();
+        await answerAllLists();
+
+        // One walk over the two loaded pages.
+        expect(server.listRequests).toBe(before + 2);
+        expect(cachedIds(queryClient, INBOX)?.[0]).toBe(late.id);
+        await unmount();
+    });
+
+    test('while a load-more is on its way reconciles again when a change of this tab cancels that reconcile', async () => {
+        server.inbox = Array.from({ length: 3 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, latest, markRead, unmount } = await openInbox();
+        await answerLists();
+        await act(async () => {
+            void latest.list.fetchNextPage();
+        });
+        await settle();
+        arrive(queryClient, server.inbox[0]);
+        await answerLists();
+        await afterTheRefetchWaits();
+        expect(server.waitingLists).toHaveLength(1);
+        const before = server.listRequests;
+
+        await markRead(server.inbox[0]);
+        await storeAndAnswer(nextWrite());
+        await answerAllLists();
+        await afterTheRefetchWaits();
+        await answerAllLists();
+
+        expect(server.listRequests).toBe(before + 2);
+        await unmount();
+    });
+
+    test('while a refetch and a change of this tab are on their way reconciles once the change is answered', async () => {
         const { queryClient, markRead, unmount } = await openInbox();
         await answerLists();
         await markRead(FIRST);
+        void queryClient.invalidateQueries({ queryKey: INBOX });
+        await settle();
         const before = server.listRequests;
 
+        // The refetch read before the mail arrived, and lands after its row.
+        server.inbox = [LATE, FIRST, SECOND];
         arrive(queryClient, LATE);
+        await answerLists();
+        expect(cachedIds(queryClient, INBOX)).toEqual([FIRST.id, SECOND.id]);
         await afterTheRefetchWaits();
         expect(server.listRequests).toBe(before);
 
         await storeAndAnswer(nextWrite());
         await answerAllLists();
         expect(server.listRequests).toBe(before + 1);
+        expect(cachedIds(queryClient, INBOX)).toEqual([LATE.id, FIRST.id, SECOND.id]);
         await unmount();
     });
 });
@@ -528,17 +614,17 @@ describe('a search answer on its way when a move patches the results', () => {
 });
 
 describe('a move of every row', () => {
-    test('is one request, asks for no message first, and the emptied list fills again from the server', async () => {
+    test('is one request, and asks for no message and no list', async () => {
         const { queryClient, move, unmount } = await openInbox();
         await answerLists();
-        // Mail that arrives while the move is on its way, beyond what the list had loaded.
-        server.inbox = [LATE, FIRST, SECOND];
+        const before = server.listRequests;
 
         await move([FIRST.id, SECOND.id], 'Junk');
         await answerAllLists();
 
         expect(server.requests).toEqual(['PUT /message/move']);
-        expect(cachedIds(queryClient, INBOX)).toEqual([LATE.id]);
+        expect(server.listRequests).toBe(before);
+        expect(cachedIds(queryClient, INBOX)).toEqual([]);
         await unmount();
     });
 
@@ -560,9 +646,12 @@ describe('a move of every row', () => {
         await answerLists();
         server.stuck.add(SECOND.id);
 
+        const before = server.listRequests;
         await move([FIRST.id, SECOND.id], 'Junk');
         await answerAllLists();
+        await afterTheRefetchWaits();
 
+        expect(server.listRequests).toBe(before + 1);
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved"]);
         await unmount();
@@ -570,7 +659,7 @@ describe('a move of every row', () => {
 });
 
 describe('a move of more messages than one request takes', () => {
-    test('goes in turns of the cap, with one patch and one refetch', async () => {
+    test('goes in turns of the cap, with one patch and no list refetch', async () => {
         const { queryClient, move, unmount } = await openInbox();
         await answerLists();
         const before = server.listRequests;
@@ -580,7 +669,7 @@ describe('a move of more messages than one request takes', () => {
         await answerAllLists();
 
         expect(server.moveSizes).toEqual([MAX_BULK_MESSAGE_IDS, 1]);
-        expect(server.listRequests).toBe(before + 1);
+        expect(server.listRequests).toBe(before);
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         await unmount();
     });
@@ -611,6 +700,7 @@ describe('a move into Spam', () => {
     test('shows in Spam when Spam, loaded before the move, opens again', async () => {
         installServer();
         const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+        server.tab = queryClient;
         const spamBefore = await renderHook(() => useEmails('junk'), queryClient);
         await answerAllLists();
         await spamBefore.unmount();

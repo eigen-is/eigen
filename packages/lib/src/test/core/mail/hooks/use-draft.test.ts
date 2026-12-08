@@ -138,7 +138,7 @@ describe('useAttachMailPart', () => {
 });
 
 describe('useUpdateDraft', () => {
-    test('a save refetches the lists once, together with the event it sends', async () => {
+    test('a save and the event it sends refetch no list', async () => {
         draftRoute.stores = true;
         const { act } = await import('react');
         const { useUpdateDraft } = await import('../../../../core/mail/hooks/use-draft');
@@ -162,9 +162,7 @@ describe('useUpdateDraft', () => {
         await unmount();
         draftRoute.stores = false;
 
-        const lists = invalidated.filter((key) => hasKey([key], emailKeys.lists(OWNER)));
-        expect(lists).toHaveLength(1);
-        expect(hasKey(invalidated, emailKeys.list(OWNER, MAILBOX_DRAFTS))).toBe(false);
+        expect(hasKey(invalidated, emailKeys.lists(OWNER))).toBe(false);
     });
 
     test('a save the server refuses leaves the detail cache to refetch, so no unsaved text stays in it', async () => {

@@ -47,15 +47,17 @@ export const mailboxKeys = {
 };
 
 // Every change of this tab and every event of the stream. The folder counts and the search are one request each, so
-// they refetch once per burst and keep up with a long sync. A list refetch walks every loaded page, and the patches
-// keep the lists current, so the lists reconcile only once the changes go quiet.
-export function invalidateMailChanged(queryClient: QueryClient, ownerId: string): void {
+// they refetch once per burst and keep up with a long sync. The patches keep the lists current, so a list refetches
+// only to heal one: when a list fetch on its way may have read before the change, or this tab's change failed.
+export function invalidateMailChanged(queryClient: QueryClient, ownerId: string, failed = false): void {
     refetchCountsSoon(queryClient, ownerId);
-    reconcileListsWhenQuiet(queryClient, ownerId);
+    if (failed || queryClient.isFetching({ queryKey: emailKeys.lists(ownerId) }) > 0) {
+        reconcileListsWhenQuiet(queryClient, ownerId);
+    }
 }
 
-// A change of this tab still on its way holds both, since a page read before its write would bring its rows back; its
-// answer asks again.
+// A change of this tab still on its way holds both, since a page read before its write would bring its rows back. Its
+// answer asks for the counts again, and a reconcile waits for it.
 const isChanging = (queryClient: QueryClient, ownerId: string) =>
     queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0;
 
@@ -72,7 +74,10 @@ const refetchCountsSoon = debouncePerOwner(
 // A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: a refetch
 // that waits for quiet can't keep one from ever landing.
 const reconcileListsWhenQuiet = debouncePerOwner((queryClient, ownerId) => {
-    if (isChanging(queryClient, ownerId)) return;
+    if (isChanging(queryClient, ownerId)) {
+        reconcileListsWhenQuiet(queryClient, ownerId);
+        return;
+    }
     const queryKey = emailKeys.lists(ownerId);
     void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
 }, LIST_RECONCILE_QUIET_MS);

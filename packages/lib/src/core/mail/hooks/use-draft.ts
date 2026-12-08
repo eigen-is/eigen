@@ -25,9 +25,9 @@ import { emailKeys, invalidateEmailDetails, invalidateMailChanged } from './keys
 
 export function createDraftEmail(input: DraftInput): NewDraft {
     return {
-        subject: input.subject || '',
-        text: input.text || '',
-        html: input.html || '',
+        subject: input.subject ?? '',
+        text: input.text ?? '',
+        html: input.html ?? '',
         to: input.to,
         cc: input.cc,
         bcc: input.bcc,
@@ -51,7 +51,7 @@ async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promis
 
 export function useUpdateDraft() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -80,7 +80,6 @@ export function useUpdateDraft() {
             );
         },
         onSuccess: (data) => {
-            // The list still refetches, because a row's date and attachment count may have changed.
             queryClient.setQueryData(emailKeys.detail(ownerId, data.id), data);
             invalidateMailChanged(queryClient, ownerId);
             invalidateHomeSize(queryClient, ownerId);
@@ -95,7 +94,7 @@ export function useUpdateDraft() {
 
 export function useSendDraft() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -119,7 +118,7 @@ export function useSendDraft() {
 
 export function useUploadDraftAttachment() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: (file: File) => uploadDraftAttachmentRequest(ownerId, file),
@@ -131,7 +130,7 @@ export function useUploadDraftAttachment() {
 // the part's download route to the draft upload, and it is staged like a file the user picked.
 export function useAttachMailPart() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: async (part: FileSubject) => {
@@ -146,7 +145,7 @@ export function useAttachMailPart() {
 
 export function useAttachFromDrive() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: async (source: DriveImportSource) => {
@@ -160,7 +159,7 @@ export function useAttachFromDrive() {
 
 export function useSaveMailAttachmentsToDrive() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({

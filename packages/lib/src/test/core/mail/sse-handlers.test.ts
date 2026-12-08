@@ -1,8 +1,7 @@
 // A mail event carries the changed message's row, so the tab writes it into its cached lists, search hits and open
-// message, and fetches no list page while changes stream in: a sync or a bulk change sends one event per message. The
-// folder counts and the search refetch once per burst, and at least every 5 s during a long one. The lists refetch
-// every loaded page once, after the changes go quiet. A moved message refetches only its own open copy, and a deleted
-// one leaves every list and takes its part previews with it.
+// message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
+// the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
+// open copy, and a deleted one leaves every list and takes its part previews with it.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
@@ -98,7 +97,7 @@ function inboxIds(queryClient: QueryClient): string[] {
 }
 
 describe('a steady stream of mail changes', () => {
-    test('fetches no list page while it lasts, refetches the counts every 5 s, and reconciles once quiet', async () => {
+    test('fetches no list page, during it or after, and refetches the counts every 5 s', async () => {
         const queryClient = new QueryClient();
         const { asked, close } = await openInbox(queryClient);
         const counts = counting(queryClient, mailboxKeys.lists(OWNER));
@@ -117,14 +116,13 @@ describe('a steady stream of mail changes', () => {
             await advance(200);
         }
 
-        expect(asked.pages).toBe(0);
         expect(counts.count).toBeGreaterThanOrEqual(5);
         expect(counts.count).toBeLessThanOrEqual(7);
         expect(inboxIds(queryClient).slice(0, 2)).toEqual(['new-149', 'new-148']);
         expect(inboxIds(queryClient)).not.toContain(inboxRow(0).id);
 
         await advance(BURST_MAX_WAIT_MS);
-        expect(asked.pages).toBe(PAGES);
+        expect(asked.pages).toBe(0);
         close();
     });
 });
