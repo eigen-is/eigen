@@ -401,11 +401,8 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         sse.stop();
 
         expect(broadcast).toEqual([]);
-        expect(sse.events.filter((event) => 'mail' in event && event.mail.messageId === id)).toEqual([
-            {
-                type: SSEventType.MAIL_MOVED,
-                mail: { messageId: id, mailbox: from, email: expect.objectContaining({ id, mailbox: to }) },
-            },
+        expect(sse.events.filter((event) => 'email' in event && event.email.id === id)).toEqual([
+            { type: SSEventType.MAIL_MOVED, email: expect.objectContaining({ id, mailbox: to }) },
         ]);
         expect(mail.messageGetSummary(id)?.mailbox).toBe(to);
     });
@@ -503,7 +500,7 @@ describe.skipIf(isWindows)('A sync that joins a running one', () => {
         let joined: Promise<MailboxPage> | undefined;
         // Runs inside the first open's pass, after it read the folder: the file lands too late for it.
         const listener = (event: SSEvent): void => {
-            if (joined || event.type !== SSEventType.MAIL_RECEIVED || event.mail.mailbox !== 'Filed') return;
+            if (joined || event.type !== SSEventType.MAIL_RECEIVED || event.email.mailbox !== 'Filed') return;
             seedMaildirFile(user.id, 'Filed', lateId, makeEml('Filed during the sync'));
             joined = home.mail.mailboxGet('Filed');
         };

@@ -27,7 +27,7 @@ const drive = <T extends SSEventDrive['type']>(type: T) => ({
 });
 const mail = <T extends SSEventMailChanged['type']>(type: T) => ({
     type,
-    mail: { messageId: 'msg-1', mailbox: 'INBOX', email: mailRow('msg-1') },
+    email: mailRow('msg-1'),
 });
 const chat = <T extends SSEventChat['type']>(type: T) => ({
     type,
@@ -39,7 +39,7 @@ const label = <T extends SSEventLabel['type']>(type: T) => ({ type, labelId: 'la
 
 const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
     [SSEventType.MAIL_RECEIVED]: mail(SSEventType.MAIL_RECEIVED),
-    [SSEventType.MAIL_DELETED]: { type: SSEventType.MAIL_DELETED, mail: { messageId: 'msg-1', mailbox: 'INBOX' } },
+    [SSEventType.MAIL_DELETED]: { type: SSEventType.MAIL_DELETED, messageId: 'msg-1' },
     [SSEventType.MAIL_MOVED]: mail(SSEventType.MAIL_MOVED),
     [SSEventType.MAIL_DRAFT_UPDATED]: mail(SSEventType.MAIL_DRAFT_UPDATED),
     [SSEventType.MAIL_FLAGS_CHANGED]: mail(SSEventType.MAIL_FLAGS_CHANGED),

@@ -103,7 +103,7 @@ export async function fileUntilIndexed(tab: SSECollector, userId: string, mailbo
         const id = `${Date.now()}.filed`;
         seedMaildirFile(userId, mailbox, id, makeEml(`Filed into ${mailbox}`), { dir: 'new' });
         indexed = tab
-            .next((event) => event.type === SSEventType.MAIL_RECEIVED && event.mail.messageId === id)
+            .next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id)
             .then(() => true);
     } while (!(await Promise.race([indexed, Bun.sleep(REFILE_INTERVAL_MS).then(() => false)])));
 }

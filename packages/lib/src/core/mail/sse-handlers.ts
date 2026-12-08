@@ -16,30 +16,30 @@ import {
 } from './hooks/keys';
 
 export function handleMailSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
-    if (!('mail' in event)) return;
-    const { messageId } = event.mail;
-    if (event.type === SSEventType.MAIL_DELETED) patchEmails(queryClient, userId, [messageId], 'remove');
-    else upsertEmail(queryClient, userId, event.mail.email);
+    if (event.type === SSEventType.MAIL_DELETED) {
+        patchEmails(queryClient, userId, [event.messageId], 'remove');
+        removeEmailDetails(queryClient, userId, [event.messageId]);
+        invalidateHomeSize(queryClient, userId);
+    } else if ('email' in event) {
+        const { email } = event;
+        upsertEmail(queryClient, userId, email);
+        switch (event.type) {
+            case SSEventType.MAIL_MOVED:
+                invalidateEmailDetails(queryClient, userId, [email.id]);
+                break;
 
-    switch (event.type) {
-        case SSEventType.MAIL_DELETED:
-            removeEmailDetails(queryClient, userId, [messageId]);
-            invalidateHomeSize(queryClient, userId);
-            break;
+            case SSEventType.MAIL_DRAFT_UPDATED:
+                invalidateEmailDetails(queryClient, userId, [email.id]);
+                invalidateHomeSize(queryClient, userId);
+                break;
 
-        case SSEventType.MAIL_MOVED:
-            invalidateEmailDetails(queryClient, userId, [messageId]);
-            break;
-
-        case SSEventType.MAIL_DRAFT_UPDATED:
-            invalidateEmailDetails(queryClient, userId, [messageId]);
-            invalidateHomeSize(queryClient, userId);
-            break;
-
-        case SSEventType.MAIL_RECEIVED:
-        case SSEventType.MAIL_SENT:
-            invalidateHomeSize(queryClient, userId);
-            break;
+            case SSEventType.MAIL_RECEIVED:
+            case SSEventType.MAIL_SENT:
+                invalidateHomeSize(queryClient, userId);
+                break;
+        }
+    } else {
+        return;
     }
     invalidateMailChanged(queryClient, userId);
 }

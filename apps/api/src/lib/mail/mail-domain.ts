@@ -104,11 +104,11 @@ export class Mail {
                 if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             moved: (email, fromMailbox) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, fromMailbox));
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
                 if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
-                this.home.broadcast(buildMailDeletedEvent(messageId, mailbox));
+                this.home.broadcast(buildMailDeletedEvent(messageId));
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
@@ -253,7 +253,7 @@ export class Mail {
     // so a second tab never fails the rest.
     public async messagesDelete(messageIds: readonly string[]): Promise<BulkResult> {
         const { changed, failed } = await this.store.delete(messageIds);
-        for (const { id, mailbox } of changed) this.home.broadcast(buildMailDeletedEvent(id, mailbox));
+        for (const { id } of changed) this.home.broadcast(buildMailDeletedEvent(id));
         this.readNotificationOnceInboxRead();
         return { failed };
     }
@@ -264,7 +264,7 @@ export class Mail {
 
         const followUps: MoveFollowUp[] = [];
         for (const { email, from } of changed) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
             // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk
             // to Trash, may be tidying.
             const rescue = from === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
@@ -541,8 +541,8 @@ export class Mail {
             return undefined;
         });
         // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
-        for (const { email, from } of filed?.changed ?? []) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
+        for (const { email } of filed?.changed ?? []) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
             this.home.broadcast(buildMailEvent(SSEventType.MAIL_SENT, email));
         }
         if (mail.repliedToId) {

@@ -441,7 +441,9 @@ describe.skipIf(isWindows)('Mail', () => {
             );
             expect(sendRes.status).toBe(200);
             const told = tab.events.flatMap((event) =>
-                'mail' in event && event.mail.messageId === draft.id ? [event.type] : [],
+                ('email' in event ? event.email.id : 'messageId' in event && event.messageId) === draft.id
+                    ? [event.type]
+                    : [],
             );
             expect(told).toEqual([SSEventType.MAIL_DRAFT_UPDATED, SSEventType.MAIL_DELETED]);
         } finally {

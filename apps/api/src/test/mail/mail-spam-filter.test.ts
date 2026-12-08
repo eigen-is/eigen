@@ -115,7 +115,7 @@ describe('Delivery routes on the spam verdict', () => {
         const sse = await collectSSE(user.id);
         try {
             await deliver(message('Cheap watches', { spam: true }));
-            await sse.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.mail.mailbox === MAILBOX_JUNK);
+            await sse.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.mailbox === MAILBOX_JUNK);
         } finally {
             sse.stop();
         }

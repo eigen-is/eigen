@@ -77,14 +77,14 @@ export type SSEvent =
 
 export type SSEventMailDeleted = {
     type: typeof SSEventType.MAIL_DELETED;
-    mail: { messageId: string; mailbox: string };
+    messageId: string;
 };
 
 // Every mail event but a delete carries the message's list row as it is after the change, so a tab patches its lists
-// rather than fetching every loaded page again. Its mailbox is the one the event is about, which a move left.
+// rather than fetching every loaded page again.
 export type SSEventMailChanged = {
     type: Exclude<SSEventTypeName & `mail:${string}`, typeof SSEventType.MAIL_DELETED>;
-    mail: { messageId: string; mailbox: string; email: EmailSummary };
+    email: EmailSummary;
 };
 
 export type SSEventDrive = {

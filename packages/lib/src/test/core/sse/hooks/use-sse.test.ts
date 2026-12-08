@@ -129,7 +129,7 @@ test("an event's timestamps reach the handlers as Dates", () => {
     const email = mailRow('msg-2', { receivedAt: new Date(5000) });
 
     latest().open();
-    latest().send({ type: SSEventType.MAIL_RECEIVED, mail: { messageId: email.id, mailbox: 'INBOX', email } });
+    latest().send({ type: SSEventType.MAIL_RECEIVED, email });
 
     const rows = queryClient.getQueryData<InfiniteData<MailboxPage>>(inbox)?.pages[0].emails;
     expect(rows?.map((row) => row.id)).toEqual(['msg-2', 'msg-1']);

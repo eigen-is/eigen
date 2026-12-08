@@ -35,13 +35,8 @@ async function advance(ms: number): Promise<void> {
     for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
 }
 
-function changed(
-    queryClient: QueryClient,
-    type: SSEventMailChanged['type'],
-    email: EmailSummary,
-    mailbox = email.mailbox,
-): void {
-    handleMailSSEvent({ type, mail: { messageId: email.id, mailbox, email } }, queryClient, OWNER);
+function changed(queryClient: QueryClient, type: SSEventMailChanged['type'], email: EmailSummary): void {
+    handleMailSSEvent({ type, email }, queryClient, OWNER);
 }
 
 // The inbox as the server pages it, newest first and one message a second apart.
@@ -116,14 +111,9 @@ describe('a steady stream of mail changes', () => {
 
         // Thirty seconds of a mail app at work: a message filed into the inbox, one filed out, one read, every 200 ms.
         for (let tick = 0; tick < 150; tick++) {
-            changed(
-                queryClient,
-                SSEventType.MAIL_MOVED,
-                { ...inboxRow(tick), mailbox: MAILBOX_ARCHIVE },
-                MAILBOX_INBOX,
-            );
+            changed(queryClient, SSEventType.MAIL_MOVED, { ...inboxRow(tick), mailbox: MAILBOX_ARCHIVE });
             const arrived = mailRow(`new-${tick}`, { receivedAt: new Date(2e9 + tick * 1000) });
-            changed(queryClient, SSEventType.MAIL_MOVED, arrived, 'Junk');
+            changed(queryClient, SSEventType.MAIL_MOVED, arrived);
             changed(queryClient, SSEventType.MAIL_FLAGS_CHANGED, { ...inboxRow(1000 + tick), isRead: true });
             await advance(200);
         }
@@ -146,8 +136,7 @@ describe('a stream that empties the loaded rows', () => {
 
         for (let n = 0; n < PAGE_SIZE; n++) {
             gone.add(inboxRow(n).id);
-            const mail = { messageId: inboxRow(n).id, mailbox: MAILBOX_INBOX };
-            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId: inboxRow(n).id }, queryClient, OWNER);
         }
         expect(listIds(queryClient)).toEqual([]);
         await advance(BURST_MAX_WAIT_MS);
@@ -187,7 +176,7 @@ describe('an event with a row', () => {
         queryClient.setQueryData(moved, mailRow('msg-1'));
         queryClient.setQueryData(other, { body: '<p>part</p>', mode: 'plaintext' });
 
-        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('msg-1', { mailbox: MAILBOX_ARCHIVE }), MAILBOX_INBOX);
+        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('msg-1', { mailbox: MAILBOX_ARCHIVE }));
 
         expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
         expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
@@ -226,7 +215,7 @@ describe('an event that patches a query due for a reload', () => {
         await queryClient.invalidateQueries();
         const updatedAt = queryClient.getQueryState(archive)?.dataUpdatedAt;
 
-        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('n', { mailbox: MAILBOX_ARCHIVE }), MAILBOX_INBOX);
+        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('n', { mailbox: MAILBOX_ARCHIVE }));
 
         expect(listIds(queryClient, archive)).toEqual(['n', 'b']);
         expect(queryClient.getQueryState(archive)?.isInvalidated).toBe(true);
@@ -237,7 +226,7 @@ describe('an event that patches a query due for a reload', () => {
         const queryClient = new QueryClient();
         const detail = emailKeys.detail(OWNER, 'msg-1');
         queryClient.setQueryData(detail, mailRow('msg-1'));
-        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('msg-1', { mailbox: MAILBOX_ARCHIVE }), MAILBOX_INBOX);
+        changed(queryClient, SSEventType.MAIL_MOVED, mailRow('msg-1', { mailbox: MAILBOX_ARCHIVE }));
 
         changed(
             queryClient,
@@ -271,8 +260,7 @@ describe('a delete', () => {
         queryClient.setQueryData<InfiniteData<MailboxPage>>(INBOX, { pages, pageParams: [undefined] });
         queryClient.setQueryData<SearchResponse>(search, { mail: [row], file: [] });
 
-        const mail = { messageId: row.id, mailbox: MAILBOX_INBOX };
-        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId: row.id }, queryClient, OWNER);
 
         expect(listIds(queryClient)).toEqual(['msg-2']);
         expect(queryClient.getQueryData<SearchResponse>(search)?.mail).toEqual([]);
@@ -284,8 +272,7 @@ describe('a delete', () => {
         const key = emailKeys.textPreview(OWNER, 'msg-1', 0);
         queryClient.setQueryData(key, { body: '<p>old</p>', mode: 'plaintext' });
 
-        const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
-        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId: 'msg-1' }, queryClient, OWNER);
 
         expect(queryClient.getQueryData(key)).toBeUndefined();
     });

@@ -162,13 +162,10 @@ describe('A bulk move', () => {
         try {
             expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE)).status).toBe(200);
             const moved = tab.events.flatMap((event) =>
-                event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+                event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email] : [],
             );
-            expect(moved.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
-            for (const mail of moved) {
-                expect(mail.mailbox).toBe(MAILBOX_INBOX);
-                expect('email' in mail && mail.email.mailbox).toBe(MAILBOX_ARCHIVE);
-            }
+            expect(moved.map((email) => email.id).toSorted()).toEqual(ids.toSorted());
+            for (const email of moved) expect(email.mailbox).toBe(MAILBOX_ARCHIVE);
         } finally {
             tab.stop();
         }
@@ -219,9 +216,9 @@ describe('A bulk flag change', () => {
         try {
             expect((await setMessageFlags(user.sessionToken, user.id, ids, { read: true })).status).toBe(200);
             const changed = tab.events.flatMap((event) =>
-                event.type === SSEventType.MAIL_FLAGS_CHANGED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+                event.type === SSEventType.MAIL_FLAGS_CHANGED && ids.includes(event.email.id) ? [event.email.id] : [],
             );
-            expect(changed.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
+            expect(changed.toSorted()).toEqual(ids.toSorted());
         } finally {
             tab.stop();
         }
@@ -296,7 +293,7 @@ describe('A batch whose index write fails partway', () => {
 
         const { failed } = await assertJson<BulkResult>(res);
         const moved = tab.events.flatMap((event) =>
-            event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail.messageId] : [],
+            event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email.id] : [],
         );
         expect(moved.length).toBe(250);
         expect(failed.length).toBe(50);
