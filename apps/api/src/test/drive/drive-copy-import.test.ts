@@ -332,7 +332,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 expect(versions.size).toBeGreaterThan(0);
                 // The listing flushes the document's open databases, so its size is read after it.
                 const { mount } = await drive.resolveFile(mountId, doc.id);
-                const tree = await mount.listCopy(doc.id);
+                const tree = await mount.listCopy(doc);
                 const sized = await driveGet(user.sessionToken, user.id, mountId, `file/${doc.id}`);
                 expect(copySize(tree)).toBe(sized.size - versions.size);
             });

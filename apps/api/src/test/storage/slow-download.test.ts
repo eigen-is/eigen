@@ -260,7 +260,7 @@ describe('S3 reads that fail', () => {
         await expect(
             mount.copyPath(
                 mount,
-                await mount.listCopy(fileId),
+                await mount.listCopy(await mount.getActivePath(fileId)),
                 rootId,
                 'c copy.bin',
                 (pathId) => mount.deletePath(pathId),

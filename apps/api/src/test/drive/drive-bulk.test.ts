@@ -283,6 +283,29 @@ describe('A bulk copy', () => {
         expect(copies.map((copy) => copy.name)).toEqual(['a (2).txt']);
     });
 
+    test('reads each source row twice, for its checks and right before its bytes', async () => {
+        const source = await folder('copy-reads');
+        const target = await folder('copy-reads-target');
+        const files = [await file(source.id, 'a.txt'), await file(source.id, 'b.txt'), await file(source.id, 'c.txt')];
+        const to = { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: target.id };
+        const reads = spyOn(Mount.prototype, 'getActivePath');
+        try {
+            const res = await driveCopy(
+                alice.sessionToken,
+                alice.id,
+                MOUNT,
+                files.map((f) => f.id),
+                to,
+            );
+
+            expect((await assertJson<DriveCopyResult>(res)).failed).toEqual([]);
+            const readIds = reads.mock.calls.map(([id]) => id);
+            expect(files.map((f) => readIds.filter((id) => id === f.id).length)).toEqual([2, 2, 2]);
+        } finally {
+            reads.mockRestore();
+        }
+    });
+
     test('into a folder the caller can read but not write, every id fails and nothing is copied', async () => {
         const bob = ctx.bob.user;
         const target = await folder('copy-read-only');

@@ -2215,7 +2215,7 @@ describe('Folder sizes', () => {
 
         await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             dstFolder,
             'copied.txt',
             (pathId) => mount.deletePath(pathId),
@@ -2580,7 +2580,14 @@ describe('Folder sizes', () => {
                     const [item, target] = [pick(liveItems()), pick(liveFolders())];
                     if (!item || !target || (await m.isSelfOrDescendant(item, target))) return;
                     await cacheChain(target);
-                    await m.copyPath(m, await m.listCopy(item), target, name(), (id) => m.deletePath(id), TEST_ACTOR);
+                    await m.copyPath(
+                        m,
+                        await m.listCopy(await m.getActivePath(item)),
+                        target,
+                        name(),
+                        (id) => m.deletePath(id),
+                        TEST_ACTOR,
+                    );
                 },
             ];
 

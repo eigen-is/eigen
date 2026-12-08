@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DriveContainerType, DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO, isContainerType } from '@workspace/lib/types/drive';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
@@ -371,7 +371,7 @@ export class Mount {
         return current;
     }
 
-    // A copy into its own subtree is refused with this check. A move checks inside the transaction of its row write.
+    // Checked before a move or a WebDAV overwrite trashes anything. A move checks again in its row write.
     public async isSelfOrDescendant(ancestorId: string, candidateId: string): Promise<boolean> {
         if (ancestorId === candidateId) return true;
         let current = await this.getPath(candidateId);
@@ -911,8 +911,9 @@ export class Mount {
 
     // ---- Copy ----
 
-    public async listCopy(srcPathId: string): Promise<CopyTree> {
-        return copy.listCopy(this, await this.getActivePath(srcPathId));
+    // A container is read again, as one trashed since `src` was read would list empty. A file is read as it is copied.
+    public async listCopy(src: DrivePath): Promise<CopyTree> {
+        return copy.listCopy(this, isContainerType(src.type) ? await this.getActivePath(src.id) : src);
     }
 
     // Writes a tree listed in `source`, this mount or another one, into a folder of this mount.

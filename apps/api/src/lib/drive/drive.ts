@@ -392,8 +392,10 @@ export class Drive {
     }
 
     // The folder a person's write adds a new child of type `adding` to, such as an upload or a copy.
-    private async personParent(mount: Mount, parentId: string, adding: DrivePathType): Promise<void> {
-        refuseDocumentWrite(await this.folderChain(mount, parentId), adding);
+    private async personParent(mount: Mount, parentId: string, adding: DrivePathType): Promise<DrivePath[]> {
+        const chain = await this.folderChain(mount, parentId);
+        refuseDocumentWrite(chain, adding);
+        return chain;
     }
 
     // The chain down to a live folder that a write puts a path in. A file holds nothing, so it is not found either.
@@ -738,14 +740,14 @@ export class Drive {
         budget: CopyBudget,
     ): Promise<CopyTree> {
         // The copy writes the parts of each document it brings, so the document rule is checked on its folder alone.
-        await this.personParent(target, parentId, src.type);
+        const chain = await this.personParent(target, parentId, src.type);
         // RFC 4918 asks for a 409 for a folder copied into itself.
-        if (source === target && (await source.isSelfOrDescendant(src.id, parentId))) {
+        if (source === target && chain.some((crumb) => crumb.id === src.id)) {
             throw new ApiError(409, 'Cannot copy a folder into itself or its own descendant');
         }
         // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit what its
         // request has left of the target's free space, and a single file also the per-file upload cap, as an upload.
-        const tree = await source.listCopy(src.id);
+        const tree = await source.listCopy(src);
         await check?.(tree);
         if (!isContainerType(src.type)) enforceMaxUploadSize(src.size);
         budget.room ??= await getMountRoom(this.owner.id, target.id);

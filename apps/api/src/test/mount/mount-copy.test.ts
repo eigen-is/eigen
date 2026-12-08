@@ -51,7 +51,7 @@ describe('Mount.copyPath', () => {
         const fileId = await seedFile(mount, rootId, 'orig.txt', 'text/plain', data.length, data);
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'orig-copy.txt',
             discard,
@@ -70,7 +70,7 @@ describe('Mount.copyPath', () => {
         const childId = await seedFile(mount, folderId, 'a.txt', 'text/plain', 3, Buffer.from('abc'));
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(folderId),
+            await mount.listCopy(await mount.getActivePath(folderId)),
             rootId,
             'dst-folder',
             discard,
@@ -92,7 +92,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'photo-copy.png',
             discard,
@@ -125,7 +125,7 @@ describe('Mount.copyPath', () => {
 
             const { path: copied } = await mount.copyPath(
                 source,
-                await source.listCopy(fileId),
+                await source.listCopy(await source.getActivePath(fileId)),
                 rootId,
                 'far-copy.png',
                 discard,
@@ -151,7 +151,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'stale-copy.png',
             discard,
@@ -170,7 +170,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'song-copy.mp3',
             discard,
@@ -186,7 +186,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'upload-copy.png',
             discard,
@@ -200,7 +200,7 @@ describe('Mount.copyPath', () => {
     test('copies the thumbnail and details the source got after the listing', async () => {
         const data = Buffer.from('png-bytes');
         const fileId = await seedFile(mount, rootId, 'late.png', 'image/png', data.length, data);
-        const tree = await mount.listCopy(fileId);
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
         await Bun.write(join(mount.thumbsDir, `${fileId}.webp`), 'late-thumb');
         await mount.updatePath(fileId, { thumbnail: `${fileId}.webp`, details: { width: 5, height: 6 } });
 
@@ -214,7 +214,7 @@ describe('Mount.copyPath', () => {
     test('stops at a source trashed after the listing', async () => {
         const data = Buffer.from('gone-soon');
         const fileId = await seedFile(mount, rootId, 'trashed.txt', 'text/plain', data.length, data);
-        const tree = await mount.listCopy(fileId);
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
         await mount.trashPath(fileId);
 
         await expect(
@@ -234,7 +234,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(folderId),
+            await mount.listCopy(await mount.getActivePath(folderId)),
             rootId,
             'album-copy',
             discard,
@@ -267,7 +267,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(docId),
+            await mount.listCopy(await mount.getActivePath(docId)),
             rootId,
             'My Doc copy.eigendoc',
             discard,
