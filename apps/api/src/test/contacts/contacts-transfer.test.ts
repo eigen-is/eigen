@@ -207,6 +207,49 @@ describe('Contacts import', () => {
         expect(card.firstName).toBe('Grace');
     });
 
+    // macOS Contacts exports no UID, and a card with no email has nothing else to match on, so its UID comes from its
+    // content: the same card gets the same UID on every import, and the UID rule skips it.
+    const phoneCard = (fn: string, tel: string, extra: string[] = []) =>
+        `${['BEGIN:VCARD', 'VERSION:3.0', ...extra, `N:${fn.split(' ')[1] ?? ''};${fn.split(' ')[0]};;;`, `FN:${fn}`, `TEL;TYPE=CELL:${tel}`, 'END:VCARD'].join('\n')}\n`;
+
+    test('a card with no UID and no email skips on re-import', async () => {
+        const { instance: contacts } = await makeContacts();
+        const text = phoneCard('Barbara Huysse', '+31 6 1234 5678') + phoneCard('Kees Jansen', '+31 6 8765 4321');
+
+        expect(await contacts.importCards(fileBytes(text))).toEqual({ imported: 2, skipped: 0, failed: 0 });
+        expect(await contacts.importCards(fileBytes(text))).toEqual({ imported: 0, skipped: 2, failed: 0 });
+    });
+
+    test('a later export of the same card skips too, though its PRODID and REV changed', async () => {
+        const { instance: contacts } = await makeContacts();
+        const first = phoneCard('Barbara Huysse', '+31 6 1234 5678', [
+            'PRODID:-//Apple Inc.//macOS 26.5.2//EN',
+            'REV:2026-12-01T10:00:00Z',
+        ]);
+        const later = phoneCard('Barbara Huysse', '+31 6 1234 5678', [
+            'PRODID:-//Apple Inc.//macOS 26.6//EN',
+            'REV:2026-12-08T09:00:00Z',
+        ]);
+
+        expect(await contacts.importCards(fileBytes(first))).toEqual({ imported: 1, skipped: 0, failed: 0 });
+        expect(await contacts.importCards(fileBytes(later))).toEqual({ imported: 0, skipped: 1, failed: 0 });
+    });
+
+    test('a card that changed imports as a new card', async () => {
+        const { instance: contacts } = await makeContacts();
+
+        expect(await contacts.importCards(fileBytes(phoneCard('Barbara Huysse', '+31 6 1234 5678')))).toEqual({
+            imported: 1,
+            skipped: 0,
+            failed: 0,
+        });
+        expect(await contacts.importCards(fileBytes(phoneCard('Barbara Huysse', '+31 6 0000 0000')))).toEqual({
+            imported: 1,
+            skipped: 0,
+            failed: 0,
+        });
+    });
+
     test('an imported card never claims the self-link, by X-EIGEN-ID or by owner email', async () => {
         const { instance: contacts, user } = await makeContacts();
         const db = contacts.db;

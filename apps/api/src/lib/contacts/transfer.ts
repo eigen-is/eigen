@@ -139,9 +139,20 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
     return result;
 }
 
+// The lines a later export of the same card writes differently: the app that wrote it, when, and in which version.
+const NOT_CONTENT = new Set(['PRODID', 'REV', 'VERSION']);
+
+// A card with no UID, such as every card macOS Contacts exports, gets one made from its content, so importing the same
+// file again finds it by UID and skips it. A card with no email has nothing else to match on. Only an identical card
+// matches, so two people are never taken for one, and a card changed since imports as a new card.
 function withMintedUid(parsed: ParsedCard): string {
+    const content = parsed.lines
+        .filter((line) => !NOT_CONTENT.has(line.name))
+        .map((line) => [line.group, line.name, line.params, line.value]);
+    const hex = new Bun.CryptoHasher('sha256').update(JSON.stringify(content)).digest('hex');
+    const uid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
     const version = parsed.lines.findIndex((line) => line.name === 'VERSION');
     const lines = [...parsed.lines];
-    lines.splice(version === -1 ? 1 : version + 1, 0, makeLine('UID', crypto.randomUUID()));
+    lines.splice(version === -1 ? 1 : version + 1, 0, makeLine('UID', uid));
     return serializeVCardLines(lines);
 }

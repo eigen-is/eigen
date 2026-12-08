@@ -21,6 +21,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Importing contacts again** — a file from macOS Contacts, imported a second time, skips the contacts you already have, those without an email address too, instead of adding them again
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Invitations in Apple Mail** — an invitation, update, cancellation or reply from Calendar shows once in Apple Mail on a Mac, iPhone or iPad, not twice

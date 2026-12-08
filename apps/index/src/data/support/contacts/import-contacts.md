@@ -20,7 +20,7 @@ Most address books can save contacts as a vCard file, which has the extension `.
    - Click **Upload from device**, then choose a `.vcf` file from your computer.
    - Or browse your Drive, click a `.vcf` file, and click **Import**.
 
-A message tells you what happened, for example "Imported 12 contacts, skipped 3 duplicates". A team's list has no **⋮** button, since its admin keeps the members.
+A message tells you what happened, for example "Imported 12 contacts, skipped 3 duplicates". A contact counts as a duplicate when it is already in your address book, matched by its email address or by the vCard's own ID. Importing the same file again skips every contact you already have, those without an email address included. A contact you changed in the other app since then comes in as a new contact. A team's list has no **⋮** button, since its admin keeps the members.
 
 ## Import a file you already have in Eigen
 
