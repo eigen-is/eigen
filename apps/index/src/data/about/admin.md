@@ -1,48 +1,45 @@
 ---
 title: Admin
-description: People, teams, server settings and backups, for the person who runs the server.
+description: People, teams, sign-in and backups, for the people who run the server.
 ---
 
-eigen|admin⟩ is where you [run the server](/support/admin/get-started). Only admins see it. You add people, put them in teams, and see how much disk each one uses. The owner, the person who set the server up, also gets the settings and the backups.
+eigen|admin⟩ is where you [run the server](/support/admin/get-started). Only admins see it. The owner is the admin who installed Eigen, and makes others admin to share the work. Admins look after people and teams. The owner also looks after the server itself: who may sign in and how, its settings and its backups.
 
 ::: video src="/data/about/media/admin-hero" caption="Saar's account beside the list of users, then the crew's team with its drive and its members."
 :::
 
-## People and teams
+## Admins look after people
 
-You [make an account](/support/admin/manage-members) with a name, a username and a first password. The username becomes the address on your mail domain.
+[Adding someone](/support/admin/manage-members) takes a name, a username and a first password, and the username is also their email address on your domain. When someone is locked out, you give them a new password, and they are signed out everywhere, so a lost laptop is locked out too.
 
-Make someone an Admin to share the work. Reset a password when someone is locked out, which also signs them out everywhere. Or delete an account with everything in it.
+Most of the work is in [teams](/support/admin/teams). A team has its own drive and can have its own calendar, so the shared files don't live in one person's folder. Everyone starts in the team named after your organization, so a new member finds the shared files at their first login. And when someone leaves and you delete their account, the team's files stay.
 
-With [single sign-on](/support/admin/single-sign-on), people on your organization's own domain sign in through its own login system, once the owner proves the domain is yours. Admins keep a password.
+At the festival the whole crew is one team, and the three people who do stage and tech are a second, small one. Saar shares her notes on site access with that team rather than with three names, so whoever does stage and tech next year finds them too.
 
-A [team](/support/admin/teams) is a group you share with at once. Everyone joins the team named after your organization. Make more, add people one by one or a whole selection at a time, and turn on a team calendar.
+An admin can also [back up one person or one team](/support/admin/back-up-home) and [put just that account back](/support/admin/restore-home). The account as it was stays beside it as a safety copy, so even a restore can be undone.
 
-A team gets its own drive, on the server's disk or in an [S3 bucket](/support/admin/s3-bucket-safety). At the festival the whole crew is one team, and Timo, Sanne and Tessa are a second one for stage and tech, which Saar shares her site access notes with. A new volunteer gets an account and joins the crew's team, and the plan, the budget and the crew's calendar are there at the first login.
+::: video src="/data/about/media/admin-backup" caption="An admin backs up Saar's account, sees it verified, and deletes the backup again."
+:::
 
-[People from outside](/support/admin/guests) sign in with a code by mail and see only what was shared with them.
+## The owner decides who signs in
+
+If your organization already has a login system, the owner can connect it with [single sign-on](/support/admin/single-sign-on). Any login system that speaks OpenID Connect works, such as [Keycloak](https://www.keycloak.org) or [authentik](https://goauthentik.io). People with an address on your domain then sign in with the login they already have, and someone new gets an Eigen account at their first sign-in. The owner proves the domain is yours with a DNS record first. Admins and the owner keep a password of their own, so a broken login system never locks them out.
+
+People from outside don't need an account at all. Share a file with an email address, and that person [signs in with a code](/support/admin/guests) Eigen mails them and sees only what you shared. Hein from the fencing hire needs the site plan to know where the fences go, so Saar shares it with him, and that is all he sees. The owner decides whether anyone may ask for a code, and how long a guest who stops coming is kept.
 
 ![Guests: Hein from the fencing hire, the one person from outside, with his email address](/data/about/media/admin-still-guests.webp)
 
-## Server settings
+For people who would like an account, the owner can turn on [a waitlist](/support/admin/waitlist). The landing page then shows Join waitlist next to Log in, and you invite the people you want.
 
-The owner's [Settings page](/support/admin/server-settings) shows the version, the free disk and the HTTPS certificate. It sets who Eigen's own mail comes from, with a button that sends you a test mail.
+## The owner keeps the server running
 
-It also sets [how much each person may store](/support/admin/storage-quotas) and upload, how long the Trash keeps files, and which events also send an email. You can put [your own buttons](/support/admin/landing-page-buttons) on the landing page, beside Log in.
+Turn on the nightly backup once, and Eigen [backs up the whole server](/support/self-hosting/back-up-and-restore) every night while people keep working. Each backup is checked after it is made, and a copy can go to an S3 bucket, so a dead disk doesn't take the backups with it. Putting one back is `./eigen restore`, on the same machine or a new one.
 
-![The top of Settings: the organization's name, how the server is doing and who Eigen's mail comes from](/data/about/media/admin-still-settings.webp)
+An [update](/support/self-hosting/update) is `./eigen update`. It makes a backup first and warns everyone who has Eigen open, and Eigen is down only for the switch. If the new version misbehaves, `./eigen rollback` goes back to the one before.
 
-## Backups
-
-Eigen [backs up the whole server](/support/self-hosting/back-up-and-restore) while it runs, every night once you turn that on, and nobody is signed out. Each backup is checked after it is made, and it can go to an S3 bucket of its own, off the server. Putting one back is `./eigen restore` on the server, also on a new machine.
-
-You can also [back up one person or one team](/support/admin/back-up-home) from their panel, and [restore just that account](/support/admin/restore-home). The account as it was stays beside it as a safety copy, so a restore can be undone. A backup [holds everything](/support/admin/backup-contents), so treat it like a password.
+The [Settings page](/support/admin/server-settings) shows how the server is doing: its version, the free disk and when the HTTPS certificate runs out. It is also where you set [how much each person may store](/support/admin/storage-quotas).
 
 ::: carousel
-![The admin backs up Saar's account, sees it verified, and deletes it again](/data/about/media/admin-backup)
+![The top of Settings: the organization's name, how the server is doing and who Eigen's mail comes from](/data/about/media/admin-still-settings.webp)
 ![Settings, Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
 :::
-
-## Updates
-
-An [update](/support/self-hosting/update) is one command, `./eigen update`. It makes a backup first, warns everyone with Eigen open, and is down only for the switch. If the new version misbehaves, `./eigen rollback` goes back to the one before.
