@@ -7,10 +7,12 @@
 // Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in
 // Spam offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the
 // keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
-// and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field.
+// and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. Until the config
+// says the user has a mailbox here, the app asks for no mailbox, list or message.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
+import type { PublicConfig } from '@workspace/lib/types/public';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -76,6 +78,23 @@ const moveMutation = {
     },
 };
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
+const CONFIG: PublicConfig = {
+    domain: 'test.eigen.is',
+    mailDomain: 'test.eigen.is',
+    orgName: 'Test',
+    orgId: 'org',
+    version: '0.0.0',
+    waitlistEnabled: false,
+    landingLinks: [],
+    showInstall: false,
+    demoMode: false,
+    mailEnabled: true,
+    publicLinks: false,
+    ssoDomains: [],
+};
+// The config the app sees, which a test can hold back or point at another mail domain, and each mail query it reads.
+const publicConfig: { data: PublicConfig | undefined } = { data: CONFIG };
+const mailReads: string[] = [];
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -86,21 +105,34 @@ const realSearch = { ...(await import('@workspace/lib/search')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/mail', () => ({
     ...realMail,
-    useEmails: (mailbox: string) => ({
-        emails: LISTS[mailbox] ?? EMAILS,
-        fetchNextPage: () => {},
-        hasNextPage: false,
-        isFetchingNextPage: false,
-        isLoading: false,
-        error: null,
-    }),
-    useEmail: (id: string | undefined) => ({ data: ALL.find((e) => e.id === id), isPending: false }),
-    useMailboxes: () => ({ data: MAILBOXES, isLoading: false, error: null }),
+    useEmails: (mailbox: string) => {
+        mailReads.push(`list ${mailbox}`);
+        return {
+            emails: LISTS[mailbox] ?? EMAILS,
+            fetchNextPage: () => {},
+            hasNextPage: false,
+            isFetchingNextPage: false,
+            isLoading: false,
+            error: null,
+        };
+    },
+    useEmail: (id: string | undefined) => {
+        mailReads.push(`message ${id}`);
+        return { data: ALL.find((e) => e.id === id), isPending: false };
+    },
+    useMailboxes: () => {
+        mailReads.push('mailboxes');
+        return { data: MAILBOXES, isLoading: false, error: null };
+    },
     useMoveEmails: () => moveMutation,
     useDeleteEmails: () => mutation,
     useSetEmailFlags: () => mutation,
 }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useHasMailbox: () => true }));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({ data: publicConfig.data, isPending: !publicConfig.data }),
+    useHasMailbox: () => !publicConfig.data || session.user.email.endsWith(`@${publicConfig.data.mailDomain}`),
+}));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.
 const settings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({
@@ -143,6 +175,7 @@ const auth = {
 let unmount = async () => {};
 afterEach(async () => {
     settings.keyboardShortcuts = false;
+    publicConfig.data = CONFIG;
     searchState.isFetching = false;
     await unmount();
 });
@@ -175,6 +208,22 @@ const settle = (action: () => void) =>
 const row = (index: number) => document.querySelectorAll('.eigen-list-item')[index];
 const clickRow = (index: number) => settle(() => row(index)?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const closeButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+
+test('the app asks for no mailbox, list or message until the config says the user has a mailbox here', async () => {
+    mailReads.length = 0;
+    publicConfig.data = undefined;
+    await open('/box/inbox?mailId=m1');
+    expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+    await unmount();
+    publicConfig.data = { ...CONFIG, mailDomain: 'elsewhere.example' };
+    await open('/box/inbox?mailId=m1');
+    expect(document.body.textContent).toContain('This server keeps no mailbox for your address');
+    expect(mailReads).toEqual([]);
+    await unmount();
+    publicConfig.data = CONFIG;
+    await open('/box/inbox?mailId=m1');
+    expect(mailReads).toEqual(expect.arrayContaining(['mailboxes', 'list inbox', 'message m1']));
+});
 
 test('a row opens its message on a new entry, another row replaces it, and X goes back keeping ?q=', async () => {
     const page = await open('/box/inbox?q=plans');

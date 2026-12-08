@@ -9,7 +9,6 @@ import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from './happy-dom';
 
 export const OWNER = 'a1b2c3d4';
-export const OWNER_EMAIL = 'owner@example.org';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
@@ -32,7 +31,7 @@ export function installTransferHarness(): void {
 
     // The hooks read the signed-in user from the auth context; there is no provider here.
     mock.module('../core/auth/auth-context', () => ({
-        useAuth: () => ({ user: { id: OWNER, email: OWNER_EMAIL } }),
+        useAuth: () => ({ user: { id: OWNER } }),
     }));
 
     // The toasts are what these files are about, so sonner is swapped for a recorder.

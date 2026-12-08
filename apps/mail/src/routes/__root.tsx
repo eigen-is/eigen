@@ -1,27 +1,25 @@
-// Mail's root route: the app shell around every Mail page. For a user without a mailbox here, such as on a server
-// with mail off, it shows only the mail-off notice, without a sidebar. Otherwise anyone signed in gets the mail
-// sidebar with their mailboxes, where a message dropped on a mailbox moves into it, and a signed-out visitor only the
-// shell.
+// Mail's root route: the app shell around every Mail page. It waits for the server's config, and for a user without
+// a mailbox here, such as on a server with mail off, it shows only the mail-off notice, without a sidebar. So no Mail
+// page or its sidebar asks a server that keeps no mailbox for them. Otherwise anyone signed in gets the mail sidebar,
+// where a message dropped on a mailbox moves into it, and a signed-out visitor only the shell.
 
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
 import { useAuth } from '@workspace/lib/auth';
-import { useMailboxes, useMoveEmails } from '@workspace/lib/mail';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useHasMailbox, usePublicConfig } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
-import { AppShell } from '@workspace/ui/components/layout/app';
+import { AppShell, LoadingState } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
 import { EmailSidebar } from '../components/mail/email-sidebar';
 
 function MailRoot() {
     const { user } = useAuth();
+    const { isPending } = usePublicConfig();
     const hasMailbox = useHasMailbox();
-    const { data: mailboxes, isLoading } = useMailboxes();
-    const moveMails = useMoveEmails();
 
-    if (!hasMailbox) {
+    if (isPending || !hasMailbox) {
         return (
             <AppShell appName="mail" rootRoute={Route} sidebarMode="none">
-                <MailOffState />
+                {isPending ? <LoadingState /> : <MailOffState />}
             </AppShell>
         );
     }
@@ -30,18 +28,7 @@ function MailRoot() {
         <AppShell
             appName="mail"
             rootRoute={Route}
-            sidebar={
-                user
-                    ? ({ condensed }) => (
-                          <EmailSidebar
-                              condensed={condensed}
-                              mailboxes={mailboxes}
-                              isLoading={isLoading}
-                              onMoveToFolder={(ids, mailbox) => moveMails.mutate({ ids, mailbox })}
-                          />
-                      )
-                    : undefined
-            }
+            sidebar={user ? ({ condensed }) => <EmailSidebar condensed={condensed} /> : undefined}
         >
             <Outlet />
         </AppShell>

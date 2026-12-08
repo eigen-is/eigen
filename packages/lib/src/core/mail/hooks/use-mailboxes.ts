@@ -7,17 +7,11 @@ import { useAuth } from '@workspace/lib/auth';
 import { isStandardMailbox } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { AppError } from '../../api-error';
-import { useHasMailbox, usePublicConfig } from '../../public';
 import { mailboxKeys } from './keys';
 
-// Off until the config says this user has a mailbox here: the route still mounts (a bookmark lands there) and would
-// otherwise fetch and retry a mailbox list no backend serves.
 export function useMailboxes() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
-    // useHasMailbox reads a pending config as yes, and a server that keeps no mailbox for them must never be asked.
-    const { data: config } = usePublicConfig();
-    const hasMailbox = useHasMailbox();
+    const ownerId = user?.id ?? '';
 
     return useQuery({
         queryKey: mailboxKeys.lists(ownerId),
@@ -31,6 +25,6 @@ export function useMailboxes() {
         refetchInterval: (query) =>
             query.state.data?.some((mailbox) => !isStandardMailbox(mailbox.path)) ? STALE_TIME.ONE_MINUTE : false,
         retry: 1,
-        enabled: !!config && hasMailbox && !!ownerId,
+        enabled: !!ownerId,
     });
 }

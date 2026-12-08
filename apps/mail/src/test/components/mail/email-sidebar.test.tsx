@@ -7,21 +7,30 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-// An item is a router link, and the compose button and storage bar read queries, which all need the app around them.
-const realSidebar = { ...(await import('@workspace/ui/components/layout/sidebar')) };
+// An item is a router link and a drop target, and the compose button and storage bar read queries, which all need the
+// app around them.
+const realItem = { ...(await import('@workspace/ui/components/layout/sidebar/droppable-sidebar-item')) };
 const realHome = { ...(await import('@workspace/ui/components/home')) };
 const realCompose = { ...(await import('../../../components/mail/email-compose-button')) };
+const realMail = { ...(await import('@workspace/lib/mail')) };
 const { createElement } = await import('react');
-mock.module('@workspace/ui/components/layout/sidebar', () => ({
-    ...realSidebar,
-    SidebarItem: ({ label }: { label: string }) => createElement('a', null, label),
+mock.module('@workspace/ui/components/layout/sidebar/droppable-sidebar-item', () => ({
+    DroppableSidebarItem: ({ label }: { label: string }) => createElement('a', null, label),
 }));
 mock.module('@workspace/ui/components/home', () => ({ ...realHome, StorageUsage: () => null }));
 mock.module('../../../components/mail/email-compose-button', () => ({ EmailComposeButton: () => null }));
+// The last mailbox list the server sent, if any.
+let mailboxes: MaildirMailbox[] | undefined;
+mock.module('@workspace/lib/mail', () => ({
+    ...realMail,
+    useMailboxes: () => ({ data: mailboxes, isLoading: false }),
+    useMoveEmails: () => ({ mutate: () => {} }),
+}));
 afterAll(() => {
-    mock.module('@workspace/ui/components/layout/sidebar', () => realSidebar);
+    mock.module('@workspace/ui/components/layout/sidebar/droppable-sidebar-item', () => realItem);
     mock.module('@workspace/ui/components/home', () => realHome);
     mock.module('../../../components/mail/email-compose-button', () => realCompose);
+    mock.module('@workspace/lib/mail', () => realMail);
 });
 
 const { EmailSidebar } = await import('../../../components/mail/email-sidebar');
@@ -34,16 +43,17 @@ const MAILBOXES: MaildirMailbox[] = [
     { path: 'Projects', flags: ['\\HasNoChildren'], total: 2, unread: 1 },
 ];
 
-async function labels(props: Parameters<typeof EmailSidebar>[0]): Promise<(string | null)[]> {
+async function labels(list: MaildirMailbox[] | undefined): Promise<(string | null)[]> {
+    mailboxes = list;
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(EmailSidebar, props)));
+    ({ container, unmount } = await renderInDocument(createElement(EmailSidebar, { condensed: false })));
     return [...container.querySelectorAll('a')].map((a) => a.textContent);
 }
 
 test('a refetch that fails keeps the counts of the last list', async () => {
-    expect(await labels({ mailboxes: MAILBOXES })).toEqual(expect.arrayContaining(['Inbox (3)', 'Projects (1)']));
+    expect(await labels(MAILBOXES)).toEqual(expect.arrayContaining(['Inbox (3)', 'Projects (1)']));
 });
 
 test('a list that never arrived shows the mailboxes without counts', async () => {
-    expect(await labels({ mailboxes: undefined })).toContain('Inbox');
+    expect(await labels(undefined)).toContain('Inbox');
 });
