@@ -1348,7 +1348,7 @@ export class Drive {
         broadcastToOwnerAndMembers(
             this.owner.id,
             options.members ?? this.membersToTell(path.mountId, path.id),
-            buildDriveEvent(type, path, options.oldParentId ?? undefined),
+            buildDriveEvent(type, path, options.oldParentId),
         ).catch(() => {});
     }
 
