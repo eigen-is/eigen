@@ -26,7 +26,7 @@ export type UseDriveItemControllerOptions = {
     selection?: UseListSelectionReturn<DrivePath>;
     onItemClick?: (item: DrivePath) => void;
     onQuickLook?: (item: DrivePath) => void;
-    onSelectionChange?: (items: DrivePath[]) => void;
+    onSelectionChange?: (items: readonly DrivePath[]) => void;
     // Absent in a picker, whose rows have no actions, and in a listing with rows of its own, such as Trash.
     actions?: DriveActionRunner;
     // Off in a view with no row menu, such as a picker's table, where the menu key would replace the rows a

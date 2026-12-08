@@ -62,9 +62,8 @@ export type DriveViewProps = {
     unreadPathIds?: ReadonlySet<string>;
     // Held by the caller, such as DriveList, so the selection survives a switch between list and grid.
     selection?: UseListSelectionReturn<DrivePath>;
-    // Called on every change of the selection, Shift and Ctrl clicks included. A multi-select picker
-    // mirrors the selection through it.
-    onSelectionChange?: (items: DrivePath[]) => void;
+    // Called on every change of the selection, Shift and Ctrl clicks included.
+    onSelectionChange?: (items: readonly DrivePath[]) => void;
     // The rows of a listing with actions of its own, such as Trash, which its rows' menu draws instead.
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
 };
