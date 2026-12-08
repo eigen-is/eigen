@@ -50,9 +50,9 @@ export function eachPath(
 // takes the outer path first, a restore the newest trashed. Chunks keep a list of thousands off the event loop.
 async function inActOrder(drive: Drive, mountId: string, ids: readonly string[], from: From): Promise<string[]> {
     const unique = [...new Set(ids)];
+    if (from === 'none') return unique;
     const chains: DrivePath[][] = [];
     for await (const chunk of inChunks(unique, ORDER_CHUNK)) chains.push(...(await drive.breadCrumbs(mountId, chunk)));
-    if (from === 'none') return unique;
     const keyed = chains.map((chain, i) => ({
         id: unique[i],
         key: from === 'drive' ? chain.length : -(chain.at(-1)?.trashedAt?.getTime() ?? 0),
