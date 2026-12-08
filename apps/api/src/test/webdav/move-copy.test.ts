@@ -640,6 +640,20 @@ describe('WebDAV MOVE/COPY', () => {
         }
     });
 
+    test('MOVE of a folder over the folder it sits in → 409 and leaves both', async () => {
+        expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', `${baseHref}/MvOuter`)).status).toBe(201);
+        expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', `${baseHref}/MvOuter/inner`)).status).toBe(201);
+
+        const res = await webdavRequest(ctx.alice.user.email, 'MOVE', `${baseHref}/MvOuter/inner`, {
+            headers: { Destination: `http://localhost${baseHref}/MvOuter`, Overwrite: 'T' },
+        });
+        expect(`${res.status} ${await res.text()}`).toBe('409 Cannot replace a folder with a path inside it');
+        const inner = `${baseHref}/MvOuter/inner`;
+        expect((await webdavRequest(ctx.alice.user.email, 'PROPFIND', inner, { headers: { Depth: '0' } })).status).toBe(
+            207,
+        );
+    });
+
     test('MOVE of a folder past 256 levels → 400 and leaves the folder it would overwrite', async () => {
         const home = await getHome(ctx.alice.user.id);
         let parentId = (await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;

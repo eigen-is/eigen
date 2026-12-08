@@ -770,7 +770,7 @@ export class Drive {
             if (!bytes) throw storageGone();
             return (await this.writeFileContent(mount.id, occupant.id, bytes, { user })).path;
         }
-        if (await mount.isSelfOrDescendant(occupant.id, path.id)) {
+        if ((await mount.getBreadcrumb(path.id)).some((crumb) => crumb.id === occupant.id)) {
             throw new ApiError(409, 'Cannot replace a folder with a path inside it');
         }
         await this.deletePath(mount.id, occupant.id, user);

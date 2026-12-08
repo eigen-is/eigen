@@ -360,17 +360,6 @@ export class Mount {
         return current;
     }
 
-    // Checked before a move or a WebDAV overwrite trashes anything. A move checks again in its row write.
-    public async isSelfOrDescendant(ancestorId: string, candidateId: string): Promise<boolean> {
-        if (ancestorId === candidateId) return true;
-        let current = await this.getPath(candidateId);
-        while (current?.parentId) {
-            if (current.parentId === ancestorId) return true;
-            current = await this.getPath(current.parentId);
-        }
-        return false;
-    }
-
     public collectDescendantIds(parentId: string): string[] {
         return this.db.all<{ id: string }>(descendantIds(parentId)).map((row) => row.id);
     }

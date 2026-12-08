@@ -2560,6 +2560,8 @@ describe('Folder sizes', () => {
             const cacheChain = async (id: string | null): Promise<void> => {
                 if (id && random() < 0.5) await m.getBreadcrumb(id);
             };
+            const isInside = async (id: string, ancestorId: string): Promise<boolean> =>
+                (await m.getBreadcrumb(id)).some((crumb) => crumb.id === ancestorId);
 
             const writes: (() => Promise<unknown>)[] = [
                 async () => {
@@ -2579,8 +2581,7 @@ describe('Folder sizes', () => {
                 },
                 async () => {
                     const [folder, target] = [pick(liveFolders()), pick(liveFolders())];
-                    if (!folder || !target || folder === root.id || (await m.isSelfOrDescendant(folder, target)))
-                        return;
+                    if (!folder || !target || folder === root.id || (await isInside(target, folder))) return;
                     await m.updatePath(folder, { parentId: target });
                 },
                 async () => {
@@ -2609,7 +2610,7 @@ describe('Folder sizes', () => {
                 },
                 async () => {
                     const [item, target] = [pick(liveItems()), pick(liveFolders())];
-                    if (!item || !target || (await m.isSelfOrDescendant(item, target))) return;
+                    if (!item || !target || (await isInside(target, item))) return;
                     await cacheChain(target);
                     await m.copyPath(
                         m,
