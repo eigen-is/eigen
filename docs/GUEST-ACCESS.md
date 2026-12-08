@@ -33,7 +33,7 @@ A calendar invitation treats a guest like an external address: an iMIP mail, and
 
 Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
 
-`request-otp` refuses an address that belongs to a non-guest user ("use password login") and an address on a member domain. The second check is needed because a guest is created by a direct insert that skips the auth hook guarding member domains. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
+`request-otp` refuses an address that belongs to a non-guest user and an address on a member domain, both with "This address signs in on the Sign in tab." The second check is needed because a guest is created by a direct insert that skips the auth hook guarding member domains. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
 
 ## Open signup decides who may ask for a code
 
@@ -64,7 +64,7 @@ For a guest the registry records "owner X shared something with address Z" and i
 1. **Before the guest exists**: a share finds no account, so the address gets only its registry entry and a share mail. That mail is how the guest learns to come and sign in, gated by `notifications.email.guestOnAclAdd` (default on). Send-time mail grants ([MAIL.md § A send grants access only when the sender says so](MAIL.md#a-send-grants-access-only-when-the-sender-says-so)) mint the same entries but suppress this mail (`suppressShareEmail: 'all'`): the user's own message carries the `?email=` link.
 2. **The guest verifies**: reconciliation reads (does not delete) the registry and writes `shared.db` idempotently through `receiveSharedPathChange`.
 3. **After the guest exists**: a share also resolves the address to the guest and pushes into `shared.db` directly.
-4. **The guest is deleted**: the teardown removes the home and the registry entries the guest created, and keeps the entries addressed to the guest ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#deleting-a-user-runs-one-teardown-from-every-entry-point)). The one exception is the DNS check that proves a sign-in provider's domain: it deletes every guest on that domain and removes the entries addressed to them too, since their addresses are a member's from then on ([IDENTITY.md § The DNS check deletes every guest on the domain, last](IDENTITY.md#the-dns-check-deletes-every-guest-on-the-domain-last)).
+4. **The guest is deleted**: the teardown removes the home and the registry entries the guest created, and keeps the entries addressed to the guest ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#deleting-a-user-runs-one-teardown-from-every-entry-point)). The one exception is the DNS check that proves a sign-in provider's domain: it deletes every guest on that domain and removes the entries addressed to them too, since their addresses are a member's from then on ([SSO.md § The DNS check deletes every guest on the domain, last](SSO.md#the-dns-check-deletes-every-guest-on-the-domain-last)).
 
 No entry names a member: a share names a member by id, and that id exists only once the account does ([ACL.md § Share Registry](ACL.md#share-registry)).
 

@@ -95,7 +95,7 @@ Instance-wide in v1: a `MAIL_BACKEND=imap` setting beside `MAIL_ENABLED`, read w
 
 ## SSO comes first
 
-Eigen's single sign-on is OIDC through better-auth's `sso` plugin ([IDENTITY.md](../IDENTITY.md#an-sso-login-belongs-to-the-provider-and-its-sub-never-to-the-address)). For this proposal the relevant part is the shortcut beside it: **`socialProviders`** for Microsoft and Google with a tenant / `hd` check. It is the cheaper sign-in for a single-domain deployment, and it is the *only* route that can request the provider's mail scopes and keep the resulting tokens — the `sso` plugin federates sign-in and has no notion of API scopes. So the order is fixed: `socialProviders` sign-in, then `ImapStore` on top of its tokens.
+Eigen's single sign-on is OIDC through better-auth's `sso` plugin ([SSO.md](../SSO.md)). For this proposal the relevant part is the shortcut beside it: **`socialProviders`** for Microsoft and Google with a tenant / `hd` check. It is the cheaper sign-in for a single-domain deployment, and it is the *only* route that can request the provider's mail scopes and keep the resulting tokens — the `sso` plugin federates sign-in and has no notion of API scopes. So the order is fixed: `socialProviders` sign-in, then `ImapStore` on top of its tokens.
 
 SSO also fixes identity. The login form composes `username@mailDomain` (`packages/ui/src/components/layout/pages/login-page.tsx`), so an external address cannot sign in today; SSO bypasses the form, and the Eigen identity, the mailbox and the `From` address become the same string.
 
