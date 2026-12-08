@@ -194,7 +194,7 @@ function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined
 }
 
 function arrive(queryClient: QueryClient, email: EmailSummary): void {
-    const mail = { messageId: email.id, mailbox: email.mailbox };
+    const mail = { messageId: email.id, mailbox: email.mailbox, email };
     handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, mail }, queryClient, OWNER);
 }
 

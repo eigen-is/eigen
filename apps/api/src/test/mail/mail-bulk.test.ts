@@ -166,7 +166,7 @@ describe('A bulk move', () => {
             expect(moved.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
             for (const mail of moved) {
                 expect(mail.mailbox).toBe(MAILBOX_INBOX);
-                expect(mail.toMailbox).toBe(MAILBOX_ARCHIVE);
+                expect('email' in mail && mail.email.mailbox).toBe(MAILBOX_ARCHIVE);
             }
         } finally {
             tab.stop();

@@ -8,6 +8,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { getMailAttachmentUrl, getMailDraftAttachmentUploadUrl } from '../../../../core/api';
 import { subjectFromMailAttachment } from '../../../../core/file-subject';
 import { emailKeys } from '../../../../core/mail/hooks/keys';
+import { mailRow } from '../../../mail-row';
 import { renderHook } from '../../../render-hook';
 import {
     fetchCalls,
@@ -146,7 +147,11 @@ describe('useUpdateDraft', () => {
 
         await act(async () => {
             await latest.mutateAsync({ draft: { id: 'm1', text: 'hello' } });
-            const mail = { messageId: 'm1', mailbox: MAILBOX_DRAFTS };
+            const mail = {
+                messageId: 'm1',
+                mailbox: MAILBOX_DRAFTS,
+                email: mailRow('m1', { mailbox: MAILBOX_DRAFTS }),
+            };
             handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, mail }, queryClient, OWNER);
             await new Promise((resolve) => setTimeout(resolve, 300));
         });

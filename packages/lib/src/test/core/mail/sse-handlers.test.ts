@@ -49,7 +49,8 @@ describe('handleMailSSEvent — burst', () => {
         const { queryClient, touched } = trackingClient();
 
         for (let i = 0; i < 50; i++) {
-            const event = { type: SSEventType.MAIL_RECEIVED, mail: { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX } };
+            const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, email: summary(`msg-${i}`) };
+            const event = { type: SSEventType.MAIL_RECEIVED, mail };
             handleMailSSEvent(event, queryClient, owner);
         }
 
@@ -66,7 +67,7 @@ describe('handleMailSSEvent — burst', () => {
         const { queryClient, touched } = trackingClient();
 
         for (let i = 0; i < 1000; i++) {
-            const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
+            const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, email: summary(`msg-${i}`) };
             handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
         }
         expect(countKey(touched, emailKeys.lists(owner))).toBe(0);
@@ -80,11 +81,13 @@ describe('handleMailSSEvent — burst', () => {
     test('moves and deletes share one refetch', async () => {
         const owner = 'owner-mixed';
         const { queryClient, touched } = trackingClient();
-        const types = [SSEventType.MAIL_MOVED, SSEventType.MAIL_DELETED];
-
-        for (const [i, type] of types.entries()) {
-            handleMailSSEvent({ type, mail: { messageId: `msg-${i}`, mailbox: 'Archive' } }, queryClient, owner);
-        }
+        const mail = { messageId: 'msg-0', mailbox: 'Archive', email: summary('msg-0') };
+        handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
+        handleMailSSEvent(
+            { type: SSEventType.MAIL_DELETED, mail: { messageId: 'msg-1', mailbox: 'Archive' } },
+            queryClient,
+            owner,
+        );
         expect(countKey(touched, mailboxKeys.lists(owner))).toBe(0);
 
         await settle();
@@ -99,7 +102,7 @@ test('a burst of flag changes refetches the lists once', async () => {
     const { queryClient, touched } = trackingClient();
 
     for (let i = 0; i < 100; i++) {
-        const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX };
+        const mail = { messageId: `msg-${i}`, mailbox: MAILBOX_INBOX, email: summary(`msg-${i}`) };
         handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
     }
     await settle();
@@ -134,7 +137,7 @@ test('a flag change elsewhere makes the message fetch its flags when it opens ne
     close();
 
     server.isRead = false;
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, email: summary('msg-1') };
     handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
     const reopened = open();
     const closeAgain = reopened.subscribe(() => {});
@@ -162,7 +165,7 @@ test('a flag change elsewhere does not fetch the open message again', async () =
     const close = observer.subscribe(() => {});
     await settle();
 
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX };
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, email: summary('msg-1') };
     handleMailSSEvent({ type: SSEventType.MAIL_FLAGS_CHANGED, mail }, queryClient, owner);
     await settle();
 
@@ -178,7 +181,7 @@ test('a move elsewhere refetches the moved message, not the previews of another'
     queryClient.setQueryData(moved, summary('msg-1'));
     queryClient.setQueryData(other, { body: '<p>part</p>', mode: 'plaintext' });
 
-    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, toMailbox: 'Archive' };
+    const mail = { messageId: 'msg-1', mailbox: MAILBOX_INBOX, email: summary('msg-1') };
     handleMailSSEvent({ type: SSEventType.MAIL_MOVED, mail }, queryClient, owner);
 
     expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);

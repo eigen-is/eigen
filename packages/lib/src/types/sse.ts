@@ -1,9 +1,10 @@
 // The events the server sends on a tab's event stream, shared by the API that builds them and the
 // handlers in the browser that read them. An event carries the ids a handler needs to know which queries
-// to refetch, and rarely data, such as a notification's display text or the home's data epochs. A new event type
-// gets its name in SSEventType and its shape in the SSEvent union. The restart notice also has the shape a tab keeps
-// it in for its banner.
+// to refetch, and rarely data, such as a notification's display text, the home's data epochs or a mail list row. A new
+// event type gets its name in SSEventType and its shape in the SSEvent union. The restart notice also has the shape a
+// tab keeps it in for its banner.
 
+import type { EmailSummary } from './mail';
 import type { NotificationType } from './notification';
 
 export const SSEventType = {
@@ -60,7 +61,8 @@ export const SSEventType = {
 export type SSEventTypeName = (typeof SSEventType)[keyof typeof SSEventType];
 
 export type SSEvent =
-    | SSEventMail
+    | SSEventMailDeleted
+    | SSEventMailChanged
     | SSEventDrive
     | SSEventChat
     | SSEventCalendar
@@ -73,9 +75,16 @@ export type SSEvent =
     | SSEventHomeDataEpochs
     | SSEventRestartNotice;
 
-export type SSEventMail = {
-    type: SSEventTypeName & `mail:${string}`;
-    mail: { messageId: string; mailbox: string; toMailbox?: string };
+export type SSEventMailDeleted = {
+    type: typeof SSEventType.MAIL_DELETED;
+    mail: { messageId: string; mailbox: string };
+};
+
+// Every mail event but a delete carries the message's list row as it is after the change, so a tab patches its lists
+// rather than fetching every loaded page again. Its mailbox is the one the event is about, which a move left.
+export type SSEventMailChanged = {
+    type: Exclude<SSEventTypeName & `mail:${string}`, typeof SSEventType.MAIL_DELETED>;
+    mail: { messageId: string; mailbox: string; email: EmailSummary };
 };
 
 export type SSEventDrive = {
