@@ -620,6 +620,7 @@ export class Drive {
         to: { parentId?: string; name?: string },
         user: User,
     ): Promise<DrivePath> {
+        if (path.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
         const oldParentId = path.parentId;
         const newParentId = to.parentId;
         // Whoever could see the path through its old folders, or watches one, hears that it left.
@@ -645,8 +646,6 @@ export class Drive {
                 oldParentId,
                 members: members.then((reached) => [...oldMembers, ...reached]),
             });
-        }
-        if (newParentId && oldParentId) {
             // The move walks two parent chains, so it records and fans out here instead of in recordFileEvent.
             const details = { oldParentId, newParentId };
             mount.history.record({ pathId: path.id, eventType: 'moved', actor: user, details });

@@ -152,6 +152,38 @@ describe('A bulk move', () => {
     });
 });
 
+// The root has no folder to leave, so a move or a rename of it is refused on every storage, as a trash of it is.
+describe.each(['local-fullnames', 'local-id'] as const)('The mount root on %s', (storage) => {
+    let user: TestUser;
+    let mountId: string;
+    let root: DrivePath;
+
+    beforeAll(async () => {
+        user = await createTestUserOnStorage(storage, 'Root Mover');
+        mountId = await firstMountId(user.sessionToken, user.id);
+        root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
+    });
+
+    test('fails a bulk move alone and stays where it is', async () => {
+        const target = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+            folderName: 'target',
+        });
+        const res = await driveMove(user.sessionToken, user.id, mountId, [root.id], target.id);
+        expect(await bulkFailures(res)).toEqual(['Cannot move or rename root folder']);
+        expect(await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root')).toEqual(root);
+    });
+
+    test('refuses a rename', async () => {
+        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${root.id}/rename`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ newName: 'renamed' }),
+        });
+        expect(res.status).toBe(400);
+        expect(await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root')).toEqual(root);
+    });
+});
+
 // A name is checked through the unique index on names, so a create or a move into a big folder reads one row, not
 // the folder. A non-ASCII name is no exception, on `local` too.
 describe('A name check in a big folder on a path-based mount', () => {
