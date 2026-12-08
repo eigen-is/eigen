@@ -71,8 +71,24 @@ export function isOnMailDomain(address: string, mailDomain: string | undefined):
 // Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own
 // card, the one with a self-link, is theirs alone: another address on it never names someone else as the user.
 export function findContactByEmail(contacts: readonly Contact[], email: string): Contact | undefined {
-    const wanted = email.toLowerCase();
-    return contacts.find(
-        (contact) => !contact.eigenId && contact.email.some((address) => address.toLowerCase() === wanted),
-    );
+    return contactsByEmail(contacts).get(email.toLowerCase());
+}
+
+// A list of a whole book asks once per row, so each list is indexed once. A list is never changed in place: a change
+// makes a new one, which gets its own index.
+const indexes = new WeakMap<readonly Contact[], ReadonlyMap<string, Contact>>();
+
+function contactsByEmail(contacts: readonly Contact[]): ReadonlyMap<string, Contact> {
+    const cached = indexes.get(contacts);
+    if (cached) return cached;
+    const index = new Map<string, Contact>();
+    for (const contact of contacts) {
+        if (contact.eigenId) continue;
+        for (const address of contact.email) {
+            const key = address.toLowerCase();
+            if (!index.has(key)) index.set(key, contact);
+        }
+    }
+    indexes.set(contacts, index);
+    return index;
 }

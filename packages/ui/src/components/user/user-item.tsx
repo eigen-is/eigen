@@ -4,6 +4,7 @@
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -38,7 +39,9 @@ export function UserItem({
 }: UserItemProps) {
     const { displayName, resolvedEmail, avatarSrc, isLoading } = usePerson(reference, { name, avatar, email });
 
-    if (isLoading) return <EigenLoader />;
+    // An address shows the caller's name, or itself, until the lookup answers, so a list of thousands draws at once
+    // instead of an animated loader per row; a member's or a team's name has nothing to show before it.
+    if (isLoading && !(reference && referenceKind(reference) === 'email')) return <EigenLoader />;
 
     const row = (
         <div className={cn('flex min-w-0 items-center', className)} {...props}>

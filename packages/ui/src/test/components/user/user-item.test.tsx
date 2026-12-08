@@ -22,12 +22,20 @@ const LOOKUP: Record<string, Person> = {
     [OUTSIDER]: { kind: 'email', email: OUTSIDER, memberDomain: false },
 };
 
+// While held, the lookup never answers.
+let lookupHeld = false;
+let lookupsAnswered = 0;
+
 beforeEach(() => {
+    lookupHeld = false;
+    lookupsAnswered = 0;
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
+                if (lookupHeld) return new Promise<Response>(() => {});
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
+                lookupsAnswered++;
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
             },
             { preconnect: fetch.preconnect },
@@ -42,9 +50,10 @@ const { UserItem } = await import('../../../components/user/user-item');
 // The row once the lookup has answered: its text, and the address its mail link opens, if it has one.
 async function row(props: UserItemProps): Promise<{ text: string; mailTo: string | null }> {
     const { container, unmount } = await renderInDocument(createElement(UserItem, { mailLink: true, ...props }));
-    for (let i = 0; i < 50 && !container.querySelector('p'); i++) {
+    for (let i = 0; i < 50 && lookupsAnswered === 0; i++) {
         await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     }
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     const text = container.textContent ?? '';
     const href = container.querySelector('a')?.getAttribute('href') ?? null;
     await unmount();
@@ -64,4 +73,22 @@ test("the same address on the caller's own contact card keeps its mail link", as
 
 test('a stored outside address keeps its mail link', async () => {
     expect((await row({ reference: OUTSIDER })).mailTo).toBe(OUTSIDER);
+});
+
+test("an address shows the caller's name before the lookup answers, so a long list draws at once", async () => {
+    lookupHeld = true;
+    const { container, unmount } = await renderInDocument(
+        createElement(UserItem, { reference: OUTSIDER, name: 'Jan', email: OUTSIDER }),
+    );
+    expect(container.querySelector('p')?.textContent).toBe('Jan');
+    await unmount();
+});
+
+test("a member's id waits for the lookup to show a name", async () => {
+    lookupHeld = true;
+    const { container, unmount } = await renderInDocument(
+        createElement(UserItem, { reference: testRef('anna0123456789abcdefghijklmnopqr') }),
+    );
+    expect(container.querySelector('p')).toBeNull();
+    await unmount();
 });

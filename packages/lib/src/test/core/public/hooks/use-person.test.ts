@@ -116,7 +116,7 @@ async function shown(
     await act(async () => {
         root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
     });
-    await waitUntil(() => seen.latest?.isLoading === false, `${reference} to load`);
+    await waitUntil(() => seen.latest?.isLoading === false && queryClient.isFetching() === 0, `${reference} to load`);
     await act(() => root.unmount());
     const latest = seen.latest;
     if (!latest) throw new Error('never rendered');
