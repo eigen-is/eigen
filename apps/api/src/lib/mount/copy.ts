@@ -132,8 +132,9 @@ async function copyFile(
             const isDatabase = parent !== null && isContainerDatabase(row.name, parent.type);
             if (source === mount && mount.storage.copy && row.hash !== null && !isDatabase) {
                 const key = await source.getStorageKey(row.id);
-                // Staged bytes are newer than the bucket's, so they go through the temp copy below.
-                if (source.pendingStagedCopy(key) === null) {
+                // Staged bytes, or a timed-out PUT of older ones that may land, can make the bucket's bytes other than
+                // the row's, so those go through the temp copy below.
+                if (!source.uploadQueue?.owesUpload(key)) {
                     const copyId = await mount.createFileCopy(parentId, name, row.mimeType, row.size, row.hash, key);
                     return { src: row, copyId };
                 }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { sql } from 'drizzle-orm';
@@ -10,8 +10,8 @@ import { setFileSize } from '../../lib/mount/sizes';
 import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
-import { createS3MountConfig, FaultMount } from '../fault-storage-helpers';
-import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { createS3MountConfig, FaultMount, FaultStorage, passPutDeadline } from '../fault-storage-helpers';
+import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${Date.now()}`);
 const OWNER_ID = 'test-owner-copy';
@@ -487,6 +487,64 @@ describe('a copied file on s3', () => {
         fake.heal();
     });
 
+    // A timed-out PUT of older bytes can land after a newer PUT acked the bytes the row hashes, so the bucket's object
+    // is not the row's until the queue uploads the acked bytes again.
+    test('whose older bytes a timed-out PUT landed copies and hashes those bytes', async () => {
+        const dir = join(TEST_DIR, 'copy-s3-orphan');
+        const { s3Config } = mount.config;
+        if (!s3Config) throw new Error('an s3 mount has its bucket');
+        const source = new FaultMount(
+            OWNER_ID,
+            dir,
+            { ...createS3MountConfig('copy-s3-orphan'), s3Config },
+            createGetLocalDatabase(dir),
+        );
+        const fault = new BucketFaultStorage(new S3Storage(s3Config));
+        source.storage = fault;
+        await source.init();
+        try {
+            const queue = source.uploadQueue;
+            if (!queue) throw new Error('an s3 mount has an upload queue');
+            const sourceRoot = (await source.getRootFolder())?.id ?? '';
+            const stored = Buffer.from('stored bytes');
+            const fileId = await seedFile(source, sourceRoot, 'orphan.txt', 'text/plain', stored.length, stored);
+            await queue.drain({ flushNow: true });
+            const key = await source.getStorageKey(fileId);
+            fault.parkWrites = true;
+            await passPutDeadline(
+                () => {
+                    const staging = queue.newStagingPath();
+                    writeFileSync(staging, 'older bytes');
+                    queue.enqueueStaged(key, staging, false);
+                },
+                () => fault.parkedCount === 1,
+            );
+            await queue.drain();
+            fault.parkWrites = false;
+            await overwriteFile(source, fileId, Buffer.from('newer bytes'));
+            await queue.drain({ flushNow: true });
+            const orphan = await fault.waitForParked((parked) => parked.key === key);
+            await orphan.commit();
+
+            const tree = await source.listCopy(await source.getActivePath(fileId));
+            const drop = (pathId: string): Promise<void> => source.deletePath(pathId);
+            const { path: copied } = await source.copyPath(
+                source,
+                tree,
+                sourceRoot,
+                'orphan-copy.txt',
+                drop,
+                TEST_ACTOR,
+            );
+            const bytes = new Uint8Array((await source.readBytes(copied.id)) ?? new ArrayBuffer(0));
+            orphan.respond();
+            expect(copied.hash).toBe(sha256(bytes));
+        } finally {
+            await fault.landAllRemaining();
+            await source.closeAllDatabases();
+        }
+    });
+
     test('with no hash reads and hashes its bytes', async () => {
         const data = Buffer.from('never hashed');
         const fileId = await seedFile(mount, rootId, 'unhashed.txt', 'text/plain', data.length, data);
@@ -515,3 +573,14 @@ describe('a copied file on s3', () => {
         }
     });
 });
+
+// A FaultStorage whose copy stays in its bucket, as an s3 mount's storage does.
+class BucketFaultStorage extends FaultStorage {
+    public constructor(private readonly bucket: S3Storage) {
+        super(bucket);
+    }
+
+    public copy(fromKey: string, toKey: string): Promise<void> {
+        return this.bucket.copy(fromKey, toKey);
+    }
+}
