@@ -9,7 +9,7 @@ import type { SSEvent, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { invalidateChatMatches } from '../chat/hooks/keys';
 import { invalidateCollabDocument } from '../collab/hooks/keys';
-import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../debounce-per-owner';
+import { oncePerBurst } from '../debounce-per-owner';
 import { invalidateSearchOwner } from '../search';
 import { invalidateVersions } from '../versioning/hooks/keys';
 import {
@@ -38,9 +38,6 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
 ]);
 
 // A burst sends one event per item, so what lists paths refetches once per burst per owner.
-const oncePerBurst = (invalidate: (queryClient: QueryClient, ownerId: string) => void) =>
-    debouncePerOwner(invalidate, 250, BURST_MAX_WAIT_MS);
-
 const invalidateListingsSoon = oncePerBurst((queryClient, ownerId) => {
     invalidateListings(queryClient, ownerId);
     invalidateBreadcrumbs(queryClient, ownerId);
