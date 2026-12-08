@@ -2,7 +2,7 @@
 // metadata.db holds the tree of files and folders, and a storage backend holds the bytes, such as name
 // paths on local disk or objects in an S3 bucket. Drive calls it for every file read and change, and a
 // backup opens one to read a mount the home does not serve. Some of its work lives in sibling modules,
-// such as trash, copy, search, sizes, temp files and the document databases.
+// such as trash, copy, search, sizes, temp files, the locks and the document databases.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -15,7 +15,6 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
-import { RWLock } from '../../utils/rw-lock';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
@@ -25,9 +24,6 @@ import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
 import { readStorageFile } from '../storage';
 import type { User } from '../user';
-import type { RetentionPolicy } from '../versioning/retention';
-import * as snapshot from '../versioning/snapshot';
-import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
 import type { Copied, CopyTree, DiscardCopy } from './copy';
@@ -38,6 +34,7 @@ import * as documentDb from './document-db';
 import {
     ancestorIds,
     buildUploadDestinationKey,
+    claimDiskKey,
     createMountStorage,
     descendantIds,
     docContainerDescendantIds,
@@ -45,7 +42,9 @@ import {
     renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
-import { buildStorageKey, foldName, MAX_FOLDER_DEPTH, trashStorageKey, validateName } from './names';
+import type { FolderLocks } from './locks';
+import { folderLocks } from './locks';
+import { buildStorageKey, MAX_FOLDER_DEPTH, TRASH_DIR, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
 import * as searchIndex from './search-index';
@@ -54,25 +53,15 @@ import * as tempFiles from './temp-files';
 import * as trash from './trash';
 import { UploadQueue } from './upload-queue';
 
-type LocalDatabaseGetter = <S extends SchemaType>(
-    config: DatabaseConfig<S>,
-    relativePath: string,
-) => Promise<ManagedDatabase<S>>;
-
 type Tx = DatabaseTx<typeof schema>;
-
-type FolderLocks = { paths: Map<string, Promise<void>>; tree: RWLock };
-
-// Keyed by the mount's folder, so every Mount of one folder, such as a backup's or a rebuilt one, waits on the
-// same locks. An entry is small and stays for the process.
-const folderLocks = new Map<string, FolderLocks>();
 
 export class Mount {
     public readonly id: string;
+    public readonly ownerId: string;
     public readonly config: MountConfig;
-    public storage: StorageBackend;
-    public db!: BunSQLiteDatabase<typeof schema>;
-    public history!: FileHistory;
+    public readonly storage: StorageBackend;
+    public readonly db: BunSQLiteDatabase<typeof schema>;
+    public readonly history: FileHistory;
 
     // The open document databases by path id. A slot also queues the opens and closes of its path.
     public readonly documentDbs = new Map<string, DocumentDbSlot>();
@@ -81,46 +70,74 @@ export class Mount {
 
     // Only an s3 mount has an upload queue. It takes staged copies, such as document databases, to the
     // bucket in the background.
-    public uploadQueue?: UploadQueue;
-    // Built by init only when a content extractor is passed in, which keeps the document loaders out of this
-    // module's imports.
-    public reindexQueue?: ContentReindexQueue;
+    public readonly uploadQueue?: UploadQueue;
+    // Only a mount given a content extractor has one, which keeps the document loaders out of this module's imports.
+    public readonly reindexQueue?: ContentReindexQueue;
 
     // Aborted at teardown, so no close or Home shutdown waits on a download, an extraction read or the
     // rest of a long background job.
     public readonly downloads = new AbortController();
 
-    private readonly ownerId: string;
     private readonly baseDir: string;
-    private readonly getLocalDatabase: LocalDatabaseGetter;
-    private readonly extractContent?: ContentExtractor;
-    // Holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves,
-    // such as a backup's read of a disabled mount, has none.
-    private readonly holdHome?: () => () => void;
-    // One map holds two kinds of lock key: a path id, and a folder id with a folded name for a create. Ids are
-    // UUIDs, so the kinds never collide.
-    private readonly pathLocks: Map<string, Promise<void>>;
-    private readonly treeLock: RWLock;
+    private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
 
+    // `holdHome` holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves, such
+    // as a backup's read of a disabled mount, has none.
     public constructor(
         ownerId: string,
         baseDir: string,
         config: MountConfig,
-        getLocalDatabase: LocalDatabaseGetter,
+        db: BunSQLiteDatabase<typeof schema>,
+        storage: StorageBackend,
         extractContent?: ContentExtractor,
         holdHome?: () => () => void,
     ) {
         this.ownerId = ownerId;
         this.id = config.id;
         this.config = config;
-        this.baseDir = path.join(baseDir, PATHS.DRIVE.ROOT, config.id);
-        ({ paths: this.pathLocks, tree: this.treeLock } = locksFor(this.baseDir));
-        this.getLocalDatabase = getLocalDatabase;
-        this.extractContent = extractContent;
-        this.holdHome = holdHome;
+        this.baseDir = mountDir(baseDir, config.id);
+        this.locks = folderLocks(this.baseDir);
+        this.storage = storage;
+        this.db = db;
+        this.history = new FileHistory(db, ownerId, config.id);
 
-        this.storage = createMountStorage(config, this.baseDir);
+        // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
+        // bucket can't hold up uploads to another one.
+        const destinationKey = buildUploadDestinationKey(config);
+        if (destinationKey) {
+            this.uploadQueue = new UploadQueue({
+                db,
+                storage,
+                stagingDir: this.stagingDir,
+                destinationKey,
+                label: config.id,
+                hold: holdHome,
+            });
+        }
+        if (extractContent) {
+            this.reindexQueue = new ContentReindexQueue({ mount: this, extract: extractContent, label: config.id });
+        }
+    }
+
+    // Builds the storage the config names and opens metadata.db, so the Mount is whole from its construction on.
+    public static async open(
+        ownerId: string,
+        baseDir: string,
+        config: MountConfig,
+        getLocalDatabase: <S extends SchemaType>(
+            config: DatabaseConfig<S>,
+            relativePath: string,
+        ) => Promise<ManagedDatabase<S>>,
+        extractContent?: ContentExtractor,
+        holdHome?: () => () => void,
+    ): Promise<Mount> {
+        const storage = createMountStorage(config, mountDir(baseDir, config.id));
+        const metadata = await getLocalDatabase(
+            MOUNT_DB_CONFIG,
+            path.join(PATHS.DRIVE.ROOT, config.id, PATHS.DRIVE.METADATA_DB),
+        );
+        return new Mount(ownerId, baseDir, config, metadata.db, storage, extractContent, holdHome);
     }
 
     // Read from the config each time, so a rename in the settings shows without a rebuild.
@@ -161,37 +178,13 @@ export class Mount {
 
     // ---- Lifecycle ----
 
-    // `passive` reads a mount the home does not serve, such as a disabled one a backup archives, and changes
-    // nothing on it. Its upload queue only answers pendingStagedCopy, since only reconcile() uploads.
-    public async init(opts?: { passive?: boolean }): Promise<void> {
-        const passive = opts?.passive === true;
-        if (!passive) {
-            const dirs = [this.thumbsDir, this.previewsDir];
-            if (this.isRemote) dirs.push(this.stagingDir);
-            if (this.isPathBased) dirs.push(path.join(this.dataDir, '.trash'));
-            for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
-        }
-
-        const dbPath = path.join(PATHS.DRIVE.ROOT, this.config.id, PATHS.DRIVE.METADATA_DB);
-        const managedDb = await this.getLocalDatabase(MOUNT_DB_CONFIG, dbPath);
-        this.db = managedDb.db;
-        this.history = new FileHistory(this.db, this.ownerId, this.id);
-
-        // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
-        // bucket can't hold up uploads to another one.
-        const destinationKey = buildUploadDestinationKey(this.config);
-        if (destinationKey) {
-            this.uploadQueue = new UploadQueue({
-                db: this.db,
-                storage: this.storage,
-                stagingDir: this.stagingDir,
-                destinationKey,
-                label: this.id,
-                hold: this.holdHome,
-            });
-        }
-
-        if (passive) return;
+    // Readies a mount the home serves. One that is only opened, such as a disabled mount a backup reads, changes
+    // nothing: its upload queue only answers pendingStagedCopy, since only reconcile() uploads.
+    public async init(): Promise<void> {
+        const dirs = [this.thumbsDir, this.previewsDir];
+        if (this.isRemote) dirs.push(this.stagingDir);
+        if (this.isPathBased) dirs.push(path.join(this.dataDir, TRASH_DIR));
+        for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
 
         await this.ensureRootFolder();
         await this.deleteOldSheets();
@@ -202,10 +195,7 @@ export class Mount {
 
         // The dirty bit on each row is the reindex queue. Rows left dirty by a backfill or an unclean
         // shutdown drain now, the same way pending uploads resume.
-        if (this.extractContent) {
-            this.reindexQueue = new ContentReindexQueue({ mount: this, extract: this.extractContent, label: this.id });
-            this.reindexQueue.kick();
-        }
+        this.reindexQueue?.kick();
 
         // A temp file older than an hour is left over from an interrupted upload or a crash. A document's
         // crash-recovery copy stays.
@@ -244,8 +234,7 @@ export class Mount {
     }
 
     private async ensureRootFolder(): Promise<void> {
-        const root = await this.db.select().from(paths).where(isNull(paths.parentId)).get();
-        if (root) return;
+        if (this.findRoot()) return;
 
         const rootId = crypto.randomUUID();
         await this.db.insert(paths).values({
@@ -300,10 +289,11 @@ export class Mount {
 
     // ---- Reading the tree ----
 
-    public async getRootFolder(): Promise<DrivePath | null> {
-        const result = await this.db.select().from(paths).where(isNull(paths.parentId)).get();
-
-        return result ? this.toDrivePath(result) : null;
+    // A served mount's init makes the root, so one without it is broken.
+    public async getRootFolder(): Promise<DrivePath> {
+        const root = this.findRoot();
+        if (!root) throw new Error(`Mount ${this.id} has no root folder`);
+        return this.toDrivePath(root);
     }
 
     public async getPath(pathId: string): Promise<DrivePath | null> {
@@ -335,13 +325,13 @@ export class Mount {
     }
 
     public async getChildByName(parentId: string, name: string): Promise<DrivePath | null> {
-        const row = this.findLiveChild(parentId, name.normalize('NFC'));
+        const row = this.findLiveChild(parentId, name);
         return row ? this.toDrivePath(row) : null;
     }
 
     // Synchronous, so a create can check a name and reserve it with no await in between.
     public hasLiveChild(parentId: string, name: string): boolean {
-        return this.findLiveChild(parentId, name.normalize('NFC')) !== null;
+        return this.findLiveChild(parentId, name) !== null;
     }
 
     public liveChildNames(parentId: string): string[] {
@@ -361,25 +351,13 @@ export class Mount {
         if (segments.some((seg) => seg === '..' || seg === '.' || CONTROL_CHARS.test(seg))) {
             throw new ApiError(400, 'Invalid path');
         }
-        let current: DrivePath | null = await this.getRootFolder();
+        let current = await this.getRootFolder();
         for (const seg of segments) {
-            if (!current) return null;
             const child = await this.getChildByName(current.id, seg);
-            if (!child || child.trashedAt) return null;
+            if (!child) return null;
             current = child;
         }
         return current;
-    }
-
-    // Checked before a move or a WebDAV overwrite trashes anything. A move checks again in its row write.
-    public async isSelfOrDescendant(ancestorId: string, candidateId: string): Promise<boolean> {
-        if (ancestorId === candidateId) return true;
-        let current = await this.getPath(candidateId);
-        while (current?.parentId) {
-            if (current.parentId === ancestorId) return true;
-            current = await this.getPath(current.parentId);
-        }
-        return false;
     }
 
     public collectDescendantIds(parentId: string): string[] {
@@ -471,6 +449,10 @@ export class Mount {
         };
     }
 
+    private findRoot(): typeof paths.$inferSelect | undefined {
+        return this.db.select().from(paths).where(isNull(paths.parentId)).get();
+    }
+
     // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,
     // such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
     private findLiveChild(parentId: string, name: string): typeof paths.$inferSelect | null {
@@ -478,7 +460,11 @@ export class Mount {
             .select()
             .from(paths)
             .where(
-                and(eq(paths.parentId, parentId), sql`LOWER(${paths.name}) = LOWER(${name})`, isNull(paths.trashedAt)),
+                and(
+                    eq(paths.parentId, parentId),
+                    sql`LOWER(${paths.name}) = LOWER(${name.normalize('NFC')})`,
+                    isNull(paths.trashedAt),
+                ),
             )
             .get();
         return row ?? null;
@@ -495,15 +481,8 @@ export class Mount {
         const fileValue = this.isPathBased ? name : '';
 
         await this.withCreateLock(parentId, name, async () => {
-            this.assertLiveFolder(folderId, parentId);
-            // Checked under the lock, because on `local` a rename that took the lock first owns the
-            // key this create would replace.
-            this.assertUniqueName(parentId, name);
-            if (this.isPathBased && this.storage.mkdir) {
-                const key = await this.resolveWriteKey(parentId, fileValue);
-                await this.claimCreateKey(parentId, key, folderId, name);
-                await this.storage.mkdir(key);
-            }
+            const key = await this.reserveKey(folderId, parentId, name, fileValue);
+            if (this.isPathBased && this.storage.mkdir) await this.storage.mkdir(key);
 
             await this.insertPathRow({
                 id: folderId,
@@ -531,22 +510,19 @@ export class Mount {
         tempId: string,
     ): Promise<string> {
         return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
-            this.uploadFromTemp(storageKey, tempId),
+            tempFiles.uploadFromTemp(this, storageKey, tempId),
         );
     }
 
-    // A copy of the object at `sourceKey`, made by the storage itself where it can, such as inside one bucket.
-    public async createFileCopy(
-        parentId: string,
-        name: string,
-        mimeType: string,
-        size: number,
-        hash: string,
-        sourceKey: string,
-    ): Promise<string> {
+    // A copy of a file of this mount made by the storage itself, such as inside one bucket, or null where it cannot
+    // make one. While an upload is owed the object may not hold the row's bytes, so such a key is not copied here.
+    public async createFileCopy(parentId: string, name: string, src: DrivePath): Promise<string | null> {
         const copy = this.storage.copy?.bind(this.storage);
-        if (!copy) throw new Error(`[Mount] ${this.id}: its storage cannot copy an object`);
-        return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
+        if (!copy) return null;
+        const sourceKey = await this.getStorageKey(src.id);
+        if (this.uploadQueue?.owesUpload(sourceKey)) return null;
+        // Nothing reads the bytes, so nothing hashes them.
+        return this.insertFile(parentId, validateName(name), src.mimeType, src.size, null, (storageKey) =>
             copy(sourceKey, storageKey),
         );
     }
@@ -570,12 +546,7 @@ export class Mount {
 
         const searchable = isSearchableTextFile(mimeType, name);
         await this.withCreateLock(parentId, name, async () => {
-            this.assertLiveFolder(fileId, parentId);
-            // Checked under the lock, because on `local` a rename that took the lock first owns the
-            // key this create would replace.
-            this.assertUniqueName(parentId, name);
-            const storageKey = await this.resolveWriteKey(parentId, fileValue);
-            await this.claimCreateKey(parentId, storageKey, fileId, name);
+            const storageKey = await this.reserveKey(fileId, parentId, name, fileValue);
             // The bytes land before the row. After a crash, bytes no row owns do less harm than a row
             // whose bytes are missing.
             await writeBytes(storageKey);
@@ -612,6 +583,18 @@ export class Mount {
         return fileId;
     }
 
+    // Runs under the create lock, because on `local` a rename that took the lock first owns the key this create would
+    // replace. Answers the storage key the create writes.
+    private async reserveKey(id: string, parentId: string, name: string, fileValue: string): Promise<string> {
+        this.assertLiveFolder(id, parentId);
+        this.assertUniqueName(parentId, name);
+        const key = await this.resolveWriteKey(parentId, fileValue);
+        if (this.isPathBased && this.storage.rename) {
+            await claimDiskKey(this, this.storage.rename.bind(this.storage), id, parentId, key);
+        }
+        return key;
+    }
+
     private assertUniqueName(parentId: string, name: string, excludeId?: string): void {
         const existing = this.findLiveChild(parentId, name);
         if (existing && existing.id !== excludeId) throw nameTakenError(name);
@@ -638,23 +621,10 @@ export class Mount {
     }
 
     // On `local` a new key is the parent's key plus the name. Other backends use the file value as it is.
-    private async resolveWriteKey(parentId: string, fileValue: string): Promise<string> {
+    public async resolveWriteKey(parentId: string, fileValue: string): Promise<string> {
         if (!this.isPathBased) return fileValue;
         const parentKey = await this.getStorageKey(parentId);
         return parentKey ? `${parentKey}/${fileValue}` : fileValue;
-    }
-
-    // The disk may fold a name the table check missed, such as ſ onto s. Bytes a crash left at the key go aside
-    // first, or the write would replace them and a mkdir adopt them.
-    private async claimCreateKey(parentId: string, key: string, id: string, name: string): Promise<void> {
-        if (!this.isPathBased || !this.storage.rename) return;
-        const occupant = await trash.renameTarget(this, parentId, key);
-        if (occupant === 'live') {
-            throw nameTakenError(name);
-        }
-        if (occupant === 'leftover') {
-            await trash.moveAside(this.storage.rename.bind(this.storage), key, trashStorageKey(id, name));
-        }
     }
 
     // ---- Renaming, moving and deleting ----
@@ -677,100 +647,51 @@ export class Mount {
         >,
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
-        if (updates.name !== undefined) {
-            updates.name = validateName(updates.name);
-        }
-        const values: Partial<typeof paths.$inferInsert> = { ...updates };
+        if (updates.name !== undefined) updates.name = validateName(updates.name);
+        // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
+        const set: Partial<typeof paths.$inferInsert> = { updatedAt: new Date(), ...updates };
 
-        // The name the unique index may refuse the UPDATE on. It stays empty only when neither the name nor the
-        // parent changes, and then the index can't fire.
-        let targetName = updates.name ?? '';
-
-        // Both branches below write the row this way. On `local` it runs once the bytes have moved, so
-        // a refused disk rename writes nothing.
-        const writeRow = async (): Promise<void> => {
-            // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
-            const set = { updatedAt: new Date(), ...values };
-            const targetParentId = updates.parentId;
-            try {
-                if (updates.name === undefined && targetParentId === undefined) {
-                    // An ACL goes only onto a live row, so a trash that landed after the caller's check never
-                    // reaches a new sharee.
-                    const live = updates.acl !== undefined ? isNull(paths.trashedAt) : undefined;
-                    const written = await this.db
-                        .update(paths)
-                        .set(set)
-                        .where(and(eq(paths.id, pathId), live))
-                        .returning({ id: paths.id })
-                        .get();
-                    if (live && !written) throw new ApiError(404, 'File is in trash');
-                } else {
-                    // One synchronous transaction, so no trash or opposite move lands between the checks
-                    // and the UPDATE.
-                    this.db.transaction((tx) => {
-                        this.assertMovableInTx(tx, pathId, targetParentId);
-                        sizes.shiftSizesAround(tx, pathId, () =>
-                            tx.update(paths).set(set).where(eq(paths.id, pathId)).run(),
-                        );
-                    });
-                }
-            } catch (e) {
-                rethrowPathWriteError(e, targetName);
-            }
-        };
-
-        let wroteUnderLock = false;
-        if (updates.name !== undefined || updates.parentId !== undefined) {
+        if (updates.name === undefined && updates.parentId === undefined) {
+            // An ACL goes only onto a live row, so a trash that landed after the caller's check never reaches a new
+            // sharee.
+            const live = updates.acl !== undefined ? isNull(paths.trashedAt) : undefined;
+            const written = this.db
+                .update(paths)
+                .set(set)
+                .where(and(eq(paths.id, pathId), live))
+                .returning({ id: paths.id })
+                .get();
+            if (live && !written) throw new ApiError(404, 'File is in trash');
+        } else if (this.isPathBased && this.storage.rename) {
+            const rename = this.storage.rename.bind(this.storage);
+            await this.withPathLock(pathId, () =>
+                this.withTreeExclusive(async () => {
+                    // Read under the locks, so a move of this item that took them first counts.
+                    const current = await this.getActivePath(pathId);
+                    // A rename or move of the root writes nothing.
+                    if (current.parentId === null) return;
+                    const oldKey = await this.getStorageKey(pathId);
+                    const name = updates.name ?? path.posix.basename(oldKey);
+                    const parentId = updates.parentId ?? current.parentId;
+                    const newKey = await this.resolveWriteKey(parentId, name);
+                    const writeRow = async () => this.writePlace(pathId, { ...set, file: name }, name);
+                    if (oldKey === newKey) return writeRow();
+                    // Checked before the bytes move. A disk rename would replace a sibling that raced in at the
+                    // target, and a rename into its own subtree throws a bare EINVAL.
+                    this.assertUniqueName(parentId, name, pathId);
+                    this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
+                    await claimDiskKey(this, rename, pathId, parentId, newKey, oldKey);
+                    await renameThenWriteRow(rename, oldKey, newKey, writeRow);
+                }),
+            );
+        } else {
             const current = await this.getPath(pathId);
-            if (current) {
-                const targetParent = updates.parentId ?? current.parentId;
-                targetName = updates.name ?? current.name;
-                const renameFn = this.storage.rename;
-                if (this.isPathBased && renameFn) {
-                    wroteUnderLock = true;
-                    await this.withPathLock(pathId, () =>
-                        this.withTreeExclusive(async () => {
-                            const oldPath = await this.getStorageKey(pathId);
-                            // Only the root has the empty key. A rename or move of the root writes nothing.
-                            if (!oldPath) return;
-                            if (updates.name !== undefined) {
-                                values.file = targetName;
-                            }
-                            const parentKey = updates.parentId
-                                ? await this.getStorageKey(updates.parentId)
-                                : path.posix.dirname(oldPath);
-                            const newPath = path.posix.join(parentKey, values.file ?? path.posix.basename(oldPath));
-                            if (oldPath === newPath) {
-                                await writeRow();
-                                return;
-                            }
-                            // Checked before the bytes move. A disk rename would replace a sibling that raced
-                            // in at the target, and a rename into its own subtree throws a bare EINVAL.
-                            const parentId = updates.parentId ?? (await this.getPath(pathId))?.parentId;
-                            const newName = path.posix.basename(newPath);
-                            if (parentId) this.assertUniqueName(parentId, newName, pathId);
-                            this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
-                            const rename = renameFn.bind(this.storage);
-                            if (parentId) {
-                                const occupant = await trash.renameTarget(this, parentId, newPath, oldPath);
-                                if (occupant === 'live') {
-                                    throw new ApiError(409, `"${newName}" is taken on disk by another item`);
-                                }
-                                if (occupant === 'leftover') {
-                                    await trash.moveAside(rename, newPath, trashStorageKey(pathId, newName));
-                                }
-                            }
-                            await renameThenWriteRow(rename, oldPath, newPath, writeRow);
-                        }),
-                    );
-                } else if (targetParent) {
-                    // On `local` the name is checked under the tree lock instead, so a rename queued ahead counts.
-                    this.assertUniqueName(targetParent, targetName, pathId);
-                }
-            }
+            if (!current) throw new ApiError(404, 'Path not found');
+            const name = updates.name ?? current.name;
+            const parentId = updates.parentId ?? current.parentId;
+            if (parentId) this.assertUniqueName(parentId, name, pathId);
+            this.writePlace(pathId, set, name);
         }
-
-        if (!wroteUnderLock) await writeRow();
 
         // getPath, not getActivePath, because collab still updates a trashed document's row while it closes.
         const updated = await this.getPath(pathId);
@@ -815,6 +736,19 @@ export class Mount {
         }
     }
 
+    // One synchronous transaction, so no trash or opposite move lands between the checks and the UPDATE. `name` is the
+    // one the unique index may refuse.
+    private writePlace(pathId: string, set: Partial<typeof paths.$inferInsert>, name: string): void {
+        try {
+            this.db.transaction((tx) => {
+                this.assertMovableInTx(tx, pathId, set.parentId);
+                sizes.shiftSizesAround(tx, pathId, () => tx.update(paths).set(set).where(eq(paths.id, pathId)).run());
+            });
+        } catch (e) {
+            rethrowPathWriteError(e, name);
+        }
+    }
+
     // On `local` a trashed row's move would carry its bytes out of .trash/.
     private assertMovableInTx(tx: Tx, pathId: string, targetParentId: string | null | undefined): void {
         const row = tx.select({ trashedAt: paths.trashedAt }).from(paths).where(eq(paths.id, pathId)).get();
@@ -855,26 +789,15 @@ export class Mount {
         return null;
     }
 
-    // Deletes the folder and everything under it. It returns the deleted files, because only a file
-    // owns a thumbnail and an object, and those go after the rows.
+    // The parentId foreign key cascades the delete to everything under the folder. The files are read first, since a
+    // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
     private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const files: { id: string; file: string }[] = [];
-        const deleteBelow = (parentId: string): void => {
-            const children = tx
-                .select({ id: paths.id, type: paths.type, file: paths.file })
-                .from(paths)
-                .where(eq(paths.parentId, parentId))
-                .all();
-            for (const child of children) {
-                if (child.type === 'file') files.push({ id: child.id, file: child.file });
-                else deleteBelow(child.id);
-                tx.delete(paths).where(eq(paths.id, child.id)).run();
-            }
-        };
-        sizes.shiftSizesAround(tx, folderId, () => {
-            deleteBelow(folderId);
-            tx.delete(paths).where(eq(paths.id, folderId)).run();
-        });
+        const files = tx
+            .select({ id: paths.id, file: paths.file })
+            .from(paths)
+            .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
+            .all();
+        sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
         return files;
     }
 
@@ -893,7 +816,7 @@ export class Mount {
     // and its staged copy are canceled first, so a PUT in flight can't bring back the object this deletes.
     private async removeObject(pathId: string, storageKey: string): Promise<void> {
         await deleteThumbnail(this.thumbsDir, pathId);
-        if (this.uploadQueue) await this.uploadQueue.cancel(storageKey);
+        await this.uploadQueue?.cancel(storageKey);
         if (!(await this.storage.delete(storageKey))) {
             console.warn(`[Mount] deleted ${pathId}, but its object ${storageKey} stays behind`);
         }
@@ -946,20 +869,18 @@ export class Mount {
 
     // ---- Storage keys ----
 
-    // With no row an id key is still the id, but a name path is a 404: the root's empty key would let a create
-    // into a deleted folder write at the mount root.
+    // A file's key is its `file` column off `local`, and the name path of its row and its folders on `local`.
     public async getStorageKey(pathId: string): Promise<string> {
         const storageKey = await this.findStorageKey(pathId);
-        if (storageKey !== null) return storageKey;
-        if (!this.isPathBased) return pathId;
-        throw new ApiError(404, 'Path not found');
+        if (storageKey === null) throw new ApiError(404, 'Path not found');
+        return storageKey;
     }
 
     // Null once the row is gone. It is for a caller that races a permanent delete, which takes no path lock.
     public async findStorageKey(pathId: string): Promise<string | null> {
         if (!this.isPathBased) {
             const row = await this.db.select({ file: paths.file }).from(paths).where(eq(paths.id, pathId)).get();
-            return row ? row.file || pathId : null;
+            return row ? row.file : null;
         }
         const rows = await this.db
             .select({ id: paths.id, file: paths.file, parentId: paths.parentId })
@@ -1022,19 +943,12 @@ export class Mount {
     ): Promise<DrivePath> {
         return this.withPathLock(pathId, () =>
             this.withTreeShared(async () => {
-                // Checked under both locks before any byte lands, so a trashed file keeps the bytes it was trashed
-                // with, and of two saves from one base only the first writes.
+                // Checked under both locks before any byte lands, so of two saves from one base only the first writes.
+                // Off `local` a trash of a folder above takes no lock this holds, so the save can land in the trash.
                 const etag = computeEtag(await this.getActivePath(pathId));
                 if (ifMatch !== undefined && !matchesIfMatch(ifMatch, etag)) throw new StaleWriteError(etag);
                 const storageKey = await this.getStorageKey(pathId);
-                if (this.uploadQueue?.owesUpload(storageKey)) {
-                    // The temp stays for the thumbnail, so the queue gets a copy.
-                    const staging = this.uploadQueue.newStagingPath();
-                    await fs.promises.copyFile(this.getTempPath(tempId), staging);
-                    this.uploadQueue.enqueueStaged(storageKey, staging, false);
-                } else {
-                    await this.uploadFromTemp(storageKey, tempId);
-                }
+                await tempFiles.uploadFromTemp(this, storageKey, tempId);
 
                 const row = await this.db
                     .select({ name: paths.name, mimeType: paths.mimeType })
@@ -1051,7 +965,6 @@ export class Mount {
                     throw new ApiError(404, 'File not found');
                 }
                 if (searchable) this.reindexQueue?.kick();
-                if (committed.trashedAt) throw new ApiError(404, 'File is in trash');
                 return this.toDrivePath(committed);
             }),
         );
@@ -1067,14 +980,6 @@ export class Mount {
         return tempFiles.downloadToTemp(this, pathId, tempId);
     }
 
-    public async replaceTempFrom(tempId: string, source: StorageFile): Promise<number> {
-        return tempFiles.replaceTempFrom(this, tempId, source);
-    }
-
-    public async uploadFromTemp(storageKey: string, tempId: string): Promise<void> {
-        return tempFiles.uploadFromTemp(this, storageKey, tempId);
-    }
-
     public async cleanupTemp(tempId: string): Promise<void> {
         return tempFiles.cleanupTemp(this, tempId);
     }
@@ -1082,44 +987,29 @@ export class Mount {
     // ---- Locks ----
 
     public async withPathLock<T>(pathId: string, fn: () => Promise<T>): Promise<T> {
-        while (this.pathLocks.has(pathId)) {
-            await this.pathLocks.get(pathId);
-        }
-        const { promise, resolve } = Promise.withResolvers<void>();
-        this.pathLocks.set(pathId, promise);
-        try {
-            return await fn();
-        } finally {
-            this.pathLocks.delete(pathId);
-            resolve();
-        }
+        return this.locks.withPath(pathId, fn);
     }
 
-    // Null at once when the lock is held. On a free lock withPathLock takes it before its first await, so nothing
-    // can slip in between.
     public async tryWithPathLock<T>(pathId: string, fn: () => Promise<T>): Promise<T | null> {
-        if (this.pathLocks.has(pathId)) return null;
-        return this.withPathLock(pathId, fn);
+        return this.locks.tryWithPath(pathId, fn);
     }
 
-    // A holder never takes the tree lock again: a shared lock inside a shared one deadlocks once an exclusive waits.
+    // Only a name path moves under a write, so off `local` the tree lock is no lock. A holder never takes it again: a
+    // shared lock inside a shared one deadlocks once an exclusive waits.
     public async withTreeShared<T>(fn: () => Promise<T>): Promise<T> {
-        return this.isPathBased ? this.treeLock.shared(fn) : fn();
+        return this.isPathBased ? this.locks.tree.shared(fn) : fn();
     }
 
     public async withTreeExclusive<T>(fn: () => Promise<T>): Promise<T> {
-        return this.isPathBased ? this.treeLock.exclusive(fn) : fn();
+        return this.isPathBased ? this.locks.tree.exclusive(fn) : fn();
     }
 
-    // On `local` two creates of one name would write one name path, so the name is locked, folded as the disk folds.
     private async withCreateLock<T>(parentId: string, name: string, fn: () => Promise<T>): Promise<T> {
-        if (!this.isPathBased) return fn();
-        return this.withPathLock(`${parentId}/${foldName(name)}`, () => this.withTreeShared(fn));
+        return this.isPathBased ? this.locks.withCreate(parentId, name, () => this.withTreeShared(fn)) : fn();
     }
 
-    // ---- Document databases and versions ----
+    // ---- Document databases ----
 
-    // Writes the empty schema to storage before it returns, so a later open finds it, even after a restart.
     public async createDatabase<S extends SchemaType>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1127,8 +1017,6 @@ export class Mount {
         return documentDb.createDatabase(this, config, pathId);
     }
 
-    // Runs fn with the database open, which then closes after a few idle minutes. A close that comes
-    // meanwhile waits for fn. A missing storage object is a 410, never a fresh empty database.
     public async withDatabase<S extends SchemaType, T>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1137,8 +1025,6 @@ export class Mount {
         return documentDb.withDatabase(this, config, pathId, fn);
     }
 
-    // Opens the database and holds it until the caller lets go, such as an open collab document for
-    // its whole life. It then closes after a few idle minutes, as after withDatabase.
     public async holdDatabase<S extends SchemaType>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1150,63 +1036,15 @@ export class Mount {
         return documentDb.closeDatabase(this, pathId, opts);
     }
 
-    // So a byte copy of the container's storage holds the pending writes of its open databases.
     public async flushContainerDb(containerId: string): Promise<void> {
-        for (const name of [CONTAINER_DATA_DB, CONTAINER_COMMENTS_DB]) {
-            const database = await this.getChildByName(containerId, name);
-            if (!database) continue;
-            await documentDb.withDocumentDb(this, database.id, async (slot) => {
-                await slot.db?.flush();
-            });
-        }
-    }
-
-    public async snapshotContainerDataDb(containerId: string, policy: RetentionPolicy): Promise<DrivePath> {
-        return snapshot.snapshotContainerDataDb(this, containerId, policy);
-    }
-
-    // Like snapshotContainerDataDb, but it skips instead of waiting when the container is locked, so a
-    // background snapshot never queues behind a save.
-    public async trySnapshotContainerDataDb(
-        containerId: string,
-        policy: RetentionPolicy,
-    ): Promise<'taken' | 'skipped'> {
-        return snapshot.trySnapshotContainerDataDb(this, containerId, policy);
-    }
-
-    public async replaceContainerDataDb(containerId: string, sourcePath: string): Promise<void> {
-        return snapshot.replaceContainerDataDb(this, containerId, sourcePath);
+        return documentDb.flushContainerDb(this, containerId);
     }
 
     // ---- Content index and search ----
 
-    public upsertPathContent(pathId: string, body: string): void {
-        searchIndex.upsertPathContent(this, pathId, body);
-    }
-
-    public clearPathContent(pathId: string): void {
-        searchIndex.clearPathContent(this, pathId);
-    }
-
-    public getContentDirtyPaths(reindexCapSeconds: number, limit: number): DrivePath[] {
-        return searchIndex.getContentDirtyPaths(this, reindexCapSeconds, limit);
-    }
-
-    public earliestPendingReindexAt(reindexCapSeconds: number): number | null {
-        return searchIndex.earliestPendingReindexAt(this, reindexCapSeconds);
-    }
-
     public markContentDirty(pathId: string): void {
         searchIndex.markContentDirty(this, pathId);
         this.reindexQueue?.kick();
-    }
-
-    public clearContentDirty(pathId: string): void {
-        searchIndex.clearContentDirty(this, pathId);
-    }
-
-    public markContentIndexed(pathId: string): void {
-        searchIndex.markContentIndexed(this, pathId);
     }
 
     public searchPaths(opts: { q: string; limit: number }): DrivePath[] {
@@ -1220,8 +1058,6 @@ export class Mount {
     }
 }
 
-function locksFor(folder: string): FolderLocks {
-    const locks = folderLocks.get(folder) ?? { paths: new Map(), tree: new RWLock() };
-    folderLocks.set(folder, locks);
-    return locks;
+function mountDir(baseDir: string, mountId: string): string {
+    return path.join(baseDir, PATHS.DRIVE.ROOT, mountId);
 }

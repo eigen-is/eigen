@@ -14,12 +14,21 @@ import { CONTENT_REINDEX_CAP_SECONDS, ContentReindexQueue } from '../../lib/moun
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import { paths } from '../../lib/mount/schema';
+import {
+    clearContentDirty,
+    clearPathContent,
+    getContentDirtyPaths,
+    markContentIndexed,
+    upsertPathContent,
+} from '../../lib/mount/search-index';
+import * as tempFiles from '../../lib/mount/temp-files';
 import { purgeTrash } from '../../lib/mount/trash';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
-import { createGetLocalDatabase, FaultStorage } from '../fault-storage-helpers';
+import { createGetLocalDatabase, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 
@@ -76,9 +85,9 @@ describe('downloadToTemp', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-download-to-temp', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('copies a stored file to a temp path, then cleanupTemp removes it', async () => {
@@ -114,9 +123,9 @@ describe('snapshotContainerDataDb concurrency', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-snapshot-concurrency', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('concurrent snapshots serialize: one versions folder, no clobbered files', async () => {
@@ -128,7 +137,7 @@ describe('snapshotContainerDataDb concurrency', () => {
         // timestamped copy, producing duplicate versions folders or a duplicate-name
         // insert. snapshotContainerDataDb self-locks, so they serialize cleanly.
         const results = await Promise.all(
-            Array.from({ length: 5 }, () => mount.snapshotContainerDataDb(container, DEFAULT_RETENTION)),
+            Array.from({ length: 5 }, () => snapshotContainerDataDb(mount, container, DEFAULT_RETENTION)),
         );
 
         const children = await mount.listFolder(container);
@@ -148,7 +157,7 @@ describe('snapshotContainerDataDb concurrency', () => {
         const data = Buffer.from('stored-data-db-bytes');
         await seedFile(mount, container, 'data.db', 'application/octet-stream', data.length, data);
 
-        const version = await mount.snapshotContainerDataDb(container, DEFAULT_RETENTION);
+        const version = await snapshotContainerDataDb(mount, container, DEFAULT_RETENTION);
 
         expect(await (await mount.readFile(version.id))?.text()).toBe('stored-data-db-bytes');
         expect(version.size).toBe(data.length);
@@ -162,9 +171,9 @@ describe('replaceContainerDataDb', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-replace-datadb', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('replaces the bytes of data.db under the same row', async () => {
@@ -173,7 +182,7 @@ describe('replaceContainerDataDb', () => {
         const sourcePath = join(TEST_DIR, 'replace-source.db');
         await Bun.write(sourcePath, 'restored-bytes');
 
-        await mount.replaceContainerDataDb(container, sourcePath);
+        await replaceContainerDataDb(mount, container, sourcePath);
         const dataDb = await mount.getChildByName(container, 'data.db');
         expect(dataDb?.id).toBe(dataDbId);
         expect(dataDb?.size).toBe('restored-bytes'.length);
@@ -184,10 +193,14 @@ describe('replaceContainerDataDb', () => {
 describe('Mount (local-key storage)', () => {
     let mount: Mount;
     let rootId: string;
+    // Passes every call through until a test parks its writes.
+    let fault: FaultStorage;
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-local-key', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        fault = new FaultStorage(new LocalStorage(join(TEST_DIR, 'mounts', config.id)));
+        const db = await openMountMetadata(createGetLocalDatabase(TEST_DIR), config.id);
+        mount = new Mount(OWNER_ID, TEST_DIR, config, db, fault);
         await mount.init();
         const root = await mount.getRootFolder();
         expect(root).not.toBeNull();
@@ -292,6 +305,28 @@ describe('Mount (local-key storage)', () => {
         expect(existsSync(objectPath)).toBe(false);
     });
 
+    test('a delete of a deep tree takes every row and the object of the file at every level', async () => {
+        const top = await mount.createFolder(rootId, 'DeepToDelete');
+        const folders = [top];
+        const files: string[] = [];
+        for (let level = 0; level < 5; level++) {
+            const folder = folders[level];
+            for (const name of ['a.txt', 'b.txt']) {
+                files.push(await seedFile(mount, folder, name, 'text/plain', 1, Buffer.from(name)));
+            }
+            folders.push(await mount.createFolder(folder, `level-${level}`));
+        }
+        const objects = files.map((id, i) => join(mount.dataDir, buildStorageKey(id, i % 2 ? 'b.txt' : 'a.txt')));
+        expect(objects.every((object) => existsSync(object))).toBe(true);
+        const rootSize = (await mount.getRootFolder()).size;
+
+        await mount.deletePath(top);
+
+        for (const id of [...folders, ...files]) expect(await mount.getPath(id)).toBeNull();
+        expect(objects.some((object) => existsSync(object))).toBe(false);
+        expect((await mount.getRootFolder()).size).toBe(rootSize - files.length);
+    });
+
     test('breadcrumb returns full path', async () => {
         const folderId = await mount.createFolder(rootId, 'BreadcrumbParent');
         const childId = await mount.createFolder(folderId, 'BreadcrumbChild');
@@ -356,20 +391,20 @@ describe('Mount (local-key storage)', () => {
         expect(await mount.getPath(fileId)).toMatchObject({ size: 3, hash: sha256('old') });
     });
 
-    test('an overwrite whose folder is trashed mid-upload records the new bytes, then refuses', async () => {
+    test('an overwrite whose folder is trashed mid-upload lands in the trashed file and answers its row', async () => {
         const folderId = await mount.createFolder(rootId, 'TrashedMidUpload');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
-        const fault = new FaultStorage(mount.storage);
         fault.parkWrites = true;
-        mount.storage = fault;
         try {
             const write = overwriteFile(mount, fileId, Buffer.from('newer'));
             await fault.waitForParked(() => true);
             await mount.trashPath(folderId);
             await fault.releaseOldestParked();
-            await expect(write).rejects.toMatchObject({ status: 404, message: 'File is in trash' });
+            const committed = await write;
+            expect(committed).toMatchObject({ id: fileId, size: 5, hash: sha256('newer') });
+            expect(committed.trashedAt).not.toBeNull();
         } finally {
-            mount.storage = fault.inner;
+            fault.parkWrites = false;
         }
         expect(await (await mount.readFile(fileId))!.text()).toBe('newer');
         expect(await mount.getPath(fileId)).toMatchObject({ size: 5, hash: sha256('newer') });
@@ -402,7 +437,7 @@ describe('Mount (local path-based storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-local', 'local');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         expect(root).not.toBeNull();
@@ -411,7 +446,7 @@ describe('Mount (local path-based storage)', () => {
 
     // A backup's own Mount of a disabled mount and the drive's Mount after an enable are two objects over one folder.
     test("a second Mount over the same folder waits on the first one's path and tree locks", async () => {
-        const twin = new Mount(
+        const twin = await Mount.open(
             OWNER_ID,
             TEST_DIR,
             createTestMountConfig('test-local', 'local'),
@@ -652,7 +687,7 @@ describe('Upload queue gating', () => {
                 prefix: '',
             },
         };
-        const mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        const mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         expect(mount.isRemote).toBe(false);
         expect(mount.uploadQueue).toBeUndefined();
@@ -666,7 +701,7 @@ describe('Name validation', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-validate', 'local');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -814,7 +849,7 @@ describe('Trash query filtering', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-trash-filter', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         expect(root).not.toBeNull();
@@ -950,7 +985,7 @@ describe('trashPath (local-key storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-trash-lk', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -1047,9 +1082,9 @@ describe('trashPath (local-key storage)', () => {
 
     test('listTrash returns only trashedFrom IS NOT NULL items, ordered by trashedAt desc', async () => {
         const config2 = createTestMountConfig('test-trash-list-lk', 'local-key');
-        const mount2 = new Mount(OWNER_ID, TEST_DIR, config2, createGetLocalDatabase(TEST_DIR));
+        const mount2 = await Mount.open(OWNER_ID, TEST_DIR, config2, createGetLocalDatabase(TEST_DIR));
         await mount2.init();
-        const root2 = (await mount2.getRootFolder())!;
+        const root2 = await mount2.getRootFolder();
 
         const f1 = await seedFile(mount2, root2.id, 'first.txt', 'text/plain', 5, Buffer.from('first'));
         const f2 = await seedFile(mount2, root2.id, 'second.txt', 'text/plain', 6, Buffer.from('second'));
@@ -1076,7 +1111,7 @@ describe('trashPath (local path-based storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-trash-local', 'local');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -1347,7 +1382,7 @@ describe('restorePath (local-key storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-restore-lk', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -1514,7 +1549,7 @@ describe('restorePath (local path-based storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-restore-local', 'local');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -1695,7 +1730,7 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-perm-delete', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -1774,9 +1809,9 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
     test('purgeTrash(0) deletes every expired trashed item', async () => {
         const config2 = createTestMountConfig('test-purge-all', 'local-key');
-        const mount2 = new Mount(OWNER_ID, TEST_DIR, config2, createGetLocalDatabase(TEST_DIR));
+        const mount2 = await Mount.open(OWNER_ID, TEST_DIR, config2, createGetLocalDatabase(TEST_DIR));
         await mount2.init();
-        const root2 = (await mount2.getRootFolder())!;
+        const root2 = await mount2.getRootFolder();
 
         const f1 = await seedFile(mount2, root2.id, 'purge1.txt', 'text/plain', 1, Buffer.from('a'));
         const f2 = await seedFile(mount2, root2.id, 'purge2.txt', 'text/plain', 1, Buffer.from('b'));
@@ -1804,7 +1839,7 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
     test('purgeTrash(0) on empty trash — no error', async () => {
         const config3 = createTestMountConfig('test-purge-empty', 'local-key');
-        const mount3 = new Mount(OWNER_ID, TEST_DIR, config3, createGetLocalDatabase(TEST_DIR));
+        const mount3 = await Mount.open(OWNER_ID, TEST_DIR, config3, createGetLocalDatabase(TEST_DIR));
         await mount3.init();
 
         await expect(purgeTrash(mount3, 0)).resolves.toBeUndefined();
@@ -1812,9 +1847,9 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
     test('purgeTrash(30) deletes old items, keeps recent ones', async () => {
         const config4 = createTestMountConfig('test-purge-age', 'local-key');
-        const mount4 = new Mount(OWNER_ID, TEST_DIR, config4, createGetLocalDatabase(TEST_DIR));
+        const mount4 = await Mount.open(OWNER_ID, TEST_DIR, config4, createGetLocalDatabase(TEST_DIR));
         await mount4.init();
-        const root4 = (await mount4.getRootFolder())!;
+        const root4 = await mount4.getRootFolder();
 
         const oldId = await seedFile(mount4, root4.id, 'old-file.txt', 'text/plain', 3, Buffer.from('old'));
         const newId = await seedFile(mount4, root4.id, 'new-file.txt', 'text/plain', 3, Buffer.from('new'));
@@ -1903,9 +1938,9 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
 describe('the trash purge at mount open', () => {
     // Each Mount gets its own handle on metadata.db, so the test can close it the way a Home does.
-    function openMount(config: MountConfig, handles: ManagedDatabase<SchemaType>[]): Mount {
+    function openMount(config: MountConfig, handles: ManagedDatabase<SchemaType>[]): Promise<Mount> {
         const getDb = createGetLocalDatabase(TEST_DIR);
-        return new Mount(OWNER_ID, TEST_DIR, config, async (dbConfig, relativePath) => {
+        return Mount.open(OWNER_ID, TEST_DIR, config, async (dbConfig, relativePath) => {
             const handle = await getDb(dbConfig, relativePath);
             handles.push(handle);
             return handle;
@@ -1915,9 +1950,9 @@ describe('the trash purge at mount open', () => {
     test('a mount close waits for the purge, which stops between items', async () => {
         const config = createTestMountConfig('test-purge-on-close', 'local-key');
         const handles: ManagedDatabase<SchemaType>[] = [];
-        const first = openMount(config, handles);
+        const first = await openMount(config, handles);
         await first.init();
-        const rootId = (await first.getRootFolder())!.id;
+        const rootId = (await first.getRootFolder()).id;
         for (let i = 0; i < 20; i++) {
             const id = await seedFile(
                 first,
@@ -1935,7 +1970,7 @@ describe('the trash purge at mount open', () => {
 
         const errors = spyOn(console, 'error');
         try {
-            const second = openMount(config, handles);
+            const second = await openMount(config, handles);
             await second.init();
             const deletes = spyOn(second, 'deletePath');
             await second.closeAllDatabases();
@@ -1950,8 +1985,7 @@ describe('the trash purge at mount open', () => {
         }
 
         // Whatever the purge left keeps its row, so the next open finishes it.
-        const third = openMount(config, handles);
-        await third.init({ passive: true });
+        const third = await openMount(config, handles);
         const left = (await third.listTrash()).length;
         expect(left).toBeGreaterThan(0);
         expect(left).toBe(readdirSync(third.dataDir).length);
@@ -1965,9 +1999,9 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-create-deleted-parent', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     // An id key takes no tree lock, so the folder's trash and permanent delete run while the bytes are in flight.
@@ -2129,7 +2163,7 @@ describe('Folder sizes', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-folder-sizes', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const root = await mount.getRootFolder();
         rootId = root!.id;
@@ -2324,9 +2358,9 @@ describe('Folder sizes', () => {
 
     test('path-based move updates both chains', async () => {
         const config = createTestMountConfig('test-folder-sizes-local', 'local');
-        const m = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        const m = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await m.init();
-        const root = (await m.getRootFolder())!;
+        const root = await m.getRootFolder();
 
         const aId = await m.createFolder(root.id, 'PathMoveA');
         const bId = await m.createFolder(root.id, 'PathMoveB');
@@ -2399,7 +2433,7 @@ describe('Folder sizes', () => {
                 await mount.getPath(a);
                 await mount.getPath(b);
 
-                const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async () => {});
+                const upload = spyOn(tempFiles, 'uploadFromTemp').mockImplementation(async () => {});
                 try {
                     const racing =
                         op === 'delete'
@@ -2474,7 +2508,7 @@ describe('Folder sizes', () => {
     test.each(['local', 'local-key'] as const)(
         'every folder size stays exact through mixed writes, %s',
         async (storageType) => {
-            const m = new Mount(
+            const m = await Mount.open(
                 OWNER_ID,
                 TEST_DIR,
                 createTestMountConfig(`sizes-oracle-${storageType}`, storageType),
@@ -2529,6 +2563,8 @@ describe('Folder sizes', () => {
             const cacheChain = async (id: string | null): Promise<void> => {
                 if (id && random() < 0.5) await m.getBreadcrumb(id);
             };
+            const isInside = async (id: string, ancestorId: string): Promise<boolean> =>
+                (await m.getBreadcrumb(id)).some((crumb) => crumb.id === ancestorId);
 
             const writes: (() => Promise<unknown>)[] = [
                 async () => {
@@ -2548,8 +2584,7 @@ describe('Folder sizes', () => {
                 },
                 async () => {
                     const [folder, target] = [pick(liveFolders()), pick(liveFolders())];
-                    if (!folder || !target || folder === root.id || (await m.isSelfOrDescendant(folder, target)))
-                        return;
+                    if (!folder || !target || folder === root.id || (await isInside(target, folder))) return;
                     await m.updatePath(folder, { parentId: target });
                 },
                 async () => {
@@ -2578,7 +2613,7 @@ describe('Folder sizes', () => {
                 },
                 async () => {
                     const [item, target] = [pick(liveItems()), pick(liveFolders())];
-                    if (!item || !target || (await m.isSelfOrDescendant(item, target))) return;
+                    if (!item || !target || (await isInside(target, item))) return;
                     await cacheChain(target);
                     await m.copyPath(
                         m,
@@ -2675,9 +2710,9 @@ describe('Managed-db open vs create', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-open-create', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('an open throws when the storage object is missing', async () => {
@@ -2722,9 +2757,9 @@ describe('Managed-db open vs create', () => {
     // open adopts + re-syncs. Deleting it would silently serve stale storage bytes on reopen.
     test('close() with a failing final sync rejects but leaves the crash-recovery temp', async () => {
         const config = createTestMountConfig('test-failed-close', 'local');
-        const failMount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        const failMount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await failMount.init();
-        const failRootId = (await failMount.getRootFolder())!.id;
+        const failRootId = (await failMount.getRootFolder()).id;
         const containerId = await failMount.createFolder(failRootId, 'FailedCloseDoc', 'doc');
         const dataDbId = await failMount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
 
@@ -2764,16 +2799,16 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-content-search', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('searchPaths finds a file by its body content and ranks name over body', async () => {
         // Two files: one whose NAME contains the term, one whose only BODY contains it.
         const bodyHit = await mount.touchFile(rootId, 'quarterly-notes.txt', 'text/plain');
         const nameHit = await mount.touchFile(rootId, 'z004term-in-name.txt', 'text/plain');
-        mount.upsertPathContent(bodyHit, 'budget figures for z004term and more');
+        upsertPathContent(mount, bodyHit, 'budget figures for z004term and more');
 
         const hits = mount.searchPaths({ q: 'z004term', limit: 20 });
         const ids = hits.map((h) => h.id);
@@ -2785,14 +2820,14 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
 
     test('clearPathContent and AFTER DELETE both remove the content row from search', async () => {
         const f = await mount.touchFile(rootId, 'plain.txt', 'text/plain');
-        mount.upsertPathContent(f, 'zelphine appears here');
+        upsertPathContent(mount, f, 'zelphine appears here');
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(true);
 
-        mount.clearPathContent(f);
+        clearPathContent(mount, f);
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
 
         // Re-add, then delete the PATH — the AFTER DELETE trigger must clear path_content.
-        mount.upsertPathContent(f, 'zelphine appears here');
+        upsertPathContent(mount, f, 'zelphine appears here');
         await mount.deletePath(f);
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
     });
@@ -2804,37 +2839,37 @@ describe('content index dirty marks', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-content-dirty', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     test('creating a plaintext file marks it contentDirty; a binary file does not', async () => {
         const txt = await mount.touchFile(rootId, 'marked.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'image.png', 'image/png');
-        const dirtyIds = mount.getContentDirtyPaths(0, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, 0, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
 
     test('getContentDirtyPaths honours the re-extract cap', async () => {
         const txt = await mount.touchFile(rootId, 'cap-test.txt', 'text/plain');
-        expect(mount.getContentDirtyPaths(0, 100).map((p) => p.id)).toContain(txt);
-        mount.markContentIndexed(txt);
-        expect(mount.getContentDirtyPaths(120, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, 0, 100).map((p) => p.id)).toContain(txt);
+        markContentIndexed(mount, txt);
+        expect(getContentDirtyPaths(mount, 120, 100).map((p) => p.id)).not.toContain(txt);
     });
 
     // Overwrites mirror a create's isSearchableTextFile gate — a binary PUT must not queue a re-extract.
     test('overwriting a plaintext file re-marks it contentDirty; a binary overwrite does not', async () => {
         const txt = await mount.touchFile(rootId, 'rewrite.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'rewrite.png', 'image/png');
-        mount.clearContentDirty(txt);
-        mount.clearContentDirty(png);
+        clearContentDirty(mount, txt);
+        clearContentDirty(mount, png);
 
         await overwriteFile(mount, txt, Buffer.from('fresh text'));
         await overwriteFile(mount, png, Buffer.from([137, 80, 78, 71]));
 
-        const dirtyIds = mount.getContentDirtyPaths(-1, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, -1, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
@@ -2842,15 +2877,15 @@ describe('content index dirty marks', () => {
     test('overwriting from a temp file (streaming PUT) follows the same searchable gate', async () => {
         const txt = await mount.touchFile(rootId, 'stream.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'stream.png', 'image/png');
-        mount.clearContentDirty(txt);
-        mount.clearContentDirty(png);
+        clearContentDirty(mount, txt);
+        clearContentDirty(mount, png);
 
         await Bun.write(mount.getTempPath('overwrite-txt'), 'streamed text');
         await mount.writeFileFromTemp(txt, 'overwrite-txt', 13, 'hash-a');
         await Bun.write(mount.getTempPath('overwrite-png'), Buffer.from([137, 80, 78, 71]));
         await mount.writeFileFromTemp(png, 'overwrite-png', 4, 'hash-b');
 
-        const dirtyIds = mount.getContentDirtyPaths(-1, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, -1, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
@@ -2889,9 +2924,9 @@ describe('trash/restore content reindex', () => {
             return body;
         };
         const config = createTestMountConfig('test-restore-reindex', 'local-key');
-        const mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR), extract);
+        const mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR), extract);
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const containerId = await mount.createFolder(rootId, 'RestoreDoc', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
@@ -2930,9 +2965,9 @@ describe('content reindex failure handling', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-reindex-retry', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     // A transient extract failure (S3 503/hiccup) must NOT clear the dirty bit — otherwise the doc is
@@ -2953,10 +2988,10 @@ describe('content reindex failure handling', () => {
 
         // Transient failure: the bit must survive (negative cap bypasses the window → returned iff dirty).
         await queue.drain();
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(txt);
         // The failed attempt stamped contentIndexedAt, so within the cap window the row is deferred —
         // still owed (dirty), but not due: no hot-spin on a persistently failing extract.
-        expect(mount.getContentDirtyPaths(CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(false);
 
         // Production retries once the 2-min cap elapses; age the attempt stamp so the drain sees the row
@@ -2969,14 +3004,14 @@ describe('content reindex failure handling', () => {
         await queue.drain();
         await queue.close();
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(true);
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
     // A gone data.db answers 410 on every open, so retrying it every cap window never ends. It indexes as
     // empty instead; a version restore re-marks it.
     test('a 410 extract clears the body from search and leaves the path indexed', async () => {
         const txt = await mount.touchFile(rootId, 'reindex-gone.txt', 'text/plain');
-        mount.upsertPathContent(txt, 'quorblegone body text');
+        upsertPathContent(mount, txt, 'quorblegone body text');
         const queue = new ContentReindexQueue({
             mount,
             label: 'gone-test',
@@ -2987,7 +3022,7 @@ describe('content reindex failure handling', () => {
 
         await queue.drain();
         await queue.close();
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
         expect(mount.searchPaths({ q: 'quorblegone', limit: 20 }).some((h) => h.id === txt)).toBe(false);
     });
 
@@ -3015,6 +3050,6 @@ describe('content reindex failure handling', () => {
             errors.mockRestore();
         }
         await mount.restorePath(containerId);
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).toContain(containerId);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(containerId);
     });
 });

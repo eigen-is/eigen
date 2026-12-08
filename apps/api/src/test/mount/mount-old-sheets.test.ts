@@ -12,6 +12,7 @@ import { readRows, schemaVersionAt } from '../db-test-helpers';
 import {
     createS3MountConfig,
     holdUploadRetries,
+    openMountMetadata,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
@@ -37,8 +38,9 @@ async function openMount(baseDir: string, config: MountConfig, storage?: Mount['
         opened.push(db);
         return db;
     };
-    const mount = new Mount(OWNER_ID, baseDir, config, getLocalDatabase);
-    if (storage) mount.storage = storage;
+    const mount = storage
+        ? new Mount(OWNER_ID, baseDir, config, await openMountMetadata(getLocalDatabase, config.id), storage)
+        : await Mount.open(OWNER_ID, baseDir, config, getLocalDatabase);
     await mount.init();
     return {
         mount,
@@ -56,7 +58,7 @@ type Seeded = { gone: string[]; kept: string[]; goneKeys: string[]; keptKeys: st
 // A sheet with a stored version, a sheet in the trash, a sheet inside a trashed folder, and a document and a file
 // that are no sheet.
 async function seedDrive(mount: Mount): Promise<Seeded> {
-    const root = (await mount.getRootFolder())?.id ?? '';
+    const root = (await mount.getRootFolder()).id;
     const bytes = Buffer.from('bytes');
     const sheet = async (parentId: string, name: string): Promise<string[]> => {
         const id = await mount.createFolder(parentId, name, 'sheets');
@@ -127,7 +129,7 @@ describe('the sheets from before 0.5.0', () => {
                 }
 
                 // A sheet made since is never on the list, so a later open deletes nothing more.
-                const root = (await second.mount.getRootFolder())?.id ?? '';
+                const root = (await second.mount.getRootFolder()).id;
                 const fresh = await second.mount.createFolder(root, 'Budget', 'sheets');
                 await second.close();
                 const third = await openMount(baseDir, config(), storage);
@@ -140,7 +142,7 @@ describe('the sheets from before 0.5.0', () => {
         });
     }
 
-    test('a passive open, such as a backup of a mount that is switched off, deletes nothing and keeps the list', async () => {
+    test('an open with no init, such as a backup of a mount that is switched off, deletes nothing and keeps the list', async () => {
         const baseDir = join(DIR, 'passive');
         const config = createTestMountConfig('sheets-passive', 'local-key');
         const first = await openMount(baseDir, config);
@@ -148,12 +150,11 @@ describe('the sheets from before 0.5.0', () => {
         await first.close();
         ageMountToV9(metadataPath(baseDir, config));
 
-        const passive = new Mount(OWNER_ID, baseDir, config, async (dbConfig, relativePath) => {
+        const passive = await Mount.open(OWNER_ID, baseDir, config, async (dbConfig, relativePath) => {
             const db = new ManagedDatabase(dbConfig, join(baseDir, relativePath));
             await db.open(0);
             return db;
         });
-        await passive.init({ passive: true });
 
         expect((await pathIds(passive)).sort()).toEqual([...seeded.kept, ...seeded.gone].sort());
         expect(readRows(metadataPath(baseDir, config), 'SELECT pathId FROM old_sheets').length).toBe(3);
@@ -166,7 +167,7 @@ describe('the sheets from before 0.5.0', () => {
         const storageDir = join(baseDir, 'store');
         const storage = new LocalStorage(storageDir);
         const first = await openMount(baseDir, config, storage);
-        await first.mount.createFolder((await first.mount.getRootFolder())?.id ?? '', 'Budget', 'sheets');
+        await first.mount.createFolder((await first.mount.getRootFolder()).id, 'Budget', 'sheets');
         await first.close();
         ageMountToV9(metadataPath(baseDir, config));
         const { promise: removing, resolve: remove } = Promise.withResolvers<void>();
@@ -179,7 +180,7 @@ describe('the sheets from before 0.5.0', () => {
 
         try {
             const second = await openMount(baseDir, config, storage);
-            const root = (await second.mount.getRootFolder())?.id ?? '';
+            const root = (await second.mount.getRootFolder()).id;
             const creating = second.mount.createFolder(root, 'Budget', 'sheets');
             // The create waits for the removal, so the bound runs out; with no lock it is done well within it.
             await settlesWithin([creating], STALL_BOUND_MS);

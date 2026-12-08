@@ -116,14 +116,12 @@ export class UploadQueue {
         this.closed = true;
     }
 
-    // A staged copy gets a name of its own. The `.db` ending is left from when the queue only uploaded
-    // databases, and nothing reads it. What a copy holds is in its row's isDatabase.
+    // Nothing reads the `.db` ending: a row's isDatabase says what its staged copy holds.
     public newStagingPath(): string {
         return path.join(this.stagingDir, `${crypto.randomUUID()}.db`);
     }
 
-    // The absolute path of the pending staged copy of storageKey, or null when none is pending. Mount
-    // reads the file there when it recovers or copies a database.
+    // Absolute, while the row stores only the file name.
     public getPendingStagingPath(storageKey: string): string | null {
         const row = this.db
             .select({ stagingPath: pendingUploads.stagingPath })

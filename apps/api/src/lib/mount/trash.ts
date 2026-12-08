@@ -5,10 +5,18 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { ApiError } from '../core';
 import { folderIn, withFreeName } from '../drive/naming';
-import { descendantIds, renameThenWriteRow, rethrowPathWriteError } from './helpers';
+import {
+    claimDiskKey,
+    descendantIds,
+    moveAside,
+    nameTakenError,
+    renameTarget,
+    renameThenWriteRow,
+    rethrowPathWriteError,
+} from './helpers';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
 import { paths } from './schema';
@@ -16,7 +24,6 @@ import { shiftSizesAround } from './sizes';
 
 export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath> {
     const root = await mount.getRootFolder();
-    if (!root) throw new ApiError(500, 'Root folder not found');
     if (pathId === root.id) throw new ApiError(400, 'Cannot trash root folder');
 
     return mount.withPathLock(pathId, () =>
@@ -94,7 +101,6 @@ export async function getTrashedFrom(mount: Mount, pathId: string): Promise<stri
 
 export async function restorePath(mount: Mount, pathId: string): Promise<DrivePath> {
     const root = await mount.getRootFolder();
-    if (!root) throw new ApiError(500, 'Root folder not found');
 
     return mount.withPathLock(pathId, () =>
         mount.withTreeExclusive(async () => {
@@ -142,24 +148,17 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
 
                 if (mount.isPathBased && mount.storage.rename) {
                     const rename = mount.storage.rename.bind(mount.storage);
-                    const parentKey = await mount.getStorageKey(targetParentId);
-                    const targetKey = parentKey ? `${parentKey}/${restoreName}` : restoreName;
+                    const targetKey = await mount.resolveWriteKey(targetParentId, restoreName);
                     const currentKey = await mount.getStorageKey(pathId);
                     // The mirror of trash: bytes at the target alone are this item's, left by a restore whose row write
                     // was lost.
-                    const occupant = await renameTarget(mount, targetParentId, targetKey, currentKey);
-                    if (occupant === 'live') {
-                        throw new ApiError(
-                            409,
-                            `"${restoreName}" is taken on disk by another item; rename that, then restore`,
-                        );
-                    }
-                    if (occupant === 'leftover' && !onDisk(mount, currentKey)) {
+                    if (!onDisk(mount, currentKey) && onDisk(mount, targetKey)) {
+                        if ((await renameTarget(mount, targetParentId, targetKey)) === 'live') {
+                            throw nameTakenError(restoreName);
+                        }
                         await writeRow();
                     } else {
-                        if (occupant === 'leftover') {
-                            await moveAside(rename, targetKey, trashStorageKey(pathId, restoreName));
-                        }
+                        await claimDiskKey(mount, rename, pathId, targetParentId, targetKey, currentKey);
                         await renameThenWriteRow(rename, currentKey, targetKey, writeRow);
                     }
                 } else {
@@ -182,40 +181,6 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
 // On `local` a key is a path under data/. A folder's key is a directory, which storage.exists() misses.
 function onDisk(mount: Mount, key: string): boolean {
     return fs.existsSync(path.join(mount.dataDir, key));
-}
-
-// What a `local` disk rename onto targetKey would replace. `live` is a sibling's bytes that the disk folds onto the
-// target though no name in the table matches: both names lead to one inode.
-export async function renameTarget(
-    mount: Mount,
-    parentId: string,
-    targetKey: string,
-    sourceKey?: string,
-): Promise<'free' | 'source' | 'live' | 'leftover'> {
-    const stat = (key: string) => fs.statSync(path.join(mount.dataDir, key), { throwIfNoEntry: false });
-    const target = stat(targetKey);
-    if (!target) return 'free';
-    const sameInode = (other: fs.Stats | undefined) => other?.ino === target.ino && other.dev === target.dev;
-    if (sourceKey !== undefined && sameInode(stat(sourceKey))) return 'source';
-    const parentKey = path.posix.dirname(targetKey);
-    const siblings = await mount.db
-        .select({ file: paths.file })
-        .from(paths)
-        .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
-        .all();
-    return siblings.some((s) => sameInode(stat(path.posix.join(parentKey, s.file)))) ? 'live' : 'leftover';
-}
-
-// Moves aside bytes that no row owns. They stay in .trash/ for the operator instead of being deleted,
-// because they may hold versions or media that the item lacks.
-export async function moveAside(
-    rename: (oldKey: string, newKey: string) => Promise<void>,
-    key: string,
-    asideBase: string,
-): Promise<void> {
-    const aside = `${asideBase}.stale-${Date.now()}`;
-    console.warn(`[Mount] ${key} belongs to no row; moved aside to ${aside}`);
-    await rename(key, aside);
 }
 
 // sql.raw writes a bare column name. An interpolated ${paths.trashedAt} comes out table-qualified, which a SET

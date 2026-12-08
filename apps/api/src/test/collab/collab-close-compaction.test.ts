@@ -20,6 +20,7 @@ import { BUSY_MESSAGE, documentTransformRunner, TRANSFORM_LIMITS } from '../../l
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { importIntoDocument } from '../../lib/import/import-document';
+import * as snapshot from '../../lib/versioning/snapshot';
 import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import type { TestContext } from '../setup';
@@ -1172,10 +1173,9 @@ describe('a version restore on a workbook nobody has open', () => {
         await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
 
         // The socket joins once the restore opened the document and built the book, before the book is written.
-        const { mount } = await home.drive.resolveFile(mountId, created.id);
         const conn = makeSpyConn();
-        const save = mount.snapshotContainerDataDb.bind(mount);
-        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementationOnce(async (...args) => {
+        const save = snapshot.snapshotContainerDataDb;
+        const spy = spyOn(snapshot, 'snapshotContainerDataDb').mockImplementationOnce(async (...args) => {
             (await home.drive.getCollabDocument(mountId, created.id)).subscribe(home.user, conn);
             return save(...args);
         });

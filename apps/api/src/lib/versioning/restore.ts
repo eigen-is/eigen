@@ -17,6 +17,7 @@ import type { Drive } from '../drive';
 import type { Mount } from '../mount/mount';
 import { dropPreviews } from '../preview/preview-cache';
 import { DEFAULT_RETENTION } from './retention';
+import { replaceContainerDataDb, snapshotContainerDataDb } from './snapshot';
 import { VERSIONS_FOLDER_NAME } from './versions-folder';
 
 export async function restoreContainer(
@@ -60,9 +61,10 @@ export async function restoreContainer(
                 version.destroy();
             }
         }
-        const gone = await mount
-            .snapshotContainerDataDb(container.id, DEFAULT_RETENTION)
-            .then(() => false, whenGone(true));
+        const gone = await snapshotContainerDataDb(mount, container.id, DEFAULT_RETENTION).then(
+            () => false,
+            whenGone(true),
+        );
         if (!gone && state) {
             // The old state goes in as one change, which the document saves to data.db and sends to every
             // connected editor.
@@ -79,7 +81,7 @@ export async function restoreContainer(
             }
         } else {
             // A chat, or a gone data.db, gets the bytes of the version written over data.db.
-            await mount.replaceContainerDataDb(container.id, tempPath);
+            await replaceContainerDataDb(mount, container.id, tempPath);
             await dropPreviews(mount.previewsDir, container.id);
         }
     } finally {

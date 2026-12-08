@@ -31,7 +31,7 @@ type FileEventInput = FileEventRecord & { pathId: string; actor: User };
 export class FileHistory {
     public constructor(
         private readonly db: BunSQLiteDatabase<typeof schema>,
-        public readonly ownerId: string,
+        private readonly ownerId: string,
         private readonly mountId: string,
     ) {}
 

@@ -17,6 +17,7 @@ import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
 import type { User } from '../../lib/user';
+import * as snapshot from '../../lib/versioning/snapshot';
 import type { TestUser } from '../setup';
 import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost, findOrFail } from '../setup';
 
@@ -33,7 +34,7 @@ beforeAll(async () => {
     const home = await getHome(user.id);
     owner = home.user;
     drive = home.drive;
-    rootId = (await drive.getRootFolder(M))!.id;
+    rootId = (await drive.getRootFolder(M)).id;
 });
 
 // A workbook's snapshot text with `value` in A1, of generation `g`.
@@ -140,6 +141,21 @@ describe('a container restored after an unclean shutdown', () => {
     });
 });
 
+describe('a container in the trash', () => {
+    test('takes no version back: the restore is a 404', async () => {
+        const t = user.sessionToken;
+        const chat = await drivePost(t, user.id, M, `folder/${rootId}/create/chat`, { fileName: 'Binned' });
+        await chatPost(t, user.id, M, `${chat.id}/messages`, { content: 'saved' });
+        const saved = await drive.saveVersion(M, chat.id);
+        await drive.deletePath(M, chat.id, owner);
+
+        await expect(drive.restoreContainer(M, chat.id, saved.name, owner)).rejects.toMatchObject({
+            status: 404,
+            message: 'File is in trash',
+        });
+    });
+});
+
 describe('a sheet version no book loads from', () => {
     test.each([
         ['a snapshot of the format before', JSON.stringify({ version: 2, computed: true, sheets: [] })],
@@ -238,16 +254,15 @@ describe('a sheet version restored', () => {
         writeBookSnapshot(collab.doc, bookText('saved'), readSheetsSnapshotJson(collab.doc), null);
         const saved = await drive.saveVersion(M, sheets.id);
         writeBookSnapshot(collab.doc, bookText('current'), readSheetsSnapshotJson(collab.doc), null);
-        const { mount } = await drive.resolveFile(M, sheets.id);
         // Each restore saves the state it replaces after its book is built: both have read it once both are here. The
         // books build in parallel, so either restore can get here first.
-        const save = mount.snapshotContainerDataDb.bind(mount);
+        const save = snapshot.snapshotContainerDataDb;
         let arrived = 0;
         let bothRead = () => {};
         const bothHere = new Promise<void>((resolve) => (bothRead = resolve));
         let letSecondGo = () => {};
         const secondGoes = new Promise<void>((resolve) => (letSecondGo = resolve));
-        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementation(async (...args) => {
+        const spy = spyOn(snapshot, 'snapshotContainerDataDb').mockImplementation(async (...args) => {
             arrived += 1;
             const turn = arrived;
             if (turn === 2) bothRead();

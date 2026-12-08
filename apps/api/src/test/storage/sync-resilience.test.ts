@@ -19,17 +19,19 @@ import { ApiError, ManagedDatabase } from '../../lib/core';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
+import * as tempFiles from '../../lib/mount/temp-files';
 import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import {
     countBackingRows,
     countRowsInFile,
     createFaultMount,
     createGetLocalDatabase,
     createS3MountConfig,
-    FaultMount,
     FaultStorage,
+    openFaultMount,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
@@ -69,8 +71,8 @@ async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>,
 // Tracks mounts created via createS3Mount so afterEach can stop their self-scheduled retry timers.
 const createdMounts: Mount[] = [];
 
-function createS3Mount(id: string, hold?: () => () => void): { mount: Mount; fault: FaultStorage } {
-    const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, id, undefined, hold);
+async function createS3Mount(id: string, hold?: () => () => void): Promise<{ mount: Mount; fault: FaultStorage }> {
+    const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id, undefined, hold);
     createdMounts.push(mount);
     return { mount, fault };
 }
@@ -97,14 +99,14 @@ describe('crash-recovery durability', () => {
     test.each(['local', 'local-key'] as const)(
         'on %s a temp surviving an unclean shutdown re-syncs its unsynced bytes on the next open+close',
         async (storageType) => {
-            const mount = new Mount(
+            const mount = await Mount.open(
                 OWNER_ID,
                 TEST_DIR,
                 createTestMountConfig(`crash-recovery-${storageType}`, storageType),
                 createGetLocalDatabase(TEST_DIR),
             );
             await mount.init();
-            const rootId = (await mount.getRootFolder())!.id;
+            const rootId = (await mount.getRootFolder()).id;
 
             const containerId = await mount.createFolder(rootId, 'DocContainer', 'doc');
             const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
@@ -136,7 +138,7 @@ describe('crash-recovery durability', () => {
     );
 
     test('while a document is open on local-key, the file at its key is the last synced state and has no -wal beside it', async () => {
-        const mount = new Mount(
+        const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
             createTestMountConfig('open-local-key', 'local-key'),
@@ -144,7 +146,7 @@ describe('crash-recovery durability', () => {
         );
         await mount.init();
         createdMounts.push(mount);
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'DocContainer', 'doc');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
 
@@ -161,7 +163,7 @@ describe('crash-recovery durability', () => {
 
 describe('write-behind upload pipeline', () => {
     test('upload is off the request/close path; a slow PUT does not block create or close', async () => {
-        const { mount, fault } = createS3Mount('async-latency');
+        const { mount, fault } = await createS3Mount('async-latency');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -178,7 +180,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('a failing backend keeps writes durably queued; recovery uploads them (no data loss)', async () => {
-        const { mount, fault } = createS3Mount('outage-retry');
+        const { mount, fault } = await createS3Mount('outage-retry');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -199,7 +201,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('last-write-wins: rapid syncs collapse to one pending row and upload the final bytes', async () => {
-        const { mount, fault } = createS3Mount('last-write-wins');
+        const { mount, fault } = await createS3Mount('last-write-wins');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -221,7 +223,7 @@ describe('write-behind upload pipeline', () => {
 
     test('after an outage + restart, reopen recovers newest bytes from staging, not stale storage', async () => {
         // Mount 1: edit + close during an outage. Bytes are staged + queued but never reach "S3".
-        const m1 = createS3Mount('crash-staging');
+        const m1 = await createS3Mount('crash-staging');
         m1.fault.failNextWrites = 9999;
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
@@ -235,7 +237,7 @@ describe('write-behind upload pipeline', () => {
         await m1.mount.closeAllDatabases();
 
         // Mount 2: a "restart" sharing the same baseDir + object store; outage still ongoing.
-        const m2 = createS3Mount('crash-staging');
+        const m2 = await createS3Mount('crash-staging');
         m2.fault.failNextWrites = 9999;
         await m2.mount.init(); // reconcile re-enqueues the persisted pending upload
 
@@ -249,7 +251,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('startup reconcile resumes a persisted pending upload on a fresh mount', async () => {
-        const m1 = createS3Mount('reconcile');
+        const m1 = await createS3Mount('reconcile');
         m1.fault.failNextWrites = 9999;
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
@@ -263,7 +265,7 @@ describe('write-behind upload pipeline', () => {
         await m1.mount.closeAllDatabases();
 
         // Restart with a healthy backend: init() reconciles + kicks the drain.
-        const m2 = createS3Mount('reconcile');
+        const m2 = await createS3Mount('reconcile');
         await m2.mount.init();
         await m2.mount.uploadQueue?.drain({ flushNow: true });
         expect(pendingUploadCount(m2.mount)).toBe(0);
@@ -271,7 +273,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('permanent delete cancels queued uploads so they cannot resurrect the object', async () => {
-        const { mount, fault } = createS3Mount('delete-cancel');
+        const { mount, fault } = await createS3Mount('delete-cancel');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
 
@@ -283,17 +285,18 @@ describe('write-behind upload pipeline', () => {
         expect(pendingUploadCount(mount)).toBeGreaterThan(0);
 
         // Permanently delete the whole doc — recursively cancels every queued upload + staged copy.
+        const key = await mount.getStorageKey(dataDbId);
         await mount.deletePath(containerId);
         expect(pendingUploadCount(mount)).toBe(0);
         expect(readdirSync(mount.stagingDir)).toHaveLength(0);
 
         fault.failNextWrites = 0;
         await mount.uploadQueue?.drain({ flushNow: true });
-        expect(await mount.readFile(dataDbId)).toBeNull(); // never resurrected
+        expect(await fault.exists(key)).toBe(false); // never resurrected
     });
 
     test('shutdown flush drains the queue within its deadline before metadata.db closes', async () => {
-        const { mount, fault } = createS3Mount('shutdown-flush');
+        const { mount, fault } = await createS3Mount('shutdown-flush');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -311,7 +314,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('shutdown flush is bounded under a slow-AND-failing backend (the real incident shape)', async () => {
-        const { mount, fault } = createS3Mount('shutdown-bounded');
+        const { mount, fault } = await createS3Mount('shutdown-bounded');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -332,7 +335,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('a version snapshot captures current bytes from staging, not the stale stored object', async () => {
-        const { mount, fault } = createS3Mount('version-staging');
+        const { mount, fault } = await createS3Mount('version-staging');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
 
@@ -349,7 +352,7 @@ describe('write-behind upload pipeline', () => {
         await managed.flush();
 
         // Snapshot while stale: the version must reflect {1,2} (from staging), not the {1} in storage.
-        await mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION);
+        await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
         const versionsId = (await mount.getChildByName(containerId, 'versions'))!.id;
         const versionId = (await mount.listFolder(versionsId))[0].id;
 
@@ -361,7 +364,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('a delete landing during an in-flight PUT does not resurrect the deleted object', async () => {
-        const { mount, fault } = createS3Mount('resurrect-guard');
+        const { mount, fault } = await createS3Mount('resurrect-guard');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
         const key = buildStorageKey(dataDbId, 'data.db');
@@ -383,9 +386,9 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('a container with two managed DBs (data.db + comments.db) both upload under the queue', async () => {
-        const { mount, fault } = createS3Mount('two-managed-dbs');
+        const { mount, fault } = await createS3Mount('two-managed-dbs');
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const containerId = await mount.createFolder(rootId, 'room', 'chat');
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
         const commentsId = await mount.touchFile(containerId, 'comments.db', 'application/x-sqlite3');
@@ -408,7 +411,7 @@ describe('write-behind upload pipeline', () => {
     });
 
     test('reconcile resumes the real pending upload and sweeps an orphan staging file', async () => {
-        const m1 = createS3Mount('reconcile-orphan');
+        const m1 = await createS3Mount('reconcile-orphan');
         m1.fault.failNextWrites = 9999;
         await m1.mount.init();
         const { dataDbId } = await provisionDoc(m1.mount);
@@ -426,7 +429,7 @@ describe('write-behind upload pipeline', () => {
         await m1.mount.closeAllDatabases();
 
         // Restart sharing the same baseDir: reconcile keeps the referenced staging, sweeps the orphan.
-        const m2 = createS3Mount('reconcile-orphan');
+        const m2 = await createS3Mount('reconcile-orphan');
         m2.fault.failNextWrites = 9999;
         await m2.mount.init();
         expect(pendingUploadCount(m2.mount)).toBe(1);
@@ -443,7 +446,7 @@ describe('write-behind upload pipeline', () => {
     // can't land after the close, and the drain then bails without its ack and leaves the row for replay.
     test('a PUT on the wire holds the Home, and a close that meets one waits for it', async () => {
         let holds = 0;
-        const { mount, fault } = createS3Mount('idle-teardown', () => {
+        const { mount, fault } = await createS3Mount('idle-teardown', () => {
             holds++;
             return () => holds--;
         });
@@ -470,10 +473,10 @@ describe('write-behind upload pipeline', () => {
 
 describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery', () => {
     test('copying a doc container with a pending (un-acked) data.db upload copies the fresh staged bytes, not the stale storage object', async () => {
-        const { mount, fault } = createS3Mount('copy-pending');
+        const { mount, fault } = await createS3Mount('copy-pending');
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // Baseline {1} fully acked → "S3" holds {1}.
         const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
@@ -528,8 +531,9 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
 
         // Original data dir A: stage a pending upload during an outage so it survives to relocation time.
         const baseA = join(TEST_DIR, `relocate-A-${id}`);
-        const mountA = new FaultMount(OWNER_ID, baseA, config, createGetLocalDatabase(baseA));
-        mountA.storage = backing;
+        const mountA = await openFaultMount(OWNER_ID, baseA, config, createGetLocalDatabase(baseA), {
+            storage: backing,
+        });
         createdMounts.push(mountA);
         backing.failNextWrites = 9999;
         await mountA.init();
@@ -547,8 +551,9 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         mkdirSync(baseB, { recursive: true });
         renameSync(join(baseA, 'mounts'), join(baseB, 'mounts'));
 
-        const mountB = new FaultMount(OWNER_ID, baseB, config, createGetLocalDatabase(baseB));
-        mountB.storage = backing;
+        const mountB = await openFaultMount(OWNER_ID, baseB, config, createGetLocalDatabase(baseB), {
+            storage: backing,
+        });
         createdMounts.push(mountB);
         await mountB.init(); // reconcile: the basename resolves against B's stagingDir → row survives
 
@@ -562,7 +567,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
     });
 
     test('a pending row is a name in staging: an absolute path names nothing, so the file there is not uploaded', async () => {
-        const { mount, fault } = createS3Mount('absolute-staging-path');
+        const { mount, fault } = await createS3Mount('absolute-staging-path');
         await mount.init();
         const outside = join(TEST_DIR, `outside-${Date.now()}`);
         writeFileSync(outside, 'a file of this host');
@@ -581,7 +586,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
 
     // downloadToTemp's staged branch, as mount.test.ts pins its stored one: handleApiError answers a raw error 500.
     test('a local tmp/ failure reading a pending staged copy is no storage outage', async () => {
-        const { mount, fault } = createS3Mount('download-staged-local-failure');
+        const { mount, fault } = await createS3Mount('download-staged-local-failure');
         fault.failNextWrites = 9999;
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
@@ -602,7 +607,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
     });
 
     test("a delayed restart preserves an open doc's crash-recovery temp but sweeps stale transient temps", async () => {
-        const { mount } = createS3Mount('tmp-sweep-restart');
+        const { mount } = await createS3Mount('tmp-sweep-restart');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount); // dataDbId is a live paths.id
 
@@ -617,7 +622,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         utimesSync(orphanTemp, old, old);
 
         // A restart sharing the same baseDir re-runs the init-time tmp sweep.
-        const m2 = createS3Mount('tmp-sweep-restart');
+        const m2 = await createS3Mount('tmp-sweep-restart');
         await m2.mount.init();
 
         expect(existsSync(recoveryTemp)).toBe(true); // recovery temp survives for reopen to adopt
@@ -625,7 +630,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
     });
 
     test("a delayed restart keeps a crash temp's -wal, so its unsynced rows are recovered", async () => {
-        const { mount } = createS3Mount('tmp-sweep-wal');
+        const { mount } = await createS3Mount('tmp-sweep-wal');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
         const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
@@ -657,7 +662,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         utimesSync(tempPath, old, old);
         utimesSync(`${tempPath}-wal`, old, old);
 
-        const m2 = createS3Mount('tmp-sweep-wal');
+        const m2 = await createS3Mount('tmp-sweep-wal');
         await m2.mount.init();
         expect(await readItems(m2.mount, docConfigNoSnap, dataDbId)).toHaveLength(700);
     });
@@ -679,7 +684,7 @@ describe('per-destination upload concurrency', () => {
 // stored object again, so an empty database never overwrites real data.
 describe('data-loss guard — crash recovery must not overwrite a good object with an empty temp', () => {
     test('a 0-byte crash temp is discarded; the stored object is re-fetched, not wiped', async () => {
-        const { mount } = createS3Mount('empty-temp-guard');
+        const { mount } = await createS3Mount('empty-temp-guard');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -709,7 +714,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a valid but content-empty temp does not collapse a larger stored object', async () => {
-        const { mount } = createS3Mount('collapse-temp-guard');
+        const { mount } = await createS3Mount('collapse-temp-guard');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -740,7 +745,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a crash temp whose rows are still in its -wal is recovered, not discarded as collapsed', async () => {
-        const { mount } = createS3Mount('wal-held-recovery');
+        const { mount } = await createS3Mount('wal-held-recovery');
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
         const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
@@ -806,7 +811,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     }
 
     test('a discarded crash temp takes its -wal with it, so the re-fetched object is not reverted', async () => {
-        const { mount } = createS3Mount('stale-wal-discard');
+        const { mount } = await createS3Mount('stale-wal-discard');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
 
@@ -818,7 +823,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a failed download takes the -wal beside its temp with it', async () => {
-        const { mount, fault } = createS3Mount('stale-wal-failed-download');
+        const { mount, fault } = await createS3Mount('stale-wal-failed-download');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
 
@@ -833,7 +838,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a download over an orphan -wal beside the temp path yields the stored object', async () => {
-        const { mount } = createS3Mount('orphan-wal-download');
+        const { mount } = await createS3Mount('orphan-wal-download');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
         await plantStaleWal(mount.getTempPath(dataDbId));
@@ -842,7 +847,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a download refuses to write when an orphan -wal beside the temp path cannot be removed', async () => {
-        const { mount } = createS3Mount('stuck-wal-download');
+        const { mount } = await createS3Mount('stuck-wal-download');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
         mkdirSync(`${mount.getTempPath(dataDbId)}-wal`, { recursive: true });
@@ -851,7 +856,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('a staged-copy recovery over an orphan -wal beside the temp path yields the staged bytes', async () => {
-        const { mount, fault } = createS3Mount('orphan-wal-staged');
+        const { mount, fault } = await createS3Mount('orphan-wal-staged');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
         fault.failNextWrites = 9999;
@@ -873,7 +878,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 
     test('an open whose staged copy the ack unlinks before the read opens from the stored object', async () => {
-        const { mount, fault } = createS3Mount('staged-acked-open');
+        const { mount, fault } = await createS3Mount('staged-acked-open');
         await mount.init();
         const dataDbId = await provisionStoredAbc(mount);
         fault.failNextWrites = 9999;
@@ -886,10 +891,10 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         fault.failNextWrites = 0;
 
         // The retry lands and unlinks the staged copy after the open picked it.
-        const replaceTempFrom = mount.replaceTempFrom.bind(mount);
-        const spy = spyOn(mount, 'replaceTempFrom').mockImplementationOnce(async (tempId, source) => {
+        const replaceTempFrom = tempFiles.replaceTempFrom;
+        const spy = spyOn(tempFiles, 'replaceTempFrom').mockImplementationOnce(async (mount, tempId, source) => {
             await mount.uploadQueue?.drain({ flushNow: true });
-            return replaceTempFrom(tempId, source);
+            return replaceTempFrom(mount, tempId, source);
         });
         try {
             expect(await readItems(mount, docConfigNoSnap, dataDbId)).toHaveLength(4);
@@ -918,7 +923,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             return '';
         };
 
-        const mount = new Mount(
+        const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
             createTestMountConfig(`reindex-teardown-${Date.now()}`, 'local'),
@@ -926,7 +931,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             extract,
         );
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // A real data.db for the extractor to (re)open mid-drain (created, then evicted from the cache).
         const containerId = await mount.createFolder(rootId, 'leak-doc', 'doc');
@@ -954,7 +959,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
     // Finding 3: a PUT that never resolves must hit the queue's client-side timeout and be treated as
     // a failure (back off, release the semaphore, advance the loop), not hang the drain forever.
     test('a hung PUT times out and backs off instead of stalling the queue', async () => {
-        const { mount, fault } = createS3Mount(`put-timeout-${Date.now()}`);
+        const { mount, fault } = await createS3Mount(`put-timeout-${Date.now()}`);
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -994,7 +999,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             return new Promise<string>(() => {});
         };
 
-        const mount = new Mount(
+        const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
             createTestMountConfig(`reindex-close-timeout-${Date.now()}`, 'local'),
@@ -1002,7 +1007,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
             extract,
         );
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // A searchable file dirties a row; the create's kick starts the drain, which parks in extract.
         await seedFile(mount, rootId, 'note.txt', 'text/plain', 5, Buffer.from('hello'));

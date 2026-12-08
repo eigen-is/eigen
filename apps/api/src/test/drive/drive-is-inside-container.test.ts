@@ -42,9 +42,9 @@ describe('Mount.getBreadcrumb (powers Drive.isInsideContainer)', () => {
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-iic', 'local-key');
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
 
     function hasNonFolderContainerAncestor(ancestors: DrivePath[], leafId: string): boolean {

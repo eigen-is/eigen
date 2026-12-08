@@ -1,17 +1,20 @@
 // The document databases of a mount, such as a container's data.db and comments.db. Each one is a
 // SQLite working copy that is opened from storage, synced back to it and closed, one call at a time per
 // path. A reader holds one only while it runs, and the database closes after a few idle minutes without
-// holders. Mount is how callers reach it, and closeAllDatabases tears every one down when a Home closes
-// or a mount goes away.
+// holders. Most callers reach it through Mount, and closeAllDatabases tears every one down when a Home
+// closes or a mount goes away.
 
 import * as fs from 'node:fs';
 import { settlesWithin } from '../../utils/timing';
 import type { DatabaseConfig, SchemaType, SyncCallbacks } from '../core';
 import { ApiError, ManagedDatabase } from '../core';
+import { trySnapshotContainerDataDb } from '../versioning/snapshot';
+import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import { isViableRecoveryTemp } from './helpers';
 import type { Mount } from './mount';
 import { markContainerContentDirty } from './search-index';
 import { setFileSize } from './sizes';
+import { uploadFromTemp } from './temp-files';
 import { getShutdownDrainDeadline } from './upload-limits';
 
 // A database with no holder stays open for five minutes: a close takes a version and an upload, so
@@ -43,6 +46,7 @@ export type DatabaseHold<S extends SchemaType> = {
     release: () => void;
 };
 
+// Writes the empty schema to storage before it returns, so a later open finds it, even after a restart.
 export async function createDatabase<S extends SchemaType>(
     mount: Mount,
     config: DatabaseConfig<S>,
@@ -57,6 +61,17 @@ export async function createDatabase<S extends SchemaType>(
         if (slot.holders === 0) armIdleClose(mount, pathId, slot);
         return db;
     });
+}
+
+// So a byte copy of the container's storage holds the pending writes of its open databases.
+export async function flushContainerDb(mount: Mount, containerId: string): Promise<void> {
+    for (const name of [CONTAINER_DATA_DB, CONTAINER_COMMENTS_DB]) {
+        const database = await mount.getChildByName(containerId, name);
+        if (!database) continue;
+        await withDocumentDb(mount, database.id, async (slot) => {
+            await slot.db?.flush();
+        });
+    }
 }
 
 // Runs fn with the database open, until IDLE_CLOSE_MS after the last holder lets go. A close waits for fn, maybe under
@@ -193,7 +208,7 @@ async function buildDocumentDb<S extends SchemaType>(
               // A database outside a container, or one whose row is gone, has nothing to snapshot. It answers 'taken',
               // so the watermark moves and the tick doesn't try again every 30 s.
               if (!path?.parentId) return 'taken';
-              return mount.trySnapshotContainerDataDb(path.parentId, snapshot.policy);
+              return trySnapshotContainerDataDb(mount, path.parentId, snapshot.policy);
           }
         : undefined;
 
@@ -246,7 +261,7 @@ async function buildDocumentDb<S extends SchemaType>(
                         // header before the PUT.
                         mount.uploadQueue.enqueueStaged(currentKey, written, true);
                     } else {
-                        await mount.uploadFromTemp(currentKey, pathId);
+                        await uploadFromTemp(mount, currentKey, pathId);
                     }
                     const size = fs.statSync(written).size;
                     setFileSize(mount, pathId, { size, hash: null });

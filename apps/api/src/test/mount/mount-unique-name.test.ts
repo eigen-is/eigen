@@ -185,9 +185,9 @@ describe('concurrent same-name create → exactly one 409', () => {
 
     async function raceOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`race-${storageType}`, storageType);
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         // Both requests pass assertUniqueName's SELECT (neither has inserted yet), then both INSERT;
         // the DB serializes the inserts and the loser trips the v7 index → 409, not a clobber.
@@ -228,9 +228,9 @@ describe('concurrent same-name create → exactly one 409', () => {
             : []),
     ])("creates of %s and %s keep the winner's bytes, path-based (local)", async (first, second) => {
         const config = createTestMountConfig(`race-bytes-local-${crypto.randomUUID()}`, 'local');
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const write = mount.storage.write.bind(mount.storage);
         let writes = 0;
@@ -263,9 +263,9 @@ describe('concurrent same-name create → exactly one 409', () => {
     // same 409 the create path raises, not a raw UNIQUE-constraint 500.
     async function renameRaceOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`rename-race-${storageType}`, storageType);
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const one = await seedFile(mount, rootId, 'one.txt', 'text/plain', 1, Buffer.from('1'));
         const two = await seedFile(mount, rootId, 'two.txt', 'text/plain', 1, Buffer.from('2'));
 
@@ -303,17 +303,18 @@ describe('concurrent same-name create → exactly one 409', () => {
         ['Y.txt', 'folded'],
     ])('a rename to %s raced by an upload of y.txt keeps the upload, path-based (local)', async (target, mountId) => {
         const config = createTestMountConfig(`rename-upload-race-${mountId}`, 'local');
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const renamed = await seedFile(mount, rootId, 'x.txt', 'text/plain', 1, Buffer.from('x'));
 
         const tempId = crypto.randomUUID();
         const { size, hash } = await writeTempWithHash(mount.getTempPath(tempId), Buffer.from('upload'));
 
-        const [rename, upload] = await Promise.allSettled([
-            mount.updatePath(renamed, { name: target }),
+        // The upload takes its locks as it is called, so it is called first.
+        const [upload, rename] = await Promise.allSettled([
             mount.createFileFromTemp(rootId, 'y.txt', 'text/plain', size, hash, tempId),
+            mount.updatePath(renamed, { name: target }),
         ]);
 
         expect(rename.status).toBe('rejected');
@@ -329,15 +330,15 @@ describe('concurrent same-name create → exactly one 409', () => {
     // A disk rename of a folder replaces an empty one at its target.
     test('a folder rename raced by an empty folder of the target name keeps that folder, path-based (local)', async () => {
         const config = createTestMountConfig('rename-folder-race', 'local');
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const renamed = await mount.createFolder(rootId, 'Old');
         await seedFile(mount, renamed, 'inside.txt', 'text/plain', 6, Buffer.from('inside'));
 
-        const [rename, create] = await Promise.allSettled([
-            mount.updatePath(renamed, { name: 'New' }),
+        const [create, rename] = await Promise.allSettled([
             mount.createFolder(rootId, 'New'),
+            mount.updatePath(renamed, { name: 'New' }),
         ]);
 
         expect(rename.status).toBe('rejected');
@@ -353,9 +354,9 @@ describe('concurrent same-name create → exactly one 409', () => {
     // same insert seam is a real bug, not a name race — it must re-throw raw, not become a 409.
     test('a duplicate paths.id violation re-throws raw instead of mapping to 409', async () => {
         const config = createTestMountConfig('pk-precision', 'local-key');
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const existingId = await seedFile(mount, rootId, 'pk-one.txt', 'text/plain', 1, Buffer.from('1'));
 
         // A DIFFERENT name (no active-name collision) with the SAME id → pure PK violation.
@@ -396,9 +397,14 @@ describe('a local rename or create onto bytes already on disk', () => {
     });
 
     async function localMount(id: string) {
-        const mount = new Mount('owner', TEST_DIR, createTestMountConfig(id, 'local'), getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open(
+            'owner',
+            TEST_DIR,
+            createTestMountConfig(id, 'local'),
+            getLocalDatabase(TEST_DIR),
+        );
         await mount.init();
-        return { mount, rootId: (await mount.getRootFolder())!.id };
+        return { mount, rootId: (await mount.getRootFolder()).id };
     }
 
     function movedAside(mount: Mount): string[] {
@@ -562,7 +568,7 @@ describe('v7 dedup covers the folder restore-from-trash cohort', () => {
         raw.close();
 
         // Mount.init opens via ManagedDatabase → runs v7 on the seeded v6 db.
-        const mount = new Mount(
+        const mount = await Mount.open(
             'owner',
             TEST_DIR,
             createTestMountConfig(mountId, 'local-key'),
@@ -600,9 +606,9 @@ describe('NFC filename normalization on write', () => {
     // it also keeps the stored name and the on-disk key in agreement — both derive from the same string.
     async function nfcDedupOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`nfc-dedup-${storageType}`, storageType);
-        const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const nfd = 'cafe\u0301.txt'; // "cafe.txt" decomposed: e + U+0301
         const nfc = 'caf\u00e9.txt'; // "cafe.txt" composed: U+00E9

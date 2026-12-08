@@ -1709,11 +1709,11 @@ describe('Backup restore refuses a member that is not a complete home', () => {
 
     test('a metadata-only mount is refused by name and the live home is untouched', async () => {
         const home = await getHome(user.id);
-        const { mount } = createHomeFaultMount(home, S3_MOUNT_ID, S3_BACKING);
+        const { mount } = await createHomeFaultMount(home, S3_MOUNT_ID, S3_BACKING);
         await mount.init();
         registerFaultMount(home.drive, mount);
         try {
-            const s3Root = (await mount.getRootFolder())!.id;
+            const s3Root = (await mount.getRootFolder()).id;
             await seedFile(mount, s3Root, 'remote.png', 'image/png', TEST_PNG_BYTES.byteLength, TEST_PNG_BYTES);
             await mount.uploadQueue?.drain({ flushNow: true });
             const before = await rootNames(user.sessionToken, user.id, mountId, rootId);

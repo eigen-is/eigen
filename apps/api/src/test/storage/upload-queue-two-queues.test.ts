@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
-import { createFaultMount, pendingUploadCount, provisionDoc, waitFor } from '../fault-storage-helpers';
+import {
+    createFaultMount,
+    createGetLocalDatabase,
+    createS3MountConfig,
+    openFaultMount,
+    pendingUploadCount,
+    provisionDoc,
+    waitFor,
+} from '../fault-storage-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-two-queues-${Date.now()}`);
 const OWNER_ID = 'test-owner-id';
@@ -30,7 +38,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 // Two Homes for one owner drain one mount's pending uploads, as a home built again during a shutdown flush did.
 test('a second queue acking a row the first already acked keeps the object', async () => {
-    const first = createFaultMount(OWNER_ID, TEST_DIR, 'shared');
+    const first = await createFaultMount(OWNER_ID, TEST_DIR, 'shared');
     mounts.push(first.mount);
     await first.mount.init();
     const { dataDbId } = await provisionDoc(first.mount);
@@ -45,8 +53,17 @@ test('a second queue acking a row the first already acked keeps the object', asy
     const firstPut = await first.fault.waitForParked((write) => write.key === key);
 
     // A second mount on the same metadata.db, staging folder and bucket: its reconcile PUTs the same row.
-    const second = createFaultMount(OWNER_ID, TEST_DIR, 'shared');
-    second.mount.storage = first.fault;
+    const second = {
+        mount: await openFaultMount(
+            OWNER_ID,
+            TEST_DIR,
+            createS3MountConfig('shared'),
+            createGetLocalDatabase(TEST_DIR),
+            {
+                storage: first.fault,
+            },
+        ),
+    };
     mounts.push(second.mount);
     await second.mount.init();
     const secondPut = await first.fault.waitForParked((write) => write.key === key && write !== firstPut);

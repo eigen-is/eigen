@@ -8,6 +8,7 @@ import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
 import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
+import * as tempFiles from '../../lib/mount/temp-files';
 import type { User } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
@@ -18,6 +19,7 @@ import {
     unregisterFaultMount,
     waitFor,
 } from '../fault-storage-helpers';
+import { seedFile } from '../mount-test-helpers';
 import { collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
@@ -40,10 +42,10 @@ beforeAll(async () => {
     const home = await getHome(ownerId);
     drive = home.drive;
     user = home.user;
-    ({ mount, fault } = createFaultMount(ownerId, TEST_DIR, MOUNT_ID));
+    ({ mount, fault } = await createFaultMount(ownerId, TEST_DIR, MOUNT_ID));
     await mount.init();
     registerFaultMount(drive, mount);
-    rootId = (await mount.getRootFolder())!.id;
+    rootId = (await mount.getRootFolder()).id;
 });
 
 // Injections are per-test: a leaked one would fail the NEXT test's teardown, not its assertions.
@@ -123,7 +125,7 @@ describe('Drive.create is atomic under degraded storage', () => {
         });
         await drive.addMount(createMountConfig('local-gone', settings.mounts!['local-gone']));
         const localMount = findOrFail(drive.getMounts(), (m) => m.id === 'local-gone');
-        const localRoot = (await localMount.getRootFolder())!;
+        const localRoot = await localMount.getRootFolder();
         const doc = await drive.create('local-gone', localRoot.id, 'Vanishing', 'doc', user);
         // The mount stays in the shared home, so the broken document goes, or a later backup of every
         // home in this process reports it.
@@ -181,13 +183,14 @@ describe('Version restore under degraded storage', () => {
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
         document.doc.getMap('meta').set('marker', 'later');
         // The retry lands and unlinks the staged copy after downloadToTemp picked it.
-        const replaceTempFrom = mount.replaceTempFrom.bind(mount);
-        const spy = spyOn(mount, 'replaceTempFrom').mockImplementationOnce(async (tempId, source) => {
+        const replaceTempFrom = tempFiles.replaceTempFrom;
+        const spy = spyOn(tempFiles, 'replaceTempFrom').mockImplementationOnce(async (mount, tempId, source) => {
             await mount.uploadQueue!.drain({ flushNow: true });
-            return replaceTempFrom(tempId, source);
+            return replaceTempFrom(mount, tempId, source);
         });
         try {
             await drive.restoreContainer(MOUNT_ID, doc.id, saved.name, user);
+            expect(spy).toHaveBeenCalled();
         } finally {
             spy.mockRestore();
         }
@@ -208,5 +211,29 @@ describe('Drive.uploadFiles under degraded storage', () => {
         fault.failNextWrites = 1;
         await expect(drive.uploadFiles(MOUNT_ID, rootId, request, 1024, user)).rejects.toThrow();
         expect(readdirSync(mount.tmpDir).filter((entry) => !before.has(entry))).toEqual([]);
+    });
+});
+
+describe('Drive.writeFileContent overtaken by a trash', () => {
+    // Off `local` a trash of a folder above takes no lock the overwrite holds, so the PUT lands in the trashed file.
+    test('a save whose folder is trashed during its PUT succeeds and tells those who see the trash', async () => {
+        const folderId = await mount.createFolder(rootId, 'Overtaken');
+        const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
+        const sse = await collectSSE(ownerId);
+        fault.parkWrites = true;
+        try {
+            const write = drive.writeFileContent(MOUNT_ID, fileId, Buffer.from('newer'), { user });
+            await fault.waitForParked(() => true);
+            await mount.trashPath(folderId);
+            await fault.releaseOldestParked();
+            const { path } = await write;
+            expect(path).toMatchObject({ id: fileId, size: 5 });
+            expect(path.trashedAt).not.toBeNull();
+        } finally {
+            fault.parkWrites = false;
+            sse.stop();
+        }
+        expect(sse.events.some((e) => e.type === SSEventType.DRIVE_FILE_UPLOADED)).toBe(true);
+        expect(await (await mount.readFile(fileId))?.text()).toBe('newer');
     });
 });

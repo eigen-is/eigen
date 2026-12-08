@@ -17,7 +17,7 @@ describe('emptyTrash', () => {
         const user = await createTestUserOnStorage('local-id', 'Empty Trash');
         home = await getHome(user.id);
         [mount] = home.drive.getMounts();
-        rootId = (await home.drive.getRootFolder(mount.id))!.id;
+        rootId = (await home.drive.getRootFolder(mount.id)).id;
     });
 
     const createFile = async (parentId: string, name: string) =>

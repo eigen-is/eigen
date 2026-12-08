@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Mount } from '../../lib/mount/mount';
+import { replaceContainerDataDb } from '../../lib/versioning/snapshot';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers } from '../backup/backup-test-helpers';
 import { createFaultMount, provisionDoc } from '../fault-storage-helpers';
 
@@ -21,7 +22,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 describe('replaceContainerDataDb on an s3 mount', () => {
     test('keeps the row, and its bytes win over an earlier upload that lands after them', async () => {
-        const { mount, fault } = createFaultMount(OWNER_ID, TEST_DIR, 'replace-s3');
+        const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, 'replace-s3');
         mounts.push(mount);
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
@@ -40,7 +41,7 @@ describe('replaceContainerDataDb on an s3 mount', () => {
         const storageKey = await mount.getStorageKey(dataDbId);
         await fault.waitForParked((parked) => parked.key === storageKey);
         fault.parkWrites = false;
-        await mount.replaceContainerDataDb(containerId, sourcePath);
+        await replaceContainerDataDb(mount, containerId, sourcePath);
         await fault.landAllRemaining();
         await mount.uploadQueue?.drain({ flushNow: true });
 

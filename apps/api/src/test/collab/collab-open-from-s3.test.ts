@@ -72,7 +72,7 @@ beforeAll(async () => {
     s3 = await createFakeS3Mount(home, TEST_DIR, MOUNT_ID);
     ({ drive, mount, fake: fakeS3 } = s3);
     user = home.user;
-    rootId = (await mount.getRootFolder())!.id;
+    rootId = (await mount.getRootFolder()).id;
 
     const listenPort = ctx.app.listen(0).server?.port;
     expect(listenPort).toBeDefined();

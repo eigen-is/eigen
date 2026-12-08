@@ -199,9 +199,9 @@ describe('FileHistory', () => {
     beforeAll(async () => {
         const config = createTestMountConfig(MOUNT_ID, 'local-key');
         const { getter, captured } = createGetLocalDatabase(TEST_DIR);
-        mount = new Mount(OWNER_ID, TEST_DIR, config, getter);
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, getter);
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
         metaDb = captured.get(`mounts/${MOUNT_ID}/metadata.db`)!;
     });
 
@@ -380,9 +380,9 @@ describe('FileHistory edited-row prune', () => {
     beforeAll(async () => {
         const config = createTestMountConfig('test-prune-old', 'local-key');
         const { getter, captured } = createGetLocalDatabase(TEST_DIR);
-        mount = new Mount(OWNER_ID, TEST_DIR, config, getter);
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, getter);
         await mount.init();
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
         metaDb = captured.get('mounts/test-prune-old/metadata.db')!;
     });
 

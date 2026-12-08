@@ -17,7 +17,7 @@ export const answerTeam: Answerers<TeamQueries> = {
         return Promise.all(
             mounts.map(async ([id, mount]) => {
                 const root = await home.drive.getRootFolder(id);
-                return { id, name: mount.name || id, rootPathId: root?.id ?? null };
+                return { id, name: mount.name || id, rootPathId: root.id };
             }),
         );
     },

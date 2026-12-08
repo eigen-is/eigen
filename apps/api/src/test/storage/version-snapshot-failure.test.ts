@@ -6,12 +6,13 @@ import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
 import {
     createGetLocalDatabase,
     createS3MountConfig,
-    FaultMount,
+    openFaultMount,
     provisionDoc,
     settleContainer,
 } from '../fault-storage-helpers';
@@ -37,7 +38,7 @@ beforeEach(async () => {
     const id = `vsf-${Math.random().toString(36).slice(2)}`;
     fake = new FakeS3Server(new LocalStorage(join(TEST_DIR, `bucket-${id}`)));
     const s3Config = await fake.start();
-    mount = new FaultMount(
+    mount = await openFaultMount(
         OWNER_ID,
         TEST_DIR,
         { ...createS3MountConfig(id), s3Config },
@@ -65,7 +66,7 @@ describe('A version snapshot whose read fails', () => {
         const staged = new Set(readdirSync(mount.stagingDir));
         fake.faults.set(await mount.getStorageKey(dataDbId), fault);
 
-        await expect(mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION)).rejects.toMatchObject({
+        await expect(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION)).rejects.toMatchObject({
             status: 503,
         });
 

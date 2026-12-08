@@ -12,6 +12,7 @@ import { verifyFolder } from '../../lib/backup/verify';
 import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount/mount';
 import { paths } from '../../lib/mount/schema';
+import { clearContentDirty } from '../../lib/mount/search-index';
 import { overwriteFile } from '../mount-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -169,7 +170,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const { single } = await seed(user);
         const mount = await defaultMount(user);
         // Indexed with its old bytes when the database is copied.
-        mount.clearContentDirty(single.id);
+        clearContentDirty(mount, single.id);
         const overwritten = Buffer.from('single, overwritten');
         const { folder } = await captureDuring(user, () => overwriteFile(mount, single.id, overwritten));
         expect(readFileSync(join(folder, 'home/mounts', M, 'data/zz-single.txt'))).toEqual(overwritten);
@@ -210,7 +211,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const mount = await defaultMount(user);
         const [first] = await driveGetList(user.sessionToken, user.id, M, `folder/${projects.id}`);
         await mount.db.update(paths).set({ hash: null }).where(eq(paths.id, first!.id));
-        mount.clearContentDirty(first!.id);
+        clearContentDirty(mount, first!.id);
         // Reading the folder caches its size, which the archived metadata.db copy then carries.
         const { size } = (await mount.getPath(projects.id))!;
         const { folder } = await snapshotInto(await getHome(user.id), 'full');

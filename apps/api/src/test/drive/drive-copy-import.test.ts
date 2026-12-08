@@ -850,13 +850,13 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 const sourceHome = await getHome(writer.id);
                 const targetHome = await getHome(owner.id);
                 const { mount } = await sourceHome.drive.resolveFile(mountId, source.id);
-                const readFile = mount.readFile.bind(mount);
+                const read = mount.storage.read.bind(mount.storage);
                 let closingMidCopy: boolean[] | undefined;
                 // The copy reads the source between its checks and its write, which is where the clock jumps.
-                const slowDownload = spyOn(mount, 'readFile').mockImplementation(async (pathId) => {
+                const slowDownload = spyOn(mount.storage, 'read').mockImplementation((key) => {
                     jest.advanceTimersByTime(USER_IDLE_MS + 60_000);
                     closingMidCopy = [sourceHome.closing, targetHome.closing];
-                    return readFile(pathId);
+                    return read(key);
                 });
                 jest.useFakeTimers();
                 // A request re-arms the idle on the fake clock, so only the copy's holds can keep the homes past it.

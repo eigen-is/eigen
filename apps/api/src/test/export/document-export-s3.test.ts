@@ -29,7 +29,7 @@ beforeAll(async () => {
     s3 = await createFakeS3Mount(home, TEST_DIR, MOUNT_ID);
     const { drive, mount } = s3;
 
-    docPath = await drive.create(MOUNT_ID, (await mount.getRootFolder())!.id, 'S3 Doc', 'doc', home.user);
+    docPath = await drive.create(MOUNT_ID, (await mount.getRootFolder()).id, 'S3 Doc', 'doc', home.user);
     seedEigendoc((await drive.getCollabDocument(MOUNT_ID, docPath.id)).doc, buildGoldenDocJson());
     mediaId = await seedDocumentMedia(mount, docPath, GOLDEN_MEDIA_NAME, TEST_PNG_BYTES);
     // Uploaded, so the export reads the image from the bucket and not from its staged copy.

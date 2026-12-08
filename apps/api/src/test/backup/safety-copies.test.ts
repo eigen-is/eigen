@@ -133,7 +133,7 @@ describe('Backup safety copies of an s3 home', () => {
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
         homeDir = home.homeDir;
-        ({ mount } = createHomeFaultMount(home, MOUNT_ID, BACKING));
+        ({ mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING));
         await mount.init();
         registerFaultMount(home.drive, mount);
         metadataPath = join(homeDir, 'mounts', MOUNT_ID, 'metadata.db');
@@ -211,7 +211,7 @@ describe('Backup safety copies of an s3 home', () => {
 
     test('the archive bytes drain to the fresh keys, beside the untouched old ones', async () => {
         const home = await getHome(userId);
-        const { mount: restored } = createHomeFaultMount(home, MOUNT_ID, BACKING);
+        const { mount: restored } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await restored.init();
         try {
             await restored.uploadQueue?.drain({ flushNow: true });
@@ -238,7 +238,7 @@ describe('Backup safety copies of an s3 home', () => {
 
         expect(fileKeysOf(metadataPath)).toEqual(keysBefore);
         const home = await getHome(userId);
-        const { mount: back } = createHomeFaultMount(home, MOUNT_ID, BACKING);
+        const { mount: back } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await back.init();
         try {
             const file = present(await back.readFile(pngId), 'the restored png');

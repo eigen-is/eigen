@@ -1,24 +1,25 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
-import { sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { consumeStream } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { CONTENT_REINDEX_CAP_SECONDS } from '../../lib/mount/content-reindex-queue';
 import type { Mount } from '../../lib/mount/mount';
+import { getContentDirtyPaths } from '../../lib/mount/search-index';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { extractText } from '../../lib/search/extract-text';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
 import {
     createGetLocalDatabase,
     createS3MountConfig,
-    FaultMount,
+    openFaultMount,
     passStorageDeadline,
     provisionDoc,
     registerFaultMount,
@@ -61,7 +62,7 @@ async function storedDoc(mount: Mount, rows = 1): Promise<{ containerId: string;
 
 // A plain file already in the bucket, big enough that a stall-body GET holds after its first half.
 async function storedFile(name: string): Promise<{ fileId: string; key: string }> {
-    const rootId = (await mount.getRootFolder())!.id;
+    const rootId = (await mount.getRootFolder()).id;
     const bytes = new Uint8Array(256 * 1024).fill(7);
     const fileId = await seedFile(mount, rootId, name, 'application/octet-stream', bytes.length, bytes);
     return { fileId, key: await mount.getStorageKey(fileId) };
@@ -78,7 +79,7 @@ beforeEach(async () => {
     fake = new FakeS3Server(new LocalStorage(join(TEST_DIR, `bucket-${id}`)));
     s3Config = await fake.start();
     mountConfig = { ...createS3MountConfig(id), s3Config };
-    mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR));
+    mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR));
     await mount.init();
 });
 afterEach(async () => {
@@ -90,7 +91,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 describe('Stalled S3 reads', () => {
     test('a download whose HEAD stalls answers 503 instead of waiting on the backend', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'a.bin', 'application/octet-stream', 4, new Uint8Array(4));
         fake.faults.set(await mount.getStorageKey(fileId), 'stall');
         const { started: failure } = await passStorageDeadline(
@@ -117,7 +118,7 @@ describe('Stalled S3 reads', () => {
         const { containerId, dataKey } = await storedDoc(mount);
         fake.faults.set(dataKey, 'stall-body');
         const { started: snapshot } = await passStorageDeadline(
-            () => mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION).catch(() => {}),
+            () => snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION).catch(() => {}),
             () => fake.heldCount > 0,
         );
         const next = mount.withPathLock(containerId, async () => 'free');
@@ -181,19 +182,21 @@ describe('Whole-body reads', () => {
     });
 
     test('mount teardown does not wait on a text extraction whose GET stalls', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', 5, new TextEncoder().encode('notes'));
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
         // The same mount restarted with an extractor: its reindex queue replays the dirty row at init.
         await mount.closeAllDatabases();
-        mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), extractText);
+        mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), {
+            extractContent: extractText,
+        });
         await mount.init();
         await waitFor(() => fake.heldCount > 0);
         expect(await settlesWithin([mount.closeAllDatabases()], SETTLE_BOUND_MS)).toBe(true);
     });
 
     test('the teardown abort stops the reindex drain and leaves its backlog due', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         for (let i = 0; i < 20; i++) {
             const fileId = await seedFile(
                 mount,
@@ -206,12 +209,14 @@ describe('Whole-body reads', () => {
             fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
         }
         await mount.closeAllDatabases();
-        mount = new FaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), extractText);
+        mount = await openFaultMount(OWNER_ID, TEST_DIR, mountConfig, createGetLocalDatabase(TEST_DIR), {
+            extractContent: extractText,
+        });
         await mount.init();
         await waitFor(() => fake.heldCount > 0);
         mount.downloads.abort();
         await mount.reindexQueue?.drain();
-        expect(mount.getContentDirtyPaths(CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
+        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
     });
 });
 
@@ -220,9 +225,9 @@ describe('A stalled DELETE', () => {
         const policy = { buckets: [{ intervalMs: HOUR_MS, count: 1 }] };
         const { containerId, dataDbId } = await storedDoc(mount);
         // Two versions, so the close-time snapshot's prune has the older one to delete.
-        await mount.snapshotContainerDataDb(containerId, policy);
+        await snapshotContainerDataDb(mount, containerId, policy);
         await Bun.sleep(2);
-        await mount.snapshotContainerDataDb(containerId, policy);
+        await snapshotContainerDataDb(mount, containerId, policy);
         await mount.uploadQueue?.drain({ flushNow: true });
         const versions = (await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME))!;
         for (const version of await mount.listFolder(versions.id)) {
@@ -246,18 +251,18 @@ describe('A stalled DELETE', () => {
 
 describe('S3 reads that fail', () => {
     test('a download whose HEAD fails answers 503', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'b.bin', 'application/octet-stream', 4, new Uint8Array(4));
         fake.faults.set(await mount.getStorageKey(fileId), 'fail');
         await expect(mount.readFile(fileId)).rejects.toMatchObject({ status: 503 });
     });
 
-    // With no hash the copy reads the object instead of copying it inside the bucket.
+    // The bucket cannot copy here, so the copy reads the object.
     test('a copy whose source GET dies midway leaves nothing in tmp/', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'c.bin', 'application/octet-stream', bytes.length, bytes);
-        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
+        const inBucket = spyOn(mount, 'createFileCopy').mockResolvedValue(null);
         const before = readdirSync(mount.tmpDir);
         fake.faults.set(await mount.getStorageKey(fileId), 'cut');
         await expect(
@@ -270,13 +275,14 @@ describe('S3 reads that fail', () => {
                 TEST_ACTOR,
             ),
         ).rejects.toThrow();
+        inBucket.mockRestore();
         expect(readdirSync(mount.tmpDir)).toEqual(before);
     });
 });
 
 describe('Abandoned downloads', () => {
     test('a client that abandons a streaming download closes the upstream GET', async () => {
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'd.bin', 'application/octet-stream', bytes.length, bytes);
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
@@ -292,7 +298,7 @@ describe('A stalled GET and the Home', () => {
         const ctx = await getTestContext();
         const ownerId = ctx.alice.user.id;
         const home = await getHome(ownerId);
-        const homeMount = new FaultMount(
+        const homeMount = await openFaultMount(
             ownerId,
             home.homeDir,
             { ...createS3MountConfig('slow-home'), s3Config },
@@ -300,7 +306,7 @@ describe('A stalled GET and the Home', () => {
         );
         await homeMount.init();
         registerFaultMount(home.drive, homeMount);
-        const rootId = (await homeMount.getRootFolder())!.id;
+        const rootId = (await homeMount.getRootFolder()).id;
         const doc = await home.drive.create(homeMount.id, rootId, 'Stalled', 'doc', home.user);
         await settleContainer(homeMount, doc.id);
         const dataDb = (await homeMount.getChildByName(doc.id, 'data.db'))!;

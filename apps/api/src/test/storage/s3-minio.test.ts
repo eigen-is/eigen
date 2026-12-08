@@ -517,9 +517,9 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
             isDefault: false,
             s3Config,
         };
-        mount = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init(); // metadata.db stays local — only file bytes hit MinIO
-        rootId = (await mount.getRootFolder())!.id;
+        rootId = (await mount.getRootFolder()).id;
     });
     const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
     const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
@@ -571,7 +571,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const fileId = await seedFile(mount, rootId, "odd.é+ (1)!'", 'text/plain', data.length, data);
         createdKeys.push(await mount.getStorageKey(fileId));
         const tree = await mount.listCopy(await mount.getActivePath(fileId));
-        const read = spyOn(mount, 'readFile');
+        const read = spyOn(mount.storage, 'read');
         let copied: DrivePath;
         try {
             ({ path: copied } = await mount.copyPath(mount, tree, rootId, 'odd copy.é+ (1)!', discard, TEST_ACTOR));

@@ -757,7 +757,7 @@ function createGetLocalDatabase(baseDir: string) {
 
 async function previewMount(name: string, fileName: string, mimeType: string, bytes: Uint8Array) {
     const tmpDir = mkdtempSync(`/tmp/eigen-${name}-`);
-    const mount = new Mount(
+    const mount = await Mount.open(
         'test-owner-id',
         tmpDir,
         createTestMountConfig(name, 'local-key'),
@@ -785,9 +785,9 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-stale-preview', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const v1 = Buffer.from('version one');
         const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', v1.length, v1);
@@ -822,9 +822,9 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-stale-format', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const bytes = Buffer.from('current content');
         const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', bytes.length, bytes);
@@ -847,9 +847,9 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-oversize-text', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const bytes = Buffer.alloc(TEXT_PREVIEW_MAX_BYTES + 1, 'x');
         const fileId = await seedFile(mount, rootId, 'huge.txt', 'text/plain', bytes.length, bytes);
@@ -871,9 +871,9 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         mkdirSync(tmpDir, { recursive: true });
 
         const config = createTestMountConfig('test-mime-spoof', 'local-key');
-        const mount = new Mount('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
+        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
 
         const bytes = Buffer.from('plain text pretending to be a deck');
         const fileId = await seedFile(mount, rootId, 'deck.txt', 'text/plain', bytes.length, bytes);
@@ -994,14 +994,14 @@ describe('a failed preview', () => {
         const { mkdirSync } = await import('node:fs');
         const tmpDir = mkdtempSync(`/tmp/eigen-${name}-`);
         mkdirSync(tmpDir, { recursive: true });
-        const mount = new Mount(
+        const mount = await Mount.open(
             'test-owner-id',
             tmpDir,
             createTestMountConfig(name, 'local-key'),
             createGetLocalDatabase(tmpDir),
         );
         await mount.init();
-        const rootId = (await mount.getRootFolder())!.id;
+        const rootId = (await mount.getRootFolder()).id;
         const bytes = Buffer.from(VCARD);
         const fileId = await seedFile(mount, rootId, 'team.vcf', 'text/vcard', bytes.length, bytes);
         return { mount, path: await mount.getActivePath(fileId) };

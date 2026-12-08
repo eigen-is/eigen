@@ -51,7 +51,7 @@ function bloatThenEmpty(db: BunSQLiteDatabase<typeof docSchema>): void {
 
 describe('container data.db row size', () => {
     test('a queued mount sizes the row from the uploaded object, not the live working copy', async () => {
-        const { mount } = createFaultMount(OWNER_ID, TEST_DIR, 'queued-size');
+        const { mount } = await createFaultMount(OWNER_ID, TEST_DIR, 'queued-size');
         mounts.push(mount);
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
@@ -75,7 +75,7 @@ describe('container data.db row size', () => {
     });
 
     test('a local mount still sizes the row from the live working copy', async () => {
-        const mount = new Mount(
+        const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
             createTestMountConfig('local-size', 'local'),

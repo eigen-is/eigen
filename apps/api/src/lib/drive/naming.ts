@@ -18,7 +18,7 @@ export type NameFolder = {
 // A folder of a mount, read through the mount's synchronous name check.
 export function folderIn(mount: Mount, parentId: string): NameFolder {
     return {
-        ownerId: mount.history.ownerId,
+        ownerId: mount.ownerId,
         mountId: mount.id,
         parentId,
         isTaken: (name) => mount.hasLiveChild(parentId, name),

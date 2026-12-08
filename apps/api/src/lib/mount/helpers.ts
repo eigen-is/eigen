@@ -1,19 +1,24 @@
 // Small pieces that Mount and the code around it share, such as the SQL that finds a path's ancestors,
-// the errors of a paths write, and how a mount's settings, config and storage backend are built. Some of
-// them work on a mount that no Home has open, such as for a backup or for sizing a home from its files.
+// the errors of a paths write, the claim of a `local` disk key, and how a mount's settings, config and
+// storage backend are built. Some of them work on a mount that no Home has open, such as for a backup or for
+// sizing a home from its files.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { MountConfig, MountSettings } from '@workspace/lib/types';
 import { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import { getS3Config, getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
 import type { StorageBackend } from '../storage';
 import { LocalStorage, S3Storage } from '../storage';
+import type { Mount } from './mount';
+import { trashStorageKey } from './names';
+import { paths } from './schema';
 
 // The ids of every Eigen document container and of every path inside one. A query adds it as
 // `parentId NOT IN (…)` to leave out the insides of documents, such as their data.db, media and
@@ -77,6 +82,57 @@ export function rethrowPathWriteError(e: unknown, name: string): never {
         throw new ApiError(404, 'Folder not found');
     }
     throw e;
+}
+
+// What a `local` disk rename onto targetKey would replace. `live` is a sibling's bytes that the disk folds onto the
+// target though no name in the table matches: both names lead to one inode.
+export async function renameTarget(
+    mount: Mount,
+    parentId: string,
+    targetKey: string,
+    sourceKey?: string,
+): Promise<'free' | 'source' | 'live' | 'leftover'> {
+    const stat = (key: string) => fs.statSync(path.join(mount.dataDir, key), { throwIfNoEntry: false });
+    const target = stat(targetKey);
+    if (!target) return 'free';
+    const sameInode = (other: fs.Stats | undefined) => other?.ino === target.ino && other.dev === target.dev;
+    if (sourceKey !== undefined && sameInode(stat(sourceKey))) return 'source';
+    const parentKey = path.posix.dirname(targetKey);
+    const siblings = await mount.db
+        .select({ file: paths.file })
+        .from(paths)
+        .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
+        .all();
+    return siblings.some((s) => sameInode(stat(path.posix.join(parentKey, s.file)))) ? 'live' : 'leftover';
+}
+
+// Moves aside bytes that no row owns. They stay in .trash/ for the operator instead of being deleted,
+// because they may hold versions or media that the item lacks.
+export async function moveAside(
+    rename: (oldKey: string, newKey: string) => Promise<void>,
+    key: string,
+    asideBase: string,
+): Promise<void> {
+    const aside = `${asideBase}.stale-${Date.now()}`;
+    console.warn(`[Mount] ${key} belongs to no row; moved aside to ${aside}`);
+    await rename(key, aside);
+}
+
+// Readies key for a `local` write, or for the rename of item `id` from sourceKey onto it. The disk may fold a name the
+// table check missed, such as ſ onto s, so a live sibling's bytes there are a 409, and bytes a crash left there go
+// aside first, or the write would replace them and a mkdir adopt them.
+export async function claimDiskKey(
+    mount: Mount,
+    rename: (oldKey: string, newKey: string) => Promise<void>,
+    id: string,
+    parentId: string,
+    key: string,
+    sourceKey?: string,
+): Promise<void> {
+    const occupant = await renameTarget(mount, parentId, key, sourceKey);
+    const name = path.posix.basename(key);
+    if (occupant === 'live') throw nameTakenError(name);
+    if (occupant === 'leftover') await moveAside(rename, key, trashStorageKey(id, name));
 }
 
 // A rename, move, trash or restore on `local` moves the bytes first and then writes the row. A disk rename

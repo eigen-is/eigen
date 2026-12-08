@@ -14,7 +14,7 @@ The item is re-parented to the mount root, so its row no longer names the folder
 
 ## Trashed rows drop out of lookups, not out of `getPath`
 
-Listings, name lookups, shared views and mime queries add `trashedAt IS NULL`, and the unique name index covers untrashed rows only. So a trashed item disappears everywhere and its name is free again. Content access (download, embed, copy, watch, a collab socket) goes through `Mount.getActivePath`, which answers 404 "File is in trash".
+Listings, name lookups, shared views and mime queries add `trashedAt IS NULL`, and the unique name index covers untrashed rows only. So a trashed item disappears everywhere and its name is free again. Content access (download, embed, copy, watch, a collab socket) goes through `Mount.getActivePath`, which answers 404 "File is in trash". An overwrite checks it under its locks before any byte lands, so on `local` a trashed file keeps the bytes it was trashed with. Off `local` a trash of a folder above takes no lock the overwrite holds, so a save already on its way lands in the trashed file and succeeds ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)).
 
 `getPath` still returns a trashed row, because restore and breadcrumbs need it. `getFileTotals` counts it, so trash counts toward the quota. The walks below a path include trashed children: the check before a failed copy's cleanup walks `listFolderAll`, and the trash's close reads `collectDescendantIds`, one recursive query.
 
@@ -36,8 +36,7 @@ A rename on disk and a row write in `metadata.db` cannot share a transaction. Tr
 - Trash with bytes at both keys: only this row's trash writes its trash key and the row is live, so what sits there is an orphan no one can restore. It moves aside, and the trash goes on.
 - Restore with the bytes at the target only: they are this item's, so it writes the row.
 - Restore with bytes at both: the target is a leftover, moved aside before the rename. If a live row's bytes sit there, which a case-insensitive disk allows under another name (same inode), the restore is a 409 and nothing moves.
-- A rename or move reads its target the same way (`renameTarget` in `trash.ts`): a leftover moves aside, a live row's bytes under another name are a 409, and the item's own bytes, which a case-only rename on a case-insensitive disk finds there, are no conflict. APFS folds more than the name check does (`ſ` onto `s`, `ß` onto `ss`), so only the inode catches those.
-- A create of a file or folder reads its key the same way, under the shared tree lock right before its write: a leftover moves aside rather than being overwritten or, for a folder, adopted, and a live row's bytes under another name are a 409.
+- A create, rename, move or restore claims its target the same way (`claimDiskKey` in `helpers.ts`): a leftover moves aside, a live row's bytes under another name are a 409, and the item's own bytes, which a case-only rename on a case-insensitive disk finds there, are no conflict. APFS folds more than the name check does (`ſ` onto `s`, `ß` onto `ss`), so only the inode catches those.
 
 A moved-aside entry is kept, not deleted, because it may hold older versions or media the item lacks. It goes to `.trash/{pathId}.{ext}.stale-{ms}`, keyed by the item that found it, and the API logs a warning naming both keys. No restore, purge, quota or backup reaches a `.stale-` entry. The operator finds them with `find data -path '*/.trash/*.stale-*'`, looks through them and removes them by hand.
 

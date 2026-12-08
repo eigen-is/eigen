@@ -26,7 +26,7 @@ async function openMount(): Promise<{ mount: Mount; close: () => Promise<void> }
         opened.push(db);
         return db;
     };
-    const mount = new Mount('size-reset-owner', DIR, config, getLocalDatabase);
+    const mount = await Mount.open('size-reset-owner', DIR, config, getLocalDatabase);
     await mount.init();
     return {
         mount,
@@ -40,7 +40,7 @@ async function openMount(): Promise<{ mount: Mount; close: () => Promise<void> }
 describe('the folder sizes an older build cached', () => {
     test('a drive at v12 drops every cached folder size when it opens, and the next read counts it again', async () => {
         const first = await openMount();
-        const rootId = (await first.mount.getRootFolder())?.id ?? '';
+        const rootId = (await first.mount.getRootFolder()).id;
         const folderId = await first.mount.createFolder(rootId, 'Docs');
         await seedFile(first.mount, folderId, 'notes.txt', 'text/plain', 5, Buffer.from('notes'));
         await first.close();

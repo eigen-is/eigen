@@ -8,6 +8,14 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { settlesWithin } from '../../utils/timing';
 import { ApiError } from '../core';
 import type { Mount } from './mount';
+import {
+    clearContentDirty,
+    clearPathContent,
+    earliestPendingReindexAt,
+    getContentDirtyPaths,
+    markContentIndexed,
+    upsertPathContent,
+} from './search-index';
 
 // A path is extracted at most once in this many seconds, counted from its contentIndexedAt. A busy chat
 // or a long edit session sets the dirty bit again and again, and a big body must not be read each time.
@@ -84,13 +92,13 @@ export class ContentReindexQueue {
             this.retryTimer = null;
         }
         while (!this.stopped) {
-            const batch = this.mount.getContentDirtyPaths(CONTENT_REINDEX_CAP_SECONDS, REINDEX_BATCH);
+            const batch = getContentDirtyPaths(this.mount, CONTENT_REINDEX_CAP_SECONDS, REINDEX_BATCH);
             if (batch.length === 0) break;
             for (const path of batch) {
                 if (this.stopped) return;
                 // Cleared before the extract, so a write that lands while it runs sets the bit again, and
                 // the body this extract misses is read on a later pass.
-                this.mount.clearContentDirty(path.id);
+                clearContentDirty(this.mount, path.id);
                 try {
                     const body = await this.extract(this.mount, path).catch((err: unknown) => {
                         // A gone object answers 410 to every open. It is indexed as empty, and a version
@@ -98,8 +106,8 @@ export class ContentReindexQueue {
                         if (err instanceof ApiError && err.status === 410) return '';
                         throw err;
                     });
-                    if (body) this.mount.upsertPathContent(path.id, body);
-                    else this.mount.clearPathContent(path.id);
+                    if (body) upsertPathContent(this.mount, path.id, body);
+                    else clearPathContent(this.mount, path.id);
                 } catch (err) {
                     this.mount.markContentDirty(path.id);
                     // An aborted read says nothing about the body: leave the row due.
@@ -111,13 +119,13 @@ export class ContentReindexQueue {
                 }
                 // Stamped after a failure too, so the cap holds off the retry and a short storage outage is
                 // retried on a later drain.
-                this.mount.markContentIndexed(path.id);
+                markContentIndexed(this.mount, path.id);
             }
         }
         if (this.stopped) return;
         // A row marked dirty again inside the cap window is not due yet. The queue's own timer drains
         // again when the earliest one is due. A row marked dirty for the first time is due at once.
-        const dueAt = this.mount.earliestPendingReindexAt(CONTENT_REINDEX_CAP_SECONDS);
+        const dueAt = earliestPendingReindexAt(this.mount, CONTENT_REINDEX_CAP_SECONDS);
         if (dueAt !== null) this.scheduleRetry(Math.max(0, dueAt - Date.now()));
     }
 

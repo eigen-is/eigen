@@ -1,7 +1,7 @@
 // The local temp folder of one mount, where bytes wait between storage and the code that works on them,
-// such as a document database's working copy, an upload on its way in or a download for a conversion. Mount
-// calls these for Drive, versioning and the document databases, and sweeps stale files from the folder at
-// mount open.
+// such as a document database's working copy, an upload on its way in or a download for a conversion. Mount and
+// its siblings, such as the document databases and versioning, call these, and Mount sweeps stale files from the
+// folder at mount open.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -26,36 +26,42 @@ export async function downloadToTemp(mount: Mount, pathId: string, tempId: strin
         // A -wal that survived the cleanup would be replayed into the fresh main file.
         if (fs.existsSync(`${tempPath}-wal`))
             throw new Error(`[Mount] download ${storageKey}: stale ${tempPath}-wal could not be removed`);
-        // Freshest first, like readKey: bytes saved during an outage exist only as their staged copy.
-        const staged = mount.pendingStagedCopy(storageKey);
-        if (staged) {
-            try {
-                await mount.replaceTempFrom(tempId, Bun.file(staged));
-                return tempPath;
-            } catch (err) {
-                // The queue unlinks a staged copy once its upload landed, which may happen during the
-                // read. The bytes are in the bucket by then, so the download below gets them.
-                if (!isMissingObjectCause(err)) {
-                    console.error(`[Mount] download of staged ${storageKey} failed:`, err);
-                    throw err;
-                }
-            }
-        }
         const start = Bun.nanoseconds();
-        let size: number;
-        try {
-            size = await mount.replaceTempFrom(tempId, mount.storage.read(storageKey));
-        } catch (err) {
-            console.error(`[Mount] download ${storageKey} failed:`, err);
-            // Only a missing object in the GET body is a 410. A raw error is local, such as the tmp/ write, so
-            // it stays a 500 even as an ENOENT.
-            if (isMissingObjectCause(err)) throw storageGone(err.cause);
-            throw err;
-        }
+        const size = await readFreshest(mount, storageKey, (file) => replaceTempFrom(mount, tempId, file)).catch(
+            (err: unknown) => {
+                console.error(`[Mount] download ${storageKey} failed:`, err);
+                throw err;
+            },
+        );
         const ms = (Bun.nanoseconds() - start) / 1_000_000;
         console.log(`[timing] Mount.download ${storageKey} ${(size / 1024) | 0}KB ${ms.toFixed(1)}ms`);
         return tempPath;
     });
+}
+
+// Hands `read` the freshest bytes of a key, as readKey picks them: bytes saved during an outage exist only as their
+// staged copy. The queue unlinks a staged copy once its upload landed, which may happen before the read opens it; the
+// bytes are in the bucket by then, so the stored object is read instead.
+export async function readFreshest<T>(
+    mount: Mount,
+    storageKey: string,
+    read: (file: StorageFile) => Promise<T>,
+): Promise<T> {
+    const staged = mount.pendingStagedCopy(storageKey);
+    if (staged) {
+        try {
+            return await read(Bun.file(staged));
+        } catch (err) {
+            if (!isMissingObjectCause(err)) throw err;
+        }
+    }
+    try {
+        return await read(mount.storage.read(storageKey));
+    } catch (err) {
+        // Only a missing object in the GET body is a 410. A raw error is local, such as a tmp/ write, so it stays a
+        // 500 even as an ENOENT.
+        throw isMissingObjectCause(err) ? storageGone(err.cause) : err;
+    }
 }
 
 // Through a side file, because the next open would adopt a truncated file at the temp path as crash recovery.
@@ -72,7 +78,16 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     return size;
 }
 
+// A key the queue owes an upload goes through the queue, which lands one key's uploads in order: a direct PUT could
+// land before an older one still on its way. The queue gets a copy, as the caller may still read the temp.
 export async function uploadFromTemp(mount: Mount, storageKey: string, tempId: string): Promise<void> {
+    const queue = mount.uploadQueue;
+    if (queue?.owesUpload(storageKey)) {
+        const staging = queue.newStagingPath();
+        await fs.promises.copyFile(mount.getTempPath(tempId), staging);
+        queue.enqueueStaged(storageKey, staging, false);
+        return;
+    }
     const start = Bun.nanoseconds();
     const size = await mount.storage.write(storageKey, Bun.file(mount.getTempPath(tempId)));
     const ms = (Bun.nanoseconds() - start) / 1_000_000;

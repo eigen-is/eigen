@@ -19,7 +19,7 @@ import {
     xmlElements,
     xmlText,
 } from '../core';
-import { errnoOf, storageRead, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
+import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
@@ -54,10 +54,9 @@ export async function checkS3Connection(
     }
 }
 
-// Turn on versioning, then expire noncurrent versions — in that order, because some backends refuse
-// a noncurrent-version rule on a bucket that is not versioned yet. Each half is read back when its
-// PUT ran, so the caller reports measured state instead of intent. Partial application is an
-// outcome, not a failure.
+// Turns on versioning, then expires noncurrent versions, in that order, because some backends refuse a
+// noncurrent-version rule on a bucket that is not versioned yet. Each half is read back when its PUT ran, so the
+// caller reports measured state instead of intent. Partial application is an outcome, not a failure.
 export async function hardenS3Bucket(config: S3Config, noncurrentDays: number): Promise<S3HardenResult> {
     const applied = { versioning: false, lifecycle: false };
     let reason: S3HardenResult['reason'];
@@ -243,6 +242,7 @@ async function checkS3Versioning(config: S3Config): Promise<S3VersioningState> {
     try {
         const res = await signedS3Request(config, { method: 'GET', query: 'versioning' });
         if (!res.ok) return 'unknown';
+        // Parsed here, not through s3Answer: a blank body is a bucket never versioned, a malformed one unknown.
         const versioning = parseXml(await res.bytes());
         if (!versioning) return 'disabled';
         if (versioning.local !== 'VersioningConfiguration') return 'unknown';
@@ -262,7 +262,7 @@ async function checkS3Lifecycle(config: S3Config): Promise<S3LifecycleState> {
         if (!res.ok) return 'unknown';
         // S3 and MinIO answer no configuration with the 404 above. An empty 200 is a store shaped otherwise,
         // whose rules a PUT could replace.
-        const lifecycle = parseXml(await res.bytes());
+        const lifecycle = await s3Answer(res);
         if (lifecycle?.local !== 'LifecycleConfiguration') return 'unknown';
         const expectedPrefix = config.prefix ? `${config.prefix}/` : '';
         let noncurrentDays: number | null = null;
@@ -297,7 +297,7 @@ export async function abortsIncompleteUploads(config: S3Config, keyPrefix: strin
     try {
         const res = await signedS3Request(config, { method: 'GET', query: 'lifecycle' });
         if (!res.ok) return false;
-        const lifecycle = parseXml(await res.bytes());
+        const lifecycle = await s3Answer(res);
         if (lifecycle?.local !== 'LifecycleConfiguration') return false;
         return xmlChildren(lifecycle, lifecycle.ns, 'Rule').some(
             (rule) =>
@@ -381,7 +381,7 @@ export class S3Storage implements StorageBackend {
         if (segments.some((seg) => seg === '..')) {
             throw new ApiError(400, 'Invalid storage path: path traversal detected');
         }
-        // An empty segment (leading/trailing/double slash) builds `prefix//x` — an invalid S3 object name.
+        // An empty segment, from a leading, trailing or double slash, builds `prefix//x`, which S3 refuses.
         if (segments.some((seg) => seg === '')) {
             throw new ApiError(400, 'Invalid storage path: empty path segment');
         }
@@ -396,8 +396,8 @@ export class S3Storage implements StorageBackend {
         return this.read(key).write(data);
     }
 
-    // CopyObject, so the bytes stay in the bucket. A copy of a file at the upload cap can take as long as its PUT.
-    // It can answer 200 and still fail, with an Error body, so only a CopyObjectResult counts.
+    // CopyObject, so the bytes stay in the bucket. It can answer 200 and still fail, with an Error body, so only a
+    // CopyObjectResult counts.
     public copy(fromKey: string, toKey: string): Promise<void> {
         const copyOnce = async (signal: AbortSignal): Promise<void> => {
             let res: Response;
@@ -421,7 +421,7 @@ export class S3Storage implements StorageBackend {
             });
             throw code === 'NoSuchKey' ? storageGone(cause) : storageUnavailable(cause);
         };
-        return storageRead('copy', fromKey, copyOnce, UPLOAD_PUT_TIMEOUT_MS);
+        return storageRequest('copy', fromKey, copyOnce, UPLOAD_PUT_TIMEOUT_MS);
     }
 
     public async delete(key: string): Promise<boolean> {
@@ -439,7 +439,7 @@ export class S3Storage implements StorageBackend {
         // A missing object resolves false; a throw is the provider failing. 503 is the shape the
         // create (rollback) and open (1013 close) paths speak, so the outage reads as one and not as a 500.
         try {
-            return await storageRead('exists', key, () => this.read(key).exists());
+            return await storageRequest('exists', key, () => this.read(key).exists());
         } catch (error) {
             console.error(`S3 exists probe failed for ${key}:`, error);
             throw storageUnavailable(error);
@@ -452,7 +452,9 @@ export class S3Storage implements StorageBackend {
         const keys: string[] = [];
         let continuationToken: string | undefined;
         do {
-            const page = await storageRead('list', base, () => this.client.list({ prefix: base, continuationToken }));
+            const page = await storageRequest('list', base, () =>
+                this.client.list({ prefix: base, continuationToken }),
+            );
             for (const { key } of page.contents ?? []) keys.push(key.slice(base.length));
             continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
         } while (continuationToken);
@@ -462,7 +464,7 @@ export class S3Storage implements StorageBackend {
     public async size(key: string): Promise<number | null> {
         // A missing object is null, like LocalStorage; any other failure is the provider failing, as in exists().
         try {
-            return (await storageRead('size', key, () => this.read(key).stat())).size;
+            return (await storageRequest('size', key, () => this.read(key).stat())).size;
         } catch (error) {
             if (errnoOf(error) === 'NoSuchKey') return null;
             throw storageUnavailable(error);
