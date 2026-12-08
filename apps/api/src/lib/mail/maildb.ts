@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import { MAIL_PREVIEW_CHARS } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
 import { and, count, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
@@ -16,7 +16,6 @@ import type { ManagedDatabase } from '../core/managed-database';
 import type { Home } from '../home';
 import { MAIL_DB_CONFIG } from './db-config';
 import type { MailSearchOptions } from './mail-store';
-import { emailFlagsOf } from './mailutils';
 import * as schema from './schema';
 
 // What MailDB.size() answers, for a mail.db nobody has opened. Read-write on purpose: a WAL database nobody holds open
@@ -149,14 +148,13 @@ export class MailDB {
             .run();
     }
 
-    // One transaction for a batch, because a commit per row dominates a bulk move or flag change. The flags are read
-    // from the filename's letters, so no flag can be written to one and not the other.
-    public updateFiles(rows: readonly Pick<EmailSummary, 'id' | 'mailbox' | 'filename'>[]): void {
+    // One transaction for a batch, because a commit per row dominates a bulk move or flag change.
+    public updateFiles(rows: readonly (Pick<EmailSummary, 'id' | 'mailbox' | 'filename'> & EmailFlags)[]): void {
         if (rows.length === 0) return;
         this.db.transaction((tx) => {
-            for (const { id, mailbox, filename } of rows) {
+            for (const { id, mailbox, filename, isRead, isFlagged, isDraft, isReplied } of rows) {
                 tx.update(schema.emails)
-                    .set({ mailbox, filename, ...emailFlagsOf(filename) })
+                    .set({ mailbox, filename, isRead, isFlagged, isDraft, isReplied })
                     .where(eq(schema.emails.id, id))
                     .run();
             }

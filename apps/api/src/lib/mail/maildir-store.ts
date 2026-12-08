@@ -609,7 +609,9 @@ export class MaildirStore {
 
         const renamed = dbRecords.flatMap(({ id, filename }) => {
             const diskFilename = diskFiles.get(id);
-            return diskFilename && diskFilename !== filename ? [{ id, mailbox, filename: diskFilename }] : [];
+            return diskFilename && diskFilename !== filename
+                ? [{ id, mailbox, filename: diskFilename, ...emailFlagsOf(diskFilename) }]
+                : [];
         });
         for await (const chunk of inChunks(renamed, INDEX_CHUNK)) {
             this.db.updateFiles(chunk);
