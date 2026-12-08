@@ -1,8 +1,7 @@
-// The better-auth instance: password sign-in and sessions, two-factor codes, app passwords, sign-in through an
-// identity provider and the organization with its teams, on the server-wide users database. Its hooks keep Eigen in
-// step, for example joining a new account to the default org or tearing down a deleted user's data, and its one
-// server-only endpoint makes a member's account. The file also holds the helpers that reach that database directly,
-// such as Eigen's own Drizzle handle on it and the copy a backup takes.
+// The better-auth instance on the server-wide users database: password and SSO sign-in, sessions, two-factor codes,
+// app passwords and the organization with its teams. Its hooks keep Eigen in step, such as joining a new account to
+// the default org or tearing down a deleted user's data, and import those modules lazily because they import this
+// file. It also holds the helpers that reach that database directly, such as Eigen's own Drizzle handle on it.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
@@ -40,7 +39,6 @@ import {
 import { ApiError } from '../core';
 import { composeOtpEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
-import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -62,8 +60,8 @@ export const APP_PASSWORD_LENGTH = 64;
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
 
-// better-auth's routes as a browser reaches them. It builds every address it hands out from this, such as a login
-// system's redirect address, so the address carries the path the proxy serves the API under, such as `/eigen`.
+// better-auth's routes as a browser reaches them. It builds every address it hands out from this, such as an identity
+// provider's redirect address, so the address carries the path the proxy serves the API under, such as `/eigen`.
 export const AUTH_BASE_URL = `${getPublicApiUrl()}/auth`;
 
 // A dev checkout serves each app on its own port, from 3000 to 3014.
@@ -169,7 +167,7 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // A login system may send no name. A member starts without the SSO mark, whatever a sign-in provider
+                    // An identity provider may send no name. A member starts without the SSO mark, whatever the provider
                     // says of the address.
                     const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
                     return { data: { name, emailVerified: false } };
@@ -195,7 +193,6 @@ export const auth = betterAuth({
             },
             delete: {
                 // Every better-auth deletion passes here while the user row exists, so the whole teardown runs here.
-                // The import is lazy because delete-user imports this file.
                 before: async (deleted) => {
                     const user = await getUserById(deleted.id);
                     if (!user) return;
@@ -285,7 +282,9 @@ export const auth = betterAuth({
             organizationHooks: {
                 afterAddTeamMember: async ({ teamMember }) => {
                     const user = await getUserById(teamMember.userId);
-                    if (user) await reconcileShares(user, teamMember.teamId);
+                    if (!user) return;
+                    const { reconcileShares } = await import('../share');
+                    await reconcileShares(user, teamMember.teamId);
                 },
                 // The team row still exists here, and a throw keeps it, as user.delete.before does for a user.
                 // The default team holds the org-wide drive every member joins, and its teardown can't be undone.
@@ -299,7 +298,6 @@ export const auth = betterAuth({
                     await busyHomeAsConflict(() => teardownTeamData(team.id));
                 },
                 afterDeleteTeam: async ({ team }) => {
-                    // Lazy import to avoid the static cycle (get-home → team → auth).
                     const { clearHomeDeleting } = await import('../home/get-home');
                     clearHomeDeleting(teamOwnerId(team.id));
                     await writeTeamAvatar(team.id, null);
@@ -431,6 +429,7 @@ async function ensureDefaultOrgMembership(userId: string): Promise<void> {
     if (!teamId) return;
     // addMember skips afterAddTeamMember.
     try {
+        const { reconcileShares } = await import('../share');
         await reconcileShares(user, teamId);
     } catch (error) {
         console.error(`Failed to reconcile default team shares for user ${userId}:`, error);
