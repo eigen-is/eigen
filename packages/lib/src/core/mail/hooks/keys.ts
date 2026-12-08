@@ -3,7 +3,7 @@
 // another's from the row its event carries. The mail hooks call them for a change of this tab, and the event stream
 // when another tab, a mail app or a sync changed mail.
 
-import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
+import type { InfiniteData, Query, QueryClient, QueryFilters } from '@tanstack/react-query';
 import { hashKey } from '@tanstack/react-query';
 import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
@@ -96,7 +96,7 @@ export function removeEmailDetails(queryClient: QueryClient, ownerId: string, id
 export type EmailPatch = 'remove' | Partial<EmailFlags>;
 
 // One pass over every list, search and open message, since a message may sit in any of them. What doesn't change keeps
-// its reference and its query isn't set, so nothing renders again.
+// its reference, so nothing renders again.
 export function patchEmails(
     queryClient: QueryClient,
     ownerId: string,
@@ -110,16 +110,14 @@ export function patchEmails(
         const next = rows.map((e) => (named.has(e.id) ? withFlags(e, patch) : e));
         return next.some((e, i) => e !== rows[i]) ? next : rows;
     };
-    queryClient.setQueriesData<InfiniteData<MailboxPage>>({ queryKey: emailKeys.lists(ownerId) }, (data) => {
-        if (!data) return undefined;
+    patchCached<InfiniteData<MailboxPage>>(queryClient, { queryKey: emailKeys.lists(ownerId) }, (data) => {
         const pages = data.pages.map((page) => {
             const emails = patchRows(page.emails);
             return emails === page.emails ? page : { ...page, emails };
         });
         return pages.every((page, i) => page === data.pages[i]) ? undefined : { ...data, pages };
     });
-    queryClient.setQueriesData<SearchResponse>({ queryKey: searchKeys.owner(ownerId) }, (data) => {
-        if (!data) return undefined;
+    patchCached<SearchResponse>(queryClient, { queryKey: searchKeys.owner(ownerId) }, (data) => {
         const mail = patchRows(data.mail);
         return mail === data.mail ? undefined : { ...data, mail };
     });
@@ -130,15 +128,12 @@ export function patchEmails(
 // own; a search hit takes it in place, and the cached message its flags.
 export function upsertEmail(queryClient: QueryClient, ownerId: string, row: EmailSummary): void {
     const own = hashKey(emailKeys.list(ownerId, row.mailbox));
-    for (const query of queryClient.getQueryCache().findAll({ queryKey: emailKeys.lists(ownerId) })) {
-        queryClient.setQueryData<InfiniteData<MailboxPage>>(
-            query.queryKey,
-            (data) => data && (query.queryHash === own ? placeRow(data, row) : withoutRow(data, row.id)),
-        );
-    }
-    queryClient.setQueriesData<SearchResponse>({ queryKey: searchKeys.owner(ownerId) }, (data) => {
-        const hit = data?.mail.findIndex((e) => e.id === row.id) ?? -1;
-        if (!data || hit < 0 || isEqual(data.mail[hit], row)) return undefined;
+    patchCached<InfiniteData<MailboxPage>>(queryClient, { queryKey: emailKeys.lists(ownerId) }, (data, query) =>
+        query.queryHash === own ? placeRow(data, row) : withoutRow(data, row.id),
+    );
+    patchCached<SearchResponse>(queryClient, { queryKey: searchKeys.owner(ownerId) }, (data) => {
+        const hit = data.mail.findIndex((e) => e.id === row.id);
+        if (hit < 0 || isEqual(data.mail[hit], row)) return undefined;
         return { ...data, mail: data.mail.with(hit, row) };
     });
     const { isRead, isFlagged, isDraft, isReplied } = row;
@@ -154,11 +149,29 @@ function patchDetailFlags(
     const at = emailKeys.details(ownerId).length;
     const named = new Set<unknown>(ids);
     const isDetail = (query: Query) => query.queryKey.length === at + 1 && named.has(query.queryKey[at]);
-    queryClient.setQueriesData<Email>({ queryKey: emailKeys.details(ownerId), predicate: isDetail }, (email) => {
-        if (!email) return undefined;
+    patchCached<Email>(queryClient, { queryKey: emailKeys.details(ownerId), predicate: isDetail }, (email) => {
         const next = withFlags(email, flags);
         return next === email ? undefined : next;
     });
+}
+
+// Every write of a patch: a query that doesn't change isn't set. TanStack takes set data as fetched, fresh and no
+// longer invalidated, so a patch keeps the query's age and marks again a reload that was due.
+function patchCached<T>(
+    queryClient: QueryClient,
+    filters: QueryFilters,
+    patch: (data: T, query: Query) => T | undefined,
+): void {
+    for (const query of queryClient.getQueryCache().findAll(filters)) {
+        const data = queryClient.getQueryData<T>(query.queryKey);
+        const next = data === undefined ? undefined : patch(data, query);
+        if (next === undefined) continue;
+        const { isInvalidated, dataUpdatedAt } = query.state;
+        queryClient.setQueryData<T>(query.queryKey, next, { updatedAt: dataUpdatedAt });
+        if (isInvalidated) {
+            void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: 'none' });
+        }
+    }
 }
 
 function withoutRow(data: InfiniteData<MailboxPage>, id: string): InfiniteData<MailboxPage> | undefined {

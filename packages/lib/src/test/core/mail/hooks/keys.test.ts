@@ -45,6 +45,18 @@ describe('patchEmails', () => {
         expect(pagesOf(queryClient, INBOX)).toEqual([['msg-2']]);
         expect(queryClient.getQueryData<SearchResponse>(SEARCH)?.mail.map((e) => e.id)).toEqual(['msg-2']);
     });
+
+    test('leaves a list and a search marked stale stale', async () => {
+        const queryClient = new QueryClient();
+        seed(queryClient, INBOX, [[mailRow('msg-1'), mailRow('msg-2')]]);
+        queryClient.setQueryData<SearchResponse>(SEARCH, { mail: [mailRow('msg-1')], file: [] });
+        await queryClient.invalidateQueries();
+
+        patchEmails(queryClient, OWNER, ['msg-1'], { isRead: true });
+
+        expect(queryClient.getQueryState(INBOX)?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(SEARCH)?.isInvalidated).toBe(true);
+    });
 });
 
 describe('upsertEmail', () => {
