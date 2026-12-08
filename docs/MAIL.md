@@ -211,14 +211,14 @@ rspamd sends encrypted hashes of a message's larger parts to rspamd.com and asks
 
 Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep even these hashes in.
 
-## What is not built yet
+## What we could add next
 
-The open work is in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The biggest gaps:
+- Make, rename and delete folders in the web app, which today only a mail client can.
+- Forwarding, an away reply and filter rules, a conversation view, and personal aliases.
+- rspamd learning from a move into or out of Junk in a mail client, and rejecting the worst spam at the door.
+- Postfix refusing an unknown recipient at the door, instead of accepting the mail and bouncing it later.
 
-- Folders can't be made, renamed or deleted in the web app, only in a mail client.
-- No forwarding, away reply, filter rules, conversation view or aliases.
-- A move into or out of Junk in a mail client doesn't teach rspamd, and the worst spam isn't rejected at the door.
-- Postfix accepts mail for any address on the domain and bounces unknown ones later.
+The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
 
 ## See also
 
