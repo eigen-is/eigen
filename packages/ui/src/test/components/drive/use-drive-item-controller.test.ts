@@ -133,7 +133,7 @@ const FILES = ['a', 'b', 'c', 'd'].map((id) =>
 );
 
 // The listing as the table and the grid draw it: one element per virtual row, carrying data-index, holding its row or
-// its tiles. Each item reports a rect of its own, as the browser would lay it out.
+// its tiles. Each row or tile reports a rect of its own, as the browser would lay it out.
 async function renderListing(columns: number, cursorId: string) {
     const seen: { controller: ReturnType<typeof useDriveItemController> | null } = { controller: null };
     function Listing() {
@@ -156,8 +156,10 @@ async function renderListing(columns: number, cursorId: string) {
         );
     }
     const { container, unmount } = await renderInDocument(createElement(Listing));
+    // A table's row fills its wrapper, so the wrapper has the row's rect.
     for (const [i, item] of [...container.querySelectorAll('[data-item]')].entries()) {
-        if (item instanceof HTMLElement) item.getBoundingClientRect = () => new DOMRect(i * 100, i * 10, 50, 5);
+        const box = columns > 1 ? item : item.parentElement;
+        if (box instanceof HTMLElement) box.getBoundingClientRect = () => new DOMRect(i * 100, i * 10, 50, 5);
     }
     const list = container.querySelector('[tabindex]');
     if (!list) throw new Error('no listing');

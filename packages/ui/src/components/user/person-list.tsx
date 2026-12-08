@@ -94,16 +94,7 @@ export function PersonList<T>({
         onDelete: onDelete
             ? (item) => onDelete(selection.selectedCount > 1 ? selection.selectedItems : [item])
             : undefined,
-        // The menu key opens the menu at the row, as its ⋮ does, found by its data-index. The hook scrolls a row out of
-        // the window in and calls this a frame later, once the row is drawn. The list is only a fallback.
-        onMenu: renderMenuItems
-            ? (item, index) => {
-                  const list = listRef.current;
-                  const row = list?.querySelector(`[data-index="${index}"]`);
-                  const anchor = row instanceof HTMLElement ? row : list;
-                  if (anchor) openBelow(anchor, item);
-              }
-            : undefined,
+        onMenu: renderMenuItems ? (item, _index, anchor) => openBelow(anchor, item) : undefined,
     });
 
     // The pressed row as the list holds it now, so a change the menu made, such as a label it toggled, shows in it.
