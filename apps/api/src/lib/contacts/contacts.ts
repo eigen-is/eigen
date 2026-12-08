@@ -229,12 +229,15 @@ export class Contacts {
         cache: () => Promise<string>;
     }): Promise<string> {
         if (opts.row.vcard.byteLength > CARD_MAX_BYTES) throw payloadTooLarge();
-        if (this.meteredIngest) {
-            await enforceHomeDataQuota(this.home.user.id, opts.row.vcard.byteLength, opts.creditBytes);
-        }
+        await this.enforceQuota(opts.row.vcard.byteLength, opts.creditBytes);
         const avatar = await opts.cache();
         this.commitCard({ row: { ...opts.row, data: { ...opts.row.data, avatar } }, categories: opts.categories });
         return avatar;
+    }
+
+    // `creditBytes` is what the write replaces, so a rewrite is charged only its growth, as QUOTA.md's edit grace says.
+    public async enforceQuota(addBytes: number, creditBytes: number): Promise<void> {
+        if (this.meteredIngest) await enforceHomeDataQuota(this.home.user.id, addBytes, creditBytes);
     }
 
     // Callers hold the write lock, have run their own guards, and announce the deletions once they let go of it.

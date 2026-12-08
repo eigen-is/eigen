@@ -6,10 +6,12 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
-import { CARDS_PER_CHUNK } from '../../lib/contacts/card-store';
+import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { CARD_MAX_BYTES, CARDS_PER_CHUNK } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { ApiError } from '../../lib/core';
+import { getHome } from '../../lib/home';
 import {
     avatarsDirOf,
     CONTACTS_TEST_ROOT,
@@ -317,6 +319,63 @@ describe('a bulk label change', () => {
         expect(me?.id).toBe(self);
         expect(me?.labels).toEqual([work]);
         expect(me?.eigenId).toBe(user.id);
+    });
+
+    test('a card the label would push past the card ceiling fails, and the others get the label', async () => {
+        const { instance: contacts } = await makeContacts();
+        const name = 'x'.repeat(1000);
+        const seed = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:seed\r\nFN:Seed\r\nN:Seed;;;;\r\nCATEGORIES:${name}\r\nEND:VCARD\r\n`;
+        expect((await contacts.putCard('seed.vcf', seed, { ifMatch: null, ifNoneMatch: null })).ok).toBe(true);
+        const long = await labelId(contacts, name);
+        const note = 'n'.repeat(CARD_MAX_BYTES - 600);
+        const full = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:near\r\nFN:Near\r\nN:Near;;;;\r\nNOTE:${note}\r\nEND:VCARD\r\n`;
+        const put = await contacts.putCard('near.vcf', full, { ifMatch: null, ifNoneMatch: null });
+        if (!put.ok) throw new Error('the near-full card was not stored');
+        const others = await addMany(contacts, 2, 'ceiling');
+        const nearBytes = cardBytesOf(contacts, put.id);
+
+        const result = await contacts.setContactLabel([put.id, ...others], long, true);
+
+        expect(result).toEqual({ failed: [{ id: put.id, message: 'This contact would grow too large' }] });
+        expect(cardBytesOf(contacts, put.id)).toBe(nearBytes);
+        expect(cardBytesOf(contacts, put.id)).toBeLessThanOrEqual(CARD_MAX_BYTES);
+        for (const id of others) expect((await contacts.getContactById(id))?.labels).toEqual([long]);
+    });
+
+    test('a home at its quota refuses a label that grows its cards, and stores nothing', async () => {
+        const MB = 1024 * 1024;
+        const ctx = await getTestContext();
+        const home = await getHome(ctx.bob.user.id);
+        const contacts = home.contacts;
+        const originalMaxMB = getServerSettings().quotas.homeDataMaxMB;
+        // A name minted from a card's CATEGORIES keeps any length, so each card would grow past the edit grace.
+        const name = `quota ${'q'.repeat(2000)}`;
+        const seed = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:${crypto.randomUUID()}\r\nFN:Seed\r\nN:Seed;;;;\r\nCATEGORIES:${name}\r\nEND:VCARD\r\n`;
+        const seedUri = `${crypto.randomUUID()}.vcf`;
+        expect((await contacts.putCard(seedUri, seed, { ifMatch: null, ifNoneMatch: null })).ok).toBe(true);
+        const long = await labelId(contacts, name);
+        const ids = await addMany(contacts, 2, `quota-${crypto.randomUUID()}`);
+
+        try {
+            await updateServerSettings({ quotas: { homeDataMaxMB: Math.floor((await home.dataSize()) / MB) } });
+            const sizeBefore = await contacts.size();
+            const bytesBefore = ids.map((id) => cardBytesOf(contacts, id));
+
+            const result = await contacts.setContactLabel(ids, long, true);
+
+            expect(result.failed).toEqual(
+                ids.map((id) => ({ id, message: 'Not enough storage left for this change' })),
+            );
+            expect(ids.map((id) => cardBytesOf(contacts, id))).toEqual(bytesBefore);
+            expect(await contacts.size()).toBe(sizeBefore);
+            // Removing a label only shrinks a card, so a full home still allows it.
+            expect(await contacts.setContactLabel(ids, long, false)).toEqual({ failed: [] });
+        } finally {
+            await updateServerSettings({ quotas: { homeDataMaxMB: originalMaxMB } });
+            await contacts.deleteContacts(ids);
+            await contacts.deleteCard(seedUri, { ifMatch: null });
+            await contacts.deleteLabel(long);
+        }
     });
 
     test('labels more cards than one chunk holds', async () => {
