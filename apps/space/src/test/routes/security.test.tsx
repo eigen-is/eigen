@@ -1,6 +1,6 @@
 // Change password and Two-factor authentication both ask for the current password, which a member who signs in only
 // by SSO doesn't have. So for such an account the nav leaves them out and a visit to either goes to Integrations.
-// While the account's logins are still loading, nothing is hidden.
+// While the account's logins are still loading, the nav hides nothing and neither page shows its form yet.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -47,8 +47,9 @@ const auth = {
 let unmount = async () => {};
 afterEach(() => unmount());
 
-// Opens the page at `url` and answers where the visit ended and which of the two links the nav shows.
-async function open(url: string): Promise<{ path: string; links: string[] }> {
+// Opens the page at `url` and answers where the visit ended, which of the two links the nav shows and whether the page
+// asks for a password.
+async function open(url: string): Promise<{ path: string; links: string[]; form: boolean }> {
     const router = createRouter({
         routeTree,
         history: createMemoryHistory({ initialEntries: [url] }),
@@ -60,7 +61,10 @@ async function open(url: string): Promise<{ path: string; links: string[] }> {
     const links = [...document.querySelectorAll('a')]
         .map((a) => a.textContent ?? '')
         .filter((label) => label === 'Change password' || label === 'Two-factor authentication');
-    return { path: router.state.location.pathname, links };
+    // The 2FA page reads its state from a session that fails here, so it settles on its setup step.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const form = document.querySelector('input[type="password"]') !== null;
+    return { path: router.state.location.pathname, links, form };
 }
 
 const BOTH = ['Change password', 'Two-factor authentication'];
@@ -68,17 +72,23 @@ const BOTH = ['Change password', 'Two-factor authentication'];
 test('an account without a password has neither page in the nav, and a visit goes to Integrations', async () => {
     hasPassword = false;
     for (const url of ['/security/password', '/security/2fa']) {
-        expect(await open(url)).toEqual({ path: '/services', links: [] });
+        expect(await open(url)).toEqual({ path: '/services', links: [], form: false });
         await unmount();
     }
 });
 
-test('an account with a password, or one whose logins are still loading, keeps both', async () => {
-    for (const known of [true, undefined]) {
-        hasPassword = known;
-        for (const url of ['/security/password', '/security/2fa']) {
-            expect({ known, ...(await open(url)) }).toEqual({ known, path: url, links: BOTH });
-            await unmount();
-        }
+test('an account with a password keeps both, and each page asks for it', async () => {
+    hasPassword = true;
+    for (const url of ['/security/password', '/security/2fa']) {
+        expect({ url, ...(await open(url)) }).toEqual({ url, path: url, links: BOTH, form: true });
+        await unmount();
+    }
+});
+
+test('while the logins load, the nav keeps both and neither page shows its form', async () => {
+    hasPassword = undefined;
+    for (const url of ['/security/password', '/security/2fa']) {
+        expect({ url, ...(await open(url)) }).toEqual({ url, path: url, links: BOTH, form: false });
+        await unmount();
     }
 });
