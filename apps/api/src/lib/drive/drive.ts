@@ -658,20 +658,7 @@ export class Drive {
         return updated;
     }
 
-    // Copies a path into a folder of any mount or drive the user may write, under a free name. Both homes are held,
-    // as a deep copy can outlast their idle time.
-    public async copyPath(
-        mountId: string,
-        srcPathId: string,
-        to: CopyTarget,
-        user: User,
-        check?: CheckCopy,
-    ): Promise<DrivePath> {
-        const source = this.getMount(mountId);
-        const src = await source.getActivePath(srcPathId);
-        return this.withHomeHeld(() => to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check));
-    }
-
+    // Copies each path into a folder of any mount or drive the user may write, under a free name.
     public async copyPaths(
         mountId: string,
         ids: readonly string[],
@@ -679,9 +666,12 @@ export class Drive {
         user: User,
         checkOf?: (id: string) => Promise<CheckCopy | undefined>,
     ): Promise<DriveCopyResult> {
+        const source = this.getMount(mountId);
         const copies: DrivePath[] = [];
         const { failed } = await eachPath(this, mountId, ids, 'none', async (id) => {
-            copies.push(await this.copyPath(mountId, id, to, user, await checkOf?.(id)));
+            const check = await checkOf?.(id);
+            const src = await source.getActivePath(id);
+            copies.push(await to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check));
         });
         return { failed, copies };
     }

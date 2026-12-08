@@ -366,7 +366,9 @@ describe('a copy', () => {
     test('holds what the source state names and nothing else, and the source keeps everything', async () => {
         const { path, kept, left } = await sourceDoc('Copy');
 
-        const copied = await drive.copyPath(M, path.id, intoRoot(), home.user);
+        const {
+            copies: [copied],
+        } = await drive.copyPaths(M, [path.id], intoRoot(), home.user);
         await expectOnlyNamed(copied, kept);
         expect(await mediaNames(mount, path.id)).toEqual(['kept.png', 'loose.png']);
         expect(await threadNames(mount, path.id)).toEqual([kept.name, left.name].sort());
@@ -379,7 +381,9 @@ describe('a copy', () => {
         const { path, kept } = await sourceDoc('CopyAcross');
         await drive.movePath(M, path.id, folder.id, home.user);
 
-        const copied = await drive.copyPath(M, folder.id, intoRoot(), home.user);
+        const {
+            copies: [copied],
+        } = await drive.copyPaths(M, [folder.id], intoRoot(), home.user);
         const copiedDoc = await mount.getChildByName(copied.id, path.name);
         if (!copiedDoc) throw new Error('no copied document');
         await expectOnlyNamed(copiedDoc, kept);
@@ -395,7 +399,9 @@ describe('a copy', () => {
         await drive.movePath(M, bad.path.id, folder.id, home.user);
         await drive.movePath(M, path.id, folder.id, home.user);
 
-        const copied = await drive.copyPath(M, folder.id, intoRoot(), home.user);
+        const {
+            copies: [copied],
+        } = await drive.copyPaths(M, [folder.id], intoRoot(), home.user);
         const copiedBad = await mount.getChildByName(copied.id, bad.path.name);
         const copiedDoc = await mount.getChildByName(copied.id, path.name);
         if (!copiedBad || !copiedDoc) throw new Error('no copied document');
@@ -416,7 +422,9 @@ describe('a copy', () => {
         added.setAttribute('mediaName', 'new.png');
         collab.doc.getXmlFragment('default').insert(0, [added]);
 
-        const copied = await drive.copyPath(M, path.id, intoRoot(), home.user);
+        const {
+            copies: [copied],
+        } = await drive.copyPaths(M, [path.id], intoRoot(), home.user);
         expect(await commentRows(M, copied.id)).toEqual([thread.name]);
         expect(await mediaNames(mount, copied.id)).toEqual(['new.png']);
         await close(M, path);
@@ -434,7 +442,9 @@ describe('a copy', () => {
             return copy;
         });
         try {
-            const copied = await drive.copyPath(M, path.id, intoRoot(), home.user);
+            const {
+                copies: [copied],
+            } = await drive.copyPaths(M, [path.id], intoRoot(), home.user);
             if (!added) throw new Error('nothing added');
             expect(await mediaNames(mount, copied.id)).toEqual(['added.png', 'kept.png']);
             expect(await threadNames(mount, copied.id)).toEqual([added.name, kept.name].sort());
@@ -460,7 +470,9 @@ describe('a copy', () => {
         });
         let copied: DrivePath;
         try {
-            copied = await drive.copyPath(M, path.id, intoRoot(), home.user);
+            ({
+                copies: [copied],
+            } = await drive.copyPaths(M, [path.id], intoRoot(), home.user));
         } finally {
             copies.mockRestore();
             lists.mockRestore();

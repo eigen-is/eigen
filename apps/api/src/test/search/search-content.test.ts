@@ -92,12 +92,9 @@ describe('Drive content-index', () => {
 
         // The search term lives only in the body (neither name contains it), so a hit on the
         // copy proves the copied container's body was indexed.
-        const copied = await home.drive.copyPath(
-            mountId,
-            src.id,
-            { drive: home.drive, mountId, parentId: rootId },
-            home.user,
-        );
+        const {
+            copies: [copied],
+        } = await home.drive.copyPaths(mountId, [src.id], { drive: home.drive, mountId, parentId: rootId }, home.user);
         await flushContentReindex(home.drive);
         expect((await searchFile('flibbercopy')).file.some((h) => h.id === copied.id)).toBe(true);
     });

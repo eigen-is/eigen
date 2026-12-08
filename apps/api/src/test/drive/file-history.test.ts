@@ -576,9 +576,11 @@ describe('Drive history recording', () => {
 
         const actor = await getUserById(ctx.alice.user.id);
         expect(actor).not.toBeNull();
-        const copied = await home.drive.copyPath(
+        const {
+            copies: [copied],
+        } = await home.drive.copyPaths(
             aliceMountId,
-            folder.id,
+            [folder.id],
             { drive: home.drive, mountId: aliceMountId, parentId: destFolder.id },
             actor!,
         );

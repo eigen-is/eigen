@@ -3574,7 +3574,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('copyPath to another owner (cross-mount/owner bridge)', () => {
+    describe('copy to another owner (cross-mount/owner bridge)', () => {
         let teamOwner: string;
         let teamMountId: string;
         let teamRootId: string;

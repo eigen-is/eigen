@@ -82,21 +82,16 @@ describe('a write into a folder that goes to the trash', () => {
             ];
             const attempts = Promise.all([
                 home.drive.create(mount.id, folder.id, 'inside', DRIVE_TYPE_DOC, home.user).catch((e: unknown) => e),
-                home.drive
-                    .copyPath(
-                        mount.id,
-                        doc.id,
-                        { drive: home.drive, mountId: mount.id, parentId: folder.id },
-                        home.user,
-                    )
-                    .catch((e: unknown) => e),
                 home.drive.movePath(mount.id, doc.id, folder.id, home.user).catch((e: unknown) => e),
             ]);
+            const into = { drive: home.drive, mountId: mount.id, parentId: folder.id };
+            const copy = home.drive.copyPaths(mount.id, [doc.id], into, home.user);
             try {
                 await Promise.all(reached.map((r) => r.promise));
                 await home.drive.deletePath(mount.id, folder.id, home.user);
                 trashed.resolve();
-                expect((await attempts).map((a) => a instanceof ApiError && a.status)).toEqual([404, 404, 404]);
+                expect((await attempts).map((a) => a instanceof ApiError && a.status)).toEqual([404, 404]);
+                expect(await copy).toEqual({ failed: [{ id: doc.id, message: 'Folder not found' }], copies: [] });
             } finally {
                 for (const spy of spies) spy.mockRestore();
             }
