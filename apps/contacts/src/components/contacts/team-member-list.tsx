@@ -5,6 +5,10 @@ import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 
+// Defined once, so the list sorts the members again only when they or the search change, as the contacts list does.
+const nameOf = (member: MyTeamMember) => member.name || member.email;
+const searchFieldsOf = (member: MyTeamMember) => [member.name, member.email];
+
 type TeamMemberListProps = {
     members: readonly MyTeamMember[];
     activeMemberRef?: string;
@@ -19,8 +23,8 @@ export function TeamMemberList({ members, activeMemberRef, searchQuery, onRowCli
             searchQuery={searchQuery}
             activeId={activeMemberRef}
             getId={(member) => member.ref}
-            getName={(member) => member.name || member.email}
-            getSearchFields={(member) => [member.name, member.email]}
+            getName={nameOf}
+            getSearchFields={searchFieldsOf}
             onRowClick={onRowClick}
             emptyState={<EmptyState message={members.length === 0 ? 'No members in this team' : 'No members found'} />}
             renderPerson={(member) => <UserItem reference={member.ref} className="flex-1" />}

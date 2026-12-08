@@ -5,6 +5,7 @@
 // account, offers no Delete at all, but a copy that only carries your address does. A delete of several cards counts
 // them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
 // others and its confirm says your own card stays, and a label toggled on several cards is one request too.
+// Opening a contact doesn't sort the book again.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -369,4 +370,23 @@ test('your own card alone offers no Delete in the list either', async () => {
     await press('Escape');
     await press('Delete');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+// The list sorts the book only when the book, the search or the sort order changes. Opening a contact redraws the page,
+// and a re-sort there costs some 20 ms per click at ten thousand cards.
+test('opening a contact does not sort the book again', async () => {
+    await open('/book/all');
+    const compare = String.prototype.localeCompare;
+    let compared = 0;
+    String.prototype.localeCompare = function (this: string, ...args: Parameters<string['localeCompare']>) {
+        compared++;
+        return compare.apply(this, args);
+    };
+    try {
+        await click(listRow('Grace Hopper'));
+    } finally {
+        String.prototype.localeCompare = compare;
+    }
+    expect(document.querySelector('.eigen-list-item-active')?.textContent).toBe('Grace Hopper');
+    expect(compared).toBe(0);
 });

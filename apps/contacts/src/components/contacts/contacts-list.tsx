@@ -27,6 +27,12 @@ import { ArrowUpDown, Download, Upload } from 'lucide-react';
 import { useMemo } from 'react';
 import { useContactMenu, withoutOwnCard } from './contact-menu';
 
+// Defined once, so the list sorts the book again only when the book, the search or the sort order changes, and not on
+// every click that redraws the page.
+const byFirstName = (contact: Contact) => contact.firstName;
+const byLastName = (contact: Contact) => contact.lastName;
+const searchFieldsOf = (contact: Contact) => [contact.firstName, contact.lastName, ...contact.email];
+
 type ContactsListToolbarProps = {
     searchQuery: string;
     onSearchChange: (query: string) => void;
@@ -132,8 +138,8 @@ export function ContactsList({
                 searchQuery={searchQuery}
                 activeId={activeContactId}
                 getId={(c) => c.id}
-                getName={(c) => (sortBy === 'firstName' ? c.firstName : c.lastName)}
-                getSearchFields={(c) => [c.firstName, c.lastName, ...c.email]}
+                getName={sortBy === 'firstName' ? byFirstName : byLastName}
+                getSearchFields={searchFieldsOf}
                 onRowClick={(id) => onRowClick?.(id)}
                 selectable
                 dragType="contact"
