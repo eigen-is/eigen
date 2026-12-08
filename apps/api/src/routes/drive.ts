@@ -14,7 +14,7 @@ import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
-import { bulkIdsSchema, eigenDocTypeSchema } from './shared-schemas';
+import { bulkIdsSchema, eigenDocTypeSchema, idSchema } from './shared-schemas';
 
 export const driveRouter = new Elysia({ name: 'drive' })
     .use(betterAuth)
@@ -114,9 +114,9 @@ export const driveRouter = new Elysia({ name: 'drive' })
         {
             body: t.Object({
                 ids: bulkIdsSchema,
-                targetOwnerId: t.String(),
-                targetMountId: t.String(),
-                targetParentId: t.String(),
+                targetOwnerId: idSchema,
+                targetMountId: idSchema,
+                targetParentId: idSchema,
             }),
             auth: true,
         },
@@ -201,7 +201,7 @@ export const driveRouter = new Elysia({ name: 'drive' })
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.movePaths(params.mountId, body.ids, body.targetParentId, user);
         },
-        { body: t.Object({ ids: bulkIdsSchema, targetParentId: t.String() }), auth: true },
+        { body: t.Object({ ids: bulkIdsSchema, targetParentId: idSchema }), auth: true },
     )
     .get(
         '/drive/:ownerId/:mountId/path/:pathId/breadcrumb',

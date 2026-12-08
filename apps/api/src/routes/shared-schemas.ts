@@ -34,9 +34,12 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
     return t.Optional(t.UnionEnum(values, { default: undefined }));
 }
 
-// The ids a bulk route acts on, in its body: always a list, even of one. Every id names a file, a folder or a row whose
-// name a file system caps at 255 bytes.
-export const bulkIdsSchema = t.Array(t.String({ maxLength: 255 }), { minItems: 1, maxItems: MAX_BULK_IDS });
+// An id in a body, such as of a path, a mount or an owner. Each names a file, a folder or a row whose name a file system
+// caps at 255 bytes.
+export const idSchema = t.String({ maxLength: 255 });
+
+// The ids a bulk route acts on, in its body: always a list, even of one.
+export const bulkIdsSchema = t.Array(idSchema, { minItems: 1, maxItems: MAX_BULK_IDS });
 
 export const attachmentReferenceSchema = t.Object({
     type: t.Literal('reference'),

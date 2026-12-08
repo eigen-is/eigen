@@ -134,6 +134,15 @@ describe('A bulk move', () => {
     });
 
     test('naming no path, more than the cap, or an id longer than a file name is refused', async () => {
+        const long = 'x'.repeat(256);
+        expect((await driveMove(alice.sessionToken, alice.id, MOUNT, ['a'], long)).status).toBe(422);
+        for (const to of [
+            { targetOwnerId: long, targetMountId: MOUNT, targetParentId: rootId },
+            { targetOwnerId: alice.id, targetMountId: long, targetParentId: rootId },
+            { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: long },
+        ]) {
+            expect((await driveCopy(alice.sessionToken, alice.id, MOUNT, ['a'], to)).status).toBe(422);
+        }
         const tooMany = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => `id-${i}`);
         const move = (ids: string[]) => driveMove(alice.sessionToken, alice.id, MOUNT, ids, rootId);
         expect((await move([])).status).toBe(422);
