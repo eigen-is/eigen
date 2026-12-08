@@ -1,7 +1,7 @@
-// The keyboard model of a list or grid of rows, such as Drive's listing, mail's message list or a contact list: the
-// arrows move a cursor, Enter opens the row, Space quick-looks it, Delete removes it, the menu key opens its menu, ⌘A
-// selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on its
-// focusable container, and the hook keeps the focus there while nothing else holds it and no dialog is open.
+// The keyboard model of a virtual list or grid of rows, such as Drive's listing, mail's message list or a contact
+// list: the arrows move a cursor, Enter opens the row, Space quick-looks it, Delete removes it, the menu key opens its
+// menu, ⌘A selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on
+// its focusable container, and the hook keeps the focus there while nothing else holds it and no dialog is open.
 
 import type { KeyboardEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -14,48 +14,46 @@ import type { UseListSelectionReturn } from './use-list-selection';
 // stands for the row, so Enter there still opens the row.
 const OWNS_ENTER_AND_SPACE = 'button, input, select, textarea';
 
-// Both props or neither. With both, the parent owns the cursor. Mail does this: it tracks the cursor by email id, so
-// the cursor survives a new sort or new mail, and its shortcuts read the same cursor. The hook then moves from
-// cursorIndex, reports each move to onCursorChange, and leaves activeId alone, since the parent decides where the
-// cursor goes when a row opens.
+// Both props or neither. With both, the parent owns the cursor, such as a list that tracks it by id so it survives a
+// new sort. The hook then moves from cursorIndex, reports each move to onCursorChange, and leaves activeId alone,
+// since the parent decides where the cursor goes when a row opens.
 type LiftedCursorOptions =
     | { cursorIndex: number; onCursorChange: (index: number) => void }
     | { cursorIndex?: undefined; onCursorChange?: undefined };
 
 type UseKeyboardListNavigationOptions<T> = {
-    items: T[];
+    items: readonly T[];
     activeId?: string;
     getId: (item: T) => string;
-    // For a list whose selection key is not its routing key, such as admin members, which route by membership id but
-    // select and drag by user id. Defaults to getId.
-    getSelectionId?: (item: T) => string;
     onSelect: (id: string) => void;
     onQuickLook?: (id: string) => void;
     containerRef: RefObject<HTMLElement | null>;
-    itemSelector?: string;
     onDelete?: (item: T) => void;
-    // Shift+F10 and the ContextMenu key call this for the row Enter would open. The list opens that row's menu at the
-    // row, as its ⋮ button would. In a list that draws every row, row is that row's element. A virtual list finds its
-    // own, and its call comes a frame after the row scrolled in, once the row is drawn.
-    onMenu?: (item: T, index: number, row: HTMLElement | undefined) => void;
+    // Shift+F10 and the ContextMenu key call this for the row Enter would open, so the list opens that row's menu at
+    // anchor, as its ⋮ button would. The anchor is the row, a grid's tile, or the list when neither is drawn.
+    onMenu?: (item: T, index: number, anchor: HTMLElement) => void;
     shouldNotify?: (item: T, index: number) => boolean;
     selection?: UseListSelectionReturn<T>;
     columns?: number;
-    scrollToIndex?: (index: number) => void;
+    // The list draws only the rows near the view, so a key brings its row in through the list's virtualizer.
+    scrollToIndex: (index: number) => void;
     // Off while another part of the page owns typing, such as mail's inline composer. The list then neither takes the
     // focus on mount nor takes it back from <body>, so the arrows can't switch conversations under a half-written
     // reply. On by default.
     reclaimFocus?: boolean;
 } & LiftedCursorOptions;
 
+type UseKeyboardListNavigationReturn = {
+    selectedIndex: number;
+    handleKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
+};
+
 export function useKeyboardListNavigation<T>({
     items,
     activeId,
     getId,
-    getSelectionId = getId,
     onSelect,
     containerRef,
-    itemSelector = '.eigen-list-item',
     onDelete,
     onMenu,
     shouldNotify,
@@ -66,7 +64,7 @@ export function useKeyboardListNavigation<T>({
     reclaimFocus = true,
     cursorIndex,
     onCursorChange,
-}: UseKeyboardListNavigationOptions<T>) {
+}: UseKeyboardListNavigationOptions<T>): UseKeyboardListNavigationReturn {
     const lifted = cursorIndex !== undefined;
     const [internalIndex, setInternalIndex] = useState(-1);
     const selectedIndex = cursorIndex ?? internalIndex;
@@ -133,31 +131,6 @@ export function useKeyboardListNavigation<T>({
         };
     }, [containerRef, reclaimFocus]);
 
-    // A list that draws every row holds the cursor's row at the cursor's place among its rows. A virtual list draws only
-    // the rows near the window.
-    const drawnRow = (index: number) => {
-        if (scrollToIndex) return undefined;
-        const row = containerRef.current?.querySelectorAll(itemSelector)[index];
-        return row instanceof HTMLElement ? row : undefined;
-    };
-
-    const scrollToRow = (index: number) => {
-        if (scrollToIndex) {
-            scrollToIndex(index);
-            return;
-        }
-        const container = containerRef.current;
-        const item = drawnRow(index);
-        if (!container || !item) return;
-        const itemTop = item.offsetTop;
-        const itemBottom = itemTop + item.offsetHeight;
-        if (itemTop < container.scrollTop) {
-            container.scrollTop = itemTop;
-        } else if (itemBottom > container.scrollTop + container.clientHeight) {
-            container.scrollTop = itemBottom - container.clientHeight;
-        }
-    };
-
     const notify = (item: T, index: number) => {
         if (!shouldNotify || shouldNotify(item, index)) {
             onSelect(getId(item));
@@ -166,7 +139,7 @@ export function useKeyboardListNavigation<T>({
 
     const updateSelection = (item: T, e: KeyboardEvent<HTMLElement>) => {
         if (!selection) return;
-        const id = getSelectionId(item);
+        const id = getId(item);
         if (e.shiftKey) selection.selectRange(id);
         else selection.select(id);
     };
@@ -176,19 +149,25 @@ export function useKeyboardListNavigation<T>({
     const targetIndex = () =>
         selectedIndex >= 0 && selectedIndex < items.length
             ? selectedIndex
-            : items.findIndex((item) => selection?.isSelected(getSelectionId(item)));
+            : items.findIndex((item) => selection?.isSelected(getId(item)));
 
     // With no row to act on, the key does nothing here, and the page behind the list may open its own menu.
     const openMenu = (e: KeyboardEvent<HTMLElement> | MouseEvent) => {
         const index = targetIndex();
         if (!onMenu || index < 0) return false;
         e.preventDefault();
-        scrollToRow(index);
-        // A virtual list draws a row scrolled out of view only once its scroll lands, which the browser handles before
-        // the next frame. The menu waits for that frame, so it opens at the row.
+        scrollToIndex(index);
+        // A row scrolled out of view is drawn only once its scroll lands, which the browser handles before the next
+        // frame. The menu waits for that frame, so it opens at the row.
         const item = items[index];
-        if (scrollToIndex) requestAnimationFrame(() => onMenu(item, index, undefined));
-        else onMenu(item, index, drawnRow(index));
+        requestAnimationFrame(() => {
+            const list = containerRef.current;
+            if (!list) return;
+            // Each drawn row's wrapper carries the virtualizer's data-index, and a grid's holds its tiles.
+            const row = list.querySelector(`[data-index="${Math.floor(index / columns)}"]`);
+            const anchor = columns > 1 ? row?.children[index % columns] : row;
+            onMenu(item, index, anchor instanceof HTMLElement ? anchor : list);
+        });
         return true;
     };
 
@@ -226,7 +205,7 @@ export function useKeyboardListNavigation<T>({
             if (next >= 0 && next !== selectedIndex) {
                 updateSelection(items[next], e);
                 if (!e.shiftKey) notify(items[next], next);
-                scrollToRow(next);
+                scrollToIndex(next);
             }
             setSelectedIndex(next);
         };
@@ -235,9 +214,9 @@ export function useKeyboardListNavigation<T>({
             e.preventDefault();
             leaveControl();
             setSelectedIndex(index);
-            selection?.select(getSelectionId(items[index]));
+            selection?.select(getId(items[index]));
             notify(items[index], index);
-            scrollToRow(index);
+            scrollToIndex(index);
         };
 
         switch (e.key) {
@@ -269,7 +248,7 @@ export function useKeyboardListNavigation<T>({
                     const id = getId(items[index]);
                     if (onQuickLook) onQuickLook(id);
                     else onSelect(id);
-                    scrollToRow(index);
+                    scrollToIndex(index);
                 }
                 break;
             }
@@ -281,7 +260,7 @@ export function useKeyboardListNavigation<T>({
                 const index = targetIndex();
                 if (index >= 0) {
                     onSelect(getId(items[index]));
-                    scrollToRow(index);
+                    scrollToIndex(index);
                 }
                 break;
             }

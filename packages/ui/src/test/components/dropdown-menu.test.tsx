@@ -259,7 +259,13 @@ test('a menu beside a list that takes the focus from the body gives its trigger 
     const { Dialog, DialogContent, DialogTitle } = await import('../../components/dialog');
     function Listing({ inDialog }: { inDialog: boolean }) {
         const containerRef = useRef<HTMLDivElement>(null);
-        useKeyboardListNavigation<string>({ items: [], getId: (item) => item, onSelect: () => {}, containerRef });
+        useKeyboardListNavigation<string>({
+            items: [],
+            getId: (item) => item,
+            onSelect: () => {},
+            containerRef,
+            scrollToIndex: () => {},
+        });
         const listing = [
             createElement('div', { key: 'list', ref: containerRef, role: 'grid', tabIndex: 0 }),
             createElement(

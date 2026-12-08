@@ -17,7 +17,13 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 const DESIGN = 't1'.padEnd(32, '0');
 
 // A desktop window, where the list and the detail sit side by side.
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const window = installHappyDom();
+window.happyDOM.setViewport({ width: 1440, height: 900 });
+// happy-dom lays nothing out, so the list's virtualizer would see a scroller 0 px tall and draw no row. Every happy-dom
+// window shares one HTMLElement class, so afterAll puts the getter back.
+const elementPrototype = window.HTMLElement.prototype;
+const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
+Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 900 });
 
 // The route's data, stubbed: three contacts in the book, one of them me, and one team with one member.
 const ada: Contact = { id: 'c1', firstName: 'Ada', lastName: 'Lovelace', email: [], phone: [], etag: 'e1' };
@@ -71,6 +77,7 @@ mock.module('@workspace/lib/contacts', () => ({
 }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams }));
 afterAll(() => {
+    if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/contacts', () => realContacts);
     mock.module('@workspace/lib/home', () => realHome);

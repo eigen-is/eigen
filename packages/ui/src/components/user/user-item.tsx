@@ -11,7 +11,7 @@ import { EigenLoader } from '../braket/eigen-loader';
 import { MailComposeLink } from './mail-compose-link';
 import { OwnerInfoPopover } from './owner-info-popover';
 
-// AlphabeticalList sizes its letter box with this, so the letter centers over the avatar.
+// A person list sizes its letter headers with this, so the letter centers over the avatar.
 export const USER_ITEM_AVATAR_SIZE = 'size-8';
 
 export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {

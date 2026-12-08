@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2586 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2585 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (342)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -343,7 +343,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ObjectTransform` | `@workspace/ui/components/transform/object-transform` | packages/ui/src/components/transform/object-transform.tsx |
 | `UnreadDot` | `@workspace/ui/components/unread-dot` | packages/ui/src/components/unread-dot.tsx |
 | `UploadContainer` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-container.tsx |
-| `AlphabeticalList` | `@workspace/ui/components/user` | packages/ui/src/components/user/alphabetical-list.tsx |
 | `CollapsibleUserList` | `@workspace/ui/components/user` | packages/ui/src/components/user/collapsible-user-list.tsx |
 | `ContactDetailCard` | `@workspace/ui/components/user` | packages/ui/src/components/user/contact-detail-card.tsx |
 | `OwnerInfoPopover` | `@workspace/ui/components/user` | packages/ui/src/components/user/owner-info-popover.tsx |
@@ -397,7 +396,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (339)
+## Hooks (340)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -735,6 +734,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useListDrag` | `@workspace/ui/hooks/use-list-drag` | packages/ui/src/hooks/use-list-drag.ts |
 | `useListDropTarget` | `@workspace/ui/hooks/use-list-drop-target` | packages/ui/src/hooks/use-list-drop-target.ts |
 | `useListSelection` | `@workspace/ui/hooks/use-list-selection` | packages/ui/src/hooks/use-list-selection.ts |
+| `useListVirtualizer` | `@workspace/ui/hooks/use-list-virtualizer` | packages/ui/src/hooks/use-list-virtualizer.ts |
 | `useLongPress` | `@workspace/ui/hooks/use-long-press` | packages/ui/src/hooks/use-long-press.ts |
 | `usePointerDrag` | `@workspace/ui/hooks/use-pointer-drag` | packages/ui/src/hooks/use-pointer-drag.ts |
 | `useScrollToIndex` | `@workspace/ui/hooks/use-scroll-to-index` | packages/ui/src/hooks/use-scroll-to-index.ts |
@@ -1252,7 +1252,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1370)
+## Utilities & constants (1369)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2567,7 +2567,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
 | `toggleVariants` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
-| `alphaGroupKey` | `@workspace/ui/components/user` | packages/ui/src/components/user/alphabetical-list.tsx |
 | `USER_ITEM_AVATAR_SIZE` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
 | `isVectorFontLoaded` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |
 | `loadVectorFont` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |

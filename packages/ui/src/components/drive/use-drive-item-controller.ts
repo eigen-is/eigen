@@ -102,23 +102,11 @@ export function useDriveItemController({
                   if (remove) actions.run(remove.id, items);
               }
             : undefined,
-        // The menu key opens the menu at the row or tile, as its ⋮ does. Each virtual row of the table and the grid
-        // carries the virtualizer's data-index and holds its rows or tiles as children, so a grid's tile is found by
-        // its row and column. The hook scrolls a row out of the window in and calls this a frame later, once the row
-        // is drawn. The list is only a fallback.
-        onMenu: hasMenu
-            ? (item, index) => {
-                  const list = containerRef.current;
-                  const row = list?.querySelector(`[data-index="${Math.floor(index / columns)}"]`)?.children[
-                      index % columns
-                  ];
-                  const anchor = row instanceof HTMLElement ? row : list;
-                  if (anchor) openContextMenuBelow(anchor, item);
-              }
-            : undefined,
+        onMenu: hasMenu ? (item, _index, anchor) => openContextMenuBelow(anchor, item) : undefined,
         selection,
         columns,
-        scrollToIndex,
+        // The grid has no scrollToIndex until it is measured, and a key before then has no row to scroll.
+        scrollToIndex: (index) => scrollToIndex?.(index),
     });
 
     // A deep-linked active item scrolls into view once, on mount. A later select doesn't center it again.

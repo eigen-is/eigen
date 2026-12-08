@@ -42,7 +42,7 @@ function selectionOf(ids: string[]): UseListSelectionReturn<Row> {
 async function mountList(
     startIndex: number,
     selection?: UseListSelectionReturn<Row>,
-    scrollToIndex?: (index: number) => void,
+    scrollToIndex: (index: number) => void = () => {},
 ) {
     const calls: string[] = [];
     function Harness() {

@@ -2,7 +2,6 @@
 // context menu. DriveList draws it in list mode, and the pickers draw it bare, without actions. It also
 // holds the shared props of both listing views and useDriveSort, the sort a listing and its sort menu read.
 
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useDriveViewPreferences } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { PaletteSelectionAction } from '@workspace/lib/types/command-palette';
@@ -12,6 +11,7 @@ import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components
 import { cn } from '@workspace/ui/lib/utils';
 import { useRef } from 'react';
 import type { UseListSelectionReturn } from '../../hooks/use-list-selection';
+import { useListVirtualizer } from '../../hooks/use-list-virtualizer';
 import { useLongPress } from '../../hooks/use-long-press';
 import type { DriveActionRunner } from './drive-action-runner';
 import { DriveItemContextMenu } from './drive-item-context-menu';
@@ -82,6 +82,9 @@ export type DriveTableProps = DriveViewProps & {
     sort?: DriveSortControl;
 };
 
+// A first guess only: every row is measured, as its height follows the container's width.
+const ROW_HEIGHT = 41;
+
 // Written out in full so Tailwind finds each class, keyed by the optional columns that show. Size shows
 // from 800px on in every combination, so each carries its 10% track.
 const GRID_COLS_800: Record<string, string> = {
@@ -133,19 +136,16 @@ export function DriveTable({
 
     const { key: sortKey, dir: sortDir, choose: onSortHeader } = useDriveSort(sort);
 
-    // A first guess only: every row is measured, as its height follows the container's width.
-    const ROW_HEIGHT = 41;
-    const virtualizer = useVirtualizer({
-        count: items.length,
-        getScrollElement: () => containerRef.current,
+    // The list's offset in the scroller, measured on the list itself rather than on the sticky header above it. The
+    // header covers the view's top by as much, so a row scrolled into view stops below it.
+    const headerHeight = listRef.current?.offsetTop ?? 0;
+    const { virtualizer, rows, spacerStyle, rowProps } = useListVirtualizer({
+        items,
+        getKey: (item) => item.id,
+        scrollRef: containerRef,
         estimateSize: () => ROW_HEIGHT,
-        // Key the measurement cache by id so a re-sort moves cached heights with their rows.
-        getItemKey: (index) => items[index].id,
-        overscan: 12,
-        // The list's offset in the scroller, measured on the list itself rather than the sticky header.
-        scrollMargin: listRef.current?.offsetTop ?? 0,
-        // That offset is the sticky header over the view's top, so a row scrolled into view stops below it.
-        scrollPaddingStart: listRef.current?.offsetTop ?? 0,
+        scrollMargin: headerHeight,
+        scrollPaddingStart: headerHeight,
     });
 
     const controller = useDriveItemController({
@@ -232,8 +232,8 @@ export function DriveTable({
                 </SortHeaderRow>
             )}
 
-            <div ref={listRef} style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-                {virtualizer.getVirtualItems().map((virtualRow) => {
+            <div ref={listRef} style={spacerStyle}>
+                {rows.map((virtualRow) => {
                     const item = items[virtualRow.index];
                     // Only where Share runs, so a visitor, a viewer of a read-only folder or a picker gets no button
                     // that does nothing.
@@ -241,15 +241,7 @@ export function DriveTable({
                         ? (path: DrivePath) => actions.run('share', [path])
                         : undefined;
                     return (
-                        <div
-                            key={item.id}
-                            data-index={virtualRow.index}
-                            ref={virtualizer.measureElement}
-                            className="absolute inset-x-0 top-0"
-                            style={{
-                                transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`,
-                            }}
-                        >
+                        <div key={item.id} {...rowProps(virtualRow)}>
                             <DriveRow
                                 item={item}
                                 index={virtualRow.index}

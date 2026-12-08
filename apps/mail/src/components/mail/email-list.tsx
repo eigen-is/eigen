@@ -3,7 +3,6 @@
 // for every row. The mail route owns the order and the keyboard cursor and passes both in, so the shortcuts layer
 // reads the same cursor.
 
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { formatDateTime } from '@workspace/lib/date';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -16,6 +15,7 @@ import { UnreadDot } from '@workspace/ui/components/unread-dot';
 import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListDrag } from '@workspace/ui/hooks/use-list-drag';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
+import { useListVirtualizer } from '@workspace/ui/hooks/use-list-virtualizer';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
 import { cn } from '@workspace/ui/lib/utils';
@@ -23,6 +23,9 @@ import { Keyboard, Paperclip, Reply, Star } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import { EmailContextMenu } from './email-context-menu';
+
+// A first guess only: every row is measured, since a long sender line can wrap to a second line.
+const ROW_HEIGHT = 77;
 
 type EmailListToolbarProps = {
     searchQuery: string;
@@ -71,7 +74,7 @@ type EmailListProps = {
     isLoading?: boolean;
     error?: Error | null;
     // Changes when the list shows another view, such as another mailbox or a search that starts or ends. The list then
-    // scrolls back to the top, so the virtualizer's window can't stay out of step with an old scroll position.
+    // scrolls back to the top.
     resetKey?: string;
     // Paging: the list asks for the next page as the cursor or the scroll nears the end of what is loaded.
     hasMore?: boolean;
@@ -117,43 +120,25 @@ export function EmailList({
 }: EmailListProps) {
     const tableRef = useRef<HTMLDivElement>(null);
 
-    // An estimate only. Every row is measured, since a long sender line can wrap to a second line.
-    const ROW_HEIGHT = 77;
-    const virtualizer = useVirtualizer({
-        count: orderedEmails.length,
-        getScrollElement: () => tableRef.current,
+    // The search toolbar and the notice sit outside this scroller, so the rows start at its top.
+    const {
+        virtualizer,
+        rows: virtualItems,
+        spacerStyle,
+        rowProps,
+    } = useListVirtualizer({
+        items: orderedEmails,
+        getKey: (email) => email.id,
+        scrollRef: tableRef,
         estimateSize: () => ROW_HEIGHT,
-        // Key the measurement cache by id, so a new sort or filter moves the measured heights with their rows.
-        getItemKey: (index) => orderedEmails[index].id,
-        overscan: 12,
-        // No scrollMargin. The search toolbar sits outside this scroller, so the rows start at offset 0.
+        resetKey,
     });
-    const virtualItems = virtualizer.getVirtualItems();
 
     // Keep the keyboard cursor in view. Some code moves the cursor without the list's own key handler: j and k in the
     // shortcuts layer, and useMailList when it moves the cursor to an opened row.
     useEffect(() => {
         if (cursorIndex >= 0) virtualizer.scrollToIndex(cursorIndex);
     }, [cursorIndex, virtualizer]);
-
-    // Scroll to the top when the view changes, such as another mailbox or another search. In a scrolled list, a big
-    // change in the number of rows otherwise leaves the virtual window out of step with the scroll offset, and the list
-    // shows blank until the user scrolls. The reset has to happen on the new rows, not while they load. A search swaps
-    // its results in place and the scroller stays mounted, so a scroll to the top while the list is briefly empty
-    // doesn't stick once the new rows mount. So a resetKey change only marks the reset, and the first render with rows
-    // sets the container's scrollTop, which the virtualizer follows.
-    const lastResetKey = useRef(resetKey);
-    const pendingScrollReset = useRef(false);
-    if (lastResetKey.current !== resetKey) {
-        lastResetKey.current = resetKey;
-        pendingScrollReset.current = true;
-    }
-    useEffect(() => {
-        if (pendingScrollReset.current && orderedEmails.length > 0) {
-            pendingScrollReset.current = false;
-            tableRef.current?.scrollTo({ top: 0 });
-        }
-    }, [orderedEmails]);
 
     // Scrolling and j and k both draw the last rows, so the next page loads as they near the end, or at once when a change
     // emptied the rows. Never after a failed load, which would be asked for again forever.
@@ -189,14 +174,8 @@ export function EmailList({
         reclaimFocus: !isComposing,
         cursorIndex,
         onCursorChange: setCursorIndex,
-        // The menu key opens the menu at the row, which carries the virtualizer's data-index. The hook scrolls a row
-        // out of the window in and calls this a frame later, once the row is drawn. The list is only a fallback.
-        onMenu: (email, index) => {
-            const list = tableRef.current;
-            const row = list?.querySelector(`[data-index="${index}"]`);
-            const anchor = row instanceof HTMLElement ? row : list;
-            if (anchor) openBelow(anchor, email);
-        },
+        // The menu key opens the menu at the row, as a right-click would.
+        onMenu: (email, _index, anchor) => openBelow(anchor, email),
     });
 
     const contextRows = contextMenu.item
@@ -225,7 +204,7 @@ export function EmailList({
             {notice && <p className="shrink-0 border-b app-gutter-x py-2 text-xs text-muted-foreground">{notice}</p>}
             <div className="flex-1 overflow-y-auto outline-none" tabIndex={0} onKeyDown={handleKeyDown} ref={tableRef}>
                 {orderedEmails.length > 0 ? (
-                    <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+                    <div style={spacerStyle}>
                         {virtualItems.map((vi) => {
                             const email = orderedEmails[vi.index];
                             const index = vi.index;
@@ -235,13 +214,7 @@ export function EmailList({
                             const correspondent = email.mailbox === MAILBOX_SENT ? email.toShort : email.fromShort;
 
                             return (
-                                <div
-                                    key={email.id}
-                                    data-index={index}
-                                    ref={virtualizer.measureElement}
-                                    className="absolute inset-x-0 top-0"
-                                    style={{ transform: `translateY(${vi.start}px)` }}
-                                >
+                                <div key={email.id} {...rowProps(vi)}>
                                     <div
                                         className={cn(
                                             'relative flex items-start py-2 app-gutter-x eigen-list-item',

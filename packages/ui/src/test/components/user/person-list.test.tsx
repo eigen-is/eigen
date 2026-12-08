@@ -1,14 +1,35 @@
 // A person list with a menu gives each row a ⋮ button that opens it. A mouse user sees the button on hover only. Tab
 // skips it, since the list's menu key, Shift+F10 or the ContextMenu key, opens the menu of the row under the cursor.
 // The open row has the stripe and the wash, and the cursor on another row the stripe only, as in Mail. An open menu
-// shows its row as it is now, such as a contact a label toggle just changed.
-import { expect, test } from 'bun:test';
+// shows its row as it is now, such as a contact a label toggle just changed. A letter's first row carries its header.
+// A long list draws only the rows in view, and a key that moves the cursor out of them draws the cursor's row. A
+// search shows its results from the top.
+import { afterAll, expect, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { menuRows } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
+
+// happy-dom lays nothing out, and the virtualizer draws no row in a scroller 0 px tall, measures every row 0 px tall
+// and scrolls no further than a content 0 px tall. Every happy-dom window shares one HTMLElement class, so afterAll
+// puts back its own getters and drops the one it inherits from Element. The prototype is held here, as the window's
+// globals are gone by the time afterAll runs.
+const elementPrototype = HTMLElement.prototype;
+const stubs = { clientHeight: 600, offsetHeight: 60, scrollHeight: 100_000 };
+const originals = Object.keys(stubs).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(elementPrototype, key)] as const,
+);
+for (const [key, height] of Object.entries(stubs)) {
+    Object.defineProperty(elementPrototype, key, { configurable: true, get: () => height });
+}
+afterAll(() => {
+    for (const [key, descriptor] of originals) {
+        if (descriptor) Object.defineProperty(elementPrototype, key, descriptor);
+        else Reflect.deleteProperty(elementPrototype, key);
+    }
+});
 
 const { act, createElement, useState } = await import('react');
 const { DropdownMenuItem } = await import('../../../components/dropdown-menu');
@@ -57,7 +78,7 @@ test('each row’s ⋮ shows on hover only, Tab skips it, and a click opens that
 test('the menu key opens the menu of the row under the cursor, at that row', async () => {
     const container = await renderList('grace');
     const list = container.querySelector('[tabindex="0"]');
-    const row = container.querySelectorAll('.eigen-list-item')[1];
+    const row = container.querySelector('[data-index="1"]');
     if (!list || !(row instanceof HTMLElement)) throw new Error('no list');
     row.getBoundingClientRect = () => new DOMRect(0, 40, 320, 48);
     const event = new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true });
@@ -139,4 +160,93 @@ test('an open menu follows its row as the list changes under it', async () => {
     });
     await act(async () => rename('Grace Hopper'));
     expect(menuRows()).toEqual(['Menu of Grace Hopper']);
+});
+
+test('a long list draws only the rows near the view', async () => {
+    const people = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` }));
+    const { container } = await renderInDocument(
+        createElement(PersonList<Person>, {
+            items: people,
+            searchQuery: '',
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        }),
+    );
+    const drawn = container.querySelectorAll('.eigen-list-item').length;
+    expect(drawn).toBeGreaterThan(0);
+    expect(drawn).toBeLessThan(50);
+});
+
+test('a letter’s first row carries its header, ruled off from the letter above', async () => {
+    const { container } = await renderInDocument(
+        createElement(PersonList<Person>, {
+            items: ['Ada', 'Alan', 'Bob', 'Carl', 'Cleo'].map((name) => ({ id: name, name })),
+            searchQuery: '',
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        }),
+    );
+    const headers = [...container.querySelectorAll('[data-index]')].map((row) => row.querySelector('h2'));
+    expect(headers.map((header) => header?.textContent)).toEqual(['A', undefined, 'B', 'C', undefined]);
+    const ruled = headers.filter((header) => header !== null).map((header) => header.parentElement?.classList);
+    expect(ruled.map((classes) => classes?.contains('border-t'))).toEqual([false, true, true]);
+});
+
+test('End on a long list draws the last row under the cursor', async () => {
+    const people = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` }));
+    const { container } = await renderInDocument(
+        createElement(PersonList<Person>, {
+            items: people,
+            searchQuery: '',
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        }),
+    );
+    const list = container.querySelector('[tabindex="0"]');
+    if (!list) throw new Error('no list');
+    await act(async () => {
+        list.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    });
+    // happy-dom moves scrollTop on scrollTo but sends no scroll event, which a browser would.
+    await act(async () => {
+        list.dispatchEvent(new Event('scroll'));
+    });
+    expect(container.querySelector('.eigen-list-item-cursor')?.textContent).toBe('Person 999');
+});
+
+test('a search while scrolled down shows its results from the top', async () => {
+    const people = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` }));
+    let search = (_query: string) => {};
+    function SearchedList() {
+        const [query, setQuery] = useState('');
+        search = setQuery;
+        return createElement(PersonList<Person>, {
+            items: people,
+            searchQuery: query,
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        });
+    }
+    const { container } = await renderInDocument(createElement(SearchedList));
+    const list = container.querySelector('[tabindex="0"]');
+    if (!list) throw new Error('no list');
+    list.scrollTop = 30_000;
+    await act(async () => search('Person 1'));
+    expect(list.scrollTop).toBe(0);
 });

@@ -56,6 +56,7 @@ async function mountListing() {
             getId: (row) => row,
             onSelect: () => {},
             containerRef,
+            scrollToIndex: () => {},
         });
         controls.openMenu = () => menu.openAt(rows[0], 0, 0);
         controls.openPalette = () => setOpen(true);
