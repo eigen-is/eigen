@@ -14,8 +14,9 @@ smtp      inet  n       -       n       -       -       smtpd
 # The auth and message rate limits below are per client IP and per service (per anvil_rate_time_unit,
 # 60s by default); the message limit counts MAIL FROM and answers 450, so a burst is delayed, not lost.
 # They hold for every client: the exceptions default to $mynetworks, and nothing internal submits here.
-# The hard error limit counts errors within one SMTP session.
-# Why these values: docs/MAIL.md § Submission is held to the login's own address.
+# A real client signs in about once per message, so 20 sign-ins a minute is plenty. The hard error limit counts errors
+# within one SMTP session; port 25 keeps the default, where a rejected recipient should not end the session.
+# A -o value can't hold an inline:{} map, so the sender maps ship as regexp: files.
 # Mail a login submits is signed but never spam-scored: only port 25 has rspamd.
 submission inet n       -       n       -       -       smtpd
     -o syslog_name=postfix/submission
