@@ -38,8 +38,8 @@ export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly
 }
 
 // A burst of changes refetches once, 250 ms after its last one and at least every 1.5 s. A change still running under
-// the owner's mutation key holds it, since its own answer comes next. The lists are cancelled before `invalidate`
-// runs: a refetch of a list on its first load would join that load, which may have read before the change.
+// the owner's mutation key holds it, since its own answer comes next. A list's fetch in flight may have read before the
+// change: a shown list's is cancelled, but a first load is waited for, or a steady stream would never let it end.
 export function debounceBulkRefetch(
     mutationKey: (ownerId: string) => QueryKey,
     lists: (ownerId: string) => QueryKey,
@@ -48,7 +48,13 @@ export function debounceBulkRefetch(
     return debouncePerOwner(
         (queryClient, ownerId) => {
             if (queryClient.isMutating({ mutationKey: mutationKey(ownerId) }) > 0) return;
-            void queryClient.cancelQueries({ queryKey: lists(ownerId) }).then(() => invalidate(queryClient, ownerId));
+            const firstLoads = queryClient
+                .getQueryCache()
+                .findAll({ queryKey: lists(ownerId), predicate: (query) => query.state.data === undefined })
+                .map((query) => query.promise?.catch(() => undefined));
+            void Promise.all([cancelLoaded(queryClient, [lists(ownerId)]), ...firstLoads]).then(() =>
+                invalidate(queryClient, ownerId),
+            );
         },
         250,
         1500,
