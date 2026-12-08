@@ -1297,6 +1297,21 @@ describe('GET /settings/users/usage', () => {
         await db.delete(user).where(eq(user.id, 'UnsizedHomeId0000000000000000000'));
     });
 
+    test('a second load counts what changed since the first', async () => {
+        const ctx = await getTestContext();
+        const owner = await createTestUser('usage-fresh@test.eigen.is', 'testpassword123', 'Usage Fresh');
+        const load = async () =>
+            (
+                await assertJson<Record<string, HomeSizeResponse>>(
+                    await authedRequest(ctx.alice.user.sessionToken, '/settings/users/usage'),
+                )
+            )[owner.id]?.drive.default.used;
+        const before = await load();
+        const root = await driveGet(owner.sessionToken, owner.id, 'default', 'root');
+        await driveUpload(owner.sessionToken, owner.id, 'default', root.id, new File(['fresh bytes'], 'fresh.txt'));
+        expect(await load()).toBeGreaterThan(before ?? 0);
+    });
+
     // The admin view sizes from the home's own files, the user's own storage page from their booted
     // home: same paths table, same emails index, same cards and avatars, same quota resolution.
     test('reads the same totals the home itself reports', async () => {
