@@ -1,7 +1,8 @@
 // A mail event carries the changed message's row, so the tab writes it into its cached lists, search hits and open
 // message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
 // the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
-// open copy, and a deleted one leaves every list and takes its part previews with it.
+// open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
+// rows refills the list once it goes quiet, since an empty last page reads as the list's end.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
@@ -47,9 +48,11 @@ function changed(
 const inboxRow = (n: number) =>
     mailRow(`inbox-${String(n).padStart(5, '0')}`, { receivedAt: new Date((1e6 - n) * 1000) });
 
-// An open inbox with every page loaded, counting each page the server is asked for from then on.
-async function openInbox(queryClient: QueryClient) {
+// An open inbox with its first `loaded` pages, counting each page the server is asked for from then on. The server
+// leaves out the messages in `gone`.
+async function openInbox(queryClient: QueryClient, loaded = PAGES) {
     const asked = { pages: 0 };
+    const gone = new Set<string>();
     const observer = new InfiniteQueryObserver<
         EmailSummary[],
         Error,
@@ -60,8 +63,10 @@ async function openInbox(queryClient: QueryClient) {
         queryKey: INBOX,
         queryFn: async ({ pageParam }) => {
             asked.pages++;
-            const from = pageParam * PAGE_SIZE;
-            return from >= PAGES * PAGE_SIZE ? [] : Array.from({ length: PAGE_SIZE }, (_, i) => inboxRow(from + i));
+            const rows = Array.from({ length: PAGES * PAGE_SIZE }, (_, i) => inboxRow(i)).filter(
+                (e) => !gone.has(e.id),
+            );
+            return rows.slice(pageParam * PAGE_SIZE, (pageParam + 1) * PAGE_SIZE);
         },
         initialPageParam: 0,
         getNextPageParam: (lastPage, pages) => (lastPage.length === 0 ? undefined : pages.length),
@@ -69,12 +74,12 @@ async function openInbox(queryClient: QueryClient) {
     });
     const close = observer.subscribe(() => {});
     await advance(0);
-    for (let page = 1; page < PAGES; page++) {
+    for (let page = 1; page < loaded; page++) {
         void observer.fetchNextPage();
         await advance(0);
     }
     asked.pages = 0;
-    return { asked, close };
+    return { asked, gone, close };
 }
 
 function counting(queryClient: QueryClient, key: readonly unknown[]): { count: number } {
@@ -123,6 +128,25 @@ describe('a steady stream of mail changes', () => {
 
         await advance(BURST_MAX_WAIT_MS);
         expect(asked.pages).toBe(0);
+        close();
+    });
+});
+
+describe('a stream that empties the loaded rows', () => {
+    test('fills the list again from the server once it goes quiet', async () => {
+        const queryClient = new QueryClient();
+        const { asked, gone, close } = await openInbox(queryClient, 1);
+
+        for (let n = 0; n < PAGE_SIZE; n++) {
+            gone.add(inboxRow(n).id);
+            const mail = { messageId: inboxRow(n).id, mailbox: MAILBOX_INBOX };
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+        }
+        expect(inboxIds(queryClient)).toEqual([]);
+        await advance(BURST_MAX_WAIT_MS);
+
+        expect(asked.pages).toBe(1);
+        expect(inboxIds(queryClient)[0]).toBe(inboxRow(PAGE_SIZE).id);
         close();
     });
 });

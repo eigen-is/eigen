@@ -2,8 +2,9 @@
 // each message's read flag, pages the inbox, answers a list request with the flags as they stood when it was sent, and
 // answers a read only when the test commits and acknowledges it, sending the tab the event a stored change sends. Every
 // script ends with all requests answered and checks that the cached row says what the server says. A change asks for
-// no list page, however deep the list, unless a list fetch on its way may have read before it or the server refused
-// some of it: then the list reconciles once the changes go quiet and the change is answered. A read sets the search
+// no list page, however deep the list, unless a list fetch on its way may have read before it, the server refused
+// some of it, or it emptied the last loaded page, which reads as the list's end: then the list reconciles once the
+// changes go quiet and the change is answered, so a select-all fills the list again. A read sets the search
 // hit and the open message, and never asks for the open message. A move of more messages than a request takes goes in
 // turns. A refused move puts the rows back with one error, as does the part of one the server could not move. A move
 // into Spam shows there when Spam, loaded before the move, opens again. A delete for good of the open message never
@@ -223,6 +224,11 @@ function cachedIds(queryClient: QueryClient, key: readonly unknown[]): string[] 
         .map((e) => e.id);
 }
 
+// The ids of the server's inbox from `start` up to `end`, in the order it pages them.
+function inboxIds(start: number, end?: number): string[] {
+    return server.inbox.slice(start, end).map((e) => e.id);
+}
+
 function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined {
     const data = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX);
     return data?.pages.flat().find((e) => e.id === id)?.isRead;
@@ -262,7 +268,13 @@ async function openInbox() {
         latest.move.mutate({ ids, mailbox });
         await afterTheRefetchWaits();
     };
-    return { queryClient, latest, markRead, move, unmount };
+    const loadMore = async () => {
+        await act(async () => {
+            void latest.list.fetchNextPage();
+        });
+        await answerLists();
+    };
+    return { queryClient, latest, loadMore, markRead, move, unmount };
 }
 
 describe('a mail read on a list still loading', () => {
@@ -351,14 +363,9 @@ describe('a mail read on a loaded list', () => {
 
     test('opening an unread message on a list 20 pages deep asks for no list page, long after the quiet', async () => {
         server.inbox = Array.from({ length: 20 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
-        const { queryClient, latest, markRead, unmount } = await openInbox();
+        const { queryClient, loadMore, markRead, unmount } = await openInbox();
         await answerLists();
-        for (let page = 1; page < 20; page++) {
-            await act(async () => {
-                void latest.list.fetchNextPage();
-            });
-            await answerLists();
-        }
+        for (let page = 1; page < 20; page++) await loadMore();
         expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX)?.pages).toHaveLength(20);
         const before = server.listRequests;
 
@@ -613,18 +620,19 @@ describe('a search answer on its way when a move patches the results', () => {
     });
 });
 
-describe('a move of every row', () => {
-    test('is one request, and asks for no message and no list', async () => {
-        const { queryClient, move, unmount } = await openInbox();
+describe('a move of every loaded row', () => {
+    test('is one request, and the list fills again from the server once the changes go quiet', async () => {
+        server.inbox = Array.from({ length: 3 * PAGE_SIZE + 50 }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, loadMore, move, unmount } = await openInbox();
         await answerLists();
-        const before = server.listRequests;
+        await loadMore();
+        await loadMore();
 
-        await move([FIRST.id, SECOND.id], 'Junk');
+        await move(inboxIds(0, 3 * PAGE_SIZE), 'Junk');
         await answerAllLists();
 
         expect(server.requests).toEqual(['PUT /message/move']);
-        expect(server.listRequests).toBe(before);
-        expect(cachedIds(queryClient, INBOX)).toEqual([]);
+        expect(cachedIds(queryClient, INBOX)).toEqual(inboxIds(3 * PAGE_SIZE));
         await unmount();
     });
 
@@ -654,6 +662,38 @@ describe('a move of every row', () => {
         expect(server.listRequests).toBe(before + 1);
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved"]);
+        await unmount();
+    });
+});
+
+describe('a move of part of the loaded rows', () => {
+    test('that empties the last loaded page leaves a list that loads more once the changes go quiet', async () => {
+        server.inbox = Array.from({ length: 4 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, loadMore, move, unmount } = await openInbox();
+        await answerLists();
+        await loadMore();
+
+        await move(inboxIds(PAGE_SIZE, 2 * PAGE_SIZE), 'Junk');
+        await answerAllLists();
+        await loadMore();
+
+        expect(cachedIds(queryClient, INBOX)).toEqual([...inboxIds(0, PAGE_SIZE), ...inboxIds(2 * PAGE_SIZE)]);
+        await unmount();
+    });
+
+    test('that leaves rows on the last loaded page asks for no list, even when it empties a page before it', async () => {
+        server.inbox = Array.from({ length: 3 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
+        const { queryClient, loadMore, move, unmount } = await openInbox();
+        await answerLists();
+        await loadMore();
+        const before = server.listRequests;
+
+        await move(inboxIds(0, PAGE_SIZE + 10), 'Junk');
+        await answerAllLists();
+        await afterTheRefetchWaits();
+
+        expect(server.listRequests).toBe(before);
+        expect(cachedIds(queryClient, INBOX)).toEqual(inboxIds(PAGE_SIZE + 10, 2 * PAGE_SIZE));
         await unmount();
     });
 });

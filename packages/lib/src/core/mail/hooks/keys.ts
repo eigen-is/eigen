@@ -48,10 +48,11 @@ export const mailboxKeys = {
 
 // Every change of this tab and every event of the stream. The folder counts and the search are one request each, so
 // they refetch once per burst and keep up with a long sync. The patches keep the lists current, so a list refetches
-// only to heal one: when a list fetch on its way may have read before the change, or this tab's change failed.
-export function invalidateMailChanged(queryClient: QueryClient, ownerId: string, failed = false): void {
+// only to heal one: when a list fetch on its way may have read before the change, or when the caller can't trust the
+// cache to page on, such as after a failed change or a patch that emptied a list's last page.
+export function invalidateMailChanged(queryClient: QueryClient, ownerId: string, reconcile = false): void {
     refetchCountsSoon(queryClient, ownerId);
-    if (failed || queryClient.isFetching({ queryKey: emailKeys.lists(ownerId) }) > 0) {
+    if (reconcile || queryClient.isFetching({ queryKey: emailKeys.lists(ownerId) }) > 0) {
         reconcileListsWhenQuiet(queryClient, ownerId);
     }
 }
@@ -98,13 +99,14 @@ export type EmailPatch = 'remove' | Partial<EmailFlags>;
 
 // One pass over every loaded page of every list and the search results, since a message may sit in any of them, and
 // for a flag change over the open messages too. What doesn't change keeps its reference, so nothing renders again, and
-// a query that doesn't change isn't set: TanStack marks set data fresh, which would drop a reload that was due.
+// a query that doesn't change isn't set: TanStack marks set data fresh, which would drop a reload that was due. Says
+// whether it emptied a list's last page.
 export function patchEmails(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[],
     patch: EmailPatch,
-): void {
+): boolean {
     const named = new Set<unknown>(ids);
     const patchRows = <T extends EmailSummary>(rows: T[]): T[] => {
         if (!rows.some((e) => named.has(e.id))) return rows;
@@ -112,10 +114,14 @@ export function patchEmails(
         const next = rows.map((e) => (named.has(e.id) ? withFlags(e, patch) : e));
         return next.some((e, i) => e !== rows[i]) ? next : rows;
     };
+    let emptied = false;
     queryClient.setQueriesData<InfiniteData<EmailSummary[]>>({ queryKey: emailKeys.lists(ownerId) }, (data) => {
         if (!data) return undefined;
         const pages = data.pages.map(patchRows);
-        return pages.some((page, i) => page !== data.pages[i]) ? { ...data, pages } : undefined;
+        if (pages.every((page, i) => page === data.pages[i])) return undefined;
+        const next = { ...data, pages };
+        emptied ||= emptiesLastPage(data, next);
+        return next;
     });
     queryClient.setQueriesData<SearchResponse>({ queryKey: searchKeys.owner(ownerId) }, (data) => {
         if (!data) return undefined;
@@ -123,18 +129,22 @@ export function patchEmails(
         return mail === data.mail ? undefined : { ...data, mail };
     });
     if (patch !== 'remove') patchDetailFlags(queryClient, ownerId, ids, patch);
+    return emptied;
 }
 
 // A message as it is after a change elsewhere, from the stream. It leaves every other list, and its own takes it at
 // its place in the server's order, but only among the loaded rows or at the end of a list that ended, so every page
-// still ends where the server's would. A search hit takes it in place, and the cached message its flags.
-export function upsertEmail(queryClient: QueryClient, ownerId: string, row: EmailSummary): void {
+// still ends where the server's would. A search hit takes it in place, and the cached message its flags. Says whether
+// it emptied a list's last page.
+export function upsertEmail(queryClient: QueryClient, ownerId: string, row: EmailSummary): boolean {
     const own = hashKey(emailKeys.list(ownerId, row.mailbox));
+    let emptied = false;
     for (const query of queryClient.getQueryCache().findAll({ queryKey: emailKeys.lists(ownerId) })) {
-        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(
-            query.queryKey,
-            (data) => data && (query.queryHash === own ? placeRow(data, row) : withoutRow(data, row.id)),
-        );
+        queryClient.setQueryData<InfiniteData<EmailSummary[]>>(query.queryKey, (data) => {
+            const next = data && (query.queryHash === own ? placeRow(data, row) : withoutRow(data, row.id));
+            emptied ||= emptiesLastPage(data, next);
+            return next;
+        });
     }
     queryClient.setQueriesData<SearchResponse>({ queryKey: searchKeys.owner(ownerId) }, (data) => {
         const hit = data?.mail.findIndex((e) => e.id === row.id) ?? -1;
@@ -143,6 +153,16 @@ export function upsertEmail(queryClient: QueryClient, ownerId: string, row: Emai
     });
     const { isRead, isFlagged, isDraft, isReplied } = row;
     patchDetailFlags(queryClient, ownerId, [row.id], { isRead, isFlagged, isDraft, isReplied });
+    return emptied;
+}
+
+// The list's paging reads an empty last page as its end, so a patch that empties one hides the server's next page.
+// The server's own empty page had no rows to lose.
+function emptiesLastPage(
+    data: InfiniteData<EmailSummary[]> | undefined,
+    next: InfiniteData<EmailSummary[]> | undefined,
+): boolean {
+    return data?.pages.at(-1)?.length !== 0 && next?.pages.at(-1)?.length === 0;
 }
 
 function patchDetailFlags(
