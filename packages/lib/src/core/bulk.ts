@@ -1,20 +1,34 @@
-// Helpers a domain's change of a whole selection can share on the client: inTurns sends it to a bulk route in turns
-// of at most MAX_BULK_IDS ids, one after another, and gathers what failed into one answer, which
-// reportFailed counts in one toast. cancelLoaded clears the way for the patch a change writes into the cache first.
+// Helpers a domain's change of a whole selection can share on the client, such as Mail's, Contacts' and Drive's.
+// inTurns sends it to a bulk route in turns of at most MAX_BULK_IDS ids, one after another, and gathers what failed
+// into one answer, which reportFailed counts in one toast. cancelLoaded clears the way for the patch a change writes
+// into the cache first.
 
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import { onMutationError } from './api-error';
+import { getErrorMessage, onMutationError } from './api-error';
 
-export async function inTurns(
-    ids: readonly string[],
-    send: (turn: string[]) => Promise<BulkResult>,
+// A turn that fails as a whole fails its own items with its reason, and the next turns still go. Only when every turn
+// fails does its first error throw, as it says best what went wrong.
+export async function inTurns<T extends string | { id: string }>(
+    items: readonly T[],
+    send: (turn: T[]) => Promise<BulkResult>,
 ): Promise<BulkResult> {
     const failed: BulkResult['failed'] = [];
-    for (let i = 0; i < ids.length; i += MAX_BULK_IDS) {
-        failed.push(...(await send(ids.slice(i, i + MAX_BULK_IDS))).failed);
+    let answered = false;
+    let firstError: unknown;
+    for (let i = 0; i < items.length; i += MAX_BULK_IDS) {
+        const turn = items.slice(i, i + MAX_BULK_IDS);
+        try {
+            failed.push(...(await send(turn)).failed);
+            answered = true;
+        } catch (error) {
+            firstError ??= error;
+            const message = getErrorMessage(error);
+            for (const item of turn) failed.push({ id: typeof item === 'string' ? item : item.id, message });
+        }
     }
+    if (!answered && items.length > 0) throw firstError;
     return { failed };
 }
 

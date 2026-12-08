@@ -7,7 +7,6 @@
 import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi, getDriveAppUrl, openDocument } from '@workspace/lib/api';
-import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
@@ -15,6 +14,7 @@ import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
 import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
+import { inTurns } from '../../bulk';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
 import { uploadFiles } from '../upload';
@@ -109,8 +109,8 @@ export class PartialBatchError extends Error {
     }
 }
 
-// One bulk call per drive in turns of MAX_BULK_IDS, the drives at once. When nothing went through, the server's
-// own error says best what went wrong, and a retry sends everything again.
+// One bulk call per drive in turns, the drives at once. When nothing went through, the server's own error says best
+// what went wrong, and a retry sends everything again.
 export async function sendByDrive(
     verb: string,
     items: readonly DrivePath[],
@@ -123,16 +123,19 @@ export async function sendByDrive(
     const errors = new Map<string, unknown>();
     await Promise.all(
         [...Map.groupBy(items, groupOf).values()].map(async (group) => {
-            for (let i = 0; i < group.length; i += MAX_BULK_IDS) {
-                const turn = group.slice(i, i + MAX_BULK_IDS);
-                const ids = turn.map(({ id }) => id);
-                try {
-                    const result = await send(ids, turn[0]);
-                    for (const { id, message } of result.failed) errors.set(id, new BulkRefusalError(message));
-                    succeeded.push(...('copies' in result ? result.copies : turn.filter(({ id }) => !errors.has(id))));
-                } catch (error) {
-                    for (const id of ids) errors.set(id, error);
-                }
+            try {
+                const { failed } = await inTurns(group, async (turn) => {
+                    const result = await send(
+                        turn.map(({ id }) => id),
+                        turn[0],
+                    );
+                    const refused = new Set(result.failed.map(({ id }) => id));
+                    succeeded.push(...('copies' in result ? result.copies : turn.filter(({ id }) => !refused.has(id))));
+                    return result;
+                });
+                for (const { id, message } of failed) errors.set(id, new BulkRefusalError(message));
+            } catch (error) {
+                for (const { id } of group) errors.set(id, error);
             }
         }),
     );
