@@ -1,8 +1,7 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
-import { sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { consumeStream } from '../../lib/core';
@@ -252,12 +251,12 @@ describe('S3 reads that fail', () => {
         await expect(mount.readFile(fileId)).rejects.toMatchObject({ status: 503 });
     });
 
-    // With no hash the copy reads the object instead of copying it inside the bucket.
+    // The bucket cannot copy here, so the copy reads the object.
     test('a copy whose source GET dies midway leaves nothing in tmp/', async () => {
         const rootId = (await mount.getRootFolder())!.id;
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'c.bin', 'application/octet-stream', bytes.length, bytes);
-        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
+        const inBucket = spyOn(mount, 'createFileCopy').mockResolvedValue(null);
         const before = readdirSync(mount.tmpDir);
         fake.faults.set(await mount.getStorageKey(fileId), 'cut');
         await expect(
@@ -270,6 +269,7 @@ describe('S3 reads that fail', () => {
                 TEST_ACTOR,
             ),
         ).rejects.toThrow();
+        inBucket.mockRestore();
         expect(readdirSync(mount.tmpDir)).toEqual(before);
     });
 });
