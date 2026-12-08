@@ -112,6 +112,14 @@ describe('signing in through a login system', () => {
         expect(await firstMountId(extractSessionToken(res.headers), created?.id ?? '')).toBeString();
     });
 
+    test('a first sign-in without a name, or with only spaces, names the member by their address', async () => {
+        for (const name of [undefined, '  ']) {
+            const local = `kim-${crypto.randomUUID()}`;
+            await signInAs(providerId, { sub: crypto.randomUUID(), email: `${local}@${domain}`, name });
+            expect((await getUserByEmail(`${local}@${domain}`))?.name).toBe(local);
+        }
+    });
+
     test('a second sign-in as the same person reuses the account', async () => {
         const profile = { sub: crypto.randomUUID(), email: `eva-${crypto.randomUUID()}@${domain}`, name: 'Eva Stub' };
         await signInAs(providerId, profile);

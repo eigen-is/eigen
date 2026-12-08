@@ -10,7 +10,7 @@ import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -169,8 +169,10 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // A member starts without the SSO mark, whatever a sign-in provider says of the address.
-                    return { data: { emailVerified: false } };
+                    // A login system may send no name. A member starts without the SSO mark, whatever a sign-in provider
+                    // says of the address.
+                    const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
+                    return { data: { name, emailVerified: false } };
                 },
                 // The row is committed, so a failure here must not turn a created account into a 500. No share waits
                 // for a member's account, so only the default team's shares reach it, through the join.

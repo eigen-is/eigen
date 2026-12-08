@@ -4,7 +4,7 @@
 // the session from signInWithScopedPassword, which the demo seeder and the demo entry share.
 
 import { generateId } from '@better-auth/core/utils/id';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -122,7 +122,7 @@ export async function createGuestUser(email: string): Promise<User> {
         .values({
             id: generateId(),
             email,
-            name: email.split('@')[0],
+            name: addressLocalPart(email),
             emailVerified: true,
             role: GUEST_ROLE,
             createdAt: now,

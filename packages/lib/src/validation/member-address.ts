@@ -1,11 +1,15 @@
 // The address a member is known by, from what was typed into a username field, such as the login page's or the admin's
 // Create user dialog's: trimmed and lower-cased, a whole address as typed and a username on the mail domain. And the
-// domain of an address, in lower case as the server stores member domains and a sign-in provider's domain, and whether
-// an address may sign in by SSO.
+// parts of an address: its local part, the name an account gets when nobody gave one, and its domain, in lower case as
+// the server stores member domains and a sign-in provider's domain. And whether an address may sign in by SSO.
 
 export function memberAddress(typed: string, mailDomain: string): string {
     const value = typed.trim();
     return (value.includes('@') ? value : `${value}@${mailDomain}`).toLowerCase();
+}
+
+export function addressLocalPart(address: string): string {
+    return address.slice(0, address.lastIndexOf('@'));
 }
 
 export function addressDomain(address: string): string {
