@@ -68,6 +68,7 @@ const folderLocks = new Map<string, FolderLocks>();
 
 export class Mount {
     public readonly id: string;
+    public readonly ownerId: string;
     public readonly config: MountConfig;
     public storage: StorageBackend;
     public db!: BunSQLiteDatabase<typeof schema>;
@@ -89,7 +90,6 @@ export class Mount {
     // rest of a long background job.
     public readonly downloads = new AbortController();
 
-    private readonly ownerId: string;
     private readonly baseDir: string;
     private readonly getLocalDatabase: LocalDatabaseGetter;
     private readonly extractContent?: ContentExtractor;
