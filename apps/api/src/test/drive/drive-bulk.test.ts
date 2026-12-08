@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -134,7 +134,7 @@ describe('A bulk move', () => {
     });
 
     test('naming no path, more than the cap, or an id longer than a file name is refused', async () => {
-        const tooMany = Array.from({ length: MAX_BULK_PATH_IDS + 1 }, (_, i) => `id-${i}`);
+        const tooMany = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => `id-${i}`);
         const move = (ids: string[]) => driveMove(alice.sessionToken, alice.id, MOUNT, ids, rootId);
         expect((await move([])).status).toBe(422);
         expect((await move(tooMany)).status).toBe(422);

@@ -3,6 +3,7 @@
 // of the server settings. A schema one route uses lives beside that route. They stay in the API, not in the shared lib,
 // so only the backend depends on Elysia's type system.
 
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { S3_NONCURRENT_DAYS_MAX } from '@workspace/lib/constants/s3';
 import type { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
@@ -33,11 +34,9 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
     return t.Optional(t.UnionEnum(values, { default: undefined }));
 }
 
-// The ids a bulk route acts on, in its body: always a list, even of one, and at most the domain's cap. Every id names a
-// file, a folder or a row whose name a file system caps at 255 bytes.
-export function bulkIdsSchema(maxItems: number) {
-    return t.Array(t.String({ maxLength: 255 }), { minItems: 1, maxItems });
-}
+// The ids a bulk route acts on, in its body: always a list, even of one. Every id names a file, a folder or a row whose
+// name a file system caps at 255 bytes.
+export const bulkIdsSchema = t.Array(t.String({ maxLength: 255 }), { minItems: 1, maxItems: MAX_BULK_IDS });
 
 export const attachmentReferenceSchema = t.Object({
     type: t.Literal('reference'),

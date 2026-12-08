@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
-import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEventMailChanged } from '@workspace/lib/types/sse';
@@ -733,12 +733,12 @@ describe('a move of more messages than one request takes', () => {
         const { queryClient, move, unmount } = await openInbox();
         await answerLists();
         const before = server.listRequests;
-        const ids = [FIRST.id, ...Array.from({ length: MAX_BULK_MESSAGE_IDS }, (_, i) => `gone-${i}`)];
+        const ids = [FIRST.id, ...Array.from({ length: MAX_BULK_IDS }, (_, i) => `gone-${i}`)];
 
         await move(ids, 'Junk');
         await answerAllLists();
 
-        expect(server.moveSizes).toEqual([MAX_BULK_MESSAGE_IDS, 1]);
+        expect(server.moveSizes).toEqual([MAX_BULK_IDS, 1]);
         expect(server.listRequests).toBe(before);
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
         await unmount();

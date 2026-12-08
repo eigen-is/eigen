@@ -6,7 +6,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { contactsApi, getContactsExportUrl, getContactsImportUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import type { FileImportSource } from '@workspace/lib/types/file-subject';
@@ -17,16 +17,14 @@ import { useFileDownload } from '../../download';
 import { fetchImportBlob, postImportBytes, reportImportCounts } from '../../transfer';
 import { contactKeys, invalidateContactList } from './keys';
 
-// The export answers with the file itself, so it is a raw fetch download rather than an Eden call. With no
-// mutation to carry a failure, the download reports its own. A selection names its cards, at most
-// MAX_BULK_CONTACT_IDS of them, but a selection of the whole book asks for the book, which has no cap, so a select-all
-// exports a book of any size.
+// The export answers with the file itself, so it is a raw fetch rather than an Eden call, and reports its own failure.
+// A selection of the whole book asks for the book, which has no cap, so a select-all exports a book of any size.
 export function useExportContacts(): {
     exportContacts: (ids?: readonly string[]) => Promise<Headers | null>;
     isExporting: boolean;
 } {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
     const { download, isDownloading } = useFileDownload();
 
@@ -34,10 +32,8 @@ export function useExportContacts(): {
         async (ids?: readonly string[]) => {
             const book = queryClient.getQueryData<Contact[]>(contactKeys.lists(ownerId));
             const picked = ids && ids.length !== book?.length ? ids : undefined;
-            if (picked && picked.length > MAX_BULK_CONTACT_IDS) {
-                onMutationError(
-                    new Error(`Export up to ${MAX_BULK_CONTACT_IDS.toLocaleString('en-US')} contacts at a time`),
-                );
+            if (picked && picked.length > MAX_BULK_IDS) {
+                onMutationError(new Error(`Export up to ${MAX_BULK_IDS.toLocaleString('en-US')} contacts at a time`));
                 return null;
             }
             return download(getContactsExportUrl(ownerId), 'contacts.vcf', {
@@ -52,8 +48,6 @@ export function useExportContacts(): {
     return { exportContacts, isExporting: isDownloading };
 }
 
-// One landing place for every import path: the cards are in the book, so the open list refreshes, and the
-// counts are reported in the wording every counted import shares.
 function reportImport(queryClient: QueryClient, ownerId: string, result: ImportCountsResult): void {
     invalidateContactList(queryClient, ownerId);
     reportImportCounts(result, 'contact');
@@ -63,7 +57,7 @@ function reportImport(queryClient: QueryClient, ownerId: string, result: ImportC
 export function useImportContacts() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: (file: File): Promise<ImportCountsResult> =>
@@ -78,7 +72,7 @@ export function useImportContacts() {
 export function useImportContactsFile() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: async (source: FileImportSource): Promise<ImportCountsResult> => {

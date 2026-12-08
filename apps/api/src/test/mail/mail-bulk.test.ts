@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
-import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
@@ -172,7 +172,7 @@ describe('A bulk move', () => {
     });
 
     test('naming no message, more than the cap, or a name longer than a file name is refused', async () => {
-        const tooMany = Array.from({ length: MAX_BULK_MESSAGE_IDS + 1 }, (_, i) => `id-${i}`);
+        const tooMany = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => `id-${i}`);
         expect((await moveMessages(user.sessionToken, user.id, [], MAILBOX_ARCHIVE)).status).toBe(422);
         expect((await moveMessages(user.sessionToken, user.id, tooMany, MAILBOX_ARCHIVE)).status).toBe(422);
         expect((await moveMessages(user.sessionToken, user.id, ['x'.repeat(256)], MAILBOX_ARCHIVE)).status).toBe(422);

@@ -7,7 +7,7 @@
 import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi, getDriveAppUrl, openDocument } from '@workspace/lib/api';
-import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
@@ -109,7 +109,7 @@ export class PartialBatchError extends Error {
     }
 }
 
-// One bulk call per drive in turns of MAX_BULK_PATH_IDS, the drives at once. When nothing went through, the server's
+// One bulk call per drive in turns of MAX_BULK_IDS, the drives at once. When nothing went through, the server's
 // own error says best what went wrong, and a retry sends everything again.
 export async function sendByDrive(
     verb: string,
@@ -123,8 +123,8 @@ export async function sendByDrive(
     const errors = new Map<string, unknown>();
     await Promise.all(
         [...Map.groupBy(items, groupOf).values()].map(async (group) => {
-            for (let i = 0; i < group.length; i += MAX_BULK_PATH_IDS) {
-                const turn = group.slice(i, i + MAX_BULK_PATH_IDS);
+            for (let i = 0; i < group.length; i += MAX_BULK_IDS) {
+                const turn = group.slice(i, i + MAX_BULK_IDS);
                 const ids = turn.map(({ id }) => id);
                 try {
                     const result = await send(ids, turn[0]);

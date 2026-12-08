@@ -3,7 +3,7 @@
 // those sends only them. A drive whose request fails fails its own items. When every item fails, the server's own
 // error comes back, and one it refused item by item counts as a refusal.
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { MAX_BULK_PATH_IDS } from '../../../../constants/mount';
+import { MAX_BULK_IDS } from '../../../../constants/bulk';
 import type { DrivePath } from '../../../../types/drive';
 import { renderHook } from '../../../render-hook';
 import { installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
@@ -146,9 +146,9 @@ describe.each([
     });
 
     test('a selection over the cap goes in turns', async () => {
-        const many = Array.from({ length: MAX_BULK_PATH_IDS + 1 }, (_, i) => path(`p${i}`));
+        const many = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => path(`p${i}`));
         await run(hook, many);
-        expect(sent.map((request) => request.ids.length)).toEqual([MAX_BULK_PATH_IDS, 1]);
+        expect(sent.map((request) => request.ids.length)).toEqual([MAX_BULK_IDS, 1]);
     });
 
     test('a drive whose request fails fails its own items with its error, and the others go through', async () => {
