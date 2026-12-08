@@ -41,12 +41,9 @@ export type PartHeaders = Pick<
 
 type HeaderLine = { key: string; value: string };
 
-// A name of printable ASCII, as RFC 5322 has it, and space and tab as the only whitespace. Postfix reads a line the same
-// way, so a header it strips, such as a forged Authentication-Results, can't reach us written with a no-break space.
-// The 0xA0 byte also ends a UTF-8 character, such as à or Š, so a Unicode trim would cut a value that ends in one.
-// The value's trailing space and tab are cut by trimSpaceAndTab, since a regex that does it scans a long run of spaces
-// once per space, and a sender can write one.
-const HEADER_LINE = /^[ \t]*([!-9;-~]+)[ \t]*:[ \t]*(.*)$/;
+// A name of printable ASCII and only space and tab around it and its value, as Postfix reads a line, so a header Postfix
+// strips can't reach us spelled with a no-break space. The greedy `.*` keeps the match linear on a long run of spaces.
+const HEADER_LINE = /^[ \t]*([!-9;-~]+)[ \t]*:[ \t]*(.*[^ \t])?[ \t]*$/;
 
 // A display name made only of B-encoded words may decode to a full "Name <addr>" that needs re-parsing.
 const ENCODED_WORDS_ONLY = /^(=\?([^?]+)\?[Bb]\?[^?]*\?=)(\s*=\?([^?]+)\?[Bb]\?[^?]*\?=)*$/;
@@ -128,17 +125,11 @@ function headerLines(head: Buffer): HeaderLine[] {
         if (match) {
             lines.push({
                 key: match[1].toLowerCase(),
-                value: Buffer.from(trimSpaceAndTab(match[2]), 'latin1').toString(),
+                value: Buffer.from(match[2] ?? '', 'latin1').toString(),
             });
         }
     }
     return lines;
-}
-
-function trimSpaceAndTab(value: string): string {
-    let end = value.length;
-    while (end > 0 && (value[end - 1] === ' ' || value[end - 1] === '\t')) end--;
-    return value.slice(0, end);
 }
 
 function parseDate(value: string): Date | undefined {

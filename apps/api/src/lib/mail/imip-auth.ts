@@ -36,9 +36,8 @@ export function domainsAligned(a: string, b: string): boolean {
     return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
 }
 
-// The authserv-id is the first token of the header value, before any version number and the first ';'. It is read as
-// strict ASCII, as OpenDKIM reads it when it strips a forged one: a no-break space or a Kelvin sign would let a
-// header OpenDKIM keeps pass here as ours.
+// The authserv-id is the first token of the header value, before any version number and the first ';'. It is strict
+// ASCII, as OpenDKIM reads it when it strips a forged one.
 function authservIdOf(value: string): string | undefined {
     return /^[ \t]*([A-Za-z0-9.-]+)(?:[ \t]+[0-9]+)?[ \t]*;/.exec(value)?.[1].toLowerCase();
 }

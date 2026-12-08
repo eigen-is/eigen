@@ -243,18 +243,32 @@ describe('Header names and values are read as RFC 5322 writes them', () => {
         expect(mail.subject).toBe('Voilà');
     });
 
-    // Delivery parses on the API's one thread, so a header any sender writes must parse in linear time.
-    test('a value with a long run of spaces parses at once', () => {
-        const subject = `x${' '.repeat(200_000)}y`;
-        const started = performance.now();
-        const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('Subject: Test Subject', `Subject: ${subject}  `)));
-        expect(performance.now() - started).toBeLessThan(1000);
-        expect(mail.subject).toBe(subject);
-    });
-
     test('a space before the colon still names the header', () => {
         const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('Subject: Test Subject', 'Subject : Spaced')));
         expect(mail.subject).toBe('Spaced');
+    });
+});
+
+describe('A header any sender writes parses in linear time', () => {
+    // Delivery parses on the API's one thread. A run four times as long costs about four times as much when parsing is
+    // linear, and sixteen times when it is quadratic.
+    const parseCost = (header: string, run: string, length: number, rounds: number) => {
+        const bytes = Buffer.from(`From: a@example.com\r\n${header}: x${run.repeat(length)}y\r\n\r\nbody`);
+        return {
+            run: () => {
+                for (let i = 0; i < rounds; i++) parseMail(bytes);
+            },
+        };
+    };
+
+    // A bare CR costs more to unfold than a letter, so it needs fewer rounds to clear costRatio's floor.
+    test.each([
+        ['Subject', ' ', 1000],
+        ['Subject', '\r', 100],
+        ['Content-Transfer-Encoding', '(', 1000],
+    ])('a %s with a long run of %j', async (header, run, rounds) => {
+        const ratio = await costRatio(parseCost(header, run, 80_000, rounds), parseCost(header, run, 20_000, rounds));
+        expect(ratio).toBeLessThan(8);
     });
 });
 
@@ -262,26 +276,6 @@ describe('Header names and values are read as RFC 5322 writes them', () => {
 // open + sync. A crafted multi-MB HTML body is a DoS lever. The fix truncates the htmlToText
 // input to a fixed cap: the rendered html stays whole (email readable), the derived text is
 // bounded. Wiring maxHtmlLengthToParse instead would reject the whole parse (footgun).
-describe('A header any sender writes parses in linear time', () => {
-    // Delivery parses on the API's one thread. A run four times as long costs about four times as much when parsing is
-    // linear, and sixteen times when it is quadratic.
-    const parseCost = (header: string, run: string, length: number) => {
-        const bytes = Buffer.from(`From: a@example.com\r\n${header}: x${run.repeat(length)}y\r\n\r\nbody`);
-        return {
-            run: () => {
-                for (let i = 0; i < 500; i++) parseMail(bytes);
-            },
-        };
-    };
-
-    test.each([
-        ['Subject', '\r'],
-        ['Content-Transfer-Encoding', '('],
-    ])('a %s with a long run of %j', async (header, run) => {
-        expect(await costRatio(parseCost(header, run, 80_000), parseCost(header, run, 20_000))).toBeLessThan(8);
-    });
-});
-
 describe('#11 htmlToText DoS cap', () => {
     test('multi-MB single-line HTML body still parses; derived text is bounded', () => {
         const huge = 'A'.repeat(6 * 1024 * 1024);
