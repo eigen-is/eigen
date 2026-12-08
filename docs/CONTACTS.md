@@ -70,7 +70,7 @@ The file is decoded as strict UTF-8, because a lenient decode would store replac
 
 Duplicates are skipped, never merged. A card is skipped when its `UID` is already in the book, or its first email is one any contact already has, including earlier cards in the same file. A group card is left out and counted nowhere, since the client reports every skip as a duplicate and a group is not one. A card that won't parse or that `putCard` refuses counts as failed, and the file continues. Only a quota refusal stops the run, with a 507, because every later card would fail the same way. The cases are pinned in `contacts/contacts-transfer.test.ts`.
 
-Export reads one row at a time, since the whole book's bytes in one query would not scale. It drops every `X-EIGEN-*` line, because the self-link carries the account's id. A whole-book export leaves out group cards, to match import.
+Export reads one row at a time, since the whole book's bytes in one query would not scale. It drops every `X-EIGEN-*` line, because the self-link carries the account's id. A whole-book export leaves out group cards, to match import. An export of a selection takes up to `MAX_BULK_CONTACT_IDS` ids, the cap a delete or a label change has, not the import's card count: an export with no ids already writes the whole book, so a lower cap would protect nothing. Accepted: a selection of more than that answers 422. Reopen if a book that size wants its selection exported, which the whole-book export already serves.
 
 ## The web app writes with the etag its form holds
 

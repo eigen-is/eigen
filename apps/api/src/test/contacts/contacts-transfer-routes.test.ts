@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import type { Contact } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
@@ -101,6 +102,26 @@ describe('Contacts transfer routes', () => {
         expect(res.status).toBe(200);
         expect(res.headers.get('content-disposition')).toContain('contacts.vcf');
         expect(splitVCards(await res.text()).length).toBeGreaterThan(1);
+    });
+
+    test('an export of a selection larger than one import exports every card', async () => {
+        const carol = await createTestUser('vcard-routes-carol@test.eigen.is', DAV_PASSWORD, 'VCard Routes Carol');
+        for (const half of [0, 1]) {
+            const text = Array.from({ length: 750 }, (_, i) =>
+                card(`Bulk ${half}x${i}`, `bulk${half}x${i}@big.example`),
+            );
+            const counts = await assertJson<ImportCountsResult>(await importRequest(carol, text.join('')));
+            expect(counts.imported).toBe(750);
+        }
+        const list = await authedRequest(carol.sessionToken, `/contacts/${carol.id}/contacts`);
+        const ids = (await assertJson<Contact[]>(list))
+            .filter((contact) => contact.firstName === 'Bulk')
+            .map((contact) => contact.id);
+        expect(ids.length).toBe(1500);
+
+        const res = await exportRequest(carol, carol.id, { ids });
+        expect(res.status).toBe(200);
+        expect(splitVCards(await res.text()).length).toBe(1500);
     });
 
     test('raw import returns counts', async () => {

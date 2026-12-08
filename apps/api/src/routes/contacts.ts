@@ -14,7 +14,7 @@ import { CARD_MAX_BYTES } from '../lib/contacts/card-store';
 import { resolveContacts } from '../lib/contacts/get-contacts';
 import { ApiError } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes, setCacheHeaders } from '../lib/core/http';
-import { NOT_A_VCARD_FILE, VCARD_IMPORT_MAX_CARDS } from '../lib/core/transfer';
+import { NOT_A_VCARD_FILE } from '../lib/core/transfer';
 import { readImportSourceBytes } from '../lib/drive';
 import { parseVCardLines, unescapeText } from '../lib/vcard';
 import { betterAuth } from './auth';
@@ -231,8 +231,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             return text;
         },
         {
-            // The same card-count ceiling the import side enforces: one selection can't outgrow one file.
-            body: t.Object({ ids: t.Optional(t.Array(t.String(TEXT), { maxItems: VCARD_IMPORT_MAX_CARDS })) }),
+            body: t.Object({ ids: t.Optional(ContactIdsSchema) }),
             auth: true,
         },
     )
