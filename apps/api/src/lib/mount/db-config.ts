@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 12;
+const CURRENT_VERSION = 13;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -405,6 +405,16 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     CREATE INDEX idx_file_events_path_created ON file_events(pathId, createdAt);
                 `);
                 },
+            },
+            {
+                // The content reindex reads its list of work after every write of a searchable file, which made a bulk
+                // copy read the whole table once per file. The index holds only the rows that list can name.
+                version: 13,
+                up: (db) =>
+                    db.exec(`
+                    CREATE INDEX idx_paths_content_dirty ON paths(contentIndexedAt)
+                        WHERE contentDirty = 1 AND trashedAt IS NULL;
+                `),
             },
         ],
     };
