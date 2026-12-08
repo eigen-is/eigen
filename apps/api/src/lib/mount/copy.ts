@@ -7,13 +7,13 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, isContainerType } from '@workspace/lib/types/drive';
-import { storageGone } from '../core';
 import { copyThumbnail } from '../shared/thumbnails';
-import { isMissingObjectCause, writeTempWithHash } from '../storage';
+import { writeTempWithHash } from '../storage';
 import type { User } from '../user';
 import { isVersionsFolder } from '../versioning/versions-folder';
 import { flushContainerDb } from './document-db';
 import type { Mount } from './mount';
+import { readFreshest } from './temp-files';
 
 // A source path with the paths below it that a copy writes, as they were when the copy began.
 export type CopyTree = { readonly path: DrivePath; readonly children: readonly CopyTree[] };
@@ -130,11 +130,10 @@ async function copyFile(
             if (copyId !== null) return { src: row, copyId };
             // On `local` a rename of a folder above it would otherwise make the file read as gone.
             return source.withTreeShared(async () => {
-                const srcFile = await source.readFile(row.id);
-                if (!srcFile) throw storageGone();
-                const copied = await writeTempWithHash(mount.getTempPath(tempId), srcFile).catch((error: unknown) => {
-                    throw isMissingObjectCause(error) ? storageGone(error.cause) : error;
-                });
+                const storageKey = await source.getStorageKey(row.id);
+                const copied = await readFreshest(source, storageKey, (file) =>
+                    writeTempWithHash(mount.getTempPath(tempId), file),
+                );
                 return { src: row, ...copied };
             });
         });

@@ -111,6 +111,18 @@ describe('Mount.copyPath', () => {
         expect(copied.details?.height).toBe(8);
     });
 
+    // The queue unlinks a staged copy once its upload lands, which can happen between the check and the open.
+    test('copies the stored bytes when the staged copy it found is gone at the open', async () => {
+        const data = Buffer.from('stored bytes');
+        const fileId = await seedFile(mount, rootId, 'staged.txt', 'text/plain', data.length, data);
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
+        const staged = spyOn(mount, 'pendingStagedCopy').mockReturnValue(join(TEST_DIR, 'unlinked-staged-copy'));
+        const copy = mount.copyPath(mount, tree, rootId, 'staged-copy.txt', discard, TEST_ACTOR);
+        const { path: copied } = await copy.finally(() => staged.mockRestore());
+        expect(copied.hash).toBe((await mount.getPath(fileId))!.hash);
+        expect(await (await mount.readFile(copied.id))!.text()).toBe('stored bytes');
+    });
+
     // A copy into another mount reads through the source mount and writes into this one. The history row names the
     // source's owner and mount, not the target's.
     test('copies a thumbnailed file from another mount', async () => {
@@ -372,7 +384,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
     test('of a source whose bytes go during the read answers 410', async () => {
         const data = Buffer.from('lost late');
         const fileId = await seedFile(mount, rootId, 'lost-late.txt', 'text/plain', data.length, data);
-        const read = spyOn(mount, 'readFile').mockResolvedValueOnce(Bun.file(join(TEST_DIR, 'never-written')));
+        const read = spyOn(mount.storage, 'read').mockReturnValueOnce(Bun.file(join(TEST_DIR, 'never-written')));
         try {
             await expect(copyOf(fileId, 'lost-late-copy.txt')).rejects.toMatchObject({ status: 410 });
         } finally {

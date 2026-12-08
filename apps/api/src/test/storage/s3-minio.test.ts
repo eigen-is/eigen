@@ -571,7 +571,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const fileId = await seedFile(mount, rootId, "odd.é+ (1)!'", 'text/plain', data.length, data);
         createdKeys.push(await mount.getStorageKey(fileId));
         const tree = await mount.listCopy(await mount.getActivePath(fileId));
-        const read = spyOn(mount, 'readFile');
+        const read = spyOn(mount.storage, 'read');
         let copied: DrivePath;
         try {
             ({ path: copied } = await mount.copyPath(mount, tree, rootId, 'odd copy.é+ (1)!', discard, TEST_ACTOR));

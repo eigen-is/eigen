@@ -26,36 +26,42 @@ export async function downloadToTemp(mount: Mount, pathId: string, tempId: strin
         // A -wal that survived the cleanup would be replayed into the fresh main file.
         if (fs.existsSync(`${tempPath}-wal`))
             throw new Error(`[Mount] download ${storageKey}: stale ${tempPath}-wal could not be removed`);
-        // Freshest first, like readKey: bytes saved during an outage exist only as their staged copy.
-        const staged = mount.pendingStagedCopy(storageKey);
-        if (staged) {
-            try {
-                await replaceTempFrom(mount, tempId, Bun.file(staged));
-                return tempPath;
-            } catch (err) {
-                // The queue unlinks a staged copy once its upload landed, which may happen during the
-                // read. The bytes are in the bucket by then, so the download below gets them.
-                if (!isMissingObjectCause(err)) {
-                    console.error(`[Mount] download of staged ${storageKey} failed:`, err);
-                    throw err;
-                }
-            }
-        }
         const start = Bun.nanoseconds();
-        let size: number;
-        try {
-            size = await replaceTempFrom(mount, tempId, mount.storage.read(storageKey));
-        } catch (err) {
-            console.error(`[Mount] download ${storageKey} failed:`, err);
-            // Only a missing object in the GET body is a 410. A raw error is local, such as the tmp/ write, so
-            // it stays a 500 even as an ENOENT.
-            if (isMissingObjectCause(err)) throw storageGone(err.cause);
-            throw err;
-        }
+        const size = await readFreshest(mount, storageKey, (file) => replaceTempFrom(mount, tempId, file)).catch(
+            (err: unknown) => {
+                console.error(`[Mount] download ${storageKey} failed:`, err);
+                throw err;
+            },
+        );
         const ms = (Bun.nanoseconds() - start) / 1_000_000;
         console.log(`[timing] Mount.download ${storageKey} ${(size / 1024) | 0}KB ${ms.toFixed(1)}ms`);
         return tempPath;
     });
+}
+
+// Hands `read` the freshest bytes of a key, as readKey picks them: bytes saved during an outage exist only as their
+// staged copy. The queue unlinks a staged copy once its upload landed, which may happen before the read opens it; the
+// bytes are in the bucket by then, so the stored object is read instead.
+export async function readFreshest<T>(
+    mount: Mount,
+    storageKey: string,
+    read: (file: StorageFile) => Promise<T>,
+): Promise<T> {
+    const staged = mount.pendingStagedCopy(storageKey);
+    if (staged) {
+        try {
+            return await read(Bun.file(staged));
+        } catch (err) {
+            if (!isMissingObjectCause(err)) throw err;
+        }
+    }
+    try {
+        return await read(mount.storage.read(storageKey));
+    } catch (err) {
+        // Only a missing object in the GET body is a 410. A raw error is local, such as a tmp/ write, so it stays a
+        // 500 even as an ENOENT.
+        throw isMissingObjectCause(err) ? storageGone(err.cause) : err;
+    }
 }
 
 // Through a side file, because the next open would adopt a truncated file at the temp path as crash recovery.
