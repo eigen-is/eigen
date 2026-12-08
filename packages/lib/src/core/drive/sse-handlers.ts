@@ -37,10 +37,7 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// A burst, such as 500 files dropped into a team folder or a trash of 500 items emptied, sends every open
-// tab of every member one event per item. Each invalidation restarts the open listing's fetch, and 500
-// fetches per tab trip the server's per-IP rate limit, which the tabs of one office share. So the listings
-// refetch once, after the burst, and every few seconds while a long upload goes on.
+// A burst sends one event per item, so what lists paths refetches once per burst per owner.
 const oncePerBurst = (invalidate: (queryClient: QueryClient, ownerId: string) => void) =>
     debouncePerOwner(invalidate, 250, BURST_MAX_WAIT_MS);
 
