@@ -1,11 +1,43 @@
 // The /login route every app builds: its `redirect` param is the page a sign-in goes on to, the full URL the `_auth`
 // guard wrote, so a script URL or another site in it becomes the start page, and a visitor who already has a session
-// lands on a page of Eigen's own.
-import { expect, test } from 'bun:test';
-import { isRedirect } from '@tanstack/react-router';
+// lands on a page of Eigen's own. A failed SSO sign-in's code is read once and leaves the URL, so a reload doesn't show
+// it again.
+import { afterAll, expect, mock, test } from 'bun:test';
+import {
+    createMemoryHistory,
+    createRootRouteWithContext,
+    createRoute,
+    createRouter,
+    isRedirect,
+    RouterProvider,
+} from '@tanstack/react-router';
+import { createElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
+import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
+
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ isAuthenticated: false }),
+    usePasswordSignIn: () => ({ mutateAsync: async () => {} }),
+    useSsoSignIn: () => ({ mutateAsync: async () => {}, mutate: () => {}, isPending: false }),
+}));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({
+        data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains: [] },
+        isPending: false,
+    }),
+    useDemoMode: () => false,
+}));
+afterAll(() => {
+    mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@workspace/lib/public', () => realPublic);
+});
 
 const { createLoginRouteOptions } = await import('../../../../components/layout/pages/login-route');
 
@@ -55,8 +87,23 @@ test("a signed-in visitor goes on without a failed sign-in's code", async () => 
     expect(isRedirect(inApp) && inApp.options.search).toBeUndefined();
 });
 
-test("a failed sign-in's code stays in the search, and its free-text description does not", () => {
+test("a failed sign-in's code is read from the search, and its free-text description is not", () => {
     expect(
         options.validateSearch.parse({ redirect: '/box/sent', error: 'account not linked', error_description: 'x' }),
     ).toEqual({ redirect: '/box/sent', error: 'account not linked' });
+});
+
+test("a failed sign-in's code shows its sentence and leaves the URL, the rest of the search kept", async () => {
+    const root = createRootRouteWithContext<{ auth: { isAuthenticated: boolean } }>()();
+    const login = createRoute({ getParentRoute: () => root, path: '/login', ...createLoginRouteOptions() });
+    const router = createRouter({
+        routeTree: root.addChildren([login]),
+        history: createMemoryHistory({ initialEntries: ['/login?redirect=%2Fbox%2Fsent&error=access_denied'] }),
+        context: { auth: { isAuthenticated: false } },
+    });
+    await router.load();
+    const { unmount } = await renderInDocument(createElement(RouterProvider, { router }));
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Sign-in was cancelled.');
+    expect(router.state.location.search).toEqual({ redirect: '/box/sent' });
+    await unmount();
 });
