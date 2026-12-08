@@ -530,6 +530,23 @@ describe('the owner routes for sign-in providers', () => {
         }
     });
 
+    test('a provider removed while its check waits for DNS proves nothing and deletes no guest', async () => {
+        const provider = await add(newDomain());
+        const guest = await createGuestUser(`gus-${crypto.randomUUID()}@${provider.domain}`);
+        const token = (await dnsStep(provider.providerId)).record?.value ?? '';
+        const lookup = spyOn(dns.Resolver.prototype, 'resolveTxt').mockImplementation(async () => {
+            getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, provider.providerId)).run();
+            return [[token]];
+        });
+        try {
+            expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(404);
+        } finally {
+            lookup.mockRestore();
+        }
+        expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(false);
+        expect(await getUserById(guest.id)).not.toBeNull();
+    });
+
     test('the record may also read name=token', async () => {
         const provider = await add(newDomain());
         const step = await dnsStep(provider.providerId);
