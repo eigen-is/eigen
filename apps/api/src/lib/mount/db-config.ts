@@ -407,8 +407,7 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 },
             },
             {
-                // The content reindex reads its list of work after every write of a searchable file, which made a bulk
-                // copy read the whole table once per file. The index holds only the rows that list can name.
+                // The content reindex reads only the rows this index holds.
                 version: 13,
                 up: (db) =>
                     db.exec(`

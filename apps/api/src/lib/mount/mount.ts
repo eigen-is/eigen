@@ -392,7 +392,7 @@ export class Mount {
     }
 
     // One chain per id, in the order given, each from the root down. An id with no row gets [].
-    public async getBreadcrumbs(pathIds: string[]): Promise<DrivePath[][]> {
+    public async getBreadcrumbs(pathIds: readonly string[]): Promise<DrivePath[][]> {
         if (pathIds.length === 0) return [];
         const rows = await this.db
             .select()
