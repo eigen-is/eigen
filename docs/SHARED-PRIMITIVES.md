@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2602 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2604 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (343)
+## Hooks (345)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -456,6 +456,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `usePasswordSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useRequestGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useSsoSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `useTwoFactorEnabled` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useValidateInviteToken` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |
 | `useVerifyBackupCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useVerifyGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
@@ -741,6 +742,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useListVirtualizer` | `@workspace/ui/hooks/use-list-virtualizer` | packages/ui/src/hooks/use-list-virtualizer.ts |
 | `useLongPress` | `@workspace/ui/hooks/use-long-press` | packages/ui/src/hooks/use-long-press.ts |
 | `usePointerDrag` | `@workspace/ui/hooks/use-pointer-drag` | packages/ui/src/hooks/use-pointer-drag.ts |
+| `useReturnedSsoError` | `@workspace/ui/hooks/use-returned-sso-error` | packages/ui/src/hooks/use-returned-sso-error.ts |
 | `useScrollToIndex` | `@workspace/ui/hooks/use-scroll-to-index` | packages/ui/src/hooks/use-scroll-to-index.ts |
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
