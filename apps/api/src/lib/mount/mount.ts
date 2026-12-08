@@ -44,7 +44,7 @@ import {
 } from './helpers';
 import type { FolderLocks } from './locks';
 import { folderLocks } from './locks';
-import { buildStorageKey, MAX_FOLDER_DEPTH, validateName } from './names';
+import { buildStorageKey, MAX_FOLDER_DEPTH, TRASH_DIR, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
 import * as searchIndex from './search-index';
@@ -158,7 +158,7 @@ export class Mount {
         if (!passive) {
             const dirs = [this.thumbsDir, this.previewsDir];
             if (this.isRemote) dirs.push(this.stagingDir);
-            if (this.isPathBased) dirs.push(path.join(this.dataDir, '.trash'));
+            if (this.isPathBased) dirs.push(path.join(this.dataDir, TRASH_DIR));
             for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
         }
 
@@ -325,13 +325,13 @@ export class Mount {
     }
 
     public async getChildByName(parentId: string, name: string): Promise<DrivePath | null> {
-        const row = this.findLiveChild(parentId, name.normalize('NFC'));
+        const row = this.findLiveChild(parentId, name);
         return row ? this.toDrivePath(row) : null;
     }
 
     // Synchronous, so a create can check a name and reserve it with no await in between.
     public hasLiveChild(parentId: string, name: string): boolean {
-        return this.findLiveChild(parentId, name.normalize('NFC')) !== null;
+        return this.findLiveChild(parentId, name) !== null;
     }
 
     public liveChildNames(parentId: string): string[] {
@@ -460,7 +460,11 @@ export class Mount {
             .select()
             .from(paths)
             .where(
-                and(eq(paths.parentId, parentId), sql`LOWER(${paths.name}) = LOWER(${name})`, isNull(paths.trashedAt)),
+                and(
+                    eq(paths.parentId, parentId),
+                    sql`LOWER(${paths.name}) = LOWER(${name.normalize('NFC')})`,
+                    isNull(paths.trashedAt),
+                ),
             )
             .get();
         return row ?? null;

@@ -60,7 +60,10 @@ export function buildStorageKey(id: string, name: string): string {
     return id;
 }
 
+// The folder under data/ that holds the bytes of trashed items on a path-based mount.
+export const TRASH_DIR = '.trash';
+
 // Where trashPath moves a trash root's bytes on a path-based mount, and what it writes into the row's `file`.
 export function trashStorageKey(id: string, name: string): string {
-    return `.trash/${buildStorageKey(id, name)}`;
+    return `${TRASH_DIR}/${buildStorageKey(id, name)}`;
 }
