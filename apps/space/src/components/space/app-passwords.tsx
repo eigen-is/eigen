@@ -36,7 +36,7 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
     const { data: passwords } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
-    const confirmSignIn = useSsoSignIn(window.location.href);
+    const confirmSignIn = useSsoSignIn({ confirm: true });
     const { pending, run } = useDialogPending();
     const deleteDialog = useDialogValue<{ id: string; name: string }>();
     const deleting = deleteDialog.value;

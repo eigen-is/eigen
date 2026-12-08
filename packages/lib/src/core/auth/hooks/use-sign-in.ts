@@ -95,16 +95,16 @@ export function usePasswordSignIn() {
     });
 }
 
-// `next` is a signed-in page that confirms with SSO, and the sign-in comes back to it.
-export function useSsoSignIn(next?: string) {
+// The sign-in comes back to this page. A confirm from a signed-in page asks the provider to sign the person in again,
+// since one that still has a session would confirm without asking anything.
+export function useSsoSignIn({ confirm = false } = {}) {
     return useMutation({
         mutationFn: async (start: { domain: string } | { email: string }) => {
-            const page = withoutSsoError(next ?? window.location.href).href;
-            // A provider that still has a session would confirm without asking anything.
-            const confirm = next === undefined ? {} : { additionalParams: { prompt: 'login' } };
+            const page = withoutSsoError(window.location.href).href;
+            const prompt = confirm ? { additionalParams: { prompt: 'login' } } : {};
             const { data, error } = await authClient.$fetch<{ url: string }>('/sign-in/sso', {
                 method: 'POST',
-                body: { ...start, callbackURL: page, errorCallbackURL: page, ...confirm },
+                body: { ...start, callbackURL: page, errorCallbackURL: page, ...prompt },
             });
             if (error) {
                 const message = SSO_START_REFUSALS.get(error.status) ?? error.message;

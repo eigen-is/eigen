@@ -5,6 +5,7 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
 
@@ -103,12 +104,12 @@ test('no connection is a toast', async () => {
     expect(toasts).toEqual(['Login failed']);
 });
 
-// The SSO start's answer for a sign-in by SSO, from the page at `at`, and where the page went then. A
-// load never resolves, so the start is given a moment.
+// The SSO start's answer for a sign-in by SSO, from the page at `at`, and where the page went then. A load never
+// resolves, so the start is done once it failed or the page went.
 async function startSso(
     start: { domain: string } | { email: string },
     at = 'http://localhost:3000/space/login',
-    next?: string,
+    options?: { confirm: boolean },
 ): Promise<{ error: unknown; loaded: string }> {
     let href = at;
     Object.defineProperty(window.location, 'href', {
@@ -118,11 +119,14 @@ async function startSso(
             href = value;
         },
     });
-    const { latest, unmount } = await renderHook(() => useSsoSignIn(next), new QueryClient());
-    const error = await Promise.race([
-        latest.mutateAsync(start).catch((caught: unknown) => caught),
-        new Promise((resolve) => setTimeout(resolve, 20)),
-    ]);
+    const { latest, unmount } = await renderHook(() => useSsoSignIn(options), new QueryClient());
+    let failed = false;
+    let error: unknown;
+    latest.mutateAsync(start).catch((caught: unknown) => {
+        failed = true;
+        error = caught;
+    });
+    await waitUntil(() => failed || href !== at, 'the SSO start to fail or load the next page');
     await unmount();
     Reflect.deleteProperty(window.location, 'href');
     return { error, loaded: href };
@@ -159,7 +163,7 @@ test('a confirm from a signed-in page asks for a new login, and returns to that 
     const withOldError = `${services}?error=access_denied&error_description=Evil#keys`;
     ssoAnswer = async () => ({ data: { url: 'https://login.acme.example/authorize?state=1' }, error: null });
 
-    const { loaded } = await startSso({ email: 'anouk@acme.example' }, withOldError, withOldError);
+    const { loaded } = await startSso({ email: 'anouk@acme.example' }, withOldError, { confirm: true });
 
     expect(ssoSent).toEqual([
         {
@@ -208,17 +212,23 @@ test("a load the browser's Back undoes from its cache settles, so the form's but
     });
     const listen = spyOn(window, 'addEventListener');
     const unlisten = spyOn(window, 'removeEventListener');
-    const settled = (promise: Promise<unknown>) =>
-        Promise.race([promise.then(() => 'settled'), new Promise((resolve) => setTimeout(resolve, 20, 'pending'))]);
+    let settled = false;
+    // A settled load has run its callback by the next task.
+    const nextTask = () => new Promise((resolve) => setTimeout(resolve));
 
-    const loading = loadIntoSession('https://login.acme.example/authorize?state=1');
+    loadIntoSession('https://login.acme.example/authorize?state=1').then(() => {
+        settled = true;
+    });
     expect(href).toBe('https://login.acme.example/authorize?state=1');
-    expect(await settled(loading)).toBe('pending');
+    await nextTask();
+    expect(settled).toBe(false);
     // A page that shows for the first time, as this one may while it still loads, is no return from the cache.
     window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: false }));
-    expect(await settled(loading)).toBe('pending');
+    await nextTask();
+    expect(settled).toBe(false);
     window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
-    expect(await settled(loading)).toBe('settled');
+    await nextTask();
+    expect(settled).toBe(true);
     // Each load stops listening once it settled, so a page the browser brings back again and again collects none.
     const [handler] = listen.mock.calls.filter(([type]) => type === 'pageshow').map(([, added]) => added);
     expect(unlisten.mock.calls.some(([type, removed]) => type === 'pageshow' && removed === handler)).toBe(true);
