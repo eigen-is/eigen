@@ -266,7 +266,9 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         const file = seedMaildirFile(user.id, box, `${Date.now()}.unread`, makeEml('Read in a mail app'), {
             flags: '',
         });
-        const [{ id }] = await mail.mailboxGet(box);
+        const {
+            emails: [{ id }],
+        } = await mail.mailboxGet(box);
         renameSync(file, `${file}S`);
         const tab = await collectSSE(user.id);
         let res: Response;
@@ -278,7 +280,7 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
 
         expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         const changed = tab.events.filter(
-            (event) => event.type === SSEventType.MAIL_FLAGS_CHANGED && event.mail.messageId === id,
+            (event) => event.type === SSEventType.MAIL_FLAGS_CHANGED && 'email' in event && event.email.id === id,
         );
         expect(changed.length).toBe(1);
         expect(mail.messageGetSummary(id)?.isRead).toBe(true);
