@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { storageGone } from '../core';
+import { LocalFilesystem, storageGone } from '../core';
 import type { StorageFile } from '../storage';
 import { isMissingObjectCause, writeTempWithHash } from '../storage';
 import type { Mount } from './mount';
@@ -64,7 +64,7 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     let size: number;
     try {
         ({ size } = await writeTempWithHash(mount.getTempPath(sideId), source, { signal: mount.downloads.signal }));
-        fs.renameSync(mount.getTempPath(sideId), mount.getTempPath(tempId));
+        await new LocalFilesystem(mount.tmpDir).rename(mount.getTempPath(sideId), mount.getTempPath(tempId));
     } catch (err) {
         await mount.cleanupTemp(sideId);
         throw err;
