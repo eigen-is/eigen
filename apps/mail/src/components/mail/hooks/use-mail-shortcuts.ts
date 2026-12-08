@@ -251,9 +251,9 @@ export function useMailShortcuts({
     useHotkey({ key: '!', shift: true }, () => runDestructive('spam'), { enabled });
     // Delete and Backspace listen only on surfaceRef: every dialog portals to the body, so a key there never deletes
     // the message behind it.
-    const deleteKeysEnabled = !isComposing && !helpOpen;
-    useHotkey('Delete', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
-    useHotkey('Backspace', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
+    const platformKeysEnabled = !isComposing && !helpOpen;
+    useHotkey('Delete', () => runDestructive('delete'), { enabled: platformKeysEnabled, target: surfaceRef });
+    useHotkey('Backspace', () => runDestructive('delete'), { enabled: platformKeysEnabled, target: surfaceRef });
 
     // ] and [ archive and move to a fixed neighbor, whatever autoAdvance says.
     const archiveAndAdvance = (direction: 'newer' | 'older') => {
@@ -327,7 +327,7 @@ export function useMailShortcuts({
     useHotkey('Z', () => undoLast(), { enabled });
     // The platform's undo key works without the opt-in, as Delete does. A text field keeps its own undo, which the
     // library would otherwise take for a Mod key.
-    useHotkey(UNDO_HOTKEY, () => undoLast(), { enabled: deleteKeysEnabled, target: surfaceRef, ignoreInputs: true });
+    useHotkey(UNDO_HOTKEY, () => undoLast(), { enabled: platformKeysEnabled, target: surfaceRef, ignoreInputs: true });
 
     const reply = (handler: (emailId: string) => void) => {
         const id = open && openEmailId ? openEmailId : cursorId;
