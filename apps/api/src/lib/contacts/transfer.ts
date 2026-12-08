@@ -19,21 +19,20 @@ import type { ParsedCard, VCardLine } from '../vcard/types';
 import type { Contacts } from './contacts';
 import * as davStore from './dav-store';
 import * as schema from './schema';
-import { buildContactsChangedEvent } from './sse-events';
 
 // X-EIGEN-ID carries the account's uuid, which no export may hand out.
 const isEigenName = (name: string) => name.startsWith('X-EIGEN-');
 
 // A whole-book export leaves out groups, as import does. Every line but Eigen's own is written from its source bytes.
 export async function exportCards(contacts: Contacts, ids?: readonly string[]): Promise<string> {
-    const targets =
-        ids ??
-        contacts.db
-            .select({ id: schema.contacts.id })
-            .from(schema.contacts)
-            .where(eq(schema.contacts.isGroup, false))
-            .all()
-            .map((row) => row.id);
+    const targets = ids
+        ? [...new Set(ids)]
+        : contacts.db
+              .select({ id: schema.contacts.id })
+              .from(schema.contacts)
+              .where(eq(schema.contacts.isGroup, false))
+              .all()
+              .map((row) => row.id);
 
     const cards: string[] = [];
     for (const id of targets) {
@@ -43,7 +42,7 @@ export async function exportCards(contacts: Contacts, ids?: readonly string[]): 
             .from(schema.contacts)
             .where(eq(schema.contacts.id, id))
             .get();
-        if (!row) throw new ApiError(404, 'Contact not found');
+        if (!row) continue;
         let lines: VCardLine[];
         try {
             lines = parseVCardLines(new TextDecoder().decode(row.vcard));
@@ -135,7 +134,7 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
             }
         }
     } finally {
-        if (result.imported > 0) contacts.home.broadcast(buildContactsChangedEvent());
+        if (result.imported > 0) contacts.announceChanged();
     }
     return result;
 }

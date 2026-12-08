@@ -4,19 +4,20 @@
 // a phone goes through the same write lock, quota check and events. It is a part of the Home and closes with it.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Address, Contact, CreateContactInput } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { ManagedDatabase, PutResourceResult, ResourcePreconditions } from '../core';
-import { ApiError, computeResourceEtag, LocalFilesystem, newSyncGen, payloadTooLarge } from '../core';
+import { ApiError, computeResourceEtag, inChunks, LocalFilesystem, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
 import { getOrgOwner } from '../user';
@@ -29,6 +30,7 @@ import type { CardProjection, CardRowInput, PurgedCard, Tx } from './card-store'
 import {
     avatarNameOf,
     CARD_MAX_BYTES,
+    CARDS_PER_CHUNK,
     CONTACT_ROW,
     cardBytes,
     indexCard,
@@ -41,7 +43,7 @@ import { CONTACTS_DB_CONFIG } from './db-config';
 import * as labels from './labels';
 import { dbRowToContact, toData } from './mappers';
 import * as schema from './schema';
-import { buildContactEvent, buildLabelEvent } from './sse-events';
+import { buildContactEvent, buildContactsChangedEvent, buildLabelEvent } from './sse-events';
 import * as transfer from './transfer';
 
 const DEFAULT_LABELS = [
@@ -50,6 +52,9 @@ const DEFAULT_LABELS = [
     { name: 'Work', color: EIGEN_ACCENT_COLORS_SHUFFLED[2].value },
     { name: 'Important', color: EIGEN_ACCENT_COLORS_SHUFFLED[3].value },
 ] as const;
+
+const SELF_DELETE = "You can't delete your own card";
+const DELETE_FAILED = "This contact couldn't be deleted";
 
 function isBlankAddress(a: Address): boolean {
     return (
@@ -185,6 +190,11 @@ export class Contacts {
         this.home.broadcast(buildContactEvent(type, contactId));
     }
 
+    // A bulk write sends this one event instead of one per card.
+    public announceChanged(): void {
+        this.home.broadcast(buildContactsChangedEvent());
+    }
+
     public emitLabel(type: Parameters<typeof buildLabelEvent>[0], labelId: string): void {
         this.home.broadcast(buildLabelEvent(type, labelId));
     }
@@ -195,13 +205,6 @@ export class Contacts {
             .where(eq(schema.book.id, 1))
             .run();
         return tx.select({ ctag: schema.book.ctag }).from(schema.book).where(eq(schema.book.id, 1)).all()[0].ctag;
-    }
-
-    private tombstone(tx: Tx, uri: string, ctag: number): void {
-        tx.insert(schema.contactTombstones)
-            .values({ uri, deletedAtCtag: ctag })
-            .onConflictDoUpdate({ target: schema.contactTombstones.uri, set: { deletedAtCtag: ctag } })
-            .run();
     }
 
     // One transaction, so the ctag bump, the blob, the label junction and the tombstone clear settle together.
@@ -231,43 +234,53 @@ export class Contacts {
         cache: () => Promise<string>;
     }): Promise<string> {
         if (opts.row.vcard.byteLength > CARD_MAX_BYTES) throw payloadTooLarge();
-        if (this.meteredIngest) {
-            await enforceHomeDataQuota(this.home.user.id, opts.row.vcard.byteLength, opts.creditBytes);
-        }
+        await this.enforceQuota(opts.row.vcard.byteLength, opts.creditBytes);
         const avatar = await opts.cache();
         this.commitCard({ row: { ...opts.row, data: { ...opts.row.data, avatar } }, categories: opts.categories });
         return avatar;
     }
 
-    // Callers hold the write lock, have run their own guards, and announce the deletion once they let go of it.
-    public async purgeCard(row: PurgedCard): Promise<void> {
+    // `creditBytes` is what the write replaces, so a rewrite is charged only its growth, as QUOTA.md's edit grace says.
+    public async enforceQuota(addBytes: number, creditBytes: number): Promise<void> {
+        if (this.meteredIngest) await enforceHomeDataQuota(this.home.user.id, addBytes, creditBytes);
+    }
+
+    // One transaction and one ctag for all the rows, so a sync sees them go together. The caller holds the write lock
+    // and announces once it lets go.
+    public async purgeCards(rows: readonly PurgedCard[]): Promise<void> {
+        const ids = rows.map((row) => row.id);
         const removed = this.db.transaction((tx) => {
             const [{ size }] = tx
-                .select({ size: cardBytes })
+                .select({ size: sql<number>`COALESCE(SUM(${cardBytes}), 0)` })
                 .from(schema.contacts)
-                .where(eq(schema.contacts.id, row.id))
+                .where(inArray(schema.contacts.id, ids))
                 .all();
             const ctag = this.bumpCtag(tx);
-            tx.delete(schema.contacts).where(eq(schema.contacts.id, row.id)).run();
-            this.tombstone(tx, row.uri, ctag);
+            tx.delete(schema.contacts).where(inArray(schema.contacts.id, ids)).run();
+            tx.insert(schema.contactTombstones)
+                .values(rows.map((row) => ({ uri: row.uri, deletedAtCtag: ctag })))
+                .onConflictDoUpdate({ target: schema.contactTombstones.uri, set: { deletedAtCtag: ctag } })
+                .run();
             return size;
         });
-
         this.cardsBytes -= removed;
-        const avatarName = row.data?.avatar ? avatarNameOf(row.data.avatar) : undefined;
-        if (avatarName) {
-            const avatarPath = `${PATHS.CONTACTS.AVATARS}/${avatarName}`;
-            try {
-                const avatarSize = await this.storage.size(avatarPath);
-                if (avatarSize !== null) {
-                    await this.storage.unlink(avatarPath);
-                    this.avatarsBytes -= avatarSize;
+
+        await Promise.all(
+            rows.map(async (row) => {
+                if (!row.data?.avatar) return;
+                const avatarName = avatarNameOf(row.data.avatar);
+                const avatarPath = `${PATHS.CONTACTS.AVATARS}/${avatarName}`;
+                try {
+                    const avatarSize = await this.storage.size(avatarPath);
+                    if (avatarSize !== null) {
+                        await this.storage.unlink(avatarPath);
+                        this.avatarsBytes -= avatarSize;
+                    }
+                } catch (e) {
+                    console.error(`contacts: failed to delete derived avatar ${avatarName}:`, e);
                 }
-            } catch (e) {
-                // The card and index deletion are already committed; a derived-cache failure is cleanup-only.
-                console.error(`contacts: failed to delete derived avatar ${avatarName}:`, e);
-            }
-        }
+            }),
+        );
     }
 
     // --- Contacts ---
@@ -283,19 +296,15 @@ export class Contacts {
         return claimed ? '' : eigenId;
     }
 
-    private labelNamesFor(labelIds: string[]): string[] {
-        return labels.labelNamesFor(this, labelIds);
-    }
-
     public async addContact(contact: CreateContactInput): Promise<string> {
         return this.writeLock.run(async () => {
             normalizeContactInput(contact);
 
             const id = crypto.randomUUID();
             const uri = `${id}.vcf`;
-            const categories = this.labelNamesFor(contact.labels ?? []);
+            const categories = labels.labelNamesFor(this, contact.labels ?? []);
             // Throws when a staged avatar was swept: a create with a vanished upload must fail, not drop the photo silently.
-            const staged = await this.resolveStagedAvatar(contact.avatar);
+            const staged = await avatars.resolveStagedAvatar(this, contact.avatar);
 
             const bytes = new TextEncoder().encode(
                 createVCard(
@@ -333,7 +342,7 @@ export class Contacts {
                 },
                 categories,
                 // The projection stores the promoted webp's hashed URL, or '' when there is no photo.
-                cache: async () => (staged ? this.promoteAvatarCache(id, staged) : ''),
+                cache: async () => (staged ? avatars.promoteAvatarCache(this, id, staged) : ''),
             });
 
             this.announce(SSEventType.CONTACT_CREATED, id);
@@ -379,7 +388,7 @@ export class Contacts {
             }
 
             const card = parseVCard(new TextDecoder().decode(row.vcard));
-            const categories = this.labelNamesFor(contact.labels ?? []);
+            const categories = labels.labelNamesFor(this, contact.labels ?? []);
             // REST is a full replacement and the merge is value-keyed, so unchanged values keep their bytes; X-EIGEN-ID is not REST-owned.
             const edits: CardEdits = {
                 firstName: contact.firstName.trim(),
@@ -398,7 +407,7 @@ export class Contacts {
             let staged: StagedAvatarPair | null = null;
             if (avatarChanged) {
                 if (contact.avatar) {
-                    staged = await this.resolveStagedAvatar(contact.avatar);
+                    staged = await avatars.resolveStagedAvatar(this, contact.avatar);
                 }
                 edits.photo = staged?.embed ?? null;
             }
@@ -423,7 +432,7 @@ export class Contacts {
                 // An unchanged photo keeps the stored URL; a changed one promotes the staged webp, or clears it.
                 cache: async () => {
                     if (!avatarChanged) return contact.avatar ?? '';
-                    return staged ? this.promoteAvatarCache(id, staged) : '';
+                    return staged ? avatars.promoteAvatarCache(this, id, staged) : '';
                 },
             });
 
@@ -439,23 +448,34 @@ export class Contacts {
         });
     }
 
-    public async deleteContact(id: string, expectedEtag?: string): Promise<void> {
-        const deleted = await this.writeLock.run(async () => {
-            const row = this.db.select(PURGED_CARD).from(schema.contacts).where(eq(schema.contacts.id, id)).get();
-            // Idempotent, and the etag is not evaluated for a resource that no longer exists.
-            if (!row) return null;
-            if (row.eigenId === this.home.user.id) {
-                throw new ApiError(400, 'You cannot delete yourself');
+    public async deleteContacts(ids: readonly string[]): Promise<BulkResult> {
+        const failed: BulkResult['failed'] = [];
+        let deleted = false;
+        await this.writeLock.run(async () => {
+            for await (const chunk of inChunks([...new Set(ids)], CARDS_PER_CHUNK)) {
+                const rows = this.db
+                    .select(PURGED_CARD)
+                    .from(schema.contacts)
+                    .where(inArray(schema.contacts.id, chunk))
+                    .all();
+                const doomed: PurgedCard[] = [];
+                for (const row of rows) {
+                    if (row.eigenId === this.home.user.id) failed.push({ id: row.id, message: SELF_DELETE });
+                    else doomed.push(row);
+                }
+                if (doomed.length === 0) continue;
+                try {
+                    await this.purgeCards(doomed);
+                    deleted = true;
+                } catch (e) {
+                    console.error('contacts: deleting a chunk of cards failed', e);
+                    failed.push(...doomed.map((row) => ({ id: row.id, message: DELETE_FAILED })));
+                }
             }
-            if (expectedEtag !== undefined && expectedEtag !== row.etag) {
-                throw new ApiError(412, 'Contact was changed elsewhere');
-            }
-
-            await this.purgeCard(row);
-            return row.id;
         });
 
-        if (deleted) this.announce(SSEventType.CONTACT_DELETED, deleted);
+        if (deleted) this.announceChanged();
+        return { failed };
     }
 
     // --- Labels ---
@@ -474,6 +494,10 @@ export class Contacts {
 
     public async deleteLabel(id: string): Promise<void> {
         return labels.deleteLabel(this, id);
+    }
+
+    public async setContactLabel(ids: readonly string[], labelId: string, labeled: boolean): Promise<BulkResult> {
+        return labels.setContactLabel(this, ids, labelId, labeled);
     }
 
     public async getContactById(id: string): Promise<Contact | null> {
@@ -518,14 +542,6 @@ export class Contacts {
 
     public async downloadAvatar(filename: string): Promise<ArrayBuffer | null> {
         return avatars.downloadAvatar(this, filename);
-    }
-
-    private async resolveStagedAvatar(stagedUrl: string | undefined): Promise<StagedAvatarPair | null> {
-        return avatars.resolveStagedAvatar(this, stagedUrl);
-    }
-
-    private async promoteAvatarCache(contactId: string, staged: StagedAvatarPair): Promise<string> {
-        return avatars.promoteAvatarCache(this, contactId, staged);
     }
 
     private selfRow() {

@@ -274,7 +274,7 @@ describe('Contacts label membership (CATEGORIES)', () => {
             .where(eq(contactsSchema.contactsToLabels.contactId, first))
             .all();
         expect(links.map((l) => l.labelId)).toEqual([labelId]);
-        expect(broadcasts.some((e) => e.type === SSEventType.CONTACT_UPDATED)).toBe(true);
+        expect(broadcasts.filter((e) => e.type === SSEventType.CONTACTS_CHANGED)).toHaveLength(1);
     });
 
     test('a card whose bytes do not parse is skipped by a rename, and every other member is rewritten', async () => {
@@ -403,7 +403,7 @@ describe('Contacts label membership (CATEGORIES)', () => {
         expect(await cardTextOf(contacts, row.uri)).toBe(cardBefore);
         const after = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, contactId)).get()!;
         expect(after.etag).toBe(row.etag);
-        expect(broadcasts.some((e) => e.type === SSEventType.CONTACT_UPDATED)).toBe(false);
+        expect(broadcasts.some((e) => e.type === SSEventType.CONTACTS_CHANGED)).toBe(false);
     });
 
     test('deleting a label removes it from member cards and keeps co-labels', async () => {
@@ -435,6 +435,6 @@ describe('Contacts label membership (CATEGORIES)', () => {
             .where(eq(contactsSchema.contactsToLabels.contactId, contactId))
             .all();
         expect(links.map((l) => l.labelId)).toEqual([familyId]);
-        expect(broadcasts.some((e) => e.type === SSEventType.CONTACT_UPDATED)).toBe(true);
+        expect(broadcasts.filter((e) => e.type === SSEventType.CONTACTS_CHANGED)).toHaveLength(1);
     });
 });

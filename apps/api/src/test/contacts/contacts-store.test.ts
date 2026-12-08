@@ -97,7 +97,7 @@ describe('deleting a contact', () => {
         const bytesBefore = await contacts.size();
         const ctagBefore = db.select().from(contactsSchema.book).get()!.ctag;
 
-        await contacts.deleteContact(id);
+        await contacts.deleteContacts([id]);
 
         expect(await contacts.getCard(row.uri)).toBeNull();
         expect(db.select().from(contactsSchema.book).get()!.ctag).toBeGreaterThan(ctagBefore);
@@ -114,7 +114,7 @@ describe('deleting a contact', () => {
         expect(await contacts.size()).toBe(bytesBefore - row.vcard.byteLength);
     });
 
-    test('a delete whose transaction throws leaves the row, ctag, tombstones and bytes untouched', async () => {
+    test('a delete whose transaction throws reports the card and leaves the row, ctag, tombstones and bytes', async () => {
         const { instance: contacts } = await makeContacts();
         const db = contacts.db;
         const id = await contacts.addContact(validContact({ firstName: 'Keep', email: ['keep@example.com'] }));
@@ -125,7 +125,9 @@ describe('deleting a contact', () => {
 
         const restore = breakTransaction(contacts);
         try {
-            await expect(contacts.deleteContact(id)).rejects.toThrow('transaction boom');
+            expect(await contacts.deleteContacts([id])).toEqual({
+                failed: [{ id, message: "This contact couldn't be deleted" }],
+            });
         } finally {
             restore();
         }
@@ -143,7 +145,7 @@ describe('deleting a contact', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Gone', email: ['gone@example.com'] }));
         const row = rowOf(db, id);
 
-        await contacts.deleteContact(id);
+        await contacts.deleteContacts([id]);
         const ctagAfterDelete = db.select().from(contactsSchema.book).get()!.ctag;
         const tombstone = db
             .select()
@@ -152,7 +154,7 @@ describe('deleting a contact', () => {
             .get()!;
 
         // REST delete is idempotent, unlike the DAV one: an unknown id changes nothing at all.
-        await contacts.deleteContact(id);
+        await contacts.deleteContacts([id]);
 
         expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(ctagAfterDelete);
         expect(
@@ -306,7 +308,7 @@ describe('owner-contact seeding (one-shot latch)', () => {
             expect(seeded).toBeTruthy();
             expect(ownerSeededFlag(db)).toBe(1);
 
-            await contacts.deleteContact(seeded.id);
+            await contacts.deleteContacts([seeded.id]);
             await contacts.init();
 
             // The latch outlives the card: the user meant to remove it, so no init may put it back.

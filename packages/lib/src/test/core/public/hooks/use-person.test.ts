@@ -1,6 +1,7 @@
 // How usePerson shows each kind of reference, for a signed-in viewer and for a visitor on a public link, with the
 // lookup routes and the viewer's address book answered by a fake fetch, and when the caller's own name, photo and
-// address for the person count: for an address or no reference only, after the viewer's card.
+// address for the person count: for an address or no reference only, after the viewer's card. An address has
+// something to show before the lookup answers, so it never reads as loading; a member's id does.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
@@ -70,14 +71,18 @@ const CARDS = [
 ];
 
 let asked: string[] = [];
+// While held, the lookup never answers.
+let lookupHeld = false;
 
 beforeEach(() => {
     asked = [];
+    lookupHeld = false;
     const impl = Object.assign(
         async (input: URL | RequestInfo, init?: RequestInit) => {
             const url = String(input instanceof Request ? input.url : input);
             asked.push(new URL(url).pathname);
             const ids: string[] = init?.body ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [];
+            if (url.endsWith('/users/lookup') && lookupHeld) return new Promise<Response>(() => {});
             if (url.endsWith('/users/lookup'))
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
             if (url.endsWith('/p/users')) {
@@ -102,6 +107,22 @@ async function shown(
     given: { name?: string; avatar?: string; email?: string } = {},
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
+    const { act } = await import('react');
+    const { seen, unmount } = await render(reference, given, queryClient);
+    await waitUntil(() => seen.latest?.isLoading === false && queryClient.isFetching() === 0, `${reference} to load`);
+    // An address never reads as loading, so the render of the lookup's answer, a turn after it lands, is waited for too.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await unmount();
+    const latest = seen.latest;
+    if (!latest) throw new Error('never rendered');
+    return { displayName: latest.displayName, resolvedEmail: latest.resolvedEmail, avatarSrc: latest.avatarSrc };
+}
+
+async function render(
+    reference: Reference | undefined,
+    given: { name?: string; avatar?: string; email?: string },
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
     const { act, createElement } = await import('react');
     const { createRoot } = await import('react-dom/client');
     const { QueryClientProvider } = await import('@tanstack/react-query');
@@ -116,11 +137,7 @@ async function shown(
     await act(async () => {
         root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
     });
-    await waitUntil(() => seen.latest?.isLoading === false, `${reference} to load`);
-    await act(() => root.unmount());
-    const latest = seen.latest;
-    if (!latest) throw new Error('never rendered');
-    return { displayName: latest.displayName, resolvedEmail: latest.resolvedEmail, avatarSrc: latest.avatarSrc };
+    return { seen, unmount: () => act(() => root.unmount()) };
 }
 
 describe('usePerson, signed in', () => {
@@ -161,6 +178,22 @@ describe('usePerson, signed in', () => {
 
     test("a team shows the team's name", async () => {
         expect(await shown(TEAM)).toMatchObject({ displayName: 'Design', avatarSrc: `${API_HOST}/p/avatar/${TEAM}` });
+    });
+});
+
+describe('usePerson before the lookup answers', () => {
+    test("an address is not loading and shows the caller's name", async () => {
+        lookupHeld = true;
+        const { seen, unmount } = await render(OUTSIDER, { name: 'Jan' });
+        expect(seen.latest).toMatchObject({ isLoading: false, displayName: 'Jan' });
+        await unmount();
+    });
+
+    test("a member's id is loading", async () => {
+        lookupHeld = true;
+        const { seen, unmount } = await render(ANNA, {});
+        expect(seen.latest?.isLoading).toBe(true);
+        await unmount();
     });
 });
 

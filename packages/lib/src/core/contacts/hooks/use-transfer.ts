@@ -6,6 +6,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { contactsApi, getContactsExportUrl, getContactsImportUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
+import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
+import type { Contact } from '@workspace/lib/types/contact';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import type { FileImportSource } from '@workspace/lib/types/file-subject';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
@@ -13,26 +15,38 @@ import { useCallback } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { useFileDownload } from '../../download';
 import { fetchImportBlob, postImportBytes, reportImportCounts } from '../../transfer';
-import { invalidateContactList } from './keys';
+import { contactKeys, invalidateContactList } from './keys';
 
 // The export answers with the file itself, so it is a raw fetch download rather than an Eden call. With no
-// mutation to carry a failure, the download reports its own.
+// mutation to carry a failure, the download reports its own. A selection names its cards, at most
+// MAX_BULK_CONTACT_IDS of them, but a selection of the whole book asks for the book, which has no cap, so a select-all
+// exports a book of any size.
 export function useExportContacts(): {
     exportContacts: (ids?: readonly string[]) => Promise<Headers | null>;
     isExporting: boolean;
 } {
     const { user } = useAuth();
     const ownerId = user?.id || '';
+    const queryClient = useQueryClient();
     const { download, isDownloading } = useFileDownload();
 
     const exportContacts = useCallback(
-        (ids?: readonly string[]) =>
-            download(getContactsExportUrl(ownerId), 'contacts.vcf', {
+        async (ids?: readonly string[]) => {
+            const book = queryClient.getQueryData<Contact[]>(contactKeys.lists(ownerId));
+            const picked = ids && ids.length !== book?.length ? ids : undefined;
+            if (picked && picked.length > MAX_BULK_CONTACT_IDS) {
+                onMutationError(
+                    new Error(`Export up to ${MAX_BULK_CONTACT_IDS.toLocaleString('en-US')} contacts at a time`),
+                );
+                return null;
+            }
+            return download(getContactsExportUrl(ownerId), 'contacts.vcf', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify(ids ? { ids } : {}),
-            }),
-        [download, ownerId],
+                body: JSON.stringify(picked ? { ids: picked } : {}),
+            });
+        },
+        [download, ownerId, queryClient],
     );
 
     return { exportContacts, isExporting: isDownloading };

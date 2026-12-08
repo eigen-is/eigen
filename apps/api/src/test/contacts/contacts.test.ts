@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
@@ -6,6 +7,12 @@ import { getHome } from '../../lib/home';
 import { getUserById, updateUser } from '../../lib/user';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+
+// A card reads back through the list, the one read of a card the web app makes.
+async function readContact(token: string, ownerId: string, id: string): Promise<Contact> {
+    const list = await assertJson<Contact[]>(await authedRequest(token, `/contacts/${ownerId}/contacts`));
+    return findOrFail(list, (c) => c.id === id);
+}
 
 describe('Contacts', () => {
     let ctx: TestContext;
@@ -46,21 +53,8 @@ describe('Contacts', () => {
             contactId = charlie.id;
         });
 
-        test('get contact by id', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const data = await assertJson<Contact>(res);
-            expect(data.firstName).toBe('Charlie');
-        });
-
         test('update contact', async () => {
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const before = await assertJson<Contact>(beforeRes);
+            const before = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
 
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -79,27 +73,21 @@ describe('Contacts', () => {
             );
             expect(res.status).toBe(200);
 
-            const getRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const updated = await assertJson<Contact>(getRes);
+            const updated = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
             expect(updated.lastName).toBe('Updated');
         });
 
         test('delete contact', async () => {
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-            );
-            const before = await assertJson<Contact>(beforeRes);
-
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}?etag=${encodeURIComponent(before.etag)}`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [contactId] }),
+                },
             );
-            expect(res.status).toBe(200);
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
 
             const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
             const contacts = await assertJson<Contact[]>(listRes);
@@ -107,13 +95,16 @@ describe('Contacts', () => {
         });
 
         test('delete contact is idempotent for non-existing contact', async () => {
-            // The row is already gone, so the etag is never evaluated — any value still yields a 200 no-op.
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}?etag=x`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [contactId] }),
+                },
             );
-            expect(res.status).toBe(200);
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         });
     });
 
@@ -130,8 +121,7 @@ describe('Contacts', () => {
                 body: JSON.stringify({ firstName: 'C0', lastName: 'Notes', email: ['c0@test.eigen.is'], phone: [] }),
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
-            const beforeRes = await authedRequest(token, `${base}/${id}`);
-            const etag = (await assertJson<Contact>(beforeRes)).etag;
+            const { etag } = await readContact(token, ctx.alice.user.id, id);
 
             const putRes = await authedRequest(token, `${base}/${id}`, {
                 method: 'PUT',
@@ -179,8 +169,7 @@ describe('Contacts', () => {
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
 
-            const beforeRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`);
-            const staleEtag = (await assertJson<Contact>(beforeRes)).etag;
+            const staleEtag = (await readContact(token, ctx.alice.user.id, id)).etag;
 
             const first = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`, {
                 method: 'PUT',
@@ -226,7 +215,7 @@ describe('Contacts', () => {
                 }),
             });
             const id = (await createRes.text()).replace(/^"|"$/g, '');
-            const loaded = await assertJson<Contact>(await authedRequest(token, `${url}/${id}`));
+            const loaded = await readContact(token, ctx.alice.user.id, id);
 
             const save = (lastName: string) =>
                 authedRequest(token, `${url}/${id}`, {
@@ -243,35 +232,9 @@ describe('Contacts', () => {
             const [first, second] = await Promise.all([save('First'), save('Second')]);
 
             expect([first.status, second.status].sort()).toEqual([200, 412]);
-            const stored = await assertJson<Contact>(await authedRequest(token, `${url}/${id}`));
+            const stored = await readContact(token, ctx.alice.user.id, id);
             expect(stored.lastName).toBe(first.status === 200 ? 'First' : 'Second');
             expect(stored.etag).not.toBe(loaded.etag);
-        });
-
-        test('deleting an existing contact with a wrong etag is rejected with 412', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Wrong',
-                    lastName: 'Etag',
-                    email: ['wrong-etag@test.eigen.is'],
-                    phone: [],
-                }),
-            });
-            const id = (await createRes.text()).replace(/^"|"$/g, '');
-
-            const del = await authedRequest(
-                token,
-                `/contacts/${ctx.alice.user.id}/contacts/${id}?etag=not-the-real-etag`,
-                { method: 'DELETE' },
-            );
-            expect(del.status).toBe(412);
-
-            // A precondition failure must leave the contact intact.
-            const stillThere = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`);
-            expect((await assertJson<Contact>(stillThere)).id).toBe(id);
         });
     });
 
@@ -479,9 +442,6 @@ describe('Contacts', () => {
             const listRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`);
             const all = await assertJson<Contact[]>(listRes);
             expect(findOrFail(all, (c) => c.id === roundTripContactId).labels).toEqual([roundTripLabelId]);
-
-            const byIdRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${roundTripContactId}`);
-            expect((await assertJson<Contact>(byIdRes)).labels).toEqual([roundTripLabelId]);
         });
     });
 
@@ -549,7 +509,7 @@ describe('Contacts', () => {
                 });
                 expect(create.status).toBe(507);
 
-                const fat = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
+                const fat = await readContact(token, ctx.alice.user.id, fatId);
                 const grow = await authedRequest(token, `${url}/${fatId}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
@@ -568,7 +528,7 @@ describe('Contacts', () => {
                 });
                 expect(edit.status).toBe(200);
 
-                const edited = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
+                const edited = await readContact(token, ctx.alice.user.id, fatId);
                 const shrink = await authedRequest(token, `${url}/${fatId}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
@@ -577,9 +537,10 @@ describe('Contacts', () => {
                 expect(shrink.status).toBe(200);
             } finally {
                 await updateServerSettings({ quotas: { homeDataMaxMB: originalMaxMB } });
-                const left = await assertJson<Contact>(await authedRequest(token, `${url}/${fatId}`));
-                await authedRequest(token, `${url}/${fatId}?etag=${encodeURIComponent(left.etag)}`, {
-                    method: 'DELETE',
+                await authedRequest(token, `${url}/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [fatId] }),
                 });
             }
         });
@@ -603,12 +564,24 @@ describe('Contacts', () => {
 
             const deleteRes = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${me.id}?etag=${encodeURIComponent(me.etag)}`,
-                { method: 'DELETE' },
+                `/contacts/${ctx.alice.user.id}/contacts/delete`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: [me.id] }),
+                },
             );
 
-            expect(deleteRes.status).toBe(400);
-            expect(await deleteRes.text()).toContain('You cannot delete yourself');
+            expect(await assertJson<BulkResult>(deleteRes)).toEqual({
+                failed: [{ id: me.id, message: "You can't delete your own card" }],
+            });
+            expect(
+                (
+                    await assertJson<Contact>(
+                        await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`),
+                    )
+                ).id,
+            ).toBe(me.id);
         });
 
         test('editing her own card renames Alice across the org', async () => {

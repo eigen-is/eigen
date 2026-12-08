@@ -95,12 +95,14 @@ const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
 };
 
 // An event acts when it refetches a query, when the tab records the epochs it heard, or, for the restart notice, when
-// the banner's store holds what it said.
-test('every event type reaches a handler that acts on it', () => {
+// the banner's store holds what it said. A bulk refetch cancels the running fetch before it invalidates, so the
+// keys are read a turn later.
+test('every event type reaches a handler that acts on it', async () => {
     for (const event of Object.values(SAMPLES)) {
         window.sessionStorage.clear();
         const notice = readRestartNotice();
         const keys = invalidatedBy((queryClient) => handleSSEvent(event, queryClient, OWNER));
+        await new Promise((resolve) => setTimeout(resolve, 0));
         const acted = keys.length > 0 || window.sessionStorage.length > 0 || readRestartNotice() !== notice;
         expect({ type: event.type, acted }).toEqual({ type: event.type, acted: true });
     }

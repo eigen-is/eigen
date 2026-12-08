@@ -1,3 +1,6 @@
+// The label hooks of the address book: the list, and adding, renaming and deleting a label. Putting a label on cards
+// or taking it off is a contact change, so it lives with the contact hooks.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { contactsApi } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
@@ -13,8 +16,8 @@ export function useLabels() {
 
     return useQuery({
         queryKey: labelKeys.lists(ownerId),
-        queryFn: async () => {
-            const response = await contactsApi({ ownerId }).labels.get();
+        queryFn: async ({ signal }) => {
+            const response = await contactsApi({ ownerId }).labels.get({ fetch: { signal } });
             if (response.error) throw new AppError(response);
             return response.data;
         },

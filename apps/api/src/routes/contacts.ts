@@ -1,7 +1,8 @@
 // The routes of the contacts app: contacts, labels, avatars, the user's own card, and import and export. An address
 // book is personal, so each route first checks that the owner in the URL is the caller.
 
-import { VCARD_CONTENT_TYPE, VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import { MAX_BULK_CONTACT_IDS, VCARD_CONTENT_TYPE, VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import { isVCardFile } from '@workspace/lib/types/file-kinds';
 import type { Label } from '@workspace/lib/types/label';
@@ -13,11 +14,11 @@ import { CARD_MAX_BYTES } from '../lib/contacts/card-store';
 import { resolveContacts } from '../lib/contacts/get-contacts';
 import { ApiError } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes, setCacheHeaders } from '../lib/core/http';
-import { NOT_A_VCARD_FILE, VCARD_IMPORT_MAX_CARDS } from '../lib/core/transfer';
+import { NOT_A_VCARD_FILE } from '../lib/core/transfer';
 import { readImportSourceBytes } from '../lib/drive';
 import { parseVCardLines, unescapeText } from '../lib/vcard';
 import { betterAuth } from './auth';
-import { importFromDriveSchema } from './shared-schemas';
+import { bulkIdsSchema, importFromDriveSchema } from './shared-schemas';
 
 // Field bounds in front of the card ceiling. TEXT is for the ids and keys Eigen mints. Anything a CardDAV PUT
 // may store is capped at the ceiling itself, or a card a device wrote could not be edited here.
@@ -26,6 +27,8 @@ const FREE_TEXT = { maxLength: CARD_MAX_BYTES };
 // An address, an email, a phone or a category is one line of the file. A file holds no more lines than it holds
 // bytes.
 const LINES = { maxItems: CARD_MAX_BYTES };
+
+const ContactIdsSchema = bulkIdsSchema(MAX_BULK_CONTACT_IDS);
 
 // Every ADR component is free text the card spells.
 const AddressSchema = t.Object({
@@ -80,15 +83,6 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
         },
         { auth: true },
     )
-    .get(
-        '/contacts/:ownerId/contacts/:id',
-        async ({ params, user }): Promise<Contact | null> => {
-            requireNonGuest(user);
-            const contacts = await resolveContacts(user, params.ownerId);
-            return await contacts.getContactById(params.id);
-        },
-        { auth: true },
-    )
     .post(
         '/contacts/:ownerId/contacts',
         async ({ params, body, user }): Promise<string> => {
@@ -101,7 +95,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             auth: true,
         },
     )
-    // A contact update or delete answers nothing: the list the SSE event invalidates is the result.
+    // An update answers nothing: the list the SSE event invalidates is the result.
     .put(
         '/contacts/:ownerId/contacts/:id',
         async ({ params, body, user }): Promise<void> => {
@@ -114,15 +108,27 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             auth: true,
         },
     )
-    .delete(
-        '/contacts/:ownerId/contacts/:id',
-        async ({ params, query, user }): Promise<void> => {
+    .post(
+        '/contacts/:ownerId/contacts/delete',
+        async ({ params, body, user }): Promise<BulkResult> => {
             requireNonGuest(user);
             const contacts = await resolveContacts(user, params.ownerId);
-            await contacts.deleteContact(params.id, query.etag);
+            return await contacts.deleteContacts(body.ids);
         },
         {
-            query: t.Object({ etag: t.String() }),
+            body: t.Object({ ids: ContactIdsSchema }),
+            auth: true,
+        },
+    )
+    .put(
+        '/contacts/:ownerId/contacts/labels',
+        async ({ params, body, user }): Promise<BulkResult> => {
+            requireNonGuest(user);
+            const contacts = await resolveContacts(user, params.ownerId);
+            return await contacts.setContactLabel(body.ids, body.labelId, body.labeled);
+        },
+        {
+            body: t.Object({ ids: ContactIdsSchema, labelId: t.String(TEXT), labeled: t.Boolean() }),
             auth: true,
         },
     )
@@ -225,8 +231,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             return text;
         },
         {
-            // The same card-count ceiling the import side enforces: one selection can't outgrow one file.
-            body: t.Object({ ids: t.Optional(t.Array(t.String(TEXT), { maxItems: VCARD_IMPORT_MAX_CARDS })) }),
+            body: t.Object({ ids: t.Optional(ContactIdsSchema) }),
             auth: true,
         },
     )

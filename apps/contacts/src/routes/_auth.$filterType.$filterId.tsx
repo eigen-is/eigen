@@ -1,15 +1,17 @@
 // The contacts page: the address book, a label or a team's members as a list, filtered by the URL's filterType and
 // filterId. The contact the URL's contactId names opens its detail beside the list, and one that is gone says so
-// there. The page also hosts the delete confirmation and the import picker its list and detail share.
+// there. The page also hosts the delete confirmation and the import picker its list and detail share, and sends a
+// delete or a label change of any selection as one request.
 
 import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
+import { useAuth } from '@workspace/lib/auth';
 import {
     useContacts,
-    useDeleteContact,
+    useDeleteContacts,
     useImportContacts,
     useImportContactsFile,
     useLabels,
-    useUpdateContact,
+    useSetContactLabel,
 } from '@workspace/lib/contacts';
 import { useMyTeams } from '@workspace/lib/home';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -24,6 +26,7 @@ import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useState } from 'react';
 import { ContactDetail, ContactDetailToolbar } from '../components/contacts/contact-detail';
+import { withoutOwnCard } from '../components/contacts/contact-menu';
 import { ContactsList, ContactsListToolbar } from '../components/contacts/contacts-list';
 import { TeamMemberDetail, TeamMemberDetailToolbar } from '../components/contacts/team-member-detail';
 import { TeamMemberList } from '../components/contacts/team-member-list';
@@ -51,14 +54,17 @@ function ContactsRoute() {
     const { data: contacts = [], isLoading: contactsLoading } = useContacts();
     const { data: labels = [], isSuccess: labelsLoaded } = useLabels();
     const { data: myTeams = [], isLoading: teamsLoading } = useMyTeams();
-    const deleteMutation = useDeleteContact();
-    const updateContactMutation = useUpdateContact();
+    const deleteContacts = useDeleteContacts();
+    const setContactLabel = useSetContactLabel();
     const importMutation = useImportContacts();
     const importFileMutation = useImportContactsFile();
 
     const [importOpen, setImportOpen] = useState(false);
+    const { user } = useAuth();
     const deleteDialog = useDialogValue<Contact[]>();
-    const deleteTargets = deleteDialog.value;
+    // A delete opens on the whole selection; the user's own card stays out of it, and the confirm says so.
+    const deleteTargets = deleteDialog.value && withoutOwnCard(deleteDialog.value, user);
+    const keepsOwnCard = deleteTargets?.length !== deleteDialog.value?.length;
 
     const detail = useDetailHistory<string>(contactId !== undefined, (next, { replace, state }) =>
         navigate({
@@ -70,29 +76,15 @@ function ContactsRoute() {
         }),
     );
 
+    // The open contact closes at once when it goes, as its row leaves the list before the server answers.
     const handleConfirmDelete = async (targets: Contact[]) => {
-        // allSettled, not all: one 412 mid-batch must not reject the run and leave the dialog stuck open.
-        await Promise.allSettled(targets.map((c) => deleteMutation.mutateAsync({ id: c.id, etag: c.etag })));
         if (targets.some((c) => c.id === contactId)) detail.close();
+        await deleteContacts.mutateAsync({ ids: targets.map((c) => c.id) });
     };
 
-    const handleToggleLabel = async (selectedContacts: Contact[], labelId: string) => {
+    const handleToggleLabel = (selectedContacts: Contact[], labelId: string) => {
         const allHaveLabel = selectedContacts.every((c) => (c.labels ?? []).includes(labelId));
-        await Promise.allSettled(
-            selectedContacts.map((c) => {
-                const currentLabels = c.labels ?? [];
-                if (allHaveLabel) {
-                    return updateContactMutation.mutateAsync({
-                        ...c,
-                        labels: currentLabels.filter((id) => id !== labelId),
-                    });
-                }
-                if (!currentLabels.includes(labelId)) {
-                    return updateContactMutation.mutateAsync({ ...c, labels: [...currentLabels, labelId] });
-                }
-                return Promise.resolve();
-            }),
-        );
+        setContactLabel.mutate({ ids: selectedContacts.map((c) => c.id), labelId, labeled: !allHaveLabel });
     };
 
     const contact = contacts.find((c) => c.id === contactId);
@@ -140,7 +132,7 @@ function ContactsRoute() {
                 onClose={detail.close}
             >
                 <TeamMemberList
-                    members={activeTeam?.members || []}
+                    members={activeTeam?.members ?? []}
                     activeMemberRef={contactId}
                     searchQuery={searchQuery}
                     onRowClick={detail.open}
@@ -194,15 +186,19 @@ function ContactsRoute() {
                 <ConfirmDialog
                     open={deleteDialog.open}
                     onOpenChange={deleteDialog.setOpen}
-                    title="Delete contact"
+                    title={deleteTargets.length === 1 ? 'Delete contact' : `Delete ${deleteTargets.length} contacts`}
                     description={
-                        deleteTargets.length > 1 ? (
-                            `Are you sure you want to delete ${deleteTargets.length} contacts?`
-                        ) : (
-                            <>
-                                Are you sure you want to delete <strong>{contactFullName(deleteTargets[0])}</strong>?
-                            </>
-                        )
+                        <>
+                            {deleteTargets.length > 1 ? (
+                                `Are you sure you want to delete ${deleteTargets.length} contacts?`
+                            ) : (
+                                <>
+                                    Are you sure you want to delete <strong>{contactFullName(deleteTargets[0])}</strong>
+                                    ?
+                                </>
+                            )}
+                            {keepsOwnCard && ' Your own card stays.'}
+                        </>
                     }
                     onConfirm={() => handleConfirmDelete(deleteTargets)}
                     confirmText="Delete"

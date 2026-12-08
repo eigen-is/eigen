@@ -1,6 +1,7 @@
 // What an import run tells the user. Every import path (a file from the disk, a file from Drive, the
 // bytes behind a subject with no Drive path) reports its three counts through one copy, so the message is
-// pinned here rather than in each caller.
+// pinned here rather than in each caller. An export names the selected cards, but a selection of the whole book asks
+// for the book, so a select-all exports a book of any size, and a larger pick says how many fit.
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { renderHook } from '../../../render-hook';
@@ -105,5 +106,44 @@ describe('useImportContactsFile', () => {
         expect(fetchCalls[0]!.url).toBe('/mail/owner/message/m1/attachment/0');
         expect(fetchCalls[1]!.body).toBeInstanceOf(Blob);
         expect(toasts.at(-1)).toBe('success: Imported 2 contacts');
+    });
+});
+
+describe('useExportContacts', () => {
+    beforeEach(() => {
+        toasts.length = 0;
+        fetchCalls.length = 0;
+    });
+
+    async function exportOf(bookSize: number, picked: number): Promise<BodyInit | null | undefined> {
+        const { act } = await import('react');
+        const { contactKeys } = await import('../../../../core/contacts/hooks/keys');
+        const { useExportContacts } = await import('../../../../core/contacts/hooks/use-transfer');
+        const ids = Array.from({ length: bookSize }, (_, i) => `c${i}`);
+        const { queryClient } = trackingClient();
+        queryClient.setQueryData(
+            contactKeys.lists(OWNER),
+            ids.map((id) => ({ id })),
+        );
+        const { latest, unmount } = await renderHook(() => useExportContacts(), queryClient);
+        await act(async () => {
+            await latest.exportContacts(ids.slice(0, picked));
+        });
+        await unmount();
+        return fetchCalls.at(-1)?.body;
+    }
+
+    test('a pick of some cards names them', async () => {
+        expect(await exportOf(3, 2)).toBe(JSON.stringify({ ids: ['c0', 'c1'] }));
+    });
+
+    test('a selection of the whole book asks for the book, past the cap too', async () => {
+        expect(await exportOf(3, 3)).toBe('{}');
+        expect(await exportOf(10_001, 10_001)).toBe('{}');
+    });
+
+    test('a pick over the cap asks for nothing and says how many fit', async () => {
+        expect(await exportOf(10_002, 10_001)).toBeUndefined();
+        expect(toasts.at(-1)).toBe('error: Export up to 10,000 contacts at a time');
     });
 });

@@ -24,6 +24,22 @@ describe('contact names', () => {
         );
     });
 
+    test('the first card with an address names it', () => {
+        const other = { ...grace, id: 'c2', firstName: 'Other' };
+        expect(findContactByEmail([grace, other], 'gh@navy.mil')).toBe(grace);
+        expect(
+            findContactByEmail([{ ...grace, eigenId: 'grace0123456789abcdefghijklmnopq' }, other], 'gh@navy.mil'),
+        ).toBe(other);
+    });
+
+    test('a new list of cards is searched afresh', () => {
+        const before = [grace];
+        expect(findContactByEmail(before, 'ada@example.com')).toBeUndefined();
+        const ada = { ...grace, id: 'c2', firstName: 'Ada', email: ['ada@example.com'] };
+        expect(findContactByEmail([...before, ada], 'ada@example.com')).toBe(ada);
+        expect(findContactByEmail(before, 'ada@example.com')).toBeUndefined();
+    });
+
     test('a full name leaves out an empty part and the padding of a part', () => {
         expect(contactFullName(grace)).toBe('Grace Hopper');
         expect(contactFullName({ ...grace, lastName: '' })).toBe('Grace');

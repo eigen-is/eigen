@@ -1,10 +1,11 @@
 // A CardDAV bulk sync broadcasts one contacts:contact-* per card, so the handler's job during a burst is to
-// refetch the list once — and the batched contacts:changed a whole-file import sends instead has to reach the
-// very same keys.
+// refetch the list once, and the batched contacts:changed a whole-file import sends instead has to reach the
+// very same keys. A label rename or delete refetches the labels at once and the cards through the same debounce,
+// so it never brings back the rows a bulk delete of this tab is still waiting on.
 import { describe, expect, jest, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { contactKeys } from '../../../core/contacts/hooks/keys';
+import { contactKeys, labelKeys } from '../../../core/contacts/hooks/keys';
 import { handleContactsSSEvent } from '../../../core/contacts/sse-handlers';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 
@@ -75,7 +76,7 @@ describe('handleContactsSSEvent — burst', () => {
     });
 
     // A phone syncing for minutes never pauses, and each refetch reloads the whole list.
-    test('a steady stream refetches the list once per max wait', () => {
+    test('a steady stream refetches the list once per max wait', async () => {
         const owner = 'owner-stream';
         const { queryClient, touched } = trackingClient();
         jest.useFakeTimers();
@@ -87,11 +88,42 @@ describe('handleContactsSSEvent — burst', () => {
                     owner,
                 );
                 jest.advanceTimersByTime(100);
+                // The refetch runs once the list's fetches in flight are cancelled or done, a few promises on.
+                await new Promise((resolve) => setImmediate(resolve));
             }
         } finally {
             jest.useRealTimers();
         }
 
         expect(countKey(touched, contactKeys.lists(owner))).toBe(2);
+    });
+});
+
+describe('handleContactsSSEvent — a label rename or delete', () => {
+    test('refetches the labels at once and the cards one window later', async () => {
+        const owner = 'owner-label';
+        const { queryClient, touched } = trackingClient();
+
+        handleContactsSSEvent({ type: SSEventType.LABEL_UPDATED, labelId: 'l1' }, queryClient, owner);
+        expect(countKey(touched, labelKeys.lists(owner))).toBe(1);
+        expect(countKey(touched, contactKeys.lists(owner))).toBe(0);
+
+        await settle();
+        expect(countKey(touched, contactKeys.lists(owner))).toBe(1);
+    });
+
+    test('leaves the cards alone while a bulk change of this tab waits for its answer', async () => {
+        const owner = 'owner-label-held';
+        const { queryClient, touched } = trackingClient();
+        const bulkDelete = new MutationObserver(queryClient, {
+            mutationKey: contactKeys.owner(owner),
+            mutationFn: () => new Promise(() => {}),
+        });
+        void bulkDelete.mutate();
+
+        handleContactsSSEvent({ type: SSEventType.LABEL_DELETED, labelId: 'l1' }, queryClient, owner);
+        await settle();
+        expect(countKey(touched, labelKeys.lists(owner))).toBe(1);
+        expect(countKey(touched, contactKeys.lists(owner))).toBe(0);
     });
 });

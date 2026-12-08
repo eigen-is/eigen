@@ -60,7 +60,7 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 // listed first on the card.
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
-    return addresses.find((email) => isOnMailDomain(email, mailDomain)) || addresses[0] || '';
+    return addresses.find((email) => isOnMailDomain(email, mailDomain)) ?? addresses[0] ?? '';
 }
 
 // Mail domains compare without case. Before the config loads there is no domain, and no address is on it.
@@ -68,11 +68,25 @@ export function isOnMailDomain(address: string, mailDomain: string | undefined):
     return !!mailDomain && address.toLowerCase().endsWith(`@${mailDomain.toLowerCase()}`);
 }
 
+// A list of a whole book asks once per row, so each list is indexed once. A list is never changed in place: a change
+// makes a new one, which gets its own index.
+const indexes = new WeakMap<readonly Contact[], ReadonlyMap<string, Contact>>();
+
 // Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own
 // card, the one with a self-link, is theirs alone: another address on it never names someone else as the user.
 export function findContactByEmail(contacts: readonly Contact[], email: string): Contact | undefined {
-    const wanted = email.toLowerCase();
-    return contacts.find(
-        (contact) => !contact.eigenId && contact.email.some((address) => address.toLowerCase() === wanted),
-    );
+    let index = indexes.get(contacts);
+    if (!index) {
+        const byEmail = new Map<string, Contact>();
+        for (const contact of contacts) {
+            if (contact.eigenId) continue;
+            for (const address of contact.email) {
+                const key = address.toLowerCase();
+                if (!byEmail.has(key)) byEmail.set(key, contact);
+            }
+        }
+        indexes.set(contacts, byEmail);
+        index = byEmail;
+    }
+    return index.get(email.toLowerCase());
 }

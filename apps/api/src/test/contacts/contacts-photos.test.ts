@@ -342,7 +342,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         ).toHaveLength(1);
         expect(existsSync(keptAvatarPath)).toBe(true);
 
-        await contacts.deleteContact(deletedId);
+        await contacts.deleteContacts([deletedId]);
 
         expect(await contacts.getCard(deletedRow.uri)).toBeNull();
         expect(existsSync(deletedAvatarPath)).toBe(false);
@@ -380,7 +380,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         };
 
         try {
-            await contacts.deleteContact(id);
+            await contacts.deleteContacts([id]);
             expect(errorSpy).toHaveBeenCalledWith(
                 `contacts: failed to delete derived avatar ${avatar}:`,
                 expect.any(Error),
@@ -450,7 +450,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         try {
             const order: string[] = [];
             const sweep = cleanupAvatarImages(contacts, new AbortController().signal).then(() => order.push('sweep'));
-            const deletion = contacts.deleteContact(id).then(() => order.push('delete'));
+            const deletion = contacts.deleteContacts([id]).then(() => order.push('delete'));
             await reachedRecount;
 
             // Unserialized, the delete's byte credit lands inside the scan and the recount overwrites it.

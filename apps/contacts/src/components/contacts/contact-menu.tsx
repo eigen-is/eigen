@@ -1,6 +1,7 @@
 // The contact menu rows that the list's context menu and the detail pane's kebab share, such as Send email, Start chat,
-// labels, Export and Delete, and the dialogs those rows open. Also isSelfContact, the one test of whether a card is the
-// signed-in user's own, which every contact surface asks.
+// labels, Export and Delete, and the dialogs those rows open. Delete leaves out the user's own card, the one linked to
+// their account, on every contact surface that offers it (isOwnCard); mail and chat also leave out a copy of that card
+// that carries their address.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useStartChatWith } from '@workspace/lib/chat';
@@ -22,9 +23,19 @@ import { printDocument } from '@workspace/ui/lib/print-element';
 import { Download, Mail, MessageSquare, Pencil, Printer, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-// A card is yours if it carries your X-EIGEN-ID self-link, its eigenId, or shares your account email.
-export function isSelfContact(contact: Contact, user: AuthUser | null): boolean {
-    if (user && contact.eigenId === user.id) return true;
+// The card linked to the user's account by its X-EIGEN-ID, the one card the server refuses to delete.
+export function isOwnCard(contact: Contact, user: AuthUser | null): boolean {
+    return user !== null && contact.eigenId === user.id;
+}
+
+// What a selection's Delete acts on: the user's own card stays out, and the confirm says so.
+export function withoutOwnCard(contacts: readonly Contact[], user: AuthUser | null): Contact[] {
+    return contacts.filter((contact) => !isOwnCard(contact, user));
+}
+
+// Mail and chat skip a card that reaches the user: their own, or a copy of it that carries their account email.
+export function reachesYou(contact: Contact, user: AuthUser | null): boolean {
+    if (isOwnCard(contact, user)) return true;
     const myEmail = (user?.email ?? '').trim().toLowerCase();
     return myEmail.length > 0 && contact.email.some((email) => email.trim().toLowerCase() === myEmail);
 }
@@ -63,12 +74,9 @@ export function useContactMenu(): {
     const renderItems = (contacts: Contact[], close: () => void, actions: ContactMenuActions): ReactNode => {
         const { labels = [], onEdit, onDelete, onToggleLabel, showPrint, showExport } = actions;
         const single = contacts.length === 1 ? contacts[0] : undefined;
-        const hasSelf = contacts.some((contact) => isSelfContact(contact, user));
-
-        // Send email and Start chat act on everyone selected who has an address, except the user, who is left out
-        // without a word.
+        const deletable = withoutOwnCard(contacts, user);
         const reachable = contacts
-            .filter((contact) => !isSelfContact(contact, user))
+            .filter((contact) => !reachesYou(contact, user))
             .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
             .filter((person) => person.email.length > 0);
         const canReach = reachable.length > 0;
@@ -168,8 +176,7 @@ export function useContactMenu(): {
                 }
                 destructive={
                     onDelete &&
-                    contacts.length > 0 &&
-                    !hasSelf && (
+                    deletable.length > 0 && (
                         <DropdownMenuItem
                             variant="destructive"
                             onClick={() => {
@@ -178,7 +185,7 @@ export function useContactMenu(): {
                             }}
                         >
                             <Trash2 className="h-4 w-4" />
-                            {contacts.length === 1 ? 'Delete' : `Delete ${contacts.length} contacts`}
+                            {deletable.length === 1 ? 'Delete' : `Delete ${deletable.length} contacts`}
                         </DropdownMenuItem>
                     )
                 }

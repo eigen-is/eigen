@@ -37,14 +37,16 @@ export function usePerson(
 ): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
-    const isEmail = ref !== undefined && referenceKind(ref) === 'email';
-    const { data: contacts, isLoading: isLoadingContacts } = useContacts();
+    const { data: contacts } = useContacts();
     const { data: person, isLoading } = useQuery(personQuery(ref, signedIn, isLoadingAuth));
+    // An address shows the caller's name, or itself, until the lookup answers, so a list of thousands draws at once
+    // instead of a loader per row; a member's or a team's name has nothing to show before it.
+    const isEmail = ref !== undefined && referenceKind(ref) === 'email';
 
     return {
         kind: person?.kind,
         ...shownPerson(ref ?? '', person ?? null, contacts ?? [], given),
-        isLoading: isLoadingAuth || isLoading || (isEmail && isLoadingContacts),
+        isLoading: !isEmail && (isLoadingAuth || isLoading),
     };
 }
 
