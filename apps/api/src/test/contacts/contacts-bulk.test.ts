@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -462,7 +462,7 @@ describe('the bulk routes', () => {
     });
 
     test('naming no card, or more than the cap, is refused', async () => {
-        const tooMany = Array.from({ length: MAX_BULK_CONTACT_IDS + 1 }, (_, i) => `id-${i}`);
+        const tooMany = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => `id-${i}`);
         expect((await post('delete', 'POST', { ids: [] })).status).toBe(422);
         expect((await post('delete', 'POST', { ids: tooMany })).status).toBe(422);
         expect((await post('labels', 'PUT', { ids: [], labelId: 'x', labeled: true })).status).toBe(422);

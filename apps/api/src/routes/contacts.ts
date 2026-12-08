@@ -1,7 +1,7 @@
 // The routes of the contacts app: contacts, labels, avatars, the user's own card, and import and export. An address
 // book is personal, so each route first checks that the owner in the URL is the caller.
 
-import { MAX_BULK_CONTACT_IDS, VCARD_CONTENT_TYPE, VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import { VCARD_CONTENT_TYPE, VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Contact } from '@workspace/lib/types/contact';
 import { isVCardFile } from '@workspace/lib/types/file-kinds';
@@ -27,8 +27,6 @@ const FREE_TEXT = { maxLength: CARD_MAX_BYTES };
 // An address, an email, a phone or a category is one line of the file. A file holds no more lines than it holds
 // bytes.
 const LINES = { maxItems: CARD_MAX_BYTES };
-
-const ContactIdsSchema = bulkIdsSchema(MAX_BULK_CONTACT_IDS);
 
 // Every ADR component is free text the card spells.
 const AddressSchema = t.Object({
@@ -116,7 +114,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             return await contacts.deleteContacts(body.ids);
         },
         {
-            body: t.Object({ ids: ContactIdsSchema }),
+            body: t.Object({ ids: bulkIdsSchema }),
             auth: true,
         },
     )
@@ -128,7 +126,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             return await contacts.setContactLabel(body.ids, body.labelId, body.labeled);
         },
         {
-            body: t.Object({ ids: ContactIdsSchema, labelId: t.String(TEXT), labeled: t.Boolean() }),
+            body: t.Object({ ids: bulkIdsSchema, labelId: t.String(TEXT), labeled: t.Boolean() }),
             auth: true,
         },
     )
@@ -231,7 +229,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             return text;
         },
         {
-            body: t.Object({ ids: t.Optional(ContactIdsSchema) }),
+            body: t.Object({ ids: t.Optional(bulkIdsSchema) }),
             auth: true,
         },
     )

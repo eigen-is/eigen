@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { contactsApi, getContactsAvatarUploadUrl } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
-import { MAX_BULK_CONTACT_IDS } from '@workspace/lib/constants/contact';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Contact, CreateContactInput, UpdateContactInput } from '@workspace/lib/types/contact';
 import { toast } from 'sonner';
@@ -88,7 +87,7 @@ export function useDeleteContacts() {
     return useMutation({
         mutationKey: contactKeys.owner(ownerId),
         mutationFn: ({ ids }: { ids: readonly string[] }) =>
-            inTurns(ids, MAX_BULK_CONTACT_IDS, async (turn) => {
+            inTurns(ids, async (turn) => {
                 const response = await contactsApi({ ownerId }).contacts.delete.post({ ids: turn });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -108,7 +107,7 @@ export function useSetContactLabel() {
     return useMutation({
         mutationKey: contactKeys.owner(ownerId),
         mutationFn: ({ ids, labelId, labeled }: { ids: readonly string[]; labelId: string; labeled: boolean }) =>
-            inTurns(ids, MAX_BULK_CONTACT_IDS, async (turn) => {
+            inTurns(ids, async (turn) => {
                 const response = await contactsApi({ ownerId }).contacts.labels.put({ ids: turn, labelId, labeled });
                 if (response.error) throw new AppError(response);
                 return response.data;

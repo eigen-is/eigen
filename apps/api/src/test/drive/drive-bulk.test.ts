@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -134,12 +134,53 @@ describe('A bulk move', () => {
     });
 
     test('naming no path, more than the cap, or an id longer than a file name is refused', async () => {
-        const tooMany = Array.from({ length: MAX_BULK_PATH_IDS + 1 }, (_, i) => `id-${i}`);
+        const long = 'x'.repeat(256);
+        expect((await driveMove(alice.sessionToken, alice.id, MOUNT, ['a'], long)).status).toBe(422);
+        for (const to of [
+            { targetOwnerId: long, targetMountId: MOUNT, targetParentId: rootId },
+            { targetOwnerId: alice.id, targetMountId: long, targetParentId: rootId },
+            { targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: long },
+        ]) {
+            expect((await driveCopy(alice.sessionToken, alice.id, MOUNT, ['a'], to)).status).toBe(422);
+        }
+        const tooMany = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => `id-${i}`);
         const move = (ids: string[]) => driveMove(alice.sessionToken, alice.id, MOUNT, ids, rootId);
         expect((await move([])).status).toBe(422);
         expect((await move(tooMany)).status).toBe(422);
         expect((await move(['x'.repeat(256)])).status).toBe(422);
         expect((await driveTrash(alice.sessionToken, alice.id, MOUNT, tooMany)).status).toBe(422);
+    });
+});
+
+// The root has no folder to leave, so a move or a rename of it is refused on every storage, as a trash of it is.
+describe.each(['local-fullnames', 'local-id'] as const)('The mount root on %s', (storage) => {
+    let user: TestUser;
+    let mountId: string;
+    let root: DrivePath;
+
+    beforeAll(async () => {
+        user = await createTestUserOnStorage(storage, 'Root Mover');
+        mountId = await firstMountId(user.sessionToken, user.id);
+        root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
+    });
+
+    test('fails a bulk move alone and stays where it is', async () => {
+        const target = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+            folderName: 'target',
+        });
+        const res = await driveMove(user.sessionToken, user.id, mountId, [root.id], target.id);
+        expect(await bulkFailures(res)).toEqual(['Cannot move or rename root folder']);
+        expect(await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root')).toEqual(root);
+    });
+
+    test('refuses a rename', async () => {
+        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${root.id}/rename`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ newName: 'renamed' }),
+        });
+        expect(res.status).toBe(400);
+        expect(await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root')).toEqual(root);
     });
 });
 

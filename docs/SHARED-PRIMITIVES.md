@@ -1444,7 +1444,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `isBulkChanging` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `allocateLanes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1689,9 +1691,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `mailboxRouteSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MATH_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MATH_FONT_STACK` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
-| `MAX_BULK_CONTACT_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
-| `MAX_BULK_MESSAGE_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
-| `MAX_BULK_PATH_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
+| `MAX_BULK_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/bulk.ts |
 | `MAX_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MAX_PUBLIC_USERS_PER_BATCH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
 | `MAX_REQUEST_BODY_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |

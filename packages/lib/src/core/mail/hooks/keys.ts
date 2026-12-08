@@ -9,6 +9,7 @@ import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { isEqual, pick } from 'es-toolkit';
+import { isBulkChanging } from '../../bulk';
 import { debouncePerOwner, oncePerBurst } from '../../debounce-per-owner';
 import { invalidateSearchOwner, searchKeys } from '../../search';
 
@@ -57,13 +58,8 @@ export function invalidateMailChanged(queryClient: QueryClient, ownerId: string,
     }
 }
 
-// A change of this tab still on its way holds both, since a page read before its write would bring its rows back. Its
-// answer asks for the counts again, and a reconcile waits for it.
-const isChanging = (queryClient: QueryClient, ownerId: string) =>
-    queryClient.isMutating({ mutationKey: emailKeys.owner(ownerId) }) > 0;
-
 const refetchCountsSoon = oncePerBurst((queryClient, ownerId) => {
-    if (isChanging(queryClient, ownerId)) return;
+    if (isBulkChanging(queryClient, emailKeys.owner(ownerId))) return;
     queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
     invalidateSearchOwner(queryClient, ownerId);
 });
@@ -71,7 +67,7 @@ const refetchCountsSoon = oncePerBurst((queryClient, ownerId) => {
 // A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: a refetch
 // that waits for quiet can't keep one from ever landing.
 const reconcileListsWhenQuiet = debouncePerOwner((queryClient, ownerId) => {
-    if (isChanging(queryClient, ownerId)) {
+    if (isBulkChanging(queryClient, emailKeys.owner(ownerId))) {
         reconcileListsWhenQuiet(queryClient, ownerId);
         return;
     }

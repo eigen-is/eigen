@@ -3,7 +3,7 @@
 // hosted mail refuses all of them, and refuses a user whose address it keeps no mailbox for, such as a member on a
 // sign-in provider's domain.
 
-import { EML_MAX_BYTES, MAX_BULK_MESSAGE_IDS, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
+import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile } from '@workspace/lib/types/file-kinds';
@@ -93,9 +93,7 @@ const AttachmentParamsSchema = t.Object({
 // The preview routes address the same part, without that decoration.
 const AttachmentPreviewParamsSchema = t.Omit(AttachmentParamsSchema, ['fileName']);
 
-// The messages a move, delete or flag change acts on. A mailbox names a folder, whose name a file system caps at 255
-// bytes.
-const MessageIdsSchema = bulkIdsSchema(MAX_BULK_MESSAGE_IDS);
+// A mailbox names a folder, whose name a file system caps at 255 bytes.
 const MailboxNameSchema = t.String({ maxLength: 255 });
 
 export const mailRouter = new Elysia({ name: 'mail' })
@@ -169,7 +167,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         {
             auth: true,
-            body: t.Object({ ids: MessageIdsSchema, mailbox: MailboxNameSchema }),
+            body: t.Object({ ids: bulkIdsSchema, mailbox: MailboxNameSchema }),
         },
     )
     // For good: a delete into Trash is a move.
@@ -182,7 +180,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         {
             auth: true,
-            body: t.Object({ ids: MessageIdsSchema }),
+            body: t.Object({ ids: bulkIdsSchema }),
         },
     )
     .put(
@@ -195,7 +193,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         {
             auth: true,
             body: t.Object({
-                ids: MessageIdsSchema,
+                ids: bulkIdsSchema,
                 read: t.Optional(t.Boolean()),
                 flagged: t.Optional(t.Boolean()),
             }),

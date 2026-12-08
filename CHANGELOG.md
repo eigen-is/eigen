@@ -29,10 +29,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Forged calendar invitations by mail** — a message that falsely claims a signed sender can't add, cancel or answer a meeting in your calendar, also when the server's signature check isn't running. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Cancelled invitations in Calendar** — a cancellation by mail that arrives late leaves the newer meeting in your calendar, when the cancellation's version or timestamp marks it as the older message. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Invitations in Apple Mail** — an invitation, update, cancellation or reply from Calendar shows once in Apple Mail on a Mac, iPhone or iPad, not twice
-- **Large selections in Mail** — archiving, deleting, moving or marking thousands of selected messages takes effect at once, instead of changing only some of them or showing the login page. One message counts any that couldn't be changed
+- **Large selections in Mail** — archiving, deleting, moving or marking thousands of selected messages takes effect at once, instead of changing only some of them or showing the login page. One message counts any that couldn't be changed and says why
 - **Mail and other mail apps** — Mail's list keeps up with changes from another mail app or your phone without reloading itself, so a long sync no longer slows the server
 - **After a lost connection** — a page that lost its connection to the server shows what changed meanwhile once it reconnects, in every app
-- **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed. A contact changed on another device meanwhile is deleted instead of refused. Deleting a selection that holds your own card deletes the others and says your own card stays. Exporting a selection of every contact works at any size
+- **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed and says why. A contact changed on another device meanwhile is deleted instead of refused. Deleting a selection that holds your own card deletes the others and says your own card stays. Exporting a selection of every contact works at any size
 - **Large address books in Contacts** — a book of thousands of contacts opens and scrolls fast, and loads only the photos near the view
 - **Large selections in Drive** — moving, copying, trashing, restoring or deleting forever thousands of selected items goes through in one go, instead of changing only some of them
 - **Big folders in Drive** — moving or copying many items into a folder of thousands goes faster. On a Linux server, names that differ only in an accented letter's case, such as Ä.txt and ä.txt, can sit side by side
@@ -44,6 +44,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Report spam in Mail** — Sent and Drafts don't offer **Report spam**, and reporting a selection leaves their messages where they are
 - **Stickies on a phone** — a swipe scrolls the board and its columns. Press and hold a card or a column title to drag it, and hold it at the screen's edge to move it to the next column. Hold a card and let go without moving to open its menu
 - **Password managers on name and title fields** — 1Password, LastPass and Bitwarden stay out of plain name and title fields, such as a card's **Title**
+- **Malformed requests to the API** — a request whose body isn't valid JSON is answered 400, instead of 500 with an error in the server log
 
 ## [0.5.0] - 2026-12-03
 

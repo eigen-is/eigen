@@ -4,7 +4,6 @@
 // access, and never compares ownerId with user.id itself. A few reads also answer a visitor without a login. Listings
 // across a drive, sharing and file contents such as previews have route files of their own.
 
-import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
@@ -15,9 +14,7 @@ import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
-import { bulkIdsSchema, eigenDocTypeSchema } from './shared-schemas';
-
-const PathIdsSchema = bulkIdsSchema(MAX_BULK_PATH_IDS);
+import { bulkIdsSchema, eigenDocTypeSchema, idSchema } from './shared-schemas';
 
 export const driveRouter = new Elysia({ name: 'drive' })
     .use(betterAuth)
@@ -116,10 +113,10 @@ export const driveRouter = new Elysia({ name: 'drive' })
         },
         {
             body: t.Object({
-                ids: PathIdsSchema,
-                targetOwnerId: t.String(),
-                targetMountId: t.String(),
-                targetParentId: t.String(),
+                ids: bulkIdsSchema,
+                targetOwnerId: idSchema,
+                targetMountId: idSchema,
+                targetParentId: idSchema,
             }),
             auth: true,
         },
@@ -183,7 +180,7 @@ export const driveRouter = new Elysia({ name: 'drive' })
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.deletePaths(params.mountId, body.ids, user);
         },
-        { body: t.Object({ ids: PathIdsSchema }), auth: true },
+        { body: t.Object({ ids: bulkIdsSchema }), auth: true },
     )
     .put(
         '/drive/:ownerId/:mountId/path/:pathId/rename',
@@ -204,7 +201,7 @@ export const driveRouter = new Elysia({ name: 'drive' })
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.movePaths(params.mountId, body.ids, body.targetParentId, user);
         },
-        { body: t.Object({ ids: PathIdsSchema, targetParentId: t.String() }), auth: true },
+        { body: t.Object({ ids: bulkIdsSchema, targetParentId: idSchema }), auth: true },
     )
     .get(
         '/drive/:ownerId/:mountId/path/:pathId/breadcrumb',
@@ -229,7 +226,7 @@ export const driveRouter = new Elysia({ name: 'drive' })
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.restorePaths(params.mountId, body.ids, user);
         },
-        { body: t.Object({ ids: PathIdsSchema }), auth: true },
+        { body: t.Object({ ids: bulkIdsSchema }), auth: true },
     )
     .post(
         '/drive/:ownerId/:mountId/trash/delete',
@@ -238,7 +235,7 @@ export const driveRouter = new Elysia({ name: 'drive' })
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.permanentlyDeletePaths(params.mountId, body.ids, user);
         },
-        { body: t.Object({ ids: PathIdsSchema }), auth: true },
+        { body: t.Object({ ids: bulkIdsSchema }), auth: true },
     )
     .post(
         '/drive/:ownerId/:mountId/trash/empty',

@@ -8,7 +8,6 @@ import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } fr
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
-import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
@@ -94,7 +93,7 @@ export function useMoveEmails() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids, mailbox }: { ids: readonly string[]; mailbox: string }) =>
-            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+            inTurns(ids, async (turn) => {
                 const response = await mailApi({ ownerId }).message.move.put({ ids: turn, mailbox });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -117,7 +116,7 @@ export function useDeleteEmails() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids }: { ids: readonly string[] }) =>
-            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+            inTurns(ids, async (turn) => {
                 const response = await mailApi({ ownerId }).message.delete.post({ ids: turn });
                 if (response.error) throw new AppError(response);
                 return response.data;
@@ -141,7 +140,7 @@ export function useSetEmailFlags() {
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
         mutationFn: ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) =>
-            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+            inTurns(ids, async (turn) => {
                 const response = await mailApi({ ownerId }).message.flags.put({ ids: turn, ...flags });
                 if (response.error) throw new AppError(response);
                 return response.data;
