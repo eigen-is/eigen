@@ -1,7 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { PATHS } from '../../lib/config/paths';
+import { updateServerConfig } from '../../lib/config/server-config';
+import { getHome } from '../../lib/home';
+import { getUserById } from '../../lib/user';
+import { setMemberRole } from '../../lib/user/member';
 import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, getTestContext } from '../setup';
+import { authedRequest, createTestUser, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -40,6 +47,27 @@ describe('Mail role-address delivery', () => {
         const res = await deliver('Postmaster@test.eigen.is', subject);
         expect(res.status).toBe(200);
         expect(await inboxSubjects(ctx.alice.user)).toContain(subject);
+    });
+
+    // An admin on a sign-in provider's domain has no mailbox here, so the report goes to the admins who do, once.
+    test('skips an admin whose address this server does not host', async () => {
+        const domain = `sso-${crypto.randomUUID()}.com`;
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        const jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');
+        const janUser = await getUserById(jan.id);
+        if (!janUser) throw new Error('test user missing');
+        // The auth database is the whole suite's: the role goes back to 'member' at the end.
+        await setMemberRole(janUser, 'admin');
+        try {
+            const subject = `Role SSO admin ${crypto.randomUUID()}`;
+            const res = await deliver('postmaster@test.eigen.is', subject);
+            expect(res.status).toBe(200);
+            expect((await inboxSubjects(ctx.alice.user)).filter((s) => s === subject)).toHaveLength(1);
+            const home = await getHome(jan.id);
+            expect(fs.existsSync(path.join(home.homeDir, PATHS.MAIL.ROOT, PATHS.MAIL.MAILDIR))).toBe(false);
+        } finally {
+            await setMemberRole(janUser, 'member');
+        }
     });
 
     test('an unknown, non-role address still 404s', async () => {

@@ -160,7 +160,9 @@ export class Mail {
         return this.store.mailboxesList();
     }
 
+    // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry.
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
+        if (!isHostedAddress(this.home.user.email)) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
             parsed = parseMail(message);

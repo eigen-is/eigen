@@ -102,4 +102,17 @@ describe('A member whose address this server does not host', () => {
         const home = await getHome(jan.id);
         expect(fs.existsSync(path.join(home.homeDir, PATHS.MAIL.ROOT, PATHS.MAIL.MAILDIR))).toBe(false);
     });
+
+    // Postfix accepts only the mail domain, so this is another program's mistake: a 404 bounces it for good.
+    test('a delivery to them is refused as an unknown recipient and builds no Maildir', async () => {
+        const res = await app.handle(
+            new Request(`http://localhost/mail/deliver/${jan.email}`, {
+                method: 'POST',
+                body: new TextEncoder().encode(makeEml('Not here', { to: jan.email })).buffer,
+            }),
+        );
+        expect(res.status).toBe(404);
+        const home = await getHome(jan.id);
+        expect(fs.existsSync(path.join(home.homeDir, PATHS.MAIL.ROOT, PATHS.MAIL.MAILDIR))).toBe(false);
+    });
 });

@@ -6,7 +6,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { getMailUploadMaxSize, getUploadMaxSize } from '../config/enforcement';
-import { isRoleAddress } from '../config/server-config';
+import { isHostedAddress, isRoleAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
 import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
@@ -25,8 +25,10 @@ export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<str
     // Write raw bytes verbatim — decoding to a string mangles non-UTF-8 mail (Latin-1/Shift-JIS/binary).
     const buffer = Buffer.from(file);
     const user = await getUserByEmail(to);
-    // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin gets the bytes.
-    const recipients = user ? [user] : isRoleAddress(to) ? await getOrgAdmins() : [];
+    // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin with a mailbox here gets
+    // the bytes, and the owner, made on the mail domain, always has one.
+    const admins = isRoleAddress(to) ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
+    const recipients = user ? [user] : admins;
     if (recipients.length === 0) throw new ApiError(404, `Recipient '${to}' not found`);
     // A throw partway through makes Postfix redeliver, duplicating for earlier admins — fine at this scale.
     let uniqueId = '';
