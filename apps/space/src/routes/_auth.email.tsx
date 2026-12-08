@@ -1,8 +1,8 @@
-// Space's Mail settings page: the email signature and the mail preferences. When mail is off on this server it
-// shows the mail-off notice instead.
+// Space's Mail settings page: the email signature and the mail preferences. For a user without a mailbox here, such
+// as on a server with mail off, it shows the mail-off notice instead.
 
 import { createFileRoute } from '@tanstack/react-router';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
 import { Separator } from '@workspace/ui/components/separator';
@@ -14,9 +14,9 @@ export const Route = createFileRoute('/_auth/email')({
 });
 
 function RouteComponent() {
-    const mailEnabled = useMailEnabled();
+    const hasMailbox = useHasMailbox();
 
-    if (!mailEnabled) {
+    if (!hasMailbox) {
         return (
             <SettingsPage title="Mail">
                 <MailOffState />

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2596 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2597 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -396,7 +396,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (342)
+## Hooks (343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -635,6 +635,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUnreadNotificationCount` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useDemoMode` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useEnabledApps` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
+| `useHasMailbox` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHomeDataLabel` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useJoinWaitlist` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useMailEnabled` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |

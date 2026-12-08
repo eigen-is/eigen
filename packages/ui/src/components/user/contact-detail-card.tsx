@@ -4,7 +4,7 @@
 import { getMailComposeUrl } from '@workspace/lib/api';
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { formatDateOnly } from '@workspace/lib/date';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import { cn } from '@workspace/ui/lib/utils';
@@ -23,7 +23,7 @@ export type ContactDetailCardProps = {
 
 export function ContactDetailCard({ contact, labels, className }: ContactDetailCardProps) {
     const addresses = contact.address ?? [];
-    const mailEnabled = useMailEnabled();
+    const hasMailbox = useHasMailbox();
 
     return (
         <div className={cn('flex flex-col md:flex-row gap-8', className)}>
@@ -60,7 +60,7 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
                             <Field icon={Mail} label="Email">
                                 {contact.email.map((email, index) => (
                                     <div key={index}>
-                                        {mailEnabled ? (
+                                        {hasMailbox ? (
                                             <a className="text-primary hover:underline" href={getMailComposeUrl(email)}>
                                                 {email}
                                             </a>

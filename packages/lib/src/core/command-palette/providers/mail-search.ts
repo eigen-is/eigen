@@ -24,7 +24,7 @@ export function useMailSearchResults(
 
     // Skip the network call when hosted mail is off or the scope is another kind. The effective scope already
     // merges the typed prefix (`mail:`, `>`, `@`) with the chip scope set via Tab.
-    const scopeBlocks = !ctx.mailEnabled || (!!scope && scope !== 'mail');
+    const scopeBlocks = !ctx.hasMailbox || (!!scope && scope !== 'mail');
 
     const { data, isFetching } = useSearchQuery({
         ownerId: ctx.ownerId,
