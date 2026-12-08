@@ -17,6 +17,7 @@ import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
 import type { User } from '../../lib/user';
+import * as snapshot from '../../lib/versioning/snapshot';
 import type { TestUser } from '../setup';
 import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost, findOrFail } from '../setup';
 
@@ -253,16 +254,15 @@ describe('a sheet version restored', () => {
         writeBookSnapshot(collab.doc, bookText('saved'), readSheetsSnapshotJson(collab.doc), null);
         const saved = await drive.saveVersion(M, sheets.id);
         writeBookSnapshot(collab.doc, bookText('current'), readSheetsSnapshotJson(collab.doc), null);
-        const { mount } = await drive.resolveFile(M, sheets.id);
         // Each restore saves the state it replaces after its book is built: both have read it once both are here. The
         // books build in parallel, so either restore can get here first.
-        const save = mount.snapshotContainerDataDb.bind(mount);
+        const save = snapshot.snapshotContainerDataDb;
         let arrived = 0;
         let bothRead = () => {};
         const bothHere = new Promise<void>((resolve) => (bothRead = resolve));
         let letSecondGo = () => {};
         const secondGoes = new Promise<void>((resolve) => (letSecondGo = resolve));
-        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementation(async (...args) => {
+        const spy = spyOn(snapshot, 'snapshotContainerDataDb').mockImplementation(async (...args) => {
             arrived += 1;
             const turn = arrived;
             if (turn === 2) bothRead();

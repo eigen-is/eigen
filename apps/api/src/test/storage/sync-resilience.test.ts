@@ -19,9 +19,11 @@ import { ApiError, ManagedDatabase } from '../../lib/core';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
+import * as tempFiles from '../../lib/mount/temp-files';
 import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import {
     countBackingRows,
     countRowsInFile,
@@ -349,7 +351,7 @@ describe('write-behind upload pipeline', () => {
         await managed.flush();
 
         // Snapshot while stale: the version must reflect {1,2} (from staging), not the {1} in storage.
-        await mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION);
+        await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
         const versionsId = (await mount.getChildByName(containerId, 'versions'))!.id;
         const versionId = (await mount.listFolder(versionsId))[0].id;
 
@@ -886,10 +888,10 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         fault.failNextWrites = 0;
 
         // The retry lands and unlinks the staged copy after the open picked it.
-        const replaceTempFrom = mount.replaceTempFrom.bind(mount);
-        const spy = spyOn(mount, 'replaceTempFrom').mockImplementationOnce(async (tempId, source) => {
+        const replaceTempFrom = tempFiles.replaceTempFrom;
+        const spy = spyOn(tempFiles, 'replaceTempFrom').mockImplementationOnce(async (mount, tempId, source) => {
             await mount.uploadQueue?.drain({ flushNow: true });
-            return replaceTempFrom(tempId, source);
+            return replaceTempFrom(mount, tempId, source);
         });
         try {
             expect(await readItems(mount, docConfigNoSnap, dataDbId)).toHaveLength(4);

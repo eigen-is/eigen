@@ -8,10 +8,12 @@ import { consumeStream } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { CONTENT_REINDEX_CAP_SECONDS } from '../../lib/mount/content-reindex-queue';
 import type { Mount } from '../../lib/mount/mount';
+import { getContentDirtyPaths } from '../../lib/mount/search-index';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { extractText } from '../../lib/search/extract-text';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
 import {
@@ -116,7 +118,7 @@ describe('Stalled S3 reads', () => {
         const { containerId, dataKey } = await storedDoc(mount);
         fake.faults.set(dataKey, 'stall-body');
         const { started: snapshot } = await passStorageDeadline(
-            () => mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION).catch(() => {}),
+            () => snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION).catch(() => {}),
             () => fake.heldCount > 0,
         );
         const next = mount.withPathLock(containerId, async () => 'free');
@@ -210,7 +212,7 @@ describe('Whole-body reads', () => {
         await waitFor(() => fake.heldCount > 0);
         mount.downloads.abort();
         await mount.reindexQueue?.drain();
-        expect(mount.getContentDirtyPaths(CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
+        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
     });
 });
 
@@ -219,9 +221,9 @@ describe('A stalled DELETE', () => {
         const policy = { buckets: [{ intervalMs: HOUR_MS, count: 1 }] };
         const { containerId, dataDbId } = await storedDoc(mount);
         // Two versions, so the close-time snapshot's prune has the older one to delete.
-        await mount.snapshotContainerDataDb(containerId, policy);
+        await snapshotContainerDataDb(mount, containerId, policy);
         await Bun.sleep(2);
-        await mount.snapshotContainerDataDb(containerId, policy);
+        await snapshotContainerDataDb(mount, containerId, policy);
         await mount.uploadQueue?.drain({ flushNow: true });
         const versions = (await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME))!;
         for (const version of await mount.listFolder(versions.id)) {

@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { openLocalDatabase } from '../../lib/core/managed-database';
 import { getHome } from '../../lib/home';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
+import { earliestPendingReindexAt, getContentDirtyPaths } from '../../lib/mount/search-index';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 import { createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
 
@@ -19,8 +20,8 @@ describe('the dirty rows of the content reindex', () => {
         const spy = spyOn(Database.prototype, 'prepare');
         let seen: string[];
         try {
-            mount.getContentDirtyPaths(120, 10);
-            mount.earliestPendingReindexAt(120);
+            getContentDirtyPaths(mount, 120, 10);
+            earliestPendingReindexAt(mount, 120);
             seen = spy.mock.calls.map(([query]) => query);
         } finally {
             spy.mockRestore();

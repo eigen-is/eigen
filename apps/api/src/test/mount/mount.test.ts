@@ -14,9 +14,18 @@ import { CONTENT_REINDEX_CAP_SECONDS, ContentReindexQueue } from '../../lib/moun
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import { paths } from '../../lib/mount/schema';
+import {
+    clearContentDirty,
+    clearPathContent,
+    getContentDirtyPaths,
+    markContentIndexed,
+    upsertPathContent,
+} from '../../lib/mount/search-index';
+import * as tempFiles from '../../lib/mount/temp-files';
 import { purgeTrash } from '../../lib/mount/trash';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage } from '../fault-storage-helpers';
@@ -128,7 +137,7 @@ describe('snapshotContainerDataDb concurrency', () => {
         // timestamped copy, producing duplicate versions folders or a duplicate-name
         // insert. snapshotContainerDataDb self-locks, so they serialize cleanly.
         const results = await Promise.all(
-            Array.from({ length: 5 }, () => mount.snapshotContainerDataDb(container, DEFAULT_RETENTION)),
+            Array.from({ length: 5 }, () => snapshotContainerDataDb(mount, container, DEFAULT_RETENTION)),
         );
 
         const children = await mount.listFolder(container);
@@ -148,7 +157,7 @@ describe('snapshotContainerDataDb concurrency', () => {
         const data = Buffer.from('stored-data-db-bytes');
         await seedFile(mount, container, 'data.db', 'application/octet-stream', data.length, data);
 
-        const version = await mount.snapshotContainerDataDb(container, DEFAULT_RETENTION);
+        const version = await snapshotContainerDataDb(mount, container, DEFAULT_RETENTION);
 
         expect(await (await mount.readFile(version.id))?.text()).toBe('stored-data-db-bytes');
         expect(version.size).toBe(data.length);
@@ -173,7 +182,7 @@ describe('replaceContainerDataDb', () => {
         const sourcePath = join(TEST_DIR, 'replace-source.db');
         await Bun.write(sourcePath, 'restored-bytes');
 
-        await mount.replaceContainerDataDb(container, sourcePath);
+        await replaceContainerDataDb(mount, container, sourcePath);
         const dataDb = await mount.getChildByName(container, 'data.db');
         expect(dataDb?.id).toBe(dataDbId);
         expect(dataDb?.size).toBe('restored-bytes'.length);
@@ -2399,7 +2408,7 @@ describe('Folder sizes', () => {
                 await mount.getPath(a);
                 await mount.getPath(b);
 
-                const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async () => {});
+                const upload = spyOn(tempFiles, 'uploadFromTemp').mockImplementation(async () => {});
                 try {
                     const racing =
                         op === 'delete'
@@ -2773,7 +2782,7 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
         // Two files: one whose NAME contains the term, one whose only BODY contains it.
         const bodyHit = await mount.touchFile(rootId, 'quarterly-notes.txt', 'text/plain');
         const nameHit = await mount.touchFile(rootId, 'z004term-in-name.txt', 'text/plain');
-        mount.upsertPathContent(bodyHit, 'budget figures for z004term and more');
+        upsertPathContent(mount, bodyHit, 'budget figures for z004term and more');
 
         const hits = mount.searchPaths({ q: 'z004term', limit: 20 });
         const ids = hits.map((h) => h.id);
@@ -2785,14 +2794,14 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
 
     test('clearPathContent and AFTER DELETE both remove the content row from search', async () => {
         const f = await mount.touchFile(rootId, 'plain.txt', 'text/plain');
-        mount.upsertPathContent(f, 'zelphine appears here');
+        upsertPathContent(mount, f, 'zelphine appears here');
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(true);
 
-        mount.clearPathContent(f);
+        clearPathContent(mount, f);
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
 
         // Re-add, then delete the PATH — the AFTER DELETE trigger must clear path_content.
-        mount.upsertPathContent(f, 'zelphine appears here');
+        upsertPathContent(mount, f, 'zelphine appears here');
         await mount.deletePath(f);
         expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
     });
@@ -2812,29 +2821,29 @@ describe('content index dirty marks', () => {
     test('creating a plaintext file marks it contentDirty; a binary file does not', async () => {
         const txt = await mount.touchFile(rootId, 'marked.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'image.png', 'image/png');
-        const dirtyIds = mount.getContentDirtyPaths(0, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, 0, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
 
     test('getContentDirtyPaths honours the re-extract cap', async () => {
         const txt = await mount.touchFile(rootId, 'cap-test.txt', 'text/plain');
-        expect(mount.getContentDirtyPaths(0, 100).map((p) => p.id)).toContain(txt);
-        mount.markContentIndexed(txt);
-        expect(mount.getContentDirtyPaths(120, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, 0, 100).map((p) => p.id)).toContain(txt);
+        markContentIndexed(mount, txt);
+        expect(getContentDirtyPaths(mount, 120, 100).map((p) => p.id)).not.toContain(txt);
     });
 
     // Overwrites mirror a create's isSearchableTextFile gate — a binary PUT must not queue a re-extract.
     test('overwriting a plaintext file re-marks it contentDirty; a binary overwrite does not', async () => {
         const txt = await mount.touchFile(rootId, 'rewrite.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'rewrite.png', 'image/png');
-        mount.clearContentDirty(txt);
-        mount.clearContentDirty(png);
+        clearContentDirty(mount, txt);
+        clearContentDirty(mount, png);
 
         await overwriteFile(mount, txt, Buffer.from('fresh text'));
         await overwriteFile(mount, png, Buffer.from([137, 80, 78, 71]));
 
-        const dirtyIds = mount.getContentDirtyPaths(-1, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, -1, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
@@ -2842,15 +2851,15 @@ describe('content index dirty marks', () => {
     test('overwriting from a temp file (streaming PUT) follows the same searchable gate', async () => {
         const txt = await mount.touchFile(rootId, 'stream.txt', 'text/plain');
         const png = await mount.touchFile(rootId, 'stream.png', 'image/png');
-        mount.clearContentDirty(txt);
-        mount.clearContentDirty(png);
+        clearContentDirty(mount, txt);
+        clearContentDirty(mount, png);
 
         await Bun.write(mount.getTempPath('overwrite-txt'), 'streamed text');
         await mount.writeFileFromTemp(txt, 'overwrite-txt', 13, 'hash-a');
         await Bun.write(mount.getTempPath('overwrite-png'), Buffer.from([137, 80, 78, 71]));
         await mount.writeFileFromTemp(png, 'overwrite-png', 4, 'hash-b');
 
-        const dirtyIds = mount.getContentDirtyPaths(-1, 100).map((p) => p.id);
+        const dirtyIds = getContentDirtyPaths(mount, -1, 100).map((p) => p.id);
         expect(dirtyIds).toContain(txt);
         expect(dirtyIds).not.toContain(png);
     });
@@ -2953,10 +2962,10 @@ describe('content reindex failure handling', () => {
 
         // Transient failure: the bit must survive (negative cap bypasses the window → returned iff dirty).
         await queue.drain();
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(txt);
         // The failed attempt stamped contentIndexedAt, so within the cap window the row is deferred —
         // still owed (dirty), but not due: no hot-spin on a persistently failing extract.
-        expect(mount.getContentDirtyPaths(CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(false);
 
         // Production retries once the 2-min cap elapses; age the attempt stamp so the drain sees the row
@@ -2969,14 +2978,14 @@ describe('content reindex failure handling', () => {
         await queue.drain();
         await queue.close();
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(true);
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
     // A gone data.db answers 410 on every open, so retrying it every cap window never ends. It indexes as
     // empty instead; a version restore re-marks it.
     test('a 410 extract clears the body from search and leaves the path indexed', async () => {
         const txt = await mount.touchFile(rootId, 'reindex-gone.txt', 'text/plain');
-        mount.upsertPathContent(txt, 'quorblegone body text');
+        upsertPathContent(mount, txt, 'quorblegone body text');
         const queue = new ContentReindexQueue({
             mount,
             label: 'gone-test',
@@ -2987,7 +2996,7 @@ describe('content reindex failure handling', () => {
 
         await queue.drain();
         await queue.close();
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).not.toContain(txt);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
         expect(mount.searchPaths({ q: 'quorblegone', limit: 20 }).some((h) => h.id === txt)).toBe(false);
     });
 
@@ -3015,6 +3024,6 @@ describe('content reindex failure handling', () => {
             errors.mockRestore();
         }
         await mount.restorePath(containerId);
-        expect(mount.getContentDirtyPaths(-1, 100).map((p) => p.id)).toContain(containerId);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(containerId);
     });
 });

@@ -8,6 +8,7 @@ import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
 import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
+import * as tempFiles from '../../lib/mount/temp-files';
 import type { User } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
@@ -181,13 +182,14 @@ describe('Version restore under degraded storage', () => {
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
         document.doc.getMap('meta').set('marker', 'later');
         // The retry lands and unlinks the staged copy after downloadToTemp picked it.
-        const replaceTempFrom = mount.replaceTempFrom.bind(mount);
-        const spy = spyOn(mount, 'replaceTempFrom').mockImplementationOnce(async (tempId, source) => {
+        const replaceTempFrom = tempFiles.replaceTempFrom;
+        const spy = spyOn(tempFiles, 'replaceTempFrom').mockImplementationOnce(async (mount, tempId, source) => {
             await mount.uploadQueue!.drain({ flushNow: true });
-            return replaceTempFrom(tempId, source);
+            return replaceTempFrom(mount, tempId, source);
         });
         try {
             await drive.restoreContainer(MOUNT_ID, doc.id, saved.name, user);
+            expect(spy).toHaveBeenCalled();
         } finally {
             spy.mockRestore();
         }

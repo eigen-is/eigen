@@ -8,10 +8,12 @@ import * as fs from 'node:fs';
 import { settlesWithin } from '../../utils/timing';
 import type { DatabaseConfig, SchemaType, SyncCallbacks } from '../core';
 import { ApiError, ManagedDatabase } from '../core';
+import { trySnapshotContainerDataDb } from '../versioning/snapshot';
 import { isViableRecoveryTemp } from './helpers';
 import type { Mount } from './mount';
 import { markContainerContentDirty } from './search-index';
 import { setFileSize } from './sizes';
+import { uploadFromTemp } from './temp-files';
 import { getShutdownDrainDeadline } from './upload-limits';
 
 // A database with no holder stays open for five minutes: a close takes a version and an upload, so
@@ -43,6 +45,7 @@ export type DatabaseHold<S extends SchemaType> = {
     release: () => void;
 };
 
+// Writes the empty schema to storage before it returns, so a later open finds it, even after a restart.
 export async function createDatabase<S extends SchemaType>(
     mount: Mount,
     config: DatabaseConfig<S>,
@@ -193,7 +196,7 @@ async function buildDocumentDb<S extends SchemaType>(
               // A database outside a container, or one whose row is gone, has nothing to snapshot. It answers 'taken',
               // so the watermark moves and the tick doesn't try again every 30 s.
               if (!path?.parentId) return 'taken';
-              return mount.trySnapshotContainerDataDb(path.parentId, snapshot.policy);
+              return trySnapshotContainerDataDb(mount, path.parentId, snapshot.policy);
           }
         : undefined;
 
@@ -246,7 +249,7 @@ async function buildDocumentDb<S extends SchemaType>(
                         // header before the PUT.
                         mount.uploadQueue.enqueueStaged(currentKey, written, true);
                     } else {
-                        await mount.uploadFromTemp(currentKey, pathId);
+                        await uploadFromTemp(mount, currentKey, pathId);
                     }
                     const size = fs.statSync(written).size;
                     setFileSize(mount, pathId, { size, hash: null });

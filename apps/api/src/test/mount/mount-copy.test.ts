@@ -7,6 +7,7 @@ import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { setFileSize } from '../../lib/mount/sizes';
+import * as tempFiles from '../../lib/mount/temp-files';
 import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
@@ -350,7 +351,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
     // bytes land in one synchronous step, so no disk write hides the steps around it.
     test('racing an overwrite of its source holds the hash of its bytes', async () => {
         const fileId = await seedFile(mount, rootId, 'raced.txt', 'text/plain', 6, Buffer.from('before'));
-        const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async (storageKey, tempId) => {
+        const upload = spyOn(tempFiles, 'uploadFromTemp').mockImplementation(async (mount, storageKey, tempId) => {
             copyFileSync(mount.getTempPath(tempId), mount.storage.read(storageKey).name ?? '');
         });
         try {

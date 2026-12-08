@@ -10,6 +10,7 @@ import { HOLDER_WAIT_MS, IDLE_CLOSE_MS } from '../../lib/mount/document-db';
 import { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import {
     countRowsInFile,
@@ -343,7 +344,7 @@ describe('the sync tick of an open document', () => {
         await gate.parked;
         const waiters = [
             mount.flushContainerDb(containerId),
-            mount.snapshotContainerDataDb(containerId, DEFAULT_RETENTION),
+            snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION),
             readItems(mount, snapshotDocConfig, dataDbId),
         ];
         gate.release();
@@ -646,9 +647,9 @@ describe('an open still loading from storage', () => {
         try {
             await gate.parked;
             // The manual-save path: it must flush what the open builds, not copy storage around it.
-            const snapshotPromise = mount
-                .snapshotContainerDataDb(containerId, DEFAULT_RETENTION)
-                .then(() => order.push('snapshot'));
+            const snapshotPromise = snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION).then(() =>
+                order.push('snapshot'),
+            );
             const landedEarly = await settlesWithin([snapshotPromise], STALL_BOUND_MS);
             gate.release();
             await Promise.all([openPromise, snapshotPromise]);

@@ -30,7 +30,7 @@ export async function downloadToTemp(mount: Mount, pathId: string, tempId: strin
         const staged = mount.pendingStagedCopy(storageKey);
         if (staged) {
             try {
-                await mount.replaceTempFrom(tempId, Bun.file(staged));
+                await replaceTempFrom(mount, tempId, Bun.file(staged));
                 return tempPath;
             } catch (err) {
                 // The queue unlinks a staged copy once its upload landed, which may happen during the
@@ -44,7 +44,7 @@ export async function downloadToTemp(mount: Mount, pathId: string, tempId: strin
         const start = Bun.nanoseconds();
         let size: number;
         try {
-            size = await mount.replaceTempFrom(tempId, mount.storage.read(storageKey));
+            size = await replaceTempFrom(mount, tempId, mount.storage.read(storageKey));
         } catch (err) {
             console.error(`[Mount] download ${storageKey} failed:`, err);
             // Only a missing object in the GET body is a 410. A raw error is local, such as the tmp/ write, so

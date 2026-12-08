@@ -25,8 +25,6 @@ import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
 import { readStorageFile } from '../storage';
 import type { User } from '../user';
-import type { RetentionPolicy } from '../versioning/retention';
-import * as snapshot from '../versioning/snapshot';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -531,7 +529,7 @@ export class Mount {
         tempId: string,
     ): Promise<string> {
         return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
-            this.uploadFromTemp(storageKey, tempId),
+            tempFiles.uploadFromTemp(this, storageKey, tempId),
         );
     }
 
@@ -1024,7 +1022,7 @@ export class Mount {
                 const etag = computeEtag(await this.getActivePath(pathId));
                 if (ifMatch !== undefined && !matchesIfMatch(ifMatch, etag)) throw new StaleWriteError(etag);
                 const storageKey = await this.getStorageKey(pathId);
-                await this.uploadFromTemp(storageKey, tempId);
+                await tempFiles.uploadFromTemp(this, storageKey, tempId);
 
                 const row = await this.db
                     .select({ name: paths.name, mimeType: paths.mimeType })
@@ -1055,14 +1053,6 @@ export class Mount {
 
     public async downloadToTemp(pathId: string, tempId: string): Promise<string> {
         return tempFiles.downloadToTemp(this, pathId, tempId);
-    }
-
-    public async replaceTempFrom(tempId: string, source: StorageFile): Promise<number> {
-        return tempFiles.replaceTempFrom(this, tempId, source);
-    }
-
-    public async uploadFromTemp(storageKey: string, tempId: string): Promise<void> {
-        return tempFiles.uploadFromTemp(this, storageKey, tempId);
     }
 
     public async cleanupTemp(tempId: string): Promise<void> {
@@ -1109,7 +1099,6 @@ export class Mount {
 
     // ---- Document databases and versions ----
 
-    // Writes the empty schema to storage before it returns, so a later open finds it, even after a restart.
     public async createDatabase<S extends SchemaType>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1117,8 +1106,6 @@ export class Mount {
         return documentDb.createDatabase(this, config, pathId);
     }
 
-    // Runs fn with the database open, which then closes after a few idle minutes. A close that comes
-    // meanwhile waits for fn. A missing storage object is a 410, never a fresh empty database.
     public async withDatabase<S extends SchemaType, T>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1127,8 +1114,6 @@ export class Mount {
         return documentDb.withDatabase(this, config, pathId, fn);
     }
 
-    // Opens the database and holds it until the caller lets go, such as an open collab document for
-    // its whole life. It then closes after a few idle minutes, as after withDatabase.
     public async holdDatabase<S extends SchemaType>(
         config: DatabaseConfig<S>,
         pathId: string,
@@ -1151,52 +1136,11 @@ export class Mount {
         }
     }
 
-    public async snapshotContainerDataDb(containerId: string, policy: RetentionPolicy): Promise<DrivePath> {
-        return snapshot.snapshotContainerDataDb(this, containerId, policy);
-    }
-
-    // Like snapshotContainerDataDb, but it skips instead of waiting when the container is locked, so a
-    // background snapshot never queues behind a save.
-    public async trySnapshotContainerDataDb(
-        containerId: string,
-        policy: RetentionPolicy,
-    ): Promise<'taken' | 'skipped'> {
-        return snapshot.trySnapshotContainerDataDb(this, containerId, policy);
-    }
-
-    public async replaceContainerDataDb(containerId: string, sourcePath: string): Promise<void> {
-        return snapshot.replaceContainerDataDb(this, containerId, sourcePath);
-    }
-
     // ---- Content index and search ----
-
-    public upsertPathContent(pathId: string, body: string): void {
-        searchIndex.upsertPathContent(this, pathId, body);
-    }
-
-    public clearPathContent(pathId: string): void {
-        searchIndex.clearPathContent(this, pathId);
-    }
-
-    public getContentDirtyPaths(reindexCapSeconds: number, limit: number): DrivePath[] {
-        return searchIndex.getContentDirtyPaths(this, reindexCapSeconds, limit);
-    }
-
-    public earliestPendingReindexAt(reindexCapSeconds: number): number | null {
-        return searchIndex.earliestPendingReindexAt(this, reindexCapSeconds);
-    }
 
     public markContentDirty(pathId: string): void {
         searchIndex.markContentDirty(this, pathId);
         this.reindexQueue?.kick();
-    }
-
-    public clearContentDirty(pathId: string): void {
-        searchIndex.clearContentDirty(this, pathId);
-    }
-
-    public markContentIndexed(pathId: string): void {
-        searchIndex.markContentIndexed(this, pathId);
     }
 
     public searchPaths(opts: { q: string; limit: number }): DrivePath[] {
