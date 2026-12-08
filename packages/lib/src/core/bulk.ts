@@ -37,7 +37,8 @@ export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly
     await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, predicate })));
 }
 
-// A burst of changes refetches once, 250 ms after its last one and at least every 1.5 s. A change still running under
+// A burst of changes refetches once, 250 ms after its last one and at least every 5 s: every loaded page of a list
+// refetches, so a phone syncing for minutes would otherwise ask for hundreds a minute. A change still running under
 // the owner's mutation key holds it, since its own answer comes next. A list's fetch in flight may have read before the
 // change: a shown list's is cancelled, but a first load is waited for, or a steady stream would never let it end.
 export function debounceBulkRefetch(
@@ -57,6 +58,6 @@ export function debounceBulkRefetch(
             );
         },
         250,
-        1500,
+        5000,
     );
 }

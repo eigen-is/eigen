@@ -1,7 +1,8 @@
 // The refetch a bulk change and the stream's events share. A list on its first load keeps loading through a burst of
 // calls, so a device syncing card after card can't keep it from ever showing, and is asked again once it lands. A list
-// already shown has its fetch in flight cancelled and asked again. Either fetch may have read before the change.
-import { expect, test } from 'bun:test';
+// already shown has its fetch in flight cancelled and asked again. Either fetch may have read before the change. A
+// steady stream refetches every 5 s, not on each call.
+import { expect, jest, test } from 'bun:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { debounceBulkRefetch } from '../../core/bulk';
 
@@ -64,4 +65,28 @@ test('a shown list has its fetch in flight cancelled and asked again', async () 
     await afterTheDebounce();
     expect(fetches).toMatchObject({ started: 3, aborted: 1 });
     unsubscribe();
+});
+
+test('a steady stream of calls refetches once every 5 s', async () => {
+    jest.useFakeTimers();
+    const queryClient = new QueryClient();
+    let runs = 0;
+    const counted = debounceBulkRefetch(
+        (ownerId) => ['things', ownerId],
+        listKey,
+        () => runs++,
+    );
+    const settled = async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    for (let ms = 0; ms < 4800; ms += 200) {
+        counted(queryClient, OWNER);
+        jest.advanceTimersByTime(200);
+        await settled();
+    }
+    expect(runs).toBe(0);
+    jest.advanceTimersByTime(200);
+    await settled();
+    expect(runs).toBe(1);
+    jest.useRealTimers();
 });
