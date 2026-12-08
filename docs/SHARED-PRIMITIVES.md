@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2586 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2584 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (339)
+## Hooks (340)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -735,13 +735,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useListDrag` | `@workspace/ui/hooks/use-list-drag` | packages/ui/src/hooks/use-list-drag.ts |
 | `useListDropTarget` | `@workspace/ui/hooks/use-list-drop-target` | packages/ui/src/hooks/use-list-drop-target.ts |
 | `useListSelection` | `@workspace/ui/hooks/use-list-selection` | packages/ui/src/hooks/use-list-selection.ts |
+| `useListVirtualizer` | `@workspace/ui/hooks/use-list-virtualizer` | packages/ui/src/hooks/use-list-virtualizer.ts |
 | `useLongPress` | `@workspace/ui/hooks/use-long-press` | packages/ui/src/hooks/use-long-press.ts |
 | `usePointerDrag` | `@workspace/ui/hooks/use-pointer-drag` | packages/ui/src/hooks/use-pointer-drag.ts |
 | `useScrollToIndex` | `@workspace/ui/hooks/use-scroll-to-index` | packages/ui/src/hooks/use-scroll-to-index.ts |
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (506)
+## Types (503)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -952,9 +953,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `InviteResult` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `Label` | `@workspace/lib/types` | packages/lib/src/types/label.ts |
 | `LandingLink` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
-| `MailboxPage` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `MaildirMailbox` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
-| `MailPageCursor` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `MountConfig` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountInfo` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1012,8 +1011,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSEventDrive` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventHomeDataEpochs` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventLabel` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
-| `SSEventMailChanged` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
-| `SSEventMailDeleted` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `SSEventMail` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventNotificationChanged` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventNotificationCreated` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventRestartNotice` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
@@ -1433,6 +1431,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `debounceBulkRefetch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1942,7 +1941,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetText` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `stripRemoteContent` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `stripRemoteRefs` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
-| `upsertEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/keys.ts |
 | `CUSTOM_MAILBOX_ICON` | `@workspace/lib/mailbox-icons` | packages/lib/src/core/mailbox-icons.ts |
 | `MAILBOX_ICONS` | `@workspace/lib/mailbox-icons` | packages/lib/src/core/mailbox-icons.ts |
 | `accessRequestTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
