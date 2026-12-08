@@ -19,7 +19,7 @@ import {
     xmlElements,
     xmlText,
 } from '../core';
-import { errnoOf, storageRead, withStorageDeadline } from './deadline';
+import { errnoOf, storageRead, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
@@ -152,10 +152,6 @@ function s3Endpoint(config: S3Config): string {
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-// A copy inside the bucket moves no bytes through this server, but one of a file at the upload cap can take longer
-// than a metadata call, so it gets as long as a queued upload's PUT.
-const S3_COPY_TIMEOUT_MS = 120_000;
-
 // SigV4-signed path-style request to the bucket, or to one of its objects when `key` is given. Exported for the
 // live-S3 suite, which creates and drops its own throwaway buckets rather than mutating a shared one's configuration.
 export async function signedS3Request(
@@ -166,14 +162,14 @@ export async function signedS3Request(
         query = '',
         body,
         headers = {},
-        timeoutMs = 5000,
+        signal = AbortSignal.timeout(5000),
     }: {
         method: string;
         key?: string;
         query?: string;
         body?: string;
         headers?: Readonly<Record<string, string>>;
-        timeoutMs?: number;
+        signal?: AbortSignal;
     },
 ): Promise<Response> {
     const endpoint = s3Endpoint(config);
@@ -210,7 +206,7 @@ export async function signedS3Request(
         method,
         headers: { ...sent, authorization },
         body,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
     });
 }
 
@@ -400,26 +396,32 @@ export class S3Storage implements StorageBackend {
         return this.read(key).write(data);
     }
 
-    // CopyObject, so the bytes stay in the bucket. Like a direct PUT it is not retried. It can answer 200 and still
-    // fail, with an Error body, so only a CopyObjectResult counts.
-    public async copy(fromKey: string, toKey: string): Promise<void> {
-        let res: Response;
-        let answer: XmlElement | null;
-        try {
-            res = await signedS3Request(this.config, {
-                method: 'PUT',
-                key: this.getKey(toKey),
-                headers: { 'x-amz-copy-source': s3Path(this.config.bucket, this.getKey(fromKey)) },
-                timeoutMs: S3_COPY_TIMEOUT_MS,
+    // CopyObject, so the bytes stay in the bucket. A copy of a file at the upload cap can take as long as its PUT.
+    // It can answer 200 and still fail, with an Error body, so only a CopyObjectResult counts.
+    public copy(fromKey: string, toKey: string): Promise<void> {
+        const copyOnce = async (signal: AbortSignal): Promise<void> => {
+            let res: Response;
+            let answer: XmlElement | null;
+            try {
+                res = await signedS3Request(this.config, {
+                    method: 'PUT',
+                    key: this.getKey(toKey),
+                    headers: { 'x-amz-copy-source': s3Path(this.config.bucket, this.getKey(fromKey)) },
+                    signal,
+                });
+                answer = await s3Answer(res);
+            } catch (error) {
+                throw storageUnavailable(error);
+            }
+            if (res.ok && answer?.local === 'CopyObjectResult') return;
+            const code = s3ErrorCode(answer);
+            // The code goes on the cause, where the retry reads it.
+            const cause = Object.assign(new Error(`S3 copy of ${fromKey} to ${toKey} answered ${res.status} ${code}`), {
+                code,
             });
-            answer = await s3Answer(res);
-        } catch (error) {
-            throw storageUnavailable(error);
-        }
-        if (res.ok && answer?.local === 'CopyObjectResult') return;
-        const code = s3ErrorCode(answer);
-        const cause = new Error(`S3 copy of ${fromKey} to ${toKey} answered ${res.status} ${code}`);
-        throw code === 'NoSuchKey' ? storageGone(cause) : storageUnavailable(cause);
+            throw code === 'NoSuchKey' ? storageGone(cause) : storageUnavailable(cause);
+        };
+        return storageRead('copy', fromKey, copyOnce, UPLOAD_PUT_TIMEOUT_MS);
     }
 
     public async delete(key: string): Promise<boolean> {
