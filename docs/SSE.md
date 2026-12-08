@@ -32,7 +32,7 @@ Every signed-in tab holds one stream open (`useSSE`), and over plain http Chrome
 
 ## An event carries only what invalidation needs
 
-An event holds ids, never display text or a domain object: a drive event its path's owner, mount, id and parent, a mail event its message and mailbox, and so on. The handler invalidates the queries those ids name and refetches the truth. A fat event would be a second copy of the data that drifts from the one the query returns. The shapes are in `packages/lib/src/types/sse.ts`. A whole-file contacts import sends one `contacts:changed` in place of one event per card, since a card change invalidates the whole list anyway ([CONTACTS.md](CONTACTS.md)).
+An event holds ids, never display text or a domain object, except mail's (below): a drive event its path's owner, mount, id and parent, a mail event its message and mailbox, and so on. The handler invalidates the queries those ids name and refetches the truth. A fat event would be a second copy of the data that drifts from the one the query returns. The shapes are in `packages/lib/src/types/sse.ts`. A whole-file contacts import sends one `contacts:changed` in place of one event per card, since a card change invalidates the whole list anyway ([CONTACTS.md](CONTACTS.md)).
 
 Mail is the exception. A mail event other than a delete also carries the message's list row as it is after the change (`SSEventMailChanged`), and the tab writes it into its cached lists instead of refetching them. A mail list refetch walks every loaded page, so a list scrolled 20 pages deep cost 20 requests per change, and an IMAP client's sync sends one event per message for minutes. The row is the second copy that drifts: a fetch that read before the change can land after the patch, and the list's refetch once the changes go quiet repairs it ([MAIL.md § The list pages by keyset and patches every change](MAIL.md#the-list-pages-by-keyset-and-patches-every-change)). A mail event goes only to the owner's own stream, so the row shows no one what they could not already read.
 
@@ -97,7 +97,7 @@ A notice whose restart has not come five minutes after its time (`RESTART_NOTICE
 ## A new domain adds four pieces
 
 1. The event type in `packages/lib/src/types/sse.ts`: its entry in `SSEventType` and its member of the `SSEvent` union.
-2. A builder in `apps/api/src/lib/[domain]/sse-events.ts` that returns only ids.
+2. A builder in `apps/api/src/lib/[domain]/sse-events.ts` that returns only ids, or for mail also its row.
 3. `this.home.broadcast(buildEvent(...))` where the business logic changes the data, or `broadcastToOwnerAndMembers` when other users can read it.
 4. A handler in `packages/lib/src/core/[domain]/sse-handlers.ts` that invalidates, with no toast, called from `handleSSEvent`, and a sample of the event in its test's table.
 
