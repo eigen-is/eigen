@@ -119,36 +119,27 @@ export async function sendByDrive(
     groupOf: (item: DrivePath) => string = (item) => `${item.ownerId}/${item.mountId}`,
 ): Promise<DrivePath[]> {
     const succeeded: DrivePath[] = [];
-    const errors = new Map<DrivePath, unknown>();
+    // By path id, which is unique across drives.
+    const errors = new Map<string, unknown>();
     await Promise.all(
         [...Map.groupBy(items, groupOf).values()].map(async (group) => {
             for (let i = 0; i < group.length; i += MAX_BULK_PATH_IDS) {
                 const turn = group.slice(i, i + MAX_BULK_PATH_IDS);
+                const ids = turn.map(({ id }) => id);
                 try {
-                    const result = await send(
-                        turn.map(({ id }) => id),
-                        turn[0],
-                    );
-                    const refusals = new Map(
-                        result.failed.map(({ id, message }) => [id, new BulkRefusalError(message)]),
-                    );
-                    for (const item of turn) {
-                        const refusal = refusals.get(item.id);
-                        if (refusal) errors.set(item, refusal);
-                    }
-                    succeeded.push(
-                        ...('copies' in result ? result.copies : turn.filter((item) => !refusals.has(item.id))),
-                    );
+                    const result = await send(ids, turn[0]);
+                    for (const { id, message } of result.failed) errors.set(id, new BulkRefusalError(message));
+                    succeeded.push(...('copies' in result ? result.copies : turn.filter(({ id }) => !errors.has(id))));
                 } catch (error) {
-                    for (const item of turn) errors.set(item, error);
+                    for (const id of ids) errors.set(id, error);
                 }
             }
         }),
     );
     refresh(succeeded);
-    const failed = items.filter((item) => errors.has(item));
+    const failed = items.filter(({ id }) => errors.has(id));
     if (failed.length === 0) return succeeded;
-    const firstFailure = errors.get(failed[0]);
+    const firstFailure = errors.get(failed[0].id);
     if (succeeded.length === 0) throw firstFailure;
     throw new PartialBatchError(verb, succeeded, failed, firstFailure);
 }
@@ -159,7 +150,7 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     const queryClient = useQueryClient();
     const { user } = useAuth();
     return useMutation({
-        mutationFn: (paths: readonly DrivePath[]) =>
+        mutationFn: (paths) =>
             sendByDrive(
                 'delete',
                 paths,
@@ -202,7 +193,7 @@ export function useMovePaths(): UseMutationResult<
 export function useDuplicatePaths(): UseMutationResult<DrivePath[], unknown, readonly DrivePath[]> {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (sources: readonly DrivePath[]) => copyEach(queryClient, sources, besideOriginal),
+        mutationFn: (sources) => copyEach(queryClient, sources, besideOriginal),
         onError: onMutationError,
     });
 }
