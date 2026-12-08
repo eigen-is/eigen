@@ -987,7 +987,7 @@ export class Drive {
 
     // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
     // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    private async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
+    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
         const path = crumbs.at(-1);
         const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
