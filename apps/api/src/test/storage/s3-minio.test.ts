@@ -7,6 +7,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
+import { setFileSize } from '../../lib/mount/sizes';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import {
     abortsIncompleteUploads,
@@ -17,7 +18,7 @@ import {
 } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { pendingUploadCount } from '../fault-storage-helpers';
-import { seedFile } from '../mount-test-helpers';
+import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
 // Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
 // trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
@@ -518,6 +519,8 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         await mount.init(); // metadata.db stays local — only file bytes hit MinIO
         rootId = (await mount.getRootFolder())!.id;
     });
+    const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
+    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
     afterAll(async () => {
         // Stops the upload queue's self-scheduled retry timers.
@@ -558,6 +561,43 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
 
         expect(await mount.getPath(fileId)).toBeNull();
         expect(await mount.storage.exists(storageKey)).toBe(false);
+    });
+
+    // A copy reads an object through an S3File and hashes it on its way, so the copy's row names its own bytes.
+    test('a copy of a file holds the hash and size of its bytes', async () => {
+        const data = Buffer.from('copied-from-s3');
+        const fileId = await seedFile(mount, rootId, 'copy-source.txt', 'text/plain', data.length, data);
+        createdKeys.push(await mount.getStorageKey(fileId));
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
+        const { path: copied } = await mount.copyPath(mount, tree, rootId, 'copy-target.txt', discard, TEST_ACTOR);
+        createdKeys.push(await mount.getStorageKey(copied.id));
+
+        const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
+        expect(new TextDecoder().decode(bytes)).toBe('copied-from-s3');
+        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+    });
+
+    // A staged copy the bucket has not acknowledged is a local file, so a copy takes it as it is with its row's hash.
+    test('a copy of a file whose newer bytes are still staged copies those bytes', async () => {
+        const data = Buffer.from('stored-bytes');
+        const fileId = await seedFile(mount, rootId, 'staged-source.txt', 'text/plain', data.length, data);
+        const storageKey = await mount.getStorageKey(fileId);
+        createdKeys.push(storageKey);
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
+        const staged = Buffer.from('staged-newer-bytes');
+        const stagingPath = queue.newStagingPath();
+        await Bun.write(stagingPath, staged);
+        setFileSize(mount, fileId, { size: staged.length, hash: sha256(staged) });
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
+        queue.enqueueStaged(storageKey, stagingPath, false);
+        const { path: copied } = await mount.copyPath(mount, tree, rootId, 'staged-target.txt', discard, TEST_ACTOR);
+        createdKeys.push(await mount.getStorageKey(copied.id));
+        await queue.drain({ flushNow: true });
+
+        const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
+        expect(new TextDecoder().decode(bytes)).toBe('staged-newer-bytes');
+        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
     });
 
     // Managed data.db writes go through the write-behind queue (docs/SYNC.md). Pin its
