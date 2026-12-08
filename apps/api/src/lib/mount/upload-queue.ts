@@ -136,6 +136,12 @@ export class UploadQueue {
         return row ? this.resolveStagingPath(row.stagingPath) : null;
     }
 
+    // A pending or timed-out PUT of storageKey would land over a direct write of the key, so such a write goes through
+    // the queue, which lands the uploads of one key in order.
+    public owesUpload(storageKey: string): boolean {
+        return this.getPendingStagingPath(storageKey) !== null || this.orphans.has(storageKey);
+    }
+
     // isDatabase says what the copy holds: a managed database gets the SQLite header check before its PUT, a plain file
     // (only a restore stages one) does not.
     public enqueueStaged(storageKey: string, stagingPath: string, isDatabase: boolean): void {

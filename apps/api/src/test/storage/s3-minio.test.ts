@@ -8,6 +8,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
+import { pendingUploads } from '../../lib/mount/schema';
 import { setFileSize } from '../../lib/mount/sizes';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import {
@@ -19,7 +20,7 @@ import {
 } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { pendingUploadCount } from '../fault-storage-helpers';
-import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
 // Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
 // trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
@@ -613,6 +614,45 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
         expect(new TextDecoder().decode(bytes)).toBe('staged-newer-bytes');
         expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+    });
+
+    // A restore stages every file of an s3 mount as a pending upload, and the user may overwrite one before the
+    // queue drains it. The row is due later, so no drain races the overwrite.
+    test('an overwrite of a file whose restored bytes are still pending stays after the drain', async () => {
+        const data = Buffer.from('stored-bytes');
+        const fileId = await seedFile(mount, rootId, 'pending-overwrite.txt', 'text/plain', data.length, data);
+        const storageKey = await mount.getStorageKey(fileId);
+        createdKeys.push(storageKey);
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
+        const stagingPath = queue.newStagingPath();
+        await Bun.write(stagingPath, 'restored-bytes');
+        const later = Date.now() + 3_600_000;
+        mount.db
+            .insert(pendingUploads)
+            .values({
+                storageKey,
+                stagingPath: stagingPath.slice(mount.stagingDir.length + 1),
+                attempt: 0,
+                enqueuedAt: Date.now(),
+                nextAttemptAt: later,
+                isDatabase: false,
+            })
+            .run();
+
+        await overwriteFile(mount, fileId, Buffer.from('the-user-overwrite'));
+        expect(new TextDecoder().decode((await mount.readBytes(fileId)) ?? new ArrayBuffer(0))).toBe(
+            'the-user-overwrite',
+        );
+        await queue.drain({ flushNow: true });
+
+        const stored = await mount.storage.read(storageKey).bytes();
+        expect(new TextDecoder().decode(stored)).toBe('the-user-overwrite');
+        expect(new TextDecoder().decode((await mount.readBytes(fileId)) ?? new ArrayBuffer(0))).toBe(
+            'the-user-overwrite',
+        );
+        expect((await mount.getPath(fileId))?.hash).toBe(sha256(stored));
+        expect(pendingUploadCount(mount)).toBe(0);
     });
 
     // Managed data.db writes go through the write-behind queue (docs/SYNC.md). Pin its
