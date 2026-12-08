@@ -3,6 +3,14 @@
 # Reads message from stdin, POSTs to Eigen API.
 # Returns sysexits codes so Postfix bounces vs defers correctly.
 RECIPIENT="$1"
+
+# The sender picks the recipient, and it goes into curl's URL as is. An Eigen address has only these characters, so
+# anything else has no mailbox, and refusing it keeps brackets, braces, slashes and '%' out of the URL. The letters are
+# spelled out because a range such as A-Z can take in other letters in some locales.
+case "$RECIPIENT" in
+    '' | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+@-]*) exit 67 ;;  # EX_NOUSER
+esac
+
 HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
     -H "Content-Type: application/octet-stream" \
     --data-binary @- \

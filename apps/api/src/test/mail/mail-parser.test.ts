@@ -216,6 +216,47 @@ describe('A UTF-8 BOM in front of the headers', () => {
     });
 });
 
+describe('Header names and values are read as RFC 5322 writes them', () => {
+    const withHeader = (line: Buffer) =>
+        Buffer.concat([Buffer.from('From: sender@example.com\r\n'), line, Buffer.from(`\r\n${PLAIN_EMAIL}`)]);
+
+    // Postfix strips a forged Authentication-Results by its ASCII name, so a name only we read as one would get past it.
+    test('a name with a no-break space beside it is not that header', () => {
+        for (const line of [
+            Buffer.concat([Buffer.from('Authentication-Results'), Buffer.from([0xa0]), Buffer.from(': x; dkim=pass')]),
+            Buffer.concat([Buffer.from([0xa0]), Buffer.from('Authentication-Results: x; dkim=pass')]),
+        ]) {
+            expect(parseMail(withHeader(line)).authenticationResults).toEqual([]);
+        }
+    });
+
+    // A lone 0xA0 is no UTF-8, so it reads back as U+FFFD, and the authserv-id check finds no ASCII name in front.
+    test('a value keeps a 0xA0 byte at its start', () => {
+        const line = Buffer.concat([Buffer.from('Authentication-Results: '), Buffer.from([0xa0]), Buffer.from('x;')]);
+        expect(parseMail(withHeader(line)).authenticationResults).toEqual([`${String.fromCharCode(0xfffd)}x;`]);
+    });
+
+    // The last byte of a UTF-8 à is 0xA0, which a Unicode trim of the latin1 text takes for a space.
+    test('a subject that ends in à keeps it', () => {
+        const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('Subject: Test Subject', 'Subject: Voilà')));
+        expect(mail.subject).toBe('Voilà');
+    });
+
+    // Delivery parses on the API's one thread, so a header any sender writes must parse in linear time.
+    test('a value with a long run of spaces parses at once', () => {
+        const subject = `x${' '.repeat(200_000)}y`;
+        const started = performance.now();
+        const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('Subject: Test Subject', `Subject: ${subject}  `)));
+        expect(performance.now() - started).toBeLessThan(1000);
+        expect(mail.subject).toBe(subject);
+    });
+
+    test('a space before the colon still names the header', () => {
+        const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('Subject: Test Subject', 'Subject : Spaced')));
+        expect(mail.subject).toBe('Spaced');
+    });
+});
+
 // #11 — htmlToText runs synchronously (~70-90 ms/MB) on the shared event loop for every mail
 // open + sync. A crafted multi-MB HTML body is a DoS lever. The fix truncates the htmlToText
 // input to a fixed cap: the rendered html stays whole (email readable), the derived text is
