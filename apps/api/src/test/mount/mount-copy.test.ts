@@ -286,7 +286,7 @@ describe('Mount.copyPath', () => {
     });
 });
 
-// A copy's row names its own bytes, whether it hashed them or took the source's hash along.
+// A copy's row holds the hash of the bytes it wrote, never its source row's.
 describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageType) => {
     let mount: Mount;
     let rootId: string;
@@ -330,7 +330,13 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
         await expectHashOfOwnBytes(await copyOf(fileId, 'unhashed-copy.txt'));
     });
 
-    // A document's database syncs without the path lock, so its row's hash can name older bytes.
+    test('holds the hash of its bytes when its source row names other bytes', async () => {
+        const data = Buffer.from('true bytes');
+        const fileId = await seedFile(mount, rootId, 'stale.txt', 'text/plain', data.length, data);
+        mount.db.run(sql`UPDATE paths SET hash = ${sha256(Buffer.from('older'))} WHERE id = ${fileId}`);
+        await expectHashOfOwnBytes(await copyOf(fileId, 'stale-copy.txt'));
+    });
+
     test("of a document's data.db whose hash is stale holds the hash of its bytes", async () => {
         const docId = await mount.createFolder(rootId, `Stale ${storageType}.eigendoc`, 'doc');
         const dataDbId = await seedFile(mount, docId, 'data.db', 'application/octet-stream', 4, Buffer.from('YJS!'));
@@ -387,7 +393,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
     });
 });
 
-// Within one s3 mount a trusted file is copied by the bucket itself; anything else reads the bytes and hashes them.
+// Within one s3 mount a file the queue owes nothing is copied by the bucket itself; anything else is read and hashed.
 describe('a copied file on s3', () => {
     let fake: FakeS3Server;
     let mount: Mount;
@@ -432,15 +438,16 @@ describe('a copied file on s3', () => {
         expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
     }
 
-    test('within its mount is copied by the bucket, its bytes never read', async () => {
+    // The bucket copies the object as it is, so the copy's row takes no hash from its source's.
+    test('within its mount is copied by the bucket with no hash, its bytes never read', async () => {
         const data = Buffer.from('copied in the bucket');
         const fileId = await seedFile(mount, rootId, 'in-bucket.txt', 'text/plain', data.length, data);
         const sourceKey = await mount.getStorageKey(fileId);
         const copied = await copyOf(mount, fileId, 'in-bucket-copy.txt');
         expect(fake.copies).toContainEqual([sourceKey, await mount.getStorageKey(copied.id)]);
         expect(fake.gets.get(sourceKey)).toBeUndefined();
-        expect(copied.hash).toBe((await mount.getActivePath(fileId)).hash);
-        await expectHashOfOwnBytes(copied, 'copied in the bucket');
+        expect([copied.hash, copied.size]).toEqual([null, data.length]);
+        expect(await (await mount.readFile(copied.id))?.text()).toBe('copied in the bucket');
     });
 
     test('whose object is gone answers 410 and leaves no row and no object', async () => {
@@ -543,16 +550,6 @@ describe('a copied file on s3', () => {
             await fault.landAllRemaining();
             await source.closeAllDatabases();
         }
-    });
-
-    test('with no hash reads and hashes its bytes', async () => {
-        const data = Buffer.from('never hashed');
-        const fileId = await seedFile(mount, rootId, 'unhashed.txt', 'text/plain', data.length, data);
-        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
-        const copies = fake.copies.length;
-        const copied = await copyOf(mount, fileId, 'unhashed-copy.txt');
-        expect(fake.copies).toHaveLength(copies);
-        await expectHashOfOwnBytes(copied, 'never hashed');
     });
 
     test('from another s3 mount reads and hashes its bytes', async () => {

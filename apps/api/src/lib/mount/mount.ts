@@ -535,18 +535,15 @@ export class Mount {
         );
     }
 
-    // A copy of the object at `sourceKey`, made by the storage itself where it can, such as inside one bucket.
-    public async createFileCopy(
-        parentId: string,
-        name: string,
-        mimeType: string,
-        size: number,
-        hash: string,
-        sourceKey: string,
-    ): Promise<string> {
+    // A copy of a file of this mount made by the storage itself, such as inside one bucket, or null where it cannot
+    // make one. While an upload is owed the object may not hold the row's bytes, so such a key is not copied here.
+    public async createFileCopy(parentId: string, name: string, src: DrivePath): Promise<string | null> {
         const copy = this.storage.copy?.bind(this.storage);
-        if (!copy) throw new Error(`[Mount] ${this.id}: its storage cannot copy an object`);
-        return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
+        if (!copy) return null;
+        const sourceKey = await this.getStorageKey(src.id);
+        if (this.uploadQueue?.owesUpload(sourceKey)) return null;
+        // Nothing reads the bytes, so nothing hashes them.
+        return this.insertFile(parentId, validateName(name), src.mimeType, src.size, null, (storageKey) =>
             copy(sourceKey, storageKey),
         );
     }
