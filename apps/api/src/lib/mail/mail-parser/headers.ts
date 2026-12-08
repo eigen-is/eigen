@@ -84,11 +84,11 @@ export function parseHeaders(head: Buffer): PartHeaders {
         authenticationResults,
         contentType,
         contentDisposition,
+        // The mechanism is the value's first token; a regex that strips comments runs in quadratic time on a sender's '('.
         transferEncoding:
             first('content-transfer-encoding')
-                ?.value.replace(/\(.*\)/g, '')
-                .toLowerCase()
-                .trim() ?? '',
+                ?.value.match(/^[\w-]*/)?.[0]
+                .toLowerCase() ?? '',
         contentId: last('content-id'),
         subject: subject && libmime.decodeWords(subject),
         date,
@@ -110,10 +110,9 @@ export function parseHeaders(head: Buffer): PartHeaders {
 // latin1 so the split is byte-exact; each value is then re-decoded from UTF-8.
 function headerLines(head: Buffer): HeaderLine[] {
     const logical: string[] = [];
-    for (const line of head
-        .toString('latin1')
-        .replace(/[\r\n]+$/, '')
-        .split(/\r?\n/)) {
+    // The head ends where the part splitter found its blank line, so a trailing line break leaves an empty line that
+    // no header matches, and no trim is needed.
+    for (const line of head.toString('latin1').split(/\r?\n/)) {
         if (logical.length && (line.startsWith(' ') || line.startsWith('\t'))) {
             logical[logical.length - 1] += `\r\n${line}`;
         } else {
