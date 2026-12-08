@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { BACKUP_UPLOAD_MAX_BYTES, BACKUP_UPLOAD_MAX_LABEL } from '@workspace/lib/constants/backup';
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { backupKeys, invalidateBackup } from '../../../../core/admin/hooks/keys';
+import { adminKeys, backupKeys, invalidateBackup } from '../../../../core/admin/hooks/keys';
 import { handleAdminSSEvent } from '../../../../core/admin/sse-handlers';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
@@ -156,7 +156,7 @@ describe('useUploadBackup', () => {
 });
 
 describe('useBackupJobs', () => {
-    test('refetches the artifact list the moment a job leaves running', async () => {
+    test('refetches the artifact list and the users page sizes the moment a job leaves running', async () => {
         const { act } = await import('react');
         const { useBackupJobs } = await import('../../../../core/admin/hooks/use-backup');
         const { queryClient, invalidated } = trackingClient();
@@ -175,7 +175,7 @@ describe('useBackupJobs', () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
 
-        expect(invalidated).toEqual([[...backupKeys.artifacts(OWNER)]]);
+        expect(invalidated).toEqual([[...backupKeys.artifacts(OWNER)], [...adminKeys.usersUsage()]]);
         await unmount();
     });
 });

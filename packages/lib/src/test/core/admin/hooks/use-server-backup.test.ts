@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { orgOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { backupKeys, invalidateServerBackup, serverBackupKeys } from '../../../../core/admin/hooks/keys';
+import { adminKeys, backupKeys, invalidateServerBackup, serverBackupKeys } from '../../../../core/admin/hooks/keys';
 import { handleAdminSSEvent } from '../../../../core/admin/sse-handlers';
 import { publicKeys } from '../../../../core/public/hooks/keys';
 import { installHappyDom } from '../../../happy-dom';
@@ -113,7 +113,7 @@ describe('useServerBackupJobs', () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
 
-        expect(invalidated).toEqual([[...serverBackupKeys.archives()]]);
+        expect(invalidated).toEqual([[...serverBackupKeys.archives()], [...adminKeys.usersUsage()]]);
         await unmount();
     });
 });

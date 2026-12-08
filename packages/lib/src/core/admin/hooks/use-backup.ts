@@ -12,7 +12,7 @@ import { parseBackupArtifactName } from '@workspace/lib/validation';
 import { useEffect, useRef } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
-import { backupKeys, invalidateBackup } from './keys';
+import { adminKeys, backupKeys, invalidateBackup } from './keys';
 
 // While a job of this home runs, the job list polls. The SSE poke reaches every admin's home, but an admin who
 // restores their own home stops receiving it while the restore runs. The artifact list learns of the end from the
@@ -63,6 +63,8 @@ export function useBackupJobs(
     useEffect(() => {
         if (wasRunning.current && !running) {
             queryClient.invalidateQueries({ queryKey: listKey });
+            // A restore changes a home's size, which the users page otherwise keeps for a day.
+            queryClient.invalidateQueries({ queryKey: adminKeys.usersUsage() });
         }
         wasRunning.current = running;
     }, [running, listKey, queryClient]);
