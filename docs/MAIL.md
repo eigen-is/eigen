@@ -137,7 +137,7 @@ Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers o
 
 `requireLocalhost` (`lib/auth/access.ts`) trusts loopback and the `eigen` network, minus its gateway, as Postfix does, and refuses anything Caddy forwarded. A user on the host reaches the API from that gateway and could otherwise post mail with a forged `Authentication-Results`.
 
-Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character no Eigen address holds before it calls the API. A guest has an account but no mailbox, so mail to a guest bounces.
+Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character a URL path can't carry as is, such as a bracket, '/' or '%', before it calls the API. A guest has an account but no mailbox, so mail to a guest bounces.
 
 Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
 
