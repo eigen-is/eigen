@@ -239,7 +239,7 @@ describe('signing in through a login system', () => {
 
     // The login system's own address must be plain to sign in, so a passwordless account with any other could never.
     test("without a password, an admin, an unproven provider's address and one that isn't plain are 400 and make nothing", async () => {
-        const NOT_PLAIN = 'Without a password, the address may only use letters, digits, dots, hyphens and underscores';
+        const NOT_PLAIN = 'An SSO address can only use letters, digits, dots, hyphens and underscores';
         const unproven = `stub-${crypto.randomUUID()}.com`;
         await register(crypto.randomUUID(), unproven);
         for (const [email, role, reason] of [
