@@ -565,7 +565,7 @@ describe('the owner routes for sign-in providers', () => {
         for (const guest of guests) expect(await getEntriesForTarget(guest.email)).toEqual([]);
         expect(await getUserById(late.id)).toBeNull();
         const otp = await rejectionOf(requestOtp(`new-${crypto.randomUUID()}@${domain}`, crypto.randomUUID()));
-        expect(otp.message).toBe('Not a guest address');
+        expect(otp.message).toBe('This address signs in on the Sign in tab.');
     });
 
     test("a removed provider's logins, marks and sessions are gone; app passwords and the member domain stay", async () => {

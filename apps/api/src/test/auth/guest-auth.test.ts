@@ -133,7 +133,7 @@ describe('Guest Auth', () => {
         });
     });
 
-    test('request-otp rejects existing non-guest user', async () => {
+    test("request-otp sends a member's address to the Sign in tab", async () => {
         const res = await ctx.app.handle(
             new Request('http://localhost/guest-auth/request-otp', {
                 method: 'POST',
@@ -143,7 +143,7 @@ describe('Guest Auth', () => {
         );
         expect(res.status).toBe(400);
         const body = await res.text();
-        expect(body).toContain('Use password login');
+        expect(body).toBe('This address signs in on the Sign in tab.');
     });
 
     test('request-otp returns 429 after exceeding the per-email rate limit', async () => {
