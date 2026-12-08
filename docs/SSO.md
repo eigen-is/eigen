@@ -156,16 +156,18 @@ Both sides ask the same question. On the server, `requireMailbox` in `apps/api/s
 
 ## What we could add next
 
-- A server whose people all use Google Workspace or Microsoft 365 could sign them in with better-auth's `socialProviders`, with no provider to add; the IMAP backend needs it first.
-- The owner could add a SAML login system, which the plugin already speaks.
-- A server could turn password sign-in off for members.
-- A person the login system removes could be removed from Eigen too, over SCIM.
-- The login system's groups could become teams.
-- Eigen's own second factor could run on top of a provider without one.
-- Admins could sign in by SSO, with only the owner keeping a password.
-- The setup wizard could add the first provider.
+SSO's open work lives here, not in the roadmap (owner, 8 Dec 2026). Each row is a slice that ships on its own.
 
-Each has its row, size and rulings in [ROADMAP-POST-1.md § Deferred](ROADMAP-POST-1.md#deferred-large-net-new-builds-or-low-value-per-effort-today).
+| Item | Status | Effort | Why defer |
+|---|---|---|---|
+| **SSO: sign in with a Microsoft or Google account** (`socialProviders`) | 0%. Single sign-on goes through better-auth's `sso` plugin, with login systems the owner adds in Admin ([SSO.md](SSO.md)). | S | A server whose people all live on one Google Workspace or Microsoft 365 domain needs no provider the owner adds: better-auth's `socialProviders` with a check on the `hd` or tenant claim signs them in with no table and no Admin page. It is also the only way to ask for the mail scopes, so the IMAP-backend row needs it first ([proposal](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), its phase 0). |
+| **SSO: SAML** | 0%. The owner's add registers OpenID Connect providers only (`addSsoProvider` in `apps/api/src/lib/auth/sso-providers.ts`), though the plugin also speaks SAML. | M | Every login system asked for so far speaks OpenID Connect. Needs a SAML form in Admin's Single sign-on page and a SAML login system in the tests. |
+| **SSO: a server without password sign-in** | 0%. The login page always shows the password form, beside **Sign in with SSO**. | S | A server setting the login page reads. The owner and admins always sign in with a password ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#the-owner-and-admins-sign-in-with-a-password)). Trigger: a server that asks for it. |
+| **SSO: a person the login system removes is removed here too (SCIM)** | 0%. An account is made at the first sign-in, and nothing tells Eigen when a person leaves: their sessions and app passwords keep working until an admin acts ([SSO.md](#an-app-password-needs-a-recent-sso-sign-in)). | L | The "Deactivate a user" row of [ROADMAP.md](ROADMAP.md) gives an admin the step by hand first. |
+| **SSO: the login system's groups become teams** | 0%. Every SSO member is a plain member of the default team, as every new member is ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#every-new-user-joins-the-default-team)). | M | Admins add people to teams by hand until a server asks for it. |
+| **SSO: Eigen's two-factor sign-in on top of the provider's** | 0%. An SSO sign-in asks for no second factor of Eigen's, since the provider asks its own ([SSO.md](#a-member-signs-in-with-sso-from-any-login-page-but-admins)). | S | A rule per provider, for a login system without a second factor. |
+| **SSO: admins may sign in by SSO, only the owner keeps a password** | 0%. The guards refuse every SSO sign-in by the owner or an admin ([SSO.md](#the-guards-check-every-sso-login-before-anything-is-written)). | S | A suggestion in issue #16. The owner keeps a password, as the account that still works when the login system is down. |
+| **SSO: a step in the setup wizard** | 0%. The owner adds a sign-in provider in Admin once setup is done. | S | If new installs ask for it. |
 
 ## See also
 
