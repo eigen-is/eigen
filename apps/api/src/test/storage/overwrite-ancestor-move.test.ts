@@ -444,7 +444,6 @@ describe('a restore, move or delete whose pre-lock check goes stale', () => {
         expect(rejected[0]).toMatchObject({ reason: { status: 400 } });
         const [keyA, keyB] = [await mount.getStorageKey(a), await mount.getStorageKey(b)];
         expect(keyA.startsWith(`${keyB}/`) || keyB.startsWith(`${keyA}/`)).toBe(true);
-        expect(await settlesWithin([mount.invalidateSizesFrom(a)], 5000)).toBe(true);
         await expect(mount.updatePath(a, { parentId: a })).rejects.toMatchObject({ status: 400 });
     });
 

@@ -429,9 +429,7 @@ describe('Drive content-index', () => {
         expect(contentDirty()).toBe(0);
     });
 
-    // The write path sets the bit, then awaits ancestor invalidation before it kicks
-    // the queue. An extract completing inside that await must not clear the bit the
-    // newer write just set.
+    // The extract clears the bit before it reads, so finishing after a newer write leaves that write's bit set.
     test('a file write landing while its extract completes keeps the row dirty', async () => {
         const file = new File([new TextEncoder().encode('genracestale body')], 'gen-race.txt', {
             type: 'text/plain',
@@ -456,21 +454,14 @@ describe('Drive content-index', () => {
         });
         const drainP = mount.reindexQueue!.drain();
 
-        // The write lands mid-extract, and the extract completes INSIDE the write's
-        // ancestor-invalidation await — after the bit was set, before the write returns.
-        const realInvalidate = mount.invalidateAncestorsOf.bind(mount);
-        const invalidateSpy = spyOn(mount, 'invalidateAncestorsOf').mockImplementation(async (pathId) => {
-            invalidateSpy.mockRestore();
-            await realInvalidate(pathId);
-            release();
-            await drainP;
-        });
+        // The write lands mid-extract, and the extract completes after it.
         try {
             await overwriteFile(mount, uploaded.id, Buffer.from('genracefresh body'));
         } finally {
-            invalidateSpy.mockRestore();
             readSpy.mockRestore();
+            release();
         }
+        await drainP;
 
         const [row] = mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${uploaded.id}`) as {
             contentDirty: number;

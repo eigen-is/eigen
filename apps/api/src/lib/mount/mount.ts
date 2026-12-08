@@ -271,7 +271,7 @@ export class Mount {
     // mount and their bytes in the background, so a bucket that does not answer holds up no open.
     private async deleteOldSheets(): Promise<void> {
         const listed = this.db
-            .select({ id: paths.id, name: paths.name, parentId: paths.parentId })
+            .select({ id: paths.id, name: paths.name })
             .from(oldSheets)
             .innerJoin(paths, eq(paths.id, oldSheets.pathId))
             .all();
@@ -282,7 +282,6 @@ export class Mount {
         const files = this.db.transaction((tx) => listed.flatMap((sheet) => this.deleteSubtreeInTx(tx, sheet.id)));
         for (const sheet of listed) {
             console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
-            await this.invalidateSizesFrom(sheet.parentId);
         }
 
         this.runInBackground('removal of the old sheets', async () => {
@@ -615,8 +614,7 @@ export class Mount {
             this.db.transaction((tx) => {
                 const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
                 if (error) throw error;
-                tx.insert(paths).values(values).run();
-                if (values.parentId && values.size) sizes.shiftSizesFrom(tx, values.parentId, values.size);
+                sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
             });
         } catch (e) {
             rethrowPathWriteError(e, values.name);
@@ -682,18 +680,9 @@ export class Mount {
                     // and the UPDATE.
                     this.db.transaction((tx) => {
                         this.assertMovableInTx(tx, pathId, targetParentId);
-                        // Read in the transaction that moves the row, so a racing move can't shift the wrong folders.
-                        const moved = tx
-                            .select({ parentId: paths.parentId, size: paths.size })
-                            .from(paths)
-                            .where(eq(paths.id, pathId))
-                            .get();
-                        tx.update(paths).set(set).where(eq(paths.id, pathId)).run();
-                        if (moved?.parentId && targetParentId && moved.parentId !== targetParentId) {
-                            // A folder with no cached size has none cached above it, so only the new chain needs clearing.
-                            if (moved.size !== null) sizes.shiftSizesFrom(tx, moved.parentId, -moved.size);
-                            sizes.shiftSizesFrom(tx, targetParentId, moved.size);
-                        }
+                        sizes.shiftSizesAround(tx, pathId, () =>
+                            tx.update(paths).set(set).where(eq(paths.id, pathId)).run(),
+                        );
                     });
                 }
             } catch (e) {
@@ -775,11 +764,11 @@ export class Mount {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
-                const deleted = await this.db
-                    .delete(paths)
-                    .where(eq(paths.id, pathId))
-                    .returning({ id: paths.id })
-                    .get();
+                const deleted = this.db.transaction((tx) =>
+                    sizes.shiftSizesAround(tx, pathId, () =>
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ id: paths.id }).get(),
+                    ),
+                );
                 if (deleted) await this.removeObject(pathId, storageKey);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
@@ -795,8 +784,6 @@ export class Mount {
             const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
             for (const { id, file } of files) await this.removeObject(id, file);
         }
-
-        await this.invalidateSizesFrom(pathEntry.parentId);
     }
 
     // On `local` a trashed row's move would carry its bytes out of .trash/.
@@ -842,21 +829,23 @@ export class Mount {
     // Deletes the folder and everything under it. It returns the deleted files, because only a file
     // owns a thumbnail and an object, and those go after the rows.
     private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const children = tx
-            .select({ id: paths.id, type: paths.type, file: paths.file })
-            .from(paths)
-            .where(eq(paths.parentId, folderId))
-            .all();
         const files: { id: string; file: string }[] = [];
-        for (const child of children) {
-            if (child.type !== 'file') {
-                files.push(...this.deleteSubtreeInTx(tx, child.id));
-                continue;
+        const deleteBelow = (parentId: string): void => {
+            const children = tx
+                .select({ id: paths.id, type: paths.type, file: paths.file })
+                .from(paths)
+                .where(eq(paths.parentId, parentId))
+                .all();
+            for (const child of children) {
+                if (child.type === 'file') files.push({ id: child.id, file: child.file });
+                else deleteBelow(child.id);
+                tx.delete(paths).where(eq(paths.id, child.id)).run();
             }
-            files.push({ id: child.id, file: child.file });
-            tx.delete(paths).where(eq(paths.id, child.id)).run();
-        }
-        tx.delete(paths).where(eq(paths.id, folderId)).run();
+        };
+        sizes.shiftSizesAround(tx, folderId, () => {
+            deleteBelow(folderId);
+            tx.delete(paths).where(eq(paths.id, folderId)).run();
+        });
         return files;
     }
 
@@ -1017,19 +1006,13 @@ export class Mount {
                     .get();
                 const searchable = !!row && isSearchableTextFile(row.mimeType, row.name);
                 // The stored row is answered because its column keeps whole seconds, which a GET's etag reads.
-                const committed = await this.db
-                    .update(paths)
-                    .set({ size, hash, updatedAt: new Date(), contentDirty: searchable ? 1 : 0 })
-                    .where(eq(paths.id, pathId))
-                    .returning()
-                    .get();
+                const committed = sizes.setFileSize(this, pathId, { size, hash, contentDirty: searchable ? 1 : 0 });
                 // Off `local` no lock keeps a delete out of the write, and the bytes it leaves at this row's own
                 // key go here.
                 if (!committed) {
                     await this.removeObject(pathId, storageKey);
                     throw new ApiError(404, 'File not found');
                 }
-                await this.invalidateAncestorsOf(pathId);
                 if (searchable) this.reindexQueue?.kick();
                 if (committed.trashedAt) throw new ApiError(404, 'File is in trash');
                 return this.toDrivePath(committed);
@@ -1197,14 +1180,6 @@ export class Mount {
 
     public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
         return sizes.getFileTotals(this);
-    }
-
-    public async invalidateAncestorsOf(pathId: string): Promise<void> {
-        return sizes.invalidateAncestorsOf(this, pathId);
-    }
-
-    public async invalidateSizesFrom(parentId: string | null): Promise<void> {
-        return sizes.invalidateSizesFrom(this, parentId);
     }
 }
 

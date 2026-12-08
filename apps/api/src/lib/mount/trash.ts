@@ -12,6 +12,7 @@ import { descendantIds, renameThenWriteRow, rethrowPathWriteError } from './help
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
 import { paths } from './schema';
+import { shiftSizesAround } from './sizes';
 
 export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath> {
     const root = await mount.getRootFolder();
@@ -28,16 +29,21 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
             // trash wants neither.
             const now = new Date();
             const writeRow = async (file?: string): Promise<void> => {
-                await mount.db
-                    .update(paths)
-                    .set({
-                        trashedAt: now,
-                        trashedFrom: item.parentId,
-                        parentId: root.id,
-                        ...(file !== undefined && { file }),
-                        updatedAt: now,
-                    })
-                    .where(eq(paths.id, pathId));
+                mount.db.transaction((tx) =>
+                    shiftSizesAround(tx, pathId, () =>
+                        tx
+                            .update(paths)
+                            .set({
+                                trashedAt: now,
+                                trashedFrom: item.parentId,
+                                parentId: root.id,
+                                ...(file !== undefined && { file }),
+                                updatedAt: now,
+                            })
+                            .where(eq(paths.id, pathId))
+                            .run(),
+                    ),
+                );
             };
 
             if (mount.isPathBased && mount.storage.rename) {
@@ -60,8 +66,6 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
             if (item.type !== 'file') {
                 trashDescendants(mount, pathId, now);
             }
-
-            await mount.invalidateSizesFrom(item.parentId);
 
             // getPath, not getActivePath: the row this returns is the trashed one.
             const updated = await mount.getPath(pathId);
@@ -117,17 +121,20 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
                         mount.db.transaction((tx) => {
                             const error = mount.targetFolderErrorInTx(tx, pathId, targetParentId);
                             if (error) throw error;
-                            tx.update(paths)
-                                .set({
-                                    parentId: targetParentId,
-                                    trashedAt: null,
-                                    trashedFrom: null,
-                                    name: restoreName,
-                                    ...(mount.isPathBased && { file: restoreName }),
-                                    updatedAt: now,
-                                })
-                                .where(eq(paths.id, pathId))
-                                .run();
+                            shiftSizesAround(tx, pathId, () =>
+                                tx
+                                    .update(paths)
+                                    .set({
+                                        parentId: targetParentId,
+                                        trashedAt: null,
+                                        trashedFrom: null,
+                                        name: restoreName,
+                                        ...(mount.isPathBased && { file: restoreName }),
+                                        updatedAt: now,
+                                    })
+                                    .where(eq(paths.id, pathId))
+                                    .run(),
+                            );
                         });
                     } catch (e) {
                         rethrowPathWriteError(e, restoreName);
@@ -164,8 +171,6 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
             if (row.type !== 'file') {
                 restoreDescendants(mount, pathId, now);
             }
-
-            await mount.invalidateSizesFrom(targetParentId);
 
             // The reindex skips trashed rows, so rows that went to trash with contentDirty set wait for this kick.
             mount.reindexQueue?.kick();

@@ -1,10 +1,10 @@
 // The sizes of one mount: the bytes and the number of its files, and the size of each folder, which its
-// paths row caches. A create or a move shifts the cached size of every folder above it by what it carries, any
-// other write clears them, and the next read of a cleared folder computes it again and stores it. Mount calls
-// these for its own writes and for Drive, such as for the quota, and trash clears sizes after its writes.
+// paths row caches. A write that changes a row's size, its folder or whether it is live shifts the cached
+// size of every folder above the row in its own transaction, and a read of a folder with no cached size
+// computes it and stores it. Mount and its siblings call these for their writes, such as a move or a
+// trash, and for Drive, such as for the quota.
 
 import type { MountInfo } from '@workspace/lib/types/mount';
-import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
@@ -21,26 +21,32 @@ export async function getFileTotals(mount: Mount): Promise<Pick<MountInfo, 'tota
     return totals;
 }
 
-export async function invalidateAncestorsOf(mount: Mount, pathId: string): Promise<void> {
-    const row = await mount.db.select({ parentId: paths.parentId }).from(paths).where(eq(paths.id, pathId)).get();
-    await mount.invalidateSizesFrom(row?.parentId ?? null);
+// Runs a write that changes the size of pathId's row, its folder or whether it is live. The size comes off every
+// folder above the row before the write and goes onto every folder above it after, both read inside the transaction.
+export function shiftSizesAround<T>(tx: Tx<typeof schema>, pathId: string, write: () => T): T {
+    shiftSizesAbove(tx, pathId, -1);
+    const written = write();
+    shiftSizesAbove(tx, pathId, 1);
+    return written;
 }
 
-// Clears the cached size of parentId and of every folder above it. Every caller has committed its
-// change already, so a failure is logged and leaves a stale size instead of a 500.
-export async function invalidateSizesFrom(mount: Mount, parentId: string | null): Promise<void> {
-    if (!parentId) return;
-    try {
-        await mount.db.run(sql`${chainFrom(parentId)} UPDATE paths SET size = NULL WHERE id IN (SELECT id FROM chain)`);
-    } catch (e) {
-        console.error(`[Mount] Could not invalidate the folder sizes from ${parentId}:`, e);
-    }
-}
-
-// Adds delta to the cached size of parentId and of every folder above it, for a writer that knows its delta, such
-// as a create or a move. A cleared size stays cleared, and a null delta clears them all, as NULL plus anything is NULL.
-export function shiftSizesFrom(tx: Tx<typeof schema>, parentId: string, delta: number | null): void {
-    tx.run(sql`${chainFrom(parentId)} UPDATE paths SET size = size + ${delta} WHERE id IN (SELECT id FROM chain)`);
+// A file's row takes the size of its new bytes, such as after an overwrite or a document's sync. It answers the
+// row it wrote, and nothing once the row is gone.
+export function setFileSize(
+    mount: Mount,
+    pathId: string,
+    values: { size: number; hash?: string; contentDirty?: number },
+): typeof paths.$inferSelect | undefined {
+    return mount.db.transaction((tx) =>
+        shiftSizesAround(tx, pathId, () =>
+            tx
+                .update(paths)
+                .set({ ...values, updatedAt: new Date() })
+                .where(eq(paths.id, pathId))
+                .returning()
+                .get(),
+        ),
+    );
 }
 
 export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): number {
@@ -65,12 +71,15 @@ export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): 
     return total;
 }
 
-// The folder parentId and every folder above it, as the CTE `chain`.
-function chainFrom(parentId: string): SQL {
-    return sql`
-        WITH RECURSIVE chain(id) AS (
-            SELECT ${parentId} AS id
-            UNION ALL
-            SELECT p.parentId FROM paths p JOIN chain c ON p.id = c.id WHERE p.parentId IS NOT NULL
-        )`;
+// A trash root counts in no folder, so the walk up ends at one. A folder with no cached size clears every folder
+// above it, as NULL plus anything is NULL, and a cleared size stays cleared.
+function shiftSizesAbove(tx: Tx<typeof schema>, pathId: string, sign: 1 | -1): void {
+    tx.run(sql`
+        WITH RECURSIVE above(id) AS (
+            SELECT parentId FROM paths WHERE id = ${pathId} AND trashedFrom IS NULL
+            UNION
+            SELECT p.parentId FROM paths p JOIN above a ON p.id = a.id WHERE p.trashedFrom IS NULL
+        )
+        UPDATE paths SET size = size + ${sign} * (SELECT size FROM paths WHERE id = ${pathId})
+        WHERE id IN (SELECT id FROM above)`);
 }
