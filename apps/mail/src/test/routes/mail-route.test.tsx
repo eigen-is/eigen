@@ -4,9 +4,10 @@
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
 // the open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in
-// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam offers Not spam too. Sent and
-// Drafts offer neither. With the keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so
-// the open message stays open and the cursor stays put.
+// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in
+// Spam offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the
+// keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
+// and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -24,7 +25,6 @@ Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, ge
 
 const email = (id: string, subject: string, receivedAt: Date, mailbox = 'INBOX'): Email => ({
     id,
-    filename: `${id}.eml`,
     subject,
     fromShort: 'Ada',
     fromAddress: 'ada@example.com',
@@ -60,14 +60,21 @@ const MAILBOXES: MaildirMailbox[] = [
     { path: 'INBOX', flags: [], total: 2, unread: 0 },
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
 ];
-const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
+const mutation = { mutate: () => {}, mutateAsync: async () => ({ failed: [] }), isPending: false };
 // Each mailbox the route asks a move to.
 type Move = { mailbox: string };
 const moves: string[] = [];
 const recordMove = ({ mailbox }: Move) => {
     moves.push(mailbox);
 };
-const moveMutation = { ...mutation, mutate: recordMove, mutateAsync: async (move: Move) => recordMove(move) };
+const moveMutation = {
+    ...mutation,
+    mutate: recordMove,
+    mutateAsync: async (move: Move) => {
+        recordMove(move);
+        return { failed: [] };
+    },
+};
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -88,10 +95,10 @@ mock.module('@workspace/lib/mail', () => ({
         error: null,
     }),
     useEmail: (id: string | undefined) => ({ data: ALL.find((e) => e.id === id), isPending: false }),
-    useEmailById: () => async (id: string) => ALL.find((e) => e.id === id) ?? null,
     useMailboxes: () => ({ data: MAILBOXES, isLoading: false, error: null }),
-    useMoveEmail: () => moveMutation,
-    useDeleteEmail: () => mutation,
+    useMoveEmails: () => moveMutation,
+    useDeleteEmails: () => mutation,
+    useSetEmailFlags: () => mutation,
 }));
 mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => true }));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.
@@ -100,12 +107,14 @@ mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
 }));
-// Any search finds the message in Spam.
+// Any search finds the message in Spam, and a test can have it refetch.
+const searchState = { isFetching: false };
 mock.module('@workspace/lib/search', () => ({
     ...realSearch,
     useSearchQuery: ({ enabled }: { enabled: boolean }) => ({
         data: enabled ? { mail: SPAM } : undefined,
-        isFetching: false,
+        isLoading: false,
+        isFetching: enabled && searchState.isFetching,
     }),
 }));
 afterAll(() => {
@@ -118,6 +127,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { routeTree } = await import('../../routeTree.gen');
@@ -133,6 +143,7 @@ const auth = {
 let unmount = async () => {};
 afterEach(async () => {
     settings.keyboardShortcuts = false;
+    searchState.isFetching = false;
     await unmount();
 });
 
@@ -366,18 +377,51 @@ test('the folder picker moves to Spam', async () => {
     expect(moves).toEqual(['Junk']);
 });
 
-test("a search row in Spam offers Not spam, though the list is the inbox's", async () => {
-    await open('/box/inbox');
-    const input = document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]');
-    await act(async () => {
-        if (input) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'prize');
+const typeSearch = (text: string) =>
+    act(async () => {
+        const input = document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]');
+        if (input) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text);
         input?.dispatchEvent(new Event('input', { bubbles: true }));
     });
+
+test("a search row in Spam offers Not spam, though the list is the inbox's", async () => {
+    await open('/box/inbox');
+    await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
     expect(await menuItem(0, 'Report spam')).toBeUndefined();
     moves.length = 0;
     await clickMenuItem(await menuItem(0, 'Not spam'));
     expect(moves).toEqual(['INBOX']);
+});
+
+test('a search keeps its rows on screen while it refetches', async () => {
+    searchState.isFetching = true;
+    await open('/box/inbox');
+    await typeSearch('prize');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
+});
+
+// Mod+Z, the platform's undo key, works without the opt-in, like Delete, and never in a text field, whose own undo wins.
+const pressUndo = (target: Element | null) => {
+    const mod = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
+    return settle(() => target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ...mod, bubbles: true })));
+};
+
+test('Mod+Z in the list undoes the last move', async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    await clickMenuItem(await menuItem(0, 'Report spam'));
+    await pressUndo(row(0));
+    await waitUntil(() => moves.length === 2, 'the undo to move the message back');
+    expect(moves).toEqual(['Junk', 'INBOX']);
+});
+
+test('Mod+Z in the search field leaves the last move alone', async () => {
+    await open('/box/inbox');
+    moves.length = 0;
+    await clickMenuItem(await menuItem(0, 'Report spam'));
+    await pressUndo(document.querySelector('input[placeholder="Search emails..."]'));
+    expect(moves).toEqual(['Junk']);
 });
 
 const press = (key: string, shiftKey = false) =>

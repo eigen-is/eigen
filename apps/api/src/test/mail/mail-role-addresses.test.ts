@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { authedRequest, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -19,7 +19,7 @@ async function deliver(to: string, subject: string): Promise<Response> {
 
 async function inboxSubjects(user: { id: string; sessionToken: string }): Promise<string[]> {
     const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`);
-    const list = await assertJson<EmailSummary[]>(res);
+    const list = await mailboxRows(res);
     return list.map((m) => m.subject);
 }
 

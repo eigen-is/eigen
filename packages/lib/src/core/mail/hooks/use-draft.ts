@@ -1,12 +1,12 @@
-// The mail composer's mutations: saving a draft, sending it, and staging a file as one of its
-// attachments, such as an upload from the disk, a copy from Drive or a part of a message the user
-// forwards. A staged file waits on the server until a draft save embeds it. Each mutation toasts its
-// own failure, so the composer only handles what it shows.
+// The mail composer's mutations, such as saving a draft, sending it, and staging a file as one of its
+// attachments: an upload from the disk, a copy from Drive or a part of a message the user forwards. A
+// staged file waits on the server until a draft save embeds it. Each mutation toasts its own failure, so
+// the composer only handles what it shows.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveAppUrl, getMailDraftAttachmentUploadUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
+import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type {
     DraftAttachmentUpload,
@@ -14,7 +14,6 @@ import type {
     DraftUpdateOptions,
     EmailDraft,
     NewDraft,
-    SentMailResult,
 } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
@@ -22,41 +21,19 @@ import { invalidateItemCreated } from '../../drive/hooks/keys';
 import { subjectInfo } from '../../file-subject';
 import { invalidateHomeSize } from '../../home';
 import { fetchImportBlob } from '../../transfer';
-import { emailKeys, invalidateDraftUpdated, invalidateMailboxes } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailChanged } from './keys';
 
 export function createDraftEmail(input: DraftInput): NewDraft {
     return {
-        subject: input.subject || '',
-        text: input.text || '',
-        html: input.html || '',
+        subject: input.subject ?? '',
+        text: input.text ?? '',
+        html: input.html ?? '',
         to: input.to,
         cc: input.cc,
         bcc: input.bcc,
         inReplyTo: input.inReplyTo,
         references: input.references,
     };
-}
-
-async function updateDraftEmail(
-    draft: NewDraft,
-    ownerId: string,
-    options: DraftUpdateOptions = {},
-): Promise<EmailDraft> {
-    const response = await mailApi({ ownerId }).message.draft.put({
-        mail: draft,
-        ...options,
-    });
-    if (response.error) throw new AppError(response);
-    return response.data;
-}
-
-async function sendDraftEmail(draft: NewDraft, ownerId: string, grantAccessRefIds?: string[]): Promise<SentMailResult> {
-    const response = await mailApi({ ownerId }).message.send.post({
-        mail: draft,
-        grantAccessRefIds,
-    });
-    if (response.error) throw new AppError(response);
-    return response.data;
 }
 
 // Eden Treaty serializes a body as JSON, so a multipart upload goes through a plain fetch.
@@ -74,17 +51,20 @@ async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promis
 
 export function useUpdateDraft() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ draft, ...options }: { draft: NewDraft } & DraftUpdateOptions) =>
-            updateDraftEmail(draft, ownerId, options),
+        mutationFn: async ({ draft, ...options }: { draft: NewDraft } & DraftUpdateOptions) => {
+            const response = await mailApi({ ownerId }).message.draft.put({ mail: draft, ...options });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
         // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime: Infinity.
         // Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
         onMutate: ({ draft }) => {
             if (!draft.id) return;
-            queryClient.setQueryData<EmailDraft | null>(emailKeys.detail(ownerId, draft.id), (previous) =>
+            queryClient.setQueryData<EmailDraft>(emailKeys.detail(ownerId, draft.id), (previous) =>
                 previous
                     ? {
                           ...previous,
@@ -100,15 +80,13 @@ export function useUpdateDraft() {
             );
         },
         onSuccess: (data) => {
-            // The list still refetches, because a row's date and attachment count may have changed.
             queryClient.setQueryData(emailKeys.detail(ownerId, data.id), data);
-            queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });
-            invalidateMailboxes(queryClient, ownerId);
+            invalidateMailChanged(queryClient, ownerId);
             invalidateHomeSize(queryClient, ownerId);
         },
         // onMutate wrote what the server refused into the cache, where staleTime: Infinity would keep it.
         onError: (error, { draft }) => {
-            if (draft.id) invalidateDraftUpdated(queryClient, ownerId, draft.id);
+            if (draft.id) invalidateEmailDetails(queryClient, ownerId, [draft.id]);
             onMutationError(error);
         },
     });
@@ -116,15 +94,17 @@ export function useUpdateDraft() {
 
 export function useSendDraft() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ draft, grantAccessRefIds }: { draft: NewDraft; grantAccessRefIds?: string[] }) =>
-            sendDraftEmail(draft, ownerId, grantAccessRefIds),
+        mutationFn: async ({ draft, grantAccessRefIds }: { draft: NewDraft; grantAccessRefIds?: string[] }) => {
+            const response = await mailApi({ ownerId }).message.send.post({ mail: draft, grantAccessRefIds });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
         onSuccess: (data) => {
-            invalidateMailboxes(queryClient, ownerId);
-            queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_DRAFTS) });
+            invalidateMailChanged(queryClient, ownerId);
             invalidateHomeSize(queryClient, ownerId);
             if (data.failedRecipients?.length) {
                 toast.error(`Delivery to ${data.failedRecipients.join(', ')} failed`);
@@ -138,7 +118,7 @@ export function useSendDraft() {
 
 export function useUploadDraftAttachment() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: (file: File) => uploadDraftAttachmentRequest(ownerId, file),
@@ -150,7 +130,7 @@ export function useUploadDraftAttachment() {
 // the part's download route to the draft upload, and it is staged like a file the user picked.
 export function useAttachMailPart() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
         mutationFn: async (part: FileSubject) => {
@@ -165,10 +145,10 @@ export function useAttachMailPart() {
 
 export function useAttachFromDrive() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
-        mutationFn: async (source: { sourceOwnerId: string; sourceMountId: string; sourcePathId: string }) => {
+        mutationFn: async (source: DriveImportSource) => {
             const response = await mailApi({ ownerId }).message.draft['attachment-from-drive'].post(source);
             if (response.error) throw new AppError(response);
             return response.data;
@@ -179,16 +159,13 @@ export function useAttachFromDrive() {
 
 export function useSaveMailAttachmentsToDrive() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: async ({
             messageId,
-            indexes,
-            targetOwnerId,
-            targetMountId,
-            targetParentId,
+            ...target
         }: {
             messageId: string;
             indexes: number[];
@@ -196,12 +173,9 @@ export function useSaveMailAttachmentsToDrive() {
             targetMountId: string;
             targetParentId: string;
         }) => {
-            const response = await mailApi({ ownerId }).message({ id: messageId }).attachments['save-to-drive'].post({
-                indexes,
-                targetOwnerId,
-                targetMountId,
-                targetParentId,
-            });
+            const response = await mailApi({ ownerId })
+                .message({ id: messageId })
+                .attachments['save-to-drive'].post(target);
             if (response.error) throw new AppError(response);
             return response.data;
         },

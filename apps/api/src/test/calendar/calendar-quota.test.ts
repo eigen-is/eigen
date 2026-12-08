@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
-import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
@@ -11,6 +10,7 @@ import { sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
 import { makeCalendar } from '../calendar-test-helpers';
 import { basicAuth } from '../dav-test-helpers';
+import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
@@ -467,9 +467,7 @@ describe('Calendar storage quota', () => {
             expect(delivered.status).toBe(200);
         });
 
-        const inbox = await assertJson<EmailSummary[]>(
-            await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`),
-        );
+        const inbox = await mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`));
         expect(inbox.some((m) => m.subject === 'Invitation: Refused Invitation')).toBe(true);
 
         const from = Math.floor(new Date('2026-05-03').getTime() / 1000);

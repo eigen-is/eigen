@@ -5,7 +5,7 @@
 import { hostname } from 'node:os';
 import * as path from 'node:path';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
-import type { AddressObject, EmailSummary, RecipientSummary } from '@workspace/lib/types/mail';
+import type { AddressObject, EmailFlags, RecipientSummary } from '@workspace/lib/types/mail';
 import { getMailDomain } from '../config/server-config';
 import type { MailFlag } from './mail-store';
 
@@ -86,12 +86,9 @@ export function filenameWithFlags(filename: string, changes: Partial<Record<Mail
     return `${filename.split(':')[0]}:2,${serializeFlags(flags)}${keywords}`;
 }
 
-export function applyFlagsFromFilename(email: EmailSummary, filename: string): void {
+export function emailFlagsOf(filename: string): EmailFlags {
     const flags = parseFlagsFromFilename(filename);
-    email.isRead = flags.seen;
-    email.isFlagged = flags.flagged;
-    email.isDraft = flags.draft;
-    email.isReplied = flags.replied;
+    return { isRead: flags.seen, isFlagged: flags.flagged, isDraft: flags.draft, isReplied: flags.replied };
 }
 
 export function buildRecipientSummary(

@@ -1,13 +1,14 @@
 // Holds the signed-in tab's one event stream from its user's own Home, and hands every event to
 // handleSSEvent, which refreshes the queries the event names. The app's provider stack mounts it once.
-// It reconnects with a growing delay after the stream closes on an HTTP error, and tells the restart
-// notice's store whether the stream is down.
+// It reconnects with a growing delay after the stream closes on an HTTP error, refetches what is on screen
+// once it is back, and tells the restart notice's store whether the stream is down.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@workspace/lib/auth';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { useEffect } from 'react';
 import { getSSEEventsUrl } from '../../api';
+import { reviveTimestamp } from '../../revive-timestamp';
 import { readRestartNotice, setStreamDown } from '../restart-notice';
 import { handleSSEvent } from '../sse-handlers';
 
@@ -29,6 +30,7 @@ export function useSSE(): void {
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         let retryDelay = FIRST_RETRY_DELAY_MS;
         let stopped = false;
+        let opened = false;
 
         const connect = () => {
             if (stopped) return;
@@ -36,18 +38,17 @@ export function useSSE(): void {
             const source = new EventSource(url, { withCredentials: true });
             eventSource = source;
 
+            // Every domain missed its events while the stream was down. Only the active queries refetch.
             source.onopen = () => {
                 retryDelay = FIRST_RETRY_DELAY_MS;
                 setStreamDown(false);
+                if (opened) void queryClient.invalidateQueries();
+                opened = true;
             };
 
             source.onmessage = (message) => {
-                try {
-                    const event: SSEvent = JSON.parse(message.data);
-                    handleSSEvent(event, queryClient, userId);
-                } catch (e) {
-                    console.error('SSE event failed', e);
-                }
+                const event: SSEvent = JSON.parse(message.data, reviveTimestamp);
+                handleSSEvent(event, queryClient, userId);
             };
 
             source.onerror = () => {

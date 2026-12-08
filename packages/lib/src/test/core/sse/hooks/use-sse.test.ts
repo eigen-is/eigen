@@ -1,9 +1,13 @@
 import { afterAll, afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
+import type { InfiniteData } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import type { MailboxPage } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { emailKeys } from '../../../../core/mail/hooks/keys';
 import { handleRestartNoticeSSEvent, readRestartNotice, setStreamDown } from '../../../../core/sse/restart-notice';
 import { installHappyDom } from '../../../happy-dom';
+import { mailRow } from '../../../mail-row';
 import { renderHook } from '../../../render-hook';
 
 installHappyDom();
@@ -66,10 +70,12 @@ const latest = () => {
 };
 
 let unmount: () => Promise<void>;
+let queryClient: QueryClient;
 beforeEach(async () => {
     jest.useFakeTimers();
     FakeEventSource.instances = [];
-    ({ unmount } = await renderHook(() => useSSE(), new QueryClient()));
+    queryClient = new QueryClient();
+    ({ unmount } = await renderHook(() => useSSE(), queryClient));
 });
 afterEach(async () => {
     await unmount();
@@ -112,4 +118,48 @@ test('without a notice, the retry waits longer each time', () => {
     latest().fail();
     jest.advanceTimersByTime(NOTICE_RETRY_MS);
     expect(FakeEventSource.instances.length).toBe(4);
+});
+
+// A mail event's row goes into the cached list at its place by received time, which only a Date can tell.
+test("an event's timestamps reach the handlers as Dates", () => {
+    const inbox = emailKeys.list('owner-1', 'INBOX');
+    const older = mailRow('msg-1', { receivedAt: new Date(1000) });
+    const pages = [{ emails: [older], nextCursor: null }];
+    queryClient.setQueryData<InfiniteData<MailboxPage>>(inbox, { pages, pageParams: [undefined] });
+    const email = mailRow('msg-2', { receivedAt: new Date(5000) });
+
+    latest().open();
+    latest().send({ type: SSEventType.MAIL_RECEIVED, email });
+
+    const rows = queryClient.getQueryData<InfiniteData<MailboxPage>>(inbox)?.pages[0].emails;
+    expect(rows?.map((row) => row.id)).toEqual(['msg-2', 'msg-1']);
+    expect(rows?.[0].receivedAt).toEqual(new Date(5000));
+});
+
+// Every domain missed its events while the stream was down, so what is on screen fetches once more. The first open
+// missed nothing.
+test('a stream that opens again after a drop refetches the queries on screen once, and the first open none', async () => {
+    let fetches = 0;
+    const observer = new QueryObserver(queryClient, {
+        queryKey: ['on-screen'],
+        queryFn: async () => ++fetches,
+        staleTime: Infinity,
+    });
+    const close = observer.subscribe(() => {});
+    const settled = async () => {
+        jest.advanceTimersByTime(0);
+        for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    await settled();
+
+    latest().open();
+    await settled();
+    expect(fetches).toBe(1);
+
+    latest().fail();
+    jest.advanceTimersByTime(NOTICE_RETRY_MS);
+    latest().open();
+    await settled();
+    expect(fetches).toBe(2);
+    close();
 });

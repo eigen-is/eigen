@@ -1,7 +1,8 @@
 // The one loop that reads a stream chunk by chunk, such as a request body or a storage read, and the event
 // loop turn it gives every 2 MiB, so a large local file never holds the API while it is read. A storage
 // read runs it with an idle deadline; a request body or a local file runs it without one. Other long
-// loops, such as a backup's walk over a drive, take the same turn between steps.
+// loops, such as a backup's walk over a drive or a bulk change of messages or contacts, take the same turn
+// between steps, and `inChunks` gives a batch that turn between its chunks.
 
 import { ApiError, payloadTooLarge, storageUnavailable } from './errors';
 
@@ -64,4 +65,12 @@ export async function consumeStream(
 
 export function eventLoopTurn(): Promise<void> {
     return new Promise((resolve) => setImmediate(resolve));
+}
+
+// A batch in chunks of `size`, with a turn of the event loop between them, so a change of thousands never holds it.
+export async function* inChunks<T>(items: readonly T[], size: number): AsyncGenerator<T[]> {
+    for (let i = 0; i < items.length; i += size) {
+        if (i > 0) await eventLoopTurn();
+        yield items.slice(i, i + size);
+    }
 }

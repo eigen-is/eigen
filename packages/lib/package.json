@@ -36,6 +36,7 @@
     "./api": "./src/core/api.ts",
     "./api-error": "./src/core/api-error.ts",
     "./apps": "./src/core/apps.ts",
+    "./bulk": "./src/core/bulk.ts",
     "./content-line": "./src/core/content-line.ts",
     "./date": "./src/core/date.ts",
     "./deep-merge": "./src/core/deep-merge.ts",

@@ -155,14 +155,13 @@ export function EmailList({
         }
     }, [orderedEmails]);
 
-    // Load the next page once the last drawn row nears the end of what is loaded. This covers scrolling and j and k,
-    // since the cursor's scrollToIndex draws the last rows.
+    // Scrolling and j and k both draw the last rows, so the next page loads as they near the end, or at once when a change
+    // emptied the rows. Never after a failed load, which would be asked for again forever.
     useEffect(() => {
-        const last = virtualItems[virtualItems.length - 1];
-        if (last && hasMore && !isFetchingMore && last.index >= orderedEmails.length - 1 - 6) {
-            onLoadMore?.();
-        }
-    }, [virtualItems, hasMore, isFetchingMore, orderedEmails.length, onLoadMore]);
+        const last = virtualItems.at(-1);
+        const nearEnd = orderedEmails.length === 0 || (last && last.index >= orderedEmails.length - 1 - 6);
+        if (hasMore && !isFetchingMore && !error && nearEnd) onLoadMore?.();
+    }, [virtualItems, hasMore, isFetchingMore, error, orderedEmails.length, onLoadMore]);
 
     const drag = useListDrag({ selection, getId: (e) => e.id, dragType: 'email' });
 
@@ -326,6 +325,8 @@ export function EmailList({
                             );
                         })}
                     </div>
+                ) : hasMore ? (
+                    <LoadingState />
                 ) : (
                     <EmptyState message="No emails found" />
                 )}

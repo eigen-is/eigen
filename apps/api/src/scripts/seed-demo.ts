@@ -1002,8 +1002,8 @@ async function main(): Promise<void> {
                 // The persona's own replies belong in their Sent box, not their inbox. They move there and are
                 // marked read, as mail you sent is.
                 if (!external) {
-                    await recipientHome.mail.messageMove(deliveredId, MAILBOX_SENT);
-                    await recipientHome.mail.messageSetRead(deliveredId, true);
+                    await recipientHome.mail.messagesMove([deliveredId], MAILBOX_SENT);
+                    await recipientHome.mail.messagesSetFlags([deliveredId], { read: true });
                     // The inbound message it answers shows the reply arrow, as a real send leaves it.
                     if (answeredId) await recipientHome.mail.messageSetReplied(answeredId);
                 }
@@ -1031,8 +1031,8 @@ async function main(): Promise<void> {
                     copies.set(persona.key, deliveredId);
                     // The sender's own copy belongs in their Sent box, same as an inbox-thread reply.
                     if (emailFor(persona.key, MAIL_DOMAIN) === senderAddress) {
-                        await home.mail.messageMove(deliveredId, MAILBOX_SENT);
-                        await home.mail.messageSetRead(deliveredId, true);
+                        await home.mail.messagesMove([deliveredId], MAILBOX_SENT);
+                        await home.mail.messagesSetFlags([deliveredId], { read: true });
                         const answeredId = previousCopies.get(persona.key);
                         if (answeredId) await home.mail.messageSetReplied(answeredId);
                     }
@@ -1124,10 +1124,11 @@ async function main(): Promise<void> {
     for (const persona of PERSONAS) {
         const ownerMail = (await getHome(lookup(userByKey, persona.key).id)).mail;
         // Newest first, so everything after the head is older.
-        const [, ...older] = await ownerMail.mailboxGet(MAILBOX_INBOX);
-        for (const email of older) {
-            if (!email.isRead) await ownerMail.messageSetRead(email.id, true);
-        }
+        const [, ...older] = (await ownerMail.mailboxGet(MAILBOX_INBOX)).emails;
+        await ownerMail.messagesSetFlags(
+            older.filter((email) => !email.isRead).map((email) => email.id),
+            { read: true },
+        );
     }
 
     // Wait for the deliveries that run in the background, then close every home with its databases.

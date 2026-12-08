@@ -1,5 +1,6 @@
 export * from './admin';
 export * from './auth';
+export * from './bulk';
 export * from './calendar';
 export * from './chat';
 export * from './clipboard';

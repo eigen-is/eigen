@@ -2,15 +2,16 @@
 // also include the local delivery route that the mail server calls for each incoming message. A server without
 // hosted mail refuses all of them.
 
-import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
+import { EML_MAX_BYTES, MAX_BULK_MESSAGE_IDS, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile } from '@workspace/lib/types/file-kinds';
 import type {
     DraftAttachmentUpload,
     Email,
     EmailDraft,
-    EmailSummary,
     ImportMailResult,
+    MailboxPage,
     MaildirMailbox,
     NewDraft,
     SentMailResult,
@@ -27,7 +28,6 @@ import {
     getMailClient,
     mailboxDeliver,
     messageGet,
-    messageMoveToTrash,
     saveAttachmentsToDrive,
     uploadDraftAttachment,
 } from '../lib/mail/mail';
@@ -46,7 +46,7 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, importFromDriveSchema } from './shared-schemas';
+import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema } from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -92,6 +92,11 @@ const AttachmentParamsSchema = t.Object({
 // The preview routes address the same part, without that decoration.
 const AttachmentPreviewParamsSchema = t.Omit(AttachmentParamsSchema, ['fileName']);
 
+// The messages a move, delete or flag change acts on. A mailbox names a folder, whose name a file system caps at 255
+// bytes.
+const MessageIdsSchema = bulkIdsSchema(MAX_BULK_MESSAGE_IDS);
+const MailboxNameSchema = t.String({ maxLength: 255 });
+
 export const mailRouter = new Elysia({ name: 'mail' })
     .use(betterAuth)
     // A server without hosted mail has no Maildir open behind any of these routes.
@@ -122,7 +127,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     )
     .get(
         '/mail/:ownerId/mailbox/:mailboxPath',
-        async ({ params, query, user }): Promise<EmailSummary[]> => {
+        async ({ params, query, user }): Promise<MailboxPage> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             return await (await getMailClient(user)).mailboxGet(params.mailboxPath, query);
@@ -154,49 +159,45 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         { auth: true },
     )
-    .delete(
-        '/mail/:ownerId/message/:id',
-        async ({ params, user }): Promise<void> => {
-            requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageDelete(params.id);
-        },
-        { auth: true },
-    )
     .put(
         '/mail/:ownerId/message/move',
-        async ({ params, body, user }): Promise<void> => {
+        async ({ params, body, user }): Promise<BulkResult> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageMove(body.messageId, body.targetMailbox);
+            return await (await getMailClient(user)).messagesMove(body.ids, body.mailbox);
         },
         {
             auth: true,
-            body: t.Object({ messageId: t.String(), targetMailbox: t.String() }),
+            body: t.Object({ ids: MessageIdsSchema, mailbox: MailboxNameSchema }),
+        },
+    )
+    // For good: a delete into Trash is a move.
+    .post(
+        '/mail/:ownerId/message/delete',
+        async ({ params, body, user }): Promise<BulkResult> => {
+            requireNonGuest(user);
+            requireSelf(params.ownerId, user.id);
+            return await (await getMailClient(user)).messagesDelete(body.ids);
+        },
+        {
+            auth: true,
+            body: t.Object({ ids: MessageIdsSchema }),
         },
     )
     .put(
-        '/mail/:ownerId/message/move-to-trash',
-        async ({ params, body, user }): Promise<void> => {
+        '/mail/:ownerId/message/flags',
+        async ({ params, body, user }): Promise<BulkResult> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
-            return await messageMoveToTrash(user, body.messageId);
+            return await (await getMailClient(user)).messagesSetFlags(body.ids, body);
         },
         {
             auth: true,
-            body: t.Object({ messageId: t.String() }),
-        },
-    )
-    .post(
-        '/mail/:ownerId/message/copy',
-        async ({ params, body, user }): Promise<void> => {
-            requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageCopy(body.messageId, body.targetMailbox);
-        },
-        {
-            auth: true,
-            body: t.Object({ messageId: t.String(), targetMailbox: t.String() }),
+            body: t.Object({
+                ids: MessageIdsSchema,
+                read: t.Optional(t.Boolean()),
+                flagged: t.Optional(t.Boolean()),
+            }),
         },
     )
     .put(
@@ -257,30 +258,6 @@ export const mailRouter = new Elysia({ name: 'mail' })
                 mail: MailDraftSchema,
                 grantAccessRefIds: t.Optional(t.Array(t.String(), { maxItems: MAX_SEND_REFERENCES })),
             }),
-        },
-    )
-    .put(
-        '/mail/:ownerId/message/:id/read',
-        async ({ params, body, user }): Promise<void> => {
-            requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageSetRead(params.id, body.read);
-        },
-        {
-            auth: true,
-            body: t.Object({ read: t.Boolean() }),
-        },
-    )
-    .put(
-        '/mail/:ownerId/message/:id/flagged',
-        async ({ params, body, user }): Promise<void> => {
-            requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageSetFlagged(params.id, body.flagged);
-        },
-        {
-            auth: true,
-            body: t.Object({ flagged: t.Boolean() }),
         },
     )
     .post(

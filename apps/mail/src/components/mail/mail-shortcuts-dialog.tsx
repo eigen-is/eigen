@@ -1,7 +1,9 @@
 // The dialog that lists Mail's keyboard shortcuts in groups, each key a Kbd cap, and links to the setting that turns
 // them on when they are off. Mail's list route opens it; useMailShortcuts handles the keys themselves.
 
+import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { getSpaceAppUrl } from '@workspace/lib/api';
+import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import {
     Dialog,
     DialogContent,
@@ -61,6 +63,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
             { keys: [']'], label: 'Archive & newer' },
             { keys: ['['], label: 'Archive & older' },
             { keys: ['z'], label: 'Undo last action' },
+            { keys: [formatForDisplay(UNDO_HOTKEY)], label: 'Undo last action, also with the shortcuts off' },
         ],
     },
     {

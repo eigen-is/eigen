@@ -5,12 +5,12 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { debouncePerOwner } from '../debounce-per-owner';
+import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../debounce-per-owner';
 import { invalidateContactList, invalidateLabelChanged, invalidateLabelCreated } from './hooks/keys';
 
-// Debounced for a burst of card events, refetching every 1.5 s while a long one goes on. The writing tab's
+// Debounced for a burst of card events, refetching every few seconds while a long one goes on. The writing tab's
 // own onSuccess still refetches at once.
-const invalidateListSoon = debouncePerOwner(invalidateContactList, 250, 1500);
+const invalidateListSoon = debouncePerOwner(invalidateContactList, 250, BURST_MAX_WAIT_MS);
 
 export function handleContactsSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     switch (event.type) {

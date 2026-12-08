@@ -1,11 +1,13 @@
-// Collapses a burst of stream events into one refetch per owner. A bulk sync emits one event per item,
-// and each would restart the open query's fetch: 500 cards meant 500 refetches per open tab, enough to
-// trip the per-IP rate limit. So the invalidation runs once, delayMs after the burst's last event. A
-// long trickle, such as a 2,000-photo upload, never pauses that long, so with a maxWaitMs it also runs
-// maxWaitMs after the burst began, and the open view keeps up. The QueryClient travels as the argument,
-// and the latest one is used, rather than in a closure kept for the owner's lifetime.
+// Collapses a burst of stream events into one refetch per owner, such as a sync that sends one event per item. The
+// refetch runs delayMs after the burst's last event, and with a maxWaitMs also that long after the burst began, so an
+// open view keeps up with a trickle that never pauses. The QueryClient travels as the argument, and the latest one is
+// used, rather than one kept in a closure for the owner's lifetime.
 
 import type { QueryClient } from '@tanstack/react-query';
+
+// Every member's open tab refetches at once when it runs, and the tabs of one office share the per-IP rate limit, so a
+// long burst refetches no more often than this.
+export const BURST_MAX_WAIT_MS = 5000;
 
 export function debouncePerOwner(
     invalidate: (queryClient: QueryClient, ownerId: string) => void,

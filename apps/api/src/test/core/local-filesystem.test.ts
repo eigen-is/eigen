@@ -217,6 +217,19 @@ describe('unlinkDurable', () => {
     });
 });
 
+describe('rename', () => {
+    // A mail folder an IMAP client deleted would come back without its new/, tmp/ and marker.
+    test('a rename into a folder that is gone fails, and makes no folder', async () => {
+        const store = nextStore();
+        await store.write('cur/msg', 'x');
+
+        await expect(store.rename('cur/msg', 'gone/cur/msg')).rejects.toThrow('ENOENT');
+
+        expect(await store.dirExists('gone')).toBe(false);
+        expect(await store.exists('cur/msg')).toBe(true);
+    });
+});
+
 describe('renameDurable', () => {
     test('publishing a staged file fsyncs only the directory that gained the name', async () => {
         const store = nextStore();
@@ -237,46 +250,5 @@ describe('renameDurable', () => {
         const synced = await recordSyncs(store, () => store.renameDurable('cur/msg', 'cur/msg:2,S'));
 
         expect(synced).toEqual(['cur']);
-    });
-});
-
-describe('moveDurable', () => {
-    test('a move between two indexed directories fsyncs the destination and then the source', async () => {
-        const store = nextStore();
-        await store.write('inbox/msg', 'x');
-        await store.mkdir('trash');
-
-        const synced = await recordSyncs(store, () => store.moveDurable('inbox/msg', 'trash/msg'));
-
-        // The old name must not come back after the index says it moved, so both directories are on the platter.
-        expect(synced).toEqual(['trash', 'inbox']);
-        expect(await store.exists('trash/msg')).toBe(true);
-    });
-
-    test('a move within one directory fsyncs it once', async () => {
-        const store = nextStore();
-        await store.write('cur/msg', 'x');
-
-        const synced = await recordSyncs(store, () => store.moveDurable('cur/msg', 'cur/other'));
-
-        expect(synced).toEqual(['cur']);
-    });
-
-    test('a directory fsync the file system refuses does not fail the move', async () => {
-        const store = nextStore();
-        await store.write('inbox/refused', 'x');
-        await store.mkdir('trash');
-        const proto = await syncProto();
-        const spy = spyOn(proto, 'sync').mockImplementation(async () => {
-            throw new Error('EINVAL: fsync of a directory');
-        });
-
-        try {
-            await store.moveDurable('inbox/refused', 'trash/refused');
-        } finally {
-            spy.mockRestore();
-        }
-
-        expect(await store.exists('trash/refused')).toBe(true);
     });
 });

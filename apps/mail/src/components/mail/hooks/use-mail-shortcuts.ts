@@ -1,8 +1,10 @@
 // Mail's Gmail-style keyboard shortcuts, such as `j`/`k`, `e` to archive and `g i` for Inbox. The mail route calls
 // it, so every key acts on the rows, cursor and selection the list shows. The set is off unless the user turned it
-// on, and while composing or with a dialog open. Delete and Backspace work without the opt-in.
+// on, and while composing or with a dialog open. Delete, Backspace and the platform's undo key work without the
+// opt-in.
 
 import { useHotkey, useHotkeySequence } from '@tanstack/react-hotkeys';
+import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
@@ -12,8 +14,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { OneClickMove } from './use-mail-actions';
 import { canMoveOneClick } from './use-mail-actions';
 
-// The `*`-select chords skip useHotkeySequence, which the Shift keydown before a '*' trips up, and run in one
-// capture-phase listener instead.
 type MailSequence = Parameters<typeof useHotkeySequence>[0];
 const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
 const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
@@ -31,7 +31,7 @@ function isEditableTarget(el: Element | null): boolean {
 }
 
 type UseMailShortcutsOptions = {
-    orderedEmails: EmailSummary[];
+    orderedEmails: readonly EmailSummary[];
     cursorIndex: number;
     setCursorIndex: (index: number) => void;
     setCursorById: (id: string | undefined) => void;
@@ -48,20 +48,18 @@ type UseMailShortcutsOptions = {
     focusSearch: () => void;
     openHelp: () => void;
     actOnOpenEmail: (action: OneClickMove | 'delete') => void;
-    // Resolves false when it opened the Trash confirm instead of deleting.
-    requestDeleteById: (emailId: string) => Promise<boolean>;
-    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => Promise<void>;
-    setReadById: (emailId: string, isRead: boolean, currentIsRead: boolean) => void | Promise<void>;
-    setFlaggedById: (emailId: string, flagged: boolean, currentFlagged: boolean) => void | Promise<void>;
-    setReadByIds: (rows: EmailSummary[], isRead: boolean) => void;
-    setFlaggedByIds: (rows: EmailSummary[], flagged: boolean) => void;
-    archiveEmailsByIds: (emailIds: string[]) => void | Promise<void>;
-    reportSpamByIds: (emailIds: string[]) => void | Promise<void>;
-    deleteEmailsByIds: (emailIds: string[]) => void | Promise<void>;
+    // False when it opened the Trash confirm instead of deleting.
+    requestDeleteById: (emailId: string) => boolean;
+    moveEmailByIdOnly: (emailId: string, move: OneClickMove) => void;
+    setReadByIds: (rows: readonly EmailSummary[], isRead: boolean) => void;
+    setFlaggedByIds: (rows: readonly EmailSummary[], flagged: boolean) => void;
+    archiveEmailsByIds: (emailIds: readonly string[]) => void;
+    reportSpamByIds: (emailIds: readonly string[]) => void;
+    deleteEmailsByIds: (emailIds: readonly string[]) => void;
     onReply: (emailId: string) => void;
     onReplyAll: (emailId: string) => void;
     onForward: (emailId: string) => void;
-    undoLast: () => void | Promise<void>;
+    undoLast: () => void;
 };
 
 // A key acts on the open message first, then the selection, then the cursor, except a key with a batch form, such
@@ -86,8 +84,6 @@ export function useMailShortcuts({
     actOnOpenEmail,
     requestDeleteById,
     moveEmailByIdOnly,
-    setReadById,
-    setFlaggedById,
     setReadByIds,
     setFlaggedByIds,
     archiveEmailsByIds,
@@ -118,8 +114,8 @@ export function useMailShortcuts({
     }, [enabled]);
     const chordsEnabled = enabled && !inputFocused;
 
-    // `*` and then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does; the single keys a tail
-    // shadows check starTail. Refs give the listener the current rows without registering it again each render.
+    // `*` then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does, in a listener of its own: the
+    // Shift keydown before a `*` trips useHotkeySequence. The single keys a tail shadows check starTail.
     const orderedRef = useRef(orderedEmails);
     orderedRef.current = orderedEmails;
     const selectionRef = useRef(selection);
@@ -173,7 +169,6 @@ export function useMailShortcuts({
     const openWins = open && (selectedRows.length === 0 || selectionIsOpenOnly);
 
     // Letters register uppercase, and the matcher ignores case, so 'J' fires on j.
-
     useHotkey(
         'J',
         () => {
@@ -193,7 +188,7 @@ export function useMailShortcuts({
     useHotkey(
         'O',
         () => {
-            if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) onRowClick(orderedEmails[cursorIndex].id);
+            if (cursorId) onRowClick(cursorId);
         },
         { enabled },
     );
@@ -208,7 +203,7 @@ export function useMailShortcuts({
     useHotkey(
         'X',
         () => {
-            if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) selection.toggle(orderedEmails[cursorIndex].id);
+            if (cursorId) selection.toggle(cursorId);
         },
         { enabled },
     );
@@ -240,12 +235,10 @@ export function useMailShortcuts({
             // The neighbor is picked before the row goes.
             const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
             if (action === 'delete') {
-                void requestDeleteById(cursorId).then((deleted) => {
-                    if (deleted) setCursorById(nextId);
-                });
+                if (requestDeleteById(cursorId)) setCursorById(nextId);
             } else {
                 setCursorById(nextId);
-                void moveEmailByIdOnly(cursorId, action);
+                moveEmailByIdOnly(cursorId, action);
             }
         }
     };
@@ -255,9 +248,9 @@ export function useMailShortcuts({
     useHotkey({ key: '!', shift: true }, () => runDestructive('spam'), { enabled });
     // Delete and Backspace listen only on surfaceRef: every dialog portals to the body, so a key there never deletes
     // the message behind it.
-    const deleteKeysEnabled = !isComposing && !helpOpen;
-    useHotkey('Delete', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
-    useHotkey('Backspace', () => runDestructive('delete'), { enabled: deleteKeysEnabled, target: surfaceRef });
+    const platformKeysEnabled = !isComposing && !helpOpen;
+    useHotkey('Delete', () => runDestructive('delete'), { enabled: platformKeysEnabled, target: surfaceRef });
+    useHotkey('Backspace', () => runDestructive('delete'), { enabled: platformKeysEnabled, target: surfaceRef });
 
     // ] and [ archive and move to a fixed neighbor, whatever autoAdvance says.
     const archiveAndAdvance = (direction: 'newer' | 'older') => {
@@ -267,68 +260,48 @@ export function useMailShortcuts({
         if (open && openEmailId) {
             const idx = orderedEmails.findIndex((e) => e.id === openEmailId);
             // An open email missing from the list goes back to the list, not to the top row.
-            const neighbourId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
-            void moveEmailByIdOnly(openEmailId, 'archive');
-            if (neighbourId) onRowClick(neighbourId);
+            const neighborId = idx < 0 ? undefined : orderedEmails[idx + delta]?.id;
+            moveEmailByIdOnly(openEmailId, 'archive');
+            if (neighborId) onRowClick(neighborId);
             else closeDetail();
             return;
         }
-        if (cursorIndex >= 0 && cursorIndex < orderedEmails.length) {
-            const id = orderedEmails[cursorIndex].id;
+        if (cursorId) {
             setCursorById(orderedEmails[cursorIndex + delta]?.id);
-            void moveEmailByIdOnly(id, 'archive');
+            moveEmailByIdOnly(cursorId, 'archive');
         }
     };
     useHotkey(']', () => archiveAndAdvance('newer'), { enabled });
     useHotkey('[', () => archiveAndAdvance('older'), { enabled });
 
-    // It passes the list row's isFlagged, since the open message's can be stale.
-    const toggleFlag = () => {
-        if (openWins && openEmailId) {
-            const s = orderedEmails.find((e) => e.id === openEmailId);
-            if (s) setFlaggedById(openEmailId, !s.isFlagged, s.isFlagged);
-            return;
-        }
-        if (selectedRows.length > 0) {
-            // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
-            const flagged = selectedRows.some((e) => !e.isFlagged);
-            setFlaggedByIds(selectedRows, flagged);
-            return;
-        }
-        if (cursorId) {
-            const s = orderedEmails.find((e) => e.id === cursorId);
-            if (s) setFlaggedById(cursorId, !s.isFlagged, s.isFlagged);
-        }
+    // The list's rows, never the open message, whose flags can be stale.
+    const targets = (): readonly EmailSummary[] => {
+        if (openWins) return orderedEmails.filter((e) => e.id === openEmailId);
+        if (selectedRows.length > 0) return selectedRows;
+        return orderedEmails.filter((e) => e.id === cursorId);
     };
     useHotkey(
         'S',
         () => {
             if (starTail.current) return;
-            toggleFlag();
+            const rows = targets();
+            // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
+            const flagged = rows.some((e) => !e.isFlagged);
+            if (rows.length > 0) setFlaggedByIds(rows, flagged);
         },
         { enabled },
     );
-
-    // It passes the list row's isRead, since the open message's can be stale.
     const setRead = (isRead: boolean) => {
-        if (openWins && openEmailId) {
-            const s = orderedEmails.find((e) => e.id === openEmailId);
-            if (s) void setReadById(openEmailId, isRead, s.isRead);
-            return;
-        }
-        if (selectedRows.length > 0) {
-            setReadByIds(selectedRows, isRead);
-            return;
-        }
-        if (cursorId) {
-            const s = orderedEmails.find((e) => e.id === cursorId);
-            if (s) void setReadById(cursorId, isRead, s.isRead);
-        }
+        const rows = targets();
+        if (rows.length > 0) setReadByIds(rows, isRead);
     };
     useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });
     useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });
 
-    useHotkey('Z', () => void undoLast(), { enabled });
+    useHotkey('Z', () => undoLast(), { enabled });
+    // The platform's undo key works without the opt-in, as Delete does. A text field keeps its own undo, which the
+    // library would otherwise take for a Mod key.
+    useHotkey(UNDO_HOTKEY, () => undoLast(), { enabled: platformKeysEnabled, target: surfaceRef, ignoreInputs: true });
 
     const reply = (handler: (emailId: string) => void) => {
         const id = open && openEmailId ? openEmailId : cursorId;

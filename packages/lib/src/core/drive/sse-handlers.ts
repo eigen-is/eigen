@@ -9,7 +9,7 @@ import type { SSEvent, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { invalidateChatMatches } from '../chat/hooks/keys';
 import { invalidateCollabDocument } from '../collab/hooks/keys';
-import { debouncePerOwner } from '../debounce-per-owner';
+import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../debounce-per-owner';
 import { invalidateSearchOwner } from '../search';
 import { invalidateVersions } from '../versioning/hooks/keys';
 import {
@@ -40,7 +40,7 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
 // A burst, such as 500 files dropped into a team folder or a trash of 500 items emptied, sends every open
 // tab of every member one event per item. Each invalidation restarts the open listing's fetch, and 500
 // fetches per tab trip the server's per-IP rate limit, which the tabs of one office share. So the listings
-// refetch once, after the burst, and every 1.5 s while a long upload goes on.
+// refetch once, after the burst, and every few seconds while a long upload goes on.
 const invalidateListingsSoon = debouncePerOwner(
     (queryClient, ownerId) => {
         invalidateListings(queryClient, ownerId);
@@ -49,11 +49,11 @@ const invalidateListingsSoon = debouncePerOwner(
         invalidateFileHistory(queryClient, ownerId);
     },
     250,
-    1500,
+    BURST_MAX_WAIT_MS,
 );
 
 // Keyed by the viewer, whose lists these are, where the listings above are keyed by the path's owner.
-const invalidateViewerListsSoon = debouncePerOwner(invalidateViewerLists, 250, 1500);
+const invalidateViewerListsSoon = debouncePerOwner(invalidateViewerLists, 250, BURST_MAX_WAIT_MS);
 
 // The sidebar keeps every drive's trash list open, so only the events that change a trash refetch it.
 const invalidateTrashSoon = debouncePerOwner(
@@ -61,7 +61,7 @@ const invalidateTrashSoon = debouncePerOwner(
         queryClient.invalidateQueries({ queryKey: driveKeys.trash(ownerId) });
     },
     250,
-    1500,
+    BURST_MAX_WAIT_MS,
 );
 
 export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {

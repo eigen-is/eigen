@@ -39,22 +39,16 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
 
 type EmailSidebarProps = {
     condensed?: boolean;
-    mailboxes?: MaildirMailbox[];
+    // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
+    mailboxes?: readonly MaildirMailbox[];
     isLoading?: boolean;
-    error?: Error | null;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
 };
 
-export function EmailSidebar({
-    condensed = false,
-    mailboxes = [],
-    isLoading = false,
-    error = null,
-    onMoveToFolder,
-}: EmailSidebarProps) {
-    // The special mailboxes in sidebar order, or the defaults while the list is loading or failed.
+export function EmailSidebar({ condensed = false, mailboxes, isLoading = false, onMoveToFolder }: EmailSidebarProps) {
+    // The special mailboxes in sidebar order, or the defaults without counts until a list arrives.
     const standardMailboxList = useMemo(() => {
-        if (isLoading || error) return defaultMailboxes;
+        if (!mailboxes) return defaultMailboxes;
         const bySpecialPath = new Map<string, SidebarMailbox>();
         for (const mailbox of mailboxes) {
             const special = specialMailboxFromFlags(mailbox.flags);
@@ -68,12 +62,12 @@ export function EmailSidebar({
             });
         }
         return SIDEBAR_MAILBOXES.flatMap((box) => bySpecialPath.get(box.path) ?? []);
-    }, [mailboxes, isLoading, error]);
+    }, [mailboxes]);
 
     // Every other folder in the Maildir is one the user made in an IMAP client. Its label is the full hierarchy
     // with `/` for the Maildir++ `.`, so a nested folder reads as the path it is.
     const customMailboxList = useMemo(() => {
-        if (isLoading || error) return [];
+        if (!mailboxes) return [];
         return mailboxes
             .filter((mailbox) => !specialMailboxFromFlags(mailbox.flags))
             .map((mailbox) => ({
@@ -83,7 +77,7 @@ export function EmailSidebar({
                 href: mailboxHref(mailbox.path),
                 unread: mailbox.unread,
             }));
-    }, [mailboxes, isLoading, error]);
+    }, [mailboxes]);
 
     return (
         <SidebarBody>

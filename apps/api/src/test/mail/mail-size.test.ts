@@ -49,7 +49,7 @@ describe('Mail usage', () => {
         const messageId = await home.mail.mailboxDeliver(message);
         expect(await home.mail.size()).toBe(before + message.byteLength);
 
-        await home.mail.messageDelete(messageId);
+        await home.mail.messagesDelete([messageId]);
 
         expect(await home.mail.size()).toBe(before);
     });
@@ -84,9 +84,8 @@ describe('Mail usage', () => {
         for (const subject of ['Run one', 'Run two', 'Run three']) {
             delivered.push(await home.mail.mailboxDeliver(sizedEml(subject, 'r'.repeat(1024))));
         }
-        await home.mail.messageDelete(delivered[0]);
-        await home.mail.messageMove(delivered[1], MAILBOX_ARCHIVE);
-        await home.mail.messageCopy(delivered[2], MAILBOX_ARCHIVE);
+        await home.mail.messagesDelete([delivered[0]]);
+        await home.mail.messagesMove([delivered[1]], MAILBOX_ARCHIVE);
 
         const draft = await home.mail.messageHandleDraft({
             subject: 'Run draft',

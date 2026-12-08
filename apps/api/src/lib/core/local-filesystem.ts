@@ -35,13 +35,12 @@ export class LocalFilesystem {
 
     public async write(filePath: string, data: FileData): Promise<number> {
         const fullPath = this.getFilePath(filePath);
-        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        await fsPromises.mkdir(path.dirname(fullPath), { recursive: true });
         return await Bun.write(fullPath, data);
     }
 
-    // A rename or an unlink reaches the disk only once its folder is fsynced. A mount that refuses the fsync must not fail
-    // the rename, so the refusal is only logged. On macOS an fsync without F_FULLFSYNC reaches only the drive's cache,
-    // so a power loss can still lose a write there.
+    // A rename or an unlink is durable only once its folder is fsynced, and a mount that refuses that fsync must not fail
+    // the rename, so the refusal is only logged. macOS without F_FULLFSYNC flushes only to the drive's cache.
     public async syncDir(dirPath: string): Promise<void> {
         try {
             await this.sync(dirPath, 'r');
@@ -73,13 +72,6 @@ export class LocalFilesystem {
     public async renameDurable(oldPath: string, newPath: string): Promise<void> {
         await this.rename(oldPath, newPath);
         await this.syncDir(path.dirname(newPath));
-    }
-
-    // Both ends, because an index over the source directory must not get the old name back after it says the file moved.
-    public async moveDurable(from: string, to: string): Promise<void> {
-        await this.renameDurable(from, to);
-        const fromDir = path.dirname(from);
-        if (fromDir !== path.dirname(to)) await this.syncDir(fromDir);
     }
 
     // A file that is already gone is the outcome the caller wanted. The fsync stops a power loss from bringing the name
@@ -139,14 +131,11 @@ export class LocalFilesystem {
     public async delete(filePath: string): Promise<boolean> {
         try {
             const fullPath = this.getFilePath(filePath);
-            if (fs.existsSync(fullPath)) {
-                await fsPromises.unlink(fullPath);
-                await this.cleanupEmptyDirs(path.dirname(fullPath));
-                return true;
-            }
-            return false;
+            await fsPromises.unlink(fullPath);
+            await this.cleanupEmptyDirs(path.dirname(fullPath));
+            return true;
         } catch (error) {
-            console.error(`Failed to delete file ${filePath}:`, error);
+            if (!isEnoent(error)) console.error(`Failed to delete file ${filePath}:`, error);
             return false;
         }
     }
@@ -180,16 +169,12 @@ export class LocalFilesystem {
     }
 
     public async mkdir(dirPath: string): Promise<void> {
-        const fullPath = this.getFilePath(dirPath);
-        fs.mkdirSync(fullPath, { recursive: true });
+        await fsPromises.mkdir(this.getFilePath(dirPath), { recursive: true });
     }
 
+    // Unlike a write, a rename makes no folder, so a target folder that is gone stays gone and the rename fails.
     public async rename(oldPath: string, newPath: string): Promise<void> {
-        const fullOldPath = this.getFilePath(oldPath);
-        const fullNewPath = this.getFilePath(newPath);
-        const newDir = path.dirname(fullNewPath);
-        fs.mkdirSync(newDir, { recursive: true });
-        await fsPromises.rename(fullOldPath, fullNewPath);
+        await fsPromises.rename(this.getFilePath(oldPath), this.getFilePath(newPath));
     }
 
     public async dirExists(dirPath: string): Promise<boolean> {

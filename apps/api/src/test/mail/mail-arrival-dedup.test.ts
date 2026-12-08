@@ -6,7 +6,16 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome } from '../../lib/home/get-home';
-import { boxDir, fileUntilIndexed, WATCHER_TEST_TIMEOUT_MS } from '../mail-test-helpers';
+import {
+    boxDir,
+    deleteMessages,
+    fileNameOf,
+    fileUntilIndexed,
+    mailboxRows,
+    moveMessages,
+    setMessageFlags,
+    WATCHER_TEST_TIMEOUT_MS,
+} from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, collectSSE, createTestUser, eventually, getTestContext } from '../setup';
 
@@ -52,9 +61,7 @@ describe('Mail-arrival notification read state', () => {
     });
 
     async function unreadInbox(): Promise<EmailSummary[]> {
-        const rows = await assertJson<EmailSummary[]>(
-            await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`),
-        );
+        const rows = await mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`));
         return rows.filter((m) => !m.isRead);
     }
 
@@ -66,11 +73,7 @@ describe('Mail-arrival notification read state', () => {
     }
 
     async function markRead(id: string): Promise<void> {
-        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}/read`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ read: true }),
-        });
+        const res = await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
         expect(res.status).toBe(200);
     }
 
@@ -91,20 +94,16 @@ describe('Mail-arrival notification read state', () => {
         expect(await mailNewIsRead()).toBe(false);
 
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
-        renameSync(join(cur, mail!.filename), join(cur, `${mail!.filename}S`));
+        const file = fileNameOf(user.id, MAILBOX_INBOX, mail!.id);
+        renameSync(join(cur, file), join(cur, `${file}S`));
         await eventually(async () => ((await unreadInbox()).length === 0 ? true : undefined), 'the Seen flag indexed');
         expect(await mailNewIsRead()).toBe(true);
     });
 
     test('moving or deleting the last unread inbox message unread reads the notification', async () => {
         for (const remove of [
-            (id: string) =>
-                authedRequest(user.sessionToken, `/mail/${user.id}/message/move-to-trash`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messageId: id }),
-                }),
-            (id: string) => authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}`, { method: 'DELETE' }),
+            (id: string) => moveMessages(user.sessionToken, user.id, [id], 'Trash'),
+            (id: string) => deleteMessages(user.sessionToken, user.id, [id]),
         ]) {
             await deliverEmail(user.email, 'three@external.com', 'Third', 'three');
             const [mail] = await unreadInbox();

@@ -6,12 +6,12 @@
 import {
     canonicalMailbox,
     canReportSpam,
-    MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
     MAILBOX_SENT,
 } from '@workspace/lib/constants/mailboxes';
 import { NEW_MAIL_TAG } from '@workspace/lib/notification/tags';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type {
     Attachment,
     DraftAttachmentUpload,
@@ -20,13 +20,13 @@ import type {
     EmailDraft,
     EmailSummary,
     ImportMailResult,
+    MailboxPage,
     MaildirMailbox,
     NewDraft,
     ParsedMail,
     SentMailResult,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
-import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
@@ -45,7 +45,7 @@ import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
 import type { MailSearchOptions } from './mail-store';
-import type { MaildirStore } from './maildir-store';
+import type { MaildirStore, RenamedMessage } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
@@ -53,7 +53,7 @@ import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
-import { buildMailEvent } from './sse-events';
+import { buildMailDeletedEvent, buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
 
 // A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
@@ -71,16 +71,19 @@ function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T
     return email;
 }
 
+// What a moved message still needs once the move is done.
+type MoveFollowUp = { id: string; rescue: boolean; learnAs?: 'spam' | 'ham' };
+
 export class Mail {
     public constructor(
         public readonly home: Home,
-        private store: MaildirStore,
+        private readonly store: MaildirStore,
     ) {}
 
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (email, isNewMessage) => {
-                this.emit(SSEventType.MAIL_RECEIVED, { messageId: email.id, mailbox: email.mailbox });
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
                 if (isNewMessage && email.fromShort && email.mailbox !== MAILBOX_JUNK) {
                     this.home.notifications.persist({
                         type: 'mail',
@@ -96,12 +99,16 @@ export class Mail {
                 }
             },
             // Only the inbox's own rows change its unread count.
-            flagsChanged: (messageId, mailbox) => {
-                this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
-                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            flagsChanged: (email) => {
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+                if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            },
+            moved: (email, fromMailbox) => {
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+                if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
-                this.emit(SSEventType.MAIL_DELETED, { messageId, mailbox });
+                this.home.broadcast(buildMailDeletedEvent(messageId));
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
@@ -110,15 +117,26 @@ export class Mail {
         if (!isMailAppEnabled()) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
-            // Seeded, not delivered: the first sync indexes it without announcing new mail.
-            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true, arrival: false });
+            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
     }
 
-    private emit(type: SSEventMail['type'], mail: SSEventMail['mail']): void {
-        this.home.broadcast(buildMailEvent(type, mail));
+    // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
+    // blocks the event loop for longer the more the process already holds.
+    public async watchFolders(): Promise<void> {
+        if (!isMailAppEnabled()) return;
+        await this.store.watch();
+    }
+
+    public async destruct(): Promise<void> {
+        await this.store.unwatch();
+        return this.store.destruct();
+    }
+
+    private emitFlagsChanged(changed: readonly RenamedMessage[]): void {
+        for (const { email } of changed) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
     }
 
     private readNotificationOnceInboxRead(): void {
@@ -150,7 +168,10 @@ export class Mail {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
-        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, { receivedAt });
+        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, {
+            arrival: true,
+            receivedAt,
+        });
         // An invitation held in Junk waits for a rescue. Awaited, so the event exists before the app asks for it.
         if (parsed && !spam) {
             await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
@@ -177,14 +198,14 @@ export class Mail {
         const receivedAt = [headers.receivedDate, headers.date].find(
             (date) => date && date.getTime() >= 0 && date.getTime() <= Date.now(),
         );
-        const id = await this.store.append(MAILBOX_INBOX, bytes, { arrival: false, receivedAt });
+        const id = await this.store.append(MAILBOX_INBOX, bytes, { receivedAt });
         return { id };
     }
 
     public async mailboxGet(
         mailbox: string,
         opts?: { limit?: number; beforeReceivedAt?: number; beforeId?: string },
-    ): Promise<EmailSummary[]> {
+    ): Promise<MailboxPage> {
         const { limit = 200, beforeReceivedAt, beforeId } = opts ?? {};
         // Half a cursor, such as a tab on an older build sends, would serve the first page over and over.
         if ((beforeReceivedAt === undefined) !== (beforeId === undefined)) {
@@ -194,7 +215,13 @@ export class Mail {
             beforeReceivedAt !== undefined && beforeId !== undefined
                 ? { receivedAt: new Date(beforeReceivedAt), id: beforeId }
                 : undefined;
-        return this.store.listMessages(canonicalMailbox(mailbox), { limit, before });
+        // One row past the page tells whether another page follows.
+        const rows = await this.store.listMessages(canonicalMailbox(mailbox), { limit: limit + 1, before });
+        const emails = rows.slice(0, limit);
+        const last = emails[limit - 1];
+        const nextCursor =
+            rows.length > limit ? { beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id } : null;
+        return { emails, nextCursor };
     }
 
     // -- Message operations --
@@ -234,48 +261,58 @@ export class Mail {
         return this.store.getAttachments(messageId);
     }
 
-    public async messageDelete(messageId: string): Promise<void> {
-        const email = this.store.getSummary(messageId);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-        await this.store.delete(messageId);
-
-        this.emit(SSEventType.MAIL_DELETED, { messageId, mailbox: email.mailbox });
+    // These take a batch and answer the messages whose file they could not change. A message already gone is skipped,
+    // so a second tab never fails the rest.
+    public async messagesDelete(messageIds: readonly string[]): Promise<BulkResult> {
+        const { changed, failed } = await this.store.delete(messageIds);
+        for (const { id } of changed) this.home.broadcast(buildMailDeletedEvent(id));
         this.readNotificationOnceInboxRead();
+        return { failed };
     }
 
-    public async messageMove(messageId: string, targetMailbox: string): Promise<void> {
+    public async messagesMove(messageIds: readonly string[], targetMailbox: string): Promise<BulkResult> {
         targetMailbox = canonicalMailbox(targetMailbox);
-        const email = this.store.getSummary(messageId);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
+        const { changed, failed } = await this.store.move(messageIds, targetMailbox);
 
-        // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk to
-        // Trash, may be tidying.
-        const rescue = email.mailbox === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
-        const report = canReportSpam(email.mailbox) && targetMailbox === MAILBOX_JUNK;
-        const learnAs = report ? 'spam' : rescue ? 'ham' : undefined;
-
-        // A rescue lets through the invitation delivery held back, which rspamd's mark on the file shows. The
-        // user's move never depends on it: a failure is logged.
-        if (rescue) {
-            await this.store
-                .getRawMessage(messageId)
-                .then((bytes) => {
-                    const parsed = parseMail(Buffer.from(bytes));
-                    return parsed.spam ? this.actOnInvitation(parsed) : undefined;
-                })
-                .catch((error) => console.error('iMIP processing failed:', error));
+        const followUps: MoveFollowUp[] = [];
+        for (const { email, from } of changed) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+            // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk
+            // to Trash, may be tidying.
+            const rescue = from === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
+            const report = canReportSpam(from) && targetMailbox === MAILBOX_JUNK;
+            const learnAs = !isSpamFilterEnabled() ? undefined : report ? 'spam' : rescue ? 'ham' : undefined;
+            if (rescue || learnAs) followUps.push({ id: email.id, rescue, learnAs });
         }
-
-        await this.store.move(messageId, targetMailbox);
-
-        this.emit(SSEventType.MAIL_MOVED, { messageId, mailbox: email.mailbox, toMailbox: targetMailbox });
         this.readNotificationOnceInboxRead();
-        if (learnAs && isSpamFilterEnabled()) {
-            void this.store
-                .getRawMessage(messageId)
-                .then((bytes) => learn(bytes, learnAs))
-                .catch((error) => console.error(`mail: reading message ${messageId} to learn it failed`, error));
+        if (followUps.length > 0) {
+            void this.afterMove(followUps).catch((error) =>
+                console.error('mail: the steps after a move failed', error),
+            );
+        }
+        return { failed };
+    }
+
+    // One message at a time and outside the store's lock, so a large Not spam never holds the event loop, the store or
+    // rspamd. A rescue runs the invitation delivery held back, which rspamd's mark shows; a failure is only logged.
+    private async afterMove(followUps: readonly MoveFollowUp[]): Promise<void> {
+        for (const { id, rescue, learnAs } of followUps) {
+            let bytes: ArrayBuffer;
+            try {
+                bytes = await this.store.getRawMessage(id);
+            } catch (error) {
+                console.error(`mail: reading message ${id} after its move failed`, error);
+                continue;
+            }
+            if (rescue) {
+                try {
+                    const parsed = parseMail(Buffer.from(bytes));
+                    if (parsed.spam) await this.actOnInvitation(parsed);
+                } catch (error) {
+                    console.error('iMIP processing failed:', error);
+                }
+            }
+            if (learnAs) await learn(bytes, learnAs);
         }
     }
 
@@ -287,47 +324,23 @@ export class Mail {
         await processInboundImip(this.home, parsed, verdict);
     }
 
-    public async messageCopy(messageId: string, targetMailbox: string): Promise<void> {
-        targetMailbox = canonicalMailbox(targetMailbox);
-        if (!this.store.getSummary(messageId)) throw new ApiError(404, `Message '${messageId}' not found`);
-        if (!(await this.store.mailboxExists(targetMailbox))) {
-            throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
-        }
-
-        // Raw bytes, not a `.text()` round-trip: decoding corrupts non-UTF-8 mail, and a copy is not mail arriving.
-        const [bytes, receivedAt] = await Promise.all([
-            this.store.getRawMessage(messageId),
-            this.store.getReceivedAt(messageId),
-        ]);
-        await this.store.append(targetMailbox, Buffer.from(bytes), { arrival: false, receivedAt });
-    }
-
-    public async messageSetRead(messageId: string, read: boolean): Promise<void> {
-        const email = this.store.getSummary(messageId);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-        await this.store.setFlags(messageId, { seen: read });
-        this.emit(SSEventType.MAIL_READ_CHANGED, { messageId, mailbox: email.mailbox });
+    public async messagesSetFlags(
+        messageIds: readonly string[],
+        flags: { read?: boolean; flagged?: boolean },
+    ): Promise<BulkResult> {
+        const { changed, failed } = await this.store.setFlags(messageIds, {
+            ...(flags.read !== undefined && { seen: flags.read }),
+            ...(flags.flagged !== undefined && { flagged: flags.flagged }),
+        });
+        this.emitFlagsChanged(changed);
         this.readNotificationOnceInboxRead();
-    }
-
-    public async messageSetFlagged(messageId: string, flagged: boolean): Promise<void> {
-        const email = this.store.getSummary(messageId);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-        await this.store.setFlags(messageId, { flagged });
-        this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox: email.mailbox });
+        return { failed };
     }
 
     public async messageSetReplied(messageId: string): Promise<void> {
-        const email = this.store.getSummary(messageId);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-        await this.markReplied(messageId, email.mailbox);
-    }
-
-    private async markReplied(messageId: string, mailbox: string): Promise<void> {
-        await this.store.setFlags(messageId, { replied: true });
-        this.emit(SSEventType.MAIL_FLAGS_CHANGED, { messageId, mailbox });
+        const { changed, failed } = await this.store.setFlags([messageId], { replied: true });
+        if (failed.length > 0) throw new ApiError(500, failed[0].message);
+        this.emitFlagsChanged(changed);
     }
 
     // -- Draft & Send --
@@ -364,11 +377,11 @@ export class Mail {
         }
 
         const newId = existingId ?? createUniqueMessageId();
-        const cleanHtml = email.html || '';
+        const cleanHtml = email.html ?? '';
         const driveReferences = email.driveReferences ?? [];
         const emlContent = await createEmlContent({
             id: newId,
-            subject: email.subject || '',
+            subject: email.subject ?? '',
             from: { value: [{ address: user.email, name: user.name }], text: user.email },
             to: email.to,
             cc: email.cc,
@@ -392,11 +405,13 @@ export class Mail {
             await this.store.cleanupDraftTemp(tempId);
         }
 
-        this.emit(SSEventType.MAIL_DRAFT_UPDATED, { messageId: saved.id, mailbox: MAILBOX_DRAFTS });
+        // A sync may drop the row of a draft an IMAP client replaced since, and then there is nothing to show.
+        const row = this.store.getSummary(saved.id);
+        if (row) this.home.broadcast(buildMailEvent(SSEventType.MAIL_DRAFT_UPDATED, row));
 
         // What the composer sent, not the file's copy of it: the file's holds the pills, which a send draws afresh.
         saved.html = cleanHtml;
-        saved.text = email.text || '';
+        saved.text = email.text ?? '';
         saved.driveReferences = driveReferences;
         return saved;
     }
@@ -408,12 +423,16 @@ export class Mail {
                 if (event.type !== 'part' || !event.filename) continue;
                 return await this.store.persistDraftTemp(
                     async (writer) => {
-                        // Advances the same generator: drains this part's body, then stops.
+                        // Advances the same generator: drains this part's body, then stops at its end.
+                        let size = 0;
                         for await (const next of events) {
-                            if (next.type === 'chunk') writer.write(next.data);
-                            else if (next.type === 'end') return next.size;
+                            if (next.type === 'end') break;
+                            if (next.type === 'chunk') {
+                                writer.write(next.data);
+                                size += next.data.byteLength;
+                            }
                         }
-                        return 0; // unreachable: the parser emits 'end' or throws
+                        return size;
                     },
                     event.filename,
                     event.mediaType || 'application/octet-stream',
@@ -531,31 +550,24 @@ export class Mail {
             }
         }
 
-        await this.store.move(mail.id, MAILBOX_SENT, { draft: false });
-        this.emit(SSEventType.MAIL_MOVED, { messageId: mail.id, mailbox: MAILBOX_DRAFTS, toMailbox: MAILBOX_SENT });
-        this.emit(SSEventType.MAIL_SENT, { messageId: mail.id, mailbox: MAILBOX_SENT });
-
-        // The mail is out: a reply mark that fails to stick must not fail the send, or a retry sends it twice.
-        const answered = mail.repliedToId ? this.store.getSummary(mail.repliedToId) : undefined;
-        if (answered) {
-            await this.markReplied(answered.id, answered.mailbox).catch((err) =>
+        // From here the mail is out, and an error would make the user send it twice. So a failure to file it in Sent or
+        // to mark the message it answers is only logged.
+        const filed = await this.store.move([mail.id], MAILBOX_SENT, { draft: false }).catch((err: unknown) => {
+            console.error('mail: filing a sent message in Sent failed', err);
+            return undefined;
+        });
+        // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
+        for (const { email } of filed?.changed ?? []) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_SENT, email));
+        }
+        if (mail.repliedToId) {
+            await this.messageSetReplied(mail.repliedToId).catch((err) =>
                 console.error('mail: marking the answered message failed', err),
             );
         }
 
         blankAttachmentBytes(mail);
         return failedRecipients.length ? { ...mail, failedRecipients } : mail;
-    }
-
-    // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
-    // blocks the event loop for longer the more the process already holds.
-    public async watchFolders(): Promise<void> {
-        if (!isMailAppEnabled()) return;
-        await this.store.watch();
-    }
-
-    public async destruct(): Promise<void> {
-        await this.store.unwatch();
-        return this.store.destruct();
     }
 }

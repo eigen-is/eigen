@@ -5,7 +5,7 @@ import type { EmailDraft } from '@workspace/lib/types/mail';
 import type { FileSink } from 'bun';
 import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
-import { mailRootOf } from '../mail-test-helpers';
+import { mailboxRows, mailRootOf } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
@@ -139,7 +139,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
         expect(sendRes.status).toBe(200);
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
-        const sent = await assertJson<Array<{ id: string; hasAttachments: boolean }>>(sentList);
+        const sent = await mailboxRows(sentList);
         const found = sent.find((m) => m.id === draft.id);
         expect(found).toBeTruthy();
         expect(found?.hasAttachments).toBe(true);
@@ -550,7 +550,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
         expect(sendRes.status).toBe(200);
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
-        const sent = await assertJson<Array<{ id: string; hasAttachments: boolean; subject: string }>>(sentList);
+        const sent = await mailboxRows(sentList);
         const found = sent.find((m) => m.id === first.id);
         expect(found).toBeTruthy();
         expect(found?.hasAttachments).toBe(true);

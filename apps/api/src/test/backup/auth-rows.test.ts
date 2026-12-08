@@ -20,7 +20,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
 import type { TestUser } from '../setup';
-import { authedRequest, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTestUser, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
@@ -189,7 +189,7 @@ describe('Backup restore of the identity an archive carries', () => {
 
         const res = await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' });
         expect(res.status).toBe(200);
-        await expect(restoreHome(artifact, stranger.id, `auth-rows-stranger-${Date.now()}`)).rejects.toThrow();
+        await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-stranger-${Date.now()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         const db = getAuthDrizzleDb();
@@ -211,13 +211,11 @@ describe('Backup restore of the identity an archive carries', () => {
         const homesDir = join(TEST_DATA_DIR, 'home');
         const refused = async (role: string): Promise<void> => {
             db.update(userScheme).set({ role }).where(eq(userScheme.id, holder.id)).run();
-            const failed = await restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${Date.now()}`).catch(
-                (error: unknown) => error,
+            const failed = await rejectionOf(
+                restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${Date.now()}`),
             );
             expect(failed instanceof ApiError && failed.status).toBe(409);
-            expect(failed instanceof Error && failed.message).toBe(
-                `Another account now uses ${email}, the email in this backup of ${deleted.id}`,
-            );
+            expect(failed.message).toBe(`Another account now uses ${email}, the email in this backup of ${deleted.id}`);
             // Nothing in place and nothing aside: the refusal cost no home folder and no safety copy.
             expect(readdirSync(homesDir).filter((name) => name.startsWith(deleted.id))).toEqual([]);
         };

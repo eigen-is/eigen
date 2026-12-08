@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import { deleteMessages, moveMessages } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     app,
@@ -167,9 +168,7 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
         const hit = home.mail.search({ q: 'glompy', limit: 20 })[0];
         expect(hit).toBeDefined();
 
-        const del = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${hit.id}`, {
-            method: 'DELETE',
-        });
+        const del = await deleteMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id]);
         expect([200, 204]).toContain(del.status);
 
         expect(home.mail.search({ q: 'glompy', limit: 20 })).toEqual([]);
@@ -243,11 +242,7 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
         const hit = home.mail.search({ q: 'frobulated', limit: 20 })[0];
         expect(hit).toBeDefined();
 
-        const move = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: hit.id, targetMailbox: 'Trash' }),
-        });
+        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
         expect([200, 204]).toContain(move.status);
 
         expect(home.mail.search({ q: 'frobulated', limit: 20 })).toEqual([]);
@@ -300,11 +295,7 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
         const hit = home.mail.search({ q: 'fromexclude', limit: 20 })[0];
         expect(hit).toBeDefined();
 
-        const move = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: hit.id, targetMailbox: 'Trash' }),
-        });
+        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
         expect([200, 204]).toContain(move.status);
 
         // Default search excludes Trash even when from filter is active.
@@ -523,11 +514,7 @@ describe.skipIf(isWindows)('Search endpoint', () => {
         const hit = home.mail.search({ q: 'crinkmore', limit: 20 })[0];
         expect(hit).toBeDefined();
 
-        const move = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: hit.id, targetMailbox: 'Trash' }),
-        });
+        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
         expect([200, 204]).toContain(move.status);
 
         const upperRes = await authedRequest(

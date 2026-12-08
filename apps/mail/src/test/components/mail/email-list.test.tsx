@@ -1,6 +1,6 @@
 // The message list has no ⋮ button, so Shift+F10 and the ContextMenu key are the keyboard's way to a message's menu.
 // The key opens the menu of the message under the cursor, at its row, and the contextmenu event the browser may send
-// after it opens nothing more.
+// after it opens nothing more. A list a change emptied that the server says goes on loads its next page.
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
@@ -30,7 +30,6 @@ afterEach(() => unmount());
 
 const email = (id: string, subject: string): EmailSummary => ({
     id,
-    filename: `${id}.eml`,
     subject,
     fromShort: 'Ada',
     fromAddress: 'ada@example.com',
@@ -50,7 +49,15 @@ const email = (id: string, subject: string): EmailSummary => ({
 });
 const EMAILS = [email('m1', 'Plans'), email('m2', 'Budget')];
 
-function List({ cursorIndex, emails = EMAILS }: { cursorIndex: number; emails?: EmailSummary[] }) {
+type ListProps = {
+    cursorIndex: number;
+    emails?: EmailSummary[];
+    hasMore?: boolean;
+    onLoadMore?: () => void;
+    error?: Error;
+};
+
+function List({ cursorIndex, emails = EMAILS, hasMore, onLoadMore, error }: ListProps) {
     const selection = useListSelection({ items: emails, getId: (e) => e.id });
     return createElement(EmailList, {
         orderedEmails: emails,
@@ -59,6 +66,9 @@ function List({ cursorIndex, emails = EMAILS }: { cursorIndex: number; emails?: 
         setCursorIndex: () => {},
         onRowClick: () => {},
         onReply: () => {},
+        hasMore,
+        onLoadMore,
+        error,
     });
 }
 
@@ -121,4 +131,34 @@ test('an unread message shows the unread dot in the app color, and a read one sh
     expect(dotIn(0)?.className).toContain('rounded-full');
     expect(dotIn(0)?.className).not.toContain('bg-destructive');
     expect(dotIn(1)).toBeNull();
+});
+
+test('a list with no rows that goes on loads its next page and shows no empty state', async () => {
+    let loads = 0;
+    const onLoadMore = () => loads++;
+    ({ unmount } = await renderInDocument(
+        createElement(
+            AuthProvider,
+            null,
+            createElement(List, { cursorIndex: -1, emails: [], hasMore: true, onLoadMore }),
+        ),
+    ));
+    expect(loads).toBe(1);
+    expect(document.body.textContent).not.toContain('No emails found');
+});
+
+// A load that failed for good, such as a folder deleted elsewhere, would otherwise be asked for again forever.
+test('a list with no rows whose load failed asks for no more', async () => {
+    let loads = 0;
+    const onLoadMore = () => loads++;
+    const error = new Error('Mailbox not found');
+    ({ unmount } = await renderInDocument(
+        createElement(
+            AuthProvider,
+            null,
+            createElement(List, { cursorIndex: -1, emails: [], hasMore: true, onLoadMore, error }),
+        ),
+    ));
+    expect(loads).toBe(0);
+    expect(document.body.textContent).toContain('Could not load emails.');
 });

@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
-import type { AddressObject, EmailDraft, EmailSummary } from '@workspace/lib/types/mail';
+import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { cutDraftReferences } from '../../lib/mail/reference-links';
-import { boxDir, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
+import { boxDir, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -57,9 +57,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
     const download = async (id: string) =>
         (await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}/download`)).text();
     const list = async (mailbox: string) =>
-        assertJson<EmailSummary[]>(
-            await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`),
-        );
+        mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`));
     const save = (mail: Partial<EmailDraft>, options = {}) => putDraft(user.sessionToken, user.id, mail, options);
 
     // As an IMAP client leaves one, or a mail filed into Drafts: an HTML body we did not write.
@@ -307,7 +305,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
         const home = await getHome(user.id);
         const old = await home.mail.messageHandleDraft({ subject: 'Open here', to, text: 'old', html: '<p>old</p>' });
         const cur = join(boxDir(user.id, MAILBOX_DRAFTS), 'cur');
-        unlinkSync(join(cur, old.filename));
+        unlinkSync(join(cur, fileNameOf(user.id, MAILBOX_DRAFTS, old.id)));
         const client = await seedMessage('<p>the client’s edit</p>');
         await eventually(async () => {
             await home.mail.mailboxGet(MAILBOX_DRAFTS);
@@ -398,7 +396,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
         test('a draft moved to Trash still saves, and lands back in Drafts', async () => {
             const home = await getHome(user.id);
             const draft = await save({ subject: 'Trashed', to, text: 'x', html: '<p>x</p>' });
-            await home.mail.messageMove(draft.id, MAILBOX_TRASH);
+            await home.mail.messagesMove([draft.id], MAILBOX_TRASH);
 
             const res = await putRaw({ id: draft.id, subject: 'Rescued', to, text: 'y', html: '<p>y</p>' });
 

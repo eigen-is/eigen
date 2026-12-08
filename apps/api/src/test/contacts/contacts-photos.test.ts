@@ -18,9 +18,11 @@ import {
     validContact,
 } from '../contacts-test-helpers';
 
+// The avatar cache's files; the folder appears with the first write or the open's background sweep.
+const avatarFilesOf = (dir: string) => (existsSync(avatarsDirOf(dir)) ? readdirSync(avatarsDirOf(dir)) : []);
 // What the avatar cache actually occupies on disk — the half of size() that is still files.
 const avatarBytesOf = (dir: string) =>
-    (existsSync(avatarsDirOf(dir)) ? readdirSync(avatarsDirOf(dir)) : [])
+    avatarFilesOf(dir)
         .map((name) => statSync(join(avatarsDirOf(dir), name)).size)
         .reduce((sum, size) => sum + size, 0);
 // The stored bytes of every card, the other half.
@@ -508,7 +510,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
 
     test('deriveCardPhotoCache with a uri-kind photo returns empty and writes nothing', async () => {
         const { instance: contacts, dir } = await makeContacts();
-        const before = readdirSync(avatarsDirOf(dir)).length;
+        const before = avatarFilesOf(dir).length;
 
         const url = await deriveCardPhotoCache(contacts, crypto.randomUUID(), {
             kind: 'uri',
@@ -516,6 +518,6 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         });
 
         expect(url).toBe('');
-        expect(readdirSync(avatarsDirOf(dir)).length).toBe(before);
+        expect(avatarFilesOf(dir).length).toBe(before);
     });
 });

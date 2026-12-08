@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { utimesSync } from 'node:fs';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
@@ -62,7 +62,7 @@ describe.skipIf(isWindows)('Mail pagination', () => {
     });
 
     test('page 1 returns the newest messages, capped at limit', async () => {
-        const page = await assertJson<EmailSummary[]>(
+        const { emails: page } = await assertJson<MailboxPage>(
             await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=${WALK_LIMIT}`),
         );
         expect(page.length).toBe(WALK_LIMIT);
@@ -78,7 +78,9 @@ describe.skipIf(isWindows)('Mail pagination', () => {
     });
 
     test('no params returns the default page of 200, not the whole mailbox', async () => {
-        const page = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${ownerId}/mailbox/${box}`));
+        const { emails: page } = await assertJson<MailboxPage>(
+            await authedRequest(token, `/mail/${ownerId}/mailbox/${box}`),
+        );
         expect(page.length).toBe(200);
         expect(page[0].subject).toBe(`Page ${TOTAL - 1}`);
         for (let i = 1; i < page.length; i++) {
@@ -86,8 +88,18 @@ describe.skipIf(isWindows)('Mail pagination', () => {
         }
     });
 
-    test('walking before cursors covers the mailbox with no gaps or duplicates', async () => {
-        const full = await assertJson<EmailSummary[]>(
+    test('a page names the next one exactly, and the page that ends the mailbox names none', async () => {
+        const path = `/mail/${ownerId}/mailbox/${box}`;
+        const short = await assertJson<MailboxPage>(await authedRequest(token, `${path}?limit=${TOTAL - 1}`));
+        const last = short.emails[TOTAL - 2];
+        expect(short.nextCursor).toEqual({ beforeReceivedAt: receivedMs(last), beforeId: last.id });
+        const whole = await assertJson<MailboxPage>(await authedRequest(token, `${path}?limit=${TOTAL}`));
+        expect(whole.emails).toHaveLength(TOTAL);
+        expect(whole.nextCursor).toBeNull();
+    });
+
+    test('walking the next cursors covers the mailbox with no gaps or duplicates', async () => {
+        const { emails: full } = await assertJson<MailboxPage>(
             await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=500`),
         );
         expect(full.length).toBe(TOTAL);
@@ -109,21 +121,18 @@ describe.skipIf(isWindows)('Mail pagination', () => {
 
         const walked: string[] = [];
         const seen = new Set<string>();
-        let before: { receivedMs: number; id: string } | undefined;
+        let path: string | null = `/mail/${ownerId}/mailbox/${box}?limit=${WALK_LIMIT}`;
         let dup = false;
-        for (let guard = 0; guard <= TOTAL && !dup; guard++) {
-            let path = `/mail/${ownerId}/mailbox/${box}?limit=${WALK_LIMIT}`;
-            if (before) path += `&beforeReceivedAt=${before.receivedMs}&beforeId=${encodeURIComponent(before.id)}`;
-            const pg = await assertJson<EmailSummary[]>(await authedRequest(token, path));
-            if (pg.length === 0) break;
-            for (const row of pg) {
+        for (let guard = 0; path && guard <= TOTAL && !dup; guard++) {
+            const { emails, nextCursor }: MailboxPage = await assertJson<MailboxPage>(await authedRequest(token, path));
+            for (const row of emails) {
                 if (seen.has(row.id)) dup = true;
                 seen.add(row.id);
                 walked.push(row.id);
             }
-            const last = pg[pg.length - 1];
-            before = { receivedMs: receivedMs(last), id: last.id };
-            if (pg.length < WALK_LIMIT) break;
+            path =
+                nextCursor &&
+                `/mail/${ownerId}/mailbox/${box}?limit=${WALK_LIMIT}&beforeReceivedAt=${nextCursor.beforeReceivedAt}&beforeId=${encodeURIComponent(nextCursor.beforeId)}`;
         }
 
         expect(dup).toBe(false);
@@ -132,7 +141,7 @@ describe.skipIf(isWindows)('Mail pagination', () => {
     });
 
     test('textShort is capped at 200 in the list and search responses but stays fully searchable via FTS', async () => {
-        const full = await assertJson<EmailSummary[]>(
+        const { emails: full } = await assertJson<MailboxPage>(
             await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=500`),
         );
         const longRow = full.find((r) => r.id === longId);

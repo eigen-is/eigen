@@ -1,92 +1,81 @@
-// The mail app's queries and mutations for messages: the paged mailbox list, one message, and the
-// read, flag, move and delete changes. Those four patch the cached lists before the server answers
-// and again when it does, and the SSE handler skips the echo of a change this tab already patched in.
+// The mail app's queries and mutations for messages: the paged mailbox list, one message, and the move, delete and
+// flag changes, each of which takes a whole selection in one request. A change patches the cached messages at once,
+// and its answer feeds the same refetch as the stream's events: the counts and search soon, the lists once quiet when
+// the change failed or a list fetch may have read before it.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
-import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
+import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { Email, EmailSummary } from '@workspace/lib/types/mail';
-import type { SSEventMail } from '@workspace/lib/types/sse';
-import { SSEventType } from '@workspace/lib/types/sse';
-import { useMemo } from 'react';
+import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
+import { useCallback, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
-import { emailKeys, invalidateMailboxes } from './keys';
+import { searchKeys } from '../../search';
+import type { EmailPatch } from './keys';
+import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
 const MAIL_PAGE_SIZE = 200;
+const MESSAGES = { one: 'The message', many: 'messages' };
 
-type PageCursor = { beforeReceivedAt: number; beforeId: string };
-
-// The server sorts by received time and then id, newest first, so a page's cursor is its oldest message's received
-// time in epoch milliseconds together with its id.
 export function useEmails(
     mailboxPath: string,
-): UseInfiniteQueryResult<InfiniteData<EmailSummary[]>> & { emails: EmailSummary[] } {
+): UseInfiniteQueryResult<InfiniteData<MailboxPage>> & { emails: readonly EmailSummary[] } {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     const query = useInfiniteQuery({
         queryKey: emailKeys.list(ownerId, mailboxPath),
-        queryFn: async ({ pageParam }: { pageParam: PageCursor | undefined }): Promise<EmailSummary[]> => {
+        // The signal also ends a cancelled refetch's walk over the loaded pages.
+        queryFn: async ({ pageParam, signal }: { pageParam: MailPageCursor | undefined; signal: AbortSignal }) => {
             const q = { limit: MAIL_PAGE_SIZE, ...pageParam };
             // The route segment already spells the mailbox as the server reads it, and lowercasing it would lose a
             // custom folder's case.
-            const response = await mailApi({ ownerId }).mailbox({ mailboxPath }).get({ query: q });
+            const response = await mailApi({ ownerId }).mailbox({ mailboxPath }).get({ query: q, fetch: { signal } });
             if (response.error) throw new AppError(response);
             return response.data;
         },
         initialPageParam: undefined,
-        // Only an empty page ends the list: an optimistic move or delete shortens a full page, which a
-        // short-page check would read as the last one.
-        getNextPageParam: (lastPage): PageCursor | undefined => {
-            if (lastPage.length === 0) return undefined;
-            const oldest = lastPage[lastPage.length - 1];
-            return { beforeReceivedAt: oldest.receivedAt.getTime(), beforeId: oldest.id };
-        },
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         staleTime: STALE_TIME.ONE_MINUTE,
         retry: 1,
         enabled: !!ownerId,
     });
 
-    const emails = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
-    return { ...query, emails };
+    const emails = useMemo(() => query.data?.pages.flatMap((page) => page.emails) ?? [], [query.data]);
+    // A refetch reloads every loaded page, and a load-more that cancelled it would leave the older pages stale.
+    const { fetchNextPage } = query;
+    const loadMore = useCallback(() => fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+    return { ...query, emails, fetchNextPage: loadMore };
 }
 
 export function useEmail(messageId: string | undefined) {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useQuery({
-        queryKey: emailKeys.detail(ownerId, messageId || ''),
-        queryFn: async () => {
-            if (!messageId) return null;
-            const response = await mailApi({ ownerId }).message({ id: messageId }).get();
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
-        enabled: !!messageId && !!ownerId,
+        queryKey: emailKeys.detail(ownerId, messageId ?? ''),
+        queryFn: messageId ? () => fetchEmail(ownerId, messageId) : skipToken,
+        enabled: !!ownerId,
         staleTime: Infinity,
         retry: 1,
     });
 }
 
+// For reply and forward, which need the body. A message that fails to load reads as none.
 export function useEmailById(): (messageId: string) => Promise<Email | null> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return async (messageId: string): Promise<Email | null> => {
         if (!ownerId) return null;
         try {
             return await queryClient.fetchQuery({
                 queryKey: emailKeys.detail(ownerId, messageId),
-                queryFn: async () => {
-                    const response = await mailApi({ ownerId }).message({ id: messageId }).get();
-                    if (response.error) throw new AppError(response);
-                    return response.data;
-                },
+                queryFn: () => fetchEmail(ownerId, messageId),
                 staleTime: Infinity,
             });
         } catch {
@@ -95,149 +84,77 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
     };
 }
 
-export function useDeleteEmail() {
+// A change that failed, wholly or for some messages, reconciles the lists once the changes go quiet, which brings those
+// messages back, and one toast counts them.
+export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
-        mutationFn: async (email: Email) => {
-            if (email.mailbox === MAILBOX_TRASH) {
-                const response = await mailApi({ ownerId }).message({ id: email.id }).delete();
+        mutationKey: emailKeys.owner(ownerId),
+        mutationFn: ({ ids, mailbox }: { ids: readonly string[]; mailbox: string }) =>
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+                const response = await mailApi({ ownerId }).message.move.put({ ids: turn, mailbox });
                 if (response.error) throw new AppError(response);
-            } else {
-                const response = await mailApi({ ownerId }).message['move-to-trash'].put({ messageId: email.id });
+                return response.data;
+            }),
+        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
+        onSuccess: reportFailed(MESSAGES, 'moved'),
+        onSettled: (result, _error, { ids }) => {
+            invalidateEmailDetails(queryClient, ownerId, ids);
+            invalidateMailChanged(queryClient, ownerId, !result || result.failed.length > 0);
+        },
+        onError: onMutationError,
+    });
+}
+
+export function useDeleteEmails() {
+    const queryClient = useQueryClient();
+    const { user } = useAuth();
+    const ownerId = user?.id ?? '';
+
+    return useMutation({
+        mutationKey: emailKeys.owner(ownerId),
+        mutationFn: ({ ids }: { ids: readonly string[] }) =>
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+                const response = await mailApi({ ownerId }).message.delete.post({ ids: turn });
                 if (response.error) throw new AppError(response);
-            }
-            return email;
+                return response.data;
+            }),
+        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
+        onSuccess: reportFailed(MESSAGES, 'deleted'),
+        onSettled: (result, _error, { ids }) => {
+            removeEmailDetails(queryClient, ownerId, ids);
+            invalidateMailChanged(queryClient, ownerId, !result || result.failed.length > 0);
         },
-        onMutate: (email) =>
-            beginOptimisticMailMutation(
-                queryClient,
-                ownerId,
-                email.id,
-                'remove',
-                email.mailbox === MAILBOX_TRASH ? SSEventType.MAIL_DELETED : SSEventType.MAIL_MOVED,
-            ),
-        onSuccess: (email, _email, context) => {
-            void confirmMailMutation(queryClient, context);
-            if (email.mailbox === MAILBOX_TRASH) {
-                queryClient.removeQueries({ queryKey: emailKeys.detail(ownerId, email.id) });
-            } else {
-                queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, email.id) });
-                // The Trash list was not patched ahead of the server, so it reloads to show the message.
-                queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, MAILBOX_TRASH) });
-            }
-            invalidateMailboxes(queryClient, ownerId);
-        },
-        onError: (error, _email, context) => {
-            rollbackMailMutation(queryClient, context);
-            onMutationError(error);
-        },
+        onError: onMutationError,
     });
 }
 
-export function useToggleReadEmail() {
+// A flag shows on the row, so the open message refetches only when the change failed: its patch may be wrong.
+export function useSetEmailFlags() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useMutation({
-        mutationFn: async ({ email, isRead }: { email: EmailSummary; isRead: boolean }) => {
-            if (isRead === email.isRead) {
-                return email;
-            }
-            const response = await mailApi({ ownerId }).message({ id: email.id }).read.put({
-                read: isRead,
-            });
-            if (response.error) throw new AppError(response);
-            return email;
+        mutationKey: emailKeys.owner(ownerId),
+        mutationFn: ({ ids, ...flags }: { ids: readonly string[]; read?: boolean; flagged?: boolean }) =>
+            inTurns(ids, MAX_BULK_MESSAGE_IDS, async (turn) => {
+                const response = await mailApi({ ownerId }).message.flags.put({ ids: turn, ...flags });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
+        onMutate: (change) => cancelListsAndPatch(queryClient, ownerId, change.ids, flagsPatch(change)),
+        onSuccess: (result, change) => {
+            reportFailed(MESSAGES, 'changed')(result, change);
+            if (result.failed.length > 0) invalidateEmailDetails(queryClient, ownerId, change.ids);
         },
-        onMutate: ({ email, isRead }) => {
-            if (isRead === email.isRead) return;
-            return beginOptimisticMailMutation(
-                queryClient,
-                ownerId,
-                email.id,
-                (e) => ({ ...e, isRead }),
-                SSEventType.MAIL_READ_CHANGED,
-            );
-        },
-        onSuccess: (email, _vars, context) => {
-            void confirmMailMutation(queryClient, context);
-            queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, email.id) });
-            invalidateMailboxes(queryClient, ownerId);
-        },
-        onError: (error, _vars, context) => {
-            rollbackMailMutation(queryClient, context);
+        onSettled: (result) => invalidateMailChanged(queryClient, ownerId, !result || result.failed.length > 0),
+        onError: (error, { ids }) => {
             onMutationError(error);
-        },
-    });
-}
-
-export function useToggleFlaggedEmail() {
-    const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id || '';
-
-    return useMutation({
-        mutationFn: async ({ email, isFlagged }: { email: EmailSummary; isFlagged: boolean }) => {
-            if (isFlagged === email.isFlagged) {
-                return email;
-            }
-            const response = await mailApi({ ownerId }).message({ id: email.id }).flagged.put({
-                flagged: isFlagged,
-            });
-            if (response.error) throw new AppError(response);
-            return email;
-        },
-        onMutate: ({ email, isFlagged }) => {
-            if (isFlagged === email.isFlagged) return;
-            return beginOptimisticMailMutation(
-                queryClient,
-                ownerId,
-                email.id,
-                (e) => ({ ...e, isFlagged }),
-                SSEventType.MAIL_FLAGS_CHANGED,
-            );
-        },
-        onSuccess: (email, _vars, context) => {
-            void confirmMailMutation(queryClient, context);
-            queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, email.id) });
-        },
-        onError: (error, _vars, context) => {
-            rollbackMailMutation(queryClient, context);
-            onMutationError(error);
-        },
-    });
-}
-
-export function useMoveEmail() {
-    const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id || '';
-
-    return useMutation({
-        mutationFn: async ({ email, mailbox }: { email: Email; mailbox: string }) => {
-            const response = await mailApi({ ownerId }).message.move.put({
-                messageId: email.id,
-                targetMailbox: mailbox,
-            });
-            if (response.error) throw new AppError(response);
-            return email;
-        },
-        onMutate: ({ email }) =>
-            beginOptimisticMailMutation(queryClient, ownerId, email.id, 'remove', SSEventType.MAIL_MOVED),
-        onSuccess: (email, variables, context) => {
-            void confirmMailMutation(queryClient, context);
-            queryClient.invalidateQueries({ queryKey: emailKeys.detail(ownerId, email.id) });
-            // Only the source list was patched ahead of the server, so the target list reloads to show the message.
-            queryClient.invalidateQueries({ queryKey: emailKeys.list(ownerId, variables.mailbox) });
-            invalidateMailboxes(queryClient, ownerId);
-        },
-        onError: (error, _vars, context) => {
-            rollbackMailMutation(queryClient, context);
-            onMutationError(error);
+            invalidateEmailDetails(queryClient, ownerId, ids);
         },
     });
 }
@@ -250,95 +167,25 @@ export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) =
     };
 }
 
-type EmailListPatch = ((email: EmailSummary) => EmailSummary) | 'remove';
-type MailMutationContext = {
-    snapshot: [readonly unknown[], InfiniteData<EmailSummary[]> | undefined][];
-    ownerId: string;
-    messageId: string;
-    patch: EmailListPatch;
-};
+async function fetchEmail(ownerId: string, messageId: string): Promise<Email> {
+    const response = await mailApi({ ownerId }).message({ id: messageId }).get();
+    if (response.error) throw new AppError(response);
+    return response.data;
+}
 
-// The fetches with data are cancelled before the snapshot, so a page that lands late can't overwrite the patch. A
-// list still on its first fetch keeps fetching: TanStack never restarts a cancelled query that had no data, and the
-// confirm below corrects its answer.
-async function beginOptimisticMailMutation(
+function flagsPatch({ read, flagged }: { read?: boolean; flagged?: boolean }): Partial<EmailFlags> {
+    return { ...(read !== undefined && { isRead: read }), ...(flagged !== undefined && { isFlagged: flagged }) };
+}
+
+// A page or search answer may hold any message, so both are cleared before the patch. The refetch is asked first, so a
+// list fetch the cancel stops, such as a reconcile, still counts as one that may have read before the change.
+async function cancelListsAndPatch(
     queryClient: QueryClient,
     ownerId: string,
-    messageId: string,
-    patch: EmailListPatch,
-    event: SSEventMail['type'],
-): Promise<MailMutationContext> {
-    await queryClient.cancelQueries({
-        queryKey: emailKeys.lists(ownerId),
-        predicate: (query) => query.state.data !== undefined,
-    });
-    const snapshot = queryClient.getQueriesData<InfiniteData<EmailSummary[]>>({ queryKey: emailKeys.lists(ownerId) });
-    patchEmailInLists(queryClient, ownerId, messageId, patch);
-    markRecentMailMutation(event, messageId);
-    return { snapshot, ownerId, messageId, patch };
-}
-
-// A list page the server read before it stored the change can land after the patch and undo it, and the echo that
-// would correct it is skipped. So once the server answers, every list fetch still running is cancelled, the patch is
-// applied again, and the cancelled fetches start over, now asking after the write. The cancel comes first: a refetch
-// of a list with no data joins the fetch already running instead of sending a new one.
-async function confirmMailMutation(queryClient: QueryClient, context: MailMutationContext | undefined): Promise<void> {
-    if (!context) return;
-    const { ownerId, messageId, patch } = context;
-    const lists = { queryKey: emailKeys.lists(ownerId) };
-    const fetching = queryClient.getQueryCache().findAll({ ...lists, fetchStatus: 'fetching' });
-    await queryClient.cancelQueries(lists);
-    patchEmailInLists(queryClient, ownerId, messageId, patch);
-    for (const query of fetching) queryClient.refetchQueries({ queryKey: query.queryKey, exact: true });
-}
-
-function rollbackMailMutation(queryClient: QueryClient, context: MailMutationContext | undefined): void {
-    if (context) for (const [key, data] of context.snapshot) queryClient.setQueryData(key, data);
-}
-
-// A message may sit in the cached list of any mailbox, so every loaded page of every list is patched. A page that
-// doesn't change keeps its reference, so its rows don't render again. A list that doesn't change isn't set at all:
-// setting it, even to the same data, marks it fresh and drops its invalidation, such as a move's target list waiting.
-function patchEmailInLists(queryClient: QueryClient, ownerId: string, messageId: string, patch: EmailListPatch): void {
-    queryClient.setQueriesData<InfiniteData<EmailSummary[]>>({ queryKey: emailKeys.lists(ownerId) }, (data) => {
-        if (!data) return undefined;
-        let changed = false;
-        const pages = data.pages.map((page) => {
-            if (patch === 'remove') {
-                const next = page.filter((e) => e.id !== messageId);
-                if (next.length !== page.length) changed = true;
-                return next;
-            }
-            let pageChanged = false;
-            const next = page.map((e) => {
-                if (e.id !== messageId) return e;
-                pageChanged = true;
-                changed = true;
-                return patch(e);
-            });
-            return pageChanged ? next : page;
-        });
-        return changed ? { ...data, pages } : undefined;
-    });
-}
-
-// The server echoes every change back to this tab over SSE, which would refetch every loaded page
-// for a change already patched in. Each entry is consumed once and expires, so a later change by
-// another client to the same message still refreshes.
-const RECENT_MAIL_MUTATION_TTL_MS = 5_000;
-const recentMailMutations = new Map<string, number>();
-
-function markRecentMailMutation(event: SSEventMail['type'], messageId: string): void {
-    const now = Date.now();
-    // Prune expired entries so a dropped echo can't leak them forever.
-    for (const [key, expiry] of recentMailMutations) if (expiry <= now) recentMailMutations.delete(key);
-    recentMailMutations.set(`${event}:${messageId}`, now + RECENT_MAIL_MUTATION_TTL_MS);
-}
-
-export function consumeRecentMailMutation(event: SSEventMail['type'], messageId: string): boolean {
-    const key = `${event}:${messageId}`;
-    const expiry = recentMailMutations.get(key);
-    if (expiry === undefined) return false;
-    recentMailMutations.delete(key);
-    return expiry > Date.now();
+    ids: readonly string[],
+    patch: EmailPatch,
+): Promise<void> {
+    invalidateMailChanged(queryClient, ownerId);
+    await cancelLoaded(queryClient, [emailKeys.lists(ownerId), searchKeys.owner(ownerId)]);
+    patchEmails(queryClient, ownerId, ids, patch);
 }

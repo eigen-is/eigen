@@ -14,8 +14,10 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import {
     boxDir,
     fileUntilIndexed,
+    mailboxRows,
     maildirOf,
     makeEml,
+    moveMessages,
     seedMaildirFile,
     seedMaildirFolder,
     WATCHER_TEST_TIMEOUT_MS,
@@ -119,16 +121,12 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
         const boxes = await listMailboxes(token, userId);
         expect(findOrFail(boxes, (box) => box.path === 'Clients.Acme').flags).toEqual(['\\HasNoChildren']);
 
-        const messages = await assertJson<EmailSummary[]>(
-            await authedRequest(token, `/mail/${userId}/mailbox/Clients.Acme`),
-        );
+        const messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Clients.Acme`));
         expect(messages).toEqual([]);
     });
 
     test('opening a custom folder lists the message the IMAP client left there', async () => {
-        const messages = await assertJson<EmailSummary[]>(
-            await authedRequest(token, `/mail/${userId}/mailbox/Projects`),
-        );
+        const messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Projects`));
         expect(messages.map((m) => m.id)).toEqual([projectsId]);
         expect(messages[0].subject).toBe('From an IMAP client');
         expect(messages[0].isRead).toBe(false);
@@ -148,14 +146,10 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
             ).status,
         ).toBe(200);
 
-        const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+        const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Filed under a slash');
 
-        const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: moved.id, targetMailbox: 'Clients/Acme' }),
-        });
+        const res = await moveMessages(token, userId, [moved.id], 'Clients/Acme');
         expect(res.status).toBe(200);
 
         // Before anything opens the folder — a listing never syncs, so it reports the row exactly as the
@@ -164,9 +158,7 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
         expect(boxes.filter((box) => box.path.startsWith('Clients')).map((box) => box.path)).toEqual(['Clients.Acme']);
         expect(findOrFail(boxes, (box) => box.path === 'Clients.Acme').total).toBe(1);
 
-        const dotted = await assertJson<EmailSummary[]>(
-            await authedRequest(token, `/mail/${userId}/mailbox/Clients.Acme`),
-        );
+        const dotted = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Clients.Acme`));
         expect(dotted.map((message) => message.id)).toEqual([moved.id]);
         expect(dotted[0].mailbox).toBe('Clients.Acme');
     });
@@ -223,9 +215,7 @@ describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits',
     let email: string;
 
     const openBox = (name: string) =>
-        authedRequest(token, `/mail/${userId}/mailbox/${encodeURIComponent(name)}`).then((res) =>
-            assertJson<EmailSummary[]>(res),
-        );
+        authedRequest(token, `/mail/${userId}/mailbox/${encodeURIComponent(name)}`).then((res) => mailboxRows(res));
 
     beforeAll(async () => {
         email = `oddname-${Date.now()}@test.eigen.is`;
@@ -271,14 +261,10 @@ describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits',
             ).status,
         ).toBe(200);
 
-        const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+        const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Moved by hand');
 
-        const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: moved.id, targetMailbox: "O'Brien" }),
-        });
+        const res = await moveMessages(token, userId, [moved.id], "O'Brien");
         expect(res.status).toBe(200);
         expect((await openBox("O'Brien")).map((message) => message.id)).toContain(moved.id);
     });
@@ -307,7 +293,7 @@ describe.skipIf(isWindows)('A folder name that cannot address a directory', () =
                 body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
             }),
         );
-        const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+        const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         messageId = findOrFail(inbox, (message) => message.subject === 'Stays where it is').id;
     });
 
@@ -324,15 +310,11 @@ describe.skipIf(isWindows)('A folder name that cannot address a directory', () =
 
     test('moving a message into one is refused and leaves the message where it was', async () => {
         for (const targetMailbox of REFUSED) {
-            const res = await authedRequest(token, `/mail/${userId}/message/move`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messageId, targetMailbox }),
-            });
+            const res = await moveMessages(token, userId, [messageId], targetMailbox);
             expect([targetMailbox, res.status]).toEqual([targetMailbox, 400]);
         }
 
-        const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+        const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         expect(inbox.map((message) => message.id)).toContain(messageId);
     });
 });
@@ -370,7 +352,7 @@ describe.skipIf(isWindows)('A .INBOX folder is the Maildir root, not a mailbox o
         const second = await listMailboxes(token, userId);
         expect(second.filter((box) => box.path === MAILBOX_INBOX)).toHaveLength(1);
 
-        const inbox = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+        const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         expect(inbox.map((message) => message.subject)).toContain('Delivered to the real inbox');
     });
 });
@@ -414,15 +396,15 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
         }
     });
 
-    test('opening the folder reconciles it regardless, and that message announces new mail', async () => {
+    test('opening the folder reconciles it regardless, and a file an IMAP client filed announces no new mail', async () => {
         let messages: EmailSummary[] = [];
         for (let attempt = 0; attempt < 100; attempt++) {
-            messages = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
+            messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
             if (messages.some((message) => message.id === filedId)) break;
             await Bun.sleep(20);
         }
         expect(messages.map((message) => message.id)).toContain(filedId);
-        expect(await mailNotificationCount(token, userId)).toBe(1);
+        expect(await mailNotificationCount(token, userId)).toBe(0);
     });
 
     test('a folder opened again picks up what was filed while it was closed', async () => {
@@ -433,7 +415,7 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
 
         let messages: EmailSummary[] = [];
         for (let attempt = 0; attempt < 100; attempt++) {
-            messages = await assertJson<EmailSummary[]>(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
+            messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
             if (messages.some((message) => message.id === openedId)) break;
             await Bun.sleep(20);
         }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import type { EmailDraft } from '@workspace/lib/types/mail';
+import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -219,7 +220,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
-            const inbox = await assertJson<Array<{ id: string; subject: string }>>(inboxRes);
+            const inbox = await mailboxRows(inboxRes);
             const msg = inbox.find((m) => m.subject === 'Save-test');
             expect(msg).toBeDefined();
             messageId = msg!.id;
@@ -298,7 +299,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
-            const inbox = await assertJson<Array<{ id: string; subject: string }>>(inboxRes);
+            const inbox = await mailboxRows(inboxRes);
             const bigMsg = inbox.find((m) => m.subject === 'Big-attachment');
             expect(bigMsg).toBeDefined();
 
@@ -331,7 +332,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 ctx.alice.user.sessionToken,
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
-            const inbox = await assertJson<Array<{ id: string; subject: string }>>(inboxRes);
+            const inbox = await mailboxRows(inboxRes);
             const msg = inbox.find((m) => m.subject === 'Partial-save');
             expect(msg).toBeDefined();
 

@@ -89,7 +89,6 @@ export type ParsedMail = {
 
 export type EmailSummary = {
     id: string;
-    filename: string;
     subject: string;
     fromShort: string;
     fromAddress: string;
@@ -110,7 +109,17 @@ export type EmailSummary = {
     size: number;
 };
 
+// The list pages newest first by received time, then by id, so a page after this one starts past its last row: its
+// received time in epoch milliseconds and its id.
+export type MailPageCursor = { beforeReceivedAt: number; beforeId: string };
+
+// The cursor is null on the list's last page. A patch can empty a page that isn't, so its row count can't tell.
+export type MailboxPage = { emails: EmailSummary[]; nextCursor: MailPageCursor | null };
+
 export type RecipientSummary = Pick<EmailSummary, 'toShort' | 'toAddress' | 'recipientsAll'>;
+
+// The flags a message's file name carries, which the list row shows.
+export type EmailFlags = Pick<EmailSummary, 'isRead' | 'isFlagged' | 'isDraft' | 'isReplied'>;
 
 export type Email = ParsedMail &
     EmailSummary & {

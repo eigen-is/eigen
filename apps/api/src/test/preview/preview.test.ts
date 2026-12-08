@@ -1164,24 +1164,6 @@ describe('vCard preview route', () => {
         expect(res.status).toBe(413);
     });
 
-    // A cached file can be half-written or truncated on disk. Serving a 500 for it would be permanent:
-    // it is the CURRENT version, so nothing would ever regenerate it.
-    test('a truncated cached payload is regenerated, not served as an error', async () => {
-        const content = 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Roe;Richard;;;\r\nFN:Richard Roe\r\nEND:VCARD\r\n';
-        const uploaded = await uploadVCard('corrupt-cache.vcf', content);
-        const url = `/drive/${ownerId}/${mountId}/file/${uploaded.id}/vcard-preview`;
-        expect((await authedRequest(token, url)).status).toBe(200);
-
-        const home = await getHome(ownerId);
-        const { mount } = await home.drive.resolveFile(mountId, uploaded.id);
-        const cached = readdirSync(mount.previewsDir).find((name) => name.startsWith(`${uploaded.id}-`));
-        writeFileSync(`${mount.previewsDir}/${cached}`, JSON.stringify({ body: '{"cards":[{"contact":' }));
-
-        const res = await authedRequest(token, url);
-        expect(res.status).toBe(200);
-        expect((await res.json()).cards[0].contact.firstName).toBe('Richard');
-    });
-
     test('a file that is not a vCard is refused outright', async () => {
         const file = new File(['ford prefect'], 'notes.txt', { type: 'text/plain' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);

@@ -43,7 +43,6 @@ const part: FileSubject = {
 
 const savedForward: EmailDraftType = {
     id: 'draft-1',
-    filename: 'draft-1.eml',
     subject: 'FW: Lunch',
     fromShort: 'Alice',
     fromAddress: 'alice@test.eigen.is',

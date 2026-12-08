@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import type { BunFile } from 'bun';
 import { PATHS } from '../config/paths';
 import type { WriteData } from '../core';
-import { ApiError, LocalFilesystem, resolveWithinBase } from '../core';
+import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
 import type { StorageBackend } from './types';
 
 export class LocalStorage implements StorageBackend {
@@ -28,11 +28,9 @@ export class LocalStorage implements StorageBackend {
 
     // The side file is fsynced before the rename, so after a power loss the key never names bytes the disk lacks.
     public async write(key: string, data: WriteData): Promise<number> {
-        return this.mountDir.replaceThrough(
-            path.join(PATHS.DRIVE.TMP_DIR, crypto.randomUUID()),
-            this.resolve(key),
-            data,
-        );
+        const filePath = this.resolve(key);
+        await this.mountDir.mkdir(path.dirname(filePath));
+        return this.mountDir.replaceThrough(path.join(PATHS.DRIVE.TMP_DIR, crypto.randomUUID()), filePath, data);
     }
 
     public async delete(key: string): Promise<boolean> {
@@ -59,11 +57,15 @@ export class LocalStorage implements StorageBackend {
     }
 
     public async rename(oldKey: string, newKey: string): Promise<void> {
-        const oldPath = this.resolve(oldKey);
-        if (!fs.existsSync(oldPath)) {
-            throw new ApiError(404, `Cannot rename: source path not found`);
+        const newPath = this.resolve(newKey);
+        // The target's folder is made first, so an ENOENT can only mean the source is gone.
+        await this.mountDir.mkdir(path.dirname(newPath));
+        try {
+            await this.mountDir.rename(this.resolve(oldKey), newPath);
+        } catch (error) {
+            if (isEnoent(error)) throw new ApiError(404, 'Cannot rename: source path not found');
+            throw error;
         }
-        await this.mountDir.rename(oldPath, this.resolve(newKey));
     }
 
     public async deleteDir(key: string): Promise<boolean> {

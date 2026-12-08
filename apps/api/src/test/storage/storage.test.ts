@@ -64,6 +64,10 @@ describe('LocalStorage', () => {
         expect(await storage.exists('deep/nested/moved.txt')).toBe(true);
     });
 
+    test('a rename of a missing key is a 404', async () => {
+        await expect(storage.rename('never-written.txt', 'elsewhere.txt')).rejects.toMatchObject({ status: 404 });
+    });
+
     test('deleteDir removes directory tree', async () => {
         await storage.mkdir('tree');
         await storage.write('tree/a.txt', Buffer.from('a'));

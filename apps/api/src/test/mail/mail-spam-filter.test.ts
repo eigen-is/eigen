@@ -20,7 +20,7 @@ import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { boxDir } from '../mail-test-helpers';
+import { boxDir, mailboxRows, moveMessages } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, eventually } from '../setup';
 
@@ -87,7 +87,7 @@ async function deliver(raw: string): Promise<string> {
 }
 
 async function list(mailbox: string): Promise<EmailSummary[]> {
-    return assertJson<EmailSummary[]>(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}`));
+    return mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}`));
 }
 
 async function subjectsIn(mailbox: string): Promise<string[]> {
@@ -107,11 +107,7 @@ function filed(mailbox: string, id: string): boolean {
 }
 
 function move(messageId: string, targetMailbox: string): Promise<Response> {
-    return authedRequest(user.sessionToken, `/mail/${user.id}/message/move`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messageId, targetMailbox }),
-    });
+    return moveMessages(user.sessionToken, user.id, [messageId], targetMailbox);
 }
 
 describe('Delivery routes on the spam verdict', () => {
@@ -119,7 +115,7 @@ describe('Delivery routes on the spam verdict', () => {
         const sse = await collectSSE(user.id);
         try {
             await deliver(message('Cheap watches', { spam: true }));
-            await sse.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.mail.mailbox === MAILBOX_JUNK);
+            await sse.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.mailbox === MAILBOX_JUNK);
         } finally {
             sse.stop();
         }
@@ -284,6 +280,17 @@ describe('An invitation in Junk waits', () => {
         return idIn('junk', held.title);
     }
 
+    // The invitation runs after the move answers, and the ham learn after it, so the learn says it is done.
+    async function notSpam(ids: string[], target: string = MAILBOX_INBOX): Promise<void> {
+        const hamLearns = () => learns.filter((l) => l.url === `${RSPAMD}/learnham`).length;
+        const before = hamLearns();
+        expect((await moveMessages(user.sessionToken, user.id, ids, target)).status).toBe(200);
+        await eventually(
+            async () => (hamLearns() >= before + ids.length ? true : undefined),
+            'the steps after Not spam',
+        );
+    }
+
     test('an invitation filed in Junk creates no event, the same in the inbox does', async () => {
         await deliver(invitation({ uid: 'held@external.com', title: 'Held meeting', spam: true }));
         await deliver(invitation({ uid: 'kept@external.com', title: 'Kept meeting' }));
@@ -295,22 +302,22 @@ describe('An invitation in Junk waits', () => {
     test('a move from Junk to the inbox files the event the delivery held back', async () => {
         const id = await heldInJunk({ uid: 'rescued@external.com', title: 'Rescued meeting' });
         expect(await eventTitles()).not.toContain('Rescued meeting');
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect(await eventTitles()).toContain('Rescued meeting');
     });
 
     test('Not spam twice on one invitation gives one event', async () => {
         const id = await heldInJunk({ uid: 'twice@external.com', title: 'Twice rescued' });
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect((await eventTitles()).filter((t) => t === 'Twice rescued')).toHaveLength(1);
     });
 
     test('an old invitation rescued after its update changes nothing', async () => {
         const id = await heldInJunk({ uid: 'moved@external.com', title: 'First plan' });
         await deliver(invitation({ uid: 'moved@external.com', title: 'Second plan', sequence: 1 }));
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         const titles = await eventTitles();
         expect(titles).toContain('Second plan');
         expect(titles).not.toContain('First plan');
@@ -321,7 +328,7 @@ describe('An invitation in Junk waits', () => {
         const failing = spyOn(imip, 'processInboundImip').mockRejectedValue(new Error('disk I/O error'));
         const error = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+            await notSpam([id]);
             expect(error).toHaveBeenCalled();
         } finally {
             failing.mockRestore();
@@ -329,7 +336,6 @@ describe('An invitation in Junk waits', () => {
         }
         expect(await subjectsIn('inbox')).toContain('Invitation: Failed meeting');
         expect(await eventTitles()).not.toContain('Failed meeting');
-        await eventually(async () => learns.find((l) => l.url === `${RSPAMD}/learnham`), 'the ham learn');
     });
 
     test('Report spam and its undo on an invitation delivered to the inbox bring no cancelled meeting back', async () => {
@@ -340,13 +346,13 @@ describe('An invitation in Junk waits', () => {
         expect(await eventTitles()).not.toContain('Cancelled review');
         const id = await idIn('inbox', 'Cancelled review');
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect(await eventTitles()).not.toContain('Cancelled review');
     });
 
     test('Not spam on an unverified sender creates no event, as delivery would not', async () => {
         const id = await heldInJunk({ uid: 'forged@external.com', title: 'Unsigned meeting', verified: false });
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect(await eventTitles()).not.toContain('Unsigned meeting');
     });
 
@@ -358,8 +364,15 @@ describe('An invitation in Junk waits', () => {
 
     test('the folder picker, which names the inbox in any case, rescues as Not spam does', async () => {
         const id = await heldInJunk({ uid: 'picked@external.com', title: 'Picked meeting' });
-        expect((await move(id, 'inbox')).status).toBe(200);
+        await notSpam([id], 'inbox');
         expect(await eventTitles()).toContain('Picked meeting');
+    });
+
+    test('one Not spam of two held invitations files both events', async () => {
+        const first = await heldInJunk({ uid: 'bulk-one@external.com', title: 'Bulk one' });
+        const second = await heldInJunk({ uid: 'bulk-two@external.com', title: 'Bulk two' });
+        await notSpam([first, second]);
+        expect(await eventTitles()).toEqual(expect.arrayContaining(['Bulk one', 'Bulk two']));
     });
 
     test('Report spam on an invitation the calendar never saw creates no event', async () => {
@@ -383,7 +396,7 @@ describe('An invitation in Junk waits', () => {
         expect(res.status).toBe(200);
         const id = await idIn('inbox', 'Fetched meeting');
         expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
+        await notSpam([id]);
         expect(await eventTitles()).not.toContain('Fetched meeting');
     });
 });
@@ -413,6 +426,24 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         const id = await deliverToJunk('Rescue me');
         expect((await move(id, MAILBOX_INBOX)).status).toBe(200);
         expect((await learned()).url).toBe(`${RSPAMD}/learnham`);
+    });
+
+    test('one report of three messages posts each of them to learnspam', async () => {
+        const raws = [];
+        for (const subject of ['Bulk spam 1', 'Bulk spam 2', 'Bulk spam 3']) raws.push(await deliverToInbox(subject));
+        expect(
+            (
+                await moveMessages(
+                    user.sessionToken,
+                    user.id,
+                    raws.map((r) => r.id),
+                    MAILBOX_JUNK,
+                )
+            ).status,
+        ).toBe(200);
+        await eventually(async () => (learns.length === 3 ? true : undefined), 'three learns');
+        expect(learns.map((l) => l.url)).toEqual(Array(3).fill(`${RSPAMD}/learnspam`));
+        expect(learns.map((l) => l.body.toString()).toSorted()).toEqual(raws.map((r) => r.raw).toSorted());
     });
 
     test('with the filter off a move into Junk posts nothing', async () => {

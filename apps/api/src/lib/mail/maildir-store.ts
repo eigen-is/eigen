@@ -13,24 +13,25 @@ import {
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Attachment, DraftAttachmentUpload, Email, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { isMailAppEnabled } from '../config/env';
 import { PATHS } from '../config/paths';
-import { ApiError, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
+import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
+import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
-    applyFlagsFromFilename,
     buildMaildirFilename,
     createUniqueMessageId,
+    emailFlagsOf,
     filenameWithFlags,
     getMailIDfromFileName,
     maildirFolder,
-    parseFlagsFromFilename,
 } from './mailutils';
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
@@ -42,6 +43,9 @@ const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
 // A file uploaded for a draft is folded into the draft at its next save: one older than this was abandoned.
 const DRAFT_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const JUNK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+// Messages a batch or a sync changes in one go, with a turn of the event loop between: one transaction per message
+// dominates a cold index, and a change of thousands in one piece would hold the loop.
+const INDEX_CHUNK = 250;
 
 // Staged attachments are charged to the mail quota, and both surfaces that report it walk them here.
 function readDraftStagingSize(homeFs: LocalFilesystem): Promise<number> {
@@ -77,28 +81,41 @@ function safeFileId(id: string): string {
     return name;
 }
 
+// What a batch changed, and the messages whose file it could not change.
+type FileChanges<Row> = { changed: Row[]; failed: BulkResult['failed'] };
+// A message a move or a flag change renamed, as it is now, and the mailbox it was in.
+export type RenamedMessage = { email: EmailSummary; from: string };
+
+// The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
+const CHANGE_FAILED = "The message's file could not be changed";
+
+function fileFailure(id: string, error: unknown): BulkResult['failed'][number] {
+    console.error(`maildir: changing the file of message ${id} failed`, error);
+    return { id, message: CHANGE_FAILED };
+}
+
 export class MaildirStore {
-    private readonly basePath: string;
+    private readonly basePath = PATHS.MAIL.MAILDIR;
     public readonly storage: LocalFilesystem;
-    private db!: MailDB;
+    private readonly db: MailDB;
     private events!: MailStoreEvents;
-    private reconcilingMailboxes = new Map<string, Promise<void>>();
+    private readonly reconcilingMailboxes = new Map<string, Promise<void>>();
     // Mailboxes whose running sync was joined: the joiner's change may land after that pass read the folder.
-    private reconcileAgain = new Set<string>();
-    private lastReconcileStartedAt = new Map<string, number>();
-    // Whether a delivered id was an arrival, read by whichever sync reaches the file first: this append's or a watcher's.
-    private deliveries = new Map<string, boolean>();
+    private readonly reconcileAgain = new Set<string>();
+    private readonly lastReconcileStartedAt = new Map<string, number>();
+    // The ids of arrivals whose file no sync has indexed yet, read by whichever sync reaches the file first.
+    private readonly deliveries = new Set<string>();
     // Reconciliation (doReconcileMailbox) must not straddle a mutation's fs+db pair, or its delete phase drops just-moved rows.
-    private storeLock = new Semaphore(1);
-    // Keyed by watched directory, so a listing can tell which standard folder lost its watcher.
-    private watchers = new Map<string, FSWatcher>();
+    private readonly storeLock = new Semaphore(1);
+    // Keyed by watched directory, so a list can tell whether its folder still has both watchers.
+    private readonly watchers = new Map<string, FSWatcher>();
     // size() answers from memory: the quota gate calls it on every metered write, and a walk per call makes an N-card sync O(N²).
     private indexBytes = 0;
     private stagedBytes = 0;
 
-    public constructor(private home: Home) {
-        this.basePath = PATHS.MAIL.MAILDIR;
+    public constructor(private readonly home: Home) {
         this.storage = new LocalFilesystem(`${home.homeDir}/${PATHS.MAIL.ROOT}`);
+        this.db = new MailDB(home);
     }
 
     // -- Lifecycle --
@@ -116,12 +133,15 @@ export class MaildirStore {
         if (isNew) {
             await this.createStandardMailboxes();
         }
-        this.db = new MailDB(this.home);
         await this.db.init();
         // Seeded once from the index and the staging dir; every row and staged file adjusts it thereafter.
         this.indexBytes = this.db.size();
         await this.recountStaged();
         return isNew;
+    }
+
+    public async destruct(): Promise<void> {
+        await this.db.destruct();
     }
 
     public async unwatch(): Promise<void> {
@@ -174,6 +194,11 @@ export class MaildirStore {
         return attached;
     }
 
+    private isWatched(mailbox: string): boolean {
+        const dir = this.mailboxDir(mailbox);
+        return this.watchers.has(path.join(dir, PATHS.MAIL.CUR)) && this.watchers.has(path.join(dir, PATHS.MAIL.NEW));
+    }
+
     private dropWatcher(dir: string, watcher: FSWatcher): void {
         watcher.close();
         if (this.watchers.get(dir) === watcher) this.watchers.delete(dir);
@@ -185,13 +210,6 @@ export class MaildirStore {
             (stats) => `${stats.ino}:${stats.birthtimeMs}`,
             () => null,
         );
-    }
-
-    public async destruct(): Promise<void> {
-        // init() can throw before the db opens, and the home destructs regardless.
-        if (this.db) {
-            await this.db.destruct();
-        }
     }
 
     public async size(): Promise<number> {
@@ -235,11 +253,11 @@ export class MaildirStore {
         if (!(await this.mailboxExists(mailbox))) {
             throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         }
-        // Only an open that finds no rows, or a row without a received time, blocks: otherwise the DB answers at once and
-        // the sync's SSE events carry what changed.
+        // An open with no rows, or a row without a received time, waits for its sync; otherwise the index answers at once
+        // and the sync's events carry what changed. A watched folder and a later page start no sync.
         if (this.db.getEmailsCount(mailbox) === 0 || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
-        } else {
+        } else if (!opts.before && !this.isWatched(mailbox)) {
             this.reconcileMailbox(mailbox).catch((err) =>
                 console.error('maildir: background mailbox sync failed', err),
             );
@@ -250,7 +268,7 @@ export class MaildirStore {
     // -- Message operations --
 
     public getSummary(messageId: string): EmailSummary | undefined {
-        return this.db.getEmail(messageId);
+        return this.db.getSummaries([messageId]).at(0);
     }
 
     public unreadCount(mailbox: string): number {
@@ -259,48 +277,42 @@ export class MaildirStore {
 
     // null means "no summary row" only: a parse, read or DB fault propagates rather than masking as a missing message.
     public async getMessage(messageId: string): Promise<Email | null> {
-        const cached = this.db.getEmail(messageId);
-        if (!cached) return null;
+        const row = this.db.getFileRows([messageId]).at(0);
+        if (!row) return null;
 
+        const { filename, ...summary } = row;
         const parsed = await parseEmlForReader(
             messageId,
-            cached.mailbox,
-            this.getMessageFile(cached.mailbox, cached.filename),
-            cached.isDraft,
+            row.mailbox,
+            this.getMessageFile(row.mailbox, filename),
+            row.isDraft,
         );
-        return { ...parsed, ...cached };
-    }
-
-    // From the file, the truth, because a row may not have read it yet.
-    public async getReceivedAt(messageId: string): Promise<Date> {
-        const email = this.db.getEmail(messageId);
-        if (!email) throw new ApiError(404, `Email '${messageId}' not found`);
-        return (await this.getMessageFile(email.mailbox, email.filename).stat()).mtime;
+        return { ...parsed, ...summary };
     }
 
     public async getRawMessage(messageId: string): Promise<ArrayBuffer> {
-        const email = this.db.getEmail(messageId);
+        const email = this.db.getFileRows([messageId]).at(0);
         if (!email) throw new ApiError(404, `Email '${messageId}' not found`);
         return this.getMessageFile(email.mailbox, email.filename).arrayBuffer();
     }
 
     public async getAttachments(messageId: string): Promise<Attachment[]> {
-        const email = this.db.getEmail(messageId);
+        const email = this.db.getFileRows([messageId]).at(0);
         if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
         return (await parseEml(messageId, email.mailbox, this.getMessageFile(email.mailbox, email.filename)))
             .attachments;
     }
 
-    // skipReconcile leaves discovery to the next pass. arrival: false is a message the user placed there, indexed and
-    // broadcast but not mail arriving, so it reaches `received` as not new. receivedAt backdates the file, now by default.
+    // skipReconcile leaves discovery to the next pass. arrival marks mail arriving, the only file a sync reports as new;
+    // anything else is indexed and broadcast but announces nothing. receivedAt backdates the file, now by default.
     public async append(
         mailbox: string,
         message: Buffer,
         opts?: { skipReconcile?: boolean; arrival?: boolean; receivedAt?: Date },
     ): Promise<string> {
         const uniqueId = createUniqueMessageId();
-        // Recorded before the file lands: a watcher-driven sync can reach it first and must find the flag.
-        this.deliveries.set(uniqueId, opts?.arrival ?? true);
+        // Recorded before the file lands: a watcher-driven sync can reach it first and must find it.
+        if (opts?.arrival) this.deliveries.add(uniqueId);
         try {
             // Lock covers only the delivery — the follow-up reconcile takes the lock itself.
             await this.storeLock.run(() =>
@@ -320,7 +332,7 @@ export class MaildirStore {
 
         // The file write and the row stay one step, or a watcher sync ingests the draft first and fires a spurious received.
         return this.storeLock.run(async () => {
-            const replaced = this.db.getEmail(messageId);
+            const replaced = this.db.getFileRows([messageId]).at(0);
             // A stale tab or a replayed send names a message that has left Drafts: saving it would take it out of Sent.
             if (replaced && !replaced.isDraft) throw new ApiError(409, 'This message is no longer a draft');
 
@@ -335,80 +347,168 @@ export class MaildirStore {
             const receivedAt = new Date();
             await this.deliver(MAILBOX_DRAFTS, PATHS.MAIL.CUR, filename, bytes, receivedAt);
 
-            const saved: Email = { ...parsed, filename, receivedAt };
-            applyFlagsFromFilename(saved, filename);
-            this.db.insertEmails([saved]);
+            const saved: Email = { ...parsed, receivedAt, ...emailFlagsOf(filename) };
+            this.db.insertEmails([{ ...saved, filename }]);
             this.indexBytes += saved.size - (replaced?.size ?? 0);
             // The old file goes last, so a crash leaves the draft twice and never not at all. A sync keeps the newer.
             if (replaced) {
-                await this.storage.unlinkDurable(
-                    path.join(this.mailboxDir(replaced.mailbox), PATHS.MAIL.CUR, replaced.filename),
-                );
+                await this.storage.unlinkDurable(path.join(this.curOf(replaced.mailbox), replaced.filename));
             }
             return saved;
         });
     }
 
-    public async delete(messageId: string): Promise<void> {
-        return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-            await this.storage.unlinkDurable(path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR, email.filename));
-            this.db.deleteEmail(messageId);
-            this.indexBytes -= email.size;
-        });
+    public async delete(messageIds: readonly string[]): Promise<FileChanges<EmailSummary>> {
+        return this.storeLock.run(() =>
+            this.changeFiles(
+                messageIds,
+                async (email, filename) => {
+                    const cur = this.curOf(email.mailbox);
+                    await this.storage.unlink(path.join(cur, filename));
+                    return { folders: [cur], row: email };
+                },
+                (deleted) => this.dropRows(deleted),
+            ),
+        );
     }
 
-    // Flags change in the same rename, so a save queued on the lock never finds a sent message that is still a draft.
+    // Flags change in the same rename, so a save queued on the lock never finds a sent message that is still a draft. A
+    // message already in the target stays where it is.
     public async move(
-        messageId: string,
+        messageIds: readonly string[],
         targetMailbox: string,
-        changes: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<void> {
+        flags: Partial<Record<MailFlag, boolean>> = {},
+    ): Promise<FileChanges<RenamedMessage>> {
         return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
             }
-
-            // Both ends are indexed here: the old name must not come back after the index says it moved.
-            const filename = filenameWithFlags(email.filename, changes);
-            await this.storage.moveDurable(
-                path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR, email.filename),
-                path.join(this.mailboxDir(targetMailbox), PATHS.MAIL.CUR, filename),
+            return this.renameFiles(messageIds, (email, filename) =>
+                email.mailbox === targetMailbox
+                    ? undefined
+                    : { mailbox: targetMailbox, filename: filenameWithFlags(filename, flags) },
             );
-            this.db.moveEmail(messageId, targetMailbox);
-            this.updateRowFlags(messageId, filename);
         });
     }
 
-    public async setFlags(messageId: string, changes: Partial<Record<MailFlag, boolean>>): Promise<void> {
-        return this.storeLock.run(async () => {
-            const email = this.db.getEmail(messageId);
-            if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-
-            const newFilename = filenameWithFlags(email.filename, changes);
-
-            if (newFilename !== email.filename) {
-                const cur = path.join(this.mailboxDir(email.mailbox), PATHS.MAIL.CUR);
-                await this.storage.renameDurable(path.join(cur, email.filename), path.join(cur, newFilename));
-            }
-
-            this.updateRowFlags(messageId, newFilename);
-        });
-    }
-
-    // The row mirrors the filename's letters, so no flag can be written to one and not the other.
-    private updateRowFlags(messageId: string, filename: string): void {
-        const flags = parseFlagsFromFilename(filename);
-        this.db.updateFlags(
-            messageId,
-            { isRead: flags.seen, isFlagged: flags.flagged, isDraft: flags.draft, isReplied: flags.replied },
-            filename,
+    public async setFlags(
+        messageIds: readonly string[],
+        flags: Partial<Record<MailFlag, boolean>>,
+    ): Promise<FileChanges<RenamedMessage>> {
+        return this.storeLock.run(() =>
+            this.renameFiles(messageIds, (email, onDisk, indexed) => {
+                const filename = filenameWithFlags(onDisk, flags);
+                return filename === indexed ? undefined : { mailbox: email.mailbox, filename };
+            }),
         );
+    }
+
+    // Renames each message's file to where `destination` says, or skips it when that says nothing. A file an IMAP client
+    // already renamed to the target is renamed onto itself, so its stale row is still written.
+    private async renameFiles(
+        messageIds: readonly string[],
+        destination: (
+            email: EmailSummary,
+            filename: string,
+            indexed: string,
+        ) => { mailbox: string; filename: string } | undefined,
+    ): Promise<FileChanges<RenamedMessage>> {
+        const { changed, failed } = await this.changeFiles(
+            messageIds,
+            async (email, filename, indexed) => {
+                const to = destination(email, filename, indexed);
+                if (!to) return undefined;
+                const from = this.curOf(email.mailbox);
+                const target = this.curOf(to.mailbox);
+                await this.storage.rename(path.join(from, filename), path.join(target, to.filename));
+                const renamed = { ...email, mailbox: to.mailbox, ...emailFlagsOf(to.filename) };
+                // The destination is fsynced before the folder the file left, or a crash could lose it from both.
+                return { folders: [target, from], row: { email: renamed, filename: to.filename, from: email.mailbox } };
+            },
+            (renamed) => this.db.updateFiles(renamed.map(({ email, filename }) => ({ ...email, filename }))),
+        );
+        return { changed: changed.map(({ email, from }) => ({ email, from })), failed };
+    }
+
+    // The caller holds the lock. Each chunk fsyncs the folders of the files it changed before it writes their rows, so at
+    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. `change` gets the
+    // file's name as found and as the index has it.
+    private async changeFiles<Row>(
+        messageIds: readonly string[],
+        change: (
+            email: EmailSummary,
+            filename: string,
+            indexed: string,
+        ) => Promise<{ folders: string[]; row: Row } | undefined>,
+        index: (rows: Row[]) => void,
+    ): Promise<FileChanges<Row>> {
+        const changes: FileChanges<Row> = { changed: [], failed: [] };
+        // A folder's names by id, read once per batch and only when a file is not where its row says.
+        const onDisk = new Map<string, Map<string, string>>();
+        const nameOnDisk = async (email: EmailSummary) => {
+            const cur = this.curOf(email.mailbox);
+            let names = onDisk.get(cur);
+            if (!names) {
+                const found = await this.storage.readdir(cur).catch((e: unknown) => {
+                    if (isEnoent(e)) return [];
+                    throw e;
+                });
+                names = new Map(found.map((name) => [getMailIDfromFileName(name), name]));
+                onDisk.set(cur, names);
+            }
+            return names.get(email.id);
+        };
+        const files = this.db.getFileRows(messageIds);
+        let started = 0;
+        for await (const chunk of inChunks(files, INDEX_CHUNK)) {
+            started += chunk.length;
+            const folders = new Set<string>();
+            const rows: Row[] = [];
+            const changed: EmailSummary[] = [];
+            const gone: EmailSummary[] = [];
+            for (const { filename: indexed, ...email } of chunk) {
+                let result: { folders: string[]; row: Row } | undefined;
+                try {
+                    try {
+                        result = await change(email, indexed, indexed);
+                    } catch (e: unknown) {
+                        if (!isEnoent(e)) throw e;
+                        const filename = await nameOnDisk(email);
+                        if (filename === undefined) {
+                            gone.push(email);
+                            continue;
+                        }
+                        result = await change(email, filename, indexed);
+                    }
+                } catch (e: unknown) {
+                    changes.failed.push(fileFailure(email.id, e));
+                    continue;
+                }
+                if (!result) continue;
+                for (const folder of result.folders) folders.add(folder);
+                changed.push(email);
+                rows.push(result.row);
+            }
+            // The chunks before still count. This one and those not started fail, and the next sync repairs the rows.
+            try {
+                for (const folder of folders) await this.storage.syncDir(folder);
+                index(rows);
+                this.dropRows(gone);
+            } catch (e: unknown) {
+                console.error('maildir: writing the index rows of a batch failed', e);
+                for (const { id } of [...changed, ...gone, ...files.slice(started)])
+                    changes.failed.push({ id, message: CHANGE_FAILED });
+                break;
+            }
+            changes.changed.push(...rows);
+            for (const { id, mailbox } of gone) this.events.deleted(id, mailbox);
+        }
+        return changes;
+    }
+
+    private dropRows(rows: readonly Pick<EmailSummary, 'id' | 'size'>[]): void {
+        this.db.deleteEmails(rows.map((row) => row.id));
+        this.indexBytes -= rows.reduce((sum, row) => sum + row.size, 0);
     }
 
     // -- Sync --
@@ -445,7 +545,7 @@ export class MaildirStore {
         await this.moveNewToCur(mailbox);
 
         const diskFiles = new Map<string, string>();
-        const curPath = path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR);
+        const curPath = this.curOf(mailbox);
         const curFiles = (await this.storage.dirExists(curPath)) ? await this.storage.readdir(curPath) : [];
         for (const fileName of curFiles) {
             if (fileName.startsWith('.')) continue;
@@ -459,27 +559,21 @@ export class MaildirStore {
 
         const dbRecords = this.db.listReconcileRows(mailbox);
         const dbById = new Map(dbRecords.map((r) => [r.id, r]));
-        // A mailbox with no rows yet is indexed for the first time: what it finds was discovered, not delivered.
-        const indexed = dbRecords.length > 0;
 
-        // Inserts are batched because one insert per message dominates a cold index, and `received` waits on the commit.
-        const NEW_CHUNK = 250;
+        // The events wait on each chunk's commit, and carry the rows as the list reads them back.
         const newEntries = [...diskFiles].filter(([id]) => !dbById.has(id));
-        for (let i = 0; i < newEntries.length; i += NEW_CHUNK) {
-            const chunk = newEntries.slice(i, i + NEW_CHUNK);
-            // events.received needs the full parse (`from`) for the notification, while insertEmails reads only the summary.
-            const parsed: Email[] = [];
+        for await (const chunk of inChunks(newEntries, INDEX_CHUNK)) {
+            const parsed: EmailFileRow[] = [];
             for (const [id, fileName] of chunk) {
                 // One unreadable .eml must not drop the rest of the chunk, and an ENOENT is a benign mid-sync race.
                 try {
                     const file = this.getMessageFile(mailbox, fileName);
-                    const p = {
+                    parsed.push({
                         ...(await parseEml(id, mailbox, file)),
                         filename: fileName,
                         receivedAt: (await file.stat()).mtime,
-                    };
-                    applyFlagsFromFilename(p, fileName);
-                    parsed.push(p);
+                        ...emailFlagsOf(fileName),
+                    });
                 } catch (e: unknown) {
                     this.deliveries.delete(id);
                     if (!isEnoent(e))
@@ -489,14 +583,17 @@ export class MaildirStore {
                         );
                 }
             }
-            // Upsert, so a chunk can re-home a row that already exists: credit what it replaces.
-            const replaced = this.db.sumSizes(parsed.map((p) => p.id));
+            // An id with a row in another folder moved here, by a move a crash cut off before its row or by an IMAP
+            // client, whose server files an unread message in new/. The upsert re-homes the row and credits its bytes.
+            const ids = parsed.map((p) => p.id);
+            const movedFrom = new Map(this.db.getSummaries(ids).map((row) => [row.id, row]));
             this.db.insertEmails(parsed);
-            this.indexBytes += parsed.reduce((sum, p) => sum + p.size, 0) - replaced;
-            for (const p of parsed) {
-                const delivered = this.deliveries.get(p.id);
-                this.deliveries.delete(p.id);
-                this.events.received(p, delivered ?? indexed);
+            this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
+            for (const row of this.db.getSummaries(ids)) {
+                const arrival = this.deliveries.delete(row.id);
+                const from = movedFrom.get(row.id);
+                if (from) this.events.moved(row, from.mailbox);
+                else this.events.received(row, arrival);
             }
         }
 
@@ -516,29 +613,28 @@ export class MaildirStore {
         }
         this.db.setReceivedAt(received);
 
-        // Flag changes (on disk with different filename)
-        for (const [id, record] of dbById) {
+        const renamed = dbRecords.flatMap(({ id, filename }) => {
             const diskFilename = diskFiles.get(id);
-            if (diskFilename && diskFilename !== record.filename) {
-                this.updateRowFlags(id, diskFilename);
-                this.events.flagsChanged(id, mailbox);
-            }
+            return diskFilename && diskFilename !== filename
+                ? [{ id, mailbox, filename: diskFilename, ...emailFlagsOf(diskFilename) }]
+                : [];
+        });
+        for await (const chunk of inChunks(renamed, INDEX_CHUNK)) {
+            this.db.updateFiles(chunk);
+            for (const row of this.db.getSummaries(chunk.map(({ id }) => id))) this.events.flagsChanged(row);
         }
 
-        // Deleted messages (in DB but not on disk)
-        for (const [id, record] of dbById) {
-            if (!diskFiles.has(id)) {
-                this.db.deleteEmail(id);
-                this.indexBytes -= record.size;
-                this.events.deleted(id, mailbox);
-            }
+        const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
+        for await (const chunk of inChunks(gone, INDEX_CHUNK)) {
+            this.dropRows(chunk);
+            for (const { id } of chunk) this.events.deleted(id, mailbox);
         }
     }
 
     // Left behind, the older file could win a later pass over every save after it, and come back after a send or a
     // delete. A name a rename just retired stats as absent, so its live twin wins.
     private async keepNewerDraftFile(a: string, b: string): Promise<string> {
-        const cur = path.join(this.mailboxDir(MAILBOX_DRAFTS), PATHS.MAIL.CUR);
+        const cur = this.curOf(MAILBOX_DRAFTS);
         const modified = (name: string) =>
             this.storage.stat(path.join(cur, name)).then(
                 (stats) => stats.mtimeMs,
@@ -556,9 +652,7 @@ export class MaildirStore {
         filename: string,
         contentType: string,
     ): Promise<DraftAttachmentUpload> {
-        if (!(await this.storage.dirExists(DRAFT_ATTACHMENTS_DIR))) {
-            await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
-        }
+        await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
         const tempId = crypto.randomUUID();
         const writer = this.storage.file(this.getDraftTempPath(tempId)).writer({ highWaterMark: 256 * 1024 });
         let size: number;
@@ -586,14 +680,11 @@ export class MaildirStore {
     public async readDraftTempFile(
         tempId: string,
     ): Promise<{ content: Buffer; filename: string; contentType: string } | null> {
-        const tempPath = this.getDraftTempPath(tempId);
-        const metaPath = this.getDraftTempMetaPath(tempId);
-        const file = this.storage.file(tempPath);
+        const file = this.storage.file(this.getDraftTempPath(tempId));
         if (!(await file.exists())) return null;
-        const metaFile = this.storage.file(metaPath);
-        const meta: { filename: string; contentType: string } = (await metaFile.exists())
-            ? await metaFile.json()
-            : { filename: tempId, contentType: 'application/octet-stream' };
+        const meta: { filename: string; contentType: string } = await this.storage
+            .file(this.getDraftTempMetaPath(tempId))
+            .json();
         return {
             content: Buffer.from(await file.arrayBuffer()),
             filename: meta.filename,
@@ -647,7 +738,7 @@ export class MaildirStore {
         await this.storage.writeAtomic(path.join(this.basePath, 'subscriptions'), subscriptions);
     }
 
-    public async mailboxExists(mailbox: string): Promise<boolean> {
+    private async mailboxExists(mailbox: string): Promise<boolean> {
         return this.storage.dirExists(this.mailboxDir(mailbox));
     }
 
@@ -683,7 +774,7 @@ export class MaildirStore {
         if (!isInbox) await this.storage.syncDir(this.basePath);
     }
 
-    // Maildir delivery: staged in `tmp/` and fsynced, then renamed into `new` for an arrival or `cur` for Eigen's own write.
+    // Maildir delivery: staged in `tmp/` and fsynced, then renamed into `new` for an append or `cur` for Eigen's own write.
     // A backdated file gets its mtime in `tmp/`, so no sync can index it with the time of the write.
     private async deliver(
         mailbox: string,
@@ -695,6 +786,7 @@ export class MaildirStore {
         const mailboxPath = this.mailboxDir(mailbox);
         const tmpPath = path.join(mailboxPath, PATHS.MAIL.TMP, filename);
         await this.storage.writeDurable(tmpPath, bytes, receivedAt);
+        await this.storage.mkdir(path.join(mailboxPath, subdir));
         await this.storage.renameDurable(tmpPath, path.join(mailboxPath, subdir, filename));
     }
 
@@ -704,26 +796,31 @@ export class MaildirStore {
         if (!(await this.storage.dirExists(newPath))) return;
 
         const curPath = path.join(mailboxPath, PATHS.MAIL.CUR);
-        let moved = 0;
+        let moved = false;
         for (const fileName of await this.storage.readdir(newPath)) {
             if (fileName.startsWith('.')) continue;
             const src = path.join(newPath, fileName);
             const curName = fileName.includes(':') ? fileName : `${fileName}:2,`;
+            // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a file.
+            if (!moved) await this.storage.mkdir(curPath);
             try {
                 await this.storage.rename(src, path.join(curPath, curName));
-                moved++;
+                moved = true;
             } catch (e: unknown) {
                 // A message another sync already moved is gone, not a failure; anything else fails the pass.
                 if (!isEnoent(e)) throw e;
             }
         }
         // The guarantee is per directory, not per rename, so a cold sync of a large new/ pays one fsync.
-        if (moved > 0) await this.storage.syncDir(curPath);
+        if (moved) await this.storage.syncDir(curPath);
     }
 
     public getMessageFile(mailbox: string, filename: string): BunFile {
-        const filePath = path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR, filename);
-        return this.storage.file(filePath);
+        return this.storage.file(path.join(this.curOf(mailbox), filename));
+    }
+
+    private curOf(mailbox: string): string {
+        return path.join(this.mailboxDir(mailbox), PATHS.MAIL.CUR);
     }
 
     private mailboxDir(mailbox: string): string {

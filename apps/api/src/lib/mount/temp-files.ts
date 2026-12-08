@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { storageGone } from '../core';
+import { LocalFilesystem, storageGone } from '../core';
 import type { StorageFile } from '../storage';
 import { isMissingObjectCause, writeTempWithHash } from '../storage';
 import type { Mount } from './mount';
@@ -64,7 +64,7 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     let size: number;
     try {
         ({ size } = await writeTempWithHash(mount.getTempPath(sideId), source, { signal: mount.downloads.signal }));
-        fs.renameSync(mount.getTempPath(sideId), mount.getTempPath(tempId));
+        await new LocalFilesystem(mount.tmpDir).rename(mount.getTempPath(sideId), mount.getTempPath(tempId));
     } catch (err) {
         await mount.cleanupTemp(sideId);
         throw err;
@@ -91,23 +91,21 @@ export async function cleanupTemp(mount: Mount, tempId: string): Promise<void> {
     }
 }
 
-export function cleanupStaleFiles(mount: Mount, dir: string, maxAgeMs: number, preserveLivePathIds = false): void {
+export function cleanupStaleFiles(mount: Mount, dir: string, maxAgeMs: number): void {
     try {
         const cutoff = Date.now() - maxAgeMs;
         // An entry named after a live path id is a crash temp that only its document's next open adopts,
-        // however old it is, so it stays with its unsynced edits.
-        const liveIds = preserveLivePathIds
-            ? new Set(
-                  mount.db
-                      .select({ id: paths.id })
-                      .from(paths)
-                      .all()
-                      .map((row) => row.id),
-              )
-            : null;
+        // however old it is, so it stays with its unsynced edits. No cache file is named so.
+        const liveIds = new Set(
+            mount.db
+                .select({ id: paths.id })
+                .from(paths)
+                .all()
+                .map((row) => row.id),
+        );
         for (const entry of fs.readdirSync(dir)) {
             // A crash temp's journals hold its unsynced tail, so they stay with it.
-            if (liveIds?.has(entry.replace(/-(wal|shm|journal)$/, ''))) continue;
+            if (liveIds.has(entry.replace(/-(wal|shm|journal)$/, ''))) continue;
             const filePath = path.join(dir, entry);
             try {
                 if (fs.statSync(filePath).mtimeMs < cutoff) fs.unlinkSync(filePath);

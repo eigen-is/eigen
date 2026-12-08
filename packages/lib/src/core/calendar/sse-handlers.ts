@@ -5,7 +5,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { debouncePerOwner } from '../debounce-per-owner';
+import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../debounce-per-owner';
 import {
     invalidateCalendarAccess,
     invalidateCalendarDeleted,
@@ -14,9 +14,9 @@ import {
     invalidateSharedCalendars,
 } from './hooks/keys';
 
-// Debounced for the burst a whole-file import sends, refetching every 1.5 s while a long one goes on. The
+// Debounced for the burst a whole-file import sends, refetching every few seconds while a long one goes on. The
 // writing tab's own onSuccess still refetches at once.
-const invalidateEventsSoon = debouncePerOwner(invalidateEventList, 250, 1500);
+const invalidateEventsSoon = debouncePerOwner(invalidateEventList, 250, BURST_MAX_WAIT_MS);
 
 export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     switch (event.type) {

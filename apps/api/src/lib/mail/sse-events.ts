@@ -1,8 +1,14 @@
-// Builds the mail events, which name a message and its mailbox. The Mail domain sends one for each change
-// it makes and for each change its folder sync finds on disk.
+// Builds the mail events: a delete names the message, and any other change carries the message's list row. The Mail
+// domain sends one for each change it makes and for each change its folder sync finds on disk.
 
-import type { SSEventMail } from '@workspace/lib/types/sse';
+import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { SSEventMailChanged, SSEventMailDeleted } from '@workspace/lib/types/sse';
+import { SSEventType } from '@workspace/lib/types/sse';
 
-export function buildMailEvent(type: SSEventMail['type'], mail: SSEventMail['mail']): SSEventMail {
-    return { type, mail };
+export function buildMailEvent(type: SSEventMailChanged['type'], email: EmailSummary): SSEventMailChanged {
+    return { type, email };
+}
+
+export function buildMailDeletedEvent(messageId: string): SSEventMailDeleted {
+    return { type: SSEventType.MAIL_DELETED, messageId };
 }

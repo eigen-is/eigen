@@ -1,21 +1,23 @@
 // A forward's parts ride in history state until a saved draft holds them all. The first save can run while one
-// still uploads, so its URL rewrite keeps them, and a reload before the next save attaches them again. A permanent
-// delete that fails for some emails keeps the dialog open on exactly those, beside the toasts their failures showed,
-// and one the server refuses for every email closes on the emails it showed. Report spam moves to Spam and Not spam
-// to the inbox, and their undo moves the message back; our own Sent and Drafts are never reported. Deleting the open
-// or cursored message can be undone at once, and a move or delete the server fails leaves nothing to undo.
+// still uploads, so its URL rewrite keeps them, and a reload before the next save attaches them again. An action on
+// any number of emails is one request, and its undo one per mailbox they came from. A permanent delete closes its
+// dialog once the server answered, even when it could not delete some of the emails, and stays open when the request
+// failed as a whole. Report spam moves to Spam and Not spam to the inbox, and their undo moves the message back; our
+// own Sent and Drafts are never reported. Deleting the open or cursored message can be undone at once, and a move the
+// server fails leaves nothing to undo, while one it does in part leaves the undo of what moved. An undo pressed while
+// its action is still on its way waits for that action's answer.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { NavigateOptions } from '@tanstack/react-router';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
-import type { Email } from '@workspace/lib/types/mail';
+import type { EmailSummary } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement } = await import('react');
 const realRouter = await import('@tanstack/react-router');
 const realRoute = await import('../../../../routes/_auth.$filterType.$filterId');
 
@@ -26,6 +28,8 @@ const navigate = async (options: NavigateOptions) => {
 // No entry here is a detail's own push, so a close replaces.
 const router = { history: { location: { state: {} } } };
 const params = { filterType: 'mailbox', filterId: 'INBOX' };
+// The open message, which a test sets.
+const search: { mailId?: string } = {};
 mock.module('@tanstack/react-router', () => ({
     ...realRouter,
     useNavigate: () => navigate,
@@ -34,42 +38,50 @@ mock.module('@tanstack/react-router', () => ({
 }));
 mock.module('../../../../routes/_auth.$filterType.$filterId', () => ({
     ...realRoute,
-    Route: { fullPath: realRoute.Route.fullPath, useParams: () => params, useSearch: () => ({}) },
+    Route: { fullPath: realRoute.Route.fullPath, useParams: () => params, useSearch: () => search },
 }));
 
-// A signed-in user, so the actions can look a message up by its id.
+// A signed-in user, whose mail the actions change.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
 
-// The server holds a message in the inbox, in Spam, in Trash, in Sent and in Drafts, records each plain move's body and fails every move
-// of broken1, and deletes every message but m2, which fails, and m3, which is already gone.
-const STORED: Record<string, Email> = {
-    inbox1: message('inbox1', 'INBOX'),
-    junk1: message('junk1', 'Junk'),
-    trash1: message('trash1', 'Trash'),
-    sent1: message('sent1', 'Sent'),
-    drafts1: message('drafts1', 'Drafts'),
-    broken1: message('broken1', 'INBOX'),
-};
-const moves: unknown[] = [];
+// The rows the page shows: a message in the inbox, in Spam, in Trash, in Sent and in Drafts, one whose every move the
+// server fails, one whose file it can't move, one whose archive the server holds until a test releases it, and three
+// in Trash to delete for good.
+const SHOWN: EmailSummary[] = [
+    message('inbox1', 'INBOX'),
+    message('junk1', 'Junk'),
+    message('trash1', 'Trash'),
+    message('sent1', 'Sent'),
+    message('drafts1', 'Drafts'),
+    message('broken1', 'INBOX'),
+    message('stuck1', 'INBOX'),
+    message('slow1', 'INBOX'),
+    message('m1', 'Trash'),
+    message('m2', 'Trash'),
+    message('m3', 'Trash'),
+];
+
+// The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
+// failed, and has no other route: an action asks for no message first.
+const changes: unknown[] = [];
+let releaseSlow = () => {};
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
-        if (init?.method === 'PUT' && url.endsWith('/message/move-to-trash')) {
-            const { messageId } = JSON.parse(String(init.body));
-            return messageId === 'broken1' ? new Response('Boom', { status: 500 }) : new Response('{}');
+        const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
+        if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
+        const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
+        changes.push(body);
+        if (body.ids.includes('slow1') && body.mailbox === 'Archive') {
+            await new Promise<void>((resolve) => {
+                releaseSlow = resolve;
+            });
         }
-        if (init?.method === 'PUT' && url.endsWith('/message/move')) {
-            const move = JSON.parse(String(init.body));
-            moves.push(move);
-            return move.messageId === 'broken1' ? new Response('Boom', { status: 500 }) : new Response('{}');
-        }
-        const stored = STORED[url.split('/').at(-1) ?? ''];
-        if (init?.method === 'GET' && stored) return Response.json(stored);
-        if (init?.method !== 'DELETE' || !url.includes('/message/')) throw new TypeError('A hook test has no network');
-        if (url.endsWith('/message/m3')) return new Response('Gone', { status: 404 });
-        return url.endsWith('/message/m2') ? new Response('Boom', { status: 500 }) : new Response('{}');
+        if (body.ids.includes('broken1')) return new Response('Boom', { status: 500 });
+        const failed = body.ids.filter((id) => id === 'stuck1' || id === 'm2').map((id) => ({ id, message: 'Stuck' }));
+        return Response.json({ failed });
     },
     { preconnect: () => {} },
 );
@@ -87,7 +99,10 @@ const { useMailActions } = await import('../../../../components/mail/hooks/use-m
 const { ConfirmDialog } = await import('@workspace/ui/components/confirm-dialog');
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    search.mailId = undefined;
+    await unmount();
+});
 
 const part: FileSubject = {
     mail: { ownerId: 'u1', messageId: 'm1', index: 0 },
@@ -102,7 +117,7 @@ async function renderActions() {
     navigations.length = 0;
     const seen: { actions?: ReturnType<typeof useMailActions> } = {};
     function Probe() {
-        seen.actions = useMailActions();
+        seen.actions = useMailActions(SHOWN);
         client = useQueryClient();
         return null;
     }
@@ -130,10 +145,9 @@ test('a saved draft that holds the forwarded parts drops them and keeps the comp
     expect(after.composeSessionKey).toBe('session-1');
 });
 
-function message(id: string, mailbox: string): Email {
+function message(id: string, mailbox: string): EmailSummary {
     return {
         id,
-        filename: `${id}.eml`,
         subject: id,
         fromShort: 'Alice',
         fromAddress: 'alice@test.eigen.is',
@@ -150,156 +164,186 @@ function message(id: string, mailbox: string): Email {
         hasAttachments: false,
         mailbox,
         size: 100,
-        attachments: [],
-        html: null,
     };
 }
 
-test('a permanent delete that fails for one email keeps the dialog open on what may succeed, quietly, and drops what was refused', async () => {
+// Confirms a permanent delete of the passed emails in the dialog, and answers how the dialog was asked to close.
+async function confirmDelete(ids: string[]) {
     const onOpenChange = mock((_open: boolean) => {});
-    const seen: { pending: Email[] } = { pending: [] };
     function Route() {
-        const actions = useMailActions();
-        const [pending, setPending] = useState([
-            message('m3', 'Trash'),
-            message('m1', 'Trash'),
-            message('m2', 'Trash'),
-        ]);
-        seen.pending = pending;
+        const actions = useMailActions(SHOWN);
+        client = useQueryClient();
         return createElement(ConfirmDialog, {
             open: true,
             onOpenChange,
-            title: 'Delete 3 emails',
+            title: 'Delete emails',
             description: 'Are you sure?',
-            onConfirm: () => actions.confirmDeleteEmails(pending, setPending),
+            onConfirm: () => actions.confirmDeleteEmails(SHOWN.filter((e) => ids.includes(e.id))),
             confirmText: 'Delete',
         });
     }
     ({ unmount } = await renderInDocument(createElement(AuthProvider, null, createElement(Route))));
     const del = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Delete');
     if (!del) throw new Error('no Delete button');
+    changes.length = 0;
 
     // bun fails a test on an unhandled rejection, which is what a click leaves when the dialog rethrows its error.
     await act(async () => {
         del.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
+    await waitUntil(() => client?.isMutating() === 0, 'the delete to settle');
+    return onOpenChange.mock.calls;
+}
 
-    expect(seen.pending.map((e) => e.id)).toEqual(['m2']);
-    expect(onOpenChange).not.toHaveBeenCalled();
+test('a permanent delete is one request, and closes the dialog though the server could not delete one email', async () => {
+    expect(await confirmDelete(['m1', 'm2', 'm3'])).toEqual([[false]]);
+    expect(changes).toEqual([{ ids: ['m1', 'm2', 'm3'] }]);
 });
 
-test('a permanent delete the server refuses for every email closes the dialog on the emails it showed', async () => {
-    const onOpenChange = mock((_open: boolean) => {});
-    const seen: { pending: Email[] } = { pending: [] };
-    function Route() {
-        const actions = useMailActions();
-        const [pending, setPending] = useState([message('m3', 'Trash')]);
-        seen.pending = pending;
-        return createElement(ConfirmDialog, {
-            open: true,
-            onOpenChange,
-            title: 'Delete email',
-            description: 'Are you sure?',
-            onConfirm: () => actions.confirmDeleteEmails(pending, setPending),
-            confirmText: 'Delete',
-        });
-    }
-    ({ unmount } = await renderInDocument(createElement(AuthProvider, null, createElement(Route))));
-    const del = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Delete');
-    if (!del) throw new Error('no Delete button');
+test('a permanent delete closes the open message it deleted, and leaves open one it could not delete', async () => {
+    search.mailId = 'm1';
+    navigations.length = 0;
+    await confirmDelete(['m1', 'm3']);
+    expect(navigations).toHaveLength(1);
 
-    await act(async () => {
-        del.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
-    expect(seen.pending.map((e) => e.id)).toEqual(['m3']);
-    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    await unmount();
+    search.mailId = 'm2';
+    navigations.length = 0;
+    await confirmDelete(['m2', 'm3']);
+    expect(navigations).toEqual([]);
 });
 
-// Runs an action and its undo, and returns the moves the server was sent.
-async function movesOf(act1: (actions: ReturnType<typeof useMailActions>) => Promise<void>) {
+test('a permanent delete the server fails as a whole keeps the dialog open for another try', async () => {
+    expect(await confirmDelete(['broken1'])).toEqual([]);
+});
+
+// Runs an action and its undo, and returns the changes the server was sent.
+async function changesOf(act1: (actions: ReturnType<typeof useMailActions>) => unknown) {
     const actions = await renderActions();
-    moves.length = 0;
-    const settle = async (run: () => Promise<void>) => {
-        await act(run);
-        await waitUntil(() => client?.isMutating() === 0, 'the moves to settle');
+    changes.length = 0;
+    const settle = async (run: () => unknown) => {
+        await act(async () => {
+            run();
+        });
+        await waitUntil(() => client?.isMutating() === 0, 'the changes to settle');
     };
     await settle(() => act1(actions));
     await settle(() => actions.undoLast());
-    return moves;
+    return changes;
 }
 
 test('Report spam on a selection moves to Junk, and its undo moves it back', async () => {
-    expect(await movesOf((actions) => actions.handleReportSpamByIds(['inbox1']))).toEqual([
-        { messageId: 'inbox1', targetMailbox: 'Junk' },
-        { messageId: 'inbox1', targetMailbox: 'INBOX' },
+    expect(await changesOf((actions) => actions.handleReportSpamByIds(['inbox1']))).toEqual([
+        { ids: ['inbox1'], mailbox: 'Junk' },
+        { ids: ['inbox1'], mailbox: 'INBOX' },
     ]);
 });
 
 test('Report spam on the open message moves to Junk, and its undo moves it back', async () => {
-    expect(await movesOf((actions) => actions.moveEmailByIdOnly('inbox1', 'spam'))).toEqual([
-        { messageId: 'inbox1', targetMailbox: 'Junk' },
-        { messageId: 'inbox1', targetMailbox: 'INBOX' },
+    expect(await changesOf((actions) => actions.moveEmailByIdOnly('inbox1', 'spam'))).toEqual([
+        { ids: ['inbox1'], mailbox: 'Junk' },
+        { ids: ['inbox1'], mailbox: 'INBOX' },
     ]);
 });
 
 test('Not spam on a selection moves to the inbox, and its undo moves it back', async () => {
-    expect(await movesOf((actions) => actions.handleNotSpamByIds(['junk1']))).toEqual([
-        { messageId: 'junk1', targetMailbox: 'INBOX' },
-        { messageId: 'junk1', targetMailbox: 'Junk' },
+    expect(await changesOf((actions) => actions.handleNotSpamByIds(['junk1']))).toEqual([
+        { ids: ['junk1'], mailbox: 'INBOX' },
+        { ids: ['junk1'], mailbox: 'Junk' },
     ]);
 });
 
 test('Not spam on the open message moves to the inbox, and its undo moves it back', async () => {
-    expect(await movesOf((actions) => actions.moveEmailByIdOnly('junk1', 'notSpam'))).toEqual([
-        { messageId: 'junk1', targetMailbox: 'INBOX' },
-        { messageId: 'junk1', targetMailbox: 'Junk' },
+    expect(await changesOf((actions) => actions.moveEmailByIdOnly('junk1', 'notSpam'))).toEqual([
+        { ids: ['junk1'], mailbox: 'INBOX' },
+        { ids: ['junk1'], mailbox: 'Junk' },
     ]);
 });
 
 test('Report spam on a selection leaves out a message already in Spam', async () => {
-    expect(await movesOf((actions) => actions.handleReportSpamByIds(['junk1']))).toEqual([]);
+    expect(await changesOf((actions) => actions.handleReportSpamByIds(['junk1']))).toEqual([]);
 });
 
 test('Report spam on a selection leaves out our own mail in Sent and Drafts', async () => {
-    expect(await movesOf((actions) => actions.handleReportSpamByIds(['sent1', 'drafts1']))).toEqual([]);
+    expect(await changesOf((actions) => actions.handleReportSpamByIds(['sent1', 'drafts1']))).toEqual([]);
 });
 
 test('Report spam from Trash moves to Junk, and its undo moves it back to Trash', async () => {
-    expect(await movesOf((actions) => actions.moveEmailByIdOnly('trash1', 'spam'))).toEqual([
-        { messageId: 'trash1', targetMailbox: 'Junk' },
-        { messageId: 'trash1', targetMailbox: 'Trash' },
+    expect(await changesOf((actions) => actions.moveEmailByIdOnly('trash1', 'spam'))).toEqual([
+        { ids: ['trash1'], mailbox: 'Junk' },
+        { ids: ['trash1'], mailbox: 'Trash' },
     ]);
 });
 
 test('a Report spam the server fails leaves no undo, so undo sends nothing', async () => {
-    expect(await movesOf((actions) => actions.moveEmailByIdOnly('broken1', 'spam'))).toEqual([
-        { messageId: 'broken1', targetMailbox: 'Junk' },
+    expect(await changesOf((actions) => actions.moveEmailByIdOnly('broken1', 'spam'))).toEqual([
+        { ids: ['broken1'], mailbox: 'Junk' },
     ]);
 });
 
-test('an archive and its undo move to Archive and back', async () => {
-    expect(await movesOf((actions) => actions.handleArchiveEmailsByIds(['inbox1']))).toEqual([
-        { messageId: 'inbox1', targetMailbox: 'Archive' },
-        { messageId: 'inbox1', targetMailbox: 'INBOX' },
+test('an archive of a selection from three mailboxes is one move, and its undo one move back to each', async () => {
+    expect(await changesOf((actions) => actions.handleArchiveEmailsByIds(['inbox1', 'junk1', 'trash1']))).toEqual([
+        { ids: ['inbox1', 'junk1', 'trash1'], mailbox: 'Archive' },
+        { ids: ['inbox1'], mailbox: 'INBOX' },
+        { ids: ['junk1'], mailbox: 'Junk' },
+        { ids: ['trash1'], mailbox: 'Trash' },
+    ]);
+});
+
+test('the undo of an archive the server did in part moves back only what moved', async () => {
+    expect(await changesOf((actions) => actions.handleArchiveEmailsByIds(['inbox1', 'stuck1']))).toEqual([
+        { ids: ['inbox1', 'stuck1'], mailbox: 'Archive' },
+        { ids: ['inbox1'], mailbox: 'INBOX' },
     ]);
 });
 
 test('a delete moves to Trash, and its undo moves the message back', async () => {
-    expect(await movesOf((actions) => actions.deleteEmailByIdOnly('inbox1').then(() => {}))).toEqual([
-        { messageId: 'inbox1', targetMailbox: 'INBOX' },
+    expect(await changesOf((actions) => actions.deleteEmailByIdOnly('inbox1'))).toEqual([
+        { ids: ['inbox1'], mailbox: 'Trash' },
+        { ids: ['inbox1'], mailbox: 'INBOX' },
     ]);
 });
 
 test('a delete the server fails leaves no undo, so undo sends nothing', async () => {
-    expect(await movesOf((actions) => actions.deleteEmailByIdOnly('broken1').then(() => {}))).toEqual([]);
+    expect(await changesOf((actions) => actions.deleteEmailByIdOnly('broken1'))).toEqual([
+        { ids: ['broken1'], mailbox: 'Trash' },
+    ]);
+});
+
+test('marking a selection unread is one request for the rows that change, and its undo marks them read', async () => {
+    const rows = SHOWN.filter((e) => e.id === 'inbox1' || e.id === 'junk1');
+    expect(await changesOf((actions) => actions.setReadByIds(rows, false))).toEqual([
+        { ids: ['inbox1', 'junk1'], read: false },
+        { ids: ['inbox1', 'junk1'], read: true },
+    ]);
 });
 
 test('the folder picker sends a plain move, into Spam or out of it', async () => {
-    expect(await movesOf((actions) => actions.handleMoveEmailsToFolderByIds(['inbox1'], 'Junk'))).toEqual([
-        { messageId: 'inbox1', targetMailbox: 'Junk' },
+    expect(await changesOf((actions) => actions.handleMoveEmailsToFolderByIds(['inbox1'], 'Junk'))).toEqual([
+        { ids: ['inbox1'], mailbox: 'Junk' },
     ]);
-    expect(await movesOf((actions) => actions.handleMoveEmailToFolderById('junk1', 'Trash'))).toEqual([
-        { messageId: 'junk1', targetMailbox: 'Trash' },
+    expect(await changesOf((actions) => actions.handleMoveEmailsToFolderByIds(['junk1'], 'Trash'))).toEqual([
+        { ids: ['junk1'], mailbox: 'Trash' },
+    ]);
+});
+
+test('an undo pressed while its action is on its way reaches the server after it', async () => {
+    const actions = await renderActions();
+    changes.length = 0;
+    await act(async () => {
+        actions.handleArchiveEmailsByIds(['slow1']);
+    });
+    await waitUntil(() => changes.length > 0, 'the archive to be sent');
+    await act(async () => {
+        actions.undoLast();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(changes).toEqual([{ ids: ['slow1'], mailbox: 'Archive' }]);
+
+    releaseSlow();
+    await waitUntil(() => changes.length === 2 && client?.isMutating() === 0, 'the undo to settle');
+    expect(changes).toEqual([
+        { ids: ['slow1'], mailbox: 'Archive' },
+        { ids: ['slow1'], mailbox: 'INBOX' },
     ]);
 });
