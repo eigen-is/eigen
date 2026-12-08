@@ -4,7 +4,7 @@
 // Delete confirms first and keeps naming the card while its dialog closes. Your own card, the one linked to your
 // account, offers no Delete at all, but a copy that only carries your address does. A delete of several cards counts
 // them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
-// others, and a label toggled on several cards is one request too.
+// others and its confirm says your own card stays, and a label toggled on several cards is one request too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -320,7 +320,9 @@ test('Delete on a selection of every card leaves your own out and deletes the ot
     await press('Delete');
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Delete 2 contacts');
-    expect(dialog?.querySelector('p')?.textContent).toBe('Are you sure you want to delete 2 contacts?');
+    expect(dialog?.querySelector('p')?.textContent).toBe(
+        'Are you sure you want to delete 2 contacts? Your own card stays.',
+    );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
     expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1', 'c2'] }]]);
@@ -342,6 +344,9 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
     await press('Escape');
     await press('Delete');
     const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('p')?.textContent).toBe(
+        'Are you sure you want to delete Me Imported? Your own card stays.',
+    );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
     expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c5'] }]]);

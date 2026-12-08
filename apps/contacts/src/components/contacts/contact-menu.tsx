@@ -28,7 +28,7 @@ export function isOwnCard(contact: Contact, user: AuthUser | null): boolean {
     return user !== null && contact.eigenId === user.id;
 }
 
-// What a selection's Delete acts on: the user's own card stays out without a word.
+// What a selection's Delete acts on: the user's own card stays out, and the confirm says so.
 export function withoutOwnCard(contacts: readonly Contact[], user: AuthUser | null): Contact[] {
     return contacts.filter((contact) => !isOwnCard(contact, user));
 }
@@ -180,7 +180,7 @@ export function useContactMenu(): {
                         <DropdownMenuItem
                             variant="destructive"
                             onClick={() => {
-                                onDelete(deletable);
+                                onDelete(contacts);
                                 close();
                             }}
                         >

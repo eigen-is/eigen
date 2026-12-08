@@ -39,7 +39,7 @@ The contacts leave the list straight away, however many you selected. If some of
 
 Deleting is permanent, as it is for a single contact. See [Edit or delete a contact](/support/contacts/edit-or-delete).
 
-Your own contact card cannot be deleted, so Delete leaves it out of the selection and counts only the others. If your own card is the only contact you selected, **Delete** is not offered.
+Your own contact card cannot be deleted, so Delete leaves it out of the selection and counts only the others. The confirmation says **Your own card stays.** If your own card is the only contact you selected, **Delete** is not offered.
 
 ## Assign a label to several contacts
 

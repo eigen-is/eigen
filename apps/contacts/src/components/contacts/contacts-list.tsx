@@ -153,8 +153,7 @@ export function ContactsList({
                 onDelete={
                     onDelete
                         ? (selected) => {
-                              const others = withoutOwnCard(selected, user);
-                              if (others.length > 0) onDelete(others);
+                              if (withoutOwnCard(selected, user).length > 0) onDelete(selected);
                           }
                         : undefined
                 }

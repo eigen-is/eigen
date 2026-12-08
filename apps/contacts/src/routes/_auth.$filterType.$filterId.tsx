@@ -4,6 +4,7 @@
 // delete or a label change of any selection as one request.
 
 import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
+import { useAuth } from '@workspace/lib/auth';
 import {
     useContacts,
     useDeleteContacts,
@@ -25,6 +26,7 @@ import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useState } from 'react';
 import { ContactDetail, ContactDetailToolbar } from '../components/contacts/contact-detail';
+import { withoutOwnCard } from '../components/contacts/contact-menu';
 import { ContactsList, ContactsListToolbar } from '../components/contacts/contacts-list';
 import { TeamMemberDetail, TeamMemberDetailToolbar } from '../components/contacts/team-member-detail';
 import { TeamMemberList } from '../components/contacts/team-member-list';
@@ -58,8 +60,11 @@ function ContactsRoute() {
     const importFileMutation = useImportContactsFile();
 
     const [importOpen, setImportOpen] = useState(false);
+    const { user } = useAuth();
     const deleteDialog = useDialogValue<Contact[]>();
-    const deleteTargets = deleteDialog.value;
+    // A delete opens on the whole selection; the user's own card stays out of it, and the confirm says so.
+    const deleteTargets = deleteDialog.value && withoutOwnCard(deleteDialog.value, user);
+    const keepsOwnCard = deleteTargets?.length !== deleteDialog.value?.length;
 
     const detail = useDetailHistory<string>(contactId !== undefined, (next, { replace, state }) =>
         navigate({
@@ -183,13 +188,17 @@ function ContactsRoute() {
                     onOpenChange={deleteDialog.setOpen}
                     title={deleteTargets.length === 1 ? 'Delete contact' : `Delete ${deleteTargets.length} contacts`}
                     description={
-                        deleteTargets.length > 1 ? (
-                            `Are you sure you want to delete ${deleteTargets.length} contacts?`
-                        ) : (
-                            <>
-                                Are you sure you want to delete <strong>{contactFullName(deleteTargets[0])}</strong>?
-                            </>
-                        )
+                        <>
+                            {deleteTargets.length > 1 ? (
+                                `Are you sure you want to delete ${deleteTargets.length} contacts?`
+                            ) : (
+                                <>
+                                    Are you sure you want to delete <strong>{contactFullName(deleteTargets[0])}</strong>
+                                    ?
+                                </>
+                            )}
+                            {keepsOwnCard && ' Your own card stays.'}
+                        </>
                     }
                     onConfirm={() => handleConfirmDelete(deleteTargets)}
                     confirmText="Delete"
