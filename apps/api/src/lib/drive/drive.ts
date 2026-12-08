@@ -328,10 +328,7 @@ export class Drive {
 
     // Owner-only, so SharedDrive has no wrapper.
     public search(opts: { q: string; limit: number }): DrivePath[] {
-        const merged: DrivePath[] = [];
-        for (const mount of this.mounts.values()) {
-            merged.push(...mount.searchPaths(opts));
-        }
+        const merged = this.getMounts().flatMap((mount) => mount.searchPaths(opts));
         // Each mount ranks its own results, and the scores of two mounts can't be compared. So across
         // mounts, the most recent wins.
         merged.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
@@ -344,8 +341,7 @@ export class Drive {
         const mount = this.getMount(mountId);
         await this.personParent(mount, parentId, DRIVE_TYPE_FOLDER);
         const pathId = await mount.createFolder(parentId, folderName);
-        const folder = await mount.getPath(pathId);
-        if (!folder) throw new ApiError(500, 'Failed to create folder');
+        const folder = await mount.getActivePath(pathId);
         const members = this.membersToTell(mountId, folder.id);
         this.emit(SSEventType.DRIVE_FOLDER_CREATED, folder, { members });
         await this.recordFileEvent(mountId, folder.id, user, { eventType: 'created' }, { burst: true, members });
@@ -382,8 +378,7 @@ export class Drive {
             });
             throw err;
         }
-        const created = await mount.getPath(pathId);
-        if (!created) throw new ApiError(500, `Failed to create ${type}`);
+        const created = await mount.getActivePath(pathId);
         const members = this.membersToTell(mountId, created.id);
         this.emit(SSEventType.DRIVE_FILE_CREATED, created, { members });
         // Not a burst: a single new document gets its own notification.
@@ -590,10 +585,10 @@ export class Drive {
         const mount = this.getMount(mountId);
         const changed = await this.personPath(mount, pathId);
         const { path } = changed;
-        await this.personMoveTarget(mount, path, destParentId);
+        const target = await this.personMoveTarget(mount, path, destParentId);
         const safeName = validateName(name);
         // The row write checks both too, but only after the trash below.
-        if (await mount.isSelfOrDescendant(pathId, destParentId)) {
+        if (target.some((crumb) => crumb.id === pathId)) {
             throw new ApiError(409, 'Cannot move a folder into itself or its own descendant');
         }
         mount.assertLiveFolder(pathId, destParentId);
@@ -611,8 +606,10 @@ export class Drive {
     }
 
     // A move adds nothing new, so the path is checked as it would sit in its new folder: never inside a document.
-    private async personMoveTarget(mount: Mount, path: DrivePath, targetParentId: string): Promise<void> {
-        refuseDocumentWrite([...(await this.folderChain(mount, targetParentId)), path]);
+    private async personMoveTarget(mount: Mount, path: DrivePath, targetParentId: string): Promise<DrivePath[]> {
+        const chain = await this.folderChain(mount, targetParentId);
+        refuseDocumentWrite([...chain, path]);
+        return chain;
     }
 
     // The one row write behind a move, a rename or both, and what each tells open tabs, the history and watchers.
@@ -957,7 +954,6 @@ export class Drive {
 
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
             const newACL = filtered.length > 0 ? filtered : null;
-
             const oldACL = item.acl;
             const updatedItem = await mount.updatePath(pathId, {
                 acl: newACL,
@@ -1268,7 +1264,6 @@ export class Drive {
 
     public async watchPath(mountId: string, pathId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
-        // A path that is gone or in the trash is a 404.
         await mount.getActivePath(pathId);
         mount.history.addWatcher(pathId, user.id);
     }
