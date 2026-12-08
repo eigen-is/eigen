@@ -1,7 +1,7 @@
 // Small pieces that Mount and the code around it share, such as the SQL that finds a path's ancestors,
 // the errors of a paths write, the claim of a `local` disk key, and how a mount's settings, config and
-// storage backend are built. Some of
-// them work on a mount that no Home has open, such as for a backup or for sizing a home from its files.
+// storage backend are built. Some of them work on a mount that no Home has open, such as for a backup or for
+// sizing a home from its files.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
