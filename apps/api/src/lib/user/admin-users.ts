@@ -1,7 +1,7 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with its
 // org role, teams, last activity, whether making it an admin needs a password and, for a plain member whose address can
 // sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and databases
-// without booting it, a few at once, and caches the result for a few minutes.
+// without booting it, a few at once.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -16,11 +16,7 @@ import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
 import { canUseSso, getLogins, isSsoLogin, promotionNeedsPassword } from './member';
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
 const CONCURRENCY = 4;
-
-let cache: { at: number; ids: string; data: Record<string, HomeSizeResponse> } | null = null;
-let inFlight: { ids: string; promise: Promise<Record<string, HomeSizeResponse>> } | null = null;
 
 // Everyone except guests, accounts with no org membership included.
 export function getAdminUserRows(): AdminUserRow[] {
@@ -31,42 +27,23 @@ export function getAdminGuestRows(): AdminUserRow[] {
     return adminUserRows(eq(user.role, GUEST_ROLE));
 }
 
-// A home that fails to size is left out, so one broken home does not fail the page. The cache holds one exact set
-// of users: when the list grew or shrank it computes again. Calls for the same set at the same time share one
-// computation.
+// A home that fails to size is left out, so one broken home does not fail the page.
 export async function getAllUsersUsage(): Promise<Record<string, HomeSizeResponse>> {
-    const userIds = getAuthDrizzleDb()
-        .select({ id: user.id })
-        .from(user)
-        .where(nonGuestUsers())
-        .all()
-        .map((row) => row.id)
-        .sort();
-    const ids = userIds.join(',');
-    if (cache && cache.ids === ids && Date.now() - cache.at < CACHE_TTL_MS) return cache.data;
-    if (inFlight && inFlight.ids === ids) return inFlight.promise;
-    const promise = (async () => {
-        const data: Record<string, HomeSizeResponse> = {};
-        const sem = new Semaphore(CONCURRENCY);
-        await Promise.all(
-            userIds.map((userId) =>
-                sem.run(async () => {
-                    try {
-                        data[userId] = await sizeUserHome(userId);
-                    } catch (error) {
-                        console.error(`[admin-users] failed to size home ${userId}:`, error);
-                    }
-                }),
-            ),
-        );
-        cache = { at: Date.now(), ids, data };
-        return data;
-    })();
-    inFlight = { ids, promise };
-    promise.finally(() => {
-        if (inFlight?.promise === promise) inFlight = null;
-    });
-    return promise;
+    const users = getAuthDrizzleDb().select({ id: user.id }).from(user).where(nonGuestUsers()).all();
+    const data: Record<string, HomeSizeResponse> = {};
+    const sem = new Semaphore(CONCURRENCY);
+    await Promise.all(
+        users.map(({ id }) =>
+            sem.run(async () => {
+                try {
+                    data[id] = await sizeUserHome(id);
+                } catch (error) {
+                    console.error(`[admin-users] failed to size home ${id}:`, error);
+                }
+            }),
+        ),
+    );
+    return data;
 }
 
 // In SQLite `ne(user.role, GUEST_ROLE)` alone also drops a NULL role, so the NULL is ORed back in.

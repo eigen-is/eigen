@@ -247,23 +247,24 @@ describe('signing in through a login system', () => {
 
     // The login system's own address must be plain to sign in, so a passwordless account with any other could never.
     test("without a password, an admin, an unproven provider's address and one that isn't plain are 400 and make nothing", async () => {
-        const NOT_PLAIN = 'An SSO address can only use letters, digits, dots, hyphens and underscores';
+        const SSO_ONLY =
+            'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores';
         const unproven = `stub-${crypto.randomUUID()}.com`;
         await register(crypto.randomUUID(), unproven);
-        for (const [email, role, reason] of [
-            [`ada-${crypto.randomUUID()}@${domain}`, 'admin', 'An admin signs in with a password, so set one'],
-            [
-                `ivo-${crypto.randomUUID()}@${unproven}`,
-                'member',
-                'Without a password, the address must be on a single sign-on domain',
-            ],
-            [`j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
+        for (const [email, role] of [
+            [`ada-${crypto.randomUUID()}@${domain}`, 'admin'],
+            [`ivo-${crypto.randomUUID()}@${unproven}`, 'member'],
+            [`j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`, 'member'],
             // A Kelvin sign would lower-case to a plain k, so the address is checked as it was typed.
-            [`${String.fromCharCode(0x212a)}ai-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
-            [`kai+x-${crypto.randomUUID()}@${domain}`, 'member', NOT_PLAIN],
+            [`${String.fromCharCode(0x212a)}ai-${crypto.randomUUID()}@${domain}`, 'member'],
+            [`kai+x-${crypto.randomUUID()}@${domain}`, 'member'],
         ]) {
             const res = await createMember({ name: 'Refused', email, role });
-            expect({ email, status: res.status, reason: await res.text() }).toEqual({ email, status: 400, reason });
+            expect({ email, status: res.status, reason: await res.text() }).toEqual({
+                email,
+                status: 400,
+                reason: SSO_ONLY,
+            });
             expect(await getUserByEmail(email)).toBeNull();
         }
     });

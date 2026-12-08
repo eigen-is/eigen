@@ -50,9 +50,9 @@ export function requireMailEnabled(): void {
     if (!isMailAppEnabled()) throw new ApiError(403, 'Mail is turned off on this server');
 }
 
-// A member on a sign-in provider's domain has an account here but no mailbox, and a guest has neither.
+// A member on a sign-in provider's domain has no mailbox here, and a guest's address is never on the mail domain.
 export function requireMailbox(user: User): void {
-    if (isGuest(user) || !isHostedAddress(user.email)) throw new ApiError(403, 'This account has no mailbox here');
+    if (!isHostedAddress(user.email)) throw new ApiError(403, 'This account has no mailbox here');
 }
 
 export async function requireTeamAccess(userId: string, teamId: string): Promise<'admin' | 'member'> {
