@@ -1,12 +1,12 @@
 // A member's account and their role in the default org. createMember makes every member account, such as setup's
 // first admin, a waitlist registration or one an admin adds in Admin, through better-auth so its user hooks join the
-// org. One an admin adds on a sign-on domain may have no password and sign in by SSO alone. allowSso gives the mark
+// org. One an admin adds on an SSO domain may have no password and sign in by SSO alone. allowSso gives the mark
 // that lets a member's first SSO sign-in link them, and setMemberRole is the one write of a member's role. An admin
 // signs in with a password alone, so promotionNeedsPassword says when making someone an admin must set one first.
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
-import { addressDomain, FIELD_MESSAGES, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
@@ -18,6 +18,9 @@ import type { User } from './user';
 import { getOrgRole } from './user';
 
 type Login = { userId: string; providerId: string; hasPassword: boolean };
+
+const SSO_MEMBERS_ONLY =
+    'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores';
 
 // A member without a password signs in only by SSO, which takes a plain address alone, and the mark lets their first
 // sign-in open the account. The address is checked as typed, before lower-casing.
@@ -36,12 +39,7 @@ export async function createMember({
     const address = typed.toLowerCase();
     if (!validateEmailAddress(address)) throw new ApiError(400, `${address} is not a valid email address`);
     if (password !== undefined) await checkPasswordLength(password);
-    else if (role === 'admin') throw new ApiError(400, 'An admin signs in with a password, so set one');
-    else if (!provenSsoDomains().includes(addressDomain(address))) {
-        throw new ApiError(400, 'Without a password, the address must be on a single sign-on domain');
-    } else if (!isSsoAddress(typed)) {
-        throw new ApiError(400, FIELD_MESSAGES.ssoAddress);
-    }
+    else if (!canUseSso(role, typed, new Set(provenSsoDomains()))) throw new ApiError(400, SSO_MEMBERS_ONLY);
     const { user } = await auth.api.createMember({ body: { name, email: address, password } });
     if (password === undefined) allowSso([user.id]);
     if (role === 'admin') await setMemberRole(user, 'admin');
@@ -65,12 +63,7 @@ export function allowSso(userIds: readonly string[]): void {
     const qualified = new Set(
         members.flatMap((row) => (canUseSso(row.role, row.email, provenDomains) ? [row.id] : [])),
     );
-    if (!userIds.every((id) => qualified.has(id))) {
-        throw new ApiError(
-            400,
-            "Only members who are neither an admin nor the owner, on a proven sign-in provider's domain, can use SSO",
-        );
-    }
+    if (!userIds.every((id) => qualified.has(id))) throw new ApiError(400, SSO_MEMBERS_ONLY);
     db.update(userTable)
         .set({ emailVerified: true })
         .where(inArray(userTable.id, [...userIds]))
@@ -93,7 +86,10 @@ export async function setMemberRole(target: User, role: AssignableRole, password
         throw new ApiError(400, 'A password is set only when someone is made an admin');
     }
     if (role === 'admin' && password === undefined && promotionNeedsPassword(getLogins(target.id))) {
-        throw new ApiError(400, 'An admin signs in with a password, so set one for this person first');
+        throw new ApiError(
+            400,
+            'An admin signs in only with a password, so make this person an admin with a new password',
+        );
     }
     if (password !== undefined) await resetUserPassword(target, password);
     const db = getAuthDrizzleDb();

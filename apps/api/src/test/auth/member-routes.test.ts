@@ -22,7 +22,7 @@ import { setOrgRole } from '../sso-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';
-const NEEDS_PASSWORD = 'An admin signs in with a password, so set one for this person first';
+const NEEDS_PASSWORD = 'An admin signs in only with a password, so make this person an admin with a new password';
 
 function address(local: string): string {
     return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
@@ -108,7 +108,9 @@ describe('the member routes', () => {
             const email = address('no-password');
             const res = await create(admin.sessionToken, { name: 'No Password', email, role: 'member' });
             expect(res.status).toBe(400);
-            expect(await res.text()).toBe('Without a password, the address must be on a single sign-on domain');
+            expect(await res.text()).toBe(
+                'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores',
+            );
             expect(await getUserByEmail(email)).toBeNull();
         });
 
