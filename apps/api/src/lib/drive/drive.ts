@@ -293,7 +293,7 @@ export class Drive {
         return this.getMount(mountId).getBreadcrumb(pathId);
     }
 
-    public async breadCrumbs(mountId: string, pathIds: string[]): Promise<DrivePath[][]> {
+    public async breadCrumbs(mountId: string, pathIds: readonly string[]): Promise<DrivePath[][]> {
         return this.getMount(mountId).getBreadcrumbs(pathIds);
     }
 
