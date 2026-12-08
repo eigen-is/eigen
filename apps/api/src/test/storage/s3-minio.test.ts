@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
@@ -563,22 +564,36 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         expect(await mount.storage.exists(storageKey)).toBe(false);
     });
 
-    // A copy reads an object through an S3File and hashes it on its way, so the copy's row names its own bytes.
-    test('a copy of a file holds the hash and size of its bytes', async () => {
-        const data = Buffer.from('copied-from-s3');
-        const fileId = await seedFile(mount, rootId, 'copy-source.txt', 'text/plain', data.length, data);
+    // A copy inside the mount's bucket is made by the bucket, signed for a key that needs encoding, and never read here.
+    test('a copy of a file is made by the bucket and holds the hash and size of its bytes', async () => {
+        const data = Buffer.from('copied-in-s3');
+        const fileId = await seedFile(mount, rootId, "odd.é+ (1)!'", 'text/plain', data.length, data);
         createdKeys.push(await mount.getStorageKey(fileId));
         const tree = await mount.listCopy(await mount.getActivePath(fileId));
-        const { path: copied } = await mount.copyPath(mount, tree, rootId, 'copy-target.txt', discard, TEST_ACTOR);
+        const read = spyOn(mount, 'readFile');
+        let copied: DrivePath;
+        try {
+            ({ path: copied } = await mount.copyPath(mount, tree, rootId, 'odd copy.é+ (1)!', discard, TEST_ACTOR));
+            expect(read).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+        }
         createdKeys.push(await mount.getStorageKey(copied.id));
-
         const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
-        expect(new TextDecoder().decode(bytes)).toBe('copied-from-s3');
+        expect(new TextDecoder().decode(bytes)).toBe('copied-in-s3');
         expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
     });
 
-    // A staged copy the bucket has not acknowledged is a local file, so a copy takes it as it is with its row's hash.
-    test('a copy of a file whose newer bytes are still staged copies those bytes', async () => {
+    test('a copy of an object that is gone answers 410', async () => {
+        const storage = new S3Storage(s3Config);
+        await expect(storage.copy('direct/never-written.txt', 'direct/never-copied.txt')).rejects.toMatchObject({
+            status: 410,
+        });
+        expect(await storage.exists('direct/never-copied.txt')).toBe(false);
+    });
+
+    // A staged copy may hold other bytes than the row's hash names, so the copy hashes the bytes it takes.
+    test('a copy of a file whose newer bytes are still staged copies and hashes those bytes', async () => {
         const data = Buffer.from('stored-bytes');
         const fileId = await seedFile(mount, rootId, 'staged-source.txt', 'text/plain', data.length, data);
         const storageKey = await mount.getStorageKey(fileId);
@@ -588,7 +603,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const staged = Buffer.from('staged-newer-bytes');
         const stagingPath = queue.newStagingPath();
         await Bun.write(stagingPath, staged);
-        setFileSize(mount, fileId, { size: staged.length, hash: sha256(staged) });
+        setFileSize(mount, fileId, { size: staged.length, hash: sha256(Buffer.from('other-bytes')) });
         const tree = await mount.listCopy(await mount.getActivePath(fileId));
         queue.enqueueStaged(storageKey, stagingPath, false);
         const { path: copied } = await mount.copyPath(mount, tree, rootId, 'staged-target.txt', discard, TEST_ACTOR);

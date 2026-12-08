@@ -535,6 +535,22 @@ export class Mount {
         );
     }
 
+    // A copy of the object at `sourceKey`, made by the storage itself where it can, such as inside one bucket.
+    public async createFileCopy(
+        parentId: string,
+        name: string,
+        mimeType: string,
+        size: number,
+        hash: string,
+        sourceKey: string,
+    ): Promise<string> {
+        const copy = this.storage.copy?.bind(this.storage);
+        if (!copy) throw new Error(`[Mount] ${this.id}: its storage cannot copy an object`);
+        return this.insertFile(parentId, validateName(name), mimeType, size, hash, (storageKey) =>
+            copy(sourceKey, storageKey),
+        );
+    }
+
     // An empty file row with no bytes yet, such as the one createDatabase then fills.
     public async touchFile(parentId: string, name: string, mimeType: string): Promise<string> {
         return this.insertFile(parentId, validateName(name), mimeType, 0, null, async () => {});
