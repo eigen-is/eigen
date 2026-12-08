@@ -1,7 +1,7 @@
 // Helpers a domain's change of a whole selection can share on the client, such as Mail's, Contacts' and Drive's.
 // inTurns sends it to a bulk route in turns of at most MAX_BULK_IDS ids, one after another, and gathers what failed
-// into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way for the patch a change writes
-// into the cache first, and isBulkChanging holds a refetch until the change is answered.
+// into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way for
+// the patch a change writes into the cache first, and isBulkChanging holds a refetch until the change is answered.
 
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
