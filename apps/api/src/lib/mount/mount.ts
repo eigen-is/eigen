@@ -340,7 +340,7 @@ export class Mount {
         return row ? this.toDrivePath(row) : null;
     }
 
-    // These two read synchronously, so a create can check a name and reserve it with no await in between.
+    // Synchronous, so a create can check a name and reserve it with no await in between.
     public hasLiveChild(parentId: string, name: string): boolean {
         return this.findLiveChild(parentId, name.normalize('NFC')) !== null;
     }
@@ -472,8 +472,8 @@ export class Mount {
         };
     }
 
-    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(), and on `local` a non-ASCII name
-    // also as the disk folds it.
+    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,
+    // such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
     private findLiveChild(parentId: string, name: string): typeof paths.$inferSelect | null {
         const row = this.db
             .select()
@@ -482,16 +482,7 @@ export class Mount {
                 and(eq(paths.parentId, parentId), sql`LOWER(${paths.name}) = LOWER(${name})`, isNull(paths.trashedAt)),
             )
             .get();
-        if (row) return row;
-        if (!this.isPathBased || !/\P{ASCII}/u.test(name)) return null;
-        const folded = foldName(name);
-        const match = this.db
-            .select({ id: paths.id, name: paths.name })
-            .from(paths)
-            .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
-            .all()
-            .find((sibling) => foldName(sibling.name) === folded);
-        return match ? (this.db.select().from(paths).where(eq(paths.id, match.id)).get() ?? null) : null;
+        return row ?? null;
     }
 
     // ---- Creating ----

@@ -32,6 +32,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Large selections in Contacts** — deleting or labeling thousands of selected contacts takes effect at once, and one message counts any that couldn't be changed. A contact changed on another device meanwhile is deleted instead of refused. Deleting a selection that holds your own card deletes the others and says your own card stays. Exporting a selection of every contact works at any size
 - **Large address books in Contacts** — a book of thousands of contacts opens and scrolls fast, and loads only the photos near the view
 - **Large selections in Drive** — moving, copying, trashing, restoring or deleting forever thousands of selected items goes through in one go, instead of changing only some of them
+- **Big folders in Drive** — moving or copying many items into a folder of thousands goes faster. On a Linux server, names that differ only in an accented letter's case, such as Ä.txt and ä.txt, can sit side by side
 - **Dragging between drives** — a folder in another drive, such as a team's, no longer lights up as a drop target, since a move stays in its drive. Use **Copy to…** instead
 - **Moving mail** — a folder you opened earlier, such as Spam, Archive or Trash, shows the messages you just moved there instead of waiting for a reload
 - **Dragging to a folder or label** — in Mail and Contacts, the whole row in the sidebar lights up as you drag onto it, not only its edge

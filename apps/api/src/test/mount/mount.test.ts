@@ -608,12 +608,12 @@ describe('Mount (local path-based storage)', () => {
         );
     });
 
-    test('getChildByName finds a non-ASCII cross-case sibling', async () => {
+    // A lookup compares as the unique index does, which folds ASCII case only, so it reads one row in a big folder.
+    test('getChildByName folds ASCII case only', async () => {
         const folderId = await mount.createFolder(rootId, 'UnicodeLookup');
-        const fileId = await seedFile(mount, folderId, 'Übung.txt', 'text/plain', 1, Buffer.from('u'));
-        const found = await mount.getChildByName(folderId, 'übung.txt');
-        expect(found).not.toBeNull();
-        expect(found!.id).toBe(fileId);
+        const fileId = await seedFile(mount, folderId, 'Übung.TXT', 'text/plain', 1, Buffer.from('u'));
+        expect((await mount.getChildByName(folderId, 'Übung.txt'))?.id).toBe(fileId);
+        expect(await mount.getChildByName(folderId, 'übung.txt')).toBeNull();
     });
 });
 
@@ -750,44 +750,39 @@ describe('Name validation', () => {
 describe('getUniqueFileName', () => {
     test('suffixes (2) when no numbered sibling exists', () => {
         const used = new Set(['other.txt']);
-        expect(getUniqueFileName('photo.jpg', used)).toBe('photo (2).jpg');
+        expect(getUniqueFileName('photo.jpg', (name) => used.has(name))).toBe('photo (2).jpg');
     });
 
     test('increments number for simple collision', () => {
         const used = new Set(['photo.jpg', 'photo (2).jpg']);
-        expect(getUniqueFileName('photo.jpg', used)).toBe('photo (3).jpg');
+        expect(getUniqueFileName('photo.jpg', (name) => used.has(name))).toBe('photo (3).jpg');
     });
 
     test('increments existing numbered file', () => {
         const used = new Set(['photo (3).jpg', 'photo (4).jpg']);
-        expect(getUniqueFileName('photo (3).jpg', used)).toBe('photo (5).jpg');
+        expect(getUniqueFileName('photo (3).jpg', (name) => used.has(name))).toBe('photo (5).jpg');
     });
 
     test('handles file without extension', () => {
         const used = new Set(['readme', 'readme (2)']);
-        expect(getUniqueFileName('readme', used)).toBe('readme (3)');
-    });
-
-    test('case-insensitive collision detection', () => {
-        const used = new Set(['photo (2).jpg']);
-        expect(getUniqueFileName('Photo.JPG', used)).toBe('Photo (3).JPG');
+        expect(getUniqueFileName('readme', (name) => used.has(name))).toBe('readme (3)');
     });
 
     test('handles many collisions', () => {
         const used = new Set<string>();
         for (let i = 2; i <= 51; i++) used.add(`file (${i}).txt`);
-        expect(getUniqueFileName('file.txt', used)).toBe('file (52).txt');
+        expect(getUniqueFileName('file.txt', (name) => used.has(name))).toBe('file (52).txt');
     });
 
     test('dotfile has no extension — suffix goes at the end', () => {
         const used = new Set(['.trash']);
-        expect(getUniqueFileName('.trash', used)).toBe('.trash (2)');
+        expect(getUniqueFileName('.trash', (name) => used.has(name))).toBe('.trash (2)');
     });
 
     test("trims the stem so the suffixed name still fits validateName's 255 bytes", () => {
         const long = `${'\u00e9'.repeat(125)}.txt`; // 250 + 4 = 254 bytes
         const used = new Set([long]);
-        const result = getUniqueFileName(long, used);
+        const result = getUniqueFileName(long, (name) => used.has(name));
         expect(result.endsWith(' (2).txt')).toBe(true);
         expect(Buffer.byteLength(result, 'utf8')).toBeLessThanOrEqual(255);
         expect(result.startsWith('\u00e9'.repeat(120))).toBe(true);

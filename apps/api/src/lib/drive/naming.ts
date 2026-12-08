@@ -6,26 +6,22 @@
 import type { Mount } from '../mount';
 import { foldName, MAX_NAME_BYTES } from '../mount/names';
 
-// The folder a create puts its item in, and how to read the names already in it. Both reads are
-// synchronous, so no other create can land between a read and the reservation that follows it.
+// The folder a create puts its item in, and whether a live child there has a name. The read is synchronous and
+// takes one row, so no other create lands between it and the reservation that follows, and a big folder stays quick.
 export type NameFolder = {
     ownerId: string;
     mountId: string;
     parentId: string;
-    // Whether a live child has this name. It reads one row, so a create into a big folder stays quick.
     isTaken: (name: string) => boolean;
-    // The name of every live child, read only when the wanted name is taken.
-    childNames: () => readonly string[];
 };
 
-// A folder of a mount, read through the mount's synchronous lookups.
+// A folder of a mount, read through the mount's synchronous name check.
 export function folderIn(mount: Mount, parentId: string): NameFolder {
     return {
         ownerId: mount.history.ownerId,
         mountId: mount.id,
         parentId,
         isTaken: (name) => mount.hasLiveChild(parentId, name),
-        childNames: () => mount.liveChildNames(parentId),
     };
 }
 
@@ -45,11 +41,8 @@ export async function withFreeName<T>(
     namesInFlight.set(key, inFlight);
 
     // No await from here to the add, so the pick and the reservation are one step.
-    let name = desired;
-    if (folder.isTaken(desired) || inFlight.has(foldName(desired))) {
-        const used = new Set([...folder.childNames().map(foldName), ...inFlight]);
-        name = getUniqueFileName(desired, used);
-    }
+    const taken = (name: string) => folder.isTaken(name) || inFlight.has(foldName(name));
+    const name = taken(desired) ? getUniqueFileName(desired, taken) : desired;
     const folded = foldName(name);
     inFlight.add(folded);
 
@@ -62,9 +55,8 @@ export async function withFreeName<T>(
     }
 }
 
-// The used names come folded with foldName, the fold of a case-insensitive disk. So the name picked here
-// is one the mount takes.
-export function getUniqueFileName(name: string, usedNames: ReadonlySet<string>): string {
+// The first numbered name that is not taken, such as `photo (2).jpg`.
+export function getUniqueFileName(name: string, isTaken: (candidate: string) => boolean): string {
     // A leading dot starts a dotfile, not an extension, the same as in buildStorageKey.
     const dotIndex = name.lastIndexOf('.');
     const ext = dotIndex > 0 ? name.slice(dotIndex) : '';
@@ -79,7 +71,7 @@ export function getUniqueFileName(name: string, usedNames: ReadonlySet<string>):
     do {
         counter++;
         const candidate = fitName(base, ` (${counter})${ext}`);
-        if (!usedNames.has(foldName(candidate))) {
+        if (!isTaken(candidate)) {
             return candidate;
         }
     } while (counter < 10000);

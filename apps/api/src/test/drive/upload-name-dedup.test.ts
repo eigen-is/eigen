@@ -92,7 +92,6 @@ describe('a name freed while another create runs in the folder', () => {
             mountId: MOUNT,
             parentId: folder.id,
             isTaken: () => false,
-            childNames: () => [],
         };
         const running = withFreeName(nameFolder, 'held.bin', () => held.promise);
         return {
@@ -135,7 +134,6 @@ describe('withFreeName', () => {
             mountId: MOUNT,
             parentId: crypto.randomUUID(),
             isTaken: () => false,
-            childNames: () => [],
         };
     }
 

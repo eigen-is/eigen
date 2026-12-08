@@ -1,15 +1,19 @@
 // A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
 // skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
 // through. A select-all used to send a request per path, and the rate limit refused the rest.
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { sql } from 'drizzle-orm';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import type { Mount } from '../../lib/mount';
+import { paths } from '../../lib/mount/schema';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -87,29 +91,6 @@ describe('A bulk move', () => {
         expect((await path(clash.id)).parentId).toBe(source.id);
     });
 
-    // On `local` the disk folds a non-ASCII case pair into one file, so the name check folds them too.
-    test('into a name the disk folds alike fails alone and moves no bytes, on a path-based mount', async () => {
-        const user = await createTestUserOnStorage('local-fullnames', 'Fold Move');
-        const home = await getHome(user.id);
-        const [mount] = home.drive.getMounts();
-        const root = await home.drive.getRootFolder(mount.id);
-        if (!root) throw new Error('no root');
-        const source = await home.drive.createFolder(mount.id, root.id, 'source', home.user);
-        const target = await home.drive.createFolder(mount.id, root.id, 'target', home.user);
-        const upload = (parentId: string, name: string) =>
-            home.drive.createFileFromData(mount.id, parentId, name, 'text/plain', Buffer.from(name), home.user);
-        const moved = await upload(source.id, 'Écran.txt');
-        await upload(target.id, 'écran.txt');
-
-        const { failed } = await home.drive.movePaths(mount.id, [moved.id], target.id, home.user);
-
-        expect(failed).toEqual([
-            { id: moved.id, message: 'A file or folder named "Écran.txt" already exists in this directory' },
-        ]);
-        expect(readdirSync(join(mount.dataDir, 'source'))).toEqual(['Écran.txt']);
-        expect(readdirSync(join(mount.dataDir, 'target'))).toEqual(['écran.txt']);
-    });
-
     test('a path the caller may not move fails alone, and the rest moves', async () => {
         const shared = await folder('move-shared');
         const target = await folder('move-shared-target');
@@ -158,6 +139,86 @@ describe('A bulk move', () => {
         expect((await move(tooMany)).status).toBe(422);
         expect((await move(['x'.repeat(256)])).status).toBe(422);
         expect((await driveTrash(alice.sessionToken, alice.id, MOUNT, tooMany)).status).toBe(422);
+    });
+});
+
+// A name is checked through the unique index on names, so a create or a move into a big folder reads one row, not
+// the folder. A non-ASCII name is no exception, on `local` too.
+describe('A name check in a big folder on a path-based mount', () => {
+    let home: Awaited<ReturnType<typeof getHome>>;
+    let mount: Mount;
+    let big: DrivePath;
+
+    beforeAll(async () => {
+        const user = await createTestUserOnStorage('local-fullnames', 'Big Folder');
+        home = await getHome(user.id);
+        [mount] = home.drive.getMounts();
+        const root = await home.drive.getRootFolder(mount.id);
+        if (!root) throw new Error('no root');
+        big = await home.drive.createFolder(mount.id, root.id, 'big', home.user);
+        const now = new Date();
+        const rows = Array.from({ length: 3000 }, (_, i) => ({
+            id: crypto.randomUUID(),
+            file: `Équipe ${i}.txt`,
+            name: `Équipe ${i}.txt`,
+            type: 'file' as const,
+            parentId: big.id,
+            ownerId: big.ownerId,
+            mimeType: 'text/plain',
+            createdAt: now,
+            updatedAt: now,
+        }));
+        for (let i = 0; i < rows.length; i += 500)
+            mount.db
+                .insert(paths)
+                .values(rows.slice(i, i + 500))
+                .run();
+    });
+
+    // Every statement SQLite prepares while fn runs. A mount's database wraps its client, so the spy sits on the class.
+    async function statementsOf(fn: () => unknown): Promise<string[]> {
+        const spy = spyOn(Database.prototype, 'prepare');
+        try {
+            await fn();
+            return spy.mock.calls.map(([query]) => query);
+        } finally {
+            spy.mockRestore();
+        }
+    }
+
+    const siblingList = /from "paths" where \("paths"\."parentId" = \? and "paths"\."trashedAt" is null\)$/;
+
+    test('looking up a non-ASCII name runs one statement on the unique index', async () => {
+        const seen = await statementsOf(() => mount.hasLiveChild(big.id, 'équipe x.txt'));
+
+        expect(seen).toHaveLength(1);
+        const plan = mount.db.all<{ detail: string }>(sql.raw(`EXPLAIN QUERY PLAN ${seen[0]}`));
+        expect(plan.map((row) => row.detail).join()).toContain('idx_paths_unique_active_name');
+    });
+
+    test('a bulk move of non-ASCII names into it reads no sibling list', async () => {
+        const root = await home.drive.getRootFolder(mount.id);
+        if (!root) throw new Error('no root');
+        const source = await home.drive.createFolder(mount.id, root.id, 'source', home.user);
+        const moved = await Promise.all(
+            ['Ölfarbe.txt', 'Ärger.txt', 'Été.txt'].map((name) =>
+                home.drive.createFileFromData(mount.id, source.id, name, 'text/plain', Buffer.from(name), home.user),
+            ),
+        );
+
+        let failed: BulkResult['failed'] = [];
+        const seen = await statementsOf(async () => {
+            ({ failed } = await home.drive.movePaths(
+                mount.id,
+                moved.map((m) => m.id),
+                big.id,
+                home.user,
+            ));
+        });
+
+        expect(failed).toEqual([]);
+        expect(seen.filter((query) => siblingList.test(query))).toEqual([]);
+        expect(readdirSync(join(mount.dataDir, 'big')).sort()).toEqual(['Ärger.txt', 'Été.txt', 'Ölfarbe.txt'].sort());
     });
 });
 

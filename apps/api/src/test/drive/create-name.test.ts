@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home/get-home';
+import type { Mount } from '../../lib/mount';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestUserOnStorage, driveGet, drivePost, getTestContext } from '../setup';
 
@@ -60,20 +63,74 @@ describe('Drive.create stem validation', () => {
     });
 });
 
-// On `local` the disk folds more than lower case does, such as ß onto ss. An upload's unique name must
-// skip a suffix whose fold is taken, or the mount refuses the name it picked.
-describe('an upload beside a name the disk folds alike', () => {
-    test('gets the next free suffix instead of a 409', async () => {
-        const user = await createTestUserOnStorage('local-fullnames', 'Fold Upload');
-        const home = await getHome(user.id);
-        const [mount] = home.drive.getMounts();
+// A name is checked as the unique index on names compares, with SQLite's LOWER(), which folds ASCII only. So `Ä.txt`
+// beside `ä.txt` passes the table, and on `local` the disk decides: a disk that folds case has one file for both
+// names, so the write answers 409 and leaves the first file, and a case-sensitive one keeps two files.
+describe("names that differ only in a non-ASCII letter's case", () => {
+    let home: Awaited<ReturnType<typeof getHome>>;
+    let mount: Mount;
+    let rootId: string;
+    let diskFoldsCase: boolean;
+
+    beforeAll(async () => {
+        const user = await createTestUserOnStorage('local-fullnames', 'Accent Case');
+        home = await getHome(user.id);
+        [mount] = home.drive.getMounts();
         const root = await home.drive.getRootFolder(mount.id);
         if (!root) throw new Error('no root');
-        const upload = (name: string) =>
-            home.drive.createFileFromData(mount.id, root.id, name, 'text/plain', Buffer.from(name), home.user);
-        await upload('Straße.txt');
-        await upload('STRASSE (2).txt');
+        rootId = root.id;
+        writeFileSync(join(mount.dataDir, 'probe-Ä'), '');
+        diskFoldsCase = existsSync(join(mount.dataDir, 'probe-ä'));
+        rmSync(join(mount.dataDir, 'probe-Ä'));
+    });
 
-        expect((await upload('Straße.txt')).name).toBe('Straße (3).txt');
+    function upload(parentId: string, name: string, bytes: string): Promise<DrivePath> {
+        return home.drive.createFileFromData(mount.id, parentId, name, 'text/plain', Buffer.from(bytes), home.user);
+    }
+
+    // A file named `Ä.txt` holding `second`, in a folder of its own.
+    async function elsewhere(): Promise<DrivePath> {
+        const source = await home.drive.createFolder(mount.id, rootId, crypto.randomUUID(), home.user);
+        return upload(source.id, 'Ä.txt', 'second');
+    }
+
+    // Each puts a file named `Ä.txt` holding `second` into a folder that holds `ä.txt`. The restore's twin is
+    // trashed from that folder before `ä.txt` lands.
+    const writes: Record<string, (folderId: string, trashedId: string) => Promise<unknown>> = {
+        create: (folderId) => upload(folderId, 'Ä.txt', 'second'),
+        copy: async (folderId) =>
+            home.drive.receiveCopy(mount.id, folderId, mount, await elsewhere(), home.user, undefined),
+        rename: async (folderId) => {
+            const other = await upload(folderId, 'other.txt', 'second');
+            return home.drive.renamePath(mount.id, other.id, 'Ä.txt', home.user);
+        },
+        move: async (folderId) => home.drive.movePath(mount.id, (await elsewhere()).id, folderId, home.user),
+        restore: (_, trashedId) => home.drive.restorePath(mount.id, trashedId, home.user),
+    };
+
+    test.each(Object.keys(writes))('a %s of Ä.txt beside ä.txt follows the disk', async (kind) => {
+        const folder = await home.drive.createFolder(mount.id, rootId, `twins-${kind}`, home.user);
+        const trashed = await upload(folder.id, 'Ä.txt', 'second');
+        await home.drive.deletePath(mount.id, trashed.id, home.user);
+        const first = await upload(folder.id, 'ä.txt', 'first');
+
+        const outcome = await writes[kind](folder.id, trashed.id).then(
+            () => 200,
+            (e: { status: number }) => e.status,
+        );
+
+        const twins = (await home.drive.getFolderContents(mount.id, folder.id)).filter(
+            (p) => p.name.toLowerCase() === 'ä.txt',
+        );
+        expect(await (await home.drive.downloadFile(mount.id, first.id))?.text()).toBe('first');
+        if (diskFoldsCase) {
+            expect(outcome).toBe(409);
+            expect(twins.map((p) => p.name)).toEqual(['ä.txt']);
+        } else {
+            expect(outcome).toBe(200);
+            expect(twins.map((p) => p.name).sort()).toEqual(['Ä.txt', 'ä.txt']);
+            const twin = twins.find((p) => p.name === 'Ä.txt');
+            expect(twin && (await (await home.drive.downloadFile(mount.id, twin.id))?.text())).toBe('second');
+        }
     });
 });
