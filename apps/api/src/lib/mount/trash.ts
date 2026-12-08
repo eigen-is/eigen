@@ -21,12 +21,11 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
 
     return mount.withPathLock(pathId, () =>
         mount.withTreeExclusive(async () => {
-            // Read under the lock: a move while this waited would leave a stale trashedFrom, and a second
-            // trash of one item would record the mount root as its original folder.
+            // Read under the lock, so a second trash of one item finds it in trash.
             const item = await mount.getActivePath(pathId);
 
-            // Not updatePath(), which checks the name against live siblings and renames storage. A
-            // trash wants neither.
+            // Not updatePath(), which checks the name against live siblings and renames storage. A trash wants
+            // neither. Off `local` a move takes no lock, so trashedFrom takes the parentId the row has at this write.
             const now = new Date();
             const writeRow = async (file?: string): Promise<void> => {
                 mount.db.transaction((tx) =>
@@ -35,7 +34,7 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
                             .update(paths)
                             .set({
                                 trashedAt: now,
-                                trashedFrom: item.parentId,
+                                trashedFrom: sql`${paths.parentId}`,
                                 parentId: root.id,
                                 ...(file !== undefined && { file }),
                                 updatedAt: now,

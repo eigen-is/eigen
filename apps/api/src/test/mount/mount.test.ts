@@ -1369,6 +1369,37 @@ describe('restorePath (local-key storage)', () => {
         expect(restored.parentId).toBe(folderId);
     });
 
+    // Off `local` no lock keeps a move away from a trash of the same item. The move starts at every microtask of the
+    // trash, and a trigger records the folder the row was in when its trash wrote it, the one a restore goes back to.
+    test('a restore after a trash raced a move lands in the folder the item was trashed from', async () => {
+        mount.db.run(sql.raw('CREATE TABLE trashed_in (id TEXT PRIMARY KEY, parentId TEXT)'));
+        mount.db.run(
+            sql.raw(
+                `CREATE TRIGGER log_trashed_in AFTER UPDATE ON paths WHEN OLD.trashedFrom IS NULL AND NEW.trashedFrom IS NOT NULL
+                BEGIN INSERT INTO trashed_in VALUES (NEW.id, OLD.parentId); END`,
+            ),
+        );
+        try {
+            for (let ticks = 0; ticks < 60; ticks++) {
+                const a = await mount.createFolder(rootId, `TrashRace-${ticks}-a`);
+                const b = await mount.createFolder(rootId, `TrashRace-${ticks}-b`);
+                const f = await seedFile(mount, a, 'f.bin', 'application/octet-stream', 5, Buffer.from('12345'));
+
+                const trashing = mount.trashPath(f);
+                for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+                await Promise.allSettled([trashing, mount.updatePath(f, { parentId: b })]);
+                const trashedIn = mount.db.all<{ parentId: string }>(
+                    sql`SELECT parentId FROM trashed_in WHERE id = ${f}`,
+                )[0]?.parentId;
+
+                expect([ticks, (await mount.restorePath(f)).parentId]).toEqual([ticks, trashedIn]);
+            }
+        } finally {
+            mount.db.run(sql.raw('DROP TRIGGER log_trashed_in'));
+            mount.db.run(sql.raw('DROP TABLE trashed_in'));
+        }
+    });
+
     test('restore a folder clears flags on folder and non-independently-trashed descendants', async () => {
         const folderId = await mount.createFolder(rootId, 'RestoreFolderDeep');
         const subId = await mount.createFolder(folderId, 'Sub');
