@@ -1024,14 +1024,7 @@ export class Mount {
                 const etag = computeEtag(await this.getActivePath(pathId));
                 if (ifMatch !== undefined && !matchesIfMatch(ifMatch, etag)) throw new StaleWriteError(etag);
                 const storageKey = await this.getStorageKey(pathId);
-                if (this.uploadQueue?.owesUpload(storageKey)) {
-                    // The temp stays for the thumbnail, so the queue gets a copy.
-                    const staging = this.uploadQueue.newStagingPath();
-                    await fs.promises.copyFile(this.getTempPath(tempId), staging);
-                    this.uploadQueue.enqueueStaged(storageKey, staging, false);
-                } else {
-                    await this.uploadFromTemp(storageKey, tempId);
-                }
+                await this.uploadFromTemp(storageKey, tempId);
 
                 const row = await this.db
                     .select({ name: paths.name, mimeType: paths.mimeType })

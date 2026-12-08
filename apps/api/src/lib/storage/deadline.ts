@@ -1,6 +1,6 @@
 // The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a body
 // that stops delivering bytes and on a PUT, and a few retries of a read or a copy the provider shed. The storage
-// backends and a mount's reads go through here, such as storageRead for a HEAD or a copy inside the bucket and
+// backends and a mount's reads go through here, such as storageRequest for a HEAD or a copy inside the bucket and
 // streamStorageFile for a body, and so do the writers that hash a body while they stream it to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -70,15 +70,15 @@ const TRANSIENT_S3_CODES = new Set([
 // Bun's S3Client never retries a read, and a provider shedding load (Hetzner's 503 SlowDown) answers the same
 // request a second later; a copy to a fresh key can be sent again too. A wait stops at the signal, and the last
 // failure is what the caller sees.
-async function retryStorageRead<T>(
+async function retryStorageRequest<T>(
     op: string,
     key: string,
-    read: () => Promise<T>,
+    send: () => Promise<T>,
     { signal, canRetry }: { signal?: AbortSignal; canRetry?: () => boolean } = {},
 ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
         try {
-            return await read();
+            return await send();
         } catch (error) {
             const code = causeCode(error);
             const wait = RETRY_WAITS_MS[attempt - 1];
@@ -100,13 +100,13 @@ async function retryStorageRead<T>(
 }
 
 // A metadata read or a copy: every attempt inside one deadline, whose signal each attempt gets.
-export function storageRead<T>(
+export function storageRequest<T>(
     op: string,
     key: string,
-    read: (deadline: AbortSignal) => Promise<T>,
+    send: (deadline: AbortSignal) => Promise<T>,
     ms = STORAGE_TIMEOUT_MS,
 ): Promise<T> {
-    return withStorageDeadline((signal) => retryStorageRead(op, key, () => read(signal), { signal }), ms);
+    return withStorageDeadline((signal) => retryStorageRequest(op, key, () => send(signal), { signal }), ms);
 }
 
 // consumeStream over a StorageFile, under the storage idle deadline. A GET that failed before its first byte is
@@ -126,7 +126,7 @@ export function streamStorageFile(
             },
             { ...opts, idleMs: STORAGE_TIMEOUT_MS },
         );
-    return retryStorageRead('read', file.name ?? '', read, { signal: opts.signal, canRetry: () => !started });
+    return retryStorageRequest('read', file.name ?? '', read, { signal: opts.signal, canRetry: () => !started });
 }
 
 // file.arrayBuffer() as a storage read, for a body held whole in memory.

@@ -72,7 +72,16 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     return size;
 }
 
+// A key the queue owes an upload goes through the queue, which lands one key's uploads in order: a direct PUT could
+// land before an older one still on its way. The queue gets a copy, as the caller may still read the temp.
 export async function uploadFromTemp(mount: Mount, storageKey: string, tempId: string): Promise<void> {
+    const queue = mount.uploadQueue;
+    if (queue?.owesUpload(storageKey)) {
+        const staging = queue.newStagingPath();
+        await fs.promises.copyFile(mount.getTempPath(tempId), staging);
+        queue.enqueueStaged(storageKey, staging, false);
+        return;
+    }
     const start = Bun.nanoseconds();
     const size = await mount.storage.write(storageKey, Bun.file(mount.getTempPath(tempId)));
     const ms = (Bun.nanoseconds() - start) / 1_000_000;
