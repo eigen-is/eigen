@@ -216,7 +216,7 @@ describe('Drive.uploadFiles under degraded storage', () => {
 
 describe('Drive.writeFileContent overtaken by a trash', () => {
     // Off `local` a trash of a folder above takes no lock the overwrite holds, so the PUT lands in the trashed file.
-    test('a save whose folder is trashed during its PUT succeeds and tells nobody', async () => {
+    test('a save whose folder is trashed during its PUT succeeds and tells those who see the trash', async () => {
         const folderId = await mount.createFolder(rootId, 'Overtaken');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
         const sse = await collectSSE(ownerId);
@@ -233,7 +233,7 @@ describe('Drive.writeFileContent overtaken by a trash', () => {
             fault.parkWrites = false;
             sse.stop();
         }
-        expect(sse.events.some((e) => e.type === SSEventType.DRIVE_FILE_UPLOADED)).toBe(false);
+        expect(sse.events.some((e) => e.type === SSEventType.DRIVE_FILE_UPLOADED)).toBe(true);
         expect(await (await mount.readFile(fileId))?.text()).toBe('newer');
     });
 });

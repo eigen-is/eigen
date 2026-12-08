@@ -526,11 +526,9 @@ export class Drive {
             return mount.writeFileFromTemp(pathId, tempId, size, hash, ifMatch);
         });
 
-        // A save a trash overtook still landed, but a file in the trash is its owner's alone, so nobody hears of it.
-        // A delete during or right after the write is a 404.
+        // A save that a trash overtook still landed, so only a delete during or right after the write is a 404.
         const updated = await mount.getPath(pathId);
         if (!updated) throw new ApiError(404, 'Path not found');
-        if (updated.trashedAt) return { path: committed, etag: computeEtag(committed) };
         const members = this.membersToTell(mountId, pathId);
         this.emit(SSEventType.DRIVE_FILE_UPLOADED, updated, { members });
         await this.recordFileEvent(
