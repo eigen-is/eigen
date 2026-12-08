@@ -141,9 +141,9 @@ export function DriveTable({
     const headerHeight = listRef.current?.offsetTop ?? 0;
     const { virtualizer, rows, spacerStyle, rowProps } = useListVirtualizer({
         items,
-        getId: (item) => item.id,
+        getKey: (item) => item.id,
         scrollRef: containerRef,
-        rowHeight: ROW_HEIGHT,
+        estimateSize: () => ROW_HEIGHT,
         scrollMargin: headerHeight,
         scrollPaddingStart: headerHeight,
     });

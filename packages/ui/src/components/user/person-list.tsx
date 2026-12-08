@@ -15,8 +15,9 @@ import { useMemo, useRef } from 'react';
 import { ContextMenuAnchor, ContextMenuButton } from '../context-menu';
 import { USER_ITEM_AVATAR_SIZE } from './user-item';
 
-// A first guess only: every row is measured, and a letter's first row carries its header.
+// First guesses only, as every row is measured. A letter's first row carries its header too.
 const ROW_HEIGHT = 60;
+const HEADER_HEIGHT = 37;
 
 type PersonListProps<T> = {
     items: readonly T[];
@@ -66,6 +67,8 @@ export function PersonList<T>({
         const query = searchQuery.toLowerCase();
         return sorted.filter((item) => getSearchFields(item).some((field) => field.toLowerCase().includes(query)));
     }, [items, searchQuery, getName, getSearchFields]);
+    const letters = useMemo(() => visible.map((item) => alphaGroupKey(getName(item))), [visible, getName]);
+    const startsLetter = (index: number) => index === 0 || letters[index - 1] !== letters[index];
 
     // The open row is looked up in all items, so a search that hides it doesn't count as closing it.
     const openItem = activeId === undefined ? undefined : items.find((item) => getId(item) === activeId);
@@ -77,9 +80,9 @@ export function PersonList<T>({
 
     const { virtualizer, rows, spacerStyle, rowProps } = useListVirtualizer({
         items: visible,
-        getId,
+        getKey: (item, index) => (startsLetter(index) ? `${getId(item)}:letter` : getId(item)),
         scrollRef: listRef,
-        rowHeight: ROW_HEIGHT,
+        estimateSize: (index) => (startsLetter(index) ? ROW_HEIGHT + HEADER_HEIGHT : ROW_HEIGHT),
     });
 
     const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
@@ -111,12 +114,9 @@ export function PersonList<T>({
                     {rows.map((row) => {
                         const item = visible[row.index];
                         const id = getId(item);
-                        const letter = alphaGroupKey(getName(item));
-                        const startsLetter =
-                            row.index === 0 || alphaGroupKey(getName(visible[row.index - 1])) !== letter;
                         return (
                             <div key={id} {...rowProps(row)}>
-                                {startsLetter && (
+                                {startsLetter(row.index) && (
                                     <div
                                         className={cn(
                                             'flex items-center app-gutter-x py-2 bg-muted/50',
@@ -129,7 +129,7 @@ export function PersonList<T>({
                                                 'h-auto text-center text-sm font-medium',
                                             )}
                                         >
-                                            {letter}
+                                            {letters[row.index]}
                                         </h2>
                                     </div>
                                 )}
