@@ -13,7 +13,7 @@ import { resolveReferences } from '../user/references';
 export function buildDriveEvent(
     type: SSEventDrive['type'],
     path: SSEventDrive['path'],
-    oldParentId?: string,
+    oldParentId?: string | null,
 ): SSEventDrive {
     const { ownerId, mountId, id, parentId, mimeType } = path;
     return {

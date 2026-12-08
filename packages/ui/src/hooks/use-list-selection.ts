@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type UseListSelectionOptions<T> = {
-    items: T[];
+    items: readonly T[];
     getId: (item: T) => string;
     // The row whose detail the page has open, for a list where a click opens a row. The click also
     // selected that row. So when the detail closes and that row is the whole selection, the selection
@@ -23,7 +23,7 @@ export type UseListSelectionReturn<T> = {
     toggle: (id: string) => void;
     selectRange: (toId: string) => void;
     selectAll: () => void;
-    setSelection: (ids: string[]) => void;
+    setSelection: (ids: readonly string[]) => void;
     clearSelection: () => void;
     handleItemClick: (id: string, e: React.MouseEvent) => void;
 };
@@ -85,7 +85,7 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
     }, [items, getId]);
 
     // Set the whole selection to an explicit subset (leaves the anchor untouched, like selectAll).
-    const setSelection = useCallback((ids: string[]) => {
+    const setSelection = useCallback((ids: readonly string[]) => {
         setSelectedIds(new Set(ids));
     }, []);
 

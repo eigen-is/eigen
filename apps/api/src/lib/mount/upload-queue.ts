@@ -9,6 +9,7 @@ import { and, asc, eq, lte } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { settlesWithin } from '../../utils/timing';
 import type { StorageBackend } from '../storage';
+import { UPLOAD_PUT_TIMEOUT_MS } from '../storage';
 import { isSqliteFile } from './helpers';
 import type * as schema from './schema';
 import { pendingUploads } from './schema';
@@ -19,10 +20,6 @@ type Db = BunSQLiteDatabase<typeof schema>;
 // PUTs of one key that timed out but may still land. `lastAcked` is sent again over a late landing, with its
 // `isDatabase` kind.
 type OrphanState = { count: number; canceled: boolean; isDatabase: boolean; lastAcked?: Buffer };
-
-// A request lost in the network would otherwise never end and keep its place in the destination's limit; four hangs
-// would stop every mount sharing it. Long enough that a slow PUT completes.
-export const UPLOAD_PUT_TIMEOUT_MS = 120_000;
 
 type UploadQueueDeps = {
     // The mount's metadata.db, which holds the pending_uploads table.
@@ -53,11 +50,11 @@ export class UploadQueue {
     // The keys whose PUT runs, and whether cancel() ran during it. Only that cancel deletes a landed object: a row gone
     // for another reason, such as a second queue on the same metadata.db, can still be named by a live file.
     private readonly putting = new Map<string, { canceled: boolean }>();
-    // Timed-out PUTs that may still land in the bucket later (see trackOrphan). Memory is enough: a
-    // request dies with its process, and close() waits for those still live before a mount reopens.
+    // Timed-out PUTs that may still land in the bucket later. Memory is enough: a request dies with its process,
+    // and close() waits for those still live before a mount reopens.
     private readonly orphans = new Map<string, OrphanState>();
-    // Every PUT still on the wire, timed-out ones included until the queue gives up on them (see
-    // trackOrphan). close() waits for them, and while there is one the queue holds its Home.
+    // Every PUT still on the wire, timed-out ones included until the queue gives up on them. close() waits for them,
+    // and while there is one the queue holds its Home.
     private readonly liveWrites = new Set<Promise<number>>();
     // The one Home hold for all of liveWrites, as the WebDAV locks keep one for all their locks.
     private releaseHold: (() => void) | undefined;
@@ -134,6 +131,12 @@ export class UploadQueue {
             .where(eq(pendingUploads.storageKey, storageKey))
             .get();
         return row ? this.resolveStagingPath(row.stagingPath) : null;
+    }
+
+    // A pending or timed-out PUT of storageKey would land over a direct write of the key, so such a write goes through
+    // the queue, which lands the uploads of one key in order.
+    public owesUpload(storageKey: string): boolean {
+        return this.getPendingStagingPath(storageKey) !== null || this.orphans.has(storageKey);
     }
 
     // isDatabase says what the copy holds: a managed database gets the SQLite header check before its PUT, a plain file
@@ -270,7 +273,7 @@ export class UploadQueue {
             return;
         }
         // The orphans of this key when the PUT starts. If they all settle during the PUT, nobody knows
-        // whether a landed one committed before or after it (see the ack below).
+        // whether a landed one committed before or after it.
         const orphansAtStart = this.orphans.get(storageKey);
         const put = { canceled: false };
         this.putting.set(storageKey, put);

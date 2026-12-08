@@ -6,9 +6,10 @@ import type { TestUser } from '../setup';
 import {
     authedRequest,
     createTestUserOnStorage,
-    driveDelete,
     driveGet,
     drivePost,
+    driveRestore,
+    driveTrash,
     driveUpload,
     driveUploadMultiple,
     TEST_PNG_BYTES,
@@ -91,7 +92,6 @@ describe('a name freed while another create runs in the folder', () => {
             mountId: MOUNT,
             parentId: folder.id,
             isTaken: () => false,
-            childNames: () => [],
         };
         const running = withFreeName(nameFolder, 'held.bin', () => held.promise);
         return {
@@ -106,7 +106,7 @@ describe('a name freed while another create runs in the folder', () => {
     test('an upload, trashed and uploaded again, keeps its name', async () => {
         const folder = await busyFolder();
         const first = await driveUpload(user.sessionToken, user.id, MOUNT, folder.id, new File(['1'], 'x.txt'));
-        await driveDelete(user.sessionToken, user.id, MOUNT, `path/${first.id}`);
+        await driveTrash(user.sessionToken, user.id, MOUNT, [first.id]);
         const second = await driveUpload(user.sessionToken, user.id, MOUNT, folder.id, new File(['2'], 'x.txt'));
         expect(second.name).toBe('x.txt');
         await folder.release();
@@ -115,10 +115,8 @@ describe('a name freed while another create runs in the folder', () => {
     test('an upload, trashed and restored, keeps its name', async () => {
         const folder = await busyFolder();
         const uploaded = await driveUpload(user.sessionToken, user.id, MOUNT, folder.id, new File(['1'], 'x.txt'));
-        await driveDelete(user.sessionToken, user.id, MOUNT, `path/${uploaded.id}`);
-        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/${MOUNT}/trash/${uploaded.id}/restore`, {
-            method: 'POST',
-        });
+        await driveTrash(user.sessionToken, user.id, MOUNT, [uploaded.id]);
+        const res = await driveRestore(user.sessionToken, user.id, MOUNT, [uploaded.id]);
         expect(res.status).toBe(200);
         expect((await driveGet<DrivePath>(user.sessionToken, user.id, MOUNT, `path/${uploaded.id}`)).name).toBe(
             'x.txt',
@@ -136,7 +134,6 @@ describe('withFreeName', () => {
             mountId: MOUNT,
             parentId: crypto.randomUUID(),
             isTaken: () => false,
-            childNames: () => [],
         };
     }
 

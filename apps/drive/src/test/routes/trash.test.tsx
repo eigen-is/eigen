@@ -73,7 +73,7 @@ mock.module('@workspace/lib/public', () => ({
 }));
 
 // The server behind the page's writes: the viewer has two mounts, every write to a trash route is recorded
-// as its method and path, and `b.txt` is refused.
+// as its method, path and ids, and `b.txt` is refused.
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
 const realFetch = g.fetch;
@@ -82,11 +82,11 @@ g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const route = decodeURIComponent(new URL(input instanceof Request ? input.url : String(input)).pathname);
     if (route === `/drive/${OWN.ownerId}/mounts`) return Response.json([{ id: 'default' }, { id: 'archive' }]);
     if (!route.includes('/trash') || !init?.method || init.method === 'GET') return realFetch(input, init);
-    writes.push(`${init.method} ${route}`);
-    if (route.endsWith('/b.txt')) return new Response('No access', { status: 403 });
-    return Response.json({ success: true });
+    const ids: string[] = (init.body && JSON.parse(String(init.body)).ids) ?? [];
+    writes.push([`${init.method} ${route}`, ...ids].join(' '));
+    return Response.json({ failed: ids.filter((id) => id === 'b.txt').map((id) => ({ id, message: 'No access' })) });
 };
-const EMPTIED = [`DELETE /drive/${OWNER}/archive/trash`, `DELETE /drive/${OWNER}/default/trash`];
+const EMPTIED = [`POST /drive/${OWNER}/archive/trash/empty`, `POST /drive/${OWNER}/default/trash/empty`];
 
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -279,7 +279,7 @@ test('Restore on a team drive’s item restores it in that team’s drive', asyn
     const container = await open();
     await openRowMenu(container, 'team.txt');
     await clickRow('Restore');
-    expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/team.txt/restore`]);
+    expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/restore team.txt`]);
 });
 
 test('Delete permanently on a team drive’s item deletes it from that team’s drive', async () => {
@@ -288,7 +288,7 @@ test('Delete permanently on a team drive’s item deletes it from that team’s 
     await openRowMenu(container, 'team.txt');
     await clickRow('Delete permanently');
     await click(button(dialog() ?? document, 'Delete permanently'));
-    expect(writes).toEqual([`DELETE /drive/${TEAM.ownerId}/shared/trash/team.txt`]);
+    expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/delete team.txt`]);
 });
 
 test('Delete permanently names a trashed document without its extension, as Move to trash does', async () => {
@@ -309,7 +309,7 @@ test('Restore on a selection restores every item, the refused one included', asy
         rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
     await act(async () => palette.actions?.find(({ action }) => action.id === 'restore')?.run());
-    expect(writes).toEqual(['a.txt', 'b.txt', 'c.txt'].map((id) => `POST /drive/${OWNER}/default/trash/${id}/restore`));
+    expect(writes).toEqual([`POST /drive/${OWNER}/default/trash/restore a.txt b.txt c.txt`]);
 });
 
 test('the palette offers a trashed item only Restore and Delete permanently', async () => {
@@ -359,9 +359,9 @@ test('confirming Delete permanently again after a partial failure sends only the
     await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
     const confirm = () => click(button(dialog() ?? document, 'Delete permanently'));
     await confirm();
-    expect(writes).toEqual(['a.txt', 'b.txt', 'c.txt'].map((id) => `DELETE /drive/${OWNER}/default/trash/${id}`));
+    expect(writes).toEqual([`POST /drive/${OWNER}/default/trash/delete a.txt b.txt c.txt`]);
     expect(dialog()?.textContent).toContain('b.txt');
     writes.length = 0;
     await confirm();
-    expect(writes).toEqual([`DELETE /drive/${OWNER}/default/trash/b.txt`]);
+    expect(writes).toEqual([`POST /drive/${OWNER}/default/trash/delete b.txt`]);
 });

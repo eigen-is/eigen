@@ -14,10 +14,10 @@ import {
     chatPost,
     createTestGuest,
     createTestUser,
-    driveDelete,
     driveGet,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     firstMountId,
     getTestContext,
@@ -92,13 +92,9 @@ describe('Drive content-index', () => {
 
         // The search term lives only in the body (neither name contains it), so a hit on the
         // copy proves the copied container's body was indexed.
-        const copied = await home.drive.copyPath(
-            mountId,
-            src.id,
-            { drive: home.drive, mountId, parentId: rootId },
-            'rt-copydst',
-            home.user,
-        );
+        const copied = (
+            await home.drive.copyPaths(mountId, [src.id], { drive: home.drive, mountId, parentId: rootId }, home.user)
+        ).copies[0];
         await flushContentReindex(home.drive);
         expect((await searchFile('flibbercopy')).file.some((h) => h.id === copied.id)).toBe(true);
     });
@@ -266,8 +262,8 @@ describe('Drive content-index', () => {
         const up = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, file);
         await flushContentReindex(home.drive);
         expect((await searchFile('zappotoken')).file.some((h) => h.id === up.id)).toBe(true);
-        // driveDelete trashes the path; search filters on trashedAt IS NULL so it disappears.
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${up.id}`);
+        // The trash keeps the row; search filters on trashedAt IS NULL so it disappears.
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [up.id]);
         expect((await searchFile('zappotoken')).file.some((h) => h.id === up.id)).toBe(false);
     });
 
@@ -433,9 +429,7 @@ describe('Drive content-index', () => {
         expect(contentDirty()).toBe(0);
     });
 
-    // The write path sets the bit, then awaits ancestor invalidation before it kicks
-    // the queue. An extract completing inside that await must not clear the bit the
-    // newer write just set.
+    // The extract clears the bit before it reads, so finishing after a newer write leaves that write's bit set.
     test('a file write landing while its extract completes keeps the row dirty', async () => {
         const file = new File([new TextEncoder().encode('genracestale body')], 'gen-race.txt', {
             type: 'text/plain',
@@ -460,21 +454,14 @@ describe('Drive content-index', () => {
         });
         const drainP = mount.reindexQueue!.drain();
 
-        // The write lands mid-extract, and the extract completes INSIDE the write's
-        // ancestor-invalidation await — after the bit was set, before the write returns.
-        const realInvalidate = mount.invalidateAncestorsOf.bind(mount);
-        const invalidateSpy = spyOn(mount, 'invalidateAncestorsOf').mockImplementation(async (pathId) => {
-            invalidateSpy.mockRestore();
-            await realInvalidate(pathId);
-            release();
-            await drainP;
-        });
+        // The write lands mid-extract, and the extract completes after it.
         try {
             await overwriteFile(mount, uploaded.id, Buffer.from('genracefresh body'));
         } finally {
-            invalidateSpy.mockRestore();
             readSpy.mockRestore();
+            release();
         }
+        await drainP;
 
         const [row] = mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${uploaded.id}`) as {
             contentDirty: number;

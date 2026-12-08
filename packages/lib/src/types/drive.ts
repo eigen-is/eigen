@@ -7,6 +7,7 @@ import { CONTAINER_MEDIA_FOLDER } from '../constants/container';
 import { BAND_ROOTS } from '../docs/eigendoc/bands';
 import { STYLE_ROOT } from '../docs/eigendoc/normal-style';
 import { PAGE_ROOT } from '../docs/eigendoc/page';
+import type { BulkResult } from './bulk';
 import type { DriveACL, DriveVisibility } from './drive-access';
 
 export const DRIVE_TYPE_DOC = 'doc' as const;
@@ -273,6 +274,9 @@ export type DrivePath = {
     createdAt: Date;
     updatedAt: Date;
 };
+
+// What a bulk copy answers: a copy for each id not in `failed`, in the order of the ids.
+export type DriveCopyResult = BulkResult & { copies: DrivePath[] };
 
 // A path on the Recent page, with the last time its user opened it or was notified about it.
 export type RecentPath = DrivePath & { lastActivityAt: Date };

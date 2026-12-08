@@ -150,10 +150,10 @@ seed() {
     # in the trash, each moved on disk, since the default storage keeps files by name.
     RENAMED_ID=$(upload "$ROOT_ID" 'Release note.txt' | first_id)
     api PUT "$drive/path/$RENAMED_ID/rename" '{"newName":"Release renamed.txt"}' >/dev/null
-    api DELETE "$drive/path/$(upload "$ROOT_ID" 'Release trashed.txt' | first_id)" >/dev/null
+    trash "$(upload "$ROOT_ID" 'Release trashed.txt' | first_id)"
     folder=$(api POST "$drive/folder/$ROOT_ID" '{"folderName":"Release folder"}' | first_id)
     upload "$folder" 'Release inside.txt' >/dev/null
-    api DELETE "$drive/path/$folder" >/dev/null
+    trash "$folder"
 }
 
 # upload <folder ID> <name>: a file of one line, $SEED_TEXT, into that folder of the admin's drive; prints the answer.
@@ -162,6 +162,15 @@ upload() {
     printf '%s\n' "$SEED_TEXT" >"$SCRATCH/upload.txt"
     curl -sk -b "$JAR" -X POST -H 'Origin: https://localhost' -F "file=@$SCRATCH/upload.txt;filename=$2" \
         "$BASE/drive/$ADMIN_ID/default/file/$1" || true
+}
+
+# trash <path ID>: a path of the admin's drive into the trash, through the route that names a list of paths. A release
+# from before it answers that route 404 and takes the DELETE of one path instead.
+trash() {
+    local status
+    status=$(curl -sk -o /dev/null -w '%{http_code}' -b "$JAR" -X POST -H 'Content-Type: application/json' \
+        -H 'Origin: https://localhost' -d "{\"ids\":[\"$1\"]}" "$BASE/drive/$ADMIN_ID/default/path/delete" || true)
+    [ "$status" != 404 ] || api DELETE "/drive/$ADMIN_ID/default/path/$1" >/dev/null
 }
 
 # share <path ID> <address or team_ID>: read access to a path of the admin's drive.

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types/mount';
 import type { SQL } from 'drizzle-orm';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
 import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
@@ -265,7 +265,7 @@ describe('Mount (local-key storage)', () => {
     test('an update of a path deleted for good answers 404', async () => {
         const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', 1, Buffer.from('g'));
         await mount.deletePath(fileId);
-        await expect(mount.updatePath(fileId, { size: 2 })).rejects.toMatchObject({ status: 404 });
+        await expect(mount.updatePath(fileId, { thumbnail: 'gone.webp' })).rejects.toMatchObject({ status: 404 });
         await expect(mount.updatePath(fileId, { name: 'renamed.txt' })).rejects.toMatchObject({ status: 404 });
     });
 
@@ -508,34 +508,53 @@ describe('Mount (local path-based storage)', () => {
         expect(readFileSync(join(mount.dataDir, '.trash', buildStorageKey(fileId, 'A.txt')), 'utf8')).toBe('alpha');
     });
 
-    // The cached folder size is NULLed after the write commits: a failure there is logged, not a 500 for a write that happened.
-    test.each(['move', 'trash', 'restore'] as const)(
-        'a %s whose size invalidation fails still answers, its bytes with the row',
+    // A move shifts the folder sizes in the transaction of its row write, so a failing shift is a failed move.
+    test('a move whose size shift fails moves neither the row nor the bytes', async () => {
+        const fromId = await mount.createFolder(rootId, 'ShiftFailFrom');
+        const toId = await mount.createFolder(rootId, 'ShiftFailTo');
+        const fileId = await seedFile(mount, fromId, 'shifted.txt', 'text/plain', 5, Buffer.from('shift'));
+
+        mount.db.run(
+            sql.raw(
+                `CREATE TRIGGER fail_shift BEFORE UPDATE OF size ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+            ),
+        );
+        try {
+            await expect(mount.updatePath(fileId, { parentId: toId })).rejects.toThrow();
+        } finally {
+            mount.db.run(sql.raw('DROP TRIGGER fail_shift'));
+        }
+
+        expect((await mount.getPath(fileId))!.parentId).toBe(fromId);
+        expect(existsSync(join(mount.dataDir, 'ShiftFailTo', 'shifted.txt'))).toBe(false);
+        expect(await (await mount.readFile(fileId))!.text()).toBe('shift');
+    });
+
+    // A trash and a restore shift the folder sizes in the transaction of their row write, as a move does.
+    test.each(['trash', 'restore'] as const)(
+        'a %s whose size shift fails changes neither the row nor the bytes',
         async (op) => {
             const fromId = await mount.createFolder(rootId, `SizeFailFrom-${op}`);
-            const toId = await mount.createFolder(rootId, `SizeFailTo-${op}`);
             const fileId = await seedFile(mount, fromId, 'sized.txt', 'text/plain', 5, Buffer.from('sized'));
             if (op === 'restore') await mount.trashPath(fileId);
+            const key = await mount.getStorageKey(fileId);
 
             mount.db.run(
                 sql.raw(
-                    `CREATE TRIGGER fail_size BEFORE UPDATE OF size ON paths WHEN NEW.size IS NULL BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+                    `CREATE TRIGGER fail_shift BEFORE UPDATE OF size ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
                 ),
             );
-            const logged = spyOn(console, 'error').mockImplementation(() => {});
             try {
-                if (op === 'move') await mount.updatePath(fileId, { parentId: toId });
-                if (op === 'trash') await mount.trashPath(fileId);
-                if (op === 'restore') await mount.restorePath(fileId);
+                await expect(op === 'trash' ? mount.trashPath(fileId) : mount.restorePath(fileId)).rejects.toThrow();
             } finally {
-                logged.mockRestore();
-                mount.db.run(sql.raw('DROP TRIGGER fail_size'));
+                mount.db.run(sql.raw('DROP TRIGGER fail_shift'));
             }
 
-            const row = (await mount.getPath(fileId))!;
-            expect(row.parentId).toBe(op === 'move' ? toId : op === 'trash' ? rootId : fromId);
-            expect(row.trashedAt !== null).toBe(op === 'trash');
-            expect(await (await mount.readFile(fileId))!.text()).toBe('sized');
+            const row = await mount.getPath(fileId);
+            expect(row?.parentId).toBe(op === 'trash' ? fromId : rootId);
+            expect(Boolean(row?.trashedAt)).toBe(op === 'restore');
+            expect(await mount.getStorageKey(fileId)).toBe(key);
+            expect(readFileSync(join(mount.dataDir, key), 'utf8')).toBe('sized');
         },
     );
 
@@ -608,12 +627,12 @@ describe('Mount (local path-based storage)', () => {
         );
     });
 
-    test('getChildByName finds a non-ASCII cross-case sibling', async () => {
+    // A lookup compares as the unique index does, which folds ASCII case only, so it reads one row in a big folder.
+    test('getChildByName folds ASCII case only', async () => {
         const folderId = await mount.createFolder(rootId, 'UnicodeLookup');
-        const fileId = await seedFile(mount, folderId, 'Übung.txt', 'text/plain', 1, Buffer.from('u'));
-        const found = await mount.getChildByName(folderId, 'übung.txt');
-        expect(found).not.toBeNull();
-        expect(found!.id).toBe(fileId);
+        const fileId = await seedFile(mount, folderId, 'Übung.TXT', 'text/plain', 1, Buffer.from('u'));
+        expect((await mount.getChildByName(folderId, 'Übung.txt'))?.id).toBe(fileId);
+        expect(await mount.getChildByName(folderId, 'übung.txt')).toBeNull();
     });
 });
 
@@ -750,44 +769,39 @@ describe('Name validation', () => {
 describe('getUniqueFileName', () => {
     test('suffixes (2) when no numbered sibling exists', () => {
         const used = new Set(['other.txt']);
-        expect(getUniqueFileName('photo.jpg', used)).toBe('photo (2).jpg');
+        expect(getUniqueFileName('photo.jpg', (name) => used.has(name))).toBe('photo (2).jpg');
     });
 
     test('increments number for simple collision', () => {
         const used = new Set(['photo.jpg', 'photo (2).jpg']);
-        expect(getUniqueFileName('photo.jpg', used)).toBe('photo (3).jpg');
+        expect(getUniqueFileName('photo.jpg', (name) => used.has(name))).toBe('photo (3).jpg');
     });
 
     test('increments existing numbered file', () => {
         const used = new Set(['photo (3).jpg', 'photo (4).jpg']);
-        expect(getUniqueFileName('photo (3).jpg', used)).toBe('photo (5).jpg');
+        expect(getUniqueFileName('photo (3).jpg', (name) => used.has(name))).toBe('photo (5).jpg');
     });
 
     test('handles file without extension', () => {
         const used = new Set(['readme', 'readme (2)']);
-        expect(getUniqueFileName('readme', used)).toBe('readme (3)');
-    });
-
-    test('case-insensitive collision detection', () => {
-        const used = new Set(['photo (2).jpg']);
-        expect(getUniqueFileName('Photo.JPG', used)).toBe('Photo (3).JPG');
+        expect(getUniqueFileName('readme', (name) => used.has(name))).toBe('readme (3)');
     });
 
     test('handles many collisions', () => {
         const used = new Set<string>();
         for (let i = 2; i <= 51; i++) used.add(`file (${i}).txt`);
-        expect(getUniqueFileName('file.txt', used)).toBe('file (52).txt');
+        expect(getUniqueFileName('file.txt', (name) => used.has(name))).toBe('file (52).txt');
     });
 
     test('dotfile has no extension — suffix goes at the end', () => {
         const used = new Set(['.trash']);
-        expect(getUniqueFileName('.trash', used)).toBe('.trash (2)');
+        expect(getUniqueFileName('.trash', (name) => used.has(name))).toBe('.trash (2)');
     });
 
     test("trims the stem so the suffixed name still fits validateName's 255 bytes", () => {
         const long = `${'\u00e9'.repeat(125)}.txt`; // 250 + 4 = 254 bytes
         const used = new Set([long]);
-        const result = getUniqueFileName(long, used);
+        const result = getUniqueFileName(long, (name) => used.has(name));
         expect(result.endsWith(' (2).txt')).toBe(true);
         expect(Buffer.byteLength(result, 'utf8')).toBeLessThanOrEqual(255);
         expect(result.startsWith('\u00e9'.repeat(120))).toBe(true);
@@ -815,8 +829,7 @@ describe('Trash query filtering', () => {
         let children = await mount.listFolder(rootId);
         expect(children.some((c) => c.id === fileId)).toBe(true);
 
-        // Simulate trashing via updatePath
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Should no longer appear in listFolder
         children = await mount.listFolder(rootId);
@@ -831,8 +844,7 @@ describe('Trash query filtering', () => {
         expect(found).not.toBeNull();
         expect(found!.id).toBe(folderId);
 
-        // Simulate trashing
-        await mount.updatePath(folderId, { trashedAt: new Date() });
+        await mount.trashPath(folderId);
 
         // Should no longer be found
         found = await mount.getChildByName(rootId, 'TrashChildTest');
@@ -843,7 +855,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('still-visible');
         const fileId = await seedFile(mount, rootId, 'still-visible.txt', 'text/plain', data.length, data);
 
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         const file = await mount.getPath(fileId);
         expect(file).not.toBeNull();
@@ -860,8 +872,7 @@ describe('Trash query filtering', () => {
         const sizeAfterCreate = (await mount.getFileTotals()).totalSize;
         expect(sizeAfterCreate).toBe(sizeBefore + data.length);
 
-        // Trash the file
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Size should still include trashed file
         const sizeAfterTrash = (await mount.getFileTotals()).totalSize;
@@ -872,7 +883,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('active-test');
         const fileId = await seedFile(mount, rootId, 'active-test.txt', 'text/plain', data.length, data);
 
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         await expect(mount.getActivePath(fileId)).rejects.toThrow('File is in trash');
     });
@@ -907,7 +918,7 @@ describe('Trash query filtering', () => {
         const outsideId = await seedFile(mount, rootId, 'outside.txt', 'text/plain', data.length, data);
         for (const id of [folderId, childId, deepId, trashedId, outsideId]) await mount.updatePath(id, { acl });
         await mount.updatePath(emptyId, { acl: [] });
-        await mount.updatePath(trashedId, { trashedAt: new Date() });
+        await mount.db.update(paths).set({ trashedAt: new Date() }).where(eq(paths.id, trashedId));
 
         const ids = (await mount.getPathsWithACL(folderId)).map((path) => path.id);
 
@@ -919,8 +930,7 @@ describe('Trash query filtering', () => {
         const data = Buffer.from('original');
         const fileId = await seedFile(mount, rootId, 'reusable-name.txt', 'text/plain', data.length, data);
 
-        // Trash the original
-        await mount.updatePath(fileId, { trashedAt: new Date() });
+        await mount.trashPath(fileId);
 
         // Should be able to create a new file with the same name
         const newData = Buffer.from('replacement');
@@ -1046,7 +1056,10 @@ describe('trashPath (local-key storage)', () => {
 
         await mount2.trashPath(f1);
         // Backdate f1's trashedAt so f2 is newer (avoids a 1s+ sleep)
-        await mount2.updatePath(f1, { trashedAt: new Date(Date.now() - 60_000) });
+        await mount2.db
+            .update(paths)
+            .set({ trashedAt: new Date(Date.now() - 60_000) })
+            .where(eq(paths.id, f1));
         await mount2.trashPath(f2);
 
         const trash = await mount2.listTrash();
@@ -1353,6 +1366,37 @@ describe('restorePath (local-key storage)', () => {
         const restored = await mount.restorePath(fileId);
         expect(restored.trashedAt).toBeNull();
         expect(restored.parentId).toBe(folderId);
+    });
+
+    // Off `local` no lock keeps a move away from a trash of the same item. The move starts at every microtask of the
+    // trash, and a trigger records the folder the row was in when its trash wrote it, the one a restore goes back to.
+    test('a restore after a trash raced a move lands in the folder the item was trashed from', async () => {
+        mount.db.run(sql.raw('CREATE TABLE trashed_in (id TEXT PRIMARY KEY, parentId TEXT)'));
+        mount.db.run(
+            sql.raw(
+                `CREATE TRIGGER log_trashed_in AFTER UPDATE ON paths WHEN OLD.trashedFrom IS NULL AND NEW.trashedFrom IS NOT NULL
+                BEGIN INSERT INTO trashed_in VALUES (NEW.id, OLD.parentId); END`,
+            ),
+        );
+        try {
+            for (let ticks = 0; ticks < 60; ticks++) {
+                const a = await mount.createFolder(rootId, `TrashRace-${ticks}-a`);
+                const b = await mount.createFolder(rootId, `TrashRace-${ticks}-b`);
+                const f = await seedFile(mount, a, 'f.bin', 'application/octet-stream', 5, Buffer.from('12345'));
+
+                const trashing = mount.trashPath(f);
+                for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+                await Promise.allSettled([trashing, mount.updatePath(f, { parentId: b })]);
+                const trashedIn = mount.db.all<{ parentId: string }>(
+                    sql`SELECT parentId FROM trashed_in WHERE id = ${f}`,
+                )[0]?.parentId;
+
+                expect([ticks, (await mount.restorePath(f)).parentId]).toEqual([ticks, trashedIn]);
+            }
+        } finally {
+            mount.db.run(sql.raw('DROP TRIGGER log_trashed_in'));
+            mount.db.run(sql.raw('DROP TABLE trashed_in'));
+        }
     });
 
     test('restore a folder clears flags on folder and non-independently-trashed descendants', async () => {
@@ -1744,8 +1788,10 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
         // Backdate a minute: the cutoff is a strict `<` on second-granularity trashedAt.
         const trashedAt = new Date(Date.now() - 60 * 1000);
-        await mount2.updatePath(f1, { trashedAt });
-        await mount2.updatePath(f2, { trashedAt });
+        await mount2.db
+            .update(paths)
+            .set({ trashedAt })
+            .where(inArray(paths.id, [f1, f2]));
 
         await purgeTrash(mount2, 0);
 
@@ -1778,7 +1824,7 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
         // Backdate the old item's trashedAt to 31 days ago
         const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-        await mount4.updatePath(oldId, { trashedAt: oldDate });
+        await mount4.db.update(paths).set({ trashedAt: oldDate }).where(eq(paths.id, oldId));
 
         await purgeTrash(mount4, 30);
 
@@ -2115,13 +2161,15 @@ describe('Folder sizes', () => {
         expect((await mount.getPath(topId))!.size).toBe(10);
     });
 
-    test('a new file invalidates ancestor sizes', async () => {
-        const folderId = await mount.createFolder(rootId, 'InvalidateOnCreate');
+    // A create knows its size, so the folders above it keep a cached size and the next listing reads a column.
+    test('a new file grows the cached sizes above it', async () => {
+        const folderId = await mount.createFolder(rootId, 'GrowOnCreate');
         await seedFile(mount, folderId, 'first.txt', 'text/plain', 3, Buffer.from('xxx'));
         expect((await mount.getPath(folderId))!.size).toBe(3);
 
         await seedFile(mount, folderId, 'second.txt', 'text/plain', 4, Buffer.from('yyyy'));
-        expect((await mount.getPath(folderId))!.size).toBe(7);
+        const cached = mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, folderId)).get()?.size;
+        expect(cached).toBe(7);
     });
 
     test('writeFileFromTemp propagates new size to ancestors', async () => {
@@ -2167,7 +2215,7 @@ describe('Folder sizes', () => {
 
         await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             dstFolder,
             'copied.txt',
             (pathId) => mount.deletePath(pathId),
@@ -2225,6 +2273,41 @@ describe('Folder sizes', () => {
         expect(trashed!.size).toBe(6);
     });
 
+    // Each write shifts by what it changes, so the folders above it keep a cached size and the next listing reads a column.
+    test('a trash, a restore, an overwrite and a delete keep the sizes above them cached', async () => {
+        const top = await mount.createFolder(rootId, 'KeepCachedTop');
+        const folder = await mount.createFolder(top, 'KeepCached');
+        const fileId = await seedFile(mount, folder, 'kept.txt', 'text/plain', 5, Buffer.from('bytes'));
+        await mount.getBreadcrumb(folder);
+        const cached = (id: string) =>
+            mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
+
+        await mount.trashPath(fileId);
+        expect([top, folder].map(cached)).toEqual([0, 0]);
+        await mount.restorePath(fileId);
+        expect([top, folder].map(cached)).toEqual([5, 5]);
+        await overwriteFile(mount, fileId, Buffer.from('much-bigger-content'));
+        expect([top, folder].map(cached)).toEqual([19, 19]);
+        await mount.deletePath(fileId);
+        expect([top, folder].map(cached)).toEqual([0, 0]);
+        expect(cached(rootId)).not.toBeNull();
+    });
+
+    // A trash root counts in no folder, so a write inside one changes its size and no size above it.
+    test('a delete inside a trashed folder shrinks that folder and not the root', async () => {
+        const folder = await mount.createFolder(rootId, 'TrashedShrinks');
+        const fileId = await seedFile(mount, folder, 'gone.txt', 'text/plain', 4, Buffer.from('gone'));
+        await seedFile(mount, folder, 'stays.txt', 'text/plain', 6, Buffer.from('stays!'));
+        await mount.trashPath(folder);
+        const rootBefore = (await mount.getPath(rootId))?.size;
+
+        await mount.deletePath(fileId);
+
+        const cached = (id: string) =>
+            mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
+        expect([cached(folder), cached(rootId)]).toEqual([6, rootBefore]);
+    });
+
     test('listFolder returns folders with computed sizes', async () => {
         const parentId = await mount.createFolder(rootId, 'ListSized');
         const child1 = await mount.createFolder(parentId, 'Child1');
@@ -2239,7 +2322,7 @@ describe('Folder sizes', () => {
         expect(c2.size).toBe(4);
     });
 
-    test('path-based move invalidates both chains', async () => {
+    test('path-based move updates both chains', async () => {
         const config = createTestMountConfig('test-folder-sizes-local', 'local');
         const m = new Mount(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await m.init();
@@ -2299,6 +2382,230 @@ describe('Folder sizes', () => {
         expect((await mount.getPath(y))!.size).toBe(0);
         expect((await mount.getPath(z))!.size).toBe(10);
     });
+
+    // Off `local` no lock keeps a move away from a delete, a trash or an overwrite of the same item. The move starts at
+    // every microtask of the other write, which uploads nothing, so no I/O hides the steps after it.
+    test.each(['delete', 'trash', 'overwrite'] as const)(
+        'a move racing the %s of its item leaves both folder sizes exact',
+        async (op) => {
+            const filesIn = (folderId: string): number | undefined =>
+                mount.db.all<{ size: number }>(
+                    sql`SELECT COALESCE(SUM(size), 0) AS size FROM paths WHERE parentId = ${folderId} AND trashedFrom IS NULL`,
+                )[0]?.size;
+            for (let ticks = 0; ticks < 60; ticks++) {
+                const a = await mount.createFolder(rootId, `Race-${op}-${ticks}-a`);
+                const b = await mount.createFolder(rootId, `Race-${op}-${ticks}-b`);
+                const f = await seedFile(mount, a, 'f.bin', 'application/octet-stream', 5, Buffer.from('12345'));
+                await mount.getPath(a);
+                await mount.getPath(b);
+
+                const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async () => {});
+                try {
+                    const racing =
+                        op === 'delete'
+                            ? mount.deletePath(f)
+                            : op === 'trash'
+                              ? mount.trashPath(f)
+                              : mount.writeFileFromTemp(f, crypto.randomUUID(), 9, sha256('123456789'));
+                    for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+                    await Promise.allSettled([racing, mount.updatePath(f, { parentId: b })]);
+                } finally {
+                    upload.mockRestore();
+                }
+
+                const read = async (id: string): Promise<number | undefined> => (await mount.getPath(id))?.size;
+                expect([ticks, await read(a), await read(b)]).toEqual([ticks, filesIn(a), filesIn(b)]);
+            }
+        },
+    );
+
+    // A move knows its size, so the folders it leaves and enters keep a cached size and the next listing reads a column.
+    test('a move keeps both folder chains cached', async () => {
+        const top = await mount.createFolder(rootId, 'ShiftTop');
+        const from = await mount.createFolder(top, 'ShiftFrom');
+        const to = await mount.createFolder(rootId, 'ShiftTo');
+        const fileId = await seedFile(mount, from, 'shifted.txt', 'text/plain', 7, Buffer.from('payload'));
+        for (const id of [rootId, top, from, to]) await mount.getPath(id);
+
+        await mount.updatePath(fileId, { parentId: to });
+
+        const cached = (id: string) =>
+            mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
+        expect([top, from, to].map(cached)).toEqual([0, 0, 7]);
+        expect(cached(rootId)).not.toBeNull();
+    });
+
+    // Computing an uncached folder's size would read its whole subtree inside the move's transaction. A write under the
+    // folder that lands between the move's first read and its transaction leaves it and every folder above it uncached.
+    test('a move of an uncached folder clears the new chain and leaves the old one exact', async () => {
+        const top = await mount.createFolder(rootId, 'UncachedTop');
+        const from = await mount.createFolder(top, 'UncachedFrom');
+        const moved = await mount.createFolder(from, 'UncachedMoved');
+        const to = await mount.createFolder(rootId, 'UncachedTo');
+        await seedFile(mount, from, 'kept.txt', 'text/plain', 3, Buffer.from('abc'));
+        await seedFile(mount, moved, 'carried.txt', 'text/plain', 5, Buffer.from('12345'));
+        await mount.getPath(to);
+
+        const transaction = mount.db.transaction.bind(mount.db);
+        const spy = spyOn(mount.db, 'transaction').mockImplementation((run) => {
+            mount.db
+                .update(paths)
+                .set({ size: null })
+                .where(inArray(paths.id, [moved, from, top, rootId]))
+                .run();
+            return transaction(run);
+        });
+        try {
+            await mount.updatePath(moved, { parentId: to });
+        } finally {
+            spy.mockRestore();
+        }
+
+        const cached = (id: string) =>
+            mount.db.select({ size: paths.size }).from(paths).where(eq(paths.id, id)).get()?.size;
+        expect([to, from, top].map(cached)).toEqual([null, null, null]);
+        const read = async (id: string) => (await mount.getPath(id))!.size;
+        expect(await Promise.all([moved, to, from, top].map(read))).toEqual([5, 5, 3, 3]);
+    });
+
+    // Every write shifts its size up the folder chains. Seeded random writes, half of them after a read of the chain
+    // they change, so each lands on cached chains and on cleared ones alike. A cached size is exact, and a cleared one
+    // is computed.
+    test.each(['local', 'local-key'] as const)(
+        'every folder size stays exact through mixed writes, %s',
+        async (storageType) => {
+            const m = new Mount(
+                OWNER_ID,
+                TEST_DIR,
+                createTestMountConfig(`sizes-oracle-${storageType}`, storageType),
+                createGetLocalDatabase(TEST_DIR),
+            );
+            await m.init();
+            const root = await m.getRootFolder();
+            if (!root) throw new Error('no root');
+
+            let seed = 20261208;
+            const random = (): number => {
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                return seed / 2147483648;
+            };
+            const pick = <T>(items: readonly T[]): T | undefined => items[Math.floor(random() * items.length)];
+            let names = 0;
+            const name = (): string => `n${names++}.bin`;
+            const ids = (where: SQL): string[] =>
+                m.db.all<{ id: string }>(sql`SELECT id FROM paths WHERE ${where}`).map((r) => r.id);
+            const liveFolders = (): string[] => ids(sql`type != 'file' AND trashedAt IS NULL`);
+            const liveFiles = (): string[] => ids(sql`type = 'file' AND trashedAt IS NULL`);
+            const liveItems = (): string[] => ids(sql`parentId IS NOT NULL AND trashedAt IS NULL`);
+            const trashRoots = (): string[] => ids(sql`trashedFrom IS NOT NULL`);
+
+            // The exact size of every folder, summed from its file rows. A trash root hangs under the mount root and
+            // counts nowhere but in itself.
+            const exact = (): Map<string, number> => {
+                const rows = m.db.all<{ id: string; size: number }>(sql`
+                WITH RECURSIVE sub(top, id) AS (
+                    SELECT id, id FROM paths WHERE type != 'file'
+                    UNION ALL
+                    SELECT sub.top, p.id FROM paths p JOIN sub ON p.parentId = sub.id WHERE p.trashedFrom IS NULL
+                )
+                SELECT sub.top AS id, COALESCE(SUM(CASE WHEN p.type = 'file' THEN p.size END), 0) AS size
+                FROM sub JOIN paths p ON p.id = sub.id GROUP BY sub.top
+            `);
+                return new Map(rows.map((row) => [row.id, row.size]));
+            };
+            const expectCachedExact = (): void => {
+                const want = exact();
+                const cached = m.db.all<{ id: string; size: number | null }>(
+                    sql`SELECT id, size FROM paths WHERE type != 'file' AND size IS NOT NULL`,
+                );
+                for (const { id, size } of cached) expect({ id, size }).toEqual({ id, size: want.get(id) ?? -1 });
+            };
+            const expectReadExact = async (folderIds: readonly string[]): Promise<void> => {
+                const want = exact();
+                for (const id of folderIds)
+                    expect({ id, size: (await m.getPath(id))?.size }).toEqual({ id, size: want.get(id) });
+            };
+            const bytes = (): Buffer => Buffer.alloc(1 + Math.floor(random() * 1000));
+            const cacheChain = async (id: string | null): Promise<void> => {
+                if (id && random() < 0.5) await m.getBreadcrumb(id);
+            };
+
+            const writes: (() => Promise<unknown>)[] = [
+                async () => {
+                    const data = bytes();
+                    const parent = pick(liveFolders());
+                    if (!parent) return;
+                    await cacheChain(parent);
+                    await seedFile(m, parent, name(), 'application/octet-stream', data.length, data);
+                },
+                async () => {
+                    const parent = pick(liveFolders());
+                    if (parent) await m.createFolder(parent, name());
+                },
+                async () => {
+                    const [file, target] = [pick(liveFiles()), pick(liveFolders())];
+                    if (file && target) await m.updatePath(file, { parentId: target });
+                },
+                async () => {
+                    const [folder, target] = [pick(liveFolders()), pick(liveFolders())];
+                    if (!folder || !target || folder === root.id || (await m.isSelfOrDescendant(folder, target)))
+                        return;
+                    await m.updatePath(folder, { parentId: target });
+                },
+                async () => {
+                    const item = pick(liveItems());
+                    if (!item) return;
+                    await cacheChain(item);
+                    await m.trashPath(item);
+                },
+                async () => {
+                    const item = pick(trashRoots());
+                    if (!item) return;
+                    await cacheChain(await m.getTrashedFrom(item));
+                    await m.restorePath(item);
+                },
+                async () => {
+                    const item = random() < 0.5 ? pick(liveItems()) : pick(trashRoots());
+                    if (!item) return;
+                    await cacheChain(item);
+                    await m.deletePath(item);
+                },
+                async () => {
+                    const file = pick(liveFiles());
+                    if (!file) return;
+                    await cacheChain(file);
+                    await overwriteFile(m, file, bytes());
+                },
+                async () => {
+                    const [item, target] = [pick(liveItems()), pick(liveFolders())];
+                    if (!item || !target || (await m.isSelfOrDescendant(item, target))) return;
+                    await cacheChain(target);
+                    await m.copyPath(
+                        m,
+                        await m.listCopy(await m.getActivePath(item)),
+                        target,
+                        name(),
+                        (id) => m.deletePath(id),
+                        TEST_ACTOR,
+                    );
+                },
+            ];
+
+            for (let step = 0; step < 300; step++) {
+                // A name a copy brought along can be taken in the target, and the refused write changes nothing.
+                await pick(writes)?.()?.catch((e: unknown) => {
+                    if (!(e instanceof ApiError) || e.status !== 409) throw e;
+                });
+                expectCachedExact();
+                if (random() < 0.3) await expectReadExact([pick(liveFolders()) ?? root.id]);
+            }
+
+            await expectReadExact(liveFolders());
+            m.db.run(sql`UPDATE paths SET size = NULL WHERE type != 'file'`);
+            await expectReadExact(liveFolders());
+            await m.closeAllDatabases();
+        },
+    );
 
     test('managed-db growth updates container size on sync', async () => {
         const testDocSchema = {

@@ -9,7 +9,7 @@ import type { SSEvent, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { invalidateChatMatches } from '../chat/hooks/keys';
 import { invalidateCollabDocument } from '../collab/hooks/keys';
-import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../debounce-per-owner';
+import { oncePerBurst } from '../debounce-per-owner';
 import { invalidateSearchOwner } from '../search';
 import { invalidateVersions } from '../versioning/hooks/keys';
 import {
@@ -37,39 +37,31 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// A burst, such as 500 files dropped into a team folder or a trash of 500 items emptied, sends every open
-// tab of every member one event per item. Each invalidation restarts the open listing's fetch, and 500
-// fetches per tab trip the server's per-IP rate limit, which the tabs of one office share. So the listings
-// refetch once, after the burst, and every few seconds while a long upload goes on.
-const invalidateListingsSoon = debouncePerOwner(
-    (queryClient, ownerId) => {
-        invalidateListings(queryClient, ownerId);
-        invalidateBreadcrumbs(queryClient, ownerId);
-        invalidateSearchOwner(queryClient, ownerId);
-        invalidateFileHistory(queryClient, ownerId);
-    },
-    250,
-    BURST_MAX_WAIT_MS,
-);
-
-// Keyed by the viewer, whose lists these are, where the listings above are keyed by the path's owner.
-const invalidateViewerListsSoon = debouncePerOwner(invalidateViewerLists, 250, BURST_MAX_WAIT_MS);
+// A burst sends one event per item, so what lists paths refetches once per burst per owner.
+const invalidateListingsSoon = oncePerBurst((queryClient, ownerId) => {
+    invalidateListings(queryClient, ownerId);
+    invalidateBreadcrumbs(queryClient, ownerId);
+    invalidateSearchOwner(queryClient, ownerId);
+    invalidateFileHistory(queryClient, ownerId);
+});
+const invalidateFileHistorySoon = oncePerBurst(invalidateFileHistory);
+const invalidateEffectiveMembersSoon = oncePerBurst(invalidateEffectiveMembers);
 
 // The sidebar keeps every drive's trash list open, so only the events that change a trash refetch it.
-const invalidateTrashSoon = debouncePerOwner(
-    (queryClient, ownerId) => {
-        queryClient.invalidateQueries({ queryKey: driveKeys.trash(ownerId) });
-    },
-    250,
-    BURST_MAX_WAIT_MS,
-);
+const invalidateTrashSoon = oncePerBurst((queryClient, ownerId) => {
+    queryClient.invalidateQueries({ queryKey: driveKeys.trash(ownerId) });
+});
+
+// Keyed by the viewer, whose lists these are, where the ones above are keyed by the path's owner.
+const invalidateViewerListsSoon = oncePerBurst(invalidateViewerLists);
+const invalidateChatMatchesSoon = oncePerBurst(invalidateChatMatches);
 
 export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     if (!('path' in event)) return;
     const { path } = event;
 
     if (path.mimeType === DRIVE_MIME_CHAT || CHAT_MATCH_EVENTS.has(event.type)) {
-        invalidateChatMatches(queryClient, userId);
+        invalidateChatMatchesSoon(queryClient, userId);
     }
 
     switch (event.type) {
@@ -78,13 +70,13 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
         case SSEventType.DRIVE_ACL_UPDATED:
             invalidateViewerListsSoon(queryClient, userId);
             invalidateAclUpdated(queryClient, path);
-            invalidateEffectiveMembers(queryClient, path.ownerId);
-            invalidateFileHistory(queryClient, path.ownerId);
+            invalidateEffectiveMembersSoon(queryClient, path.ownerId);
+            invalidateFileHistorySoon(queryClient, path.ownerId);
             return;
 
         // A restore and Delete history record a file event too, so the document's version list refetches with it.
         case SSEventType.DRIVE_FILE_HISTORY_UPDATED:
-            invalidateFileHistory(queryClient, path.ownerId);
+            invalidateFileHistorySoon(queryClient, path.ownerId);
             invalidateVersions(queryClient, path.ownerId, path.mountId, path.id);
             return;
 

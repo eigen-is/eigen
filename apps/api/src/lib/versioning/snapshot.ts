@@ -6,14 +6,13 @@
 import { constants, Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { eq } from 'drizzle-orm';
 import { ApiError, storageGone } from '../core';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 import { closeInSlot, withDocumentDb } from '../mount/document-db';
 import { isViableRecoveryTemp } from '../mount/helpers';
 import type { Mount } from '../mount/mount';
-import { paths } from '../mount/schema';
 import { markContainerContentDirty } from '../mount/search-index';
+import { setFileSize } from '../mount/sizes';
 import { getShutdownDrainDeadline } from '../mount/upload-limits';
 import type { UploadQueue } from '../mount/upload-queue';
 import { hashFile, isMissingObjectCause, writeTempWithHash } from '../storage';
@@ -113,8 +112,7 @@ async function snapshotDataDbToVersionStaged(
     const versionPathId = await mount.touchFile(versionsId, snapshotName, dataDb.mimeType);
     const versionKey = await mount.getStorageKey(versionPathId);
     const size = fs.statSync(versionStaging).size;
-    await mount.db.update(paths).set({ size, updatedAt: new Date() }).where(eq(paths.id, versionPathId));
-    await mount.invalidateAncestorsOf(versionPathId);
+    setFileSize(mount, versionPathId, { size });
     queue.enqueueStaged(versionKey, versionStaging, true);
     return versionPathId;
 }
@@ -230,8 +228,7 @@ export async function replaceContainerDataDb(mount: Mount, containerId: string, 
                     await mount.storage.write(storageKey, Bun.file(sourcePath));
                 }
             });
-            await mount.db.update(paths).set({ size, hash, updatedAt: new Date() }).where(eq(paths.id, dataDb.id));
-            await mount.invalidateAncestorsOf(dataDb.id);
+            setFileSize(mount, dataDb.id, { size, hash });
         });
         // No onSync runs for this write, so the container is marked for a new extract here, as a sync would.
         await markContainerContentDirty(mount, dataDb.id);

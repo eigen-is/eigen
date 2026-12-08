@@ -3,6 +3,7 @@
 // keys and drops reach the same Drive action runner the menu does.
 
 import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
+import { movesAcrossDrives } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DragEvent, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import type { DriveActionRunner } from './drive-action-runner';
 
 export type UseDriveItemControllerOptions = {
     // Already sorted by the caller: the controller selects and navigates over them as they are.
-    items: DrivePath[];
+    items: readonly DrivePath[];
     activeItemId?: string;
     // The grid's column count, for the arrow keys. DriveTable keeps the default of one column.
     columns?: number;
@@ -25,12 +26,11 @@ export type UseDriveItemControllerOptions = {
     selection?: UseListSelectionReturn<DrivePath>;
     onItemClick?: (item: DrivePath) => void;
     onQuickLook?: (item: DrivePath) => void;
-    onSelectionChange?: (items: DrivePath[]) => void;
+    onSelectionChange?: (items: readonly DrivePath[]) => void;
     // Absent in a picker, whose rows have no actions, and in a listing with rows of its own, such as Trash.
     actions?: DriveActionRunner;
-    // Off in a view that mounts no row menu, such as a picker's table. The menu key then neither opens a menu nor
-    // selects the cursor's row, which would replace the rows a multi-select picker holds. Trash passes no actions and
-    // still has a menu, so this is not the same as actions.
+    // Off in a view with no row menu, such as a picker's table, where the menu key would replace the rows a
+    // multi-select picker holds. Trash passes no actions and still has a menu.
     hasMenu?: boolean;
 };
 
@@ -130,6 +130,7 @@ export function useDriveItemController({
         !!actions?.onMove &&
         targetItem.type === 'folder' &&
         !drag.draggedItems.some((dragged) => dragged.id === targetItem.id) &&
+        !movesAcrossDrives(drag.draggedItems, targetItem) &&
         actions.actionsFor(drag.draggedItems).some(({ id }) => id === 'move-to');
 
     // The drop handlers a folder row or tile spreads on its root, next to getDragProps.

@@ -38,6 +38,7 @@ function Row() {
         coarse: false,
         controller,
         longPressBind: bind,
+        ancestorBreadcrumb: [],
         onShareClick,
     });
 }

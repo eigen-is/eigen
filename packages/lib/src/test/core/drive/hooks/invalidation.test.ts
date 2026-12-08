@@ -48,7 +48,7 @@ beforeEach(() => {
     requests.length = 0;
     g.fetch = async (url: string) => {
         requests.push(new URL(url).pathname);
-        return Response.json(report);
+        return Response.json({ failed: [] });
     };
 });
 
@@ -108,7 +108,7 @@ test('a rename goes to the item’s own drive and refreshes its real parent fold
 
 test('a move goes to each item’s own drive and refreshes the folder it left and the one it entered', async () => {
     const { invalidated } = await write(({ move }) => move([report], 'archive'));
-    expect(requests).toEqual([`/drive/${TEAM}/${MOUNT}/path/report/move`]);
+    expect(requests).toEqual([`/drive/${TEAM}/${MOUNT}/path/move`]);
     expect(hasKey(invalidated, driveKeys.folder(TEAM, MOUNT, 'real-parent'))).toBe(true);
     expect(hasKey(invalidated, driveKeys.folder(TEAM, MOUNT, 'archive'))).toBe(true);
 });

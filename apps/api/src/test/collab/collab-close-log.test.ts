@@ -4,7 +4,7 @@ import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveDelete, driveGet, drivePost, getTestContext } from '../setup';
+import { createTestUser, driveGet, drivePost, driveTrash, getTestContext } from '../setup';
 
 // A socket the Home's teardown closes reaches the route's close handler after the document has dropped
 // every connection. Needs a real listening server.
@@ -69,7 +69,7 @@ describe('collab close log', () => {
         const doc = await drivePost<DrivePath>(user.sessionToken, user.id, 'default', `folder/${rootId}/create/doc`, {
             fileName: 'Trashed log probe',
         });
-        await driveDelete(user.sessionToken, user.id, 'default', `path/${doc.id}`);
+        await driveTrash(user.sessionToken, user.id, 'default', [doc.id]);
 
         const errors = spyOn(console, 'error');
         const logs = spyOn(console, 'log');

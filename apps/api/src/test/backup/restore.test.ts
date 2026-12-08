@@ -12,6 +12,7 @@ import {
 } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupLevel, BackupManifest } from '@workspace/lib/types/backup';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
@@ -66,6 +67,7 @@ import {
     createTestUser,
     driveGetList,
     drivePost,
+    driveTrash,
     driveUpload,
     extractSessionToken,
     firstMountId,
@@ -303,12 +305,8 @@ describe('Backup restoreHome', () => {
         );
         trashedFileId = trashed.id;
         expect(
-            (
-                await authedRequest(target.sessionToken, `/drive/${target.id}/${mountId}/path/${trashed.id}`, {
-                    method: 'DELETE',
-                })
-            ).status,
-        ).toBe(200);
+            await assertJson<BulkResult>(await driveTrash(target.sessionToken, target.id, mountId, [trashed.id])),
+        ).toEqual({ failed: [] });
         for (const _ of [0, 1]) {
             const saved = await authedRequest(
                 target.sessionToken,
@@ -414,12 +412,8 @@ describe('Backup restoreHome', () => {
     test('puts the home back and keeps the changed state in .pre-restore', async () => {
         // Change the home after the backup: trash the document, add a file, take delivery of a mail.
         expect(
-            (
-                await authedRequest(target.sessionToken, `/drive/${target.id}/${mountId}/path/${docId}`, {
-                    method: 'DELETE',
-                })
-            ).status,
-        ).toBe(200);
+            await assertJson<BulkResult>(await driveTrash(target.sessionToken, target.id, mountId, [docId])),
+        ).toEqual({ failed: [] });
         await driveUpload(
             target.sessionToken,
             target.id,
@@ -1799,10 +1793,8 @@ describe('Backup restore of one home judges, then takes the home', () => {
         trashedId = (
             await driveUpload<DrivePath>(user.sessionToken, user.id, mountId, rootId, new File(['old'], 'old.txt'))
         ).id;
-        const deleted = await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/path/${trashedId}`, {
-            method: 'DELETE',
-        });
-        expect(deleted.status).toBe(200);
+        const deleted = await driveTrash(user.sessionToken, user.id, mountId, [trashedId]);
+        expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
     });
 
     // Trashed long ago, past any retention, so the purge at the restored home's first load would delete it.

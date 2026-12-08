@@ -119,7 +119,7 @@ describe('the update pass in a real start', () => {
             const killed = spawnApi(root, backups, 'killed');
             try {
                 await eventually(
-                    async () => (schemaVersionAt(first) === 12 ? true : undefined),
+                    async () => (schemaVersionAt(first) === 13 ? true : undefined),
                     'the first home to be converted',
                     LISTEN_TIMEOUT_MS,
                 );

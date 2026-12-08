@@ -5,6 +5,7 @@ import { afterAll, expect } from 'bun:test';
 import { treaty } from '@elysiajs/eden';
 import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 import type { OrgTeam } from '@workspace/lib/types/admin';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftUpdateOptions, EmailDraft } from '@workspace/lib/types/mail';
 import type { MountInfo } from '@workspace/lib/types/mount';
@@ -462,6 +463,46 @@ export async function driveDelete<T = { success: boolean }>(
 ): Promise<T> {
     const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, { method: 'DELETE' });
     return res.json() as Promise<T>;
+}
+
+// Drive's bulk routes, each a list of ids in one request.
+function sendPathIds(token: string, path: string, method: string, body: Record<string, unknown>): Promise<Response> {
+    return authedRequest(token, path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
+export function driveMove(token: string, ownerId: string, mountId: string, ids: string[], targetParentId: string) {
+    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/move`, 'PUT', { ids, targetParentId });
+}
+
+export function driveCopy(
+    token: string,
+    ownerId: string,
+    mountId: string,
+    ids: string[],
+    target: { targetOwnerId: string; targetMountId: string; targetParentId: string },
+) {
+    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/copy`, 'POST', { ids, ...target });
+}
+
+export function driveTrash(token: string, ownerId: string, mountId: string, ids: string[]) {
+    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/delete`, 'POST', { ids });
+}
+
+export function driveRestore(token: string, ownerId: string, mountId: string, ids: string[]) {
+    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/restore`, 'POST', { ids });
+}
+
+export function driveDeleteForever(token: string, ownerId: string, mountId: string, ids: string[]) {
+    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/delete`, 'POST', { ids });
+}
+
+// The messages of the ids a bulk route refused, once it answered 200.
+export async function bulkFailures(res: Response): Promise<string[]> {
+    return (await assertJson<BulkResult>(res)).failed.map((failure) => failure.message);
 }
 
 export async function driveUpload<T = DrivePath>(

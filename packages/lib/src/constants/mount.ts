@@ -1,3 +1,7 @@
+// The Drive and mount limits and labels the app and the API share, such as the request size bound, the storage
+// backends' names and the cap on one bulk request, so the two agree, as when a form bounds a field or Drive sends a
+// large selection in turns.
+
 import type { MountSettings } from '../types/settings';
 
 // The API's maxRequestBodySize, for every route: the largest body the server reads.
@@ -7,9 +11,10 @@ export const MAX_REQUEST_BODY_BYTES = 1024 * 1024 * 1024;
 // file, so the cap stays 1 MB under the request bound.
 export const UPLOAD_CAP_MAX_MB = MAX_REQUEST_BODY_BYTES / 1024 ** 2 - 1;
 
-// What a storage backend is called on screen: the three the mount form offers, and the one a mount
-// row in the admin pane reads back. One spelling, so the pane and the form can never disagree about
-// what a mount is.
+// The most paths one bulk request names. The app sends a larger selection in turns.
+export const MAX_BULK_PATH_IDS = 10_000;
+
+// What a storage backend is called on screen, one spelling for the mount form and the admin pane's mount rows.
 export const STORAGE_TYPE_LABELS: Record<MountSettings['storageType'], string> = {
     local: 'Local (full names)',
     'local-key': 'Local (ID-based)',

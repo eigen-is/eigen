@@ -1,11 +1,17 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { sql } from 'drizzle-orm';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
+import { setFileSize } from '../../lib/mount/sizes';
+import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
-import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { FakeS3Server } from '../fake-s3-server';
+import { createS3MountConfig, FaultMount, FaultStorage, passPutDeadline } from '../fault-storage-helpers';
+import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${Date.now()}`);
 const OWNER_ID = 'test-owner-copy';
@@ -51,7 +57,7 @@ describe('Mount.copyPath', () => {
         const fileId = await seedFile(mount, rootId, 'orig.txt', 'text/plain', data.length, data);
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'orig-copy.txt',
             discard,
@@ -70,7 +76,7 @@ describe('Mount.copyPath', () => {
         const childId = await seedFile(mount, folderId, 'a.txt', 'text/plain', 3, Buffer.from('abc'));
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(folderId),
+            await mount.listCopy(await mount.getActivePath(folderId)),
             rootId,
             'dst-folder',
             discard,
@@ -92,7 +98,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'photo-copy.png',
             discard,
@@ -125,7 +131,7 @@ describe('Mount.copyPath', () => {
 
             const { path: copied } = await mount.copyPath(
                 source,
-                await source.listCopy(fileId),
+                await source.listCopy(await source.getActivePath(fileId)),
                 rootId,
                 'far-copy.png',
                 discard,
@@ -151,7 +157,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'stale-copy.png',
             discard,
@@ -170,7 +176,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'song-copy.mp3',
             discard,
@@ -186,7 +192,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(fileId),
+            await mount.listCopy(await mount.getActivePath(fileId)),
             rootId,
             'upload-copy.png',
             discard,
@@ -200,7 +206,7 @@ describe('Mount.copyPath', () => {
     test('copies the thumbnail and details the source got after the listing', async () => {
         const data = Buffer.from('png-bytes');
         const fileId = await seedFile(mount, rootId, 'late.png', 'image/png', data.length, data);
-        const tree = await mount.listCopy(fileId);
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
         await Bun.write(join(mount.thumbsDir, `${fileId}.webp`), 'late-thumb');
         await mount.updatePath(fileId, { thumbnail: `${fileId}.webp`, details: { width: 5, height: 6 } });
 
@@ -214,7 +220,7 @@ describe('Mount.copyPath', () => {
     test('stops at a source trashed after the listing', async () => {
         const data = Buffer.from('gone-soon');
         const fileId = await seedFile(mount, rootId, 'trashed.txt', 'text/plain', data.length, data);
-        const tree = await mount.listCopy(fileId);
+        const tree = await mount.listCopy(await mount.getActivePath(fileId));
         await mount.trashPath(fileId);
 
         await expect(
@@ -234,7 +240,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(folderId),
+            await mount.listCopy(await mount.getActivePath(folderId)),
             rootId,
             'album-copy',
             discard,
@@ -267,7 +273,7 @@ describe('Mount.copyPath', () => {
 
         const { path: copied } = await mount.copyPath(
             mount,
-            await mount.listCopy(docId),
+            await mount.listCopy(await mount.getActivePath(docId)),
             rootId,
             'My Doc copy.eigendoc',
             discard,
@@ -279,3 +285,302 @@ describe('Mount.copyPath', () => {
         expect(names).toEqual(['data.db']);
     });
 });
+
+// A copy's row names its own bytes, whether it hashed them or took the source's hash along.
+describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageType) => {
+    let mount: Mount;
+    let rootId: string;
+    const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
+    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+
+    beforeAll(async () => {
+        const dir = join(TEST_DIR, `hash-${storageType}`);
+        mount = new Mount(
+            OWNER_ID,
+            dir,
+            createTestMountConfig(`hash-${storageType}`, storageType),
+            createGetLocalDatabase(dir),
+        );
+        await mount.init();
+        rootId = (await mount.getRootFolder())?.id ?? '';
+    });
+
+    afterAll(() => mount.closeAllDatabases());
+
+    async function copyOf(pathId: string, name: string): Promise<DrivePath> {
+        const tree = await mount.listCopy(await mount.getActivePath(pathId));
+        return (await mount.copyPath(mount, tree, rootId, name, discard, TEST_ACTOR)).path;
+    }
+
+    async function expectHashOfOwnBytes(copied: DrivePath): Promise<void> {
+        const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
+        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+    }
+
+    test('holds the hash and size of its bytes', async () => {
+        const data = Buffer.from('copied bytes');
+        const fileId = await seedFile(mount, rootId, 'plain.txt', 'text/plain', data.length, data);
+        await expectHashOfOwnBytes(await copyOf(fileId, 'plain-copy.txt'));
+    });
+
+    test('gets a hash when its source has none', async () => {
+        const data = Buffer.from('never hashed');
+        const fileId = await seedFile(mount, rootId, 'unhashed.txt', 'text/plain', data.length, data);
+        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
+        await expectHashOfOwnBytes(await copyOf(fileId, 'unhashed-copy.txt'));
+    });
+
+    // A document's database syncs without the path lock, so its row's hash can name older bytes.
+    test("of a document's data.db whose hash is stale holds the hash of its bytes", async () => {
+        const docId = await mount.createFolder(rootId, `Stale ${storageType}.eigendoc`, 'doc');
+        const dataDbId = await seedFile(mount, docId, 'data.db', 'application/octet-stream', 4, Buffer.from('YJS!'));
+        mount.db.run(sql`UPDATE paths SET hash = ${sha256(Buffer.from('older'))} WHERE id = ${dataDbId}`);
+        const copiedDoc = await copyOf(docId, `Stale ${storageType} copy.eigendoc`);
+        const copiedDataDb = await mount.getChildByName(copiedDoc.id, 'data.db');
+        await expectHashOfOwnBytes(await mount.getActivePath(copiedDataDb?.id ?? ''));
+    });
+
+    // The overwrite starts at every microtask of the copy, so it lands before, during and after the copy's read. Its
+    // bytes land in one synchronous step, so no disk write hides the steps around it.
+    test('racing an overwrite of its source holds the hash of its bytes', async () => {
+        const fileId = await seedFile(mount, rootId, 'raced.txt', 'text/plain', 6, Buffer.from('before'));
+        const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async (storageKey, tempId) => {
+            copyFileSync(mount.getTempPath(tempId), mount.storage.read(storageKey).name ?? '');
+        });
+        try {
+            for (let ticks = 0; ticks < 60; ticks++) {
+                const next = Buffer.from(`after ${ticks}`);
+                const tempId = crypto.randomUUID();
+                const { size, hash } = await writeTempWithHash(mount.getTempPath(tempId), next);
+                try {
+                    const copying = copyOf(fileId, `raced-copy-${ticks}.txt`);
+                    for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+                    const [copied] = await Promise.all([copying, mount.writeFileFromTemp(fileId, tempId, size, hash)]);
+                    await expectHashOfOwnBytes(copied);
+                } finally {
+                    await mount.cleanupTemp(tempId);
+                }
+            }
+        } finally {
+            upload.mockRestore();
+        }
+    });
+
+    test('of a source whose bytes are gone answers 410', async () => {
+        const data = Buffer.from('lost');
+        const fileId = await seedFile(mount, rootId, 'lost.txt', 'text/plain', data.length, data);
+        await mount.storage.delete(await mount.getStorageKey(fileId));
+        await expect(copyOf(fileId, 'lost-copy.txt')).rejects.toMatchObject({ status: 410 });
+        expect(await mount.getChildByName(rootId, 'lost-copy.txt')).toBeNull();
+    });
+
+    // The bytes can go after the existence check, such as with a folder's delete, which takes no lock on its files.
+    test('of a source whose bytes go during the read answers 410', async () => {
+        const data = Buffer.from('lost late');
+        const fileId = await seedFile(mount, rootId, 'lost-late.txt', 'text/plain', data.length, data);
+        const read = spyOn(mount, 'readFile').mockResolvedValueOnce(Bun.file(join(TEST_DIR, 'never-written')));
+        try {
+            await expect(copyOf(fileId, 'lost-late-copy.txt')).rejects.toMatchObject({ status: 410 });
+        } finally {
+            read.mockRestore();
+        }
+    });
+});
+
+// Within one s3 mount a trusted file is copied by the bucket itself; anything else reads the bytes and hashes them.
+describe('a copied file on s3', () => {
+    let fake: FakeS3Server;
+    let mount: Mount;
+    let bucket: S3Storage;
+    let rootId: string;
+    const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
+    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+
+    async function s3Mount(id: string, server: FakeS3Server): Promise<Mount> {
+        const dir = join(TEST_DIR, id);
+        const s3 = new FaultMount(
+            OWNER_ID,
+            dir,
+            { ...createS3MountConfig(id), s3Config: await server.start() },
+            createGetLocalDatabase(dir),
+        );
+        await s3.init();
+        return s3;
+    }
+
+    beforeAll(async () => {
+        fake = new FakeS3Server(new LocalStorage(join(TEST_DIR, 's3-backing')));
+        mount = await s3Mount('copy-s3', fake);
+        if (mount.config.s3Config) bucket = new S3Storage(mount.config.s3Config);
+        rootId = (await mount.getRootFolder())?.id ?? '';
+    });
+
+    afterAll(async () => {
+        fake.heal();
+        await mount.closeAllDatabases();
+        await fake.stop();
+    });
+
+    async function copyOf(source: Mount, pathId: string, name: string): Promise<DrivePath> {
+        const tree = await source.listCopy(await source.getActivePath(pathId));
+        return (await mount.copyPath(source, tree, rootId, name, discard, TEST_ACTOR)).path;
+    }
+
+    async function expectHashOfOwnBytes(copied: DrivePath, text: string): Promise<void> {
+        const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
+        expect(new TextDecoder().decode(bytes)).toBe(text);
+        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+    }
+
+    test('within its mount is copied by the bucket, its bytes never read', async () => {
+        const data = Buffer.from('copied in the bucket');
+        const fileId = await seedFile(mount, rootId, 'in-bucket.txt', 'text/plain', data.length, data);
+        const sourceKey = await mount.getStorageKey(fileId);
+        const copied = await copyOf(mount, fileId, 'in-bucket-copy.txt');
+        expect(fake.copies).toContainEqual([sourceKey, await mount.getStorageKey(copied.id)]);
+        expect(fake.gets.get(sourceKey)).toBeUndefined();
+        expect(copied.hash).toBe((await mount.getActivePath(fileId)).hash);
+        await expectHashOfOwnBytes(copied, 'copied in the bucket');
+    });
+
+    test('whose object is gone answers 410 and leaves no row and no object', async () => {
+        const data = Buffer.from('gone');
+        const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', data.length, data);
+        await fake.store.delete(await mount.getStorageKey(fileId));
+        const before = await bucket.list();
+        await expect(copyOf(mount, fileId, 'gone-copy.txt')).rejects.toMatchObject({ status: 410 });
+        expect(await mount.getChildByName(rootId, 'gone-copy.txt')).toBeNull();
+        expect(await bucket.list()).toEqual(before);
+    });
+
+    test.each(['copy-error', 'copy-fail'] as const)(
+        'refused by the bucket with %s answers 503 and leaves no row and no object',
+        async (fault) => {
+            const data = Buffer.from('refused');
+            const fileId = await seedFile(mount, rootId, `${fault}.txt`, 'text/plain', data.length, data);
+            fake.faults.set(await mount.getStorageKey(fileId), fault);
+            const before = await bucket.list();
+            await expect(copyOf(mount, fileId, `${fault}-copy.txt`)).rejects.toMatchObject({ status: 503 });
+            expect(await mount.getChildByName(rootId, `${fault}-copy.txt`)).toBeNull();
+            expect(await bucket.list()).toEqual(before);
+            fake.heal();
+        },
+    );
+
+    // The row's hash may name other bytes than the staged copy's, so the staged bytes are hashed on their way.
+    test('whose newer bytes are still staged copies and hashes those bytes', async () => {
+        const data = Buffer.from('stored bytes');
+        const fileId = await seedFile(mount, rootId, 'staged.txt', 'text/plain', data.length, data);
+        const storageKey = await mount.getStorageKey(fileId);
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
+        fake.faults.set(storageKey, 'fail-put');
+        const staged = Buffer.from('staged newer bytes');
+        const stagingPath = queue.newStagingPath();
+        await Bun.write(stagingPath, staged);
+        setFileSize(mount, fileId, { size: staged.length, hash: sha256(Buffer.from('other bytes')) });
+        queue.enqueueStaged(storageKey, stagingPath, false);
+        const copies = fake.copies.length;
+        const copied = await copyOf(mount, fileId, 'staged-copy.txt');
+        expect(fake.copies).toHaveLength(copies);
+        await expectHashOfOwnBytes(copied, 'staged newer bytes');
+        fake.heal();
+    });
+
+    // A timed-out PUT of older bytes can land after a newer PUT acked the bytes the row hashes, so the bucket's object
+    // is not the row's until the queue uploads the acked bytes again.
+    test('whose older bytes a timed-out PUT landed copies and hashes those bytes', async () => {
+        const dir = join(TEST_DIR, 'copy-s3-orphan');
+        const { s3Config } = mount.config;
+        if (!s3Config) throw new Error('an s3 mount has its bucket');
+        const source = new FaultMount(
+            OWNER_ID,
+            dir,
+            { ...createS3MountConfig('copy-s3-orphan'), s3Config },
+            createGetLocalDatabase(dir),
+        );
+        const fault = new BucketFaultStorage(new S3Storage(s3Config));
+        source.storage = fault;
+        await source.init();
+        try {
+            const queue = source.uploadQueue;
+            if (!queue) throw new Error('an s3 mount has an upload queue');
+            const sourceRoot = (await source.getRootFolder())?.id ?? '';
+            const stored = Buffer.from('stored bytes');
+            const fileId = await seedFile(source, sourceRoot, 'orphan.txt', 'text/plain', stored.length, stored);
+            await queue.drain({ flushNow: true });
+            const key = await source.getStorageKey(fileId);
+            fault.parkWrites = true;
+            await passPutDeadline(
+                () => {
+                    const staging = queue.newStagingPath();
+                    writeFileSync(staging, 'older bytes');
+                    queue.enqueueStaged(key, staging, false);
+                },
+                () => fault.parkedCount === 1,
+            );
+            await queue.drain();
+            fault.parkWrites = false;
+            await overwriteFile(source, fileId, Buffer.from('newer bytes'));
+            await queue.drain({ flushNow: true });
+            const orphan = await fault.waitForParked((parked) => parked.key === key);
+            await orphan.commit();
+
+            const tree = await source.listCopy(await source.getActivePath(fileId));
+            const drop = (pathId: string): Promise<void> => source.deletePath(pathId);
+            const { path: copied } = await source.copyPath(
+                source,
+                tree,
+                sourceRoot,
+                'orphan-copy.txt',
+                drop,
+                TEST_ACTOR,
+            );
+            const bytes = new Uint8Array((await source.readBytes(copied.id)) ?? new ArrayBuffer(0));
+            orphan.respond();
+            expect(copied.hash).toBe(sha256(bytes));
+        } finally {
+            await fault.landAllRemaining();
+            await source.closeAllDatabases();
+        }
+    });
+
+    test('with no hash reads and hashes its bytes', async () => {
+        const data = Buffer.from('never hashed');
+        const fileId = await seedFile(mount, rootId, 'unhashed.txt', 'text/plain', data.length, data);
+        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
+        const copies = fake.copies.length;
+        const copied = await copyOf(mount, fileId, 'unhashed-copy.txt');
+        expect(fake.copies).toHaveLength(copies);
+        await expectHashOfOwnBytes(copied, 'never hashed');
+    });
+
+    test('from another s3 mount reads and hashes its bytes', async () => {
+        const otherFake = new FakeS3Server(new LocalStorage(join(TEST_DIR, 's3-other-backing')));
+        const other = await s3Mount('copy-s3-other', otherFake);
+        try {
+            const data = Buffer.from('from afar');
+            const otherRoot = (await other.getRootFolder())?.id ?? '';
+            const fileId = await seedFile(other, otherRoot, 'far.txt', 'text/plain', data.length, data);
+            const copies = fake.copies.length;
+            const copied = await copyOf(other, fileId, 'far-copy.txt');
+            expect([fake.copies.length, otherFake.copies.length]).toEqual([copies, 0]);
+            expect(otherFake.gets.get(await other.getStorageKey(fileId))).toBe(1);
+            await expectHashOfOwnBytes(copied, 'from afar');
+        } finally {
+            await other.closeAllDatabases();
+            await otherFake.stop();
+        }
+    });
+});
+
+// A FaultStorage whose copy stays in its bucket, as an s3 mount's storage does.
+class BucketFaultStorage extends FaultStorage {
+    public constructor(private readonly bucket: S3Storage) {
+        super(bucket);
+    }
+
+    public copy(fromKey: string, toKey: string): Promise<void> {
+        return this.bucket.copy(fromKey, toKey);
+    }
+}

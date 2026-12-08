@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
+import type { DriveCopyResult } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive';
 import type { MountInfo } from '@workspace/lib/types/mount';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -20,35 +21,41 @@ import {
     addTeamMount,
     assertJson,
     authedRequest,
+    bulkFailures,
     capUserDrive,
     collectSSE,
     createTeam,
     createTestUser,
+    driveCopy,
     driveGet,
+    driveMove,
     drivePost,
     drivePut,
     driveUpload,
     eventually,
     findOrFail,
     getTestContext,
+    present,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
-async function copyFile(
+function copyFile(
     sessionToken: string,
     sourceOwnerId: string,
     sourceMountId: string,
     sourcePathId: string,
     body: { targetOwnerId: string; targetMountId: string; targetParentId: string },
 ): Promise<Response> {
-    return authedRequest(sessionToken, `/drive/${sourceOwnerId}/${sourceMountId}/path/${sourcePathId}/copy`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    return driveCopy(sessionToken, sourceOwnerId, sourceMountId, [sourcePathId], body);
+}
+
+async function onlyCopy(res: Response): Promise<DrivePath> {
+    const { failed, copies } = await assertJson<DriveCopyResult>(res);
+    expect(failed).toEqual([]);
+    return present(copies[0], 'the copy');
 }
 
 async function importFromDrive(
@@ -99,7 +106,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 targetMountId: mountId,
                 targetParentId: aliceRootId,
             });
-            const copied = await assertJson<DrivePath>(res);
+            const copied = await onlyCopy(res);
             expect(copied.id).not.toBe(source.id);
             expect(copied.name).toContain('source');
             expect(copied.size).toBe('copy-me'.length);
@@ -120,7 +127,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 targetMountId: mountId,
                 targetParentId: aliceRootId,
             });
-            expect(res.status).toBe(403);
+            expect(await bulkFailures(res)).toEqual(['No read permission on source']);
         });
 
         test("rejects Alice copying into Bob's private drive", async () => {
@@ -138,16 +145,19 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 targetMountId: mountId,
                 targetParentId: bobRootId,
             });
-            expect(res.status).toBe(403);
+            expect(await bulkFailures(res)).toEqual(['No read permission']);
         });
 
-        test('returns 404 for a missing source', async () => {
+        test('a missing source fails with the 404 message', async () => {
             const res = await copyFile(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'nonexistent-id', {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
                 targetParentId: aliceRootId,
             });
-            expect(res.status).toBe(404);
+            expect(await assertJson<DriveCopyResult>(res)).toEqual({
+                failed: [{ id: 'nonexistent-id', message: 'Path not found' }],
+                copies: [],
+            });
         });
 
         test('returns 413 when the source file exceeds the per-file upload cap', async () => {
@@ -168,7 +178,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     targetMountId: mountId,
                     targetParentId: aliceRootId,
                 });
-                expect(res.status).toBe(413);
+                expect(await bulkFailures(res)).toEqual(['Upload too large']);
             } finally {
                 await setMaxUploadSizeMB(ctx.alice.user.sessionToken, 35);
             }
@@ -189,7 +199,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     targetMountId: mountId,
                     targetParentId: rootId,
                 });
-                expect(res.status).toBe(507);
+                expect(await bulkFailures(res)).toEqual(['Not enough storage left']);
             } finally {
                 await restore();
             }
@@ -240,7 +250,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     targetMountId: mountId,
                     targetParentId: target.id,
                 });
-                expect(res.status).toBe(410);
+                expect(await bulkFailures(res)).toEqual(['Stored data not found']);
                 expect(await contents(target)).toEqual([]);
                 // The half-built folder held only the copy's own files, so it went for good, not to the trash.
                 expect(await drive.listTrash(mountId)).toEqual(trashBefore);
@@ -287,13 +297,13 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             }
 
             test('a folder larger than the upload cap copies', async () => {
-                const copied = await assertJson<DrivePath>(await copyFolder());
+                const copied = await onlyCopy(await copyFolder());
                 expect(copied.size).toBe(40 * 1024 * 1024);
             });
 
             test('a folder larger than the free space is refused', async () => {
                 // The folder and its first copy use 80 MB, so 20 MB is free.
-                expect((await copyFolder()).status).toBe(507);
+                expect(await bulkFailures(await copyFolder())).toEqual(['Not enough storage left']);
             });
 
             test('a document is sized without its version history, which the copy leaves behind', async () => {
@@ -322,7 +332,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 expect(versions.size).toBeGreaterThan(0);
                 // The listing flushes the document's open databases, so its size is read after it.
                 const { mount } = await drive.resolveFile(mountId, doc.id);
-                const tree = await mount.listCopy(doc.id);
+                const tree = await mount.listCopy(doc);
                 const sized = await driveGet(user.sessionToken, user.id, mountId, `file/${doc.id}`);
                 expect(copySize(tree)).toBe(sized.size - versions.size);
             });
@@ -403,7 +413,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                         targetMountId: to.mountId,
                         targetParentId: root.id,
                     });
-                    const copied = await assertJson<DrivePath>(res);
+                    const copied = await onlyCopy(res);
                     await sse.next((event) => 'path' in event && event.path.id === copied.id);
                     await drainHomeDeliveries();
                     await Bun.sleep(50);
@@ -528,19 +538,11 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
 
                 const { mount } = await (await getHome(user.id)).drive.resolveFile(mountId, top.id);
                 const createFileFromTemp = mount.createFileFromTemp.bind(mount);
-                let moved = 0;
+                let moved = -1;
                 const moveTarget = spyOn(mount, 'createFileFromTemp').mockImplementationOnce(async (...args) => {
                     const created = await createFileFromTemp(...args);
-                    const move = await authedRequest(
-                        user.sessionToken,
-                        `/drive/${user.id}/${mountId}/path/${target.id}/move`,
-                        {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ targetParentId: s2.id }),
-                        },
-                    );
-                    moved = move.status;
+                    const move = await driveMove(user.sessionToken, user.id, mountId, [target.id], s2.id);
+                    moved = (await bulkFailures(move)).length;
                     return created;
                 });
                 // A walk that follows its own output never ends, so the listings are bounded here.
@@ -563,8 +565,8 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     bound.mockRestore();
                 }
 
-                expect(moved).toBe(200);
-                const copied = await assertJson<DrivePath>(res);
+                expect(moved).toBe(0);
+                const copied = await onlyCopy(res);
                 expect(await treeOf(user.id, copied.id)).toEqual(['S1', 'S1/one.txt', 'S2']);
             });
 
@@ -576,7 +578,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 // partial output back into the source.
                 const { mount } = await (await getHome(owner.id)).drive.resolveFile(mountId, inbox.id);
                 const createFileFromTemp = mount.createFileFromTemp.bind(mount);
-                let opposite = 0;
+                let opposite = -1;
                 const copyBack = spyOn(mount, 'createFileFromTemp').mockImplementationOnce(async (...args) => {
                     const created = await createFileFromTemp(...args);
                     const back = await copyFile(writer.sessionToken, owner.id, mountId, inbox.id, {
@@ -584,7 +586,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                         targetMountId: mountId,
                         targetParentId: s2.id,
                     });
-                    opposite = back.status;
+                    opposite = (await bulkFailures(back)).length;
                     return created;
                 });
                 let res: Response;
@@ -598,8 +600,8 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     copyBack.mockRestore();
                 }
 
-                expect(opposite).toBe(200);
-                const copied = await assertJson<DrivePath>(res);
+                expect(opposite).toBe(0);
+                const copied = await onlyCopy(res);
                 expect(await treeOf(owner.id, copied.id)).toEqual(['S1', 'S1/one.txt', 'S2']);
             });
         });
@@ -618,17 +620,17 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     targetMountId: mountId,
                     targetParentId: inbox.id,
                 });
-            const statuses: number[] = [];
-            for (let attempt = 0; attempt < 3; attempt++) statuses.push((await copyHalf()).status);
+            const refusals: string[] = [];
+            for (let attempt = 0; attempt < 3; attempt++) refusals.push(...(await bulkFailures(await copyHalf())));
 
-            expect(statuses).toEqual([410, 410, 410]);
+            expect(refusals).toEqual(Array(3).fill('Stored data not found'));
             expect(await ownerDrive.listTrash(mountId)).toEqual([]);
             expect(await ownerDrive.size(mountId)).toBe(used);
             expect(await ownerDrive.getFolderContents(mountId, inbox.id)).toEqual([]);
 
             // Once the bytes are back, the retry lands under the name it asked for.
             await putBackBytes();
-            const copied = await assertJson<DrivePath>(await copyHalf());
+            const copied = await onlyCopy(await copyHalf());
             expect(copied.name).toBe('half');
             expect(await treeOf(owner.id, copied.id)).toEqual(['a-kept.bin', 'z-gone.bin']);
         });
@@ -668,7 +670,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 moveIn.mockRestore();
             }
 
-            expect(res.status).toBe(410);
+            expect(await bulkFailures(res)).toEqual(['Stored data not found']);
             const trashed = await ownerDrive.listTrash(mountId);
             expect(trashed.map((path) => path.name)).toEqual(['half']);
             await ownerDrive.restorePath(mountId, trashed[0].id, ownerUser);
@@ -722,7 +724,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ownerDrive.movePath(mountId, mine.id, folderId, writerUser),
             );
 
-            expect(res.status).toBe(410);
+            expect(await bulkFailures(res)).toEqual(['Stored data not found']);
             const trashed = await ownerDrive.listTrash(mountId);
             expect(trashed.map((path) => path.name)).toEqual(['half']);
             await ownerDrive.restorePath(mountId, trashed[0].id, ownerUser);
@@ -743,7 +745,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 }),
             );
 
-            expect(res.status).toBe(410);
+            expect(await bulkFailures(res)).toEqual(['Stored data not found']);
             const trashed = await ownerDrive.listTrash(mountId);
             expect(trashed.map((path) => path.name)).toEqual(['half']);
             await ownerDrive.restorePath(mountId, trashed[0].id, ownerUser);
@@ -774,7 +776,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 targetMountId: mountId,
                 targetParentId: inbox.id,
             });
-            const copied = await assertJson<DrivePath>(res);
+            const copied = await onlyCopy(res);
 
             const sourceDrive = (await getHome(writer.id)).drive;
             const sourceNames = (await sourceDrive.getFolderContents(mountId, doc.id)).map((c) => c.name);
@@ -798,14 +800,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 callerRoot.id,
                 new File(['mine'], 'mine.txt', { type: 'text/plain' }),
             );
-            const readLimit = spyOn(enforcement, 'enforceMountQuota');
+            const readLimit = spyOn(enforcement, 'getMountRoom');
             try {
                 const res = await copyFile(caller.sessionToken, caller.id, mountId, source.id, {
                     targetOwnerId: owner.id,
                     targetMountId: mountId,
                     targetParentId: ownerRoot.id,
                 });
-                expect(res.status).toBe(403);
+                expect(await bulkFailures(res)).toEqual(['No read permission']);
                 expect(readLimit).not.toHaveBeenCalled();
             } finally {
                 readLimit.mockRestore();
@@ -866,7 +868,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                         targetMountId: mountId,
                         targetParentId: shared.id,
                     });
-                    expect((await assertJson<DrivePath>(res)).size).toBe('slow-copy'.length);
+                    expect((await onlyCopy(res)).size).toBe('slow-copy'.length);
                 } finally {
                     slowDownload.mockRestore();
                 }

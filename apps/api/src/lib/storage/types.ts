@@ -26,5 +26,8 @@ export interface StorageBackend {
 
     rename?(oldKey: string, newKey: string): Promise<void>;
 
+    // Copies inside the store, so the bytes never pass through this server.
+    copy?(fromKey: string, toKey: string): Promise<void>;
+
     deleteDir?(key: string): Promise<boolean>;
 }

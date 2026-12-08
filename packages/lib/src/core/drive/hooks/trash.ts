@@ -2,7 +2,7 @@
 // owns or co-owns, the names of those whose trash failed to load, and restoring, permanently deleting or
 // emptying it. A trashed item names its own owner and mount, so each write reaches the drive it came from
 // and refreshes that drive's trash list. A restore or permanent delete of several items goes through
-// settleEach, so a dialog can retry only the ones that failed.
+// sendByDrive, one call per drive, so a dialog can retry only the ones that failed.
 
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import { AppError, onMutationError } from '../../api-error';
 import { useMyTeams } from '../../home';
 import { driveKeys, invalidateTrash } from './keys';
 import { useMounts } from './reads';
-import { settleEach } from './writes';
+import { sendByDrive } from './writes';
 
 // One list per drive the viewer may restore from: each of their own mounts and each mount of their teams.
 export function useTrash(viewerId: string): {
@@ -64,15 +64,13 @@ export function useRestorePaths(): UseMutationResult<DrivePath[], unknown, reado
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (paths) =>
-            settleEach(
+            sendByDrive(
                 'restore',
                 paths,
-                async (path) => {
-                    const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
-                        .trash({ pathId: path.id })
-                        .restore.post();
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).trash.restore.post({ ids });
                     if (response.error) throw new AppError(response);
-                    return path;
+                    return response.data;
                 },
                 (restored) => invalidateTrash(queryClient, restored),
             ),
@@ -84,15 +82,13 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (paths) =>
-            settleEach(
+            sendByDrive(
                 'permanently delete',
                 paths,
-                async (path) => {
-                    const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
-                        .trash({ pathId: path.id })
-                        .delete();
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).trash.delete.post({ ids });
                     if (response.error) throw new AppError(response);
-                    return path;
+                    return response.data;
                 },
                 (deleted) => invalidateTrash(queryClient, deleted),
             ),
@@ -108,7 +104,7 @@ export function useEmptyTrash(ownerId: string): UseMutationResult<void, unknown,
         mutationFn: async () => {
             await Promise.all(
                 mounts.map(async (mount) => {
-                    const response = await driveApi({ ownerId })({ mountId: mount.id }).trash.delete();
+                    const response = await driveApi({ ownerId })({ mountId: mount.id }).trash.empty.post();
                     if (response.error) throw new AppError(response);
                 }),
             );

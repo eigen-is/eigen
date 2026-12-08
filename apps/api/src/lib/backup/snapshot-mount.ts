@@ -198,8 +198,8 @@ export async function snapshotMountData(
                 const seconds = Math.floor(updatedAt.getTime() / 1000);
                 if (rewrite.run(captured.bytes, captured.sha256, seconds, id).changes > 0) staleAbove(id);
             }
-            // As a live delete: its children, file events and watchers cascade, the triggers clear its search rows,
-            // and every folder above it has its cached size NULLed (stale).
+            // Its children, file events and watchers cascade and the triggers clear its search rows. Every folder
+            // above it loses its cached size, which the next read computes again.
             for (const top of gone) staleAbove(top);
             db.run('UPDATE paths SET size = NULL WHERE id IN (SELECT value FROM json_each(?))', [
                 JSON.stringify([...stale]),

@@ -1,14 +1,22 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { DrivePath } from '@workspace/lib/types/drive';
+import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { authedRequest, driveGet, drivePost, drivePut, driveUpload, getTestContext } from '../setup';
+import {
+    assertJson,
+    bulkFailures,
+    driveCopy,
+    driveGet,
+    drivePost,
+    drivePut,
+    driveUpload,
+    getTestContext,
+} from '../setup';
 
 const MOUNT = 'default';
 
 describe('copy route name dedup', () => {
     let ctx: TestContext;
     let folderId: string;
-    let fileId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -21,36 +29,6 @@ describe('copy route name dedup', () => {
             { folderName: `copy-dedup-${crypto.randomUUID()}` },
         );
         folderId = folder.id;
-        const src = await driveUpload(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            MOUNT,
-            folderId,
-            new File(['x'], 'src.txt'),
-        );
-        fileId = src.id;
-    });
-
-    async function copy(name: string): Promise<Response> {
-        return authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/${MOUNT}/path/${fileId}/copy`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                targetOwnerId: ctx.alice.user.id,
-                targetMountId: MOUNT,
-                targetParentId: folderId,
-                name,
-            }),
-        });
-    }
-
-    // The store keeps names NFC (validateName); the dedup compare has to see the requested name in the
-    // same form, or a decomposed spelling of an existing sibling 409s instead of getting its " (2)".
-    test('a decomposed (NFD) spelling of an existing NFC sibling dedups instead of 409ing', async () => {
-        expect((await copy('café.txt')).status).toBe(200);
-        const res = await copy('café.txt'.normalize('NFD'));
-        expect(res.status).toBe(200);
-        expect(((await res.json()) as DrivePath).name).toBe('café (2).txt');
     });
 
     // Eight same-named sources, each in a folder of its own.
@@ -68,11 +46,8 @@ describe('copy route name dedup', () => {
     }
 
     function copyInto(source: DrivePath, targetOwnerId: string, targetParentId: string): Promise<Response> {
-        return authedRequest(ctx.alice.user.sessionToken, `/drive/${source.ownerId}/${MOUNT}/path/${source.id}/copy`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetOwnerId, targetMountId: MOUNT, targetParentId }),
-        });
+        const to = { targetOwnerId, targetMountId: MOUNT, targetParentId };
+        return driveCopy(ctx.alice.user.sessionToken, source.ownerId, MOUNT, [source.id], to);
     }
 
     // The names a burst of eight same-named copies lands under, after `start - 1` of them already exist.
@@ -92,7 +67,7 @@ describe('copy route name dedup', () => {
 
         for (let round = 0; round < 2; round++) {
             const responses = await Promise.all(sources.map((source) => copyInto(source, ownerId, target.id)));
-            expect(responses.map((res) => res.status)).toEqual(Array(8).fill(200));
+            expect(await Promise.all(responses.map(bulkFailures))).toEqual(Array(8).fill([]));
         }
         const names = (await driveGet<DrivePath[]>(token, ownerId, MOUNT, `folder/${target.id}`)).map((p) => p.name);
         expect(names.toSorted()).toEqual([...landedNames(1), ...landedNames(9)].toSorted());
@@ -111,7 +86,7 @@ describe('copy route name dedup', () => {
         const sources = await sameNamedSources();
 
         const responses = await Promise.all(sources.map((source) => copyInto(source, bob.id, target.id)));
-        expect(responses.map((res) => res.status)).toEqual(Array(8).fill(200));
+        expect(await Promise.all(responses.map(bulkFailures))).toEqual(Array(8).fill([]));
         const names = (await driveGet<DrivePath[]>(bob.sessionToken, bob.id, MOUNT, `folder/${target.id}`)).map(
             (p) => p.name,
         );
@@ -145,16 +120,26 @@ describe('copy route name dedup', () => {
 
         const sameDrive = await copyInto(bobFile, bob.id, target.id);
         const otherDrive = await copyInto(aliceFile, bob.id, target.id);
-        expect([sameDrive.status, otherDrive.status]).toEqual([403, 403]);
+        expect([await bulkFailures(sameDrive), await bulkFailures(otherDrive)]).toEqual([
+            ['No read permission'],
+            ['No read permission'],
+        ]);
     });
 
     // A name already at the 255-byte limit still gets a copy: the dedup suffix trims the stem to fit.
     test('a max-length name copied next to itself gets a suffix that still fits 255 bytes', async () => {
-        const long = `${'y'.repeat(251)}.txt`;
-        expect((await copy(long)).status).toBe(200);
-        const res = await copy(long);
-        expect(res.status).toBe(200);
-        const name = ((await res.json()) as DrivePath).name;
+        const token = ctx.alice.user.sessionToken;
+        const source = await driveUpload(
+            token,
+            ctx.alice.user.id,
+            MOUNT,
+            folderId,
+            new File(['y'], `${'y'.repeat(251)}.txt`),
+        );
+        const res = await copyInto(source, ctx.alice.user.id, folderId);
+        const {
+            copies: [{ name }],
+        } = await assertJson<DriveCopyResult>(res);
         expect(name.endsWith(' (2).txt')).toBe(true);
         expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(255);
     });

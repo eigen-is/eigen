@@ -13,7 +13,9 @@ import { getUserByEmail } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
+    bulkFailures,
     chatPost,
+    driveCopy,
     driveGet,
     drivePost,
     drivePut,
@@ -75,11 +77,8 @@ async function charlieCopies(pathId: string): Promise<Response> {
         await firstMountId(charlie.sessionToken, charlie.id),
         'root',
     );
-    return authedRequest(charlie.sessionToken, drive('path', pathId, 'copy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetOwnerId: charlie.id, targetMountId: home.mountId, targetParentId: home.id }),
-    });
+    const to = { targetOwnerId: charlie.id, targetMountId: home.mountId, targetParentId: home.id };
+    return driveCopy(charlie.sessionToken, alice.id, mountId, [pathId], to);
 }
 
 // Alice's edit over a real socket, so its row is stored as a member's is. Resolves once the server's document holds it.
@@ -219,14 +218,14 @@ describe('a reader who is not live', () => {
             fx.versions.id,
             ...fx.databases.map((db) => db.id),
         ]) {
-            const res = await charlieCopies(pathId);
-            expect([pathId, res.status]).toEqual([pathId, 403]);
+            const refused = await bulkFailures(await charlieCopies(pathId));
+            expect([pathId, refused.length]).toEqual([pathId, 1]);
         }
-        expect(await (await charlieCopies(fx.doc.id)).text()).toContain(
+        expect(await bulkFailures(await charlieCopies(fx.doc.id))).toEqual([
             'Only people with access can copy this document',
-        );
-        expect((await charlieCopies(fx.png.id)).status).toBe(200);
-        expect((await charlieCopies(fx.picture.id)).status).toBe(200);
+        ]);
+        expect(await bulkFailures(await charlieCopies(fx.png.id))).toEqual([]);
+        expect(await bulkFailures(await charlieCopies(fx.picture.id))).toEqual([]);
     });
 
     test('cannot copy a document that lands in the folder while the copy lists it', async () => {
@@ -246,8 +245,7 @@ describe('a reader who is not live', () => {
         });
         try {
             const res = await charlieCopies(folder.id);
-            expect(res.status).toBe(403);
-            expect(await res.text()).toContain('Only people with access can copy this document');
+            expect(await bulkFailures(res)).toEqual(['Only people with access can copy this document']);
             expect(lateParts).toContain('data.db');
             expect(spy).toHaveBeenCalled();
         } finally {
@@ -307,12 +305,8 @@ describe('a live reader keeps the databases', () => {
             expect((await authedRequest(bob.sessionToken, drive('file', db.id, 'download'))).status).toBe(200);
         }
         const home = await driveGet(bob.sessionToken, bob.id, await firstMountId(bob.sessionToken, bob.id), 'root');
-        const copied = await authedRequest(bob.sessionToken, drive('path', fx.doc.id, 'copy'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetOwnerId: bob.id, targetMountId: home.mountId, targetParentId: home.id }),
-        });
-        expect(copied.status).toBe(200);
+        const to = { targetOwnerId: bob.id, targetMountId: home.mountId, targetParentId: home.id };
+        expect(await bulkFailures(await driveCopy(bob.sessionToken, alice.id, mountId, [fx.doc.id], to))).toEqual([]);
     }, 30_000);
 
     test('someone who may write it reads them, an ACL entry granting write alone included', async () => {

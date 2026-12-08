@@ -7,10 +7,11 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
-    driveDelete,
     driveGet,
     drivePost,
     drivePut,
+    driveRestore,
+    driveTrash,
     firstMountId,
     getTestContext,
 } from '../setup';
@@ -180,10 +181,10 @@ describe('ACL share email', () => {
         const shared = await bobsNotices();
         expect(shared.map((n) => n.type)).toEqual(['share']);
 
-        await driveDelete(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}`);
+        await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [doc.id]);
         expect(await bobsNotices()).toEqual(shared);
 
-        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `trash/${doc.id}/restore`, {});
+        await driveRestore(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [doc.id]);
         expect(await bobsNotices()).toEqual(shared);
     });
 

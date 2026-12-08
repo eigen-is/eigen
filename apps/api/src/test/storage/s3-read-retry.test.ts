@@ -41,6 +41,16 @@ describe('S3 reads retry a throttled answer', () => {
             BYTES,
             () => fake.gets.get(key),
         ],
+        [
+            'a copy',
+            'copies the object',
+            async () => {
+                await storage.copy('image.png', 'copy.png');
+                return new Uint8Array(await storage.read('copy.png').arrayBuffer());
+            },
+            BYTES,
+            () => fake.copies.length,
+        ],
     ])('%s answered 503 SlowDown once %s on the next attempt', async (_request, _outcome, read, expected, requests) => {
         fake.slowDowns.set(key, 1);
         expect(await read()).toEqual(expected);
@@ -51,6 +61,7 @@ describe('S3 reads retry a throttled answer', () => {
         ['HEADs', () => storage.exists('image.png'), () => fake.heads.get(key)],
         ['stats', () => storage.size('image.png'), () => fake.heads.get(key)],
         ['GETs', () => readStorageFile(storage.read('image.png')), () => fake.gets.get(key)],
+        ['copies', () => storage.copy('image.png', 'copy.png'), () => fake.copies.length],
     ])(
         'three SlowDowns in a row answer 503 Storage unavailable after exactly three %s',
         async (_requests, read, requests) => {
@@ -71,6 +82,17 @@ describe('S3 reads do not retry a definite answer', () => {
     test('a missing object is one GET', async () => {
         await expect(readStorageFile(storage.read('missing.png'))).rejects.toMatchObject({ status: 503 });
         expect(fake.gets.get(storage.getKey('missing.png'))).toBe(1);
+    });
+
+    test('a copy of a missing object is one copy, and answers 410', async () => {
+        await expect(storage.copy('missing.png', 'copy.png')).rejects.toMatchObject({ status: 410 });
+        expect(fake.copies).toHaveLength(1);
+    });
+
+    test('a refused copy is one copy', async () => {
+        fake.faults.set(key, 'deny');
+        await expect(storage.copy('image.png', 'copy.png')).rejects.toMatchObject({ status: 503 });
+        expect(fake.copies).toHaveLength(1);
     });
 
     test('a refused GET is one GET', async () => {

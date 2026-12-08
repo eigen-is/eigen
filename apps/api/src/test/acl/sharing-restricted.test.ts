@@ -6,8 +6,10 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    bulkFailures,
     driveGet,
     driveGetPermission,
+    driveMove,
     drivePost,
     drivePut,
     findOrFail,
@@ -27,11 +29,7 @@ async function putACL(token: string, ownerId: string, mountId: string, pathId: s
 }
 
 async function movePath(token: string, ownerId: string, mountId: string, pathId: string, targetParentId: string) {
-    return authedRequest(token, `/drive/${ownerId}/${mountId}/path/${pathId}/move`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetParentId }),
-    });
+    return driveMove(token, ownerId, mountId, [pathId], targetParentId);
 }
 
 describe('Sharing Restricted', () => {
@@ -372,8 +370,7 @@ describe('Sharing Restricted', () => {
         test('an editor by name cannot move it, and can still rename it', async () => {
             const doc = await restrictedDoc('Stays Put');
             const res = await movePath(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, doc.id, targetId);
-            expect(res.status).toBe(403);
-            expect(await res.text()).toBe('Moving is restricted by the owner');
+            expect(await bulkFailures(res)).toEqual(['Moving is restricted by the owner']);
             expect(await parentOf(doc.id)).toBe(parentId);
 
             const renamed = await authedRequest(
@@ -391,7 +388,7 @@ describe('Sharing Restricted', () => {
         test('the owner can move it', async () => {
             const doc = await restrictedDoc('Owner Moves');
             const res = await movePath(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, doc.id, targetId);
-            expect(res.status).toBe(200);
+            expect(await bulkFailures(res)).toEqual([]);
             expect(await parentOf(doc.id)).toBe(targetId);
         });
 
@@ -415,7 +412,7 @@ describe('Sharing Restricted', () => {
                 { fileName: 'Free Inside' },
             );
             const res = await movePath(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, item.id, targetId);
-            expect(res.status).toBe(200);
+            expect(await bulkFailures(res)).toEqual([]);
             expect(await parentOf(item.id)).toBe(targetId);
         });
     });
@@ -592,9 +589,9 @@ describe('Sharing Restricted', () => {
             });
 
             const refused = await movePath(ctx.charlie.user.sessionToken, teamOwner, teamMountId, doc.id, target.id);
-            expect(refused.status).toBe(403);
+            expect(await bulkFailures(refused)).toEqual(['Moving is restricted by the owner']);
             const moved = await movePath(ctx.bob.user.sessionToken, teamOwner, teamMountId, doc.id, target.id);
-            expect(moved.status).toBe(200);
+            expect(await bulkFailures(moved)).toEqual([]);
         });
     });
 });

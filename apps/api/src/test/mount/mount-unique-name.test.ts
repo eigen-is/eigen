@@ -9,6 +9,13 @@ import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 
+// APFS folds ſ to s and ß to ss, which no name check in the table matches; a case-sensitive disk keeps them apart.
+const PROBE_DIR = join(import.meta.dir, `../../../../../data-test/test-fold-probe-${Date.now()}`);
+mkdirSync(PROBE_DIR, { recursive: true });
+writeFileSync(join(PROBE_DIR, 'fold-probe-s'), '');
+const foldsBeyondLowerCase = existsSync(join(PROBE_DIR, 'fold-probe-ſ'));
+rmSync(PROBE_DIR, { recursive: true, force: true });
+
 const UNIQUE_INDEX = 'idx_paths_unique_active_name';
 const INDEX_DDL = `CREATE UNIQUE INDEX IF NOT EXISTS ${UNIQUE_INDEX} ON paths(parentId, LOWER(name)) WHERE trashedAt IS NULL;`;
 
@@ -208,12 +215,17 @@ describe('concurrent same-name create → exactly one 409', () => {
     test('id-based (local-key) mount', () => raceOnBackend('local-key'));
 
     // The second write lands after the first create's row. On `local` both creates share one name path,
-    // so a second write that got that far would replace the winner's bytes. APFS treats ß as ss and ſ as s.
+    // so a second write that got that far would replace the winner's bytes. APFS treats ß as ss and ſ as s,
+    // and a case-sensitive disk keeps those apart, so only there do they make two files.
     test.each([
         ['same.txt', 'same.txt'],
-        ['strasse.txt', 'straße.txt'],
-        ['s.txt', 'ſ.txt'],
-        ['office.txt', 'oﬃce.txt'],
+        ...(foldsBeyondLowerCase
+            ? [
+                  ['strasse.txt', 'straße.txt'],
+                  ['s.txt', 'ſ.txt'],
+                  ['office.txt', 'oﬃce.txt'],
+              ]
+            : []),
     ])("creates of %s and %s keep the winner's bytes, path-based (local)", async (first, second) => {
         const config = createTestMountConfig(`race-bytes-local-${crypto.randomUUID()}`, 'local');
         const mount = new Mount('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
@@ -376,9 +388,6 @@ const CREATE_KINDS: CreateKind[] = ['folder', 'file', 'temp file'];
 describe('a local rename or create onto bytes already on disk', () => {
     const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-rename-on-disk-${Date.now()}`);
     mkdirSync(TEST_DIR, { recursive: true });
-    // APFS folds ſ to s and ß to ss, which no name check in the table matches; a case-sensitive disk keeps them apart.
-    writeFileSync(join(TEST_DIR, 'fold-probe-s'), '');
-    const foldsBeyondLowerCase = existsSync(join(TEST_DIR, 'fold-probe-ſ'));
 
     afterAll(() => {
         try {

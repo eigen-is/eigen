@@ -1,8 +1,8 @@
 // The Trash lists what was deleted from every drive the viewer owns or co-owns: each of their own mounts and
 // each mount of their teams. Its length is the sidebar's count. A drive whose trash fails to load is left out
-// and named, and the others still list. A teammate's trash or restore refetches the team drive's list. Restore and Delete
-// permanently go to the item's own drive, a selection refetches each drive's list once, and Empty trash empties the
-// viewer's own mounts only.
+// and named, and the others still list. A teammate's trash or restore refetches the team drive's list. Restore
+// and Delete permanently go to the item's own drive in one call per drive, a selection refetches each drive's
+// list once, and Empty trash empties the viewer's own mounts only.
 import { beforeEach, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
@@ -43,10 +43,11 @@ const OWN = trashed('own', OWNER, 'default');
 const ARCHIVED = trashed('archived', OWNER, 'archive');
 const TEAMS = trashed('teams', TEAM, 'shared');
 
-// The server: the trash of each drive by its route, the routes that fail, and every request it got.
-const server: { trash: Record<string, DrivePath[]>; failing: Set<string>; requests: string[] } = {
+// The server: the trash of each drive by its route, the routes that fail, the ids it refuses, and every request it got.
+const server: { trash: Record<string, DrivePath[]>; failing: Set<string>; refused: Set<string>; requests: string[] } = {
     trash: {},
     failing: new Set(),
+    refused: new Set(),
     requests: [],
 };
 
@@ -54,6 +55,7 @@ beforeEach(() => {
     toasts.length = 0;
     server.requests = [];
     server.failing = new Set();
+    server.refused = new Set();
     server.trash = {
         [`/drive/${OWNER}/default/trash`]: [OWN],
         [`/drive/${OWNER}/archive/trash`]: [ARCHIVED],
@@ -64,7 +66,12 @@ beforeEach(() => {
         const method = init?.method ?? 'GET';
         server.requests.push(`${method} ${route}`);
         if (server.failing.has(route)) return Response.json({ message: 'Storage is gone' }, { status: 500 });
-        if (method !== 'GET') return Response.json({ success: true });
+        if (method !== 'GET') {
+            const ids: string[] = (init?.body && JSON.parse(String(init.body)).ids) ?? [];
+            return Response.json({
+                failed: ids.filter((id) => server.refused.has(id)).map((id) => ({ id, message: 'Storage is gone' })),
+            });
+        }
         if (route === `/drive/${OWNER}/mounts`) {
             return Response.json([
                 { id: 'default', name: 'My Drive' },
@@ -217,15 +224,15 @@ test.each([SSEventType.DRIVE_PATH_TRASHED, SSEventType.DRIVE_PATH_RESTORED] as c
     },
 );
 
-test('Restore and Delete permanently go to the item’s own owner and mount', async () => {
+test('Restore and Delete permanently go to the item’s own owner and mount, one call per drive', async () => {
     const { write, unmount } = await openTrash();
     server.requests = [];
     await write(({ restore }) => restore([TEAMS]));
     await write(({ destroy }) => destroy([TEAMS, ARCHIVED]));
     expect(server.requests.filter((request) => !request.startsWith('GET'))).toEqual([
-        `POST /drive/${TEAM}/shared/trash/teams/restore`,
-        `DELETE /drive/${TEAM}/shared/trash/teams`,
-        `DELETE /drive/${OWNER}/archive/trash/archived`,
+        `POST /drive/${TEAM}/shared/trash/restore`,
+        `POST /drive/${TEAM}/shared/trash/delete`,
+        `POST /drive/${OWNER}/archive/trash/delete`,
     ]);
     await unmount();
 });
@@ -259,7 +266,7 @@ test.each([
 
 test('restoring several items where one is refused says so in one message', async () => {
     const { write, unmount } = await openTrash();
-    server.failing.add(`/drive/${OWNER}/default/trash/b/restore`);
+    server.refused.add('b');
     await write(({ restore }) => restore(ONE_DRIVE));
     expect(toasts).toEqual(['error: Failed to restore 1 of 3 items: Storage is gone']);
     await unmount();
@@ -272,9 +279,9 @@ test('Empty trash empties every own mount and no team drive', async () => {
     server.trash[`/drive/${OWNER}/archive/trash`] = [];
     await write(({ empty }) => empty());
     await flush();
-    expect(server.requests.filter((request) => request.startsWith('DELETE')).sort()).toEqual([
-        `DELETE /drive/${OWNER}/archive/trash`,
-        `DELETE /drive/${OWNER}/default/trash`,
+    expect(server.requests.filter((request) => request.endsWith('/empty')).sort()).toEqual([
+        `POST /drive/${OWNER}/archive/trash/empty`,
+        `POST /drive/${OWNER}/default/trash/empty`,
     ]);
     expect(ids(trash())).toEqual(['teams']);
     await unmount();

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { inArray } from 'drizzle-orm';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import type { Mount } from '../../lib/mount';
+import { paths } from '../../lib/mount/schema';
 import { createTestUserOnStorage } from '../setup';
 
 // Emptying the trash deletes item after item, and an item can be gone or restored by the time its
@@ -30,8 +32,10 @@ describe('emptyTrash', () => {
         await home.drive.deletePath(mount.id, folder.id, home.user);
         // The trash lists the newest first, so the folder comes before its child and the other file.
         const earlier = new Date(Date.now() - 60 * 1000);
-        await mount.updatePath(child, { trashedAt: earlier });
-        await mount.updatePath(other, { trashedAt: earlier });
+        await mount.db
+            .update(paths)
+            .set({ trashedAt: earlier })
+            .where(inArray(paths.id, [child, other]));
 
         // The child is gone by its turn, which is no failure, so nothing is logged.
         const errors = spyOn(console, 'error');

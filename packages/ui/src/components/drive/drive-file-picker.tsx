@@ -64,7 +64,7 @@ function DriveFilePickerBody({
     });
     const [selected, setSelected] = useState<DrivePath | null>(null);
     // The table owns a multi pick, Shift and Ctrl clicks included; this mirror lets Select read it.
-    const [multiSelected, setMultiSelected] = useState<DrivePath[]>([]);
+    const [multiSelected, setMultiSelected] = useState<readonly DrivePath[]>([]);
 
     const pickedFiles = multiSelected.filter((p) => !isFolderType(p.type));
     const picked = multiSelect ? pickedFiles : selected ? [selected] : [];
