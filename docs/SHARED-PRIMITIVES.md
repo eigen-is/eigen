@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2582 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2584 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -740,7 +740,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (504)
+## Types (506)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -951,7 +951,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `InviteResult` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `Label` | `@workspace/lib/types` | packages/lib/src/types/label.ts |
 | `LandingLink` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `MailboxPage` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `MaildirMailbox` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `MailPageCursor` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `MountConfig` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountInfo` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |

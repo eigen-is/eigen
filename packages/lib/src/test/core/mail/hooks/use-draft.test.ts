@@ -149,12 +149,8 @@ describe('useUpdateDraft', () => {
         jest.useFakeTimers();
         await act(async () => {
             await latest.mutateAsync({ draft: { id: 'm1', text: 'hello' } });
-            const mail = {
-                messageId: 'm1',
-                mailbox: MAILBOX_DRAFTS,
-                email: mailRow('m1', { mailbox: MAILBOX_DRAFTS }),
-            };
-            handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, mail }, queryClient, OWNER);
+            const email = mailRow('m1', { mailbox: MAILBOX_DRAFTS });
+            handleMailSSEvent({ type: SSEventType.MAIL_DRAFT_UPDATED, email }, queryClient, OWNER);
             jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
             await new Promise((resolve) => setImmediate(resolve));
         });

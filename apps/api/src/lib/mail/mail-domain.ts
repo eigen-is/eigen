@@ -20,6 +20,7 @@ import type {
     EmailDraft,
     EmailSummary,
     ImportMailResult,
+    MailboxPage,
     MaildirMailbox,
     NewDraft,
     ParsedMail,
@@ -76,7 +77,7 @@ type MoveFollowUp = { id: string; rescue: boolean; learnAs?: 'spam' | 'ham' };
 export class Mail {
     public constructor(
         public readonly home: Home,
-        private store: MaildirStore,
+        private readonly store: MaildirStore,
     ) {}
 
     public async init(): Promise<void> {
@@ -103,11 +104,11 @@ export class Mail {
                 if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             moved: (email, fromMailbox) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, fromMailbox));
+                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
                 if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
             deleted: (messageId, mailbox) => {
-                this.home.broadcast(buildMailDeletedEvent(messageId, mailbox));
+                this.home.broadcast(buildMailDeletedEvent(messageId));
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
@@ -120,6 +121,18 @@ export class Mail {
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
+    }
+
+    // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
+    // blocks the event loop for longer the more the process already holds.
+    public async watchFolders(): Promise<void> {
+        if (!isMailAppEnabled()) return;
+        await this.store.watch();
+    }
+
+    public async destruct(): Promise<void> {
+        await this.store.unwatch();
+        return this.store.destruct();
     }
 
     private emitFlagsChanged(changed: readonly RenamedMessage[]): void {
@@ -192,7 +205,7 @@ export class Mail {
     public async mailboxGet(
         mailbox: string,
         opts?: { limit?: number; beforeReceivedAt?: number; beforeId?: string },
-    ): Promise<EmailSummary[]> {
+    ): Promise<MailboxPage> {
         const { limit = 200, beforeReceivedAt, beforeId } = opts ?? {};
         // Half a cursor, such as a tab on an older build sends, would serve the first page over and over.
         if ((beforeReceivedAt === undefined) !== (beforeId === undefined)) {
@@ -202,7 +215,13 @@ export class Mail {
             beforeReceivedAt !== undefined && beforeId !== undefined
                 ? { receivedAt: new Date(beforeReceivedAt), id: beforeId }
                 : undefined;
-        return this.store.listMessages(canonicalMailbox(mailbox), { limit, before });
+        // One row past the page tells whether another page follows.
+        const rows = await this.store.listMessages(canonicalMailbox(mailbox), { limit: limit + 1, before });
+        const emails = rows.slice(0, limit);
+        const last = emails[limit - 1];
+        const nextCursor =
+            rows.length > limit ? { beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id } : null;
+        return { emails, nextCursor };
     }
 
     // -- Message operations --
@@ -246,7 +265,7 @@ export class Mail {
     // so a second tab never fails the rest.
     public async messagesDelete(messageIds: readonly string[]): Promise<BulkResult> {
         const { changed, failed } = await this.store.delete(messageIds);
-        for (const { id, mailbox } of changed) this.home.broadcast(buildMailDeletedEvent(id, mailbox));
+        for (const { id } of changed) this.home.broadcast(buildMailDeletedEvent(id));
         this.readNotificationOnceInboxRead();
         return { failed };
     }
@@ -257,7 +276,7 @@ export class Mail {
 
         const followUps: MoveFollowUp[] = [];
         for (const { email, from } of changed) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
             // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk
             // to Trash, may be tidying.
             const rescue = from === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
@@ -358,11 +377,11 @@ export class Mail {
         }
 
         const newId = existingId ?? createUniqueMessageId();
-        const cleanHtml = email.html || '';
+        const cleanHtml = email.html ?? '';
         const driveReferences = email.driveReferences ?? [];
         const emlContent = await createEmlContent({
             id: newId,
-            subject: email.subject || '',
+            subject: email.subject ?? '',
             from: { value: [{ address: user.email, name: user.name }], text: user.email },
             to: email.to,
             cc: email.cc,
@@ -392,7 +411,7 @@ export class Mail {
 
         // What the composer sent, not the file's copy of it: the file's holds the pills, which a send draws afresh.
         saved.html = cleanHtml;
-        saved.text = email.text || '';
+        saved.text = email.text ?? '';
         saved.driveReferences = driveReferences;
         return saved;
     }
@@ -404,12 +423,16 @@ export class Mail {
                 if (event.type !== 'part' || !event.filename) continue;
                 return await this.store.persistDraftTemp(
                     async (writer) => {
-                        // Advances the same generator: drains this part's body, then stops.
+                        // Advances the same generator: drains this part's body, then stops at its end.
+                        let size = 0;
                         for await (const next of events) {
-                            if (next.type === 'chunk') writer.write(next.data);
-                            else if (next.type === 'end') return next.size;
+                            if (next.type === 'end') break;
+                            if (next.type === 'chunk') {
+                                writer.write(next.data);
+                                size += next.data.byteLength;
+                            }
                         }
-                        return 0; // unreachable: the parser emits 'end' or throws
+                        return size;
                     },
                     event.filename,
                     event.mediaType || 'application/octet-stream',
@@ -534,8 +557,8 @@ export class Mail {
             return undefined;
         });
         // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
-        for (const { email, from } of filed?.changed ?? []) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email, from));
+        for (const { email } of filed?.changed ?? []) {
+            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
             this.home.broadcast(buildMailEvent(SSEventType.MAIL_SENT, email));
         }
         if (mail.repliedToId) {
@@ -546,17 +569,5 @@ export class Mail {
 
         blankAttachmentBytes(mail);
         return failedRecipients.length ? { ...mail, failedRecipients } : mail;
-    }
-
-    // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
-    // blocks the event loop for longer the more the process already holds.
-    public async watchFolders(): Promise<void> {
-        if (!isMailAppEnabled()) return;
-        await this.store.watch();
-    }
-
-    public async destruct(): Promise<void> {
-        await this.store.unwatch();
-        return this.store.destruct();
     }
 }

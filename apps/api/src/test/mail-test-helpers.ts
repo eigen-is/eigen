@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
-import { authedRequest, TEST_DATA_DIR } from './setup';
+import { assertJson, authedRequest, TEST_DATA_DIR } from './setup';
 
 // One spelling of the mail layout for every mail test that reaches past the API and touches the files
 // (the precedent is contacts-test-helpers.ts and its cardsDirOf/avatarsDirOf).
@@ -46,6 +47,11 @@ function sendMessageIds(token: string, path: string, method: string, body: objec
 
 // Fabricates a Maildir++ folder the way Dovecot does: a dot-prefixed directory with cur/new/tmp and
 // the `maildirfolder` marker. Eigen itself makes no folder but the standard six.
+// The rows of a mailbox list page as the route answers it.
+export async function mailboxRows(res: Response): Promise<EmailSummary[]> {
+    return (await assertJson<MailboxPage>(res)).emails;
+}
+
 export function seedMaildirFolder(userId: string, mailbox: string): void {
     const folder = boxDir(userId, mailbox);
     for (const sub of ['cur', 'new', 'tmp']) mkdirSync(join(folder, sub), { recursive: true });
@@ -97,7 +103,7 @@ export async function fileUntilIndexed(tab: SSECollector, userId: string, mailbo
         const id = `${Date.now()}.filed`;
         seedMaildirFile(userId, mailbox, id, makeEml(`Filed into ${mailbox}`), { dir: 'new' });
         indexed = tab
-            .next((event) => event.type === SSEventType.MAIL_RECEIVED && event.mail.messageId === id)
+            .next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id)
             .then(() => true);
     } while (!(await Promise.race([indexed, Bun.sleep(REFILE_INTERVAL_MS).then(() => false)])));
 }

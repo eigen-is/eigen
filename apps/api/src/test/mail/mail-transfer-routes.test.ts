@@ -10,6 +10,7 @@ import { getMailDomain } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { mailboxRows } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
@@ -75,7 +76,7 @@ describe('Mail transfer routes', () => {
 
     const inbox = async (user: TestUser): Promise<EmailSummary[]> => {
         const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`);
-        return assertJson<EmailSummary[]>(res);
+        return mailboxRows(res);
     };
 
     const newMailNotifications = async (user: TestUser): Promise<Notification[]> => {

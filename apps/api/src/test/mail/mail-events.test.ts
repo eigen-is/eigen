@@ -6,8 +6,8 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
-import type { EmailSummary } from '@workspace/lib/types/mail';
-import type { SSEvent } from '@workspace/lib/types/sse';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
+import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
@@ -21,7 +21,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import { app, assertRevivedJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
+import { app, assertRevivedJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
 
 let user: TestUser;
 
@@ -43,20 +43,16 @@ async function deliver(subject: string, body = subject): Promise<string> {
     return res.text();
 }
 
-async function listed(mailbox: string, id: string): Promise<EmailSummary | undefined> {
+async function listed(mailbox: string, id: string): Promise<EmailSummary> {
     const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`);
-    return (await assertRevivedJson<EmailSummary[]>(res)).find((row) => row.id === id);
+    return findOrFail((await assertRevivedJson<MailboxPage>(res)).emails, (row) => row.id === id);
 }
 
-// The events of one type about the named messages, in the order they came.
-function eventsOf(tab: SSECollector, type: SSEvent['type'], ids: readonly string[]) {
+// The rows the changed events of one type carried for the named messages, in the order they came.
+function rowsOf(tab: SSECollector, type: SSEventMailChanged['type'], ids: readonly string[]): EmailSummary[] {
     return tab.events.flatMap((event) =>
-        'mail' in event && event.type === type && ids.includes(event.mail.messageId) ? [event.mail] : [],
+        'email' in event && event.type === type && ids.includes(event.email.id) ? [event.email] : [],
     );
-}
-
-function rowOf(mail: { messageId: string } | { email: EmailSummary }): EmailSummary | undefined {
-    return 'email' in mail ? mail.email : undefined;
 }
 
 async function listening<T>(run: (tab: SSECollector) => Promise<T>): Promise<T> {
@@ -72,22 +68,21 @@ describe('A mail event', () => {
     test('of arrived mail carries the row the inbox lists, its preview cut', async () => {
         await listening(async (tab) => {
             const id = await deliver('Arrives with its row', 'x'.repeat(5000));
-            await tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.mail.messageId === id);
-            const [mail] = eventsOf(tab, SSEventType.MAIL_RECEIVED, [id]);
-            expect(rowOf(mail)).toEqual(await listed(MAILBOX_INBOX, id));
+            await tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id);
+            const [row] = rowsOf(tab, SSEventType.MAIL_RECEIVED, [id]);
+            expect(row).toEqual(await listed(MAILBOX_INBOX, id));
         });
     });
 
-    test('of a bulk move carries each moved row with its new mailbox, and the mailbox it left', async () => {
+    test('of a bulk move carries each moved row with its new mailbox, and nothing else', async () => {
         const ids = [await deliver('Moved one'), await deliver('Moved two')];
         await listening(async (tab) => {
             expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE)).status).toBe(200);
-            const moved = eventsOf(tab, SSEventType.MAIL_MOVED, ids);
-            expect(moved.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
-            for (const mail of moved) {
-                expect(mail.mailbox).toBe(MAILBOX_INBOX);
-                expect(rowOf(mail)).toEqual(await listed(MAILBOX_ARCHIVE, mail.messageId));
-            }
+            const moved = tab.events.filter((event) => 'email' in event && ids.includes(event.email.id));
+            expect(moved.map((event) => Object.keys(event).toSorted())).toEqual(ids.map(() => ['email', 'type']));
+            const rows = rowsOf(tab, SSEventType.MAIL_MOVED, ids);
+            expect(rows.map((row) => row.id).toSorted()).toEqual(ids.toSorted());
+            for (const row of rows) expect(row).toEqual(await listed(MAILBOX_ARCHIVE, row.id));
         });
     });
 
@@ -95,9 +90,9 @@ describe('A mail event', () => {
         const id = await deliver('Read here');
         await listening(async (tab) => {
             await setMessageFlags(user.sessionToken, user.id, [id], { read: true, flagged: true });
-            const [mail] = eventsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [id]);
-            expect(rowOf(mail)).toMatchObject({ id, isRead: true, isFlagged: true });
-            expect(rowOf(mail)).toEqual(await listed(MAILBOX_INBOX, id));
+            const [row] = rowsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [id]);
+            expect(row).toMatchObject({ id, isRead: true, isFlagged: true });
+            expect(row).toEqual(await listed(MAILBOX_INBOX, id));
         });
     });
 
@@ -108,13 +103,13 @@ describe('A mail event', () => {
         const file = seedMaildirFile(user.id, box, `${Date.now()}.synced`, makeEml('Read in a mail app'), {
             flags: '',
         });
-        const [row] = await mail.mailboxGet(box);
+        const [row] = (await mail.mailboxGet(box)).emails;
         await listening(async (tab) => {
             renameSync(file, join(boxDir(user.id, box), 'cur', `${file.split('/').at(-1)?.split(':')[0]}:2,S`));
             void mail.mailboxGet(box);
-            await tab.next((event) => event.type === SSEventType.MAIL_FLAGS_CHANGED && event.mail.messageId === row.id);
-            const [changed] = eventsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [row.id]);
-            expect(rowOf(changed)).toMatchObject({ id: row.id, mailbox: box, isRead: true });
+            await tab.next((event) => event.type === SSEventType.MAIL_FLAGS_CHANGED && event.email.id === row.id);
+            const [changed] = rowsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [row.id]);
+            expect(changed).toMatchObject({ id: row.id, mailbox: box, isRead: true });
         });
     });
 
@@ -126,8 +121,8 @@ describe('A mail event', () => {
                 text: 'hi',
                 html: '<p>hi</p>',
             });
-            const [mail] = eventsOf(tab, SSEventType.MAIL_DRAFT_UPDATED, [draft.id]);
-            expect(rowOf(mail)).toEqual(await listed(MAILBOX_DRAFTS, draft.id));
+            const [row] = rowsOf(tab, SSEventType.MAIL_DRAFT_UPDATED, [draft.id]);
+            expect(row).toEqual(await listed(MAILBOX_DRAFTS, draft.id));
         });
     });
 
@@ -144,23 +139,23 @@ describe('A mail event', () => {
                     html: '<p>hi</p>',
                 });
                 const row = await listed(MAILBOX_SENT, sent.id);
-                expect(row?.isDraft).toBe(false);
-                const [moved] = eventsOf(tab, SSEventType.MAIL_MOVED, [sent.id]);
-                const [announced] = eventsOf(tab, SSEventType.MAIL_SENT, [sent.id]);
-                expect(moved.mailbox).toBe(MAILBOX_DRAFTS);
-                expect(rowOf(moved)).toEqual(row);
-                expect(rowOf(announced)).toEqual(row);
+                expect(row.isDraft).toBe(false);
+                expect(rowsOf(tab, SSEventType.MAIL_MOVED, [sent.id])).toEqual([row]);
+                expect(rowsOf(tab, SSEventType.MAIL_SENT, [sent.id])).toEqual([row]);
             });
         } finally {
             spy.mockRestore();
         }
     });
 
-    test('of a delete names the message and the mailbox it left, and carries no row', async () => {
+    test('of a delete names the message and nothing else', async () => {
         const id = await deliver('Deleted');
         await listening(async (tab) => {
             await deleteMessages(user.sessionToken, user.id, [id]);
-            expect(eventsOf(tab, SSEventType.MAIL_DELETED, [id])).toEqual([{ messageId: id, mailbox: MAILBOX_INBOX }]);
+            const deleted = tab.events.filter(
+                (event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id,
+            );
+            expect(deleted).toEqual([{ type: SSEventType.MAIL_DELETED, messageId: id }]);
         });
     });
 });

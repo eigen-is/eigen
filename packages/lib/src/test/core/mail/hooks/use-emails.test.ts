@@ -2,9 +2,9 @@
 // each message's read flag, pages the inbox, answers a list request with the flags as they stood when it was sent, and
 // answers a read only when the test commits and acknowledges it, sending the tab the event a stored change sends. Every
 // script ends with all requests answered and checks that the cached row says what the server says. A change asks for
-// no list page, however deep the list, unless a list fetch on its way may have read before it, the server refused
-// some of it, or it emptied the last loaded page, which reads as the list's end: then the list reconciles once the
-// changes go quiet and the change is answered, so a select-all fills the list again. A read sets the search
+// no list page, however deep the list, unless a list fetch on its way may have read before it or the server refused
+// some of it: then the list reconciles once the changes go quiet and the change is answered. A list a change emptied
+// still pages on from the server's cursor, so a select-all shows the rows after it. A read sets the search
 // hit and the open message, and never asks for the open message. A move of more messages than a request takes goes in
 // turns. A refused move puts the rows back with one error, as does the part of one the server could not move. A move
 // into Spam shows there when Spam, loaded before the move, opens again. A delete for good of the open message never
@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -117,8 +117,24 @@ function installServer(): void {
                 const rows = server.inbox
                     .filter((e) => server.inJunk.has(e.id) === (list === 'junk'))
                     .map((e) => ({ ...e, isRead: server.read.get(e.id) ?? false }));
-                const after = rows.findIndex((e) => e.id === query.get('beforeId')) + 1;
-                const page = rows.slice(after, after + Number(query.get('limit')));
+                // Past the cursor's row by its place, not by its id, since that row may have left the list.
+                const beforeId = query.get('beforeId');
+                const beforeAt = Number(query.get('beforeReceivedAt'));
+                const passed = (e: EmailSummary) =>
+                    e.receivedAt.getTime() < beforeAt ||
+                    (e.receivedAt.getTime() === beforeAt && e.id < (beforeId ?? ''));
+                const found = beforeId === null ? 0 : rows.findIndex(passed);
+                const after = found < 0 ? rows.length : found;
+                const limit = Number(query.get('limit'));
+                const emails = rows.slice(after, after + limit);
+                const last = emails[limit - 1];
+                const page: MailboxPage = {
+                    emails,
+                    nextCursor:
+                        after + limit < rows.length
+                            ? { beforeReceivedAt: last.receivedAt.getTime(), beforeId: last.id }
+                            : null,
+                };
                 return new Promise<Response>((resolve) => server.waitingLists.push(() => resolve(Response.json(page))));
             }
             server.requests.push(`${method} ${new URL(url).pathname.replace(`/mail/${OWNER}`, '')}`);
@@ -138,8 +154,7 @@ function installServer(): void {
                 server.inbox = server.inbox.filter((e) => !ids.includes(e.id));
                 for (const messageId of ids) {
                     if (server.tab) {
-                        const mail = { messageId, mailbox: 'INBOX' };
-                        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, server.tab, OWNER);
+                        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId }, server.tab, OWNER);
                     }
                 }
                 return Response.json({ failed: [] });
@@ -171,8 +186,7 @@ function installServer(): void {
 // The event the server sends the tab once it has stored a change, as the stream delivers it.
 function tell(type: SSEventMailChanged['type'], email: EmailSummary): void {
     if (!server.tab) return;
-    const mail = { messageId: email.id, mailbox: email.mailbox, email };
-    handleMailSSEvent({ type, mail }, server.tab, OWNER);
+    handleMailSSEvent({ type, email }, server.tab, OWNER);
 }
 
 // Lets the fetches, the mutation's steps and React's renders run to rest.
@@ -219,9 +233,14 @@ async function storeAndAnswer(write: Write): Promise<void> {
 
 function cachedIds(queryClient: QueryClient, key: readonly unknown[]): string[] | undefined {
     return queryClient
-        .getQueryData<InfiniteData<EmailSummary[]>>(key)
-        ?.pages.flat()
+        .getQueryData<InfiniteData<MailboxPage>>(key)
+        ?.pages.flatMap((page) => page.emails)
         .map((e) => e.id);
+}
+
+// Whether the inbox's last loaded page names a page after it, which the list's paging reads.
+function goesOn(queryClient: QueryClient): boolean {
+    return !!queryClient.getQueryData<InfiniteData<MailboxPage>>(INBOX)?.pages.at(-1)?.nextCursor;
 }
 
 // The ids of the server's inbox from `start` up to `end`, in the order it pages them.
@@ -230,13 +249,12 @@ function inboxIds(start: number, end?: number): string[] {
 }
 
 function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined {
-    const data = queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX);
-    return data?.pages.flat().find((e) => e.id === id)?.isRead;
+    const data = queryClient.getQueryData<InfiniteData<MailboxPage>>(INBOX);
+    return data?.pages.flatMap((page) => page.emails).find((e) => e.id === id)?.isRead;
 }
 
 function arrive(queryClient: QueryClient, email: EmailSummary): void {
-    const mail = { messageId: email.id, mailbox: email.mailbox, email };
-    handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, mail }, queryClient, OWNER);
+    handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, email }, queryClient, OWNER);
 }
 
 async function openMessage() {
@@ -366,7 +384,7 @@ describe('a mail read on a loaded list', () => {
         const { queryClient, loadMore, markRead, unmount } = await openInbox();
         await answerLists();
         for (let page = 1; page < 20; page++) await loadMore();
-        expect(queryClient.getQueryData<InfiniteData<EmailSummary[]>>(INBOX)?.pages).toHaveLength(20);
+        expect(queryClient.getQueryData<InfiniteData<MailboxPage>>(INBOX)?.pages).toHaveLength(20);
         const before = server.listRequests;
 
         await markRead(server.inbox[0]);
@@ -553,8 +571,7 @@ describe('a delete for good of the open message', () => {
 
         await act(async () => {
             const answered = latest.remove.mutateAsync({ ids: [FIRST.id] });
-            const mail = { messageId: FIRST.id, mailbox: FIRST.mailbox };
-            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, mail }, queryClient, OWNER);
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId: FIRST.id }, queryClient, OWNER);
             await answered;
         });
         await afterTheRefetchWaits();
@@ -621,18 +638,25 @@ describe('a search answer on its way when a move patches the results', () => {
 });
 
 describe('a move of every loaded row', () => {
-    test('is one request, and the list fills again from the server once the changes go quiet', async () => {
+    test("is one request, and the list it empties loads the server's remaining rows", async () => {
         server.inbox = Array.from({ length: 3 * PAGE_SIZE + 50 }, (_, i) => summary(`deep-${i}`, -i));
         const { queryClient, loadMore, move, unmount } = await openInbox();
         await answerLists();
         await loadMore();
         await loadMore();
+        const before = server.listRequests;
 
         await move(inboxIds(0, 3 * PAGE_SIZE), 'Junk');
         await answerAllLists();
+        expect(server.listRequests).toBe(before);
+        expect(cachedIds(queryClient, INBOX)).toEqual([]);
+        expect(goesOn(queryClient)).toBe(true);
+        await loadMore();
 
         expect(server.requests).toEqual(['PUT /message/move']);
+        expect(server.listRequests).toBe(before + 1);
         expect(cachedIds(queryClient, INBOX)).toEqual(inboxIds(3 * PAGE_SIZE));
+        expect(goesOn(queryClient)).toBe(false);
         await unmount();
     });
 
@@ -667,17 +691,24 @@ describe('a move of every loaded row', () => {
 });
 
 describe('a move of part of the loaded rows', () => {
-    test('that empties the last loaded page leaves a list that loads more once the changes go quiet', async () => {
+    test('that empties only the last loaded page asks for no list, and leaves a list that loads more', async () => {
         server.inbox = Array.from({ length: 4 * PAGE_SIZE }, (_, i) => summary(`deep-${i}`, -i));
         const { queryClient, loadMore, move, unmount } = await openInbox();
         await answerLists();
         await loadMore();
+        const before = server.listRequests;
 
         await move(inboxIds(PAGE_SIZE, 2 * PAGE_SIZE), 'Junk');
         await answerAllLists();
+        await afterTheRefetchWaits();
+        expect(server.listRequests).toBe(before);
+        expect(goesOn(queryClient)).toBe(true);
         await loadMore();
 
-        expect(cachedIds(queryClient, INBOX)).toEqual([...inboxIds(0, PAGE_SIZE), ...inboxIds(2 * PAGE_SIZE)]);
+        expect(cachedIds(queryClient, INBOX)).toEqual([
+            ...inboxIds(0, PAGE_SIZE),
+            ...inboxIds(2 * PAGE_SIZE, 3 * PAGE_SIZE),
+        ]);
         await unmount();
     });
 

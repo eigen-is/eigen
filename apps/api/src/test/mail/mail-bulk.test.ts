@@ -10,13 +10,14 @@ import { join } from 'node:path';
 import { MAX_BULK_MESSAGE_IDS } from '@workspace/lib/constants/mail';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
 import {
     boxDir,
     deleteMessages,
+    mailboxRows,
     makeEml,
     moveMessages,
     seedMaildirFile,
@@ -59,8 +60,8 @@ async function seededFolder(name: string, count: number): Promise<{ box: string;
     const box = `${name}-${Date.now()}`;
     seedMaildirFolder(user.id, box);
     for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.${name}${i}`, makeEml(`${name} ${i}`));
-    const rows = await mail.mailboxGet(box, { limit: 500 });
-    return { box, ids: rows.map((row) => row.id) };
+    const { emails } = await mail.mailboxGet(box, { limit: 500 });
+    return { box, ids: emails.map((row) => row.id) };
 }
 
 // Runs a move that calls `beforeWrite` before each of its index writes, numbered from 1.
@@ -84,7 +85,7 @@ async function moveWatchingWrites(
 
 async function idsIn(mailbox: string): Promise<string[]> {
     const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`);
-    return (await assertJson<EmailSummary[]>(res)).map((m) => m.id);
+    return (await mailboxRows(res)).map((m) => m.id);
 }
 
 async function counts(mailbox: string): Promise<{ total: number; unread: number }> {
@@ -161,13 +162,10 @@ describe('A bulk move', () => {
         try {
             expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE)).status).toBe(200);
             const moved = tab.events.flatMap((event) =>
-                event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+                event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email] : [],
             );
-            expect(moved.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
-            for (const mail of moved) {
-                expect(mail.mailbox).toBe(MAILBOX_INBOX);
-                expect('email' in mail && mail.email.mailbox).toBe(MAILBOX_ARCHIVE);
-            }
+            expect(moved.map((email) => email.id).toSorted()).toEqual(ids.toSorted());
+            for (const email of moved) expect(email.mailbox).toBe(MAILBOX_ARCHIVE);
         } finally {
             tab.stop();
         }
@@ -218,9 +216,9 @@ describe('A bulk flag change', () => {
         try {
             expect((await setMessageFlags(user.sessionToken, user.id, ids, { read: true })).status).toBe(200);
             const changed = tab.events.flatMap((event) =>
-                event.type === SSEventType.MAIL_FLAGS_CHANGED && ids.includes(event.mail.messageId) ? [event.mail] : [],
+                event.type === SSEventType.MAIL_FLAGS_CHANGED && ids.includes(event.email.id) ? [event.email.id] : [],
             );
-            expect(changed.map((mail) => mail.messageId).toSorted()).toEqual(ids.toSorted());
+            expect(changed.toSorted()).toEqual(ids.toSorted());
         } finally {
             tab.stop();
         }
@@ -232,7 +230,7 @@ describe('A bulk flag change', () => {
         expect((await setMessageFlags(user.sessionToken, user.id, ids, { flagged: true })).status).toBe(200);
 
         const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${MAILBOX_INBOX}?limit=500`);
-        const rows = (await assertJson<EmailSummary[]>(res)).filter((m) => ids.includes(m.id));
+        const rows = (await mailboxRows(res)).filter((m) => ids.includes(m.id));
         expect(rows.map((m) => [m.isFlagged, m.isRead])).toEqual(ids.map(() => [true, false]));
     });
 });
@@ -300,7 +298,7 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
         expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
         expect(named()).toEqual([]);
         const res = await authedRequest(reader.sessionToken, `/mail/${reader.id}/mailbox/${MAILBOX_INBOX}`);
-        expect((await assertJson<EmailSummary[]>(res)).map((m) => m.id)).not.toContain(id);
+        expect((await mailboxRows(res)).map((m) => m.id)).not.toContain(id);
     });
 });
 
@@ -321,7 +319,7 @@ describe('A batch whose index write fails partway', () => {
 
         const { failed } = await assertJson<BulkResult>(res);
         const moved = tab.events.flatMap((event) =>
-            event.type === SSEventType.MAIL_MOVED && ids.includes(event.mail.messageId) ? [event.mail.messageId] : [],
+            event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email.id] : [],
         );
         expect(moved.length).toBe(250);
         expect(failed.length).toBe(50);

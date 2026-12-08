@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
-import type { AddressObject, EmailDraft, EmailSummary } from '@workspace/lib/types/mail';
+import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { cutDraftReferences } from '../../lib/mail/reference-links';
-import { boxDir, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
+import { boxDir, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -57,9 +57,7 @@ describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft'
     const download = async (id: string) =>
         (await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}/download`)).text();
     const list = async (mailbox: string) =>
-        assertJson<EmailSummary[]>(
-            await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`),
-        );
+        mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`));
     const save = (mail: Partial<EmailDraft>, options = {}) => putDraft(user.sessionToken, user.id, mail, options);
 
     // As an IMAP client leaves one, or a mail filed into Drafts: an HTML body we did not write.

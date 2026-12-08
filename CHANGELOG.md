@@ -17,7 +17,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Making someone an admin in Admin** — **Make admin** asks for a password whenever the person signs in with SSO or has none yet, and signs them out everywhere else, as a password reset does
 - **Admin actions through the API** — `/auth/admin/*` and the organization routes Eigen doesn't use answer 404. Scripts create members with `POST /settings/users` and set roles with `PUT /settings/user/:userId/role`. An old ban keeps nobody out, so delete the account or reset its password
-- **Mail actions through the API** — moves, deletes and read or flag changes take a list of ids, even for one message: `PUT /mail/:ownerId/message/move` with `{ ids, mailbox }`, `POST …/message/delete` and `PUT …/message/flags`. The old routes for one message answer 404
+- **Mail actions through the API** — moves, deletes and read or flag changes take a list of ids, even for one message: `PUT /mail/:ownerId/message/move` with `{ ids, mailbox }`, `POST …/message/delete` and `PUT …/message/flags`. The old routes for one message answer 404. A mailbox's list, `GET /mail/:ownerId/mailbox/:mailboxPath`, answers `{ emails, nextCursor }`, and `nextCursor` holds the `beforeReceivedAt` and `beforeId` of the next page, or null on the last
 
 ### Fixed
 

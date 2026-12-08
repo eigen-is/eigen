@@ -47,12 +47,8 @@ export function useSSE(): void {
             };
 
             source.onmessage = (message) => {
-                try {
-                    const event: SSEvent = JSON.parse(message.data, reviveTimestamp);
-                    handleSSEvent(event, queryClient, userId);
-                } catch (e) {
-                    console.error('SSE event failed', e);
-                }
+                const event: SSEvent = JSON.parse(message.data, reviveTimestamp);
+                handleSSEvent(event, queryClient, userId);
             };
 
             source.onerror = () => {
