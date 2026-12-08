@@ -15,6 +15,7 @@ import {
     assertJson,
     authedRequest,
     bulkFailures,
+    countLoopTurns,
     createTeam,
     createTestUser,
     driveCopy,
@@ -29,7 +30,6 @@ import {
     driveUpload,
     firstMountId,
     getTestContext,
-    longestLoopGap,
 } from '../setup';
 
 const MOUNT = 'default';
@@ -281,15 +281,14 @@ describe('A bulk trash', () => {
             );
         }
 
-        const gap = longestLoopGap();
+        const turns = countLoopTurns();
         const res = await driveTrash(user.sessionToken, user.id, mount.id, ids);
-        const longest = gap.read();
-        gap.stop();
+        turns.stop();
 
         expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         const left = await driveGetList(user.sessionToken, user.id, mount.id, `folder/${root}`);
         expect(left.filter((item) => item.type === 'file')).toEqual([]);
-        expect(longest).toBeLessThan(100);
+        expect(turns.read()).toBeGreaterThanOrEqual(ids.length);
     }, 120_000);
 });
 
