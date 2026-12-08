@@ -22,6 +22,7 @@ mock.module('@workspace/lib/auth', () => ({
     useAuth: () => session,
     useAppPasswords: () => none,
     useHasPassword: () => ({ data: hasPassword }),
+    useTwoFactorEnabled: () => ({ data: false, isPending: false }),
 }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useMounts: () => none }));
 mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => none }));
@@ -60,7 +61,6 @@ async function open(url: string): Promise<{ path: string; links: string[]; form:
     const rendered = await renderInDocument(createElement(RouterProvider, { router }));
     unmount = rendered.unmount;
     const form = () => document.querySelector('input[type="password"]') !== null;
-    // The 2FA page reads its state from a session that fails here, so it settles on its setup step.
     await waitUntil(() => router.state.location.pathname === '/services' || form(), 'the page to settle');
     const links = [...document.querySelectorAll('a')]
         .map((a) => a.textContent ?? '')

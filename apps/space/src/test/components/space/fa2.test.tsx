@@ -95,7 +95,7 @@ test('the password that turns two-factor off keeps the page rules', async () => 
 // The disable form, opened by its button.
 function DisableOpen() {
     useEffect(() => button('Disable two-factor authentication').click(), []);
-    return createElement(TwoFactorDisable, { onDisabled: () => {} });
+    return createElement(TwoFactorDisable);
 }
 
 test('each form sends its hook what it sent before', async () => {
@@ -113,13 +113,11 @@ test('each form sends its hook what it sent before', async () => {
     expect(verifyTotp.mutateAsync.mock.calls).toEqual([[{ code: '123456' }]]);
     expect(verified).toHaveBeenCalledTimes(1);
 
-    const disabled = mock();
-    await renderAt(createElement(TwoFactorDisable, { onDisabled: disabled }));
+    await renderAt(createElement(TwoFactorDisable));
     await act(async () => button('Disable two-factor authentication').click());
     await type('Confirm your password', 'secret-password');
     await act(async () => pressEnter(field('Confirm your password')));
     expect(disable2FA.mutateAsync.mock.calls).toEqual([['secret-password']]);
-    expect(disabled).toHaveBeenCalledTimes(1);
 });
 
 test('a wrong code reads under its field, with no toast, and the step stays', async () => {

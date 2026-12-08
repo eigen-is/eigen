@@ -256,7 +256,7 @@ const LEAVE_CODES_QUESTION = {
 };
 
 // The form behind "Disable two-factor authentication", which asks for the password first.
-export function TwoFactorDisable({ onDisabled }: { onDisabled: () => void }) {
+export function TwoFactorDisable() {
     const disable2FA = useDisable2FA();
     const { pending, run } = useDialogPending();
     const [open, setOpen] = useState(false);
@@ -273,7 +273,6 @@ export function TwoFactorDisable({ onDisabled }: { onDisabled: () => void }) {
     const onSubmit = form.handleSubmit(async ({ password }) => {
         await disable2FA.mutateAsync(password);
         close();
-        onDisabled();
     });
 
     if (!open) {

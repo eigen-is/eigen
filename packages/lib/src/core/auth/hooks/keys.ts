@@ -9,6 +9,11 @@ export const loginKeys = {
     list: (userId: string) => [...loginKeys.all, userId] as const,
 };
 
+export const twoFactorKeys = {
+    all: ['two-factor'] as const,
+    enabled: (userId: string) => [...twoFactorKeys.all, userId] as const,
+};
+
 export const inviteKeys = {
     all: ['invite'] as const,
     validate: (token: string | undefined) => [...inviteKeys.all, 'validate', token] as const,
